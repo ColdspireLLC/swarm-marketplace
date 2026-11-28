@@ -37,7 +37,8 @@ TOTP code where there's a second factor).
   task to its end, with a toast, or says why it failed.
 - **Kept current** while the page shows: the resources every 10 s, and
   the guest or node opened.
-- **Several servers**: each one named, in Settings; the sidebar's
+- **Several servers**: each one named, added from the page's menu or
+  in Settings; the sidebar's
   Servers switch between them, and every command takes `--server`.
   Each server's backups are watched every three minutes, the page open
   or not, and a backup that fails is a toast saying where and why.
@@ -49,7 +50,11 @@ TOTP code where there's a second factor).
 - **A node's disks**: each one's model, size, wear and SMART health; a
   failing or worn-out one under the overview's Needs attention; its
   SMART attributes, or what smartctl printed, under it.
-- **Its page of Settings** connects them: the address (a bare host is
+- **Connecting on the page**: before any server, the page itself has
+  the form, with where a token comes from beside it; a certificate to
+  trust, a code to give, or a server that doesn't answer is asked about
+  there too. Its page of Settings has the same form and the list of
+  servers. Each takes the address (a bare host is
   `https://HOST:8006`), and a token's ID and secret, or a user and
   password: a ticket, renewed hourly with itself, so a second factor's
   code is asked only when it lapses (Swarm closed past two hours), on
@@ -67,11 +72,16 @@ TOTP code where there's a second factor).
 - `pve.ts`: the API client, and what's worked out from its answers:
   states, a guest by name, a configuration in rows, sizes and times.
 - `store.ts`: what's read, kept current, and the actions.
-- `page.tsx`, `view.tsx`: the page, its meters and graphs.
+- `page.tsx`, `view.tsx`: the page, its meters and graphs (drawn at
+  their card's proportions, never stretched). `bones.tsx`: each view's
+  shape while it's read.
   `actions.tsx`: backups, clone, move and edit, and the Backups view.
 - `servers.ts`: the servers, their secrets and which is shown.
   `watch.ts`: the backups' watch.
-- `settings.tsx`: its page of Settings. `cli.ts`: the command line.
+- `dialog.tsx`: the dialogs every question and form opens in (Swarm's
+  overlay: a sheet on a phone). An action that runs long closes its
+  dialog as it starts, and the guest's pane follows it.
+- `settings.tsx`: the servers' form, on the page and in Settings. `cli.ts`: the command line.
   `skills/proxmox/SKILL.md`, `AGENTS.md`: for agents.
 
 ```

@@ -1,12 +1,14 @@
 // What changes a guest beyond its power: its backups (back up now,
 // restore, delete), a clone, a move to another node, and its settings
 // (name, cores, memory, start at boot, tags). Each is a form over the
-// guest's tabs, or a question before what can't be undone.
-import { ui, type Child } from "swarm";
+// dialog, or a question before what can't be undone.
+import { ui, type Child, type IconName } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
 import { act, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
-import { badge, confirmBox, faint, line, list, loading, phone, problem, refresh, rowOf, sectionHead } from "./view";
+import { badge, faint, line, list, phone, problem, refresh, rowOf, sectionHead } from "./view";
+import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
+import { bone, rowBones } from "./bones";
 
 /** Nodes online, other than this one: where a guest can move or be cloned to. */
 export const otherNodes = (node: string) => nodes().filter((n) => n.status === "online" && n.node !== node).map((n) => n.node!);
@@ -14,10 +16,18 @@ export const otherNodes = (node: string) => nodes().filter((n) => n.status === "
 const hostOk = (s: string) => /^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$/.test(s);
 const vmidOk = (s: string) => /^\d+$/.test(s) && Number(s) >= 100 && Number(s) <= 999_999_999 && !guests().some((g) => g.vmid === Number(s));
 
-/** Opens a form over a guest, with what it starts from. */
+/** Where a guest a form made opens (a clone, a restore as new): the page says, as it renders. */
+let goTo: (id: string) => void = () => undefined;
+export const setGo = (go: (id: string) => void) => void (goTo = go);
+
+/** Opens a form over a guest, in a dialog, with what it starts from. */
 export function openForm(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid = "") {
+	openFormState(g, o, kind, volid);
+	showDialog("form", () => guestForm(g, o, (id) => goTo(id)), () => void (o.form = undefined));
+}
+
+function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid: string) {
 	o.actErr = "";
-	o.confirm = "";
 	const c = conn();
 	if (kind === "backup") {
 		void readBackupStores(g.node);
@@ -45,22 +55,30 @@ export function openForm(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], voli
 }
 
 /** Closes a guest's form, as its action ends well. */
-const close = (o: OpenedGuest) => () => void (o.form = undefined);
+const close = (o: OpenedGuest) => () => {
+	o.form = undefined;
+	closeDialog("form");
+};
 
-function formCard(title: string, children: Child[], submit: { label: string; busy: string; disabled: boolean; run: () => void }, o: OpenedGuest): Child {
-	const wide = phone.on ? { flex: 1 } : undefined;
-	return (
-		<ui.card padding="s5 s6" gap="s4">
-			<ui.box style={{ flexDirection: "row", alignItems: "center" }}>
-				<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
-			</ui.box>
-			{children}
-			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-				<ui.button kind={phone.on ? "secondary" : "ghost"} onClick={() => void (o.form = undefined)} style={wide}>Cancel</ui.button>
-				<ui.button kind="primary" disabled={submit.disabled || !!o.busy} onClick={submit.run} style={wide}>{o.busy ? submit.busy : submit.label}</ui.button>
-			</ui.box>
-		</ui.card>
-	);
+/**
+ * A form's dialog. What runs long (a backup, a clone, a move, a restore)
+ * closes it as it starts, and the guest's pane follows it; what's quick
+ * (an edit) keeps it open, busy, until it's done or says why not.
+ */
+function formCard(title: string, children: Child[], submit: { label: string; busy: string; disabled: boolean; run: () => void; stay?: boolean }, o: OpenedGuest, icon: IconName = "pencil"): Child {
+	return dialogFrame({
+		title,
+		icon,
+		body: [...children, submit.stay && o.actErr ? problem(o.actErr) : null],
+		actions: [
+			dialogButton("Cancel", () => closeDialog("form"), "ghost"),
+			dialogButton(submit.stay && o.busy ? submit.busy : submit.label, () => {
+				if (!submit.stay) o.actErr = "";
+				submit.run();
+				if (!submit.stay) closeDialog("form");
+			}, "primary", submit.disabled || !!o.busy),
+		],
+	});
 }
 
 const labelled = (label: string, child: Child, hint?: string): Child => (
@@ -71,8 +89,8 @@ const labelled = (label: string, child: Child, hint?: string): Child => (
 	</ui.box>
 );
 
-/** A select as wide as what it says, at the start of its line. */
-const pick = { alignSelf: "flex-start" as const, minWidth: 200 };
+/** A select at the start of its line, its words in line with its label. */
+const pick = { alignSelf: "flex-start" as const, marginLeft: -8 };
 
 const fieldError = (text: string): Child => <ui.text style={{ fontSize: "small", color: "red" }}>{text}</ui.text>;
 
@@ -89,7 +107,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		return formCard(
 			`Back up ${name}`,
 			stores === undefined || (!stores.length && !state.backupStores.has(g.node))
-				? [loading("Reading its node's storage…")]
+				? [<ui.box key="bones" style={{ gap: 14 }}>{[bone("40%", 9), bone("100%", 30, { borderRadius: 6 }), bone("30%", 9), bone("100%", 30, { borderRadius: 6 })]}</ui.box>]
 				: !stores.length
 					? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
 					: [
@@ -110,8 +128,9 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 								store?.type === "pbs" ? "To Proxmox Backup Server: only what changed since the last one is sent." : "Compressed with zstd.",
 							),
 						],
-			{ label: "Back up now", busy: "Backing up…", disabled: !store, run: () => void act(g, o, "backup", (c) => api.backupNow(c, g, f.storage, f.mode, store?.type === "pbs"), `Backed up ${name} to ${f.storage}`, () => readGuestBackups(g, o), close(o)) },
+			{ label: "Start backup", busy: "Backing up…", disabled: !store, run: () => void act(g, o, "backup", (c) => api.backupNow(c, g, f.storage, f.mode, store?.type === "pbs"), `Backed up ${name} to ${f.storage}`, () => readGuestBackups(g, o), close(o)) },
 			o,
+			"archive",
 		);
 	}
 	if (f.kind === "clone") {
@@ -145,6 +164,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				},
 			},
 			o,
+			"copy",
 		);
 	}
 	if (f.kind === "migrate") {
@@ -159,6 +179,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 			],
 			{ label: "Move", busy: "Moving…", disabled: !f.target, run: () => void act(g, o, "migrate", (c) => api.migrate(c, g, f.target, running), `Moved ${name} to ${f.target}`, undefined, close(o)) },
 			o,
+			"arrow-right",
 		);
 	}
 	if (f.kind === "edit") {
@@ -197,9 +218,11 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				label: "Save",
 				busy: "Saving…",
 				disabled: !changed || errs.length > 0,
+				stay: true,
 				run: () => void act(g, o, "edit", (c) => api.setConfig(c, g, ch).then(() => null), `Saved ${f.name || name}`, () => readGuest(g, o), close(o)),
 			},
 			o,
+			"pencil",
 		);
 	}
 	// Restore.
@@ -229,6 +252,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 			},
 		},
 		o,
+		"undo",
 	);
 }
 
@@ -254,22 +278,13 @@ function backupRow(g: Guest, o: OpenedGuest, b: Backup): Child {
 						<ui.item icon="undo" label="Restore…" onClick={() => openForm(g, o, "restore", b.volid)} />
 						<ui.item icon="copy" label="Copy its volume ID" onClick={() => ui.copy(b.volid)} />
 						<ui.separator />
-						<ui.item icon="trash" label="Delete…" danger disabled={!!b.protected} onClick={() => void (o.confirm = `delete-backup:${b.volid}`)} />
+						<ui.item icon="trash" label="Delete…" danger disabled={!!b.protected} onClick={() =>
+								confirmDialog(`Delete the backup of ${api.backupWhen(b)}?`, `It's gone from ${b.storage}, and can't be restored after.`, "Delete backup", () => void act(g, o, `delete-backup:${b.volid}`, (c) => api.deleteBackup(c, b), "Deleted the backup", () => readGuestBackups(g, o)), { keep: "Keep it", icon: "trash" })
+							}
+						/>
 					</ui.menu>
 				)}
 			</ui.box>
-			{o.confirm === `delete-backup:${b.volid}` ? (
-				<ui.box style={{ padding: "0 s4 s4" }}>
-					{confirmBox(
-						`Delete the backup of ${api.backupWhen(b)}?`,
-						`It's gone from ${b.storage}, and can't be restored after.`,
-						"Delete backup",
-						() => void act(g, o, `delete-backup:${b.volid}`, (c) => api.deleteBackup(c, b), "Deleted the backup", () => readGuestBackups(g, o)),
-						() => void (o.confirm = ""),
-						"Keep it",
-					)}
-				</ui.box>
-			) : null}
 		</ui.box>
 	);
 }
@@ -283,7 +298,7 @@ export function backupsTab(g: Guest, o: OpenedGuest): Child {
 				refresh(false, () => void readGuestBackups(g, o)),
 				o.form?.kind === "backup" || g.template ? null : <ui.button key="now" size="sm" icon="archive" onClick={() => openForm(g, o, "backup")}>Back up now</ui.button>,
 			)}
-			{o.backupsErr ? problem(o.backupsErr) : o.backups === undefined ? loading("Reading backups…") : !o.backups.length ? <ui.text style={{ color: "text3", padding: 12 }}>{`No backups of ${api.guestName(g)} on ${g.node}'s storage.`}</ui.text> : list(o.backups.map((b) => backupRow(g, o, b)))}
+			{o.backupsErr ? problem(o.backupsErr) : o.backups === undefined ? rowBones([52, 46], { badge: true }) : !o.backups.length ? <ui.text style={{ color: "text3", padding: 12 }}>{`No backups of ${api.guestName(g)} on ${g.node}'s storage.`}</ui.text> : list(o.backups.map((b) => backupRow(g, o, b)))}
 		</ui.box>
 	);
 }
@@ -295,7 +310,12 @@ const DAY = 86400;
 export function backupsView(open: string, openIn: (id: string) => void): Child {
 	if (!state.backups && !state.backupsErr) {
 		if (!state.backupsReading) void readAllBackups();
-		return loading("Reading every storage's backups…");
+		return (
+			<ui.box style={{ gap: 14 }}>
+				{bone(220, 9)}
+				{rowBones([30, 40, 26, 46, 34], { badge: true })}
+			</ui.box>
+		);
 	}
 	if (state.backupsErr && !state.backups) return problem(state.backupsErr);
 	const all = state.backups ?? [];

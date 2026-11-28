@@ -10,6 +10,7 @@ import * as api from "./pve";
 import { connOf, current, newId, removeServer, saveServer, servers, setCurrent, trial, trustCertificate, type Server } from "./servers";
 import { conn, forget, message, PAGE, readList, state } from "./store";
 import { line, phone, problem, setPhone } from "./view";
+import { confirmDialog } from "./dialog";
 
 type Form = {
 	/** The server changed; "" for a new one. */
@@ -28,8 +29,9 @@ type Form = {
 	changed: boolean;
 };
 
+/** The form in Settings, and the one on the page: apart, so each is where it was left. */
 let form: Form | undefined;
-const confirmRemove = { id: "" };
+let pageForm: Form | undefined;
 
 const blank = (): Form => ({ id: "", name: "", url: "", auth: "token", who: "", secret: "", otp: "", needsCode: false, busy: false, error: "", certificate: "", changed: false });
 
@@ -67,7 +69,11 @@ async function connect(f: Form, trust = "") {
 		await api.resources(c);
 		saveServer(s, c);
 		if (!f.id || servers().length === 1) setCurrent(s.id);
-		form = undefined;
+		if (form === f) form = undefined;
+		if (pageForm === f) {
+			pageForm = undefined;
+			ui.navTo(PAGE, "");
+		}
 		forget();
 		state.version = v.version;
 		ui.toast(`Connected to ${s.name}, Proxmox VE ${v.version}.`);
@@ -163,8 +169,8 @@ function certCard(fp: string, changed: boolean, onTrust: () => void, onCancel?: 
 	);
 }
 
-function formView(f: Form): Child {
-	if (f.certificate) return <ui.box style={{ gap: 14, maxWidth: 560 }}>{certCard(f.certificate, f.changed, () => void connect(f, f.certificate), () => void (f.certificate = ""))}</ui.box>;
+function formView(f: Form, onCancel?: () => void, onPage = false): Child {
+	if (f.certificate) return <ui.box style={{ gap: 14, maxWidth: onPage ? undefined : 560 }}>{certCard(f.certificate, f.changed, () => void connect(f, f.certificate), () => void (f.certificate = ""))}</ui.box>;
 	const field = (title: string, children: Child, hint?: string) => (
 		<ui.box key={title} style={{ gap: 6 }}>
 			<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
@@ -174,13 +180,14 @@ function formView(f: Form): Child {
 	);
 	const editing = !!f.id;
 	const first = !servers().length;
+	const cancel = onCancel ?? (first ? undefined : () => void (form = undefined));
 	const set = (k: "name" | "url" | "who" | "secret" | "otp") => (v: string) => {
 		f[k] = v;
 		f.error = "";
 	};
 	return (
-		<ui.box style={{ gap: 14, maxWidth: 520 }}>
-			{first ? <ui.text style={{ color: "text2" }}>Connect your Proxmox VE server or cluster to see its nodes, VMs and containers, start and stop them, open their consoles, take snapshots and backups and follow their tasks, here and from an agent's command line.</ui.text> : <ui.text style={{ fontWeight: 600 }}>{editing ? `Change ${f.name}` : "Add a server"}</ui.text>}
+		<ui.box style={{ gap: 14, maxWidth: onPage ? undefined : 520 }}>
+			{onPage ? null : first ? <ui.text style={{ color: "text2" }}>Connect your Proxmox VE server or cluster to see its nodes, VMs and containers, start and stop them, open their consoles, take snapshots and backups and follow their tasks, here and from an agent's command line.</ui.text> : <ui.text style={{ fontWeight: 600 }}>{editing ? `Change ${f.name}` : "Add a server"}</ui.text>}
 			{field("Address", <ui.field key="url" value={f.url} placeholder="https://pve.local:8006" onChange={set("url")} onSubmit={() => void connect(f)} />, "As you open Proxmox in a browser. Any node of a cluster reaches all of it.")}
 			{field("Name", <ui.field key="name" value={f.name} placeholder={f.url ? hostOf(api.baseOf(f.url)) : "homelab"} onChange={set("name")} onSubmit={() => void connect(f)} />)}
 			{field(
@@ -193,7 +200,7 @@ function formView(f: Form): Child {
 						field(
 							"Secret",
 							<ui.field key="secret" secret value={f.secret} placeholder={editing ? "Unchanged" : "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"} onChange={set("secret")} onSubmit={() => void connect(f)} style={{ fontFamily: "mono" }} />,
-							"Make a token in Proxmox, under Datacenter, Permissions, API Tokens. Turn off its privilege separation to give it your user's rights, or give it a role (PVEVMAdmin to start and stop, PVEAuditor to look). The secret is kept in your keychain.",
+							onPage ? "Kept in your keychain." : "Make a token in Proxmox, under Datacenter, Permissions, API Tokens. Turn off its privilege separation to give it your user's rights, or give it a role (PVEVMAdmin to start and stop, PVEAuditor to look). The secret is kept in your keychain.",
 						),
 					]
 				: [
@@ -203,11 +210,89 @@ function formView(f: Form): Child {
 					]}
 			{f.error ? problem(f.error) : null}
 			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-				{first ? null : <ui.button kind={phone.on ? "secondary" : "ghost"} onClick={() => void (form = undefined)} style={phone.on ? { flex: 1 } : undefined}>Cancel</ui.button>}
+				{cancel ? <ui.button kind={phone.on ? "secondary" : "ghost"} onClick={cancel} style={phone.on ? { flex: 1 } : undefined}>Cancel</ui.button> : null}
 				<ui.button kind="primary" disabled={f.busy} onClick={() => void connect(f)} style={phone.on ? { flex: 1 } : undefined}>{f.busy ? "Connecting…" : editing ? "Save" : "Connect"}</ui.button>
 			</ui.box>
 		</ui.box>
 	);
+}
+
+/** Where a token comes from, in Proxmox, step by step: beside the form on the page. */
+function tokenSteps(): Child {
+	const step = (n: number, text: Child) => (
+		<ui.box key={n} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+			<ui.box style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: "accentSoft", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+				<ui.text style={{ fontSize: 10, fontWeight: 600, color: "accent" }}>{String(n)}</ui.text>
+			</ui.box>
+			<ui.text style={{ flex: 1, minWidth: 0, fontSize: "small", color: "text2" }}>{text}</ui.text>
+		</ui.box>
+	);
+	return (
+		<ui.box style={{ gap: 10 }}>
+			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2" }}>Making a token</ui.text>
+			{step(1, "In Proxmox, open Datacenter, Permissions, API Tokens, and Add.")}
+			{step(2, "Pick your user (root@pam), name it swarm, and untick Privilege Separation to give it your rights. Or give it a role: PVEVMAdmin to start and stop, PVEAuditor to look.")}
+			{step(3, "Copy its Token ID and Secret here: Proxmox shows the secret once.")}
+		</ui.box>
+	);
+}
+
+/**
+ * Connecting on the page itself: the first server, welcomed (what Swarm
+ * does with it, the form, and where a token comes from), or another one
+ * added from the page's menu. Settings has the same form.
+ */
+export function pageSetup(kind: "first" | "add" | "edit"): Child {
+	const cur = current();
+	if (kind === "edit" && cur && pageForm?.id !== cur.id) pageForm = { ...blank(), id: cur.id, name: cur.name, url: cur.url, auth: cur.auth, who: cur.who };
+	if (kind !== "edit" && (!pageForm || pageForm.id)) pageForm = blank();
+	const f = pageForm!;
+	const cancel = kind === "first" ? undefined : () => {
+		pageForm = undefined;
+		ui.navTo(PAGE, "");
+	};
+	const title = kind === "first" ? "Connect Proxmox VE" : kind === "edit" ? `Change ${f.name}` : "Add a server";
+	const sub = kind === "first" ? "See every node, VM and container, start and stop them, open their consoles, take snapshots and backups, and follow their tasks: here, and from an agent's command line." : kind === "edit" ? "Its address, and how Swarm signs in to it." : "Another Proxmox VE server or cluster: the sidebar switches between them.";
+	const tips = f.auth === "token" && !f.certificate;
+	return (
+		<ui.scroll style={{ flexGrow: 1, minHeight: 0 }}>
+			<ui.box style={{ width: "100%", maxWidth: tips && !phone.on ? 880 : 560, alignSelf: "center", padding: phone.on ? "16 16 32" : "48 32 32", gap: phone.on ? 18 : 24 }}>
+				<ui.box style={{ gap: 10, alignItems: phone.on ? "flex-start" : "center" }}>
+					<ui.box style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: "color-mix(in srgb, #e57000 12%, transparent)", alignItems: "center", justifyContent: "center" }}>
+						<ui.icon icon="proxmox:logo" style={{ width: 26, height: 26 }} />
+					</ui.box>
+					<ui.text style={{ fontSize: phone.on ? 20 : 22, fontWeight: 600, textAlign: phone.on ? "left" : "center" }}>{title}</ui.text>
+					<ui.text style={{ color: "text2", textAlign: phone.on ? "left" : "center", maxWidth: 460 }}>{sub}</ui.text>
+				</ui.box>
+				<ui.box style={{ flexDirection: tips && !phone.on ? "row" : "column", gap: 20, alignItems: "flex-start" }}>
+					<ui.card padding={phone.on ? "s6" : "s7"} gap="s0" style={{ flex: tips && !phone.on ? 1.4 : undefined, width: tips && !phone.on ? undefined : "100%", minWidth: 0 }}>
+						{formView(f, cancel, true)}
+					</ui.card>
+					{tips ? (
+						<ui.box style={{ flex: phone.on ? undefined : 1, minWidth: 0, padding: phone.on ? "0 4" : "8 4", gap: 18 }}>
+							{tokenSteps()}
+							<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+								<ui.icon icon="lock" style={{ width: 14, height: 14, color: "text3", marginTop: 2, flexShrink: 0 }} />
+								<ui.text style={{ flex: 1, minWidth: 0, fontSize: "small", color: "text3" }}>The secret stays in your keychain. Agents act through swarm proxmox and never see it.</ui.text>
+							</ui.box>
+						</ui.box>
+					) : null}
+				</ui.box>
+			</ui.box>
+		</ui.scroll>
+	);
+}
+
+/** Proxmox showing a certificate other than the one trusted, as the page asks about it: trusted there, or not. */
+export function certPrompt(): Child {
+	const cur = current();
+	if (!state.certificate || !cur) return null;
+	return certCard(state.certificate, !!cur.certificate, () => {
+		trustCertificate(cur.id, state.certificate);
+		state.certificate = "";
+		state.err = "";
+		void readList();
+	});
 }
 
 function serverRow(s: Server, isCurrent: boolean): Child {
@@ -227,16 +312,9 @@ function serverRow(s: Server, isCurrent: boolean): Child {
 				<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
 					{isCurrent ? null : <ui.item icon="eye" label="Show it" onClick={() => setCurrent(s.id)} />}
 					<ui.item icon="pencil" label="Change…" onClick={edit} />
-					<ui.item icon="trash" label="Remove…" danger onClick={() => void (confirmRemove.id = s.id)} />
+					<ui.item icon="trash" label="Remove…" danger onClick={() => confirmDialog(`Remove ${s.name}?`, `Swarm forgets ${s.name} and its ${s.auth === "token" ? "token" : "password"}. Proxmox keeps everything.`, `Remove ${s.name}`, () => { removeServer(s.id); forget(); }, { keep: "Keep it", icon: "trash" })} />
 				</ui.menu>
 			</ui.box>
-			{confirmRemove.id === s.id ? (
-				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", padding: "0 s6 s4", flexWrap: "wrap" }}>
-					<ui.text style={{ flex: 1, fontSize: "small", color: "text2", minWidth: 160 }}>{`Swarm forgets ${s.name} and its ${s.auth === "token" ? "token" : "password"}. Proxmox keeps everything.`}</ui.text>
-					<ui.button kind="ghost" size="sm" onClick={() => void (confirmRemove.id = "")}>Keep it</ui.button>
-					<ui.button kind="danger" size="sm" onClick={() => { confirmRemove.id = ""; removeServer(s.id); forget(); }}>{`Remove ${s.name}`}</ui.button>
-				</ui.box>
-			) : null}
 		</ui.box>
 	);
 }
