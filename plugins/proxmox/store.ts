@@ -46,8 +46,6 @@ export interface OpenedGuest {
 	/** The action under way: its name. */
 	busy: string;
 	actErr: string;
-	/** An action that asks first: stop, reboot, rollback:NAME, delete:NAME. */
-	confirm: string;
 	snapForm?: { name: string; description: string; vmstate: boolean };
 	backups?: Backup[];
 	backupsErr: string;
@@ -72,7 +70,6 @@ export interface OpenedNode {
 	at: number;
 	busy: string;
 	actErr: string;
-	confirm: string;
 }
 
 export const state = {
@@ -213,7 +210,7 @@ export async function readTaskLog(upid: string) {
 export function openedGuest(g: Guest): OpenedGuest {
 	let o = state.guests.get(g.id);
 	if (!o) {
-		o = { tab: "summary", configErr: "", rrdFor: "", timeframe: "hour", snapsErr: "", backupsErr: "", at: 0, busy: "", actErr: "", confirm: "" };
+		o = { tab: "summary", configErr: "", rrdFor: "", timeframe: "hour", snapsErr: "", backupsErr: "", at: 0, busy: "", actErr: "" };
 		state.guests.set(g.id, o);
 	}
 	return o;
@@ -283,7 +280,6 @@ export async function act(g: Guest, o: OpenedGuest, busy: string, start: (c: Con
 	if (!c || o.busy) return false;
 	o.busy = busy;
 	o.actErr = "";
-	o.confirm = "";
 	ui.update();
 	let ok = false;
 	try {
@@ -390,7 +386,7 @@ export const TASK_POLL = { every: 1000 };
 export function openedNode(node: string): OpenedNode {
 	let o = state.nodes.get(node);
 	if (!o) {
-		o = { tab: "summary", statusErr: "", rrdFor: "", timeframe: "hour", syslogErr: "", disksErr: "", smart: new Map(), openDisk: "", at: 0, busy: "", actErr: "", confirm: "" };
+		o = { tab: "summary", statusErr: "", rrdFor: "", timeframe: "hour", syslogErr: "", disksErr: "", smart: new Map(), openDisk: "", at: 0, busy: "", actErr: "" };
 		state.nodes.set(node, o);
 	}
 	return o;
@@ -476,7 +472,6 @@ export async function nodePower(node: string, o: OpenedNode, command: "reboot" |
 	if (!c || o.busy) return;
 	o.busy = command;
 	o.actErr = "";
-	o.confirm = "";
 	ui.update();
 	try {
 		await api.nodePower(c, node, command);
@@ -538,7 +533,8 @@ export function navItems() {
 
 export function syncNav() {
 	try {
-		ui.navItems(PAGE, conn() ? navItems() : []);
+		// Not connected yet, the sidebar says what the page does.
+		ui.navItems(PAGE, conn() ? navItems() : [{ id: "setup", title: "Connect Proxmox", icon: "plus", path: "" }]);
 		ui.navBadge(PAGE, state.started.size ? { text: String(state.started.size) } : null);
 	} catch {
 		// The page is registered a moment later.

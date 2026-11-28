@@ -48,11 +48,13 @@ import {
 } from "./store";
 import { hasSerial, type OpenConsole } from "./console";
 import { current, servers, setCurrent } from "./servers";
-import { codeCard } from "./settings";
-import { backupsTab, backupsView, guestForm, openForm, otherNodes } from "./actions";
-import { badge, columnStyle, empty, fact, faint, graph, line, list, loading, logBox, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, confirmBox, type Series } from "./view";
+import { certPrompt, codeCard, pageSetup } from "./settings";
+import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
+import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
+import { badge, columnStyle, empty, fact, faint, graph, graphRows, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
-type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "node"; node: string };
+type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
 
 export function parsePath(path: string): { view: View; base: string; open: string } {
 	const m = /^(.*?)(?:^|\/)g\/(qemu|lxc)-(\d+)$/.exec(path);
@@ -64,6 +66,8 @@ export function parsePath(path: string): { view: View; base: string; open: strin
 	else if (parts[0] === "tasks") view = { kind: "tasks" };
 	else if (parts[0] === "storage") view = { kind: "storage" };
 	else if (parts[0] === "backups") view = { kind: "backups" };
+	else if (parts[0] === "add") view = { kind: "add" };
+	else if (parts[0] === "edit") view = { kind: "edit" };
 	else if (parts[0] === "n" && parts[1]) view = { kind: "node", node: decodeURIComponent(parts[1]) };
 	return { view, base: parts.join("/"), open };
 }
@@ -149,7 +153,7 @@ function taskRow(t: Task, expanded: boolean, onToggle: () => void): Child {
 			</ui.pressable>
 			{expanded ? (
 				<ui.box style={{ padding: phone.on ? "4 12 14" : "s2 s5 s4", minWidth: 0 }}>
-					{state.taskLog.upid !== t.upid || (!state.taskLog.text && !state.taskLog.err) ? loading("Reading the log…") : state.taskLog.err ? problem(state.taskLog.err) : logBox(`task-${t.upid}`, state.taskLog.text, 320, { title: taskTitle(t) })}
+					{state.taskLog.upid !== t.upid || (!state.taskLog.text && !state.taskLog.err) ? logBones(3) : state.taskLog.err ? problem(state.taskLog.err) : logBox(`task-${t.upid}`, state.taskLog.text, 320, { title: taskTitle(t) })}
 				</ui.box>
 			) : null}
 		</ui.box>
@@ -173,8 +177,22 @@ function titleBar(title: string, count: string, ...end: Child[]): Child {
 			<ui.spacer />
 			{end}
 			{c ? <ui.iconButton icon="external" label="Open Proxmox" href={api.baseOf(c.url)} /> : null}
-			<ui.iconButton icon="settings" label="Proxmox settings" href={settingsHref} />
+			{c ? serverMenu("settings") : <ui.iconButton icon="settings" label="Proxmox settings" href={settingsHref} />}
 		</ui.box>
+	);
+}
+
+/** The servers' menu: another added, this one changed, on the page; the rest in Settings. */
+function serverMenu(icon: IconName, ...first: Child[]): Child {
+	const s = current();
+	return (
+		<ui.menu label="" icon={icon} kind="ghost" tooltip="Servers and settings">
+			{first}
+			{first.length ? <ui.separator /> : null}
+			<ui.item icon="plus" label="Add server…" onClick={() => ui.navTo(PAGE, "add", { title: "Add a server" })} />
+			{s ? <ui.item icon="pencil" label={`Change ${s.name}…`} onClick={() => ui.navTo(PAGE, "edit", { title: `Change ${s.name}` })} /> : null}
+			<ui.item icon="settings" label="Proxmox settings" href={settingsHref} />
+		</ui.menu>
 	);
 }
 
@@ -183,10 +201,7 @@ function phoneHead(end: Child[]): Child {
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center", flexShrink: 0 }}>
 			{c ? end : null}
-			<ui.menu label="" icon="more" kind="ghost" tooltip="More">
-				{c ? <ui.item icon="external" label="Open Proxmox" href={api.baseOf(c.url)} /> : null}
-				<ui.item icon="settings" label="Proxmox settings" href={settingsHref} />
-			</ui.menu>
+			{c ? serverMenu("more", <ui.item key="open" icon="external" label="Open Proxmox" href={api.baseOf(c.url)} />) : <ui.iconButton icon="settings" label="Proxmox settings" href={settingsHref} />}
 		</ui.box>
 	);
 }
@@ -243,10 +258,10 @@ function overview(base: string, open: string): Child {
 	return (
 		<ui.box style={{ gap: 18 }}>
 			{stats([
-				{ value: `${online.length}/${ns.length}`, label: ns.length === 1 ? "Node online" : "Nodes online", tone: online.length === ns.length ? "green" : "red" },
-				{ value: `${running.length}/${real.length}`, label: "Guests running" },
-				{ value: api.pct(cpu), label: "CPU", tone: cpu >= 0.9 ? "red" : cpu >= 0.8 ? "amber" : undefined },
-				{ value: api.pct(mem), label: "Memory", tone: (mem ?? 0) >= 0.9 ? "red" : (mem ?? 0) >= 0.8 ? "amber" : undefined },
+				{ value: `${online.length}/${ns.length}`, label: ns.length === 1 ? "Node online" : "Nodes online", tone: online.length === ns.length ? "green" : "red", fill: ns.length ? online.length / ns.length : 0, fillTone: online.length === ns.length ? "green" : "red" },
+				{ value: `${running.length}/${real.length}`, label: "Guests running", fill: real.length ? running.length / real.length : 0, fillTone: "green" },
+				{ value: api.pct(cpu), label: "CPU", tone: cpu >= 0.9 ? "red" : cpu >= 0.8 ? "amber" : undefined, fill: cpu },
+				{ value: api.pct(mem), label: "Memory", tone: (mem ?? 0) >= 0.9 ? "red" : (mem ?? 0) >= 0.8 ? "amber" : undefined, fill: mem ?? 0 },
 			])}
 			{attention.length ? (
 				<ui.box style={{ gap: 6 }}>
@@ -277,7 +292,7 @@ function overview(base: string, open: string): Child {
 			) : null}
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead("Recent tasks", <ui.link key="all" label="All tasks" onClick={() => ui.navTo(PAGE, "tasks")} style={{ fontSize: "small" }} />)}
-				{recent.length ? list(recent.map((t) => taskRow(t, openTask === t.upid, toggleTask(t)))) : state.tasks === undefined ? loading("Reading tasks…") : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
+				{recent.length ? list(recent.map((t) => taskRow(t, openTask === t.upid, toggleTask(t)))) : state.tasks === undefined ? rowBones([44, 52, 38], { badge: true, chevron: true }) : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
 			</ui.box>
 			{phone.on ? browse() : null}
 		</ui.box>
@@ -325,7 +340,7 @@ function tasksView(): Child {
 	shown.tasks = true;
 	if (Date.now() - state.tasksAt > 10_000) void readTasks();
 	if (state.tasksErr && !state.tasks) return problem(state.tasksErr);
-	if (!state.tasks) return loading("Reading tasks…");
+	if (!state.tasks) return rowBones([44, 52, 38, 60, 48, 40, 56], { badge: true, chevron: true });
 	const q = state.search.trim().toLowerCase();
 	const ts = state.tasks.filter((t) => !q || [taskTitle(t), t.node, t.user ?? "", t.status ?? ""].some((s) => s.toLowerCase().includes(q)));
 	const live = ts.filter((t) => api.taskOk(t) === undefined);
@@ -384,27 +399,34 @@ function storageView(): Child {
 
 const timeframes = [{ value: "hour", label: "Hour" }, { value: "day", label: "Day" }, { value: "week", label: "Week" }];
 
-function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Child[] {
-	if (!rrd) return [loading("Reading graphs…")];
+/** The graphs of a node or a guest: CPU, memory, network, and a guest's disk I/O, two by two on a node's page. */
+function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Child {
+	const place: GraphPlace = node ? "half" : "pane";
+	// A node's CPU and memory side by side, its network under them the width of both.
+	const arrange = (cs: Child[]) => graphRows(node ? [[cs[0], cs[1]], ...cs.slice(2).map((c) => [c])] : cs.map((c) => [c]));
+	if (!rrd) return arrange(["cpu", "mem", "net", ...(node ? [] : ["disk"])].map((k) => graphBones(`${key}-${k}-bones`, node && k !== "net" ? "half" : place)));
 	const pts = rrd.filter((p) => p.time);
 	const times = pts.map((p) => p.time);
-	const cpu: Series = { name: "CPU", values: pts.map((p) => p.cpu), color: "accent", format: api.pct };
+	const cpuValues = pts.map((p) => p.cpu);
+	const cpu: Series = { name: "CPU", values: cpuValues, color: "accent", format: api.pct };
 	const memUsed = pts.map((p) => (node ? p.memused : p.mem));
 	const memMax = Math.max(0, ...pts.map((p) => (node ? p.memtotal : p.maxmem) ?? 0));
-	const mem: Series = { name: "Memory", values: memUsed, color: "violet", format: api.bytes };
+	const mem: Series = { name: "Memory", values: memUsed, color: "violet", format: api.bytes, binary: true };
 	const net: Series[] = [
-		{ name: "In", values: pts.map((p) => p.netin), color: "green", format: api.rate },
-		{ name: "Out", values: pts.map((p) => p.netout), color: "amber", format: api.rate },
+		{ name: "In", values: pts.map((p) => p.netin), color: "green", format: api.rate, binary: true },
+		{ name: "Out", values: pts.map((p) => p.netout), color: "amber", format: api.rate, binary: true },
 	];
-	const out = [graph(`${key}-cpu`, "CPU", times, [cpu], 1), graph(`${key}-mem`, "Memory", times, [mem], memMax || undefined), graph(`${key}-net`, "Network", times, net)];
+	// CPU's scale to the next round mark past its peak, at most all of it: a quiet guest's line isn't flat on the floor.
+	const cpuTop = Math.min(1, niceTop(Math.max(0.01, ...cpuValues.filter((v): v is number => v !== undefined && isFinite(v)))));
+	const out = [graph(`${key}-cpu`, "CPU", times, [cpu], { max: cpuTop, place }), graph(`${key}-mem`, "Memory", times, [mem], { max: memMax || undefined, place, of: memMax ? `of ${api.bytes(memMax)}` : undefined }), graph(`${key}-net`, "Network", times, net, { place: node ? "column" : place })];
 	if (!node && pts.some((p) => p.diskread || p.diskwrite))
 		out.push(
 			graph(`${key}-disk`, "Disk I/O", times, [
-				{ name: "Read", values: pts.map((p) => p.diskread), color: "accent", format: api.rate },
-				{ name: "Write", values: pts.map((p) => p.diskwrite), color: "red", format: api.rate },
-			]),
+				{ name: "Read", values: pts.map((p) => p.diskread), color: "accent", format: api.rate, binary: true },
+				{ name: "Write", values: pts.map((p) => p.diskwrite), color: "red", format: api.rate, binary: true },
+			], { place }),
 		);
-	return out;
+	return arrange(out);
 }
 
 /**
@@ -434,7 +456,7 @@ function consoleTab(con: OpenConsole, inProxmox: string): Child {
 /** A disk's SMART, opened under its row: its attributes, or what smartctl printed. */
 function smartOf(o: OpenedNode, d: api.Disk): Child {
 	const s = o.smart.get(d.devpath);
-	if (s === undefined) return loading("Reading its SMART…");
+	if (s === undefined) return logBones(4);
 	if (typeof s === "string") return problem(s);
 	if (s.attributes?.length)
 		return (
@@ -461,7 +483,7 @@ function smartOf(o: OpenedNode, d: api.Disk): Child {
 function disksTab(node: string, o: OpenedNode): Child {
 	if (o.disks === undefined && !o.disksErr) void readDisks(node, o);
 	if (o.disksErr && !o.disks) return problem(/permission|may not/i.test(o.disksErr) ? `${o.disksErr} Disks need Sys.Audit on the node.` : o.disksErr);
-	if (!o.disks) return loading("Reading its disks…");
+	if (!o.disks) return rowBones([48, 40], { badge: true, chevron: true });
 	if (!o.disks.length) return <ui.text style={{ color: "text3", padding: 12 }}>No disks.</ui.text>;
 	return (
 		<ui.box style={{ gap: 6 }}>
@@ -498,6 +520,18 @@ function disksTab(node: string, o: OpenedNode): Child {
 	);
 }
 
+/** Asks before a node reboots or shuts down, and what its guests do then. */
+function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
+	const n = guests().filter((g) => g.node === name && g.status === "running").length;
+	confirmDialog(
+		what === "reboot" ? `Reboot ${name}?` : `Shut ${name} down?`,
+		`${n} ${n === 1 ? "guest" : "guests"} running on it ${what === "reboot" ? "stop while it restarts, and start again only if they start at boot" : "stop, and it stays off until it's turned on at the machine"}.`,
+		what === "reboot" ? `Reboot ${name}` : `Shut down ${name}`,
+		() => void nodePower(name, o, what),
+		{ icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" },
+	);
+}
+
 function nodeView(name: string, base: string, open: string): Child {
 	const n = nodeByName(name);
 	if (!n) return empty("server", "Not in the cluster", `Proxmox has no node ${name}, or this token can't see it.`);
@@ -507,7 +541,6 @@ function nodeView(name: string, base: string, open: string): Child {
 	const st = o.status;
 	const online = n.status === "online";
 	const c = conn()!;
-	const wide = phone.on ? { flex: 1 } : undefined;
 	const shell = consoles.get(`node/${name}`);
 	if (o.tab === "shell" && !shell) o.tab = "summary";
 	const tabs = [{ value: "summary", label: "Summary" }, ...(shell ? [{ value: "shell", label: "Shell" }] : []), { value: "guests", label: "Guests" }, { value: "disks", label: "Disks" }, { value: "syslog", label: "Syslog" }];
@@ -517,7 +550,7 @@ function nodeView(name: string, base: string, open: string): Child {
 	else if (o.tab === "disks") body = disksTab(name, o);
 	else if (o.tab === "syslog") {
 		if (o.syslog === undefined && !o.syslogErr) void readSyslog(name, o);
-		body = o.syslogErr ? problem(o.syslogErr) : o.syslog === undefined ? loading("Reading the syslog…") : (
+		body = o.syslogErr ? problem(o.syslogErr) : o.syslog === undefined ? logBones(10) : (
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead("Its last 500 lines", refresh(false, () => void readSyslog(name, o)))}
 				{logBox(`syslog-${name}`, o.syslog, 560, { title: `${name}: syslog` })}
@@ -542,7 +575,7 @@ function nodeView(name: string, base: string, open: string): Child {
 						{usage("Root disk", api.frac(st?.rootfs?.used ?? n.disk, st?.rootfs?.total ?? n.maxdisk), `${api.bytes(st?.rootfs?.used ?? n.disk)} of ${api.bytes(st?.rootfs?.total ?? n.maxdisk)}`)}
 					</ui.card>
 				) : null}
-				{list(facts)}
+				{st || o.statusErr ? list(facts) : factBones([60, 24, 18, 22, 40, 52])}
 				{online ? (
 					<ui.box style={{ gap: 10 }}>
 						<ui.box style={{ flexDirection: "row", alignItems: "center" }}>
@@ -562,28 +595,34 @@ function nodeView(name: string, base: string, open: string): Child {
 				{badge(api.nodeState(n).tone, api.nodeState(n).label)}
 				<ui.text style={faint}>{[`${guests().filter((g) => g.node === name).length} guests`, n.maxcpu ? `${n.maxcpu} CPUs` : "", api.bytes(n.maxmem)].filter(Boolean).join(" · ")}</ui.text>
 				<ui.spacer />
-				{online ? <ui.button size="sm" icon="terminal" onClick={() => void startConsole({ kind: "node", node: name, name }, (e) => void (o.actErr = e), () => void (o.tab = "shell"))} disabled={opening.has(`node/${name}`)} style={wide}>{opening.has(`node/${name}`) ? "Connecting…" : "Shell"}</ui.button> : null}
+				{online ? <ui.button size="sm" icon="terminal" onClick={() => void startConsole({ kind: "node", node: name, name }, (e) => void (o.actErr = e), () => void (o.tab = "shell"))} disabled={opening.has(`node/${name}`)} style={{ flexShrink: 0 }}>{opening.has(`node/${name}`) ? "Connecting…" : "Shell"}</ui.button> : null}
 				{online ? (
 					<ui.menu label={phone.on ? "" : "Power"} icon="more" size="sm" kind={phone.on ? "secondary" : "ghost"} tooltip="Reboot or shut down">
 						<ui.item icon="external" label="Shell in Proxmox" href={api.nodeShellUrl(c, name)} />
 						<ui.separator />
-						<ui.item icon="refresh" label="Reboot…" onClick={() => void (o.confirm = "reboot")} />
-						<ui.item icon="stop" label="Shut down…" danger onClick={() => void (o.confirm = "shutdown")} />
+						<ui.item icon="refresh" label="Reboot…" onClick={() => askNode(name, o, "reboot")} />
+						<ui.item icon="stop" label="Shut down…" danger onClick={() => askNode(name, o, "shutdown")} />
 					</ui.menu>
 				) : null}
 			</ui.box>
-			{o.confirm === "reboot" || o.confirm === "shutdown"
-				? confirmBox(
-						o.confirm === "reboot" ? `Reboot ${name}?` : `Shut ${name} down?`,
-						`${guests().filter((g) => g.node === name && g.status === "running").length} guests running on it ${o.confirm === "reboot" ? "stop while it restarts, and start again only if they start at boot" : "stop, and it stays off until it's turned on at the machine"}.`,
-						o.confirm === "reboot" ? `Reboot ${name}` : `Shut down ${name}`,
-						() => void nodePower(name, o, o.confirm as "reboot" | "shutdown"),
-						() => void (o.confirm = ""),
-					)
-				: null}
 			{o.actErr ? problem(o.actErr) : null}
 			<ui.segmented label="Tabs" style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} value={o.tab} options={tabs} onChange={(v) => void (o.tab = v as OpenedNode["tab"])} />
 			{body}
+		</ui.box>
+	);
+}
+
+/** What a guest's action that runs on is doing, under its buttons, while it does: its dialog closed as it began. */
+function working(busy: string): Child {
+	const [what, arg] = busy.split(/:(.*)/s) as [string, string | undefined];
+	const words: Record<string, string> = { backup: "Backing up", clone: "Cloning", migrate: "Moving to another node", restore: "Restoring the backup", "delete-backup": "Deleting the backup", take: `Taking snapshot ${arg}`, rollback: `Rolling back to ${arg}`, delete: `Deleting snapshot ${arg}` };
+	const text = words[what];
+	if (!text) return null;
+	return (
+		<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s4 s5", borderRadius: "card", backgroundColor: "accentSoft" }}>
+			<ui.spinner />
+			<ui.text style={{ flex: 1, minWidth: 0, ...line }}>{`${text}…`}</ui.text>
+			<ui.text style={faint}>It goes on if you leave.</ui.text>
 		</ui.box>
 	);
 }
@@ -610,19 +649,31 @@ function board(view: View, base: string, open: string, head = false): Child {
 	} else if (view.kind === "node") {
 		title = view.node;
 		search = (state.nodes.get(view.node)?.tab ?? "summary") === "guests";
-	}
-	if (head) return phone.on ? phoneHead(end) : titleBar(title, count, ...(c ? end : []));
-	if (!c) {
-		body = empty("server", "Connect Proxmox", "Give its address and an API token, and its nodes, VMs and containers show here.", <ui.link label="Connect in Settings…" href={settingsHref} />);
-		search = false;
-	} else if (state.needsCode && !state.list) {
+	} else if (view.kind === "add" || view.kind === "edit") title = view.kind === "add" ? "Add a server" : `Change ${current()?.name ?? "server"}`;
+	if (!c) title = "Proxmox";
+	if (head) return phone.on ? phoneHead(end) : titleBar(title, count, ...(c && view.kind !== "add" && view.kind !== "edit" ? end : []));
+	// Connecting, on the page itself: the first server, another, or this one changed.
+	if (!c) return pageSetup("first");
+	if (view.kind === "add" || view.kind === "edit") return pageSetup(view.kind);
+	if (state.needsCode && !state.list) {
 		body = <ui.box style={{ ...columnStyle(), marginTop: "auto", marginBottom: "auto" }}>{codeCard()}</ui.box>;
 		search = false;
+	} else if (state.certificate && !state.list) {
+		body = <ui.box style={{ ...columnStyle(), maxWidth: 560, marginTop: "auto", marginBottom: "auto" }}>{certPrompt()}</ui.box>;
+		search = false;
 	} else if (state.err && !state.list) {
-		body = empty("alert-circle", "Proxmox didn't answer", state.err, state.certificate ? <ui.link label="Trust its certificate in Settings…" href={settingsHref} /> : <ui.button onClick={() => void readList()}>Try again</ui.button>);
+		body = empty(
+			"alert-circle",
+			`${current()?.name ?? "Proxmox"} didn't answer`,
+			state.err,
+			<ui.box style={{ flexDirection: "row", gap: 8 }}>
+				<ui.button kind="primary" icon="refresh" onClick={() => void readList()}>Try again</ui.button>
+				<ui.button icon="pencil" onClick={() => ui.navTo(PAGE, "edit")}>Change it…</ui.button>
+			</ui.box>,
+		);
 		search = false;
 	} else if (!state.list) {
-		body = loading("Reading Proxmox…", true);
+		return view.kind === "guests" ? guestsBones() : view.kind === "tasks" ? tasksBones() : view.kind === "storage" ? storageBones() : view.kind === "backups" ? backupsBones() : view.kind === "node" ? nodeBones() : overviewBones();
 	} else {
 		const inner = view.kind === "overview" ? overview(base, open) : view.kind === "guests" ? guestsView(base, open) : view.kind === "tasks" ? tasksView() : view.kind === "storage" ? storageView() : view.kind === "backups" ? backupsView(open, (id) => openIn(base, id)) : nodeView(view.node, base, open);
 		body = (
@@ -702,7 +753,7 @@ function summaryTab(g: Guest, o: OpenedGuest): Child {
 
 function hardwareTab(g: Guest, o: OpenedGuest): Child {
 	if (o.configErr && !o.config) return problem(o.configErr);
-	if (!o.config) return loading("Reading its configuration…");
+	if (!o.config) return factBones([20, 24, 34, 52, 60, 18, 26, 22]);
 	const rows = api.configRows(g.type, o.config);
 	const desc = String(o.config.description ?? "").trim();
 	return (
@@ -727,56 +778,63 @@ function hardwareTab(g: Guest, o: OpenedGuest): Child {
 	);
 }
 
+/** Takes a snapshot of a guest: its name, what it's before, and a running VM's memory if wanted. */
+function takeSnapshot(g: Guest, o: OpenedGuest) {
+	o.snapForm = { name: "", description: "", vmstate: false };
+	showDialog(
+		"snapshot",
+		() => {
+			const f = o.snapForm;
+			if (!f) return null;
+			const nameOk = /^[A-Za-z][A-Za-z0-9_-]{1,39}$/.test(f.name);
+			const go = () => {
+				if (!nameOk) return;
+				void snapAction(g, o, "take", f.name, f.description, f.vmstate);
+				closeDialog("snapshot");
+			};
+			return dialogFrame({
+				title: `Take a snapshot of ${api.guestName(g)}`,
+				icon: "camera",
+				body: [
+					<ui.field key="snapname" autoFocus value={f.name} placeholder="Its name: pre-upgrade" onChange={(v) => void (f.name = v)} onSubmit={go} />,
+					!nameOk && f.name ? <ui.text key="bad" style={{ fontSize: "small", color: "red" }}>A letter first, then letters, digits, - or _; 2 to 40 of them.</ui.text> : null,
+					<ui.field key="snapdesc" value={f.description} placeholder="What it's before (optional)" onChange={(v) => void (f.description = v)} onSubmit={go} />,
+					g.type === "qemu" && g.status === "running" ? <ui.checkbox key="mem" label="Include its memory, so it resumes running" checked={f.vmstate} onChange={(v) => void (f.vmstate = v)} /> : null,
+				],
+				actions: [dialogButton("Cancel", () => closeDialog("snapshot"), "ghost"), dialogButton("Take snapshot", go, "primary", !nameOk || !!o.busy)],
+			});
+		},
+		() => void (o.snapForm = undefined),
+	);
+}
+
 function snapshotsTab(g: Guest, o: OpenedGuest): Child {
 	if (o.snaps === undefined && !o.snapsErr) void readSnapshots(g, o);
 	const running = g.status === "running";
-	const f = o.snapForm;
-	const nameOk = !f || /^[A-Za-z][A-Za-z0-9_-]{1,39}$/.test(f.name);
 	return (
 		<ui.box style={{ gap: 12 }}>
-			{f ? (
-				<ui.card padding="s5 s6" gap="s4">
-					<ui.text style={{ fontWeight: 500 }}>Take a snapshot</ui.text>
-					<ui.field key="snapname" autoFocus value={f.name} placeholder="Its name: pre-upgrade" onChange={(v) => void (f.name = v)} onSubmit={() => nameOk && f.name && void snapAction(g, o, "take", f.name, f.description, f.vmstate)} />
-					{!nameOk && f.name ? <ui.text style={{ fontSize: "small", color: "red" }}>A letter first, then letters, digits, - or _; 2 to 40 of them.</ui.text> : null}
-					<ui.field key="snapdesc" value={f.description} placeholder="What it's before (optional)" onChange={(v) => void (f.description = v)} />
-					{g.type === "qemu" && running ? <ui.checkbox label="Include its memory, so it resumes running" checked={f.vmstate} onChange={(v) => void (f.vmstate = v)} /> : null}
-					<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-						<ui.button kind="ghost" onClick={() => void (o.snapForm = undefined)}>Cancel</ui.button>
-						<ui.button kind="primary" disabled={!f.name || !nameOk || !!o.busy} onClick={() => void snapAction(g, o, "take", f.name, f.description, f.vmstate)}>{o.busy.startsWith("take:") ? "Taking…" : "Take snapshot"}</ui.button>
-					</ui.box>
-				</ui.card>
-			) : null}
 			{sectionHead(
 				"Snapshots",
 				refresh(false, () => void readSnapshots(g, o)),
-				f ? null : <ui.button key="take" size="sm" icon="camera" onClick={() => void (o.snapForm = { name: "", description: "", vmstate: false })}>Take snapshot</ui.button>,
+				g.template ? null : <ui.button key="take" size="sm" icon="camera" disabled={!!o.busy} onClick={() => takeSnapshot(g, o)}>Take snapshot</ui.button>,
 			)}
-			{o.snapsErr ? problem(o.snapsErr) : o.snaps === undefined ? loading("Reading snapshots…") : !o.snaps.length ? <ui.text style={{ color: "text3", padding: 12 }}>No snapshots.</ui.text> : list(
+			{o.snapsErr ? problem(o.snapsErr) : o.snaps === undefined ? rowBones([36, 44], { badge: false }) : !o.snaps.length ? <ui.text style={{ color: "text3", padding: 12 }}>No snapshots.</ui.text> : list(
 				o.snaps.map((s) => {
 					const busy = o.busy.endsWith(`:${s.name}`);
 					return (
-						<ui.box key={s.name} style={{ minWidth: 0 }}>
-							<ui.box style={{ ...rowOf(), hover: {} }}>
-								<ui.icon icon="camera" style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
-								<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-									<ui.text style={{ fontWeight: 500, ...line }}>{s.name}</ui.text>
-									<ui.text style={{ ...faint, ...line }}>{[s.snaptime ? new Date(s.snaptime * 1000).toLocaleString() : "", s.description?.trim() ?? ""].filter(Boolean).join(" · ")}</ui.text>
-								</ui.box>
-								{s.vmstate ? badge("muted", "With memory") : null}
-								{busy ? <ui.spinner /> : (
-									<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
-										<ui.item icon="undo" label="Roll back to it…" onClick={() => void (o.confirm = `rollback:${s.name}`)} />
-										<ui.item icon="trash" label="Delete…" danger onClick={() => void (o.confirm = `delete:${s.name}`)} />
-									</ui.menu>
-								)}
+						<ui.box key={s.name} style={{ ...rowOf(), hover: {} }}>
+							<ui.icon icon="camera" style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
+							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+								<ui.text style={{ fontWeight: 500, ...line }}>{s.name}</ui.text>
+								<ui.text style={{ ...faint, ...line }}>{[s.snaptime ? new Date(s.snaptime * 1000).toLocaleString() : "", s.description?.trim() ?? ""].filter(Boolean).join(" · ")}</ui.text>
 							</ui.box>
-							{o.confirm === `rollback:${s.name}`
-								? <ui.box style={{ padding: "0 s4 s4" }}>{confirmBox(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name), () => void (o.confirm = ""))}</ui.box>
-								: null}
-							{o.confirm === `delete:${s.name}`
-								? <ui.box style={{ padding: "0 s4 s4" }}>{confirmBox(`Delete ${s.name}?`, "It can't be rolled back to after.", "Delete snapshot", () => void snapAction(g, o, "delete", s.name), () => void (o.confirm = ""), "Keep it")}</ui.box>
-								: null}
+							{s.vmstate ? badge("muted", "With memory") : null}
+							{busy ? <ui.spinner /> : (
+								<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
+									<ui.item icon="undo" label="Roll back to it…" onClick={() => confirmDialog(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name), { icon: "undo", tone: "amber" })} />
+									<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${s.name}?`, "It can't be rolled back to after.", "Delete snapshot", () => void snapAction(g, o, "delete", s.name), { keep: "Keep it", icon: "trash" })} />
+								</ui.menu>
+							)}
 						</ui.box>
 					);
 				}),
@@ -787,7 +845,7 @@ function snapshotsTab(g: Guest, o: OpenedGuest): Child {
 
 function guestTasksTab(g: Guest): Child {
 	if (state.tasks === undefined || Date.now() - state.tasksAt > 10_000) void readTasks();
-	if (!state.tasks) return loading("Reading tasks…");
+	if (!state.tasks) return rowBones([44, 38, 50], { badge: true, chevron: true });
 	const ts = state.tasks.filter((t) => t.id === String(g.vmid));
 	if (!ts.length) return <ui.text style={{ color: "text3", padding: 12 }}>No recent tasks.</ui.text>;
 	return list(ts.map((t) => taskRow(t, openTask === t.upid, toggleTask(t))));
@@ -801,7 +859,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 				<ui.box dragWindow style={top}>
 					<ui.iconButton icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />
 				</ui.box>
-				{state.list ? empty("cube", "Not in the cluster", `Proxmox has no guest ${id}, or this token can't see it.`) : loading("Reading Proxmox…", true)}
+				{state.list ? empty("cube", "Not in the cluster", `Proxmox has no guest ${id}, or this token can't see it.`) : guestBones()}
 			</ui.box>
 		);
 	}
@@ -822,7 +880,11 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 		reboot: [`Reboot ${api.guestName(g)}?`, "It's asked to restart: what it serves is down until it's back.", "Reboot"],
 		stop: [`Stop ${api.guestName(g)} at once?`, "As pulling its plug: it doesn't shut down, and what wasn't written to its disks is lost. Shut down asks it first.", "Stop now"],
 	};
-	const ask = askFirst[o.confirm];
+	const ask = (what: "shutdown" | "reboot" | "stop") => {
+		const [title, detail, act] = askFirst[what]!;
+		confirmDialog(title, detail, act, () => void press(g, o, what), { keep: "Keep it running", icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" });
+	};
+	setGo((id) => openIn(base, id));
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			<ui.scroll style={{ flexGrow: 1, minHeight: 0, minWidth: 0 }}>
@@ -862,25 +924,24 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 									<ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>
 								)
 							) : null}
-							{running ? <ui.button icon="stop" disabled={!!o.busy} onClick={() => void (o.confirm = "shutdown")} style={wide}>{doing("shutdown") ? "Shutting down…" : "Shut down"}</ui.button> : null}
+							{running ? <ui.button icon="stop" disabled={!!o.busy} onClick={() => ask("shutdown")} style={wide}>{doing("shutdown") ? "Shutting down…" : "Shut down"}</ui.button> : null}
 							{/* On a phone two take the row, wide enough for their words: Reboot is in More. */}
-							{running && !phone.on ? <ui.button icon="refresh" disabled={!!o.busy} onClick={() => void (o.confirm = "reboot")} style={wide}>{doing("reboot") ? "Rebooting…" : "Reboot"}</ui.button> : null}
+							{running && !phone.on ? <ui.button icon="refresh" disabled={!!o.busy} onClick={() => ask("reboot")} style={wide}>{doing("reboot") ? "Rebooting…" : "Reboot"}</ui.button> : null}
 							<ui.menu label={phone.on ? "" : "More actions"} tooltip="More actions" icon="more" kind={phone.on ? "secondary" : "ghost"}>
-								{running && phone.on ? <ui.item icon="refresh" label="Reboot…" onClick={() => void (o.confirm = "reboot")} /> : null}
+								{running && phone.on ? <ui.item icon="refresh" label="Reboot…" onClick={() => ask("reboot")} /> : null}
 								{running && g.type === "qemu" ? <ui.item icon="pause" label="Pause" onClick={() => void press(g, o, "suspend")} /> : null}
-								<ui.item icon="camera" label="Take snapshot…" onClick={() => { o.tab = "snapshots"; o.snapForm = { name: "", description: "", vmstate: false }; }} />
+								<ui.item icon="camera" label="Take snapshot…" onClick={() => { o.tab = "snapshots"; takeSnapshot(g, o); }} />
 								<ui.item icon="archive" label="Back up now…" onClick={() => { o.tab = "backups"; openForm(g, o, "backup"); }} />
 								<ui.item icon="copy" label="Clone…" onClick={() => openForm(g, o, "clone")} />
 								{otherNodes(g.node).length ? <ui.item icon="arrow-right" label="Move to another node…" onClick={() => openForm(g, o, "migrate")} /> : null}
 								<ui.item icon="pencil" label="Edit…" onClick={() => openForm(g, o, "edit")} />
 								<ui.item icon="tag" label="Copy vmid" onClick={() => ui.copy(String(g.vmid))} />
 								{running || paused ? <ui.separator /> : null}
-								{running || paused ? <ui.item icon="stop" label="Stop at once…" danger onClick={() => void (o.confirm = "stop")} /> : null}
+								{running || paused ? <ui.item icon="stop" label="Stop at once…" danger onClick={() => ask("stop")} /> : null}
 							</ui.menu>
 						</ui.box>
 					)}
-					{guestForm(g, o, (id) => openIn(base, id))}
-					{ask ? confirmBox(ask[0], ask[1], ask[2], () => void press(g, o, o.confirm as api.Power), () => void (o.confirm = ""), "Keep it running") : null}
+					{working(o.busy)}
 					{o.actErr ? problem(o.actErr) : null}
 
 					<ui.segmented style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} label="Tabs" value={o.tab} options={tabs} onChange={(v) => void (o.tab = v as OpenedGuest["tab"])} />

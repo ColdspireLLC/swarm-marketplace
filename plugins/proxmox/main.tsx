@@ -15,13 +15,16 @@ import { shape } from "./servers";
 import { checkBackups, stopWatchingBackups, watchBackups } from "./watch";
 import { conn, forget, PAGE, readList, stopAll, syncNav } from "./store";
 import { registerLogOverlay } from "./view";
+import { overviewBones } from "./bones";
+import { registerDialog } from "./dialog";
 
 export function activate() {
 	registerCli();
 	ui.shareIcon({ id: "logo", path: "proxmox.svg" });
-	ui.nav({ id: PAGE, title: "Proxmox", icon: "proxmox:logo", order: 51, fill: true, bare: true, items: [], render: renderPage });
+	ui.nav({ id: PAGE, title: "Proxmox", icon: "proxmox:logo", order: 51, fill: true, bare: true, items: [], skeleton: overviewBones(), render: renderPage });
 	ui.page({ id: PAGE, title: "Proxmox", icon: "proxmox:logo", render: settingsPage });
 	registerLogOverlay();
+	registerDialog();
 	// A ticket kept as a sign-in renews it changes nothing shown.
 	let was = shape();
 	settings.onChange(() => {

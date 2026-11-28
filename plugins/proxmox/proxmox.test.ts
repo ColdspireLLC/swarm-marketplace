@@ -222,21 +222,18 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	const srv = await proxmox(t);
 	const w = await t.window();
 	await w.resize(1440, 900);
+	// Connected on the page itself, not sent to Settings.
 	await w.click("Proxmox");
-	await w.see("Connect Proxmox");
-	await w.settings("Proxmox");
+	await w.see("Connect Proxmox VE");
+	await w.see("Making a token");
 	await w.click("https://pve.local:8006");
 	await w.type(srv.url);
 	await w.click("root@pam!swarm");
 	await w.type(TOKEN_ID);
 	await w.click("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx");
 	await w.type(SECRET);
+	await w.screenshot("proxmox-connect");
 	await w.click("Connect");
-	await w.see("Connected");
-	await w.see(`As ${TOKEN_ID}`);
-	await w.screenshot("proxmox-settings");
-
-	await w.click("Proxmox");
 	await w.see("Nodes of homelab");
 	await w.see("pve2 is offline");
 	await w.see("local-lvm on pve1 is 95% full");
@@ -244,6 +241,10 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.see("Busiest now");
 	await w.see("Start windows");
 	await w.screenshot("proxmox-overview");
+	await w.settings("Proxmox");
+	await w.see(`As ${TOKEN_ID}`);
+	await w.screenshot("proxmox-settings");
+	await w.click("Proxmox");
 
 	await w.click("web, Running");
 	await w.see("192.168.1.50");
@@ -271,7 +272,7 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.click("Its name: pre-upgrade");
 	await w.type("pre-deploy");
 	await w.screenshot("proxmox-snapshot");
-	await w.click("Take snapshot");
+	await w.key("Enter");
 	await w.see("Took snapshot pre-deploy of web.");
 	await w.see("pre-deploy");
 
@@ -286,7 +287,7 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.click("Back up now");
 	await w.see("Snapshot: it keeps running");
 	await w.screenshot("proxmox-backup");
-	await w.click("Back up now");
+	await w.click("Start backup");
 	await w.see("Backed up web to pbs.");
 	await w.click(`Act on the backup of ${new Date((now - 86400) * 1000).toLocaleString()}`);
 	await w.click("Restore…");

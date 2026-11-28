@@ -15,7 +15,7 @@ function connFor(server: unknown): Conn | null {
 
 function needFor(server: unknown): Conn {
 	const c = connFor(server);
-	if (!c) throw new PluginCliError("Proxmox isn't connected.", { code: "not_connected", hint: "Connect it in Swarm: Settings, Proxmox." });
+	if (!c) throw new PluginCliError("Proxmox isn't connected.", { code: "not_connected", hint: "Connect it in Swarm: open the Proxmox page, or Settings, Proxmox." });
 	return c;
 }
 

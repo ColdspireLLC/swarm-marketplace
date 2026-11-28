@@ -76,12 +76,14 @@ export function loading(what = "Loading…", big = false): Child {
 }
 
 /** Figures in a row, a line between each, in one card; on a phone, two by two. */
-export function stats(items: { value: string; label: string; tone?: "green" | "amber" | "red" | "accent" }[]): Child {
+export function stats(items: { value: string; label: string; tone?: "green" | "amber" | "red" | "accent"; fill?: number; fillTone?: "accent" | "green" | "amber" | "red" }[]): Child {
+	const bar = (it: (typeof items)[number]) => (it.fill === undefined ? null : <ui.box style={{ marginTop: 6 }}>{meter(it.fill, it.fillTone)}</ui.box>);
 	if (phone.on) {
 		const cell = (it: (typeof items)[number]) => (
 			<ui.box key={it.label} style={{ ...phoneCard, flex: 1, minWidth: 0, padding: "12 14", gap: 2 }}>
 				<ui.text style={{ fontSize: 20, fontWeight: 500, color: it.tone ?? "text" }}>{it.value}</ui.text>
 				<ui.text style={{ ...faint, ...line }}>{it.label}</ui.text>
+				{bar(it)}
 			</ui.box>
 		);
 		const rows: Child[] = [];
@@ -95,54 +97,10 @@ export function stats(items: { value: string; label: string; tone?: "green" | "a
 				<ui.box key={it.label} style={{ flex: 1, minWidth: 0, padding: "s4 s5", gap: 2 }}>
 					<ui.text style={{ fontSize: 18, fontWeight: 500, color: it.tone ?? "text" }}>{it.value}</ui.text>
 					<ui.text style={{ ...faint, ...line }}>{it.label}</ui.text>
+					{bar(it)}
 				</ui.box>,
 			])}
 		</ui.card>
-	);
-}
-
-/** A bone of a loading shape: a line or a mark still to come. */
-export const bone = (width: number | `${number}%`, height = 10, style?: Style): Child => (
-	<ui.box style={{ width, height, flexShrink: 0, borderRadius: 4, backgroundColor: "hover", animation: { name: "shimmer" }, ...style }} />
-);
-
-/** The overview's shape while Proxmox is first read, as the page lays it out: the search, the counts, and rows in cards under their headings. */
-export function overviewBones(): Child {
-	const rows = (widths: number[]) => (
-		<ui.card padding="s0" gap="s0">
-			{widths.map((w, i) => (
-				<ui.box key={i} style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s4 s5", minHeight: 51, borderTop: i ? "1px solid divider" : undefined }}>
-					{bone(14, 14)}
-					<ui.box style={{ flex: 1, minWidth: 0, gap: 7 }}>
-						{bone(`${w}%`)}
-						{bone(`${w * 0.7}%`, 8)}
-					</ui.box>
-					{bone(52, 18)}
-				</ui.box>
-			))}
-		</ui.card>
-	);
-	return (
-		<ui.box style={{ ...columnStyle(), flexGrow: 1, minHeight: 0, overflow: "hidden", gap: 16 }}>
-			{bone("100%", 28, { marginBottom: -4 })}
-			<ui.card padding="s0" gap="s0" style={{ flexDirection: "row" }}>
-				{[0, 1, 2, 3].map((i) => [
-					i ? <ui.box key={`line-${i}`} style={{ width: 1, flexShrink: 0, alignSelf: "stretch", backgroundColor: "divider" }} /> : null,
-					<ui.box key={i} style={{ flex: 1, minWidth: 0, padding: "s4 s5", gap: 8 }}>
-						{bone(36, 16)}
-						{bone(64, 8)}
-					</ui.box>,
-				])}
-			</ui.card>
-			<ui.box style={{ gap: 8 }}>
-				{bone(110)}
-				{rows([34])}
-			</ui.box>
-			<ui.box style={{ gap: 8 }}>
-				{bone(130)}
-				{rows([52, 44, 60, 38])}
-			</ui.box>
-		</ui.box>
 	);
 }
 
@@ -302,104 +260,194 @@ export interface Series {
 	values: (number | undefined)[];
 	color: "accent" | "green" | "amber" | "red" | "violet";
 	format: (v: number) => string;
+	/** Bytes: its scale marked at round numbers of KiB, MiB, GiB. */
+	binary?: boolean;
 }
 
-const W = 600;
-const H = 110;
+/** A scale's top past the largest value: 1, 2, 2.5 or 5 of its power of ten, as a person would mark an axis. */
+export function niceTop(v: number, binary = false): number {
+	if (!(v > 0) || !isFinite(v)) return 1;
+	if (binary && v >= 1024) {
+		const k = 1024 ** Math.floor(Math.log(v) / Math.log(1024));
+		return niceTop(v / k) * k;
+	}
+	const p = Math.pow(10, Math.floor(Math.log10(v)));
+	for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * p * 1.0001) return m * p;
+	return 10 * p;
+}
 
 /**
- * A graph of the last hour (or day, or week), as Swarm's Usage draws its:
- * each series an area under its line, the scale from 0 to max (or the
- * largest value), and a tip at each point naming its time and values.
+ * A run of points as a smooth line through each, that never overshoots
+ * between two (Fritsch and Carlson's monotone cubic): a graph's line
+ * doesn't dip below 0 or rise past a peak it didn't have.
  */
-export function graph(key: string, title: string, times: number[], series: Series[], max?: number): Child {
+export function smoothPath(xs: number[], ys: number[]): string {
+	const n = xs.length;
+	if (n < 2) return "";
+	const f = (v: number) => (Math.round(v * 10) / 10).toString();
+	if (n === 2) return `M${f(xs[0]!)} ${f(ys[0]!)}L${f(xs[1]!)} ${f(ys[1]!)}`;
+	const d: number[] = [];
+	for (let i = 0; i < n - 1; i++) d.push((ys[i + 1]! - ys[i]!) / (xs[i + 1]! - xs[i]! || 1));
+	const m: number[] = [d[0]!];
+	for (let i = 1; i < n - 1; i++) m.push(d[i - 1]! * d[i]! <= 0 ? 0 : (d[i - 1]! + d[i]!) / 2);
+	m.push(d[n - 2]!);
+	for (let i = 0; i < n - 1; i++) {
+		if (d[i] === 0) {
+			m[i] = 0;
+			m[i + 1] = 0;
+			continue;
+		}
+		const a = m[i]! / d[i]!;
+		const b = m[i + 1]! / d[i]!;
+		const h = a * a + b * b;
+		if (h > 9) {
+			const t = 3 / Math.sqrt(h);
+			m[i] = t * a * d[i]!;
+			m[i + 1] = t * b * d[i]!;
+		}
+	}
+	let out = `M${f(xs[0]!)} ${f(ys[0]!)}`;
+	for (let i = 0; i < n - 1; i++) {
+		const dx = (xs[i + 1]! - xs[i]!) / 3;
+		out += `C${f(xs[i]! + dx)} ${f(ys[i]! + m[i]! * dx)} ${f(xs[i + 1]! - dx)} ${f(ys[i + 1]! - m[i + 1]! * dx)} ${f(xs[i + 1]!)} ${f(ys[i + 1]!)}`;
+	}
+	return out;
+}
+
+/** How wide a graph's card is drawn for, by where it is: the drawing keeps its proportions in whatever width it gets, so a guess near it keeps lines and labels their size. */
+export type GraphPlace = "column" | "half" | "pane";
+
+const graphWidth = (place: GraphPlace) => (phone.on ? 330 : place === "half" ? 310 : place === "pane" ? 520 : 660);
+
+/**
+ * A graph of the last hour (or day, or week): the latest value large
+ * over it, each series a smooth line over a fading area, a scale on the
+ * left marked at its top and middle, the time under it, and a card at
+ * each point naming its time and values. Its drawing has the card's
+ * proportions and is fitted whole ("contain"), never stretched.
+ */
+export function graph(key: string, title: string, times: number[], series: Series[], opts: { max?: number; place?: GraphPlace; of?: string } = {}): Child {
 	const n = times.length;
-	const top = max ?? Math.max(1e-9, ...series.flatMap((s) => s.values.filter((v): v is number => v !== undefined && isFinite(v))));
-	const now = series.map((s) => [...s.values].reverse().find((v) => v !== undefined));
-	const x = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * W);
-	const y = (v: number) => H - 4 - (Math.min(v, top) / top) * (H - 8);
+	const W = graphWidth(opts.place ?? "column");
+	const H = phone.on ? 92 : opts.place === "half" ? 96 : 112;
+	const finite = (v: number | undefined): v is number => v !== undefined && isFinite(v);
+	const largest = Math.max(0, ...series.flatMap((s) => s.values.filter(finite)));
+	const top = opts.max ?? niceTop(largest, series.some((s) => s.binary));
+	const now = series.map((s) => [...s.values].reverse().find(finite));
+	const peak = series.map((s) => Math.max(...s.values.filter(finite), -Infinity));
 	const span = n > 1 ? times[n - 1]! - times[0]! : 0;
 	const when = (t: number) => {
 		const d = new Date(t * 1000);
 		const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-		return span > 2 * 86400 ? `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${hm}` : hm;
+		return span > 2 * 86400 ? `${d.toLocaleDateString(undefined, { weekday: "short" })} ${hm}` : hm;
 	};
+	const fmt = series[0]?.format ?? String;
+	// The scale's marks in a gutter of their own at the left, as wide as the longer's text.
+	const marks = [top, top / 2].map(fmt);
+	const L = Math.ceil(Math.max(...marks.map((m) => m.length)) * 5.6 + 8);
+	const R = 4; // room for the latest point's dot
+	const T = 6;
+	const B = H - 1;
+	const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
+	const y = (v: number) => B - (Math.max(0, Math.min(v, top)) / top) * (B - T);
+	const headValue = (i: number) => (now[i] === undefined ? "—" : series[i]!.format(now[i]!));
 	return (
-		<ui.card key={key} padding={phone.on ? "s3 s4" : "s4 s5"} gap="s3">
-			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
-				<ui.text style={{ fontWeight: 500, fontSize: 13 }}>{title}</ui.text>
-				<ui.spacer />
-				{series.map((s, i) => (
-					<ui.box key={s.name} style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
-						<ui.box style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: s.color }} />
-						<ui.text style={faint}>{series.length > 1 ? `${s.name} ${now[i] === undefined ? "—" : s.format(now[i]!)}` : now[i] === undefined ? "—" : s.format(now[i]!)}</ui.text>
-					</ui.box>
-				))}
+		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0 }}>
+			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+				<ui.box style={{ flex: 1, minWidth: 0, gap: 3 }}>
+					<ui.text style={{ ...faint, fontWeight: 500, color: "text2" }}>{title}</ui.text>
+					{series.length === 1 ? (
+						<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
+							<ui.text style={{ fontSize: 20, fontWeight: 600, letterSpacing: -0.2 }}>{headValue(0)}</ui.text>
+							{opts.of ? <ui.text style={faint}>{opts.of}</ui.text> : null}
+						</ui.box>
+					) : (
+						<ui.box style={{ flexDirection: "row", gap: 14, flexWrap: "wrap", alignItems: "baseline" }}>
+							{series.map((s, i) => (
+								<ui.box key={s.name} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+									<ui.box style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: s.color }} />
+									<ui.text style={{ fontSize: 15, fontWeight: 600 }}>{headValue(i)}</ui.text>
+									<ui.text style={faint}>{s.name}</ui.text>
+								</ui.box>
+							))}
+						</ui.box>
+					)}
+				</ui.box>
+				{n >= 2 && series.length === 1 && isFinite(peak[0]!) ? <ui.text style={{ ...faint, marginTop: 1 }}>{`Peak ${series[0]!.format(peak[0]!)}`}</ui.text> : null}
 			</ui.box>
 			{n < 2 ? (
-				<ui.box style={{ height: 80, alignItems: "center", justifyContent: "center" }}>
-					<ui.text style={faint}>No data yet.</ui.text>
+				<ui.box style={{ height: 72, alignItems: "center", justifyContent: "center", borderRadius: "control", backgroundColor: "color-mix(in srgb, text 3%, transparent)" }}>
+					<ui.text style={faint}>Nothing to draw yet.</ui.text>
 				</ui.box>
 			) : (
-				<ui.canvas
-					label={`${title}, ${series.map((s, i) => `${s.name} ${now[i] === undefined ? "none" : s.format(now[i]!)}`).join(", ")}`}
-					width={W}
-					height={H}
-					fit="fill"
-					style={{ width: "100%", height: 80 }}
-					draw={(g) => {
-						for (const f of [0.5, 1]) g.line(0, y(top * f), W, y(top * f), { stroke: "divider", lineWidth: 1 });
-						g.line(0, H - 4, W, H - 4, { stroke: "divider", lineWidth: 1 });
-						for (const s of series) {
-							// Each run of points Proxmox has, apart: no line across a gap.
-							let run: number[] = [];
-							const flush = () => {
-								if (run.length >= 4) {
-									g.poly([...run, run[run.length - 2]!, H - 4, run[0]!, H - 4], { fill: s.color, opacity: 0.14 }, true);
-									g.poly(run, { stroke: s.color, lineWidth: 2 });
+				<ui.box style={{ gap: 6 }}>
+					<ui.canvas
+							label={`${title}, ${series.map((s, i) => `${s.name} ${now[i] === undefined ? "none" : s.format(now[i]!)}`).join(", ")}`}
+							width={W}
+							height={H}
+							fit="contain"
+							draw={(g) => {
+								[1, 0.5].forEach((f, i) => {
+									g.line(L, y(top * f), W, y(top * f), { stroke: "divider", lineWidth: 1, opacity: 0.7 });
+									g.text(L - 8, y(top * f), marks[i]!, "text3", { size: 10, align: "end", baseline: "middle" });
+								});
+								g.line(L, B, W, B, { stroke: "divider", lineWidth: 1 });
+								g.text(L - 8, B - 2, "0", "text3", { size: 10, align: "end", baseline: "middle" });
+								for (const s of series) {
+									// Each run of points Proxmox has, apart: no line across a gap.
+									let xs: number[] = [];
+									let ys: number[] = [];
+									const flush = () => {
+										if (xs.length >= 2) {
+											const d = smoothPath(xs, ys);
+											g.path(`${d}L${xs[xs.length - 1]} ${B}L${xs[0]} ${B}Z`, { fill: `linear-gradient(180deg, color-mix(in srgb, ${s.color} 26%, transparent), color-mix(in srgb, ${s.color} 2%, transparent))` });
+											g.path(d, { stroke: s.color, lineWidth: 1.75 });
+										}
+										xs = [];
+										ys = [];
+									};
+									s.values.forEach((v, i) => {
+										if (!finite(v)) return flush();
+										xs.push(x(i));
+										ys.push(y(v));
+									});
+									flush();
+									// The latest point, where the line ends.
+									const last = s.values.length - 1;
+									const lv = s.values[last];
+									if (finite(lv)) {
+										g.circle(x(last), y(lv), 4.5, { fill: s.color, opacity: 0.2 });
+										g.circle(x(last), y(lv), 2.5, { fill: s.color });
+									}
 								}
-								run = [];
-							};
-							s.values.forEach((v, i) => {
-								if (v === undefined || !isFinite(v)) return flush();
-								run.push(x(i), y(v));
-							});
-							flush();
-						}
-						const w = W / n;
-						times.forEach((t, i) =>
-							g.hit(`p${i}`, Math.max(0, x(i) - w / 2), 0, w, H, {
-								title: when(t),
-								rows: series.map((s) => ({ label: s.name, value: s.values[i] === undefined ? "—" : s.format(s.values[i]!), color: s.color })),
-							}),
-						);
-					}}
-				/>
-			)}
-			{n >= 2 ? (
-				<ui.box style={{ flexDirection: "row" }}>
-					<ui.text style={faint}>{when(times[0]!)}</ui.text>
-					<ui.spacer />
-					<ui.text style={faint}>{when(times[n - 1]!)}</ui.text>
+								const w = (W - L - R) / Math.max(1, n - 1);
+								times.forEach((t, i) =>
+									g.hit(`p${i}`, Math.max(L, x(i) - w / 2), 0, w, H, {
+										title: when(t),
+										rows: series.map((s) => ({ label: s.name, value: s.values[i] === undefined ? "—" : s.format(s.values[i]!), color: s.color })),
+									}),
+								);
+							}}
+						/>
+					<ui.box style={{ flexDirection: "row" }}>
+						<ui.box style={{ width: `${Math.round((L / W) * 1000) / 10}%`, flexShrink: 0 }} />
+						<ui.text style={{ ...faint, fontSize: 10 }}>{when(times[0]!)}</ui.text>
+						<ui.spacer />
+						{phone.on ? null : <ui.text style={{ ...faint, fontSize: 10 }}>{when(times[Math.floor((n - 1) / 2)]!)}</ui.text>}
+						{phone.on ? null : <ui.spacer />}
+						<ui.text style={{ ...faint, fontSize: 10 }}>{span > 2 * 86400 ? when(times[n - 1]!) : "Now"}</ui.text>
+					</ui.box>
 				</ui.box>
-			) : null}
+			)}
 		</ui.card>
 	);
 }
 
-/** A question before what can't be undone at once, as Swarm asks it: what happens, then the act and a way out. */
-export function confirmBox(title: string, detail: string, act: string, onYes: () => void, onNo: () => void, keep = "Cancel"): Child {
-	return (
-		<ui.box style={{ flexDirection: "row", gap: "s4", alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "redSoft" }}>
-			<ui.icon icon="alert" style={{ width: 15, height: 15, color: "red", flexShrink: 0 }} />
-			<ui.box style={{ flex: 1, minWidth: 0, gap: 8 }}>
-				<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
-				<ui.text style={{ fontSize: "small", color: "text2" }}>{detail}</ui.text>
-				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-					<ui.button kind="danger" size="sm" onClick={onYes}>{act}</ui.button>
-					<ui.button kind="ghost" size="sm" onClick={onNo}>{keep}</ui.button>
-				</ui.box>
-			</ui.box>
-		</ui.box>
-	);
+/** Graphs in rows: two side by side where there's room (a node's page on a desktop), else one under another. */
+export function graphRows(rows: Child[][]): Child {
+	return <ui.box style={{ gap: 12 }}>{(phone.on ? rows.flat().map((c) => [c]) : rows).map((r, i) => (r.length === 1 ? r[0] : (
+					<ui.box key={`row${i}`} style={{ flexDirection: "row", gap: 12 }}>
+						{r.map((c, j) => <ui.box key={j} style={{ flex: 1, flexBasis: 0, minWidth: 0 }}>{c}</ui.box>)}
+					</ui.box>
+				)))}</ui.box>;
 }

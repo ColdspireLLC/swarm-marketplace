@@ -5,7 +5,7 @@ description: "Look at and act on the user's Proxmox VE: its nodes, VMs and conta
 
 # Proxmox
 
-The user's Proxmox VE servers, connected in Swarm (Settings, Proxmox).
+The user's Proxmox VE servers, connected in Swarm (its Proxmox page, or Settings, Proxmox).
 Use `swarm proxmox` for them, not Proxmox's API with curl or `pvesh` over
 ssh: the tokens and passwords stay in Swarm. A GUEST is a VM's or
 container's vmid (`100`) or its name. Add `--json` where a script reads
