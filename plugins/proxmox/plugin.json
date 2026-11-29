@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "proxmox",
   "name": "Proxmox",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Your Proxmox VE servers in Swarm: nodes, VMs and containers with their graphs, consoles and screens; power, new guests, snapshots, backups, clones and moves; firewalls, high availability and Ceph; alerts; and agents that do the same.",
   "adds": [
     "App page",
