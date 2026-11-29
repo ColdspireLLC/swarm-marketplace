@@ -67,11 +67,13 @@ export function runAt(w: Where, program: string, args: string[], o: RunOptions =
 
 interface Listed {
 	id: string;
-	screens?: { id: string; serial?: string }[];
+	screens?: { id: string; serial?: string; keys?: string[] }[];
 }
 
 /** The screens' ids by machine ("server" for Swarm's own computer) and serial, as Swarm last listed them. */
 export const screenIds = ui.store(new Map<string, string>(), { shallow: true });
+/** Each screen's own keys by name, as Swarm last listed them (its device's buttons), by the same key. */
+const screenKeysOf = new Map<string, string[]>();
 let screensListed = { at: 0, busy: false };
 const screenKey = (machine: string, serial: string) => `${machine} ${serial.toLowerCase()}`;
 
@@ -81,7 +83,13 @@ async function listScreens() {
 	try {
 		const ms = (await call("Machines", { screens: true })) as Listed[];
 		const next = new Map<string, string>();
-		for (const m of ms) for (const s of m.screens ?? []) if (s.serial) next.set(screenKey(m.id || "server", s.serial), s.id);
+		screenKeysOf.clear();
+		for (const m of ms)
+			for (const s of m.screens ?? []) {
+				if (!s.serial) continue;
+				next.set(screenKey(m.id || "server", s.serial), s.id);
+				screenKeysOf.set(screenKey(m.id || "server", s.serial), s.keys ?? []);
+			}
 		if (next.size !== screenIds.size || [...next].some(([k, id]) => screenIds.get(k) !== id)) {
 			screenIds.clear();
 			for (const [k, id] of next) screenIds.set(k, id);
@@ -102,4 +110,9 @@ export function screenId(machine: string, serial: string): string {
 	const id = screenIds.get(screenKey(machine, serial));
 	if (!screensListed.busy && Date.now() - screensListed.at > (id ? 30_000 : 5_000)) void listScreens();
 	return id ?? "";
+}
+
+/** The keys Swarm presses on a device's screen by name, as it lists them: none until it does. */
+export function screenKeys(machine: string, serial: string): string[] {
+	return screenId(machine, serial) ? (screenKeysOf.get(screenKey(machine, serial)) ?? []) : [];
 }
