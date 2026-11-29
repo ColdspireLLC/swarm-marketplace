@@ -451,3 +451,18 @@ export function graphRows(rows: Child[][]): Child {
 					</ui.box>
 				)))}</ui.box>;
 }
+
+/**
+ * Tabs, or a choice among a few, as Swarm's segmented control: at the
+ * start of its line on a desktop, the screen's width shared between its
+ * tabs on a phone (a segmented control that grows does, in a row).
+ */
+export function tabs(key: string, label: string, value: string, options: { value: string; label: string }[], onChange: (v: string) => void, opts: { fill?: boolean } = {}): Child {
+	if (phone.on || opts.fill)
+		return (
+			<ui.box key={key} style={{ flexDirection: "row", width: "100%" }}>
+				<ui.segmented label={label} value={value} options={options} onChange={onChange} style={{ flexGrow: 1 }} />
+			</ui.box>
+		);
+	return <ui.segmented key={key} label={label} value={value} options={options} onChange={onChange} style={{ alignSelf: "flex-start" }} />;
+}

@@ -1,72 +1,197 @@
-// Watching every server's backups, whether the page shows or not: each
-// backup task (vzdump) that ends failed, a toast saying which server and
-// why. Proxmox has no events to follow: its tasks are asked every few
-// minutes, and what each server last ended is kept (storage), so a
-// failure is told once, and none from before Swarm started is.
+// Watching every server, whether the page shows or not, and telling the
+// user what needs them as it happens: a backup that failed, a node gone
+// offline (and back), a storage filling past its mark, a disk SMART says
+// is failing, Ceph's health turning bad, a guest HA can't keep running.
+// Proxmox has no events to follow: each server is asked every few minutes,
+// and what was true at the last look is kept (storage), so each is told
+// once as it becomes true, and nothing from before Swarm started is.
+// Settings, Proxmox, Alerts turns each kind on or off.
 import { storage, ui } from "swarm";
 import * as api from "./pve";
 import { connOf, servers } from "./servers";
 
-/** How often the tasks are asked: a test shortens it. */
-export const WATCH = { every: 3 * 60_000 };
+/** How often each server is asked, and its disks: a test shortens them. */
+export const WATCH = { every: 3 * 60_000, disksEvery: 30 * 60_000 };
 
-/** When each server's last task ended that's been looked at, by server: kept, else for this run. */
-const seenHere = new Map<string, number>();
+/** What's told, as Settings has it: storage's mark is a fraction, 0 for none. */
+export interface Alerts {
+	backups: boolean;
+	nodes: boolean;
+	storage: number;
+	disks: boolean;
+	ceph: boolean;
+	ha: boolean;
+}
 
-function seen(id: string): number | undefined {
+export const ALERTS_DEFAULT: Alerts = { backups: true, nodes: true, storage: 0.9, disks: true, ceph: true, ha: true };
+
+export function alerts(): Alerts {
 	try {
-		return storage.get<Record<string, number>>("backupsSeen")?.[id] ?? seenHere.get(id);
+		return { ...ALERTS_DEFAULT, ...(storage.get<Partial<Alerts>>("alerts") ?? {}) };
 	} catch {
-		return seenHere.get(id);
+		return ALERTS_DEFAULT;
 	}
 }
 
-function setSeen(id: string, at: number) {
-	seenHere.set(id, at);
+export function setAlerts(a: Partial<Alerts>) {
 	try {
-		storage.set("backupsSeen", { ...(storage.get<Record<string, number>>("backupsSeen") ?? {}), [id]: at });
+		storage.set("alerts", { ...alerts(), ...a });
+	} catch {
+		// Without storage, the defaults.
+	}
+	ui.update();
+}
+
+/** What was true of a server at the last look: its last task's end, the nodes offline, the storages past the mark, the failing disks, Ceph's health, the HA services in error. */
+interface Seen {
+	tasks?: number;
+	offline?: string[];
+	full?: string[];
+	disks?: string[];
+	disksAt?: number;
+	ceph?: string;
+	ha?: string[];
+}
+
+const seenHere = new Map<string, Seen>();
+
+function seenOf(id: string): Seen | undefined {
+	try {
+		const kept = storage.get<Record<string, Seen>>("watchSeen")?.[id];
+		if (kept) return kept;
+		// What an earlier version kept: the backups' alone.
+		const old = storage.get<Record<string, number>>("backupsSeen")?.[id];
+		if (old !== undefined) return { tasks: old };
+	} catch {
+		// Without storage, for this run.
+	}
+	return seenHere.get(id);
+}
+
+function setSeen(id: string, s: Seen) {
+	seenHere.set(id, s);
+	try {
+		storage.set("watchSeen", { ...(storage.get<Record<string, Seen>>("watchSeen") ?? {}), [id]: s });
 	} catch {
 		// Without storage, for this run only.
 	}
 }
 
-/** Looks at each server's tasks once: a toast for each backup that failed since last time. */
-export async function checkBackups() {
+const HREF = "swarm://plugin/proxmox";
+
+/**
+ * Tells the user: a notification where Swarm has them for plugins (an
+ * OS notification while the window's away, a phone's push), else a toast.
+ */
+export function tell(text: string) {
+	const notify = (ui as unknown as { notify?: (text: string, o: { title?: string; href?: string }) => void }).notify;
+	if (typeof notify === "function") notify(text, { title: "Proxmox", href: HREF });
+	else ui.toast(text, { action: "Open Proxmox", href: HREF });
+}
+
+/** What's new in now that wasn't in was: none on a first look (was undefined). */
+const fresh = (now: string[], was: string[] | undefined) => (was === undefined ? [] : now.filter((x) => !was.includes(x)));
+
+/** Looks at each server once, and tells what became true since the last look. */
+export async function checkAll() {
+	const a = alerts();
 	for (const s of servers()) {
 		const c = connOf(s);
 		if (!c) continue;
-		let tasks: api.Task[];
+		const was = seenOf(s.id);
+		const next: Seen = { ...was };
+		const where = servers().length > 1 ? ` (${s.name})` : "";
+
+		// Backups that failed.
 		try {
-			tasks = await api.tasks(c);
+			const ended = (await api.tasks(c)).filter((t) => t.endtime);
+			const latest = Math.max(0, ...ended.map((t) => t.endtime!));
+			if (was?.tasks !== undefined && a.backups)
+				for (const t of ended.filter((t) => t.type === "vzdump" && t.endtime! > was.tasks! && api.taskOk(t) === false))
+					tell(`A backup ${t.id ? `of ${t.id} ` : ""}on ${s.name} failed: ${(t.status ?? "").replace(/^TASK ERROR:\s*/, "") || "see its log"}.`);
+			next.tasks = Math.max(latest, was?.tasks ?? 0);
 		} catch {
 			continue; // Unreachable for now: the page says why, as it shows it.
 		}
-		const ended = tasks.filter((t) => t.endtime);
-		const latest = Math.max(0, ...ended.map((t) => t.endtime!));
-		const since = seen(s.id);
-		if (since !== undefined) {
-			const failed = ended.filter((t) => t.type === "vzdump" && t.endtime! > since && api.taskOk(t) === false);
-			for (const t of failed) {
-				const what = t.id ? `of ${t.id} ` : "";
-				ui.toast(`A backup ${what}on ${s.name} failed: ${(t.status ?? "").replace(/^TASK ERROR:\s*/, "") || "see its log"}.`, { action: "Open Proxmox", href: "swarm://plugin/proxmox" });
+
+		// Nodes and storage, from the resources.
+		let list: api.Resource[] = [];
+		try {
+			list = await api.resources(c);
+		} catch {
+			setSeen(s.id, next);
+			continue;
+		}
+		const offline = list.filter((r) => r.type === "node" && r.status !== "online").map((r) => r.node!);
+		if (a.nodes) {
+			for (const n of fresh(offline, was?.offline)) tell(`${n} went offline${where}.`);
+			if (was?.offline) for (const n of was.offline.filter((x) => !offline.includes(x) && list.some((r) => r.type === "node" && r.node === x))) tell(`${n} is back online${where}.`);
+		}
+		next.offline = offline;
+		const mark = a.storage;
+		const full = mark ? list.filter((r) => r.type === "storage" && r.status === "available" && (api.frac(r.disk, r.maxdisk) ?? 0) >= mark).map((r) => `${r.storage}@${r.node}`) : [];
+		for (const k of fresh(full, was?.full)) {
+			const [st, node] = k.split("@");
+			const r = list.find((x) => x.type === "storage" && x.storage === st && x.node === node);
+			tell(`${st} on ${node} is ${api.pct(api.frac(r?.disk, r?.maxdisk))} full${where}.`);
+		}
+		next.full = full;
+
+		// Disks, less often: each one SMART says is failing.
+		if (a.disks && Date.now() - (was?.disksAt ?? 0) >= WATCH.disksEvery) {
+			const bad: string[] = [];
+			for (const n of list.filter((r) => r.type === "node" && r.status === "online"))
+				for (const d of await api.disks(c, n.node!).catch(() => [] as api.Disk[])) if (api.diskState(d).bad) bad.push(`${d.devpath}@${n.node}`);
+			for (const k of fresh(bad, was?.disks)) {
+				const [dev, node] = k.split("@");
+				tell(`${dev} on ${node}: SMART says it's failing or worn out${where}.`);
+			}
+			next.disks = bad;
+			next.disksAt = Date.now();
+		}
+
+		// Ceph's health, where there's Ceph.
+		if (a.ceph && was?.ceph !== "none") {
+			try {
+				const h = (await api.cephStatus(c)).health?.status ?? "";
+				if (was?.ceph !== undefined && h !== was.ceph && (h === "HEALTH_ERR" || (h === "HEALTH_WARN" && was.ceph === "HEALTH_OK"))) tell(`Ceph on ${s.name} says ${h === "HEALTH_ERR" ? "it's in error" : "something needs a look"}.`);
+				else if (was?.ceph && was.ceph !== "HEALTH_OK" && h === "HEALTH_OK") tell(`Ceph on ${s.name} is healthy again.`);
+				next.ceph = h;
+			} catch (e) {
+				if (api.noCeph(e) || (e instanceof api.PveError && e.status === 403)) next.ceph = "none";
 			}
 		}
-		if (since === undefined || latest > since) setSeen(s.id, Math.max(latest, since ?? 0));
+
+		// HA services in error.
+		if (a.ha) {
+			try {
+				const errs = (await api.haStatus(c)).filter((x) => x.type === "service" && /error|fence/.test(x.state ?? "")).map((x) => x.sid ?? x.id);
+				for (const sid of fresh(errs, was?.ha)) {
+					const [kind, id] = sid.split(":");
+					const g = list.find((r) => r.vmid === Number(id) && r.type === (kind === "vm" ? "qemu" : "lxc"));
+					tell(`HA can't keep ${g?.name ?? sid} running on ${s.name}: it's in error.`);
+				}
+				next.ha = errs;
+			} catch {
+				// No HA here, or not allowed to see it.
+			}
+		}
+		setSeen(s.id, next);
 	}
 }
 
 let timer: number | undefined;
 let stopped = false;
 
-export function watchBackups() {
+export function watchAll() {
 	if (stopped || timer !== undefined) return;
 	timer = setTimeout(() => {
 		timer = undefined;
-		void checkBackups().finally(watchBackups);
+		void checkAll().finally(watchAll);
 	}, WATCH.every);
 }
 
-export function stopWatchingBackups() {
+export function stopWatching() {
 	stopped = true;
 	if (timer !== undefined) clearTimeout(timer);
 	timer = undefined;

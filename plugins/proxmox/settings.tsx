@@ -11,6 +11,7 @@ import { connOf, current, newId, removeServer, saveServer, servers, setCurrent, 
 import { conn, forget, message, PAGE, readList, state } from "./store";
 import { line, phone, problem, setPhone } from "./view";
 import { confirmDialog } from "./dialog";
+import { alerts, setAlerts, type Alerts } from "./watch";
 
 type Form = {
 	/** The server changed; "" for a new one. */
@@ -319,6 +320,41 @@ function serverRow(s: Server, isCurrent: boolean): Child {
 	);
 }
 
+/** What the watch tells, each on or off, and how full a storage is before it's told. */
+function alertsCard(): Child {
+	const a = alerts();
+	const toggleRow = (key: Exclude<keyof Alerts, "storage">, title: string, sub: string) => (
+		<ui.box key={key} style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6", borderTop: "1px solid divider" }}>
+			<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+				<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text3" }}>{sub}</ui.text>
+			</ui.box>
+			<ui.toggle tooltip={title} checked={a[key]} onChange={(v) => setAlerts({ [key]: v })} />
+		</ui.box>
+	);
+	const notifies = typeof (ui as unknown as { notify?: unknown }).notify === "function";
+	return (
+		<ui.card padding="s0" gap="s0">
+			<ui.box style={{ padding: "s4 s6", gap: 2 }}>
+				<ui.text style={{ fontWeight: 500 }}>Alerts</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text2" }}>{`Every server is looked at every few minutes, the page open or not, and each of these is told once, as it happens${notifies ? ": a notification while you're away, on your phone too" : ", as a toast while Swarm is open"}.`}</ui.text>
+			</ui.box>
+			{toggleRow("backups", "A backup fails", "Its guest, its server, and why.")}
+			{toggleRow("nodes", "A node goes offline", "And as it's back.")}
+			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6", borderTop: "1px solid divider" }}>
+				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+					<ui.text style={{ fontWeight: 500 }}>A storage fills up</ui.text>
+					<ui.text style={{ fontSize: "small", color: "text3" }}>As it passes the mark.</ui.text>
+				</ui.box>
+				<ui.select label="Storage's mark" value={String(a.storage)} options={[{ value: "0", label: "Never" }, { value: "0.8", label: "At 80%" }, { value: "0.85", label: "At 85%" }, { value: "0.9", label: "At 90%" }, { value: "0.95", label: "At 95%" }]} onChange={(v) => setAlerts({ storage: Number(v) })} />
+			</ui.box>
+			{toggleRow("disks", "A disk is failing", "As SMART says, or worn out.")}
+			{toggleRow("ceph", "Ceph's health", "Turning to a warning or an error, and healthy again.")}
+			{toggleRow("ha", "HA can't keep a guest running", "It's in error, on any node.")}
+		</ui.card>
+	);
+}
+
 export function settingsPage({ args }: RenderContext): Child {
 	setPhone(args);
 	const all = servers();
@@ -335,6 +371,7 @@ export function settingsPage({ args }: RenderContext): Child {
 				{all.map((s) => serverRow(s, s.id === cur?.id))}
 			</ui.card>
 			{state.needsCode ? codeCard() : state.certificate && cur ? certCard(state.certificate, true, () => { trustCertificate(cur.id, state.certificate); state.certificate = ""; state.err = ""; void readList(); }) : state.err ? problem(state.err) : null}
+			{alertsCard()}
 			<ui.box style={{ flexDirection: "row" }}>
 				<ui.link label="Open the Proxmox page" href={`swarm://plugin/${PAGE}`} />
 			</ui.box>

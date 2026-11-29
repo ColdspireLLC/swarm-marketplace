@@ -5,8 +5,8 @@
 import { ui, type Child, type IconName } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
-import { act, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
-import { badge, faint, line, list, phone, problem, refresh, rowOf, sectionHead } from "./view";
+import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
+import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { bone, rowBones } from "./bones";
 
@@ -233,7 +233,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 	return formCard(
 		`Restore the backup of ${api.backupWhen(b)}`,
 		[
-			<ui.segmented key="how" label="Restore" value={f.asNew ? "new" : "over"} options={[{ value: "new", label: "As a new guest" }, { value: "over", label: `Over ${name}` }]} onChange={(v) => void (f.asNew = v === "new")} style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} />,
+			tabs("how", "Restore", f.asNew ? "new" : "over", [{ value: "new", label: "As a new guest" }, { value: "over", label: `Over ${name}` }], (v) => void (f.asNew = v === "new"), { fill: true }),
 			f.asNew
 				? labelled("vmid", <ui.field key="restoreid" value={f.newid} placeholder="Next free" onChange={(v) => void (f.newid = v.trim())} />, `A copy of ${name} as it was then, beside it, with new MAC addresses.`)
 				: <ui.text key="over" style={{ fontSize: "small", color: running ? "red" : "amber" }}>{running ? `${name} is running: shut it down first.` : `${name}'s disks and configuration are replaced by the backup's: what changed since is lost.`}</ui.text>,
@@ -353,12 +353,55 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 		);
 	};
 	return (
-		<ui.box style={{ gap: 16 }}>
+		<ui.box style={{ gap: 18 }}>
 			{state.backupsErr ? problem(state.backupsErr) : null}
-			<ui.text style={{ fontSize: "small", color: "text2" }}>
-				{none || old ? [none ? `${none} never backed up` : "", old ? `${old} not in the last week` : ""].filter(Boolean).join(", ") + "." : "Every guest was backed up in the last week."}
-			</ui.text>
-			{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
+			{q ? null : backupStores(all)}
+			<ui.box style={{ gap: 6 }}>
+				{sectionHead("Guests")}
+				<ui.text style={{ fontSize: "small", color: "text2", paddingLeft: phone.on ? 4 : 0, paddingBottom: 2 }}>
+					{none || old ? [none ? `${none} never backed up` : "", old ? `${old} not in the last week` : ""].filter(Boolean).join(", ") + "." : "Every guest was backed up in the last week."}
+				</ui.text>
+				{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/**
+ * Where the backups are kept: each storage that takes them (a Proxmox
+ * Backup Server's datastore, a directory, an NFS share), how full it is,
+ * how many it holds and its newest, and any whose verification failed.
+ */
+function backupStores(all: Backup[]): Child {
+	const seen = new Set<string>();
+	const stores = storages().filter((s) => (s.content ?? "").split(",").includes("backup") && s.status === "available" && !seen.has(s.shared ? s.storage! : `${s.node}/${s.storage}`) && (seen.add(s.shared ? s.storage! : `${s.node}/${s.storage}`), true));
+	if (!stores.length) return null;
+	return (
+		<ui.box style={{ gap: 6 }}>
+			{sectionHead("Where they're kept")}
+			{list(
+				stores.map((s) => {
+					const mine = all.filter((b) => b.storage === s.storage && (s.shared || b.node === s.node));
+					const failed = mine.filter((b) => b.verification?.state === "failed").length;
+					const newest = mine.reduce((a, b) => Math.max(a, b.ctime ?? 0), 0);
+					const f = api.frac(s.disk, s.maxdisk);
+					const pbs = s.plugintype === "pbs";
+					return (
+						<ui.box key={s.id} style={{ ...rowOf(), hover: {} }}>
+							<ui.icon icon={pbs ? "vault" : "hard-drive"} style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
+							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+								<ui.text style={{ fontWeight: 500, ...line }}>{s.storage}</ui.text>
+								<ui.text style={{ ...faint, ...line }}>{[pbs ? "Proxmox Backup Server" : s.plugintype, s.shared ? "shared" : s.node, `${mine.length} ${mine.length === 1 ? "backup" : "backups"}`, newest ? `newest ${api.ago(newest)}` : ""].filter(Boolean).join(" · ")}</ui.text>
+							</ui.box>
+							{failed ? badge("red", `${failed} failed verify`) : null}
+							<ui.box style={{ width: phone.on ? 70 : 130, gap: 4, flexShrink: 0 }}>
+								<ui.text style={{ ...faint, textAlign: "right" }}>{phone.on ? api.pct(f) : `${api.pct(f)} · ${api.bytes(s.maxdisk)}`}</ui.text>
+								{meter(f)}
+							</ui.box>
+						</ui.box>
+					);
+				}),
+			)}
 		</ui.box>
 	);
 }

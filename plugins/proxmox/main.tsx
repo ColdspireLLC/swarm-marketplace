@@ -12,7 +12,7 @@ import { registerCli } from "./cli";
 import { renderPage } from "./page";
 import { settingsPage } from "./settings";
 import { shape } from "./servers";
-import { checkBackups, stopWatchingBackups, watchBackups } from "./watch";
+import { checkAll, stopWatching, watchAll } from "./watch";
 import { conn, forget, PAGE, readList, stopAll, syncNav } from "./store";
 import { registerLogOverlay } from "./view";
 import { overviewBones } from "./bones";
@@ -37,11 +37,11 @@ export function activate() {
 	});
 	syncNav();
 	if (conn()) void readList();
-	// Every server's backups: the first look is where failures are told from.
-	void checkBackups().finally(watchBackups);
+	// Every server watched: the first look is where what's told is told from.
+	void checkAll().finally(watchAll);
 }
 
 export function deactivate() {
 	stopAll();
-	stopWatchingBackups();
+	stopWatching();
 }

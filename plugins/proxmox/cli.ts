@@ -94,6 +94,12 @@ function powerCommand(what: Power, summary: string, done: string) {
 	});
 }
 
+/** A firewall a command names: a guest's, or the datacenter's (none named, or "datacenter"). */
+async function fwOf(c: Conn, what: string | undefined): Promise<api.FirewallOf> {
+	if (!what || what === "datacenter" || what === "cluster") return { kind: "cluster" };
+	return { kind: "guest", g: await guestOf(c, what) };
+}
+
 export function registerCli() {
 	const commands: Record<string, ReturnType<typeof cliCommand>> = {
 			servers: cliCommand({
@@ -370,6 +376,219 @@ export function registerCli() {
 					for (const t of ts) io.print(`${new Date(t.starttime * 1000).toISOString().replace("T", " ").slice(0, 19)}  ${(api.taskLabel(t.type) + (t.id ? ` ${t.id}` : "")).padEnd(24)} ${(t.status ?? "running").padEnd(8)} ${t.node}  ${t.upid}`);
 				}),
 			}),
+			create: cliCommand({
+				summary: "Make a new container from a template, or a VM booting an ISO",
+				positionals: [
+					{ name: "kind", description: "container or vm", required: true },
+					{ name: "name", description: "Its name (a host's name: letters, digits, - and .)", required: true },
+				],
+				options: {
+					...noWait,
+					template: { type: "string", description: "A container's template: its volume ID, or part of its file name (debian-12); swarm proxmox templates lists them" },
+					iso: { type: "string", description: "A VM's ISO to boot: its volume ID, or part of its file name" },
+					ostype: { type: "enum", values: ["l26", "win11", "win10", "other"], default: "l26", description: "A VM's system: Linux, Windows 11 or 10, or other" },
+					node: { type: "string", description: "The node to make it on; the first online when left out" },
+					vmid: { type: "number", description: "Its vmid; the next free one when left out" },
+					cores: { type: "number", description: "Cores; 1 for a container, 2 for a VM when left out" },
+					memory: { type: "number", description: "Memory in MiB; 512 for a container, 2048 for a VM when left out" },
+					disk: { type: "number", description: "Its disk in GiB; 8 for a container, 32 for a VM when left out" },
+					storage: { type: "string", description: "Where its disk goes; the node's first LVM, ZFS or Ceph storage when left out" },
+					bridge: { type: "string", default: "vmbr0", description: "The bridge its network joins, by DHCP" },
+					password: { type: "string", description: "A container's root password (5 characters at least)" },
+					"ssh-key": { type: "string", description: "A container's root SSH public key, in place of or beside a password" },
+					start: { type: "boolean", description: "Start it once it's made" },
+				},
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const kind = String(positionals.kind);
+					if (kind !== "container" && kind !== "vm") throw new PluginCliError(`${kind} isn't a kind: container or vm.`, { code: "bad_kind" });
+					const name = String(positionals.name);
+					if (!/^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$/.test(name)) throw new PluginCliError(`${name} isn't a host's name: letters, digits, - and .`, { code: "bad_name" });
+					const list = await api.resources(c);
+					const online = list.filter((r) => r.type === "node" && r.status === "online").map((r) => r.node!);
+					const node = (options.node as string | undefined) ?? online[0];
+					if (!node || !online.includes(node)) throw new PluginCliError(node ? `${node} isn't online: ${online.join(", ") || "none is"}.` : "No node is online.", { code: "no_node" });
+					const lxc = kind === "container";
+					const stores = (await api.nodeStorages(c, node, lxc ? "rootdir" : "images")).filter((s) => s.active !== 0);
+					const storage = (options.storage as string | undefined) ?? (stores.find((s) => /lvm|zfs|ceph|rbd/.test(s.type)) ?? stores[0])?.storage;
+					if (!storage || !stores.some((s) => s.storage === storage)) throw new PluginCliError(`${node} has no storage ${storage ?? ""} for ${lxc ? "containers" : "VM disks"}: ${stores.map((s) => s.storage).join(", ") || "none"}.`, { code: "no_storage" });
+					const find = async (content: "vztmpl" | "iso", what: string) => {
+						const vols = (await Promise.all((await api.nodeStorages(c, node, content)).map((s) => api.storageContent(c, node, s.storage, content).catch(() => [] as api.Volume[])))).flat();
+						const hit = vols.find((v) => v.volid === what) ?? vols.find((v) => api.volumeName(v.volid).includes(what));
+						if (!hit) throw new PluginCliError(`No ${content === "iso" ? "ISO" : "template"} on ${node} is ${what}: ${vols.map((v) => api.volumeName(v.volid)).join(", ") || "none"}.`, { code: "not_found" });
+						return hit.volid;
+					};
+					const vmid = (options.vmid as number | undefined) ?? (await api.nextId(c));
+					const base = { vmid, cores: (options.cores as number | undefined) ?? (lxc ? 1 : 2), memory: (options.memory as number | undefined) ?? (lxc ? 512 : 2048), storage, disk: (options.disk as number | undefined) ?? (lxc ? 8 : 32), bridge: (options.bridge as string) ?? "vmbr0", start: !!options.start };
+					let upid: string;
+					if (lxc) {
+						if (!options.template) throw new PluginCliError("Give its template: --template debian-12 (swarm proxmox templates lists them).", { code: "no_template" });
+						const pw = options.password as string | undefined;
+						if (!pw && !options["ssh-key"]) throw new PluginCliError("Give its root password (--password) or SSH key (--ssh-key): it can't be logged into otherwise.", { code: "no_login" });
+						if (pw && pw.length < 5) throw new PluginCliError("Its password needs 5 characters at least.", { code: "bad_password" });
+						upid = await api.createContainer(c, node, { ...base, hostname: name, template: await find("vztmpl", String(options.template)), password: pw, sshKeys: options["ssh-key"] as string | undefined });
+					} else upid = await api.createVm(c, node, { ...base, name, iso: options.iso ? await find("iso", String(options.iso)) : "", ostype: (options.ostype as api.NewVm["ostype"]) ?? "l26" });
+					return runTask(c, upid, `Made ${name} (${vmid}) on ${node}${options.start ? ", and started it" : ""}`, !options["no-wait"], io);
+				}),
+			}),
+			templates: cliCommand({
+				summary: "The container templates and ISOs a node has, for create",
+				options: { ...json, node: { type: "string", description: "The node; the first online when left out" } },
+				run: guard(async ({ options }, io, need) => {
+					const c = need();
+					const node = (options.node as string | undefined) ?? (await api.resources(c)).find((r) => r.type === "node" && r.status === "online")?.node;
+					if (!node) throw new PluginCliError("No node is online.", { code: "no_node" });
+					const of = async (content: "vztmpl" | "iso") => (await Promise.all((await api.nodeStorages(c, node, content)).map((s) => api.storageContent(c, node, s.storage, content).catch(() => [] as api.Volume[])))).flat();
+					const [templates, isos] = await Promise.all([of("vztmpl"), of("iso")]);
+					if (options.json) return io.print(JSON.stringify({ node, templates: templates.map((v) => v.volid), isos: isos.map((v) => v.volid) }));
+					io.print(`Templates on ${node}:${templates.length ? "" : " none"}`);
+					for (const v of templates) io.print(`  ${v.volid}`);
+					io.print(`ISOs on ${node}:${isos.length ? "" : " none"}`);
+					for (const v of isos) io.print(`  ${v.volid}`);
+				}),
+			}),
+			firewall: cliCommand({
+				summary: "A guest's firewall, or the datacenter's: on or off, and its rules by position",
+				positionals: [{ name: "guest", description: "A vmid or name; the datacenter's when left out" }],
+				options: json,
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const of = await fwOf(c, positionals.guest as string | undefined);
+					const [o, rules] = await Promise.all([api.firewallOptions(c, of), api.firewallRules(c, of)]);
+					if (options.json) return io.print(JSON.stringify({ enabled: o.enable === 1, policyIn: o.policy_in ?? null, policyOut: o.policy_out ?? null, rules }));
+					io.print(`${of.kind === "cluster" ? "The datacenter's firewall" : `${api.guestName(of.g)}'s firewall`} is ${o.enable === 1 ? "on" : "off"}${o.policy_in ? `; incoming ${o.policy_in}, outgoing ${o.policy_out ?? "ACCEPT"}` : ""}.`);
+					if (!rules.length) io.print("No rules.");
+					for (const r of rules.sort((a, b) => a.pos - b.pos)) io.print(`${String(r.pos).padStart(3)}  ${r.enable ? "on " : "off"}  ${api.ruleText(r)}${r.comment ? `  # ${r.comment}` : ""}`);
+				}),
+			}),
+			"firewall-set": cliCommand({
+				summary: "Turn a firewall on or off, or one of its rules",
+				positionals: [
+					{ name: "state", description: "on or off", required: true },
+					{ name: "guest", description: "A vmid or name; the datacenter's when left out" },
+				],
+				options: { rule: { type: "number", description: "The rule's position, as firewall lists them; the firewall itself when left out" } },
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const on = String(positionals.state);
+					if (on !== "on" && on !== "off") throw new PluginCliError(`${on} isn't on or off.`, { code: "bad_state" });
+					const of = await fwOf(c, positionals.guest as string | undefined);
+					if (options.rule !== undefined) await api.setRule(c, of, options.rule as number, on === "on");
+					else await api.setFirewall(c, of, on === "on");
+					io.print(`Turned ${options.rule !== undefined ? `rule ${options.rule}` : "the firewall"} ${on}.`);
+				}),
+			}),
+			"firewall-add": cliCommand({
+				summary: "Add a rule to a guest's firewall, or the datacenter's",
+				positionals: [{ name: "guest", description: "A vmid or name; the datacenter's when left out" }],
+				options: {
+					direction: { type: "enum", values: ["in", "out"], default: "in", description: "Incoming or outgoing" },
+					action: { type: "enum", values: ["ACCEPT", "DROP", "REJECT"], default: "ACCEPT", description: "Allow, drop or reject" },
+					proto: { type: "string", description: "tcp, udp or icmp; any when left out" },
+					port: { type: "string", description: "Its port(s): 22, 80,443, 8000:8080" },
+					from: { type: "string", description: "Where from: an address or a network (192.168.1.0/24); anywhere when left out" },
+					comment: { type: "string", description: "What it's for" },
+				},
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const of = await fwOf(c, positionals.guest as string | undefined);
+					const port = (options.port as string | undefined) ?? "";
+					if (!api.portsOk(port)) throw new PluginCliError(`${port} isn't a port: 22, 80,443 or 8000:8080.`, { code: "bad_port" });
+					if (port && !options.proto) throw new PluginCliError("A port needs its protocol: --proto tcp or udp.", { code: "no_proto" });
+					await api.addRule(c, of, { type: (options.direction as "in" | "out") ?? "in", action: (options.action as "ACCEPT" | "DROP" | "REJECT") ?? "ACCEPT", proto: options.proto as string | undefined, dport: port, source: options.from as string | undefined, comment: options.comment as string | undefined });
+					io.print("Added the rule.");
+				}),
+			}),
+			"firewall-delete": cliCommand({
+				summary: "Delete a firewall rule by its position",
+				positionals: [
+					{ name: "pos", description: "The rule's position, as firewall lists them", required: true },
+					{ name: "guest", description: "A vmid or name; the datacenter's when left out" },
+				],
+				run: guard(async ({ positionals }, io, need) => {
+					const c = need();
+					const of = await fwOf(c, positionals.guest as string | undefined);
+					const pos = Number(positionals.pos);
+					if (!Number.isInteger(pos) || pos < 0) throw new PluginCliError(`${positionals.pos} isn't a rule's position.`, { code: "bad_pos" });
+					await api.deleteRule(c, of, pos);
+					io.print(`Deleted rule ${pos}.`);
+				}),
+			}),
+			ha: cliCommand({
+				summary: "High availability: quorum, the manager, each node's, and the guests it keeps running",
+				options: json,
+				run: guard(async ({ options }, io, need) => {
+					const c = need();
+					const [st, res, list] = await Promise.all([api.haStatus(c), api.haResources(c), api.resources(c)]);
+					if (options.json) return io.print(JSON.stringify({ status: st, resources: res }));
+					const q = st.find((s) => s.type === "quorum");
+					const m = st.find((s) => s.type === "master");
+					io.print(`Quorum: ${q ? (q.quorate === 0 ? "no" : "yes") : "unknown"}. Manager: ${m?.node ?? "none"}.`);
+					for (const l of st.filter((s) => s.type === "lrm")) io.print(`  ${(l.node ?? l.id).padEnd(12)} ${l.status ?? ""}`);
+					if (!res.length) return io.print("It manages no guests.");
+					io.print("Guests:");
+					for (const r of res) {
+						const s = st.find((x) => x.type === "service" && x.sid === r.sid);
+						const [k, id] = r.sid.split(":");
+						const g = list.find((x) => x.vmid === Number(id) && x.type === (k === "vm" ? "qemu" : "lxc"));
+						io.print(`  ${r.sid.padEnd(8)} ${(g?.name ?? "").padEnd(20)} ${(s?.state ?? r.state ?? "").padEnd(10)} ${s?.node ?? ""}${r.state && s?.state && r.state !== s.state ? ` (wanted ${r.state})` : ""}`.trimEnd());
+					}
+				}),
+			}),
+			"ha-add": cliCommand({
+				summary: "Have HA keep a guest running: started on another node if its own fails",
+				positionals: [guestArg],
+				run: guard(async ({ positionals }, io, need) => {
+					const c = need();
+					const g = await guestOf(c, positionals.guest as string);
+					await api.haAdd(c, g);
+					io.print(`HA keeps ${api.guestName(g)} running.`);
+				}),
+			}),
+			"ha-remove": cliCommand({
+				summary: "Stop HA managing a guest",
+				positionals: [guestArg],
+				run: guard(async ({ positionals }, io, need) => {
+					const c = need();
+					const g = await guestOf(c, positionals.guest as string);
+					await api.haRemove(c, g);
+					io.print(`HA no longer manages ${api.guestName(g)}.`);
+				}),
+			}),
+			"ha-set": cliCommand({
+				summary: "What HA keeps a guest at: started, stopped, disabled or ignored",
+				positionals: [guestArg, { name: "state", description: "started, stopped, disabled or ignored", required: true }],
+				run: guard(async ({ positionals }, io, need) => {
+					const c = need();
+					const g = await guestOf(c, positionals.guest as string);
+					const st = String(positionals.state);
+					if (!["started", "stopped", "disabled", "ignored"].includes(st)) throw new PluginCliError(`${st} isn't a state: started, stopped, disabled or ignored.`, { code: "bad_state" });
+					await api.haSet(c, g, st as "started");
+					io.print(`HA keeps ${api.guestName(g)} ${st}.`);
+				}),
+			}),
+			ceph: cliCommand({
+				summary: "Ceph's health, OSDs, monitors, space and pools",
+				options: json,
+				run: guard(async ({ options }, io, need) => {
+					const c = need();
+					let s: api.CephStatus;
+					try {
+						s = await api.cephStatus(c);
+					} catch (e) {
+						if (api.noCeph(e)) return io.print("Ceph isn't set up here.");
+						throw e;
+					}
+					const node = (await api.resources(c)).find((r) => r.type === "node" && r.status === "online")?.node;
+					const pools = node ? await api.cephPools(c, node).catch(() => []) : [];
+					if (options.json) return io.print(JSON.stringify({ status: s, pools }));
+					const o = api.osds(s);
+					io.print(`Health: ${s.health?.status ?? "unknown"}. OSDs ${o.up} up and ${o.in} in of ${o.total}. Monitors: ${s.monmap?.mons?.length ?? s.quorum_names?.length ?? 0}.`);
+					for (const [name, ch] of Object.entries(s.health?.checks ?? {})) io.print(`  ${ch.severity ?? ""} ${name}: ${ch.summary?.message ?? ""}`);
+					io.print(`Space: ${api.bytes(s.pgmap?.bytes_used)} of ${api.bytes(s.pgmap?.bytes_total)} used.`);
+					for (const p of pools) io.print(`  ${p.pool_name.padEnd(16)} ${api.pct(p.percent_used).padStart(5)}  ${api.bytes(p.bytes_used)}, ${p.size ?? "?"} copies`);
+				}),
+			}),
 			"task-log": cliCommand({
 				summary: "A task's log",
 				positionals: [{ name: "upid", description: "The task's UPID, as tasks and the actions print it", required: true }],
@@ -384,7 +603,7 @@ export function registerCli() {
 	// Every command acts on the server --server names, else the one shown.
 	for (const c of Object.values(commands)) c.options = { ...c.options, server: { type: "string", description: "The server, by its name in Swarm; the one shown in Swarm when left out (swarm proxmox servers)" } };
 	defineCli({
-		summary: "Your Proxmox VE: its nodes, VMs and containers; start, shut down, reboot and stop them; snapshots, backups, clones, moves and settings; and tasks with their logs. GUEST is a vmid or a name; --server picks one of several servers.",
+		summary: "Your Proxmox VE: its nodes, VMs and containers; start, shut down, reboot and stop them; new ones, snapshots, backups, clones, moves and settings; firewalls, high availability and Ceph; and tasks with their logs. GUEST is a vmid or a name; --server picks one of several servers.",
 		commands,
 	});
 }

@@ -34,6 +34,9 @@ import {
 	startConsole,
 	readList,
 	readNode,
+	readHa,
+	readCeph,
+	readFirewall,
 	readSnapshots,
 	readSyslog,
 	readTaskLog,
@@ -49,12 +52,14 @@ import {
 import { hasSerial, type OpenConsole } from "./console";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
+import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
+import { newGuest } from "./create";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { badge, columnStyle, empty, fact, faint, graph, graphRows, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
 import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
-type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
+type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "firewall" } | { kind: "ha" } | { kind: "ceph" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
 
 export function parsePath(path: string): { view: View; base: string; open: string } {
 	const m = /^(.*?)(?:^|\/)g\/(qemu|lxc)-(\d+)$/.exec(path);
@@ -68,6 +73,9 @@ export function parsePath(path: string): { view: View; base: string; open: strin
 	else if (parts[0] === "backups") view = { kind: "backups" };
 	else if (parts[0] === "add") view = { kind: "add" };
 	else if (parts[0] === "edit") view = { kind: "edit" };
+	else if (parts[0] === "firewall") view = { kind: "firewall" };
+	else if (parts[0] === "ha") view = { kind: "ha" };
+	else if (parts[0] === "ceph") view = { kind: "ceph" };
 	else if (parts[0] === "n" && parts[1]) view = { kind: "node", node: decodeURIComponent(parts[1]) };
 	return { view, base: parts.join("/"), open };
 }
@@ -101,6 +109,12 @@ export function titleOf(path: string): string | undefined {
 			return view.node;
 		case "add":
 			return "Add a server";
+		case "firewall":
+			return "Firewall";
+		case "ha":
+			return "High availability";
+		case "ceph":
+			return "Ceph";
 		case "edit":
 			return `Change ${current()?.name ?? "the server"}`;
 	}
@@ -215,6 +229,16 @@ function titleBar(title: string, count: string, ...end: Child[]): Child {
 	);
 }
 
+/** New container or VM, from the page's bar. */
+function newMenu(icon: IconName, label = "", node?: string): Child {
+	return (
+		<ui.menu key="new" label={label} icon={icon} size="sm" kind="ghost" tooltip="New VM or container">
+			<ui.item icon="box" label="New container…" onClick={() => newGuest("lxc", node)} />
+			<ui.item icon="monitor" label="New virtual machine…" onClick={() => newGuest("qemu", node)} />
+		</ui.menu>
+	);
+}
+
 /** The servers' menu: another added, this one changed, on the page; the rest in Settings. */
 function serverMenu(icon: IconName, ...first: Child[]): Child {
 	const s = current();
@@ -266,7 +290,8 @@ function phoneHead(view: View, open: string, refreshList: Child): Child {
 			) : null,
 		);
 	}
-	if (view.kind === "overview") return row(refreshList, serverMenu("more", <ui.item key="open" icon="external" label="Open Proxmox" href={api.baseOf(c.url)} />));
+	if (view.kind === "overview") return row(refreshList, newMenu("plus"), serverMenu("more", <ui.item key="open" icon="external" label="Open Proxmox" href={api.baseOf(c.url)} />));
+	if (view.kind === "guests") return row(refreshList, newMenu("plus"));
 	return row(refreshList);
 }
 
@@ -377,13 +402,7 @@ function guestsView(base: string, open: string, only?: string): Child {
 	for (const g of shownGuests) byNode.set(g.node, [...(byNode.get(g.node) ?? []), g]);
 	return (
 		<ui.box style={{ gap: 14 }}>
-			<ui.segmented
-				label="Show"
-				style={{ alignSelf: phone.on ? "stretch" : "flex-start" }}
-				value={filter.show}
-				options={[{ value: "all", label: "All" }, { value: "running", label: "Running" }, { value: "stopped", label: "Stopped" }, ...(templates ? [{ value: "templates", label: "Templates" }] : [])]}
-				onChange={(v) => void (filter.show = v as typeof filter.show)}
-			/>
+			{tabs("show", "Show", filter.show, [{ value: "all", label: "All" }, { value: "running", label: "Running" }, { value: "stopped", label: "Stopped" }, ...(templates ? [{ value: "templates", label: "Templates" }] : [])], (v) => void (filter.show = v as typeof filter.show))}
 			{!shownGuests.length ? (
 				<ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : all.length ? "None of them." : "No VMs or containers yet."}</ui.text>
 			) : only || byNode.size === 1 ? (
@@ -607,7 +626,7 @@ function nodeView(name: string, base: string, open: string): Child {
 	const c = conn()!;
 	const shell = consoles.get(`node/${name}`);
 	if (o.tab === "shell" && !shell) o.tab = "summary";
-	const tabs = [{ value: "summary", label: "Summary" }, ...(shell ? [{ value: "shell", label: "Shell" }] : []), { value: "guests", label: "Guests" }, { value: "disks", label: "Disks" }, { value: "syslog", label: "Syslog" }];
+	const nodeTabs = [{ value: "summary", label: "Summary" }, ...(shell ? [{ value: "shell", label: "Shell" }] : []), { value: "guests", label: "Guests" }, { value: "disks", label: "Disks" }, { value: "syslog", label: "Syslog" }];
 	let body: Child;
 	if (o.tab === "shell" && shell) body = consoleTab(shell, api.nodeShellUrl(c, name));
 	else if (o.tab === "guests") body = guestsView(base, open, name);
@@ -670,7 +689,7 @@ function nodeView(name: string, base: string, open: string): Child {
 				) : null}
 			</ui.box>
 			{o.actErr ? problem(o.actErr) : null}
-			<ui.segmented label="Tabs" style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} value={o.tab} options={tabs} onChange={(v) => void (o.tab = v as OpenedNode["tab"])} />
+			{tabs("node-tabs", "Tabs", o.tab, nodeTabs, (v) => void (o.tab = v as OpenedNode["tab"]))}
 			{body}
 		</ui.box>
 	);
@@ -707,14 +726,19 @@ function board(view: View, base: string, open: string, head = false): Child {
 	else if (view.kind === "backups") {
 		title = "Backups";
 		end[0] = refresh(state.backupsReading, () => void readAllBackups());
-	} else if (view.kind === "storage") {
-		title = "Storage";
+	} else if (view.kind === "storage" || view.kind === "firewall" || view.kind === "ha" || view.kind === "ceph") {
+		title = titleOf(view.kind)!;
 		search = false;
+		if (view.kind === "ha") end[0] = refresh(false, () => void readHa());
+		if (view.kind === "ceph") end[0] = refresh(false, () => void readCeph());
+		if (view.kind === "firewall") end[0] = refresh(false, () => void readFirewall({ kind: "cluster" }));
 	} else if (view.kind === "node") {
 		title = view.node;
 		search = (state.nodes.get(view.node)?.tab ?? "summary") === "guests";
 	} else if (view.kind === "add" || view.kind === "edit") title = view.kind === "add" ? "Add a server" : `Change ${current()?.name ?? "server"}`;
 	if (!c) title = "Proxmox";
+	// A new guest, from the overview and the guests' list.
+	if (c && state.list && (view.kind === "overview" || view.kind === "guests") && !phone.on) end.unshift(newMenu("plus", "New"));
 	if (head) return phone.on ? phoneHead(view, open, end[0]) : titleBar(title, count, ...(c && view.kind !== "add" && view.kind !== "edit" ? end : []));
 	// Connecting, on the page itself: the first server, another, or this one changed.
 	if (!c) return pageSetup("first");
@@ -739,11 +763,12 @@ function board(view: View, base: string, open: string, head = false): Child {
 	} else if (!state.list) {
 		return view.kind === "guests" ? guestsBones() : view.kind === "tasks" ? tasksBones() : view.kind === "storage" ? storageBones() : view.kind === "backups" ? backupsBones() : view.kind === "node" ? nodeBones() : overviewBones();
 	} else {
-		const inner = view.kind === "overview" ? overview(base, open) : view.kind === "guests" ? guestsView(base, open) : view.kind === "tasks" ? tasksView() : view.kind === "storage" ? storageView() : view.kind === "backups" ? backupsView(open, (id) => openIn(base, id)) : nodeView(view.node, base, open);
+		const inner = view.kind === "overview" ? overview(base, open) : view.kind === "guests" ? guestsView(base, open) : view.kind === "tasks" ? tasksView() : view.kind === "storage" ? storageView() : view.kind === "backups" ? backupsView(open, (id) => openIn(base, id)) : view.kind === "firewall" ? firewallView() : view.kind === "ha" ? haView((id) => openIn(base, id)) : view.kind === "ceph" ? cephView() : nodeView(view.node, base, open);
 		body = (
 			<ui.scroll style={{ flexGrow: 1, minHeight: 0 }}>
 				<ui.box style={{ ...columnStyle(), gap: phone.on ? 20 : 16, paddingBottom: phone.on ? 32 : 24 }}>
 					{state.err ? problem(state.err) : null}
+					{view.kind === "ha" ? null : busyStrip()}
 					{inner}
 				</ui.box>
 			</ui.scroll>
@@ -816,7 +841,8 @@ function summaryTab(g: Guest, o: OpenedGuest): Child {
 }
 
 function hardwareTab(g: Guest, o: OpenedGuest): Child {
-	if (o.configErr && !o.config) return problem(o.configErr);
+	const fw = g.template ? null : firewallSection({ kind: "guest", g });
+	if (o.configErr && !o.config) return <ui.box style={{ gap: 14 }}>{[problem(o.configErr), fw]}</ui.box>;
 	if (!o.config) return factBones([20, 24, 34, 52, 60, 18, 26, 22]);
 	const rows = api.configRows(g.type, o.config);
 	const desc = String(o.config.description ?? "").trim();
@@ -832,12 +858,13 @@ function hardwareTab(g: Guest, o: OpenedGuest): Child {
 				</ui.box>
 			) : null}
 			{g.template ? null : (
-				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 					<ui.button size="sm" icon="pencil" onClick={() => openForm(g, o, "edit")}>Edit name, cores, memory and tags</ui.button>
 					<ui.spacer />
 					<ui.text style={faint}>Disks and networks change in Proxmox.</ui.text>
 				</ui.box>
 			)}
+			{fw}
 		</ui.box>
 	);
 }
@@ -937,8 +964,8 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 	const wide = phone.on ? { flex: 1 } : undefined;
 	const con = consoles.get(`${g.type}/${g.vmid}`);
 	// A phone's tabs fill its width, in words short enough that six fit.
-	const tabs = [{ value: "summary", label: phone.on ? "Info" : "Summary" }, ...(con ? [{ value: "console", label: "Console" }] : []), { value: "hardware", label: phone.on ? "Specs" : "Hardware" }, ...(g.template ? [] : [{ value: "snapshots", label: phone.on ? "Snaps" : "Snapshots" }]), { value: "backups", label: phone.on ? "Backup" : "Backups" }, { value: "tasks", label: "Tasks" }];
-	if (!tabs.some((t) => t.value === o.tab)) o.tab = "summary";
+	const guestTabs = [{ value: "summary", label: phone.on ? "Info" : "Summary" }, ...(con ? [{ value: "console", label: "Console" }] : []), { value: "hardware", label: phone.on ? "Specs" : "Hardware" }, ...(g.template ? [] : [{ value: "snapshots", label: phone.on ? "Snaps" : "Snapshots" }]), { value: "backups", label: phone.on ? "Backup" : "Backups" }, { value: "tasks", label: "Tasks" }];
+	if (!guestTabs.some((t) => t.value === o.tab)) o.tab = "summary";
 	const askFirst: Record<string, [string, string, string]> = {
 		shutdown: [`Shut ${api.guestName(g)} down?`, "It's asked to shut down as its own power button would, and stays off until it's started again.", "Shut down"],
 		reboot: [`Reboot ${api.guestName(g)}?`, "It's asked to restart: what it serves is down until it's back.", "Reboot"],
@@ -1000,6 +1027,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 								{otherNodes(g.node).length ? <ui.item icon="arrow-right" label="Move to another node…" onClick={() => openForm(g, o, "migrate")} /> : null}
 								<ui.item icon="pencil" label="Edit…" onClick={() => openForm(g, o, "edit")} />
 								<ui.item icon="tag" label="Copy vmid" onClick={() => ui.copy(String(g.vmid))} />
+								{clusterName() || state.ha.resources?.length ? (haOf(g) ? <ui.item icon="life-ring" label="Stop HA managing it…" onClick={() => haChange(g, "remove")} /> : <ui.item icon="life-ring" label="Keep it running with HA" onClick={() => haChange(g, "add")} />) : null}
 								{running || paused ? <ui.separator /> : null}
 								{running || paused ? <ui.item icon="stop" label="Stop at once…" danger onClick={() => ask("stop")} /> : null}
 							</ui.menu>
@@ -1008,7 +1036,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 					{working(o.busy)}
 					{o.actErr ? problem(o.actErr) : null}
 
-					<ui.segmented style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} label="Tabs" value={o.tab} options={tabs} onChange={(v) => void (o.tab = v as OpenedGuest["tab"])} />
+					{tabs("guest-tabs", "Tabs", o.tab, guestTabs, (v) => void (o.tab = v as OpenedGuest["tab"]))}
 					{o.tab === "summary" ? summaryTab(g, o) : null}
 					{o.tab === "console" && con ? consoleTab(con, api.consoleUrl(c, g)) : null}
 					{o.tab === "hardware" ? hardwareTab(g, o) : null}

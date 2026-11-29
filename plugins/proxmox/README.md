@@ -40,8 +40,23 @@ TOTP code where there's a second factor).
 - **Several servers**: each one named, added from the page's menu or
   in Settings; the sidebar's
   Servers switch between them, and every command takes `--server`.
-  Each server's backups are watched every three minutes, the page open
-  or not, and a backup that fails is a toast saying where and why.
+- **Alerts** (`watch.ts`): every server is looked at every three
+  minutes, the page open or not, and each of these is told once as it
+  happens: a backup failed, a node offline (and back), a storage past
+  its mark (90% by default), a disk SMART says is failing, Ceph's health
+  turning bad (and good again), a guest HA can't keep running. Each is
+  turned on or off in Settings, Proxmox, Alerts. Told as a notification
+  where Swarm lets a plugin send one (`ui.notify`: the OS's while the
+  window's away, a phone's push), else a toast.
+- **New guests** (`create.tsx`): a container from a template or a VM
+  booting an ISO, as Proxmox's wizard makes them, in a dialog.
+- **Firewall, HA, Ceph** (`cluster.tsx`): the datacenter's firewall and
+  each guest's (under its Hardware), turned on and off, rules added,
+  toggled and deleted; high availability's quorum, manager and nodes,
+  and the guests it keeps running; Ceph's health and checks, OSDs,
+  monitors, space and pools. The Backups view shows where backups are
+  kept (a Proxmox Backup Server's datastore, a directory, a share), how
+  full each is, and verifications that failed.
 - **Consoles in Swarm**: a container's Console, a node's Shell, and a
   VM's serial console (with a `serial0`), each a tab where its guest or
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
@@ -65,7 +80,9 @@ TOTP code where there's a second factor).
 - **For agents**, `swarm proxmox` (`status`, `list`, `show`, `start`,
   `shutdown`, `reboot`, `stop`, `suspend`, `resume`, `snapshots`,
   `snapshot`, `rollback`, `delete-snapshot`, `backups`, `backup`,
-  `clone`, `migrate`, `set`, `nodes`, `storage`,
+  `clone`, `migrate`, `set`, `create`, `templates`, `firewall`,
+  `firewall-set`, `firewall-add`, `firewall-delete`, `ha`, `ha-add`,
+  `ha-remove`, `ha-set`, `ceph`, `nodes`, `storage`,
   `tasks`, `task-log`), and a skill. Actions wait for their task and
   exit 1 when it fails. GUEST is a vmid or a name.
 
