@@ -239,14 +239,21 @@ export function authHeaders(c: Conn, method = "GET"): Record<string, string> {
 	return h;
 }
 
-const formOf = (form: Record<string, string | number | boolean | undefined>) => {
+/** A request's form: a list is its key once for each item, as Proxmox takes an array (agent/exec's command). */
+export type Form = Record<string, string | number | boolean | string[] | undefined>;
+
+const formOf = (form: Form) => {
 	const p = new URLSearchParams();
-	for (const [k, v] of Object.entries(form)) if (v !== undefined) p.set(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
+	for (const [k, v] of Object.entries(form)) {
+		if (v === undefined) continue;
+		if (Array.isArray(v)) for (const x of v) p.append(k, x);
+		else p.set(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
+	}
 	return p.toString();
 };
 
 /** One fetch, its answer's data or a PveError. */
-async function send<T>(c: Conn, method: string, path: string, headers: Record<string, string>, form?: Record<string, string | number | boolean | undefined>): Promise<{ status: number; data?: T; why?: string }> {
+async function send<T>(c: Conn, method: string, path: string, headers: Record<string, string>, form?: Form): Promise<{ status: number; data?: T; why?: string }> {
 	const url = `${baseOf(c.url)}/api2/json${path}`;
 	const h: Record<string, string> = { Accept: "application/json", ...headers };
 	let body: string | undefined;
@@ -322,7 +329,7 @@ export function login(c: Conn, otp = "", fresh = false): Promise<void> {
 }
 
 /** Asks Proxmox: GET, or POST/PUT/DELETE with a form. Its data, or a PveError. */
-export async function req<T>(c: Conn, method: string, path: string, form?: Record<string, string | number | boolean | undefined>): Promise<T> {
+export async function req<T>(c: Conn, method: string, path: string, form?: Form): Promise<T> {
 	const a = c.auth;
 	if (a.kind === "password" && (!a.ticket || Date.now() - a.at > TICKET_RENEW)) await login(c);
 	let r = await send<T>(c, method, path, authHeaders(c, method), form);
@@ -360,6 +367,19 @@ export const snapshot = (c: Conn, g: Guest, name: string, description: string, v
 export const rollback = (c: Conn, g: Guest, name: string) => req<string>(c, "POST", `${guestPath(g)}/snapshot/${enc(name)}/rollback`, {});
 export const deleteSnapshot = (c: Conn, g: Guest, name: string) => req<string>(c, "DELETE", `${guestPath(g)}/snapshot/${enc(name)}`);
 export const taskStatus = (c: Conn, upid: string) => req<TaskStatus>(c, "GET", `/nodes/${enc(nodeOfUpid(upid))}/tasks/${enc(upid)}/status`);
+/** What a VM's QEMU guest agent ran (agent/exec-status): exited is 1 once it's done. */
+export interface ExecStatus {
+	exited: number;
+	exitcode?: number;
+	signal?: number;
+	"out-data"?: string;
+	"err-data"?: string;
+	"out-truncated"?: number;
+	"err-truncated"?: number;
+}
+/** Starts a program in a VM through its QEMU guest agent, as root (SYSTEM on Windows): its pid there. */
+export const agentExec = (c: Conn, g: Guest, command: string[]) => req<{ pid: number }>(c, "POST", `${guestPath(g)}/agent/exec`, { command });
+export const agentExecStatus = (c: Conn, g: Guest, pid: number) => req<ExecStatus>(c, "GET", `${guestPath(g)}/agent/exec-status?pid=${pid}`);
 export const taskLog = (c: Conn, upid: string, limit = 1000) => req<{ n: number; t: string }[]>(c, "GET", `/nodes/${enc(nodeOfUpid(upid))}/tasks/${enc(upid)}/log?start=0&limit=${limit}`);
 
 /** A guest's addresses: a VM's from its guest agent (none without one), a container's from itself. Loopback and link-local left out. */

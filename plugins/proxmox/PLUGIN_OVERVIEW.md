@@ -6,6 +6,8 @@ Open a container's console, a node's shell, or a VM's screen or serial console r
 
 Manage the datacenter's firewall and each guest's rules, keep guests running with high availability, and see Ceph's health, OSDs and pools, and where your backups are kept, Proxmox Backup Server included.
 
-Agents get swarm proxmox (servers, status, list, show, start, shutdown, reboot, stop, suspend, resume, snapshots, snapshot, rollback, delete-snapshot, backups, backup, clone, migrate, set, create, templates, firewall, ha, ceph, nodes, storage, tasks, task-log and more) and a skill that has them ask you before they take a guest down or roll it back. The token stays in your keychain: they never see it.
+Agents get swarm proxmox (servers, status, list, show, start, shutdown, reboot, stop, suspend, resume, snapshots, snapshot, rollback, delete-snapshot, backups, backup, clone, migrate, set, create, templates, firewall, ha, ceph, nodes, storage, tasks, task-log, exec and more) and a skill that has them ask you before they take a guest down or roll it back. The token stays in your keychain: they never see it.
+
+Agents can run commands in a VM, as root through its QEMU guest agent, only once you turn that on for it on its page; they can't turn it on themselves, and a VM renamed since is off again. Each command they ran is kept, with the thread that ran it and how it ended, on the VM's page and in Settings, Proxmox.
 
 Connect a server right on its page, or in Settings, Proxmox, with its address and an API token from Datacenter, Permissions, API Tokens, or a user and password, with your authenticator's code if you use two-factor sign-in. Proxmox's own self-signed certificate is shown by its fingerprint, to compare with the one in Proxmox, and trusted once you say so: that certificate alone. It works with Proxmox VE 7 and 8, on your own network, over Tailscale or behind a proxy.

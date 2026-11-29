@@ -58,6 +58,8 @@ async function proxmox(t: T, cluster = "homelab") {
 		pbs: [{ volid: "pbs:backup/vm/100/2026-11-25T03:00:00Z", vmid: 100, ctime: now - 3600, size: 3.2 * GiB, verification: { state: "ok" } }],
 	};
 	let n = 10;
+	// What the guest agent was asked to run, each by its pid less one.
+	const execs: string[][] = [];
 	const started = (type: string, id: string, exit = "OK") => {
 		const u = upid(type, id, n++);
 		tasks.set(u, exit);
@@ -168,6 +170,18 @@ async function proxmox(t: T, cluster = "homelab") {
 			}
 			return { json: { data: snaps } };
 		}
+		// The guest agent runs what it's given: sleep never ends, false fails, and the rest say back what they were.
+		const ag = /^\/nodes\/pve1\/qemu\/(\d+)\/agent\/(exec|exec-status)$/.exec(p);
+		if (ag && ag[2] === "exec" && req.method === "POST") {
+			execs.push(form.getAll("command"));
+			return { json: { data: { pid: execs.length } } };
+		}
+		if (ag && ag[2] === "exec-status") {
+			const cmd = execs[Number(new URLSearchParams(req.query).get("pid")) - 1]!;
+			if (cmd[0] === "sleep") return { json: { data: { exited: 0 } } };
+			if (cmd[0] === "false") return { json: { data: { exited: 1, exitcode: 1, "err-data": "it failed\n" } } };
+			return { json: { data: { exited: 1, exitcode: 0, "out-data": `ran ${cmd.join(" ")}\n` } } };
+		}
 		const rb = /^\/nodes\/pve1\/qemu\/100\/snapshot\/([^/]+)\/rollback$/.exec(p);
 		if (rb && req.method === "POST") return started("qmrollback", "100");
 		const power = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/status\/(start|stop|shutdown|reboot|suspend|resume)$/.exec(p);
@@ -182,7 +196,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		}
 		return { status: 501, body: "" };
 	});
-	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat });
+	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat, execs });
 }
 
 /** A server's entry, as Settings keeps it, for a test that starts connected. */
@@ -280,6 +294,51 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	expect((await t.run("ceph")).stdout).toContain("Health: HEALTH_WARN. OSDs 5 up and 6 in of 6. Monitors: 3.");
 });
 
+// A VM runs an agent's command as root, so only where the user allowed
+// it: never from the agent's own allowing, nor in a VM renamed since.
+test("commands in a VM: only where the user allowed, each kept", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+
+	const refused = await t.runIn("t1", "exec", "web", "--", "id");
+	expect(refused.code).not.toBe(0);
+	expect(refused.stderr).toContain("the user hasn't allowed it");
+	expect((await t.runIn("t1", "exec-allow", "web")).stderr).toContain("Only the user allows");
+	expect(srv.execs).toEqual([]);
+
+	expect((await t.run("exec-allow", "web")).stdout).toContain("Agents may run commands in web (100), as root.");
+	expect((await t.run("exec-allow", "db")).stderr).toContain("db is a container");
+	expect((await t.run("show", "web")).stdout).toContain("Agents may run commands in it");
+
+	// What follows -- is the program's, flags and all, one word each.
+	const ran = await t.runIn("t1", "exec", "web", "--", "sh", "-c", "echo hi | wc -l", "--json");
+	expect(ran.code).toBe(0);
+	expect(srv.execs.at(-1)).toEqual(["sh", "-c", "echo hi | wc -l", "--json"]);
+	expect(ran.stdout).toBe("ran sh -c echo hi | wc -l --json\n");
+	const failed = await t.runIn("t1", "exec", "web", "--json", "--", "false");
+	expect(failed.code).toBe(1);
+	expect(JSON.parse(failed.stdout)).toMatchObject({ exit: 1, done: true, stderr: "it failed\n" });
+	const slow = await t.runIn("t1", "exec", "web", "--timeout", "1ms", "--", "sleep", "60");
+	expect(slow.code).toBe(124);
+	expect(slow.stderr).toContain("it goes on in the VM");
+
+	const log = await t.run("exec-log", "--guest", "web");
+	expect(log.stdout).toMatch(/web \(100\) +— +thread t1: sleep 60/);
+	expect(log.stdout).toMatch(/exit 1 +thread t1: false/);
+	expect(log.stdout).toContain("thread t1: sh -c 'echo hi | wc -l' --json");
+
+	// Renamed, it's not the VM the user allowed; an agent may still take its own access away.
+	srv.resources.find((r) => r.vmid === 100)!.name = "web-old";
+	expect((await t.runIn("t1", "exec", "web-old", "--", "id")).stderr).toContain("allowed it as web, and its name has changed since");
+	await t.run("exec-allow", "web-old");
+	expect((await t.runIn("t1", "exec-deny", "web-old")).code).toBe(0);
+	expect((await t.runIn("t1", "exec", "web-old", "--", "id")).stderr).toContain("the user hasn't allowed it");
+	// The user's own terminal runs in any VM.
+	expect((await t.run("exec", "web-old", "--", "id")).stdout).toBe("ran id\n");
+	expect((await t.run("exec", "windows", "--", "id")).stderr).toContain("isn't running");
+});
+
 // The flow a user goes through, in one window: connect, the overview, a
 // guest's tabs and actions, a node. A window takes some seconds.
 test("the page: connect, the overview, a VM's tabs and actions, a node", async (t) => {
@@ -314,6 +373,12 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.see("192.168.1.50");
 	await w.see("Disk I/O");
 	await w.screenshot("proxmox-vm");
+	// The user's switch lets agents run commands in it; what ran shows under it.
+	await w.click("Let agents run commands in web");
+	await w.see("On: as root");
+	expect((await t.runIn("t1", "exec", "web", "--", "uptime")).stdout).toBe("ran uptime\n");
+	await w.see("exit 0");
+	await w.screenshot("proxmox-vm-exec");
 	await w.dark(true);
 	await w.screenshot("proxmox-vm-dark");
 	await w.dark(false);

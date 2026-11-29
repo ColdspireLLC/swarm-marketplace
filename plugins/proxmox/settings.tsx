@@ -12,6 +12,7 @@ import { conn, forget, message, PAGE, readList, state } from "./store";
 import { line, phone, problem, setPhone } from "./view";
 import { confirmDialog } from "./dialog";
 import { alerts, setAlerts, type Alerts } from "./watch";
+import * as exec from "./exec";
 
 type Form = {
 	/** The server changed; "" for a new one. */
@@ -355,6 +356,34 @@ function alertsCard(): Child {
 	);
 }
 
+/** The VMs agents may run commands in, on each server: each one's switch, to turn off here. */
+function execCard(): Child {
+	const rows = servers().flatMap((s) => Object.entries(exec.allowedOn(s.id)).map(([vmid, a]) => ({ s, vmid: Number(vmid), a })));
+	return (
+		<ui.card padding="s0" gap="s0">
+			<ui.box style={{ padding: "s4 s6", gap: 2 }}>
+				<ui.text style={{ fontWeight: 500 }}>Agents' commands</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text2" }}>{`The VMs agents may run commands in, as root, through their QEMU guest agent (swarm proxmox exec). Allow one on its page, under Summary; agents can't allow one themselves.`}</ui.text>
+			</ui.box>
+			{rows.length ? (
+				rows.map(({ s, vmid, a }) => (
+					<ui.box key={`${s.id}/${vmid}`} style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6", borderTop: "1px solid divider" }}>
+						<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+							<ui.text style={{ fontWeight: 500 }}>{`${a.name || vmid} (${vmid})`}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text3" }}>{`${servers().length > 1 ? `${s.name}, a` : "A"}llowed ${new Date(a.at).toLocaleDateString()}; ${exec.runsIn(s.id, vmid).length || "no"} ${exec.runsIn(s.id, vmid).length === 1 ? "command" : "commands"} since`}</ui.text>
+						</ui.box>
+						<ui.toggle tooltip={`Agents may run commands in ${a.name || vmid}`} checked onChange={() => exec.disallow(s.id, vmid)} />
+					</ui.box>
+				))
+			) : (
+				<ui.box style={{ padding: "s4 s6", borderTop: "1px solid divider" }}>
+					<ui.text style={{ fontSize: "small", color: "text3" }}>None.</ui.text>
+				</ui.box>
+			)}
+		</ui.card>
+	);
+}
+
 export function settingsPage({ args }: RenderContext): Child {
 	setPhone(args);
 	const all = servers();
@@ -372,6 +401,7 @@ export function settingsPage({ args }: RenderContext): Child {
 			</ui.card>
 			{state.needsCode ? codeCard() : state.certificate && cur ? certCard(state.certificate, true, () => { trustCertificate(cur.id, state.certificate); state.certificate = ""; state.err = ""; void readList(); }) : state.err ? problem(state.err) : null}
 			{alertsCard()}
+			{execCard()}
 			<ui.box style={{ flexDirection: "row" }}>
 				<ui.link label="Open the Proxmox page" href={`swarm://plugin/${PAGE}`} />
 			</ui.box>

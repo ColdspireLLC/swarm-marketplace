@@ -1,6 +1,6 @@
 ---
 name: proxmox
-description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; new containers and VMs; snapshots and backups; clone, move and resize them; firewall rules, high availability and Ceph's health; and read the cluster's tasks and their logs, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
+description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; new containers and VMs; snapshots and backups; clone, move and resize them; firewall rules, high availability and Ceph's health; read the cluster's tasks and their logs; and run commands in the VMs the user allowed, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
 ---
 
 # Proxmox
@@ -150,8 +150,31 @@ OSDs and pools, and a node's reboot or shutdown are for the user, in
 Proxmox or Swarm's Proxmox page. Say what you'd do and leave it to them.
 
 Consoles (a container's, a node's shell, a VM's serial console) are the
-user's, in Swarm's Proxmox page: there's no command for one. To run
-something in a guest, reach it over ssh at an address `show` gives.
+user's, in Swarm's Proxmox page: there's no command for one.
+
+## Commands in a VM
+
+```
+swarm proxmox exec runner -- systemctl restart gitlab-runner
+swarm proxmox exec runner -- sh -c 'grep -n concurrent /etc/gitlab-runner/config.toml'
+swarm proxmox exec win11 --timeout 10m -- powershell -Command 'Get-Service'
+swarm proxmox exec-log --guest runner   # what ran there, by which thread
+```
+
+`exec` runs a program in a VM through its QEMU guest agent, as root
+(SYSTEM on Windows), and exits with its exit code. Only in a VM the user
+allowed (`show` says whether), never a container, and you can't allow
+one yourself: when it's refused, ask the user to turn on "Agents may run
+commands in it" on the VM's page in Swarm's Proxmox page. Allowed VMs
+are the user's to trust you with root in: change only what the task
+needs, and say what you changed.
+
+Everything after `--` is the program and its words, passed as they are:
+there's no shell unless you run one (`sh -c '…'`). The output comes
+back once it ends; one that runs past `--timeout` (5m) goes on in the
+VM and `exec` exits 124. A VM renamed since the user allowed it is
+refused until they allow it again. Elsewhere, reach a guest over ssh at
+an address `show` gives.
 
 When a command says to sign in again (a server with a second factor
 whose session lapsed), ask the user to, in Swarm's Proxmox page.
