@@ -56,6 +56,7 @@ import { nearCritical, graphNames, driveName, hotMark, LOGIN, tempRows, tempTone
 import { EXPORTER_PORT } from "./exporter";
 import { tempHistory } from "./watch";
 import { current, servers, setCurrent } from "./servers";
+import * as exec from "./exec";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
 import { newGuest } from "./create";
@@ -956,6 +957,7 @@ function summaryTab(g: Guest, o: OpenedGuest): Child {
 				</ui.card>
 			) : null}
 			{list(facts)}
+			{g.type === "qemu" && !g.template ? execSection(g) : null}
 			{g.template ? null : (
 				<ui.box style={{ gap: 10 }}>
 					<ui.box style={{ flexDirection: "row", alignItems: "center" }}>
@@ -966,6 +968,38 @@ function summaryTab(g: Guest, o: OpenedGuest): Child {
 					{graphsOf(`g-${g.id}`, o.rrdFor === o.timeframe ? o.rrd : undefined, false)}
 				</ui.box>
 			)}
+		</ui.box>
+	);
+}
+
+/** Whether agents may run commands in a VM (swarm proxmox exec), the user's switch, and the last that ran. */
+function execSection(g: Guest): Child {
+	const server = current()?.id ?? "";
+	const was = exec.allowedOn(server)[String(g.vmid)];
+	const on = !exec.refusal(server, g);
+	const ran = exec.runsIn(server, g.vmid).slice(0, 5);
+	return (
+		<ui.box style={{ gap: 6 }}>
+			{sectionHead("Agents' commands")}
+			<ui.card padding="s0" gap="s0">
+				<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s5" }}>
+					<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+						<ui.text style={{ fontWeight: 500 }}>Agents may run commands in it</ui.text>
+						<ui.text style={{ fontSize: "small", color: "text3" }}>
+							{was && !on ? `Off: you allowed it as ${was.name || "a VM with no name"}, and it's been renamed since.` : on ? "On: as root, through its QEMU guest agent, with swarm proxmox exec." : "Off. As root, through its QEMU guest agent; only you can turn it on."}
+						</ui.text>
+					</ui.box>
+					<ui.toggle tooltip={`Let agents run commands in ${api.guestName(g)}`} checked={on} onChange={(v) => exec.allow(server, g, v)} />
+				</ui.box>
+				{ran.map((r, i) => (
+					<ui.box key={`${r.at}-${i}`} style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s3 s5", borderTop: "1px solid divider" }}>
+						<ui.text style={{ fontFamily: "mono", fontSize: 12, flex: 1, minWidth: 0, ...line }} selectable>{exec.shown(r.command)}</ui.text>
+						<ui.text style={{ ...faint, color: r.exit === 0 ? "text3" : r.exit === null ? "amber" : "red" }}>{r.exit === null ? "not done" : `exit ${r.exit}`}</ui.text>
+						{r.thread ? <ui.link label="Thread" href={`swarm://thread/${r.thread}`} /> : <ui.text style={faint}>You</ui.text>}
+						<ui.text style={faint}>{api.ago(r.at / 1000)}</ui.text>
+					</ui.box>
+				))}
+			</ui.card>
 		</ui.box>
 	);
 }

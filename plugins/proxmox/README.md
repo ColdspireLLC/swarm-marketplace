@@ -102,8 +102,22 @@ TOTP code where there's a second factor).
   `clone`, `migrate`, `set`, `create`, `templates`, `firewall`,
   `firewall-set`, `firewall-add`, `firewall-delete`, `ha`, `ha-add`,
   `ha-remove`, `ha-set`, `ceph`, `nodes`, `storage`,
-  `tasks`, `task-log`), and a skill. Actions wait for their task and
-  exit 1 when it fails. GUEST is a vmid or a name.
+  `tasks`, `task-log`, `exec`, `exec-allow`, `exec-deny`, `exec-log`),
+  and a skill. Actions wait for their task and exit 1 when it fails.
+  GUEST is a vmid or a name.
+- **Commands in a VM** (`exec.ts`): `exec GUEST -- PROGRAM…` runs it
+  through the VM's QEMU guest agent (`agent/exec`, then `exec-status`
+  until it's done), as root, and exits with its code. Only in VMs the
+  user allowed, each kept by server, vmid and name (a VM renamed, or a
+  vmid reused, isn't allowed), in the plugin's storage, not a setting:
+  an agent may `swarm plugin set` a plugin's settings, and none reaches
+  its storage. The user allows one on its Summary, or with
+  `exec-allow` from a terminal of Swarm's (`io.user`); an agent may only
+  `exec-deny`. The user's own terminal runs in any VM. Each run is kept
+  (the last 200), with its thread: the VM's Summary shows its last five,
+  `exec-log` all. The token needs `VM.GuestAgent.Unrestricted`
+  (`VM.Monitor` before Proxmox VE 9) on those VMs: given on a pool of
+  them, Proxmox holds the limit too.
 
 - `pve.ts`: the API client, and what's worked out from its answers:
   states, a guest by name, a configuration in rows, sizes and times.

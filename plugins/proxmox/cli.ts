@@ -4,6 +4,7 @@ import * as api from "./pve";
 import type { Conn, Guest, Power, Resource } from "./pve";
 import { connOf, current, serverNamed, servers } from "./servers";
 import { TASK_POLL } from "./store";
+import * as exec from "./exec";
 import { diskTemp, readSensors, tempRows, type Sensor, type SensorSource } from "./temps";
 
 /** The server a command names (--server), else the one shown: how to reach it, or null when there's none. */
@@ -37,6 +38,9 @@ function guard<I extends { options: Record<string, unknown> }>(fn: (input: I, io
 		}
 	};
 }
+
+/** The ID of the server a command names (--server), else the one shown. */
+const serverIdOf = (server: unknown) => serverNamed(server ? String(server) : undefined)?.id ?? "";
 
 async function guestOf(c: Conn, what: string): Promise<Guest> {
 	return api.findGuest(await api.resources(c), what);
@@ -175,6 +179,7 @@ export function registerCli() {
 					if (api.tagsOf(g).length) io.print(`Tags: ${api.tagsOf(g).join(", ")}`);
 					for (const r of hw) io.print(`  ${r.label}: ${r.value}`);
 					io.print(snapList.length ? `Snapshots: ${snapList.map((x) => x.name).join(", ")}` : "No snapshots.");
+					if (g.type === "qemu") io.print(exec.refusal(serverIdOf(options.server), g) ? "Agents may not run commands in it (swarm proxmox exec)." : "Agents may run commands in it (swarm proxmox exec).");
 				}),
 			}),
 			start: powerCommand("start", "Start a guest", "started"),
@@ -309,12 +314,13 @@ export function registerCli() {
 				}),
 			}),
 			set: cliCommand({
-				summary: "Change a guest's name, cores, memory, start at boot or tags",
+				summary: "Change a guest's name, cores, memory, a VM's memory floor, start at boot or tags",
 				positionals: [guestArg],
 				options: {
 					name: { type: "string", description: "Its new name" },
 					cores: { type: "number", description: "How many cores" },
 					memory: { type: "number", description: "Its memory, in MiB" },
+					"min-memory": { type: "number", description: "A VM's memory floor, in MiB: ballooning gives the host back memory down to it, no further; 0 turns ballooning off" },
 					onboot: { type: "enum", values: ["yes", "no"], description: "Whether it starts as its node does" },
 					tags: { type: "string", description: "Its tags, separated by commas or spaces, in place of those it has; \"\" for none" },
 				},
@@ -325,9 +331,16 @@ export function registerCli() {
 					if (options.name !== undefined) ch.name = options.name as string;
 					if (options.cores !== undefined) ch.cores = options.cores as number;
 					if (options.memory !== undefined) ch.memory = options.memory as number;
+					if (options["min-memory"] !== undefined) {
+						if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM balloons.`, { code: "container" });
+						const most = ch.memory ?? Math.round((g.maxmem ?? 0) / 1048576);
+						const min = options["min-memory"] as number;
+						if (min < 0 || (most && min > most)) throw new PluginCliError(`Its memory floor is 0 to its memory, ${most} MiB.`, { code: "bad_value" });
+						ch.balloon = min;
+					}
 					if (options.onboot !== undefined) ch.onboot = options.onboot === "yes";
 					if (options.tags !== undefined) ch.tags = String(options.tags).split(/[\s,;]+/).filter(Boolean);
-					if (!Object.keys(ch).length) throw new PluginCliError("Say what to change: --name, --cores, --memory, --onboot or --tags.", { code: "nothing" });
+					if (!Object.keys(ch).length) throw new PluginCliError("Say what to change: --name, --cores, --memory, --min-memory, --onboot or --tags.", { code: "nothing" });
 					const bad = (ch.tags ?? []).find((t) => !api.tagOk(t));
 					if (bad) throw new PluginCliError(`${bad} isn't a tag: letters, digits and - _ + .`, { code: "bad_tag" });
 					await api.setConfig(c, g, ch);
@@ -620,6 +633,76 @@ export function registerCli() {
 					}
 				}),
 			}),
+			exec: cliCommand({
+				summary: "Run a program in a VM the user allowed, through its QEMU guest agent, as root (SYSTEM on Windows): its output, and its exit code as this one's. Not by a shell: -- sh -c '…' for pipes. Past --timeout it goes on in the VM, and this exits 124",
+				positionals: [guestArg, { name: "command", description: "The program and its arguments, after --", required: true, variadic: true }],
+				options: { ...json, timeout: { type: "duration", description: "How long to wait for it to end, as 30s or 10m; 5m when left out" } },
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const server = serverIdOf(options.server);
+					const g = await guestOf(c, positionals.guest as string);
+					const command = positionals.command as string[];
+					const why = exec.refusal(server, g);
+					if (why && !(io.user && g.type === "qemu")) throw new PluginCliError(why, { code: g.type === "qemu" ? "not_allowed" : "container", hint: g.type === "qemu" ? "Ask the user: they allow it on the VM's page in Swarm (Proxmox, the VM, Summary), or with swarm proxmox exec-allow in a terminal of Swarm's." : undefined });
+					if (g.status !== "running") throw new PluginCliError(`${api.guestName(g)} isn't running.`, { code: "not_running" });
+					let ran: exec.Ran;
+					try {
+						ran = await exec.run(c, server, g, command, io.thread, (options.timeout as number | undefined) ?? 5 * 60_000, io.signal);
+					} catch (e) {
+						if (e instanceof api.PveError && /guest agent is not running|No QEMU guest agent/i.test(e.message)) throw new PluginCliError(`${api.guestName(g)}'s QEMU guest agent isn't answering.`, { code: "no_agent", hint: "Install qemu-guest-agent in the VM and turn on its Guest agent option in Proxmox (Options), then start the VM again." });
+						if (e instanceof api.PveError && e.status === 403) throw new PluginCliError(`${e.message}`, { code: "forbidden", hint: "The token needs VM.GuestAgent.Unrestricted on this VM (VM.Monitor before Proxmox VE 9): give it on a pool of the VMs agents may use, not the whole datacenter." });
+						throw e;
+					}
+					const code = ran.exit ?? (io.signal.aborted ? 130 : 124);
+					if (options.json) {
+						io.print(JSON.stringify({ vmid: g.vmid, command, exit: ran.exit, done: ran.exit !== null, stdout: ran.stdout, stderr: ran.stderr, truncated: ran.truncated }));
+						return code;
+					}
+					if (ran.stdout) io.write(ran.stdout.endsWith("\n") ? ran.stdout : ran.stdout + "\n");
+					if (ran.stderr) io.error(ran.stderr.replace(/\n$/, ""));
+					if (ran.truncated) io.error("Its output was cut short: the guest agent keeps only so much.");
+					if (ran.exit === null && !io.signal.aborted) io.error(`Still running after ${Math.round(((options.timeout as number | undefined) ?? 5 * 60_000) / 1000)} s: it goes on in the VM.`);
+					return code;
+				}),
+			}),
+			"exec-allow": cliCommand({
+				summary: "Let agents run commands in a VM (swarm proxmox exec): the user's, from a terminal of Swarm's",
+				positionals: [guestArg],
+				run: guard(async ({ positionals, options }, io, need) => {
+					if (!io.user) throw new PluginCliError("Only the user allows agents to run commands in a VM.", { code: "user_only", hint: "Ask the user: they allow it on the VM's page in Swarm (Proxmox, the VM, Summary)." });
+					const c = need();
+					const g = await guestOf(c, positionals.guest as string);
+					if (g.type !== "qemu") throw new PluginCliError(exec.refusal(serverIdOf(options.server), g), { code: "container" });
+					exec.allow(serverIdOf(options.server), g, true);
+					io.print(`Agents may run commands in ${api.guestName(g)} (${g.vmid}), as root.`);
+				}),
+			}),
+			"exec-deny": cliCommand({
+				summary: "Stop agents running commands in a VM",
+				positionals: [guestArg],
+				run: guard(async ({ positionals, options }, io, need) => {
+					const c = need();
+					const g = await guestOf(c, positionals.guest as string);
+					exec.allow(serverIdOf(options.server), g, false);
+					io.print(`Agents may no longer run commands in ${api.guestName(g)} (${g.vmid}).`);
+				}),
+			}),
+			"exec-log": cliCommand({
+				summary: "The commands run in VMs, newest first: by which thread, and how each ended",
+				options: { ...json, guest: { type: "string", description: "Only this VM's (a vmid or name)" }, limit: { type: "number", description: "How many at most (20)", default: 20 } },
+				run: guard(async ({ options }, io, need) => {
+					const server = serverIdOf(options.server);
+					let rs = exec.runs().filter((r) => r.server === server);
+					if (options.guest) {
+						const g = await guestOf(need(), options.guest as string);
+						rs = rs.filter((r) => r.vmid === g.vmid);
+					}
+					rs = rs.slice(0, options.limit as number);
+					if (options.json) return io.print(JSON.stringify(rs.map(({ server: _, ...r }) => r)));
+					if (!rs.length) return io.print("None.");
+					for (const r of rs) io.print(`${new Date(r.at).toISOString().replace("T", " ").slice(0, 19)}  ${`${r.name || r.vmid} (${r.vmid})`.padEnd(20)} ${(r.exit === null ? "—" : `exit ${r.exit}`).padEnd(8)} ${r.thread ? `thread ${r.thread}` : "you"}: ${exec.shown(r.command)}`);
+				}),
+			}),
 			"task-log": cliCommand({
 				summary: "A task's log",
 				positionals: [{ name: "upid", description: "The task's UPID, as tasks and the actions print it", required: true }],
@@ -634,7 +717,7 @@ export function registerCli() {
 	// Every command acts on the server --server names, else the one shown.
 	for (const c of Object.values(commands)) c.options = { ...c.options, server: { type: "string", description: "The server, by its name in Swarm; the one shown in Swarm when left out (swarm proxmox servers)" } };
 	defineCli({
-		summary: "Your Proxmox VE: its nodes, VMs and containers; start, shut down, reboot and stop them; new ones, snapshots, backups, clones, moves and settings; firewalls, high availability and Ceph; and tasks with their logs. GUEST is a vmid or a name; --server picks one of several servers.",
+		summary: "Your Proxmox VE: its nodes, VMs and containers; start, shut down, reboot and stop them; new ones, snapshots, backups, clones, moves and settings; firewalls, high availability and Ceph; tasks with their logs; and commands run in the VMs the user allowed. GUEST is a vmid or a name; --server picks one of several servers.",
 		commands,
 	});
 }
