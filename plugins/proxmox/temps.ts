@@ -8,6 +8,7 @@
 import * as api from "./pve";
 import type { Conn } from "./pve";
 import { bridge, type Sock } from "./consoleproto";
+import { exporterSensors, nodeAddress } from "./exporter";
 
 /**
  * A sensor: its chip (k10temp, coretemp, nvme, acpitz…), its label, its
@@ -201,4 +202,57 @@ export function tempRows(sensors: Sensor[], disks: { devpath: string; model?: st
 		rows.push({ key: `disk-${d.devpath}`, title: d.model || d.devpath, sub: [kind, d.devpath.replace(/^\/dev\//, "")].filter(Boolean).join(" · "), c: d.c });
 	}
 	return rows;
+}
+
+/** A drive's temperature, from its SMART: which, what it is, and how hot. */
+export interface DriveTemp {
+	devpath: string;
+	model?: string;
+	type?: string;
+	c?: number;
+}
+
+/** A node's drives' temperatures, from their SMART, read at once. */
+export async function driveTemps(c: Conn, node: string): Promise<DriveTemp[]> {
+	const ds = await api.disks(c, node);
+	return Promise.all(ds.map(async (d) => ({ devpath: d.devpath, model: d.model, type: d.type, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) })));
+}
+
+/** Where a drive runs hot, by its kind: an NVMe drive throttles near 70 °C; an SSD past 65 and a hard drive past 55 wear faster. */
+export function hotMark(d: { devpath: string; type?: string }): number {
+	return d.type === "nvme" || d.devpath.startsWith("/dev/nvme") ? 70 : d.type === "ssd" ? 65 : 55;
+}
+
+/** A drive as a person names it: its model, and its device. */
+export const driveName = (d: { devpath: string; model?: string }) => (d.model ? `${d.model} (${d.devpath.replace(/^\/dev\//, "")})` : d.devpath);
+
+/** Where a node's sensors came from: its node exporter, or its shell. */
+export type SensorSource = "exporter" | "shell";
+
+/** A node's sensors: from its node exporter where one answers, else through its shell. */
+export async function readSensors(c: Conn, node: string, cluster: api.ClusterStatus[]): Promise<{ sensors: Sensor[]; source: SensorSource }> {
+	const fromExporter = await exporterSensors(nodeAddress(c, node, cluster));
+	if (fromExporter) return { sensors: fromExporter, source: "exporter" };
+	return { sensors: await nodeSensors(c, node), source: "shell" };
+}
+
+/** A sample of a node's temperatures: when, and each reading's, by what it is (tempRows' title and sub). */
+export type TempSample = [t: number, readings: Record<string, number>];
+
+/** The history kept: a day of samples a node, by server and node. */
+export const HISTORY_SPAN = 24 * 3600_000;
+
+/** A sample's readings: the CPU's hottest, and each drive's; what's graphed. */
+export function sampleOf(rows: TempRow[]): Record<string, number> {
+	const out: Record<string, number> = {};
+	for (const r of rows) {
+		const name = r.key.startsWith("cpu-") ? "CPU" : r.key.startsWith("nvme-") || r.key.startsWith("disk-") ? r.sub.replace(/^(NVMe|SSD|HDD) · /, "") : "";
+		if (name) out[name] = Math.max(out[name] ?? -Infinity, Math.round(r.c * 10) / 10);
+	}
+	return out;
+}
+
+/** A node's history with a sample added, and what's older than a day gone. */
+export function withSample(history: TempSample[] | undefined, sample: TempSample): TempSample[] {
+	return [...(history ?? []).filter(([t]) => t > sample[0] - HISTORY_SPAN && t < sample[0]), sample];
 }

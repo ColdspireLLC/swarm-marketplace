@@ -4,7 +4,9 @@
 // here are watched until they end, with a toast as each does.
 import { ui } from "swarm";
 import { openConsole, openScreen, type ConsoleOf, type OpenConsole } from "./console";
-import { diskTemp, nodeSensors, type Sensor } from "./temps";
+import { driveTemps, readSensors, sampleOf, tempRows, type DriveTemp, type Sensor, type SensorSource } from "./temps";
+import { keepSample } from "./watch";
+import { exporterSensors, nodeAddress } from "./exporter";
 import { connOf, current, servers } from "./servers";
 import * as api from "./pve";
 import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task } from "./pve";
@@ -69,7 +71,7 @@ export interface OpenedNode {
 	syslog?: string;
 	syslogErr: string;
 	/** Its temperatures, as last read: its sensors (or why not) and each disk's. */
-	temps?: { sensors?: Sensor[]; sensorsErr: string; disks: { devpath: string; model?: string; type?: string; c?: number }[]; at: number };
+	temps?: { sensors?: Sensor[]; source?: SensorSource; sensorsErr: string; disks: { devpath: string; model?: string; type?: string; c?: number }[]; at: number };
 	tempsReading: boolean;
 	at: number;
 	busy: string;
@@ -106,6 +108,10 @@ export const state = {
 	backupStores: new Map<string, NodeStorage[]>(),
 	/** Disks of the online nodes that are failing or worn out, read every ten minutes, for the overview. */
 	badDisks: [] as { node: string; devpath: string; label: string }[],
+	/** Each online node's drives' temperatures, read with them, for the overview: its rows' hottest, and what runs hot. */
+	driveTemps: new Map<string, DriveTemp[]>(),
+	/** Each online node's sensors, where its node exporter answers: the overview's hottest considers its CPU too. */
+	nodeSensors: new Map<string, Sensor[]>(),
 	disksAt: 0,
 	/** When the page last drew: it's kept current while it shows. */
 	shownAt: 0,
@@ -455,13 +461,20 @@ export async function readBadDisks() {
 	if (!c) return;
 	state.disksAt = Date.now();
 	const bad: typeof state.badDisks = [];
-	for (const n of nodes().filter((x) => x.status === "online")) {
-		const ds = await api.disks(c, n.node!).catch(() => [] as api.Disk[]);
-		for (const d of ds) {
-			const st = api.diskState(d);
-			if (st.bad) bad.push({ node: n.node!, devpath: d.devpath, label: st.label });
-		}
-	}
+	await Promise.all(
+		nodes()
+			.filter((x) => x.status === "online")
+			.map(async (n) => {
+				const [ds, temps, sensors] = await Promise.all([api.disks(c, n.node!).catch(() => [] as api.Disk[]), driveTemps(c, n.node!).catch(() => [] as DriveTemp[]), exporterSensors(nodeAddress(c, n.node!, state.cluster))]);
+				if (sensors) state.nodeSensors.set(n.node!, sensors);
+				else state.nodeSensors.delete(n.node!);
+				for (const d of ds) {
+					const st = api.diskState(d);
+					if (st.bad) bad.push({ node: n.node!, devpath: d.devpath, label: st.label });
+				}
+				state.driveTemps.set(n.node!, temps);
+			}),
+	);
 	state.badDisks = bad;
 	ui.update();
 }
@@ -584,6 +597,8 @@ export function forget() {
 	state.backups = undefined;
 	state.backupStores.clear();
 	state.badDisks = [];
+	state.driveTemps.clear();
+	state.nodeSensors.clear();
 	state.disksAt = 0;
 	state.ha = { status: undefined, resources: undefined, err: "", at: 0 };
 	state.ceph = { status: undefined, pools: undefined, err: "", none: false, at: 0 };
@@ -726,13 +741,13 @@ export async function readTemps(node: string, o: OpenedNode) {
 	o.tempsReading = true;
 	ui.update();
 	const [sensors, disks] = await Promise.all([
-		nodeSensors(c, node).then((s) => ({ s, err: "" }), (e) => ({ s: undefined, err: message(e) })),
-		api.disks(c, node).then(
-			(ds) => Promise.all(ds.map(async (d) => ({ devpath: d.devpath, model: d.model, type: d.type, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) }))),
-			() => [] as { devpath: string; model?: string; type?: string; c?: number }[],
-		),
+		readSensors(c, node, state.cluster).then((r) => ({ s: r.sensors, source: r.source, err: "" }), (e) => ({ s: undefined, source: undefined, err: message(e) })),
+		driveTemps(c, node).catch(() => [] as DriveTemp[]),
 	]);
-	o.temps = { sensors: sensors.s, sensorsErr: sensors.err, disks, at: Date.now() };
+	o.temps = { sensors: sensors.s, source: sensors.source, sensorsErr: sensors.err, disks, at: Date.now() };
+	// Its exporter's reading is a sample of the day's graph too.
+	const s = current();
+	if (s && sensors.source === "exporter" && sensors.s) keepSample(s.id, node, [Date.now(), sampleOf(tempRows(sensors.s, [], undefined))]);
 	o.tempsReading = false;
 	ui.update();
 }

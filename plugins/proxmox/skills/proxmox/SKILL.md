@@ -122,10 +122,12 @@ lets ssh in.
 swarm proxmox temps [--node pve1] [--json]   # each disk's (SMART) and the node's sensors (CPU, board, NVMe)
 ```
 
-The sensors are read through the node's shell, which with an API token
-asks to log in: they show only for a server Swarm signs in to as root@pam
-with its password; the disks' always do. Each read is a Shell task in
-Proxmox's log: read them when asked, not in a loop.
+The sensors come from Prometheus's node exporter on the node (port 9100)
+where it runs; else through the node's shell, which with an API token
+asks to log in (then only the disks' show; installing
+`prometheus-node-exporter` on the node is the way, and the user's to
+do), and where it doesn't, each read is a Shell task in Proxmox's log:
+read them when asked, not in a loop.
 
 ## High availability and Ceph
 

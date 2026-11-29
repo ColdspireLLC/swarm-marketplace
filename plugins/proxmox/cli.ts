@@ -4,7 +4,7 @@ import * as api from "./pve";
 import type { Conn, Guest, Power, Resource } from "./pve";
 import { connOf, current, serverNamed, servers } from "./servers";
 import { TASK_POLL } from "./store";
-import { diskTemp, nodeSensors, tempRows, type Sensor } from "./temps";
+import { diskTemp, readSensors, tempRows, type Sensor, type SensorSource } from "./temps";
 
 /** The server a command names (--server), else the one shown: how to reach it, or null when there's none. */
 function connFor(server: unknown): Conn | null {
@@ -597,24 +597,26 @@ export function registerCli() {
 					const c = need();
 					const online = (await api.resources(c)).filter((r) => r.type === "node" && r.status === "online").map((r) => r.node!);
 					const nodes = options.node ? [String(options.node)] : online;
-					const all: { node: string; cpu?: string; sensors: Sensor[]; sensorsErr?: string; disks: { devpath: string; model?: string; type?: string; c?: number }[] }[] = [];
+					const cluster = await api.clusterStatus(c).catch(() => [] as api.ClusterStatus[]);
+					const all: { node: string; cpu?: string; source?: SensorSource; sensors: Sensor[]; sensorsErr?: string; disks: { devpath: string; model?: string; type?: string; c?: number }[] }[] = [];
 					for (const node of nodes) {
 						let sensors: Sensor[] = [];
 						let sensorsErr: string | undefined;
+						let source: SensorSource | undefined;
 						try {
-							sensors = await nodeSensors(c, node);
+							({ sensors, source } = await readSensors(c, node, cluster));
 						} catch (e) {
 							sensorsErr = e instanceof Error ? e.message : String(e);
 						}
 						const disks = await Promise.all((await api.disks(c, node).catch(() => [] as api.Disk[])).map(async (d) => ({ devpath: d.devpath, model: d.model, type: d.type, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) })));
 						const cpu = (await api.nodeStatus(c, node).catch(() => undefined))?.cpuinfo?.model;
-						all.push({ node, cpu, sensors, sensorsErr, disks });
+						all.push({ node, cpu, source, sensors, sensorsErr, disks });
 					}
 					if (options.json) return io.print(JSON.stringify(all));
 					for (const n of all) {
-						io.print(`${n.node}:`);
+						io.print(`${n.node}:${n.source === "exporter" ? " (sensors from its node exporter)" : ""}`);
 						for (const r of tempRows(n.sensors, n.disks, n.cpu)) io.print(`  ${`${r.title} (${r.sub})`.padEnd(48)} ${r.c.toFixed(0).padStart(4)} °C${r.crit ? `  critical at ${r.crit.toFixed(0)}` : ""}`);
-						if (n.sensorsErr) io.print(`  The CPU's and board's sensors: ${n.sensorsErr}`);
+						if (n.sensorsErr) io.print(`  The CPU's and board's sensors: ${n.sensorsErr}${/log in/.test(n.sensorsErr) ? ` Or install prometheus-node-exporter on ${n.node}: Swarm reads them from it on port 9100.` : ""}`);
 					}
 				}),
 			}),

@@ -105,7 +105,7 @@ export function stats(items: { value: string; label: string; tone?: "green" | "a
 }
 
 /** Swarm's refresh: busy turns its icon, not the button. */
-export const refresh = (reading: boolean, run: () => unknown): Child => <ui.iconButton icon="refresh" label="Refresh" busy={reading} onClick={run} />;
+export const refresh = (reading: boolean, run: () => unknown, label = "Refresh"): Child => <ui.iconButton icon="refresh" label={label} busy={reading} onClick={run} />;
 
 /** Rows in Swarm's card, a line between each and the next; on a phone, the phone's card, its lines inset. */
 export const list = (items: Child[]): Child =>

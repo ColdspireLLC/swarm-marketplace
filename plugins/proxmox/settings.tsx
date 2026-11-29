@@ -348,6 +348,7 @@ function alertsCard(): Child {
 				<ui.select label="Storage's mark" value={String(a.storage)} options={[{ value: "0", label: "Never" }, { value: "0.8", label: "At 80%" }, { value: "0.85", label: "At 85%" }, { value: "0.9", label: "At 90%" }, { value: "0.95", label: "At 95%" }]} onChange={(v) => setAlerts({ storage: Number(v) })} />
 			</ui.box>
 			{toggleRow("disks", "A disk is failing", "As SMART says, or worn out.")}
+			{toggleRow("hot", "A drive runs hot", "An NVMe drive past 70 °C, an SSD past 65, a hard drive past 55.")}
 			{toggleRow("ceph", "Ceph's health", "Turning to a warning or an error, and healthy again.")}
 			{toggleRow("ha", "HA can't keep a guest running", "It's in error, on any node.")}
 		</ui.card>
