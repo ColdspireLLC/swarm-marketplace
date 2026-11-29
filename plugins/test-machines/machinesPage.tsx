@@ -25,7 +25,7 @@ export const NAV = "test-machines";
 export function liveLink(m: Machine): string | undefined {
 	const h = turnsOf(m).holder;
 	if (!m.screen || !h || h.thread === USER) return m.screen;
-	return `${m.screen}${m.screen.includes("?") ? "&" : "?"}watch=${encodeURIComponent(plainTitle(h.thread))}`;
+	return `${m.screen}${m.screen.includes("?") ? "&" : "?"}viewOnly=${encodeURIComponent(plainTitle(h.thread))}`;
 }
 
 /** The user opened a machine's live view: a phone's screen isn't turned off under them for a while. */

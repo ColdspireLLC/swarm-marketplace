@@ -60,8 +60,10 @@ them; `open`, `boot`, `shutdown`, `erase`, `delete`, `create`, `twin` and
 `appearance` act on them from the user's terminal only.
 
 **Live**: Swarm's window shows a slot's simulator live and takes its
-touches (Watch live, `swarm://screen/<machine>?phone=<serial>` or
-`?simulator=<UDID>`). An iOS simulator's comes from Swarm's core: the media
+touches (Watch live, `ui.screen` and `swarm://screen/<machine>?screen=<id>`,
+the id Swarm lists the device's screen by, found by its serial or UDID
+among `call("Machines", { screens: true })`'s; `where.ts`). An iOS
+simulator's comes from Swarm's core: the media
 module's `SimulatorScreens` reads its framebuffer and sends it touches and
 keys through SimulatorKit. Agents' `sim_drive` and `sim_describe` go the
 same way, through `swarm.machines.screen`; on Android, adb's input and

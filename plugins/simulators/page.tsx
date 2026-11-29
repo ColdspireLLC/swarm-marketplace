@@ -14,6 +14,7 @@ import { catalog, cleanBars, create, current, deviceSetting, dims, erase, loadCa
 import { canTwin, isTwinName, shelves, TWIN_SUFFIX, type Device } from "./picker";
 import { message, title } from "./state";
 import * as hw from "./hw";
+import { screenId } from "./where";
 import { ago, clock, holderOf, iconOf, line, note, say, shortName } from "./pagekit";
 import { capturesStrip, setStrip, stripShown, VIEWER, view, viewerBody } from "./pageCaptures";
 import { doctor, examine } from "./doctor";
@@ -61,7 +62,7 @@ function pickerItems(cur: Device | undefined): Child[] {
  * before UI format 21's bare screen draws one, which a phone's page then
  * has in place of its own row (the name and how it is, twice otherwise).
  */
-const swarmBar = (cur: Device | undefined) => !!cur && cur.state === "Booted" && !page.busy[cur.id] && !!page.machine[cur.platform] && !hw.canBare() && (ui.format ?? 0) >= 17;
+const swarmBar = (cur: Device | undefined) => !!cur && cur.state === "Booted" && !page.busy[cur.id] && !!page.machine[cur.platform] && !hw.canBare() && (ui.format ?? 0) >= 24;
 
 function picker(cur: Device | undefined, compact: boolean, iconOnly = false): Child {
 	if (iconOnly)
@@ -435,13 +436,14 @@ function quickStart(): Child {
 function live(d: Device, compact: boolean): Child {
 	const machine = page.machine[d.platform];
 	if (!machine) return stateCard("mobile", `${d.name} is running`, `Swarm reaches ${page.place} over ssh, and can't show its screen live: join it to Swarm.`);
-	if ((ui.format ?? 0) < 17) return stateCard("mobile", `${d.name} is running`, "This window is too old to show it live: update Swarm.");
+	if ((ui.format ?? 0) < 24) return stateCard("mobile", `${d.name} is running`, "This window is too old to show it live: update Swarm.");
+	const shown = screenId(machine, d.platform === "ios" ? d.id : (d.serial ?? ""));
+	if (!shown) return stateCard("mobile", `${d.name} is running`, `Waiting for ${page.place} to show its screen…`);
 	if (looks.get(d.id) === undefined) void readLook(d);
 	markWatched(d.id);
 	const size = hw.sizeOf(d) ?? dims.get(d.id);
 	if (!size) void measureScreen(d);
 	const h = d.agent ? holderOf(d) : undefined;
-	const dev = d.platform === "ios" ? { simulator: d.id } : { phone: d.serial };
 	const bare = hw.canBare();
 	// The device's shape: its picture, and Swarm's bar over it (about 36 px) where the view has one.
 	const shape = size ? { aspectRatio: bare ? size.w / size.h : size.w / (size.h + (size.w * 36) / 400), maxWidth: "100%" as const } : { alignSelf: "stretch" as const };
@@ -453,9 +455,9 @@ function live(d: Device, compact: boolean): Child {
 			<ui.box style={{ flex: 1, minHeight: 0, alignSelf: "stretch", alignItems: "center" }}>
 				{bare ? (
 					// Swarm draws its bezel round the screen, fitted in the room at the device's shape, as the room and a rotation change.
-					hw.screen({ machine, ...dev, watch: h ? title(h) : undefined, label: d.name, bezel: pad, style: { flex: 1, alignSelf: "stretch", borderRadius: radius } }, d)
+					hw.screen({ machine, screen: shown, viewOnly: h ? title(h) : undefined, label: d.name, bezel: pad, style: { flex: 1, alignSelf: "stretch", borderRadius: radius } }, d)
 				) : (
-					<ui.screen key={d.id} machine={machine} {...dev} watch={h ? title(h) : undefined} label={d.name} style={{ height: "100%", ...shape }} />
+					<ui.screen key={d.id} machine={machine} screen={shown} viewOnly={h ? title(h) : undefined} label={d.name} style={{ height: "100%", ...shape }} />
 				)}
 			</ui.box>
 			{controls(d, compact)}

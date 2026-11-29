@@ -11,6 +11,7 @@ import { handBack, handBackKey, lend, loans, takeBack, takenOver, takeOver, take
 import { recording } from "./captures";
 import { boot, current, markWatched, page, refreshIfStale } from "./mine";
 import type { Device } from "./picker";
+import { screenId } from "./where";
 
 /** How long, said short: "3 min", "1 h 5 min". */
 function lasted(since: number): string {
@@ -63,7 +64,8 @@ function mineCard(s: Slot, thread: string, compact = false): Child {
 	const k = shots.get(key(s));
 	const machine = machineOf(s);
 	const held = s.holder?.thread === thread;
-	const device = s.platform === "ios" ? (i.udid ? { simulator: i.udid } : null) : i.serial ? { phone: i.serial } : null;
+	const serial = s.platform === "ios" ? i.udid : i.serial;
+	const shown = machine && serial && i.booted ? screenId(machine, serial) : "";
 	return (
 		<ui.box key={key(s)} style={{ gap: compact ? 12 : 10 }}>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: compact ? "center" : "flex-start" }}>
@@ -82,9 +84,9 @@ function mineCard(s: Slot, thread: string, compact = false): Child {
 				{held ? <ui.iconButton icon="stop" label="Give it back: the agent's turn on it ends" onClick={() => ops.endTurn(s)} /> : null}
 			</ui.box>
 			{i.problem ? <ui.text style={{ fontSize: "small", color: "red" }}>{i.problem}</ui.text> : null}
-			{machine && device && i.booted && (ui.format ?? 0) >= 17 ? (
+			{shown && (ui.format ?? 0) >= 24 ? (
 				// On a phone, narrower than the phone, so the whole of its screen is on the phone's.
-				<ui.screen machine={machine} {...device} watch={held && !takenOver.has(key(s)) ? "this thread's agent" : undefined} label={i.name} style={compact ? { alignSelf: "center", width: 190 } : { alignSelf: "center", width: "100%", maxWidth: 380 }} />
+				<ui.screen machine={machine} screen={shown} viewOnly={held && !takenOver.has(key(s)) ? "this thread's agent" : undefined} label={i.name} style={compact ? { alignSelf: "center", width: 190 } : { alignSelf: "center", width: "100%", maxWidth: 380 }} />
 			) : (
 				<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
 					{screen(s, true, false, compact)}
@@ -109,7 +111,8 @@ function yoursCard(thread: string, compact: boolean): Child {
 	if (!d || d.agent) return null;
 	const running = page.devices.find((x) => x.id === d.id)?.state === "Booted" || lentHere;
 	const machine = page.machine[d.platform];
-	const dev = d.platform === "ios" ? { simulator: d.id } : d.serial ? { phone: d.serial } : null;
+	const serial = d.platform === "ios" ? d.id : d.serial;
+	const shown = running && machine && serial ? screenId(machine, serial) : "";
 	const took = takenOver.has(`${d.platform}:0`);
 	if (running) markWatched(d.id);
 	return (
@@ -151,7 +154,7 @@ function yoursCard(thread: string, compact: boolean): Child {
 				) : null}
 			</ui.box>
 			{lentHere ? <ui.text style={{ fontSize: "small", color: "text2" }}>Its agent uses your simulator, with your apps and data, in place of one of its own. It can't shut it down or erase it.</ui.text> : null}
-			{running && machine && dev && (ui.format ?? 0) >= 17 ? <ui.screen machine={machine} {...dev} watch={lentHere && !took ? "this thread's agent" : undefined} label={d.name} style={compact ? { alignSelf: "center", width: 190 } : { alignSelf: "center", width: "100%", maxWidth: 380 }} /> : null}
+			{shown && (ui.format ?? 0) >= 24 ? <ui.screen machine={machine} screen={shown} viewOnly={lentHere && !took ? "this thread's agent" : undefined} label={d.name} style={compact ? { alignSelf: "center", width: 190 } : { alignSelf: "center", width: "100%", maxWidth: 380 }} /> : null}
 		</ui.box>
 	);
 }

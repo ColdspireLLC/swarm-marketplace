@@ -110,12 +110,12 @@ export function machineRow(m: Machine, thread: string, onOpen: () => void, open 
 	);
 }
 
-/** The phones' Swarm view of a machine: its link's machine, and which phone on it. */
-function screenProps(m: Machine): { machine: string; phone?: string; iphone?: string } | null {
+/** The phones' Swarm view of a machine: its link's machine, and which of its screens (by the id Swarm lists it by). */
+function screenProps(m: Machine): { machine: string; screen?: string } | null {
 	const u = /^swarm:\/\/screen\/([^?]*)(?:\?(.*))?$/.exec(m.screen ?? "");
 	if (!u) return null;
 	const q = new Map((u[2] ?? "").split("&").filter(Boolean).map((p) => p.split("=").map(decodeURIComponent) as [string, string]));
-	return { machine: decodeURIComponent(u[1]!), ...(q.get("phone") ? { phone: q.get("phone") } : {}), ...(q.get("iphone") ? { iphone: q.get("iphone") } : {}) };
+	return { machine: decodeURIComponent(u[1]!), ...(q.get("screen") ? { screen: q.get("screen") } : {}) };
 }
 
 /** The machines shown live on the phone, in place of their latest screenshot. */
@@ -138,9 +138,9 @@ function bigScreen(m: Machine, thread: string): Child {
 			</ui.box>
 		);
 	}
-	if (live.has(m.id) && props && (ui.format ?? 0) >= 17) {
-		const watch = h && h.thread !== USER ? (h.thread === thread ? "this thread's agent" : plainTitle(h.thread)) : undefined;
-		return <ui.screen {...props} watch={watch} label={`${m.name}'s screen`} style={box} />;
+	if (live.has(m.id) && props && (ui.format ?? 0) >= 24) {
+		const viewOnly = h && h.thread !== USER ? (h.thread === thread ? "this thread's agent" : plainTitle(h.thread)) : undefined;
+		return <ui.screen {...props} viewOnly={viewOnly} label={`${m.name}'s screen`} style={box} />;
 	}
 	lookIfStale(m);
 	const k = shots.get(m.id);
@@ -173,7 +173,7 @@ function actions(m: Machine, thread: string): Child {
 	const busy = looking.has(m.id) && !looking.get(m.id);
 	const isLive = live.has(m.id);
 	const see: Child[] = [];
-	if (!carry && screenProps(m) && (ui.format ?? 0) >= 17) {
+	if (!carry && screenProps(m) && (ui.format ?? 0) >= 24) {
 		see.push(
 			act(isLive ? "Screenshot" : "Live view", isLive ? "image" : "monitor", () => {
 				if (isLive) live.delete(m.id);

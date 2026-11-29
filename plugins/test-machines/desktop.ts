@@ -16,6 +16,7 @@
 import { call, process, settings } from "swarm";
 import { DriverError, type App, type Check, type Element, type Driver, type Kind, type Machine, type Ran, type Recording, type Shot } from "./drivers";
 import { LINUX_PY, MAC_AX, MAC_JXA, MAC_RECORDER, windowsScript } from "./desktop-scripts";
+import { screenLink } from "./where";
 
 export const DESKTOP_STEPS = "steps in screenshot pixels: click X Y, dclick X Y, rclick X Y, move X Y, drag X1 Y1 X2 Y2, scroll N (down; -N up), type TEXT, key CHORD (cmd+s, ctrl+shift+t, enter, esc, tab, up…), wait MS";
 
@@ -109,7 +110,7 @@ export class Desktop implements Driver {
 				let id = slug(x.name || x.id);
 				if (named.get(id)! > 1) id = `${id}-${x.id.slice(-4)}`;
 				places.set(id, { machine: x.id, os: x.os! });
-				found.push({ id, name: x.name || x.id, kind: KIND[x.os!]!, about: `${x.os === "darwin" ? "macOS" : x.os === "windows" ? "Windows" : "Linux"}, joined to Swarm (${x.id}).`, driver: this, where: x.id, screen: x.screen ? `swarm://screen/${encodeURIComponent(x.id)}` : undefined });
+				found.push({ id, name: x.name || x.id, kind: KIND[x.os!]!, about: `${x.os === "darwin" ? "macOS" : x.os === "windows" ? "Windows" : "Linux"}, joined to Swarm (${x.id}).`, driver: this, where: x.id, screen: x.screen ? screenLink(x.id) : undefined });
 			}
 		}
 		this.places = places;
