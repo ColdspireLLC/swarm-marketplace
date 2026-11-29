@@ -3,7 +3,7 @@
 // and their meters and badges), in bones that shimmer, so what's read
 // takes their place without a jump.
 import { ui, type Child, type Style } from "swarm";
-import { columnStyle, phone, phoneCard, type GraphPlace } from "./view";
+import { columnStyle, paneCard, phone, phoneCard, type GraphPlace } from "./view";
 
 /** A bone: a line of text or a mark still to come. */
 export const bone = (width: number | `${number}%`, height = 10, style?: Style): Child => (
@@ -102,11 +102,11 @@ export function factBones(widths: number[]): Child {
 /** A graph while its points are read: its title and value, and a faint line where its will be. */
 export function graphBones(key: string, place: GraphPlace = "column"): Child {
 	const W = 300;
-	const H = place === "half" || phone.on ? 90 : 104;
+	const H = place === "half" || phone.on ? 90 : 112;
 	let d = `M0 ${H * 0.62}`;
 	for (let i = 1; i <= 24; i++) d += `L${(i / 24) * W} ${H * (0.62 - 0.14 * Math.sin(i / 3.2) - 0.06 * Math.sin(i / 1.3))}`;
 	return (
-		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0 }}>
+		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0, ...(place === "pane" && !phone.on ? paneCard : {}) }}>
 			<ui.box style={{ gap: 7 }}>
 				{bone(52, 9)}
 				{bone(74, 18)}

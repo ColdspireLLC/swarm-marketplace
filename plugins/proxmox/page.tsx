@@ -57,7 +57,7 @@ import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haV
 import { newGuest } from "./create";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
 import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
 type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "firewall" } | { kind: "ha" } | { kind: "ceph" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
@@ -487,7 +487,7 @@ const timeframes = [{ value: "hour", label: "Hour" }, { value: "day", label: "Da
 function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Child {
 	const place: GraphPlace = node ? "half" : "pane";
 	// A node's CPU and memory side by side, its network under them the width of both.
-	const arrange = (cs: Child[]) => graphRows(node ? [[cs[0], cs[1]], ...cs.slice(2).map((c) => [c])] : cs.map((c) => [c]));
+	const arrange = (cs: Child[]) => (node ? graphRows([[cs[0], cs[1]], ...cs.slice(2).map((c) => [c])]) : phone.on ? graphRows(cs.map((c) => [c])) : paneGraphs(cs));
 	if (!rrd) return arrange(["cpu", "mem", "net", ...(node ? [] : ["disk"])].map((k) => graphBones(`${key}-${k}-bones`, node && k !== "net" ? "half" : place)));
 	const pts = rrd.filter((p) => p.time);
 	const times = pts.map((p) => p.time);

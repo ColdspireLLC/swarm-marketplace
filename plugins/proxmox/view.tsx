@@ -317,7 +317,37 @@ export function smoothPath(xs: number[], ys: number[]): string {
 /** How wide a graph's card is drawn for, by where it is: the drawing keeps its proportions in whatever width it gets, so a guess near it keeps lines and labels their size. */
 export type GraphPlace = "column" | "half" | "pane";
 
-const graphWidth = (place: GraphPlace) => (phone.on ? 330 : place === "half" ? 310 : place === "pane" ? 520 : 660);
+/**
+ * The widths a graph is drawn at, and for which width of the page each
+ * shows (media): Swarm doesn't tell a plugin how wide its element is, so
+ * a graph whose width follows the window's (a guest's pane, 56% of the
+ * page beside its list, its graphs two by two from PANE_TWO) is drawn at
+ * a few, each shown where the page is about that wide, and fitted
+ * ("fill") within some 10% of its own: lines and labels keep their size,
+ * and the height stays put. A node's page's column and a phone's are of
+ * one width.
+ */
+type Plot = { W: number; media?: { minWidth?: number; maxWidth?: number } };
+/** The page's width from which a guest's graphs go two by two. */
+export const PANE_TWO = 1600;
+function plotsOf(place: GraphPlace): Plot[] {
+	if (phone.on) return [{ W: 330 }];
+	if (place === "half") return [{ W: 310 }];
+	if (place === "column") return [{ W: 660 }];
+	// The pane's graph: its card's inside at the middle of each band of the page's width.
+	const one = (S: number) => Math.round((S < 900 ? S : 0.56 * S) - 48 - 32);
+	const two = (S: number) => Math.round(0.49 * (0.56 * S - 48) - 32);
+	const bands: [number, number, number][] = [
+		[0, 899, one(800)],
+		[900, 1099, one(1000)],
+		[1100, 1349, one(1225)],
+		[1350, PANE_TWO - 1, one(1475)],
+		[PANE_TWO, 1899, two(1750)],
+		[1900, 2299, two(2100)],
+		[2300, 100_000, two(2600)],
+	];
+	return bands.map(([lo, hi, W]) => ({ W, media: { ...(lo ? { minWidth: lo } : {}), maxWidth: hi } }));
+}
 
 /**
  * A graph of the last hour (or day, or week): the latest value large
@@ -328,8 +358,8 @@ const graphWidth = (place: GraphPlace) => (phone.on ? 330 : place === "half" ? 3
  */
 export function graph(key: string, title: string, times: number[], series: Series[], opts: { max?: number; place?: GraphPlace; of?: string } = {}): Child {
 	const n = times.length;
-	const W = graphWidth(opts.place ?? "column");
-	const H = phone.on ? 92 : opts.place === "half" ? 96 : 112;
+	const place = opts.place ?? "column";
+	const H = phone.on ? 92 : place === "half" ? 96 : 112;
 	const finite = (v: number | undefined): v is number => v !== undefined && isFinite(v);
 	const largest = Math.max(0, ...series.flatMap((s) => s.values.filter(finite)));
 	const top = opts.max ?? niceTop(largest, series.some((s) => s.binary));
@@ -348,11 +378,10 @@ export function graph(key: string, title: string, times: number[], series: Serie
 	const R = 4; // room for the latest point's dot
 	const T = 6;
 	const B = H - 1;
-	const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
 	const y = (v: number) => B - (Math.max(0, Math.min(v, top)) / top) * (B - T);
 	const headValue = (i: number) => (now[i] === undefined ? "—" : series[i]!.format(now[i]!));
 	return (
-		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0 }}>
+		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0, ...(place === "pane" && !phone.on ? paneCard : {}) }}>
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 3 }}>
 					<ui.text style={{ ...faint, fontWeight: 500, color: "text2" }}>{title}</ui.text>
@@ -380,12 +409,16 @@ export function graph(key: string, title: string, times: number[], series: Serie
 					<ui.text style={faint}>Nothing to draw yet.</ui.text>
 				</ui.box>
 			) : (
-				<ui.box style={{ gap: 6 }}>
+				plotsOf(place).map(({ W, media }, k) => {
+					const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
+					return (
+				<ui.box key={`plot-${W}`} style={{ gap: 6, ...(media ? { display: "none", media: [{ ...media, style: { display: "flex" } }] } : {}) }}>
 					<ui.canvas
-							label={`${title}, ${series.map((s, i) => `${s.name} ${now[i] === undefined ? "none" : s.format(now[i]!)}`).join(", ")}`}
+							label={k > 0 ? "" : `${title}, ${series.map((s, i) => `${s.name} ${now[i] === undefined ? "none" : s.format(now[i]!)}`).join(", ")}`}
 							width={W}
 							height={H}
-							fit="contain"
+							fit="fill"
+							style={{ width: "100%", height: H }}
 							draw={(g) => {
 								[1, 0.5].forEach((f, i) => {
 									g.line(L, y(top * f), W, y(top * f), { stroke: "divider", lineWidth: 1, opacity: 0.7 });
@@ -438,10 +471,18 @@ export function graph(key: string, title: string, times: number[], series: Serie
 						<ui.text style={{ ...faint, fontSize: 10 }}>{span > 2 * 86400 ? when(times[n - 1]!) : "Now"}</ui.text>
 					</ui.box>
 				</ui.box>
+					);
+				})
 			)}
 		</ui.card>
 	);
 }
+
+/** A guest's graph's card: the pane's width, or half of it from PANE_TWO. */
+export const paneCard: Style = { width: "100%", media: [{ minWidth: PANE_TWO, style: { width: "49%" } }] };
+
+/** A guest's graphs, in the pane: one under another, two by two where the page is wide. */
+export const paneGraphs = (cards: Child[]): Child => <ui.box style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>{cards}</ui.box>;
 
 /** Graphs in rows: two side by side where there's room (a node's page on a desktop), else one under another. */
 export function graphRows(rows: Child[][]): Child {
