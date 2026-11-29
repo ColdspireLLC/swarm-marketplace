@@ -269,6 +269,10 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	expect(set.stdout).toContain("new cores and memory take hold at its next start");
 	const put = new URLSearchParams(srv.requests.find((r) => r.method === "PUT")!.body);
 	expect([put.get("cores"), put.get("tags"), put.get("memory")]).toEqual(["2", "prod;api", null]);
+	await t.run("set", "web", "--min-memory", "4096");
+	expect(new URLSearchParams(srv.requests.filter((r) => r.method === "PUT").at(-1)!.body).get("balloon")).toBe("4096");
+	expect((await t.run("set", "web", "--min-memory", "9000")).stderr).toContain("0 to its memory, 8192 MiB");
+	expect((await t.run("set", "db", "--min-memory", "256")).stderr).toContain("only a VM balloons");
 
 	expect((await t.run("migrate", "web", "pve2")).stdout).toContain("Moved web to pve2.");
 	expect(new URLSearchParams(srv.requests.find((r) => r.path.endsWith("/migrate"))!.body).get("online")).toBe("1");

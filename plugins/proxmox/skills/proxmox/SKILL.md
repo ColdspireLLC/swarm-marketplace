@@ -83,6 +83,7 @@ swarm proxmox clone debian-template --name app --linked   # a new VM from a temp
 swarm proxmox clone web --name web-test [--vmid 120] [--node pve2]
 swarm proxmox migrate web pve2      # a running VM moves live; a container restarts there
 swarm proxmox set web --cores 4 --memory 8192 --onboot yes --tags "prod web"
+swarm proxmox set web --min-memory 4096   # a VM's memory floor while it balloons; 0 turns it off
 ```
 
 A clone is made stopped: start it after. A running VM takes new cores

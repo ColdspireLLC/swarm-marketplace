@@ -696,6 +696,8 @@ export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
 export interface Changes {
 	cores?: number;
 	memory?: number;
+	/** A VM's memory floor, in MiB, that ballooning gives back no further than; 0 turns ballooning off. */
+	balloon?: number;
 	onboot?: boolean;
 	tags?: string[];
 	name?: string;
@@ -706,6 +708,7 @@ export function setConfig(c: Conn, g: Guest, ch: Changes) {
 	const form: Record<string, string | number | boolean | undefined> = {
 		cores: ch.cores,
 		memory: ch.memory,
+		balloon: g.type === "qemu" ? ch.balloon : undefined,
 		onboot: ch.onboot,
 		tags: ch.tags ? ch.tags.join(";") : undefined,
 		[g.type === "qemu" ? "name" : "hostname"]: ch.name || undefined,

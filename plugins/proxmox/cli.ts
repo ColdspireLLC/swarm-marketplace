@@ -314,12 +314,13 @@ export function registerCli() {
 				}),
 			}),
 			set: cliCommand({
-				summary: "Change a guest's name, cores, memory, start at boot or tags",
+				summary: "Change a guest's name, cores, memory, a VM's memory floor, start at boot or tags",
 				positionals: [guestArg],
 				options: {
 					name: { type: "string", description: "Its new name" },
 					cores: { type: "number", description: "How many cores" },
 					memory: { type: "number", description: "Its memory, in MiB" },
+					"min-memory": { type: "number", description: "A VM's memory floor, in MiB: ballooning gives the host back memory down to it, no further; 0 turns ballooning off" },
 					onboot: { type: "enum", values: ["yes", "no"], description: "Whether it starts as its node does" },
 					tags: { type: "string", description: "Its tags, separated by commas or spaces, in place of those it has; \"\" for none" },
 				},
@@ -330,14 +331,21 @@ export function registerCli() {
 					if (options.name !== undefined) ch.name = options.name as string;
 					if (options.cores !== undefined) ch.cores = options.cores as number;
 					if (options.memory !== undefined) ch.memory = options.memory as number;
+					if (options["min-memory"] !== undefined) {
+						if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM balloons.`, { code: "container" });
+						const most = ch.memory ?? Math.round((g.maxmem ?? 0) / 1048576);
+						const min = options["min-memory"] as number;
+						if (min < 0 || (most && min > most)) throw new PluginCliError(`Its memory floor is 0 to its memory, ${most} MiB.`, { code: "bad_value" });
+						ch.balloon = min;
+					}
 					if (options.onboot !== undefined) ch.onboot = options.onboot === "yes";
 					if (options.tags !== undefined) ch.tags = String(options.tags).split(/[\s,;]+/).filter(Boolean);
-					if (!Object.keys(ch).length) throw new PluginCliError("Say what to change: --name, --cores, --memory, --onboot or --tags.", { code: "nothing" });
+					if (!Object.keys(ch).length) throw new PluginCliError("Say what to change: --name, --cores, --memory, --min-memory, --onboot or --tags.", { code: "nothing" });
 					const bad = (ch.tags ?? []).find((t) => !api.tagOk(t));
 					if (bad) throw new PluginCliError(`${bad} isn't a tag: letters, digits and - _ + .`, { code: "bad_tag" });
 					await api.setConfig(c, g, ch);
 					io.print(`Changed ${api.guestName(g)}.`);
-					if (g.type === "qemu" && g.status === "running" && (ch.cores !== undefined || ch.memory !== undefined)) io.print("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.");
+					if (g.type === "qemu" && g.status === "running" && (ch.cores !== undefined || ch.memory !== undefined || ch.balloon !== undefined)) io.print("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.");
 				}),
 			}),
 			nodes: cliCommand({
