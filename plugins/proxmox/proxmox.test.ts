@@ -446,7 +446,9 @@ test("several servers, a password with a second factor, disks and a console", as
 	await w.click("pve1");
 	await w.see("Load average");
 	// Its disks' temperatures, from their SMART; its sensors, through its shell, which isn't here.
-	await w.see("nvme0n1 · Samsung SSD 980 PRO 1TB");
+	await w.see("Samsung SSD 980 PRO 1TB");
+	await w.see("NVMe · nvme0n1");
+	await w.see("HDD · sda");
 	await w.see("41 °C");
 	await w.see("The CPU's and board's sensors:");
 	await w.screenshot("proxmox-temps");

@@ -52,7 +52,7 @@ import {
 	type Timeframe,
 } from "./store";
 import { hasSerial, type OpenConsole } from "./console";
-import { chipName, LOGIN, tempTone } from "./temps";
+import { LOGIN, tempRows, tempTone, type TempRow } from "./temps";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
@@ -644,41 +644,44 @@ function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
 	);
 }
 
-/** A reading's tile: what it is, how hot, and where it's critical. */
-function tempTile(key: string, name: string, c: number | undefined, crit?: number): Child {
-	const tone = c === undefined ? undefined : tempTone(c, crit);
+/** A reading's tile: what it is, which sensor and where, how hot, and where it's critical. */
+function tempTile(r: TempRow): Child {
+	const tone = tempTone(r.c, r.crit);
 	return (
-		<ui.box key={key} style={{ ...(phone.on ? phoneCard : {}), ...(phone.on ? {} : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "control" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "47%" : 150, flexGrow: 1 }}>
-			<ui.text style={{ ...faint, ...line }}>{name}</ui.text>
-			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
-				<ui.text style={{ fontSize: 18, fontWeight: 600, color: tone ?? "text" }}>{c === undefined ? "—" : `${Math.round(c)} °C`}</ui.text>
-				{crit ? <ui.text style={faint}>{`of ${Math.round(crit)}`}</ui.text> : null}
+		<ui.box key={r.key} style={{ ...(phone.on ? phoneCard : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "control" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "100%" : 200, flexGrow: 1 }}>
+			<ui.text style={{ fontWeight: 500, ...line }} tooltip={r.title}>{r.title}</ui.text>
+			<ui.text style={{ ...faint, ...line }}>{r.sub}</ui.text>
+			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+				<ui.text style={{ fontSize: 18, fontWeight: 600, color: tone ?? "text" }}>{`${Math.round(r.c)} °C`}</ui.text>
+				{r.crit ? <ui.text style={faint}>{`critical at ${Math.round(r.crit)}`}</ui.text> : null}
 			</ui.box>
 		</ui.box>
 	);
 }
 
 /**
- * A node's temperatures: its sensors (the CPU's first), and each disk's
- * from its SMART; read as the page opens and as Refresh asks, as each
- * read of the sensors is a Shell task in Proxmox's log.
+ * A node's temperatures, each named for what it is (its CPU's model, a
+ * drive's): its sensors and its disks' SMART; read as the page opens and
+ * as Refresh asks, as each read of the sensors is a Shell task in
+ * Proxmox's log.
  */
 function tempsSection(node: string, o: OpenedNode): Child {
 	if (!o.temps && !o.tempsReading) void readTemps(node, o);
 	const t = o.temps;
-	const cpuFirst = (t?.sensors ?? []).slice().sort((a, b) => Number(chipName(b.chip) === "CPU") - Number(chipName(a.chip) === "CPU"));
-	const tiles: Child[] = [
-		...cpuFirst.map((s, i) => tempTile(`s${i}`, s.label && s.label !== s.chip ? `${chipName(s.chip)} · ${s.label}` : chipName(s.chip), s.c, s.crit)),
-		...(t?.disks ?? []).filter((d) => d.c !== undefined).map((d) => tempTile(`d-${d.devpath}`, `${d.devpath.replace(/^\/dev\//, "")}${d.model ? ` · ${d.model}` : ""}`, d.c)),
-	];
+	const rows = t ? tempRows(t.sensors ?? [], t.disks, o.status?.cpuinfo?.model) : [];
+	const tileBones = (i: number) => (
+		<ui.box key={i} style={{ flexBasis: phone.on ? "100%" : 200, flexGrow: 1, padding: "10 12", gap: 7, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
+			{[bone(120, 9), bone(70, 8), bone(50, 16, { marginTop: 4 })]}
+		</ui.box>
+	);
 	return (
 		<ui.box style={{ gap: 6 }}>
 			{sectionHead("Temperatures", refresh(o.tempsReading, () => void readTemps(node, o)))}
 			{!t ? (
-				<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[0, 1, 2, 3].map((i) => <ui.box key={i} style={{ flexBasis: phone.on ? "47%" : 150, flexGrow: 1, padding: "10 12", gap: 8, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>{[bone(70, 8), bone(50, 16)]}</ui.box>)}</ui.box>
+				<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[0, 1, 2].map(tileBones)}</ui.box>
 			) : (
 				<ui.box style={{ gap: 8 }}>
-					{tiles.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{tiles}</ui.box> : <ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>}
+					{rows.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{rows.map(tempTile)}</ui.box> : <ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>}
 					{t.sensorsErr ? (
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", paddingLeft: 2 }}>
 							<ui.icon icon="info" style={{ width: 13, height: 13, color: "text3", marginTop: 2, flexShrink: 0 }} />

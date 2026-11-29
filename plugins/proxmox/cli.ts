@@ -4,7 +4,7 @@ import * as api from "./pve";
 import type { Conn, Guest, Power, Resource } from "./pve";
 import { connOf, current, serverNamed, servers } from "./servers";
 import { TASK_POLL } from "./store";
-import { chipName, diskTemp, nodeSensors, type Sensor } from "./temps";
+import { diskTemp, nodeSensors, tempRows, type Sensor } from "./temps";
 
 /** The server a command names (--server), else the one shown: how to reach it, or null when there's none. */
 function connFor(server: unknown): Conn | null {
@@ -597,7 +597,7 @@ export function registerCli() {
 					const c = need();
 					const online = (await api.resources(c)).filter((r) => r.type === "node" && r.status === "online").map((r) => r.node!);
 					const nodes = options.node ? [String(options.node)] : online;
-					const all: { node: string; sensors: Sensor[]; sensorsErr?: string; disks: { devpath: string; model?: string; c?: number }[] }[] = [];
+					const all: { node: string; cpu?: string; sensors: Sensor[]; sensorsErr?: string; disks: { devpath: string; model?: string; type?: string; c?: number }[] }[] = [];
 					for (const node of nodes) {
 						let sensors: Sensor[] = [];
 						let sensorsErr: string | undefined;
@@ -606,15 +606,15 @@ export function registerCli() {
 						} catch (e) {
 							sensorsErr = e instanceof Error ? e.message : String(e);
 						}
-						const disks = await Promise.all((await api.disks(c, node).catch(() => [] as api.Disk[])).map(async (d) => ({ devpath: d.devpath, model: d.model, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) })));
-						all.push({ node, sensors, sensorsErr, disks });
+						const disks = await Promise.all((await api.disks(c, node).catch(() => [] as api.Disk[])).map(async (d) => ({ devpath: d.devpath, model: d.model, type: d.type, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) })));
+						const cpu = (await api.nodeStatus(c, node).catch(() => undefined))?.cpuinfo?.model;
+						all.push({ node, cpu, sensors, sensorsErr, disks });
 					}
 					if (options.json) return io.print(JSON.stringify(all));
 					for (const n of all) {
 						io.print(`${n.node}:`);
-						if (n.sensorsErr) io.print(`  sensors: ${n.sensorsErr}`);
-						for (const s of n.sensors) io.print(`  ${`${chipName(s.chip)} ${s.label === s.chip ? "" : s.label}`.trim().padEnd(28)} ${s.c.toFixed(1).padStart(5)} °C${s.crit ? `  (critical at ${s.crit.toFixed(0)})` : ""}`);
-						for (const d of n.disks) io.print(`  ${`${d.devpath}${d.model ? ` ${d.model}` : ""}`.padEnd(28)} ${d.c === undefined ? "    —" : d.c.toFixed(0).padStart(5)} °C`);
+						for (const r of tempRows(n.sensors, n.disks, n.cpu)) io.print(`  ${`${r.title} (${r.sub})`.padEnd(48)} ${r.c.toFixed(0).padStart(4)} °C${r.crit ? `  critical at ${r.crit.toFixed(0)}` : ""}`);
+						if (n.sensorsErr) io.print(`  The CPU's and board's sensors: ${n.sensorsErr}`);
 					}
 				}),
 			}),

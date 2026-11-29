@@ -69,7 +69,7 @@ export interface OpenedNode {
 	syslog?: string;
 	syslogErr: string;
 	/** Its temperatures, as last read: its sensors (or why not) and each disk's. */
-	temps?: { sensors?: Sensor[]; sensorsErr: string; disks: { devpath: string; model?: string; c?: number }[]; at: number };
+	temps?: { sensors?: Sensor[]; sensorsErr: string; disks: { devpath: string; model?: string; type?: string; c?: number }[]; at: number };
 	tempsReading: boolean;
 	at: number;
 	busy: string;
@@ -728,8 +728,8 @@ export async function readTemps(node: string, o: OpenedNode) {
 	const [sensors, disks] = await Promise.all([
 		nodeSensors(c, node).then((s) => ({ s, err: "" }), (e) => ({ s: undefined, err: message(e) })),
 		api.disks(c, node).then(
-			(ds) => Promise.all(ds.map(async (d) => ({ devpath: d.devpath, model: d.model, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) }))),
-			() => [] as { devpath: string; model?: string; c?: number }[],
+			(ds) => Promise.all(ds.map(async (d) => ({ devpath: d.devpath, model: d.model, type: d.type, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) }))),
+			() => [] as { devpath: string; model?: string; type?: string; c?: number }[],
 		),
 	]);
 	o.temps = { sensors: sensors.s, sensorsErr: sensors.err, disks, at: Date.now() };

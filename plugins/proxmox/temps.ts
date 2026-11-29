@@ -9,22 +9,30 @@ import * as api from "./pve";
 import type { Conn } from "./pve";
 import { bridge, type Sock } from "./consoleproto";
 
-/** A sensor: its chip (k10temp, coretemp, nvme, acpitz…), its label, its reading and where it's critical, in °C. */
+/**
+ * A sensor: its chip (k10temp, coretemp, nvme, acpitz…), its label, its
+ * reading and where it's critical, in °C; the device it's of (nvme0, a
+ * PCI address) and what that is (a drive's model, a card's name), where
+ * the kernel says.
+ */
 export interface Sensor {
 	chip: string;
 	label: string;
 	c: number;
 	crit?: number;
+	dev?: string;
+	name?: string;
 }
 
 /**
- * Prints each sensor as chip|label|millidegrees|crit|max, between lines
- * @@T and @@E, and ends the shell. Typed into it, its own echo has the
+ * Prints each sensor as chip|label|millidegrees|crit|max|device|name,
+ * between lines @@T and @@E, and ends the shell: the device the sensor's
+ * of, and its name, a drive's model or, for a card, what lspci calls it. Typed into it, its own echo has the
  * markers only inside quotes, so a line that's one of them alone is the
  * output's.
  */
 export const SENSOR_SCRIPT =
-	"printf '\\n@@T\\n'; for d in /sys/class/hwmon/hwmon*; do n=$(cat $d/name 2>/dev/null); for f in $d/temp*_input; do [ -r \"$f\" ] || continue; b=${f%_input}; echo \"$n|$(cat ${b}_label 2>/dev/null)|$(cat $f 2>/dev/null)|$(cat ${b}_crit 2>/dev/null)|$(cat ${b}_max 2>/dev/null)\"; done; done; printf '@@E\\n'; exit\r";
+	"printf '\\n@@T\\n'; for d in /sys/class/hwmon/hwmon*; do n=$(cat $d/name 2>/dev/null); v=$(basename \"$(readlink -f $d/device 2>/dev/null)\"); m=$(cat $d/device/model 2>/dev/null || { case $v in *:*:*.*) lspci -s $v 2>/dev/null | cut -d: -f3-;; esac; }); for f in $d/temp*_input; do [ -r \"$f\" ] || continue; b=${f%_input}; echo \"$n|$(cat ${b}_label 2>/dev/null)|$(cat $f 2>/dev/null)|$(cat ${b}_crit 2>/dev/null)|$(cat ${b}_max 2>/dev/null)|$v|$m\"; done; done; printf '@@E\\n'; exit\r";
 
 /** A terminal's escapes: colours, the cursor, a title. */
 // eslint-disable-next-line no-control-regex
@@ -38,11 +46,11 @@ export function parseSensors(out: string): Sensor[] {
 	if (from < 0 || to < 0) throw new Error("the node's shell didn't print its sensors");
 	const out2: Sensor[] = [];
 	for (const l of lines.slice(from + 1, to)) {
-		const [chip = "", label = "", milli = "", crit = "", max = ""] = l.split("|");
+		const [chip = "", label = "", milli = "", crit = "", max = "", dev = "", name = ""] = l.split("|");
 		const c = Number(milli) / 1000;
 		if (!milli || !isFinite(c) || c <= -40 || c >= 200) continue;
 		const limit = Number(crit || max) / 1000;
-		out2.push({ chip, label: label || chip, c, ...(isFinite(limit) && limit > 0 && limit < 200 ? { crit: limit } : {}) });
+		out2.push({ chip, label: label || chip, c, ...(isFinite(limit) && limit > 0 && limit < 200 ? { crit: limit } : {}), ...(dev.trim() && dev.trim() !== "." ? { dev: dev.trim() } : {}), ...(name.trim() ? { name: name.trim().replace(/\s*\(rev [0-9a-f]+\)$/i, "").replace(/\s+/g, " ") } : {}) });
 	}
 	return out2;
 }
@@ -132,6 +140,65 @@ export function tempTone(c: number, crit?: number): "red" | "amber" | undefined 
 /** A chip as a person names it. */
 export function chipName(chip: string): string {
 	return (
-		{ k10temp: "CPU", coretemp: "CPU", zenpower: "CPU", cpu_thermal: "CPU", nvme: "NVMe drive", acpitz: "Board (ACPI)", pch_cannonlake: "Chipset", pch_skylake: "Chipset", iwlwifi_1: "Wi-Fi", amdgpu: "GPU", drivetemp: "Drive", nct6775: "Board", it8728: "Board", "mlx5": "Network card" } as Record<string, string>
-	)[chip] ?? (/^pch_/.test(chip) ? "Chipset" : /^nct|^it87/.test(chip) ? "Board" : chip);
+		{ k10temp: "CPU", coretemp: "CPU", zenpower: "CPU", cpu_thermal: "CPU", nvme: "NVMe drive", acpitz: "Board", iwlwifi_1: "Wi-Fi", amdgpu: "GPU", nouveau: "GPU", radeon: "GPU", drivetemp: "Drive", mlx5: "Network card" } as Record<string, string>
+	)[chip] ?? (/^pch_/.test(chip) ? "Chipset" : /^nct|^it87|^f71|^w83/.test(chip) ? "Board" : /^bnxt|^ixgbe|^i40e|^ice|^mlx/.test(chip) ? "Network card" : chip);
+}
+
+/** A CPU sensor's label, as a person reads it: AMD's Tctl, Tdie and Tccd, Intel's package and cores. */
+function cpuLabel(l: string): string {
+	return l === "Tctl" ? "Control" : l === "Tdie" ? "Die" : /^Tccd(\d+)$/.test(l) ? `Die ${l.slice(4)}` : /^Package id \d+$/.test(l) ? "Package" : l;
+}
+
+/** A temperature as the page lists it: what it is, where, how hot, and where it's critical. */
+export interface TempRow {
+	key: string;
+	/** What it is: the CPU's model, a drive's, a card's name. */
+	title: string;
+	/** What sensor, and where: "Control", "NVMe · nvme0n1", "Board". */
+	sub: string;
+	c: number;
+	crit?: number;
+}
+
+/**
+ * A node's temperatures, named for what they are: the CPU's by its model
+ * (its control or package reading, each die, and the hottest of many
+ * cores), each drive once by its model (an NVMe drive's sensor in place
+ * of its SMART), cards by their names, the board's; then the disks the
+ * sensors didn't cover, from their SMART.
+ */
+export function tempRows(sensors: Sensor[], disks: { devpath: string; model?: string; type?: string; c?: number }[], cpuModel?: string): TempRow[] {
+	const rows: TempRow[] = [];
+	const cpu = cpuModel?.replace(/\s+\d+-Core Processor$/i, "").replace(/\(R\)|\(TM\)|CPU @ .*$/g, "").replace(/\s+/g, " ").trim();
+	// The CPU's: its control or package reading and each die, and of many cores the hottest.
+	const cpus = sensors.filter((s) => chipName(s.chip) === "CPU");
+	const cores = cpus.filter((s) => /^Core \d+$/.test(s.label));
+	for (const s of cpus.filter((x) => !cores.includes(x))) rows.push({ key: `cpu-${s.label}`, title: cpu || "CPU", sub: cpuLabel(s.label), c: s.c, crit: s.crit });
+	if (cores.length) {
+		const hot = cores.reduce((a, b) => (b.c > a.c ? b : a));
+		rows.push({ key: "cpu-cores", title: cpu || "CPU", sub: cores.length > 1 ? `Hottest of ${cores.length} cores` : hot.label, c: hot.c, crit: hot.crit });
+	}
+	// Each NVMe drive once: its composite reading, by its model.
+	const seen = new Set<string>();
+	for (const s of sensors.filter((x) => x.chip === "nvme")) {
+		const dev = s.dev ?? "";
+		if (seen.has(dev) || (s.label !== "Composite" && sensors.some((x) => x.chip === "nvme" && x.dev === dev && x.label === "Composite"))) continue;
+		seen.add(dev);
+		const disk = disks.find((d) => dev && d.devpath.startsWith(`/dev/${dev}n`));
+		rows.push({ key: `nvme-${dev}`, title: s.name || disk?.model || "NVMe drive", sub: `NVMe · ${disk ? disk.devpath.replace(/^\/dev\//, "") : dev || s.label}`, c: s.c, crit: s.crit });
+	}
+	// The rest: cards by name, the board, a drive's own sensor.
+	for (const s of sensors.filter((x) => chipName(x.chip) !== "CPU" && x.chip !== "nvme")) {
+		const kind = chipName(s.chip);
+		const label = s.label && s.label !== s.chip && !/^temp\d+$/.test(s.label) ? s.label : "";
+		const source = s.chip === "acpitz" ? "ACPI thermal zone" : s.chip;
+		rows.push({ key: `${s.chip}-${s.dev ?? ""}-${s.label}`, title: s.name || kind, sub: [s.name ? kind : "", label].filter(Boolean).join(" · ") || source, c: s.c, crit: s.crit });
+	}
+	// Disks the sensors didn't cover, from their SMART.
+	for (const d of disks) {
+		if (d.c === undefined || [...seen].some((dev) => dev && d.devpath.startsWith(`/dev/${dev}n`))) continue;
+		const kind = d.type === "nvme" || d.devpath.startsWith("/dev/nvme") ? "NVMe" : d.type === "ssd" ? "SSD" : d.type === "hdd" ? "HDD" : "";
+		rows.push({ key: `disk-${d.devpath}`, title: d.model || d.devpath, sub: [kind, d.devpath.replace(/^\/dev\//, "")].filter(Boolean).join(" · "), c: d.c });
+	}
+	return rows;
 }
