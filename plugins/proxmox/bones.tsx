@@ -112,7 +112,7 @@ export function graphBones(key: string, place: GraphPlace = "column"): Child {
 				{bone(74, 18)}
 			</ui.box>
 			<ui.box style={{ animation: { name: "shimmer" }, gap: 6 }}>
-				<ui.canvas width={W} height={H} fit="fill" label="" draw={(g) => {
+				<ui.canvas width={W} height={H} fit="stretch" label="" draw={(g) => {
 					g.line(0, H * 0.25, W, H * 0.25, { stroke: "divider", lineWidth: 1 });
 					g.line(0, H - 1, W, H - 1, { stroke: "divider", lineWidth: 1 });
 					g.path(`${d}L${W} ${H}L0 ${H}Z`, { fill: "hover", opacity: 0.6 });

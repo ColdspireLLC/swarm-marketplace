@@ -461,19 +461,14 @@ test("several servers, a password with a second factor, disks and a console", as
 	await w.see("The console didn't connect");
 	await w.screenshot("proxmox-console");
 
-	// A VM's screen, where Swarm draws VNC (after 0.3.0): Proxmox's VNC
-	// proxy, by WebSocket, then Swarm's own VNC. Before, its serial console
-	// and Proxmox's page alone.
+	// A VM's screen: Proxmox's VNC proxy, by WebSocket, then Swarm's own VNC.
 	await w.click("web, Running");
 	await w.see("VM · on pve1");
 	await w.click("Console");
-	await w.see("Serial console, in Swarm");
-	if (await w.has("Its screen, in Swarm")) {
-		await w.click("Its screen, in Swarm");
-		await t.until(() => home.requests.some((r) => r.method === "POST" && r.path === "/api2/json/nodes/pve1/qemu/100/vncproxy"), { what: "the screen's proxy" });
-		expect(new URLSearchParams(home.requests.find((r) => r.path.endsWith("/vncproxy"))!.body).get("websocket")).toBe("1");
-		await w.see("The screen didn't connect");
-	} else await w.key("Escape");
+	await w.click("Its screen, in Swarm");
+	await t.until(() => home.requests.some((r) => r.method === "POST" && r.path === "/api2/json/nodes/pve1/qemu/100/vncproxy"), { what: "the screen's proxy" });
+	expect(new URLSearchParams(home.requests.find((r) => r.path.endsWith("/vncproxy"))!.body).get("websocket")).toBe("1");
+	await w.see("The screen didn't connect");
 
 	// The command line takes either server.
 	expect((await t.run("status", "--server", "lab")).stdout).toContain("cluster lab.");

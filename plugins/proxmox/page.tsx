@@ -50,7 +50,7 @@ import {
 	type OpenedNode,
 	type Timeframe,
 } from "./store";
-import { hasSerial, screensHere, type OpenConsole } from "./console";
+import { hasSerial, type OpenConsole } from "./console";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
@@ -544,7 +544,8 @@ function consoleTab(con: OpenConsole, inProxmox: string): Child {
  */
 function vmConsole(g: Guest, o: OpenedGuest, c: api.Conn, wide: Style | undefined): Child {
 	const name = api.guestName(g);
-	const screen = screensHere() && !phone.on;
+	// A phone draws no VNC: there, the screen opens in Proxmox's page.
+	const screen = !phone.on;
 	const serial = hasSerial(o.config);
 	const busy = opening.has(`screen/${g.vmid}`) || opening.has(`qemu/${g.vmid}`);
 	const show = () => void (o.tab = "console");

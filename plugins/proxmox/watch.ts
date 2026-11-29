@@ -80,21 +80,15 @@ function setSeen(id: string, s: Seen) {
 const HREF = "swarm://plugin/proxmox";
 
 /**
- * Tells the user: a notification where Swarm has them for plugins (an
- * OS notification while the window's away, a phone's push), else a toast
- * each. Swarm lets a plugin a few notifications at once and one a minute
+ * Tells the user: a notification (a toast in the window in front, the
+ * system's while it's away, a push to the phones away). Swarm lets a plugin a few notifications at once and one a minute
  * after, so what one look finds is told together past three: the first
  * two, and how many more, which the page shows.
  */
 function tellAll(texts: string[]) {
 	if (!texts.length) return;
-	const notify = (ui as unknown as { notify?: (text: string, o: { title?: string; href?: string }) => boolean }).notify;
-	if (typeof notify !== "function") {
-		for (const t of texts) ui.toast(t, { action: "Open Proxmox", href: HREF });
-		return;
-	}
-	if (texts.length <= 3) for (const t of texts) notify(t, { title: "Proxmox", href: HREF });
-	else notify(`${texts.slice(0, 2).join(" ")} And ${texts.length - 2} more.`, { title: `Proxmox: ${texts.length} things need you`, href: HREF });
+	if (texts.length <= 3) for (const t of texts) ui.notify(t, { title: "Proxmox", href: HREF });
+	else ui.notify(`${texts.slice(0, 2).join(" ")} And ${texts.length - 2} more.`, { title: `Proxmox: ${texts.length} things need you`, href: HREF });
 }
 
 /** What this look found, told together as it ends. */
