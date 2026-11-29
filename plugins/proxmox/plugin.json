@@ -3,7 +3,7 @@
   "id": "proxmox",
   "name": "Proxmox",
   "version": "0.1.0",
-  "description": "Your Proxmox VE in Swarm: the cluster's nodes, VMs and containers with their graphs; start, shut down, reboot and snapshot them; tasks and their logs; and agents that do the same with swarm proxmox.",
+  "description": "Your Proxmox VE servers in Swarm: nodes, VMs and containers with their graphs, consoles and screens; power, new guests, snapshots, backups, clones and moves; firewalls, high availability and Ceph; alerts; and agents that do the same.",
   "adds": [
     "App page",
     "Settings page",

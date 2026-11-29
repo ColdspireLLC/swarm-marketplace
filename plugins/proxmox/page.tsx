@@ -550,6 +550,8 @@ function vmConsole(g: Guest, o: OpenedGuest, c: api.Conn, wide: Style | undefine
 	const show = () => void (o.tab = "console");
 	const fail = (e: string) => void (o.actErr = e);
 	const openScreen = () => void startConsole({ kind: "screen", node: g.node, vmid: g.vmid, name }, fail, show);
+	// Whether it has a serial port isn't known until its configuration is read: not a guess at Proxmox's page meanwhile.
+	if (!screen && !o.config && !o.configErr) return <ui.button icon="terminal" disabled style={wide}>Console</ui.button>;
 	if (!screen && !serial) return <ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>;
 	return (
 		<ui.menu label={busy ? "Connecting…" : "Console"} icon={screen ? "monitor" : "terminal"} kind="secondary" disabled={busy} tooltip="Open its console" style={wide}>

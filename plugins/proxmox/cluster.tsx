@@ -61,6 +61,22 @@ function addRuleDialog(of: api.FirewallOf) {
 	});
 }
 
+/**
+ * Asks before a firewall goes on: what no rule allows is then dropped
+ * (the datacenter's and a guest's policy, by default), which can cut off
+ * what reaches it, the user's own way in included.
+ */
+function askFirewallOn(of: api.FirewallOf, f: { options?: api.FirewallOptions; rules?: api.FirewallRule[] }) {
+	const drop = (f.options?.policy_in ?? "DROP") !== "ACCEPT";
+	const allows = (f.rules ?? []).filter((r) => r.enable && r.type === "in" && r.action === "ACCEPT").length;
+	const what = of.kind === "cluster" ? "the datacenter" : api.guestName(of.g);
+	const detail =
+		of.kind === "cluster"
+			? `Incoming traffic no rule allows is ${drop ? "dropped" : "let in"}, on every node and every guest whose firewall is on. Proxmox still lets its own network reach the web interface and ssh (its local_network), but nothing else is let in until a rule allows it.${allows ? "" : " There are no rules allowing anything yet."}`
+			: `Incoming traffic to ${what} no rule allows is ${drop ? "dropped" : "let in"}, on its networks with the firewall on, while the datacenter's firewall is on.${allows ? "" : ` No rule lets anything in yet: what it serves, ssh included, can't be reached.`}`;
+	confirmDialog(`Turn on ${of.kind === "cluster" ? "the datacenter's" : `${what}'s`} firewall?`, detail, "Turn it on", () => void fwAct(of, "enable", (c) => api.setFirewall(c, of, true), "Turned the firewall on"), { icon: "shield", tone: "amber" });
+}
+
 /** A firewall: on or off, its policies, its rules each turned on or off, added and deleted. */
 export function firewallSection(of: api.FirewallOf): Child {
 	const f = firewallOf(of);
@@ -85,7 +101,7 @@ export function firewallSection(of: api.FirewallOf): Child {
 							<ui.text style={{ fontWeight: 500 }}>{on ? "On" : "Off"}</ui.text>
 							<ui.text style={{ ...faint, ...line }}>{on ? `What no rule matches: ${policy}` : of.kind === "cluster" ? "No guest's rules apply while the datacenter's firewall is off." : "Its rules don't apply while it's off."}</ui.text>
 						</ui.box>
-						<ui.toggle tooltip={on ? "Turn the firewall off" : "Turn the firewall on"} checked={on} disabled={!!f.busy} onChange={(v) => void fwAct(of, "enable", (c) => api.setFirewall(c, of, v), v ? "Turned the firewall on" : "Turned the firewall off")} />
+						<ui.toggle tooltip={on ? "Turn the firewall off" : "Turn the firewall on"} checked={on} disabled={!!f.busy} onChange={(v) => (v ? askFirewallOn(of, f) : void fwAct(of, "enable", (c) => api.setFirewall(c, of, false), "Turned the firewall off"))} />
 					</ui.box>,
 					...(f.rules ?? []).map((r) => (
 						<ui.box key={`r${r.pos}`} style={{ ...rowOf(), hover: {} }}>
