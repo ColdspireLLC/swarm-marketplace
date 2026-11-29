@@ -7,6 +7,7 @@ import * as swarm from "swarm";
 import { call, settings, ui, type Child, type IconName } from "swarm";
 import type { Device } from "./picker";
 import { pngSize } from "./devices";
+import { screenId } from "./where";
 import type { Element } from "./elements";
 
 /** Swarm's API, as its default export has it (machines is there, not a named export). */
@@ -54,10 +55,12 @@ export interface DeviceScreen {
 }
 
 /** The device's screen, through Swarm, or null on a Swarm that can't. machine: the id ui.screen takes ("server" for its own). */
-export function screenOf(machine: string, target: { simulator?: string; phone?: string }): DeviceScreen | null {
-	const m = api.machines as undefined | { screen?: (machine: string, device: object) => DeviceScreen };
-	if (typeof m?.screen !== "function" || (!target.simulator && !target.phone)) return null;
-	return m.screen(machine === "server" ? "" : machine, target);
+export function screenOf(machine: string, serial: string | undefined): DeviceScreen | null {
+	const m = api.machines as undefined | { screen?: (machine: string, screen: { screen: string }) => DeviceScreen };
+	if (typeof m?.screen !== "function" || !serial) return null;
+	// The device's screen by the id Swarm lists it by, as ui.screen takes it: none until it's listed.
+	const id = screenId(machine, serial);
+	return id ? m.screen(machine === "server" ? "" : machine, { screen: id }) : null;
 }
 
 /** Whether this Swarm reads a device's screen as elements. */
@@ -102,7 +105,7 @@ export function keysFor(d: Device): Key[] {
 /** Presses one of its keys (rotate turns it); why not, or null. */
 export async function press(d: Device, name: string): Promise<string | null> {
 	const machine = (await import("./mine")).page.machine[d.platform] || "server";
-	const s = screenOf(machine, d.platform === "ios" ? { simulator: d.id } : { phone: d.serial });
+	const s = screenOf(machine, d.platform === "ios" ? d.id : d.serial);
 	if (!s) return "This Swarm can't press a simulator's keys from here: update it.";
 	try {
 		if (name === "rotate") await s.rotate();
