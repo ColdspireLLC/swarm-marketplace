@@ -1,7 +1,7 @@
 // A node exporter's metrics, as Prometheus's text format has them.
 import { expect, test } from "swarm/testing";
 import { sensorsOf } from "./exporter";
-import { tempRows } from "./temps";
+import { graphNames, nearCritical, sampleOf, tempRows } from "./temps";
 
 const METRICS = `# HELP node_hwmon_chip_names Annotation metric for human-readable chip names
 # TYPE node_hwmon_chip_names gauge
@@ -53,6 +53,14 @@ test("a node exporter's sensors, named as the shell's are", () => {
 		["Memory", "DDR5 · 0-0050", 41.5],
 		["Memory", "DDR5 · 0-0051", 43],
 	]);
+	// The graph's lines: a kind each, the memory's hottest; the CPU, the drives and the memory first.
+	const rows = tempRows(sensors, [{ devpath: "/dev/nvme0n1", model: "Samsung SSD 9100 PRO 2TB", type: "nvme", c: 54 }], "AMD Ryzen 9 5950X 16-Core Processor");
+	const sample = sampleOf(rows);
+	expect(sample).toEqual({ CPU: 61.3, nvme0n1: 54.9, Board: 27.8, Memory: 43 });
+	expect(graphNames([[0, sample]])).toEqual(["CPU", "nvme0n1", "Memory", "Board"]);
+	expect(graphNames([[0, { ...sample, "Network card": 70, "Wi-Fi": 50, GPU: 60 }]])).toEqual(["CPU", "nvme0n1", "Memory", "Network card", "GPU"]);
+	// What's near critical is said above the graph: 10 °C short of it, or past.
+	expect(nearCritical([...rows, { key: "nic", title: "Network card", sub: "r8169", c: 115, crit: 120 }]).map((r) => r.key)).toEqual(["nic"]);
 });
 
 test("each row its own key, two sensors alike or not; a card's chip named for what it is", () => {
