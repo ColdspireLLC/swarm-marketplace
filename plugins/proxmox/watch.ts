@@ -81,19 +81,41 @@ const HREF = "swarm://plugin/proxmox";
 
 /**
  * Tells the user: a notification where Swarm has them for plugins (an
- * OS notification while the window's away, a phone's push), else a toast.
+ * OS notification while the window's away, a phone's push), else a toast
+ * each. Swarm lets a plugin a few notifications at once and one a minute
+ * after, so what one look finds is told together past three: the first
+ * two, and how many more, which the page shows.
  */
-export function tell(text: string) {
-	const notify = (ui as unknown as { notify?: (text: string, o: { title?: string; href?: string }) => void }).notify;
-	if (typeof notify === "function") notify(text, { title: "Proxmox", href: HREF });
-	else ui.toast(text, { action: "Open Proxmox", href: HREF });
+function tellAll(texts: string[]) {
+	if (!texts.length) return;
+	const notify = (ui as unknown as { notify?: (text: string, o: { title?: string; href?: string }) => boolean }).notify;
+	if (typeof notify !== "function") {
+		for (const t of texts) ui.toast(t, { action: "Open Proxmox", href: HREF });
+		return;
+	}
+	if (texts.length <= 3) for (const t of texts) notify(t, { title: "Proxmox", href: HREF });
+	else notify(`${texts.slice(0, 2).join(" ")} And ${texts.length - 2} more.`, { title: `Proxmox: ${texts.length} things need you`, href: HREF });
 }
+
+/** What this look found, told together as it ends. */
+let told: string[] = [];
+const tell = (text: string) => void told.push(text);
 
 /** What's new in now that wasn't in was: none on a first look (was undefined). */
 const fresh = (now: string[], was: string[] | undefined) => (was === undefined ? [] : now.filter((x) => !was.includes(x)));
 
 /** Looks at each server once, and tells what became true since the last look. */
 export async function checkAll() {
+	told = [];
+	try {
+		await look();
+	} finally {
+		tellAll(told);
+		told = [];
+	}
+}
+
+async function look() {
 	const a = alerts();
 	for (const s of servers()) {
 		const c = connOf(s);
