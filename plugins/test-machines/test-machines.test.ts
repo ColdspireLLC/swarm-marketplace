@@ -182,15 +182,17 @@ test("a recording, started and stopped by its thread, is saved for its reply to 
 	await w.see("The demo flow");
 	// The user taking the machine drops a recording, in the same turn: it would hold what they did.
 	const gate = `${t.project}/rec-gate`;
+	const running = `${t.project}/rec-running`;
 	const r2 = await t.thread(
 		[
 			call("machine_record", { machine: "demo", action: "start" }),
-			call("machine_run", { machine: "demo", command: `while [ ! -e '${gate}' ]; do sleep 0.05; done`, exclusive: true }),
+			call("machine_run", { machine: "demo", command: `touch '${running}'; while [ ! -e '${gate}' ]; do sleep 0.05; done`, exclusive: true }),
 			call("machine_record", { machine: "demo", action: "stop" }),
 		].join("\n"),
 	);
 	await r2.see("Recording Demo machine");
-	await t.until(async () => JSON.parse((await t.run("status", "--json")).stdout).machines[0].holder?.thread === r2.id, { what: "the recording thread's command" });
+	// Its command running, not only its recording: the user taking it before would hold the command behind them.
+	await t.until(async () => (await t.run("run", "demo", "--", `test -e '${running}'`)).code === 0, { what: "the recording thread's command" });
 	await t.run("take", "demo");
 	await t.run("run", "demo", "--", `touch '${gate}'`);
 	await r2.see("You aren't recording Demo machine.");
