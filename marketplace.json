@@ -109,7 +109,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/proxmox",
-          "range": "^0.3.0",
+          "range": "^0.4.0",
           "tagPrefix": "proxmox/"
         }
       },
@@ -207,7 +207,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/simulators",
-          "range": "^0.2.0",
+          "range": "^0.3.0",
           "tagPrefix": "simulators/"
         }
       },
