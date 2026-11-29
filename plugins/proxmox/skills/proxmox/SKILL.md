@@ -1,6 +1,6 @@
 ---
 name: proxmox
-description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; snapshots and backups; clone, move and resize them; and read the cluster's tasks and their logs, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
+description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; new containers and VMs; snapshots and backups; clone, move and resize them; firewall rules, high availability and Ceph's health; and read the cluster's tasks and their logs, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
 ---
 
 # Proxmox
@@ -89,11 +89,52 @@ A clone is made stopped: start it after. A running VM takes new cores
 and memory at its next start, unless hotplug is on for them. Moving a
 guest, and taking its cores or memory down, are the user's to agree to.
 
+## New guests
+
+```sh
+swarm proxmox templates [--node pve1]          # the container templates and ISOs a node has
+swarm proxmox create container app --template debian-12 --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --start
+swarm proxmox create vm web2 --iso debian-12 --cores 2 --memory 4096 --disk 32 [--ostype win11]
+```
+
+A container is unprivileged with nesting on and gets its address by
+DHCP on `--bridge` (vmbr0); it needs `--password` or `--ssh-key`. A VM
+boots its ISO; installing its system is the user's, at its console.
+Making a guest is the user's to agree to: say what you'd make first.
+
+## Firewall
+
+```sh
+swarm proxmox firewall [GUEST]                          # on or off, and its rules by position; the datacenter's with no GUEST
+swarm proxmox firewall-add web --proto tcp --port 443 --comment https [--from 10.0.0.0/8] [--action DROP] [--direction out]
+swarm proxmox firewall-set on|off [GUEST] [--rule POS]  # the firewall, or one rule
+swarm proxmox firewall-delete POS [GUEST]
+```
+
+A guest's rules apply to its networks with the firewall on, while the
+datacenter's firewall is on. Turning a firewall on, or a DROP or REJECT
+rule, can cut the user (or you) off: ask first, and keep a rule that
+lets ssh in.
+
+## High availability and Ceph
+
+```sh
+swarm proxmox ha                     # quorum, the manager, each node's, the guests it keeps running
+swarm proxmox ha-add web             # started on another node if its own fails
+swarm proxmox ha-set web stopped     # started, stopped, disabled or ignored
+swarm proxmox ha-remove web
+swarm proxmox ceph [--json]          # health and its checks, OSDs, monitors, space, pools
+```
+
+A guest HA manages is started and stopped through HA: `ha-set`, not
+`stop`, or HA starts it again. Ask before taking a guest out of HA or
+stopping one through it.
+
 ## What it can't do
 
-Deleting guests, restoring backups, changing disks or networks, and a
-node's reboot or shutdown are for the user, in Proxmox or Swarm's
-Proxmox page. Say what you'd do and leave it to them.
+Deleting guests, restoring backups, changing disks or networks, Ceph's
+OSDs and pools, and a node's reboot or shutdown are for the user, in
+Proxmox or Swarm's Proxmox page. Say what you'd do and leave it to them.
 
 Consoles (a container's, a node's shell, a VM's serial console) are the
 user's, in Swarm's Proxmox page: there's no command for one. To run

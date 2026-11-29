@@ -46,6 +46,8 @@ async function proxmox(t: T, cluster = "homelab") {
 	const tasks = new Map<string, string>();
 	// Its own copy: a clone adds a guest.
 	const resources = RESOURCES.map((r) => ({ ...r }));
+	const firewalls: Record<string, { enable: number; rules: { type: string; action: string; enable: number; proto?: string; dport?: string; source?: string; comment?: string }[] }> = {};
+	const ha: { sid: string; state: string }[] = [];
 	const BACKUPS: Record<string, { volid: string; vmid: number; ctime: number; size: number; notes?: string; protected?: number; verification?: { state: string } }[]> = {
 		local: [
 			{ volid: "local:backup/vzdump-qemu-100-2026_11_24-03_00_02.vma.zst", vmid: 100, ctime: now - 86400, size: 3.1 * GiB, notes: "web" },
@@ -76,10 +78,41 @@ async function proxmox(t: T, cluster = "homelab") {
 		if (p === "/nodes/pve1/disks/smart") return { json: { data: { health: "FAILED", type: "ata", attributes: [{ id: 5, name: "Reallocated_Sector_Ct", value: 1, worst: 1, threshold: 140, raw: "2016", fail: "FAILING_NOW" }, { id: 9, name: "Power_On_Hours", value: 40, worst: 40, threshold: 0, raw: "44123", fail: "-" }] } } };
 		const term = /^\/nodes\/pve1(?:\/(?:lxc|qemu)\/\d+)?\/termproxy$/.exec(p);
 		if (term && req.method === "POST") return { json: { data: { port: 5900, ticket: "PVEVNC:x", user: TOKEN_ID } } };
+		if (p === "/nodes/pve1/qemu/100/vncproxy" && req.method === "POST") return { json: { data: { port: 5901, ticket: "PVEVNC:screen", user: TOKEN_ID, cert: "" } } };
 		if (p === "/version") return { json: { data: { version: "8.2.4", release: "8.2" } } };
 		if (p === "/cluster/resources") return { json: { data: resources } };
 		if (p === "/cluster/nextid") return { json: { data: "104" } };
-		if (p === "/nodes/pve1/storage") return { json: { data: [{ storage: "local", type: "dir", content: "iso,backup,vztmpl", active: 1, total: 100 * GiB, avail: 60 * GiB }, { storage: "pbs", type: "pbs", content: "backup", active: 1, shared: 1, total: 2000 * GiB, avail: 1500 * GiB }] } };
+		if (p === "/nodes/pve1/storage") {
+			const all = [{ storage: "local", type: "dir", content: "iso,backup,vztmpl", active: 1, total: 100 * GiB, avail: 60 * GiB }, { storage: "local-lvm", type: "lvmthin", content: "images,rootdir", active: 1, total: 100 * GiB, avail: 5 * GiB }, { storage: "pbs", type: "pbs", content: "backup", active: 1, shared: 1, total: 2000 * GiB, avail: 1500 * GiB }];
+			const want = new URLSearchParams(req.query).get("content");
+			return { json: { data: all.filter((s) => !want || s.content.split(",").includes(want)) } };
+		}
+		if (p === "/nodes/pve1/network") return { json: { data: [{ iface: "vmbr0", type: "bridge", active: 1 }, { iface: "vmbr1", type: "bridge", active: 1 }] } };
+		// The datacenter's firewall and web's, their rules by position.
+		const fw = /^(\/cluster|\/nodes\/pve1\/(?:qemu|lxc)\/\d+)\/firewall\/(options|rules)(?:\/(\d+))?$/.exec(p);
+		if (fw) {
+			const f = (firewalls[fw[1]!] ??= { enable: 0, rules: [] });
+			if (fw[2] === "options") {
+				if (req.method === "PUT") f.enable = Number(form.get("enable"));
+				return { json: { data: req.method === "PUT" ? null : { enable: f.enable, policy_in: "DROP", policy_out: "ACCEPT" } } };
+			}
+			if (req.method === "POST") f.rules.unshift({ type: form.get("type")!, action: form.get("action")!, enable: 1, proto: form.get("proto") ?? undefined, dport: form.get("dport") ?? undefined, source: form.get("source") ?? undefined, comment: form.get("comment") ?? undefined });
+			if (req.method === "PUT") f.rules[Number(fw[3])]!.enable = Number(form.get("enable"));
+			if (req.method === "DELETE") f.rules.splice(Number(fw[3]), 1);
+			return { json: { data: req.method === "GET" ? f.rules.map((r, pos) => ({ ...r, pos })) : null } };
+		}
+		if (p === "/cluster/ha/status/current") return { json: { data: [{ id: "quorum", type: "quorum", quorate: 1, status: "OK" }, { id: "master", type: "master", node: "pve1", status: "pve1 (active)" }, { id: "lrm:pve1", type: "lrm", node: "pve1", status: "active" }, ...ha.map((r) => ({ id: `service:${r.sid}`, type: "service", sid: r.sid, node: "pve1", state: r.state }))] } };
+		if (p === "/cluster/ha/resources") {
+			if (req.method === "POST") ha.push({ sid: form.get("sid")!, state: form.get("state") ?? "started" });
+			return { json: { data: req.method === "POST" ? null : ha } };
+		}
+		const haOne = /^\/cluster\/ha\/resources\/(.+)$/.exec(p);
+		if (haOne && req.method === "DELETE") {
+			ha.splice(ha.findIndex((r) => r.sid === decodeURIComponent(haOne[1]!)), 1);
+			return { json: { data: null } };
+		}
+		if (p === "/cluster/ceph/status") return cluster === "homelab" ? { json: { data: { health: { status: "HEALTH_WARN", checks: { OSD_DOWN: { severity: "HEALTH_WARN", summary: { message: "1 osds down" } } } }, pgmap: { bytes_used: 1.2e12, bytes_total: 6e12, read_bytes_sec: 2e6, write_bytes_sec: 5e5, num_pgs: 128 }, osdmap: { num_osds: 6, num_up_osds: 5, num_in_osds: 6 }, monmap: { mons: [{ name: "pve1" }, { name: "pve2" }, { name: "pve3" }] } } } } : { status: 500, body: JSON.stringify({ data: null, message: "binary not installed: /usr/bin/ceph-mon\n" }) };
+		if (p === "/nodes/pve1/ceph/pool") return { json: { data: [{ pool_name: "vm-disks", size: 3, min_size: 2, pg_num: 128, bytes_used: 1.1e12, percent_used: 0.21 }] } };
 		const content = /^\/nodes\/pve1\/storage\/([^/]+)\/content(?:\/(.+))?$/.exec(p);
 		if (content) {
 			const list = BACKUPS[content[1]!] ?? [];
@@ -88,6 +121,9 @@ async function proxmox(t: T, cluster = "homelab") {
 				list.splice(at, 1);
 				return started("imgdel", "");
 			}
+			const kind = new URLSearchParams(req.query).get("content");
+			if (kind === "vztmpl") return { json: { data: content[1] === "local" ? [{ volid: "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", size: 120e6, content: "vztmpl" }, { volid: "local:vztmpl/alpine-3.20-default_20240908_amd64.tar.xz", size: 3e6, content: "vztmpl" }] : [] } };
+			if (kind === "iso") return { json: { data: content[1] === "local" ? [{ volid: "local:iso/debian-12.7.0-amd64-netinst.iso", size: 6.5e8, content: "iso" }] : [] } };
 			const vmid = new URLSearchParams(req.query).get("vmid");
 			return { json: { data: list.filter((b) => !vmid || String(b.vmid) === vmid).map((b) => ({ ...b, content: "backup", format: "vma.zst" })) } };
 		}
@@ -95,7 +131,16 @@ async function proxmox(t: T, cluster = "homelab") {
 			BACKUPS[form.get("storage")!]!.unshift({ volid: `${form.get("storage")}:backup/vm/${form.get("vmid")}/now`, vmid: Number(form.get("vmid")), ctime: now, size: GiB });
 			return started("vzdump", form.get("vmid")!);
 		}
-		if ((p === "/nodes/pve1/qemu" || p === "/nodes/pve1/lxc") && req.method === "POST") return started(p.endsWith("qemu") ? "qmrestore" : "vzrestore", form.get("vmid")!);
+		// A new guest, or a backup restored.
+		if ((p === "/nodes/pve1/qemu" || p === "/nodes/pve1/lxc") && req.method === "POST") {
+			const lxc = p.endsWith("lxc");
+			if (lxc ? /vztmpl\//.test(form.get("ostemplate") ?? "") : form.has("scsi0")) {
+				const vmid = Number(form.get("vmid"));
+				resources.push({ id: `${lxc ? "lxc" : "qemu"}/${vmid}`, type: lxc ? "lxc" : "qemu", node: "pve1", vmid, name: form.get(lxc ? "hostname" : "name")!, status: form.get("start") === "1" ? "running" : "stopped", maxcpu: Number(form.get("cores")), maxmem: Number(form.get("memory")) * 1048576 } as (typeof resources)[number]);
+				return started(lxc ? "vzcreate" : "qmcreate", String(vmid));
+			}
+			return started(lxc ? "vzrestore" : "qmrestore", form.get("vmid")!);
+		}
 		const cl = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/clone$/.exec(p);
 		if (cl && req.method === "POST") {
 			const from = resources.find((r) => r.vmid === Number(cl[2]))!;
@@ -105,6 +150,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		const mig = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/migrate$/.exec(p);
 		if (mig && req.method === "POST") return started(mig[1] === "qemu" ? "qmigrate" : "vzmigrate", mig[2]!);
 		if (p === "/nodes/pve1/qemu/100/config" && req.method === "PUT") return { json: { data: null } };
+		if (p === "/nodes/pve1/lxc/104/config") return { json: { data: { hostname: "app", cores: 1, memory: 512, rootfs: "local-lvm:vm-104-disk-0,size=8G", net0: "name=eth0,bridge=vmbr0,firewall=1,ip=dhcp", ostype: "debian", unprivileged: 1 } } };
 		if (p === "/cluster/status") return { json: { data: [{ type: "cluster", name: cluster, quorate: 1, nodes: 2 }, { type: "node", name: "pve1", online: 1 }, { type: "node", name: "pve2", online: 0 }] } };
 		if (p === "/cluster/tasks") return { json: { data: clusterTasks } };
 		if (p === "/nodes/pve1/status") return { json: { data: { cpu: 0.18, wait: 0.01, cpuinfo: { model: "AMD Ryzen 9 5950X 16-Core Processor", cpus: 32, sockets: 1 }, loadavg: ["1.20", "0.98", "0.80"], memory: { total: 64 * GiB, used: 22 * GiB }, swap: { total: 8 * GiB, used: 0 }, rootfs: { total: 100 * GiB, used: 40 * GiB }, uptime: 864000, pveversion: "pve-manager/8.2.4/faa83925c9641325", kversion: "Linux 6.8.8-2-pve #1 SMP PREEMPT_DYNAMIC" } } };
@@ -134,7 +180,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		}
 		return { status: 501, body: "" };
 	});
-	return Object.assign(srv, { tasks: clusterTasks });
+	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha });
 }
 
 /** A server's entry, as Settings keeps it, for a test that starts connected. */
@@ -214,6 +260,22 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	const tasks = await t.run("tasks", "--failed");
 	expect(tasks.stdout).toContain("Start 102");
 	expect(tasks.stdout).not.toContain("Backup 101");
+
+	// A container from a template named in part, on the storage that holds them.
+	const made = await t.run("create", "container", "app2", "--template", "debian-12", "--password", "s3cret!", "--start");
+	expect(made.stdout).toContain("Made app2 (104) on pve1, and started it.");
+	const ct = new URLSearchParams(srv.requests.find((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/lxc"))!.body);
+	expect([ct.get("ostemplate"), ct.get("rootfs"), ct.get("net0"), ct.get("unprivileged")]).toEqual(["local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", "local-lvm:8", "name=eth0,bridge=vmbr0,ip=dhcp,ip6=auto,firewall=1", "1"]);
+	expect((await t.run("create", "container", "app3", "--template", "debian-12")).stderr).toContain("Give its root password");
+
+	// A firewall rule, listed by its position.
+	await t.run("firewall-add", "web", "--proto", "tcp", "--port", "443", "--comment", "https");
+	expect((await t.run("firewall", "web")).stdout).toContain("0  on   In ACCEPT tcp port 443  # https");
+	expect((await t.run("firewall-add", "web", "--port", "443")).stderr).toContain("needs its protocol");
+
+	await t.run("ha-add", "web");
+	expect((await t.run("ha")).stdout).toMatch(/vm:100 +web +started +pve1/);
+	expect((await t.run("ceph")).stdout).toContain("Health: HEALTH_WARN. OSDs 5 up and 6 in of 6. Monitors: 3.");
 });
 
 // The flow a user goes through, in one window: connect, the overview, a
@@ -399,14 +461,80 @@ test("several servers, a password with a second factor, disks and a console", as
 	await w.see("The console didn't connect");
 	await w.screenshot("proxmox-console");
 
+	// A VM's screen: Proxmox's VNC proxy, by WebSocket, then Swarm's own VNC.
+	await w.click("web, Running");
+	await w.see("VM · on pve1");
+	await w.click("Console");
+	await w.click("Its screen, in Swarm");
+	await t.until(() => home.requests.some((r) => r.method === "POST" && r.path === "/api2/json/nodes/pve1/qemu/100/vncproxy"), { what: "the screen's proxy" });
+	expect(new URLSearchParams(home.requests.find((r) => r.path.endsWith("/vncproxy"))!.body).get("websocket")).toBe("1");
+	await w.see("The screen didn't connect");
+
 	// The command line takes either server.
 	expect((await t.run("status", "--server", "lab")).stdout).toContain("cluster lab.");
 	expect((await t.run("servers")).stdout).toMatch(/\* homelab .*\n {2}lab /);
 });
 
-// Every server's backups are watched, the page open or not: a failure
-// since the last look is a toast, once; none from before is.
-test("a failed backup on any server is a toast", async (t) => {
+// A new container from the page, a firewall rule on it, the
+// datacenter's firewall, HA keeping a guest running, and Ceph's state.
+test("a new container, its firewall, HA and Ceph", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	await w.resize(1440, 900);
+	await w.click("Proxmox");
+	await w.see("Nodes of homelab");
+	await w.click("New");
+	await w.click("New container…");
+	await w.see("debian-12-standard_12.7-1_amd64.tar.zst");
+	await w.click("app");
+	await w.type("app");
+	await w.click("5 characters at least");
+	await w.type("s3cret!");
+	await w.screenshot("proxmox-new-container");
+	await w.click("Create");
+	await w.see("Created app (104), and started it.");
+	const ct = new URLSearchParams(srv.requests.find((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/lxc"))!.body);
+	expect([ct.get("hostname"), ct.get("cores"), ct.get("memory"), ct.get("start")]).toEqual(["app", "1", "512", "1"]);
+
+	// It opens: a rule on its firewall, from its hardware.
+	await w.click("Hardware");
+	await w.click("Add rule");
+	await w.click("22, 80,443 or 8000:8080 (any if empty)");
+	await w.type("22");
+	await w.screenshot("proxmox-rule");
+	await w.key("Enter");
+	await w.see("In ACCEPT tcp port 22");
+	expect(srv.firewalls["/nodes/pve1/lxc/104"]!.rules[0]).toMatchObject({ type: "in", action: "ACCEPT", proto: "tcp", dport: "22" });
+
+	// The datacenter's firewall, turned on.
+	await w.click("Firewall");
+	await w.see("No guest's rules apply while the datacenter's firewall is off.");
+	await w.click("Turn the firewall on");
+	await w.see("Turned the firewall on.");
+	expect(srv.firewalls["/cluster"]!.enable).toBe(1);
+
+	// HA keeps web running.
+	await w.click("High availability");
+	await w.click("Add guest");
+	await w.see("Keep a guest running with HA");
+	await w.click("Add to HA");
+	await w.see("HA keeps web running.");
+	await w.see("vm:100 · on pve1");
+	expect(srv.ha).toEqual([{ sid: "vm:100", state: "started" }]);
+	await w.screenshot("proxmox-ha");
+
+	await w.click("Ceph");
+	await w.see("1 osds down");
+	await w.see("vm-disks");
+	await w.screenshot("proxmox-ceph");
+});
+
+// Every server is watched, the page open or not: a backup failed, a
+// node back online, a storage past its mark since the last look is told,
+// once; nothing from before is (pve2 offline, local-lvm 95% full).
+test("what happens on any server is told once", async (t) => {
 	const clock = await t.clock();
 	const home = await proxmox(t);
 	home.tasks.push({ upid: upid("vzdump", "102", 40), node: "pve1", type: "vzdump", id: "102", user: "root@pam", starttime: now - 7200, endtime: now - 7000, status: "TASK ERROR: an old failure" });
@@ -416,9 +544,15 @@ test("a failed backup on any server is a toast", async (t) => {
 	await clock.advance(3 * 60_000);
 	await t.idle();
 	home.tasks.push({ upid: upid("vzdump", "101", 41), node: "pve1", type: "vzdump", id: "101", user: "root@pam", starttime: now + 60, endtime: now + 120, status: "TASK ERROR: job failed with err -5 - Input/output error" });
+	Object.assign(home.resources.find((r) => r.id === "node/pve2")!, { status: "online" });
+	Object.assign(home.resources.find((r) => r.id === "storage/pve1/local")!, { disk: 93 * GiB });
 	await clock.advance(3 * 60_000);
 	await w.see("A backup of 101 on homelab failed: job failed with err -5 - Input/output error.");
+	await w.see("pve2 is back online.");
+	await w.see("local on pve1 is 93% full.");
 	expect(await w.has("an old failure")).toBe(false);
+	expect(await w.has("local-lvm on pve1 is")).toBe(false);
+	expect(await w.has("/dev/sda on pve1: SMART says")).toBe(false);
 });
 
 // Back after its ticket lapsed (Swarm closed past two hours), a server

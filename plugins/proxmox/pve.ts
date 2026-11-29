@@ -747,3 +747,199 @@ export function diskState(d: Disk): { label: string; tone: Tone; bad: boolean } 
 	if (h === "UNKNOWN" || !h) return { label: "Not known", tone: "muted", bad: false };
 	return { label: "Healthy", tone: "green", bad: false };
 }
+
+// ---- New guests ----
+
+/** What a storage holds of one kind: a container's templates (vztmpl), ISO images (iso). */
+export interface Volume {
+	volid: string;
+	size?: number;
+	format?: string;
+}
+
+export const storageContent = (c: Conn, node: string, storage: string, content: "vztmpl" | "iso") => req<Volume[]>(c, "GET", `/nodes/${enc(node)}/storage/${enc(storage)}/content?content=${content}`);
+
+/** A node's bridges, which a new guest's network joins. */
+export const bridges = async (c: Conn, node: string) => (await req<{ iface: string; active?: number; type?: string }[]>(c, "GET", `/nodes/${enc(node)}/network?type=any_bridge`)).map((b) => b.iface).sort();
+
+/** The volume's file name, for a list: debian-12-standard_12.7-1_amd64.tar.zst. */
+export const volumeName = (volid: string) => volid.replace(/^[^:]*:(?:[^/]*\/)?/, "");
+
+export interface NewContainer {
+	vmid: number;
+	hostname: string;
+	template: string;
+	password?: string;
+	sshKeys?: string;
+	cores: number;
+	/** MiB. */
+	memory: number;
+	storage: string;
+	/** GiB. */
+	disk: number;
+	bridge: string;
+	start: boolean;
+}
+
+/** Makes a container: unprivileged, nesting on (as Proxmox's own wizard does), its network by DHCP. */
+export const createContainer = (c: Conn, node: string, n: NewContainer) =>
+	req<string>(c, "POST", `/nodes/${enc(node)}/lxc`, {
+		vmid: n.vmid,
+		hostname: n.hostname,
+		ostemplate: n.template,
+		password: n.password || undefined,
+		"ssh-public-keys": n.sshKeys?.trim() || undefined,
+		cores: n.cores,
+		memory: n.memory,
+		swap: 512,
+		rootfs: `${n.storage}:${n.disk}`,
+		net0: `name=eth0,bridge=${n.bridge},ip=dhcp,ip6=auto,firewall=1`,
+		unprivileged: 1,
+		features: "nesting=1",
+		start: n.start ? 1 : undefined,
+	});
+
+export interface NewVm {
+	vmid: number;
+	name: string;
+	/** An ISO's volume ID, or "" for none. */
+	iso: string;
+	ostype: "l26" | "win11" | "win10" | "other";
+	cores: number;
+	/** MiB. */
+	memory: number;
+	storage: string;
+	/** GiB. */
+	disk: number;
+	bridge: string;
+	start: boolean;
+}
+
+/** Makes a VM as Proxmox's wizard would by default: VirtIO SCSI, its disk with an I/O thread, a VirtIO network, the guest agent on. */
+export const createVm = (c: Conn, node: string, n: NewVm) =>
+	req<string>(c, "POST", `/nodes/${enc(node)}/qemu`, {
+		vmid: n.vmid,
+		name: n.name,
+		ostype: n.ostype,
+		cores: n.cores,
+		sockets: 1,
+		memory: n.memory,
+		cpu: "x86-64-v2-AES",
+		scsihw: "virtio-scsi-single",
+		scsi0: `${n.storage}:${n.disk},iothread=1`,
+		ide2: n.iso ? `${n.iso},media=cdrom` : "none,media=cdrom",
+		net0: `virtio,bridge=${n.bridge},firewall=1`,
+		boot: "order=scsi0;ide2;net0",
+		agent: 1,
+		start: n.start ? 1 : undefined,
+	});
+
+// ---- Firewall ----
+
+/** Where a firewall's rules are: the datacenter's, or a guest's. */
+export type FirewallOf = { kind: "cluster" } | { kind: "guest"; g: Guest };
+
+export interface FirewallRule {
+	pos: number;
+	type: "in" | "out" | "group" | string;
+	action: string;
+	enable?: number;
+	macro?: string;
+	proto?: string;
+	dport?: string;
+	sport?: string;
+	source?: string;
+	dest?: string;
+	iface?: string;
+	comment?: string;
+}
+
+export interface FirewallOptions {
+	enable?: number;
+	policy_in?: string;
+	policy_out?: string;
+}
+
+const fwBase = (of: FirewallOf) => (of.kind === "cluster" ? "/cluster/firewall" : `${guestPath(of.g)}/firewall`);
+export const firewallRules = (c: Conn, of: FirewallOf) => req<FirewallRule[]>(c, "GET", `${fwBase(of)}/rules`);
+export const firewallOptions = (c: Conn, of: FirewallOf) => req<FirewallOptions>(c, "GET", `${fwBase(of)}/options`);
+export const setFirewall = (c: Conn, of: FirewallOf, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/options`, { enable: enable ? 1 : 0 });
+export const setRule = (c: Conn, of: FirewallOf, pos: number, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/rules/${pos}`, { enable: enable ? 1 : 0 });
+export const deleteRule = (c: Conn, of: FirewallOf, pos: number) => req<null>(c, "DELETE", `${fwBase(of)}/rules/${pos}`);
+export const addRule = (c: Conn, of: FirewallOf, r: { type: "in" | "out"; action: "ACCEPT" | "DROP" | "REJECT"; proto?: string; dport?: string; source?: string; comment?: string }) =>
+	req<null>(c, "POST", `${fwBase(of)}/rules`, { type: r.type, action: r.action, enable: 1, proto: r.proto || undefined, dport: r.dport || undefined, source: r.source || undefined, comment: r.comment || undefined });
+
+/** A rule in a line: "In ACCEPT tcp 22 from 10.0.0.0/8". */
+export function ruleText(r: FirewallRule): string {
+	const what = r.macro ? r.macro : [r.proto, r.dport ? `port ${r.dport}` : ""].filter(Boolean).join(" ") || "any";
+	return [r.type === "group" ? `Group ${r.action}` : `${r.type === "in" ? "In" : "Out"} ${r.action}`, r.type === "group" ? "" : what, r.source ? `from ${r.source}` : "", r.dest ? `to ${r.dest}` : "", r.iface ? `on ${r.iface}` : ""].filter(Boolean).join(" ");
+}
+
+/** A port or range Proxmox takes: 22, 8000:8080, 80,443. */
+export const portsOk = (p: string) => !p.trim() || /^\d{1,5}(:\d{1,5})?(,\d{1,5}(:\d{1,5})?)*$/.test(p.trim());
+
+// ---- High availability ----
+
+export interface HaStatus {
+	id: string;
+	type: "quorum" | "master" | "lrm" | "service" | string;
+	status?: string;
+	node?: string;
+	sid?: string;
+	state?: string;
+	quorate?: number;
+}
+
+export interface HaResource {
+	sid: string;
+	state?: string;
+	group?: string;
+	max_restart?: number;
+	max_relocate?: number;
+	comment?: string;
+}
+
+export const haStatus = (c: Conn) => req<HaStatus[]>(c, "GET", "/cluster/ha/status/current");
+export const haResources = (c: Conn) => req<HaResource[]>(c, "GET", "/cluster/ha/resources");
+export const haSid = (g: { type: GuestType; vmid: number }) => `${g.type === "qemu" ? "vm" : "ct"}:${g.vmid}`;
+export const haAdd = (c: Conn, g: Guest) => req<null>(c, "POST", "/cluster/ha/resources", { sid: haSid(g), state: "started" });
+export const haRemove = (c: Conn, g: Guest) => req<null>(c, "DELETE", `/cluster/ha/resources/${enc(haSid(g))}`);
+/** A managed guest's state as HA keeps it: started, stopped, disabled, ignored. */
+export const haSet = (c: Conn, g: Guest, state: "started" | "stopped" | "disabled" | "ignored") => req<null>(c, "PUT", `/cluster/ha/resources/${enc(haSid(g))}`, { state });
+
+// ---- Ceph ----
+
+export interface CephStatus {
+	health?: { status?: string; checks?: Record<string, { severity?: string; summary?: { message?: string } }> };
+	pgmap?: { bytes_used?: number; bytes_total?: number; bytes_avail?: number; read_bytes_sec?: number; write_bytes_sec?: number; num_pgs?: number };
+	osdmap?: { num_osds?: number; num_up_osds?: number; num_in_osds?: number; osdmap?: { num_osds?: number; num_up_osds?: number; num_in_osds?: number } };
+	monmap?: { mons?: { name: string }[] };
+	quorum_names?: string[];
+}
+
+export interface CephPool {
+	pool_name: string;
+	size?: number;
+	min_size?: number;
+	pg_num?: number;
+	bytes_used?: number;
+	percent_used?: number;
+}
+
+export const cephStatus = (c: Conn) => req<CephStatus>(c, "GET", "/cluster/ceph/status");
+export const cephPools = (c: Conn, node: string) => req<CephPool[]>(c, "GET", `/nodes/${enc(node)}/ceph/pool`);
+
+/** OSDs, up and in, whichever way the Ceph version nests them. */
+export function osds(s: CephStatus): { total: number; up: number; in: number } {
+	const m = s.osdmap?.osdmap ?? s.osdmap ?? {};
+	return { total: m.num_osds ?? 0, up: m.num_up_osds ?? 0, in: m.num_in_osds ?? 0 };
+}
+
+/** HEALTH_OK, HEALTH_WARN, HEALTH_ERR as a word and a tone. */
+export function cephHealth(s: CephStatus | undefined): { label: string; tone: Tone } {
+	const h = s?.health?.status ?? "";
+	return h === "HEALTH_OK" ? { label: "Healthy", tone: "green" } : h === "HEALTH_WARN" ? { label: "Warning", tone: "amber" } : h === "HEALTH_ERR" ? { label: "Error", tone: "red" } : { label: h || "Unknown", tone: "muted" };
+}
+
+/** Whether Proxmox said Ceph isn't set up here (not an error to show: Ceph's view just isn't there). */
+export const noCeph = (e: unknown) => e instanceof PveError && (e.status === 501 || ((e.status === 500 || e.status === 595) && /ceph|not installed|no such file|rados|binary not installed|not initialized|got timeout/i.test(e.message)));

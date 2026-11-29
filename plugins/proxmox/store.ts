@@ -3,7 +3,7 @@
 // tasks, and what's read of a guest or a node opened. The tasks started
 // here are watched until they end, with a toast as each does.
 import { ui } from "swarm";
-import { openConsole, type ConsoleOf, type OpenConsole } from "./console";
+import { openConsole, openScreen, type ConsoleOf, type OpenConsole } from "./console";
 import { connOf, current, servers } from "./servers";
 import * as api from "./pve";
 import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task } from "./pve";
@@ -105,7 +105,22 @@ export const state = {
 	disksAt: 0,
 	/** When the page last drew: it's kept current while it shows. */
 	shownAt: 0,
+	/** High availability: each part's state (quorum, the manager, each node's, each guest's) and the guests it manages. */
+	ha: { status: undefined as api.HaStatus[] | undefined, resources: undefined as api.HaResource[] | undefined, err: "", at: 0 },
+	/** Ceph's state and pools; none, where Proxmox says it isn't set up. */
+	ceph: { status: undefined as api.CephStatus | undefined, pools: undefined as api.CephPool[] | undefined, err: "", none: false, at: 0 },
+	/** Firewalls read: the datacenter's ("cluster") and each guest's (its id). */
+	fw: new Map<string, FirewallState>(),
 };
+
+/** A firewall as read, and what's under way on it. */
+export interface FirewallState {
+	options?: api.FirewallOptions;
+	rules?: api.FirewallRule[];
+	err: string;
+	busy: string;
+	at: number;
+}
 
 export const guests = (): Guest[] => (state.list ?? []).filter(api.isGuest);
 export const nodes = () => (state.list ?? []).filter((r) => r.type === "node").sort((a, b) => (a.node ?? "").localeCompare(b.node ?? "", undefined, { numeric: true }));
@@ -128,6 +143,9 @@ export async function readList() {
 		state.err = "";
 		state.certificate = "";
 		state.needsCode = false;
+		// Whether there's Ceph, and what HA manages, once: the sidebar names their views.
+		if (!state.ceph.at) void readCeph();
+		if (!state.ha.at) void readHa();
 	} catch (e) {
 		state.err = message(e);
 		state.certificate = e instanceof api.PveError ? e.certificate : "";
@@ -491,6 +509,9 @@ export const opening = new Set<string>();
 
 export const consoleKey = (of: ConsoleOf) => (of.kind === "node" ? `node/${of.node}` : `${of.kind}/${of.vmid}`);
 
+/** A guest's console open: its screen, else its terminal. */
+export const consoleOf = (g: { type: string; vmid: number }) => consoles.get(`screen/${g.vmid}`) ?? consoles.get(`${g.type}/${g.vmid}`);
+
 /** Opens a console, shown where its guest or node is; fail says why it couldn't. One a guest has open already is shown again. */
 export async function startConsole(of: ConsoleOf, fail: (why: string) => void, shown?: () => void) {
 	const c = conn();
@@ -500,10 +521,11 @@ export async function startConsole(of: ConsoleOf, fail: (why: string) => void, s
 	opening.add(key);
 	ui.update();
 	try {
-		const open = await openConsole(c, of, () => {
+		const ended = () => {
 			if (consoles.get(key) === open) consoles.delete(key);
 			ui.update();
-		});
+		};
+		const open: OpenConsole = await (of.kind === "screen" ? openScreen(c, of, ended) : openConsole(c, of, ended));
 		consoles.set(key, open);
 		shown?.();
 	} catch (e) {
@@ -525,6 +547,10 @@ export function navItems() {
 		{ id: "tasks", title: "Tasks", icon: "tasks" as const, path: "tasks", badge: state.started.size ? String(state.started.size) : undefined },
 		{ id: "backups", title: "Backups", icon: "archive" as const, path: "backups" },
 		{ id: "storage", title: "Storage", icon: "hard-drive" as const, path: "storage" },
+		{ id: "firewall", title: "Firewall", icon: "shield" as const, path: "firewall" },
+		// High availability where there's a cluster to fail over in, or guests it already manages.
+		...(clusterName() || state.ha.resources?.length ? [{ id: "ha", title: "High availability", icon: "life-ring" as const, path: "ha", badge: haTrouble() ? "!" : undefined }] : []),
+		...(state.ceph.status ? [{ id: "ceph", title: "Ceph", icon: "database" as const, path: "ceph", badge: api.cephHealth(state.ceph.status).tone === "green" ? undefined : api.cephHealth(state.ceph.status).label }] : []),
 		...nodes().map((n) => ({ id: "n-" + n.node, title: n.node ?? "", icon: "server" as const, path: `n/${encodeURIComponent(n.node ?? "")}`, section: "Nodes", badge: n.status !== "online" ? "Offline" : undefined })),
 		// With more than one, each server: choosing one shows it.
 		...(servers().length > 1 ? servers().map((s) => ({ id: "s-" + s.id, title: s.name, icon: "house-cloud" as const, path: `server/${s.id}`, section: "Servers", badge: s.id === current()?.id ? "Shown" : undefined })) : []),
@@ -555,9 +581,132 @@ export function forget() {
 	state.backupStores.clear();
 	state.badDisks = [];
 	state.disksAt = 0;
+	state.ha = { status: undefined, resources: undefined, err: "", at: 0 };
+	state.ceph = { status: undefined, pools: undefined, err: "", none: false, at: 0 };
+	state.fw.clear();
 	state.started.clear();
 	// Another server's consoles: closed.
 	for (const c of consoles.values()) c.close();
 	consoles.clear();
 	syncNav();
+}
+
+// ---- High availability, Ceph, firewalls ----
+
+/** An HA service in error, or a cluster without quorum. */
+export const haTrouble = () => (state.ha.status ?? []).some((s) => (s.type === "service" && /error|fence/i.test(s.state ?? s.status ?? "")) || (s.type === "quorum" && s.quorate === 0));
+
+export async function readHa() {
+	const c = conn();
+	if (!c) return;
+	state.ha.at = Date.now();
+	try {
+		const [status, resources] = await Promise.all([api.haStatus(c), api.haResources(c)]);
+		state.ha.status = status;
+		state.ha.resources = resources;
+		state.ha.err = "";
+	} catch (e) {
+		state.ha.err = message(e);
+	}
+	syncNav();
+	ui.update();
+}
+
+/** Ceph's state, and its pools from a node online; a Proxmox without Ceph has none, quietly. */
+export async function readCeph() {
+	const c = conn();
+	if (!c) return;
+	state.ceph.at = Date.now();
+	try {
+		state.ceph.status = await api.cephStatus(c);
+		const n = nodes().find((x) => x.status === "online");
+		state.ceph.pools = n ? await api.cephPools(c, n.node!).catch(() => state.ceph.pools) : state.ceph.pools;
+		state.ceph.err = "";
+		state.ceph.none = false;
+	} catch (e) {
+		if (api.noCeph(e) || (e instanceof api.PveError && e.status === 403)) {
+			state.ceph.none = true;
+			state.ceph.status = undefined;
+		} else state.ceph.err = message(e);
+	}
+	syncNav();
+	ui.update();
+}
+
+export const fwKey = (of: api.FirewallOf) => (of.kind === "cluster" ? "cluster" : of.g.id);
+
+export function firewallOf(of: api.FirewallOf): FirewallState {
+	let f = state.fw.get(fwKey(of));
+	if (!f) {
+		f = { err: "", busy: "", at: 0 };
+		state.fw.set(fwKey(of), f);
+	}
+	return f;
+}
+
+export async function readFirewall(of: api.FirewallOf) {
+	const c = conn();
+	if (!c) return;
+	const f = firewallOf(of);
+	f.at = Date.now();
+	try {
+		const [options, rules] = await Promise.all([api.firewallOptions(c, of), api.firewallRules(c, of)]);
+		f.options = options;
+		f.rules = rules.sort((a, b) => a.pos - b.pos);
+		f.err = "";
+	} catch (e) {
+		f.err = message(e);
+	}
+	ui.update();
+}
+
+/** Changes a firewall (turns it on or off, a rule on or off, adds or deletes one), then reads it again. */
+export async function fwAct(of: api.FirewallOf, busy: string, run: (c: Conn) => Promise<unknown>, done: string) {
+	const c = conn();
+	const f = firewallOf(of);
+	if (!c || f.busy) return false;
+	f.busy = busy;
+	f.err = "";
+	ui.update();
+	let ok = false;
+	try {
+		await run(c);
+		ok = true;
+	} catch (e) {
+		f.err = message(e);
+	}
+	f.busy = "";
+	await readFirewall(of);
+	if (ok) ui.toast(`${done}.`);
+	return ok;
+}
+
+/** What's under way outside a guest opened: a new guest made, an HA change. Its name, while it is. */
+export const busy = { what: "", err: "" };
+
+/**
+ * Runs what starts a task (or answers at once, null), follows it to its
+ * end, reads the resources again, and tells how it went: true if well.
+ */
+export async function runTask(what: string, start: (c: Conn) => Promise<string | null>, done: string, after?: () => Promise<unknown>) {
+	const c = conn();
+	if (!c || busy.what) return false;
+	busy.what = what;
+	busy.err = "";
+	ui.update();
+	let ok = false;
+	try {
+		const upid = await start(c);
+		if (upid) await follow(c, upid, what);
+		ok = true;
+	} catch (e) {
+		busy.err = message(e);
+		ui.toast(`${what} failed: ${busy.err}`);
+	}
+	busy.what = "";
+	await readList();
+	await after?.();
+	if (ok) ui.toast(`${done}.`);
+	ui.update();
+	return ok;
 }
