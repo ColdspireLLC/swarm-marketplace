@@ -12,13 +12,14 @@
 // The terminal is one the plugin drives (swarm.terminal.open's onInput).
 //
 // A VM's screen, its graphical console, is VNC: Proxmox's vncproxy gives
-// a port and a ticket, its vncwebsocket carries RFB, and Swarm speaks it
-// (swarm.vnc.open, ui.vnc), the ticket as VNC's password. A phone, which
-// draws no VNC, opens it in Proxmox's page.
-import { terminal, vnc } from "swarm";
+// a port and a ticket, its vncwebsocket carries RFB, which the plugin's
+// own module speaks (vncscreen.ts), the ticket as VNC's password, into a
+// framebuffer of its own (ui.framebuffer).
+import { framebuffer, terminal, wasm } from "swarm";
 import * as api from "./pve";
 import type { Conn } from "./pve";
 import { bridge, type Sock } from "./consoleproto";
+import { screen, type ByteSock } from "./vncscreen";
 
 /** What a console is of: a container, a VM's serial port, a VM's screen, or a node's shell. */
 export type ScreenOf = { kind: "screen"; node: string; vmid: number; name: string };
@@ -30,7 +31,7 @@ function pathOf(of: ConsoleOf): string {
 	return of.kind === "node" ? `/nodes/${enc(of.node)}` : `/nodes/${enc(of.node)}/${of.kind === "screen" ? "qemu" : of.kind}/${of.vmid}`;
 }
 
-/** An open console: its terminal (for ui.terminal) or its screen (for ui.vnc), and what ends it. */
+/** An open console: its terminal (for ui.terminal) or its screen (a framebuffer, for ui.framebuffer), and what ends it. */
 export interface OpenConsole {
 	id: number;
 	title: string;
@@ -54,19 +55,37 @@ export async function openScreen(c: Conn, of: ScreenOf, ended?: () => void): Pro
 			else ok();
 		};
 	});
-	const s = vnc.open({
-		url,
-		headers: api.authHeaders(c),
-		protocols: "binary",
-		...(c.certificate ? { certificate: c.certificate } : {}),
-		password: proxy.ticket,
-		title,
-		onOpen: () => settle(),
-		onClose: (e) => {
-			settle(e?.message || "Proxmox closed it");
+	const m = await wasm.load("vnc.wasm");
+	let ws: WebSocket;
+	try {
+		ws = new WebSocket(url, { protocols: ["binary"], headers: api.authHeaders(c), ...(c.certificate ? { certificate: c.certificate } : {}) });
+	} catch (e) {
+		m.close();
+		throw e;
+	}
+	ws.binaryType = "arraybuffer";
+	const sock: ByteSock = { send: (d) => ws.send(d), close: () => ws.close(), onopen: null, onmessage: null, onclose: null };
+	ws.onopen = () => sock.onopen?.();
+	ws.onmessage = (e) => {
+		if (typeof e.data !== "string") sock.onmessage?.(e.data as ArrayBuffer);
+	};
+	ws.onclose = (e) => sock.onclose?.(e.reason);
+	let fbId = 0;
+	const s = screen(
+		m,
+		sock,
+		proxy.ticket,
+		(width, height) => {
+			const fb = framebuffer.open({ width, height, title, onInput: (e) => s.input(e) });
+			fbId = fb.id;
+			return fb;
+		},
+		() => settle(),
+		(why) => {
+			settle(why || "it closed");
 			ended?.();
 		},
-	});
+	);
 	const late = setTimeout(() => {
 		settle("Proxmox didn't answer");
 		s.close();
@@ -76,7 +95,7 @@ export async function openScreen(c: Conn, of: ScreenOf, ended?: () => void): Pro
 	} finally {
 		clearTimeout(late);
 	}
-	return { id: s.id, title, screen: true, close: () => s.close() };
+	return { id: fbId, title, screen: true, close: () => s.close() };
 }
 
 /** Opens a console in a terminal the page shows (ui.terminal): once Proxmox says OK, or a PveError. ended is told as it ends. */
