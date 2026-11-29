@@ -78,6 +78,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		if (p === "/nodes/pve1/disks/smart") return { json: { data: { health: "FAILED", type: "ata", attributes: [{ id: 5, name: "Reallocated_Sector_Ct", value: 1, worst: 1, threshold: 140, raw: "2016", fail: "FAILING_NOW" }, { id: 9, name: "Power_On_Hours", value: 40, worst: 40, threshold: 0, raw: "44123", fail: "-" }] } } };
 		const term = /^\/nodes\/pve1(?:\/(?:lxc|qemu)\/\d+)?\/termproxy$/.exec(p);
 		if (term && req.method === "POST") return { json: { data: { port: 5900, ticket: "PVEVNC:x", user: TOKEN_ID } } };
+		if (p === "/nodes/pve1/qemu/100/vncproxy" && req.method === "POST") return { json: { data: { port: 5901, ticket: "PVEVNC:screen", user: TOKEN_ID, cert: "" } } };
 		if (p === "/version") return { json: { data: { version: "8.2.4", release: "8.2" } } };
 		if (p === "/cluster/resources") return { json: { data: resources } };
 		if (p === "/cluster/nextid") return { json: { data: "104" } };
@@ -459,6 +460,15 @@ test("several servers, a password with a second factor, disks and a console", as
 	// Here no WebSocket answers (console.test.ts has the protocol): why shows, and its terminal goes.
 	await w.see("The console didn't connect");
 	await w.screenshot("proxmox-console");
+
+	// A VM's screen: Proxmox's VNC proxy, by WebSocket, then Swarm's own VNC.
+	await w.click("web, Running");
+	await w.see("VM · on pve1");
+	await w.click("Console");
+	await w.click("Its screen, in Swarm");
+	await t.until(() => home.requests.some((r) => r.method === "POST" && r.path === "/api2/json/nodes/pve1/qemu/100/vncproxy"), { what: "the screen's proxy" });
+	expect(new URLSearchParams(home.requests.find((r) => r.path.endsWith("/vncproxy"))!.body).get("websocket")).toBe("1");
+	await w.see("The screen didn't connect");
 
 	// The command line takes either server.
 	expect((await t.run("status", "--server", "lab")).stdout).toContain("cluster lab.");

@@ -7,7 +7,7 @@
 // The path is the view ("", guests, tasks, storage, n/<node>), then
 // g/<type>-<vmid> for the guest opened: "guests/g/qemu-100", or
 // "g/lxc-101" beside the overview.
-import { ui, type Child, type IconName, type RenderContext } from "swarm";
+import { ui, type Child, type IconName, type RenderContext, type Style } from "swarm";
 import * as api from "./pve";
 import type { Guest, Resource, Task } from "./pve";
 import {
@@ -26,6 +26,7 @@ import {
 	press,
 	readGuest,
 	consoles,
+	consoleOf,
 	opening,
 	readAllBackups,
 	readBadDisks,
@@ -49,7 +50,7 @@ import {
 	type OpenedNode,
 	type Timeframe,
 } from "./store";
-import { hasSerial, type OpenConsole } from "./console";
+import { hasSerial, screensHere, type OpenConsole } from "./console";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
@@ -520,7 +521,7 @@ function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Chi
 function consoleTab(con: OpenConsole, inProxmox: string): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
-			<ui.terminal key={`term-${con.id}`} terminal={con.id} label={con.title} style={{ height: phone.on ? 360 : 460 }} />
+			{con.screen ? <ui.vnc key={`vnc-${con.id}`} vnc={con.id} label={con.title} style={{ height: 520 }} /> : <ui.terminal key={`term-${con.id}`} terminal={con.id} label={con.title} style={{ height: phone.on ? 360 : 460 }} />}
 			{phone.on ? (
 				<ui.box style={{ flexDirection: "row", gap: 8 }}>
 					<ui.button kind="secondary" icon="external" href={inProxmox} style={{ flex: 1 }}>Open in Proxmox</ui.button>
@@ -528,11 +529,34 @@ function consoleTab(con: OpenConsole, inProxmox: string): Child {
 				</ui.box>
 			) : (
 				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-					<ui.text style={{ ...faint, ...line, flex: 1 }}>{`${con.title}. Click it to type; Proxmox ends it as you log out.`}</ui.text>
+					<ui.text style={{ ...faint, ...line, flex: 1 }}>{con.screen ? `${con.title}. Click it to use its keyboard and mouse.` : `${con.title}. Click it to type; Proxmox ends it as you log out.`}</ui.text>
 					<ui.button size="sm" kind="ghost" icon="x" onClick={() => con.close()}>Disconnect</ui.button>
 				</ui.box>
 			)}
 		</ui.box>
+	);
+}
+
+/**
+ * A running VM's Console: its screen in Swarm where Swarm draws VNC in a
+ * page (not a phone's), its serial console where it has a serial port,
+ * and its screen in Proxmox's page always; a menu of them, or the one.
+ */
+function vmConsole(g: Guest, o: OpenedGuest, c: api.Conn, wide: Style | undefined): Child {
+	const name = api.guestName(g);
+	const screen = screensHere() && !phone.on;
+	const serial = hasSerial(o.config);
+	const busy = opening.has(`screen/${g.vmid}`) || opening.has(`qemu/${g.vmid}`);
+	const show = () => void (o.tab = "console");
+	const fail = (e: string) => void (o.actErr = e);
+	const openScreen = () => void startConsole({ kind: "screen", node: g.node, vmid: g.vmid, name }, fail, show);
+	if (!screen && !serial) return <ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>;
+	return (
+		<ui.menu label={busy ? "Connecting…" : "Console"} icon={screen ? "monitor" : "terminal"} kind="secondary" disabled={busy} tooltip="Open its console" style={wide}>
+			{screen ? <ui.item icon="monitor" label="Its screen, in Swarm" onClick={openScreen} /> : null}
+			{serial ? <ui.item icon="terminal" label="Serial console, in Swarm" onClick={() => void startConsole({ kind: "qemu", node: g.node, vmid: g.vmid, name }, fail, show)} /> : null}
+			<ui.item icon="external" label="Its screen, in Proxmox" href={api.consoleUrl(c, g)} />
+		</ui.menu>
 	);
 }
 
@@ -962,7 +986,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 	const running = g.status === "running" && !paused;
 	const doing = (w: string) => o.busy === w;
 	const wide = phone.on ? { flex: 1 } : undefined;
-	const con = consoles.get(`${g.type}/${g.vmid}`);
+	const con = consoleOf(g);
 	// A phone's tabs fill its width, in words short enough that six fit.
 	const guestTabs = [{ value: "summary", label: phone.on ? "Info" : "Summary" }, ...(con ? [{ value: "console", label: "Console" }] : []), { value: "hardware", label: phone.on ? "Specs" : "Hardware" }, ...(g.template ? [] : [{ value: "snapshots", label: phone.on ? "Snaps" : "Snapshots" }]), { value: "backups", label: phone.on ? "Backup" : "Backups" }, { value: "tasks", label: "Tasks" }];
 	if (!guestTabs.some((t) => t.value === o.tab)) o.tab = "summary";
@@ -1005,16 +1029,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 							{!running && !paused ? <ui.button kind="primary" icon="play" disabled={!!o.busy} onClick={() => void press(g, o, "start")} style={wide}>{doing("start") ? "Starting…" : "Start"}</ui.button> : null}
 							{paused ? <ui.button kind="primary" icon="play" disabled={!!o.busy} onClick={() => void press(g, o, "resume")} style={wide}>{doing("resume") ? "Resuming…" : "Resume"}</ui.button> : null}
 							{running && g.type === "lxc" ? <ui.button icon="terminal" onClick={() => void startConsole({ kind: "lxc", node: g.node, vmid: g.vmid, name: api.guestName(g) }, (e) => void (o.actErr = e), () => void (o.tab = "console"))} disabled={opening.has(`lxc/${g.vmid}`)} style={wide}>{opening.has(`lxc/${g.vmid}`) ? "Connecting…" : "Console"}</ui.button> : null}
-							{running && g.type === "qemu" ? (
-								hasSerial(o.config) ? (
-									<ui.menu label="Console" icon="terminal" kind="secondary" tooltip="Open its console" style={wide}>
-										<ui.item icon="terminal" label="Serial console, in Swarm" onClick={() => void startConsole({ kind: "qemu", node: g.node, vmid: g.vmid, name: api.guestName(g) }, (e) => void (o.actErr = e), () => void (o.tab = "console"))} />
-										<ui.item icon="external" label="Its screen, in Proxmox" href={api.consoleUrl(c, g)} />
-									</ui.menu>
-								) : (
-									<ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>
-								)
-							) : null}
+							{running && g.type === "qemu" ? vmConsole(g, o, c, wide) : null}
 							{running ? <ui.button icon="stop" disabled={!!o.busy} onClick={() => ask("shutdown")} style={wide}>{doing("shutdown") ? "Shutting down…" : "Shut down"}</ui.button> : null}
 							{/* On a phone two take the row, wide enough for their words: Reboot is in More. */}
 							{running && !phone.on ? <ui.button icon="refresh" disabled={!!o.busy} onClick={() => ask("reboot")} style={wide}>{doing("reboot") ? "Rebooting…" : "Reboot"}</ui.button> : null}

@@ -3,7 +3,7 @@
 // tasks, and what's read of a guest or a node opened. The tasks started
 // here are watched until they end, with a toast as each does.
 import { ui } from "swarm";
-import { openConsole, type ConsoleOf, type OpenConsole } from "./console";
+import { openConsole, openScreen, type ConsoleOf, type OpenConsole } from "./console";
 import { connOf, current, servers } from "./servers";
 import * as api from "./pve";
 import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task } from "./pve";
@@ -509,6 +509,9 @@ export const opening = new Set<string>();
 
 export const consoleKey = (of: ConsoleOf) => (of.kind === "node" ? `node/${of.node}` : `${of.kind}/${of.vmid}`);
 
+/** A guest's console open: its screen, else its terminal. */
+export const consoleOf = (g: { type: string; vmid: number }) => consoles.get(`screen/${g.vmid}`) ?? consoles.get(`${g.type}/${g.vmid}`);
+
 /** Opens a console, shown where its guest or node is; fail says why it couldn't. One a guest has open already is shown again. */
 export async function startConsole(of: ConsoleOf, fail: (why: string) => void, shown?: () => void) {
 	const c = conn();
@@ -518,10 +521,11 @@ export async function startConsole(of: ConsoleOf, fail: (why: string) => void, s
 	opening.add(key);
 	ui.update();
 	try {
-		const open = await openConsole(c, of, () => {
+		const ended = () => {
 			if (consoles.get(key) === open) consoles.delete(key);
 			ui.update();
-		});
+		};
+		const open: OpenConsole = await (of.kind === "screen" ? openScreen(c, of, ended) : openConsole(c, of, ended));
 		consoles.set(key, open);
 		shown?.();
 	} catch (e) {

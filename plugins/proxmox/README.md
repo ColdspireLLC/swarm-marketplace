@@ -61,7 +61,7 @@ TOTP code where there's a second factor).
   VM's serial console (with a `serial0`), each a tab where its guest or
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
   through Proxmox's terminal proxy (`console.ts`; its protocol in
-  `consoleproto.ts`). A VM's screen opens in Proxmox's page.
+  `consoleproto.ts`). A VM's screen shows in Swarm too, where Swarm draws VNC in a plugin's page (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); else, and on a phone, it opens in Proxmox's page.
 - **A node's disks**: each one's model, size, wear and SMART health; a
   failing or worn-out one under the overview's Needs attention; its
   SMART attributes, or what smartctl printed, under it.
