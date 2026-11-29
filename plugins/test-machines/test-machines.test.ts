@@ -190,7 +190,11 @@ test("a recording, started and stopped by its thread, is saved for its reply to 
 		].join("\n"),
 	);
 	await r2.see("Recording Demo machine");
-	await t.until(async () => JSON.parse((await t.run("status", "--json")).stdout).machines[0].holder?.thread === r2.id, { what: "the recording thread's command" });
+	// Its command running, not only its turn, which the recording's start
+	// holds already: taken before the command starts, the command waits
+	// for the user to give the machine back, and the test for the command.
+	await w.show(r2);
+	await w.see("running while [ ! -e");
 	await t.run("take", "demo");
 	await t.run("run", "demo", "--", `touch '${gate}'`);
 	await r2.see("You aren't recording Demo machine.");
