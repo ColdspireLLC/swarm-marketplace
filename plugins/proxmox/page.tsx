@@ -35,6 +35,7 @@ import {
 	startConsole,
 	readList,
 	readNode,
+	readTemps,
 	readHa,
 	readCeph,
 	readFirewall,
@@ -51,14 +52,17 @@ import {
 	type Timeframe,
 } from "./store";
 import { hasSerial, type OpenConsole } from "./console";
+import { driveName, hotMark, LOGIN, tempRows, tempTone, type TempRow } from "./temps";
+import { EXPORTER_PORT } from "./exporter";
+import { tempHistory } from "./watch";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
 import { newGuest } from "./create";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
-import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
+import { tabs, badge, phoneCard, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { bone, backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
 type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "firewall" } | { kind: "ha" } | { kind: "ceph" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
 
@@ -173,9 +177,30 @@ function nodeRow(n: Resource): Child {
 				<ui.text style={{ fontWeight: 500, ...line }}>{name}</ui.text>
 				<ui.text style={{ ...faint, ...line }}>{s.online ? [`Up ${api.uptime(n.uptime)}`, n.maxcpu ? `${n.maxcpu} CPUs` : "", `${guests().filter((g) => g.node === name && g.status === "running").length} running`].filter(Boolean).join(" · ") : "Not reachable"}</ui.text>
 			</ui.box>
+			{s.online ? hottest(name) : null}
 			{s.online && !phone.on ? useMeters(n.cpu, api.frac(n.mem, n.maxmem), 90) : null}
 			{badge(s.tone, s.label)}
 		</ui.pressable>
+	);
+}
+
+/** A node's hottest reading, as its row shows it: a thermometer and its degrees, toned as it runs hot; what it is in its tooltip. */
+function hottest(node: string): Child {
+	// Each reading with where it runs hot: a drive's by its kind, a sensor's at its critical mark, or 85 °C.
+	const readings = [
+		...(state.driveTemps.get(node) ?? []).filter((d) => d.c !== undefined).map((d) => ({ what: driveName(d), c: d.c!, mark: hotMark(d) })),
+		...tempRows(state.nodeSensors.get(node) ?? [], [])
+			.filter((r) => r.key.startsWith("cpu-"))
+			.map((r) => ({ what: `CPU, ${r.sub}`, c: r.c, mark: r.crit ?? 85 })),
+	];
+	if (!readings.length) return null;
+	const hot = readings.reduce((a, b) => (b.c - b.mark > a.c - a.mark ? b : a));
+	const tone = hot.c >= hot.mark ? "red" : hot.c >= hot.mark - 10 ? "amber" : "text3";
+	return (
+		<ui.box tooltip={`Hottest for its kind: ${hot.what}, ${Math.round(hot.c)} °C`} style={{ flexDirection: "row", gap: 3, alignItems: "center", flexShrink: 0 }}>
+			<ui.icon icon="temperature" style={{ width: 13, height: 13, color: tone }} />
+			<ui.text style={{ fontSize: "small", color: tone === "text3" ? "text2" : tone }}>{`${Math.round(hot.c)}°`}</ui.text>
+		</ui.box>
 	);
 }
 
@@ -341,6 +366,7 @@ function overview(base: string, open: string): Child {
 		...all.filter((g) => g.lock).map((g) => ({ g, text: api.guestState(g).label })),
 		...storages().filter((s) => s.status === "available" && (api.frac(s.disk, s.maxdisk) ?? 0) >= 0.9).map((s) => ({ r: s, text: `${s.storage} on ${s.node} is ${api.pct(api.frac(s.disk, s.maxdisk))} full` })),
 		...state.badDisks.map((d) => ({ node: d.node, text: `${d.devpath} on ${d.node}: ${d.label === "Failing" ? "SMART says it's failing" : d.label}` })),
+		...[...state.driveTemps].flatMap(([node, ds]) => ds.filter((d) => d.c !== undefined && d.c >= hotMark(d)).map((d) => ({ node, text: `${driveName(d)} on ${node} is at ${Math.round(d.c!)} °C` }))),
 	];
 	const busiest = running.slice().sort((a, b) => (b.cpu ?? 0) * (b.maxcpu ?? 1) - (a.cpu ?? 0) * (a.maxcpu ?? 1)).slice(0, 5);
 	if (state.tasks === undefined && !state.tasksAt) void readTasks();
@@ -616,7 +642,7 @@ function disksTab(node: string, o: OpenedNode): Child {
 								<ui.icon icon="hard-drive" style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 								<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 									<ui.text style={{ fontWeight: 500, ...line }}>{`${d.devpath}${d.model ? ` · ${d.model}` : ""}`}</ui.text>
-									<ui.text style={{ ...faint, ...line }}>{[api.bytes(d.size), (d.type ?? "").toUpperCase(), typeof d.wearout === "number" ? `${100 - d.wearout}% worn` : "", d.used ?? "unused", d.serial ?? ""].filter(Boolean).join(" · ")}</ui.text>
+									<ui.text style={{ ...faint, ...line }}>{[api.bytes(d.size), (d.type ?? "").toUpperCase(), typeof d.wearout === "number" ? `${100 - d.wearout}% worn` : "", (() => { const t = o.temps?.disks.find((x) => x.devpath === d.devpath)?.c; return t === undefined ? "" : `${Math.round(t)} °C`; })(), d.used ?? "unused", d.serial ?? ""].filter(Boolean).join(" · ")}</ui.text>
 								</ui.box>
 								{badge(st.tone, st.label)}
 								<ui.icon icon={open ? "chevron-down" : "chevron-right"} style={{ width: 12, height: 12, color: "text3" }} />
@@ -639,6 +665,70 @@ function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
 		what === "reboot" ? `Reboot ${name}` : `Shut down ${name}`,
 		() => void nodePower(name, o, what),
 		{ icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" },
+	);
+}
+
+/** The day's temperatures of a node, as the watch sampled them from its node exporter: the CPU's hottest and each drive's. */
+function tempGraph(node: string): Child {
+	const s = current();
+	const h = s ? tempHistory(s.id, node) : [];
+	if (h.length < 2) return null;
+	const names = [...new Set(h.flatMap(([, r]) => Object.keys(r)))].sort((a, b) => (a === "CPU" ? -1 : b === "CPU" ? 1 : a.localeCompare(b)));
+	const colors: Series["color"][] = ["red", "accent", "violet", "green", "amber"];
+	const series: Series[] = names.slice(0, 5).map((n, i) => ({ name: n, values: h.map(([, r]) => r[n]), color: colors[i]!, format: (v) => `${Math.round(v)} °C` }));
+	const top = Math.max(...h.flatMap(([, r]) => Object.values(r)));
+	return graph(`temps-${node}`, "Temperatures, today", h.map(([t]) => t / 1000), series, { max: Math.ceil((top + 5) / 10) * 10, place: "column" });
+}
+
+/** A reading's tile: what it is, which sensor and where, how hot, and where it's critical. */
+function tempTile(r: TempRow): Child {
+	const tone = tempTone(r.c, r.crit);
+	return (
+		<ui.box key={r.key} style={{ ...(phone.on ? phoneCard : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "control" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "100%" : 200, flexGrow: 1 }}>
+			<ui.text style={{ fontWeight: 500, ...line }} tooltip={r.title}>{r.title}</ui.text>
+			<ui.text style={{ ...faint, ...line }}>{r.sub}</ui.text>
+			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+				<ui.text style={{ fontSize: 18, fontWeight: 600, color: tone ?? "text" }}>{`${Math.round(r.c)} °C`}</ui.text>
+				{r.crit ? <ui.text style={faint}>{`critical at ${Math.round(r.crit)}`}</ui.text> : null}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/**
+ * A node's temperatures, each named for what it is (its CPU's model, a
+ * drive's): its sensors and its disks' SMART; read as the page opens and
+ * as Refresh asks, as each read of the sensors is a Shell task in
+ * Proxmox's log.
+ */
+function tempsSection(node: string, o: OpenedNode): Child {
+	if (!o.temps && !o.tempsReading) void readTemps(node, o);
+	const t = o.temps;
+	const rows = t ? tempRows(t.sensors ?? [], t.disks, o.status?.cpuinfo?.model) : [];
+	const tileBones = (i: number) => (
+		<ui.box key={i} style={{ flexBasis: phone.on ? "100%" : 200, flexGrow: 1, padding: "10 12", gap: 7, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
+			{[bone(120, 9), bone(70, 8), bone(50, 16, { marginTop: 4 })]}
+		</ui.box>
+	);
+	return (
+		<ui.box style={{ gap: 6 }}>
+			{sectionHead("Temperatures", refresh(o.tempsReading, () => void readTemps(node, o), "Read the temperatures again"))}
+			{!t ? (
+				<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[0, 1, 2].map(tileBones)}</ui.box>
+			) : (
+				<ui.box style={{ gap: 8 }}>
+					{rows.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{rows.map(tempTile)}</ui.box> : <ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>}
+					{t.source ? <ui.text style={{ ...faint, paddingLeft: 2 }}>{t.source === "exporter" ? `From ${node}'s node exporter, and its disks' SMART.` : `Through ${node}'s shell (a Shell task in Proxmox's log each time), and its disks' SMART.`}</ui.text> : null}
+					{tempGraph(node)}
+					{t.sensorsErr ? (
+						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", paddingLeft: 2 }}>
+							<ui.icon icon="info" style={{ width: 13, height: 13, color: "text3", marginTop: 2, flexShrink: 0 }} />
+							<ui.text style={{ ...faint, whiteSpace: "normal", flex: 1 }}>{t.sensorsErr === LOGIN ? `For the CPU's and board's sensors, install Prometheus's node exporter on ${node} (apt install prometheus-node-exporter): Swarm reads them from it on port ${EXPORTER_PORT}, with no password and nothing in Proxmox's task log, and keeps a day of them.` : `The CPU's and board's sensors: ${t.sensorsErr}`}</ui.text>
+						</ui.box>
+					) : null}
+				</ui.box>
+			)}
+		</ui.box>
 	);
 }
 
@@ -686,6 +776,7 @@ function nodeView(name: string, base: string, open: string): Child {
 					</ui.card>
 				) : null}
 				{st || o.statusErr ? list(facts) : factBones([60, 24, 18, 22, 40, 52])}
+				{online ? tempsSection(name, o) : null}
 				{online ? (
 					<ui.box style={{ gap: 10 }}>
 						<ui.box style={{ flexDirection: "row", alignItems: "center" }}>

@@ -62,6 +62,18 @@ TOTP code where there's a second factor).
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
   through Proxmox's terminal proxy (`console.ts`; its protocol in
   `consoleproto.ts`). A VM's screen shows in Swarm too (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); on a phone, which draws no VNC, it opens in Proxmox's page.
+- **Temperatures** (`temps.ts`, `exporter.ts`): on a node's page, each
+  named for what it is (its CPU's model, a drive's, a card's): its disks'
+  from their SMART, and its sensors (the CPU's, the board's, an NVMe
+  drive's) from Prometheus's node exporter on the node (port 9100) where
+  it runs, else through the node's shell (`/sys/class/hwmon`; a Shell task
+  in Proxmox's log each read, so as the page opens and as asked; nothing's
+  typed but at a shell's prompt, and with an API token, whose shell asks
+  to log in, the page says to install the exporter). With the exporter,
+  the watch keeps a day of samples, which the page graphs. Each node's
+  row in the overview shows its hottest reading for its kind; a drive
+  past where it runs hot (NVMe 70 °C, SSD 65, HDD 55) is in Needs
+  attention and an alert. `swarm proxmox temps`.
 - **A node's disks**: each one's model, size, wear and SMART health; a
   failing or worn-out one under the overview's Needs attention; its
   SMART attributes, or what smartctl printed, under it.

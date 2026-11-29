@@ -9,6 +9,29 @@
 import { storage, ui } from "swarm";
 import * as api from "./pve";
 import { connOf, servers } from "./servers";
+import { driveName, driveTemps, hotMark, sampleOf, tempRows, withSample, type DriveTemp, type TempSample } from "./temps";
+import { exporterSensors, nodeAddress } from "./exporter";
+
+/** A node's temperatures over the last day, as the watch sampled them. */
+export function tempHistory(server: string, node: string): TempSample[] {
+	try {
+		return storage.get<Record<string, Record<string, TempSample[]>>>("tempHistory")?.[server]?.[node] ?? [];
+	} catch {
+		return [];
+	}
+}
+
+/** Keeps a sample of a node's temperatures, a day of them. */
+export function keepSample(server: string, node: string, sample: TempSample) {
+	if (!Object.keys(sample[1]).length) return;
+	try {
+		const all = storage.get<Record<string, Record<string, TempSample[]>>>("tempHistory") ?? {};
+		all[server] = { ...(all[server] ?? {}), [node]: withSample(all[server]?.[node], sample) };
+		storage.set("tempHistory", all);
+	} catch {
+		// Without storage, no history.
+	}
+}
 
 /** How often each server is asked, and its disks: a test shortens them. */
 export const WATCH = { every: 3 * 60_000, disksEvery: 30 * 60_000 };
@@ -16,6 +39,8 @@ export const WATCH = { every: 3 * 60_000, disksEvery: 30 * 60_000 };
 /** What's told, as Settings has it: storage's mark is a fraction, 0 for none. */
 export interface Alerts {
 	backups: boolean;
+	/** A drive past where it runs hot (hotMark). */
+	hot: boolean;
 	nodes: boolean;
 	storage: number;
 	disks: boolean;
@@ -23,7 +48,7 @@ export interface Alerts {
 	ha: boolean;
 }
 
-export const ALERTS_DEFAULT: Alerts = { backups: true, nodes: true, storage: 0.9, disks: true, ceph: true, ha: true };
+export const ALERTS_DEFAULT: Alerts = { backups: true, hot: true, nodes: true, storage: 0.9, disks: true, ceph: true, ha: true };
 
 export function alerts(): Alerts {
 	try {
@@ -48,6 +73,7 @@ interface Seen {
 	offline?: string[];
 	full?: string[];
 	disks?: string[];
+	hot?: string[];
 	disksAt?: number;
 	ceph?: string;
 	ha?: string[];
@@ -153,17 +179,39 @@ async function look() {
 		}
 		next.full = full;
 
-		// Disks, less often: each one SMART says is failing.
-		if (a.disks && Date.now() - (was?.disksAt ?? 0) >= WATCH.disksEvery) {
+		// Disks, less often: each one SMART says is failing, and each that runs hot.
+		if ((a.disks || a.hot) && Date.now() - (was?.disksAt ?? 0) >= WATCH.disksEvery) {
 			const bad: string[] = [];
-			for (const n of list.filter((r) => r.type === "node" && r.status === "online"))
+			const hot: string[] = [];
+			const temps = new Map<string, DriveTemp>();
+			for (const n of list.filter((r) => r.type === "node" && r.status === "online")) {
 				for (const d of await api.disks(c, n.node!).catch(() => [] as api.Disk[])) if (api.diskState(d).bad) bad.push(`${d.devpath}@${n.node}`);
-			for (const k of fresh(bad, was?.disks)) {
-				const [dev, node] = k.split("@");
-				tell(`${dev} on ${node}: SMART says it's failing or worn out${where}.`);
+				if (a.hot)
+					for (const d of await driveTemps(c, n.node!).catch(() => [] as DriveTemp[]))
+						if (d.c !== undefined && d.c >= hotMark(d)) {
+							hot.push(`${d.devpath}@${n.node}`);
+							temps.set(`${d.devpath}@${n.node}`, d);
+						}
+			}
+			if (a.disks)
+				for (const k of fresh(bad, was?.disks)) {
+					const [dev, node] = k.split("@");
+					tell(`${dev} on ${node}: SMART says it's failing or worn out${where}.`);
+				}
+			for (const k of fresh(hot, was?.hot)) {
+				const d = temps.get(k)!;
+				tell(`${driveName(d)} on ${k.split("@")[1]} is at ${Math.round(d.c!)} °C${where}.`);
 			}
 			next.disks = bad;
+			next.hot = hot;
 			next.disksAt = Date.now();
+		}
+
+		// Each node's temperatures, where its node exporter answers: a sample kept, a day of them.
+		const cluster = await api.clusterStatus(c).catch(() => [] as api.ClusterStatus[]);
+		for (const n of list.filter((r) => r.type === "node" && r.status === "online")) {
+			const sensors = await exporterSensors(nodeAddress(c, n.node!, cluster));
+			if (sensors) keepSample(s.id, n.node!, [Date.now(), sampleOf(tempRows(sensors, [], undefined))]);
 		}
 
 		// Ceph's health, where there's Ceph.
