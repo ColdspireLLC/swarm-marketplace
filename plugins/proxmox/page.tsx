@@ -547,7 +547,7 @@ function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Chi
 function consoleTab(con: OpenConsole, inProxmox: string): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
-			{con.screen ? <ui.vnc key={`vnc-${con.id}`} vnc={con.id} label={con.title} style={{ height: 520 }} /> : <ui.terminal key={`term-${con.id}`} terminal={con.id} label={con.title} style={{ height: phone.on ? 360 : 460 }} />}
+			{con.screen ? <ui.framebuffer key={`fb-${con.id}`} framebuffer={con.id} label={con.title} style={{ height: phone.on ? 260 : 520 }} /> : <ui.terminal key={`term-${con.id}`} terminal={con.id} label={con.title} style={{ height: phone.on ? 360 : 460 }} />}
 			{phone.on ? (
 				<ui.box style={{ flexDirection: "row", gap: 8 }}>
 					<ui.button kind="secondary" icon="external" href={inProxmox} style={{ flex: 1 }}>Open in Proxmox</ui.button>
@@ -564,25 +564,19 @@ function consoleTab(con: OpenConsole, inProxmox: string): Child {
 }
 
 /**
- * A running VM's Console: its screen in Swarm where Swarm draws VNC in a
- * page (not a phone's), its serial console where it has a serial port,
- * and its screen in Proxmox's page always; a menu of them, or the one.
+ * A running VM's Console: its screen in Swarm, its serial console where
+ * it has a serial port, and its screen in Proxmox's page; a menu of them.
  */
 function vmConsole(g: Guest, o: OpenedGuest, c: api.Conn, wide: Style | undefined): Child {
 	const name = api.guestName(g);
-	// A phone draws no VNC: there, the screen opens in Proxmox's page.
-	const screen = !phone.on;
 	const serial = hasSerial(o.config);
 	const busy = opening.has(`screen/${g.vmid}`) || opening.has(`qemu/${g.vmid}`);
 	const show = () => void (o.tab = "console");
 	const fail = (e: string) => void (o.actErr = e);
 	const openScreen = () => void startConsole({ kind: "screen", node: g.node, vmid: g.vmid, name }, fail, show);
-	// Whether it has a serial port isn't known until its configuration is read: not a guess at Proxmox's page meanwhile.
-	if (!screen && !o.config && !o.configErr) return <ui.button icon="terminal" disabled style={wide}>Console</ui.button>;
-	if (!screen && !serial) return <ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>;
 	return (
-		<ui.menu label={busy ? "Connecting…" : "Console"} icon={screen ? "monitor" : "terminal"} kind="secondary" disabled={busy} tooltip="Open its console" style={wide}>
-			{screen ? <ui.item icon="monitor" label="Its screen, in Swarm" onClick={openScreen} /> : null}
+		<ui.menu label={busy ? "Connecting…" : "Console"} icon="monitor" kind="secondary" disabled={busy} tooltip="Open its console" style={wide}>
+			<ui.item icon="monitor" label="Its screen, in Swarm" onClick={openScreen} />
 			{serial ? <ui.item icon="terminal" label="Serial console, in Swarm" onClick={() => void startConsole({ kind: "qemu", node: g.node, vmid: g.vmid, name }, fail, show)} /> : null}
 			<ui.item icon="external" label="Its screen, in Proxmox" href={api.consoleUrl(c, g)} />
 		</ui.menu>

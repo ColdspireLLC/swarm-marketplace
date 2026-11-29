@@ -28,7 +28,7 @@ const (
 	evResize = 4 // its size: w, h
 	evReady  = 5 // it's open: the server's name at ptr, len
 	evEnd    = 6 // it ended: why at ptr, len ("" as asked)
-	evCursor = 7 // the pointer's picture: hotspot x, y, w, h, RGBA at ptr, len
+	evCursor = 7 // the server draws the pointer: w by h (0 by 0: none), hotspot x, y; the rects have it drawn in
 	evBell   = 8
 	evFlush  = 9 // an update's end: what came since is a whole picture
 )

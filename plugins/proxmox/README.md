@@ -61,7 +61,14 @@ TOTP code where there's a second factor).
   VM's serial console (with a `serial0`), each a tab where its guest or
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
   through Proxmox's terminal proxy (`console.ts`; its protocol in
-  `consoleproto.ts`). A VM's screen shows in Swarm too (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); on a phone, which draws no VNC, it opens in Proxmox's page.
+  `consoleproto.ts`). A VM's screen shows in Swarm too, a phone's
+  window's as well, through Proxmox's vncproxy: the plugin speaks VNC
+  itself, in a WebAssembly module (`vnc/`, Go, built to `vnc.wasm` by
+  `vnc/build.sh`; `swarm.wasm`), and draws it in a framebuffer of its own
+  (`swarm.framebuffer`, `ui.framebuffer`), the server's pointer drawn in
+  (`vncscreen.ts` joins them; keys go with QEMU's scancodes, `keys.ts`).
+  The catalog's check builds the module again and fails where it isn't
+  what's committed.
 - **Temperatures** (`temps.ts`, `exporter.ts`): on a node's page, each
   named for what it is (its CPU's model, a drive's, a card's): its disks'
   from their SMART, and its sensors (the CPU's, the board's, an NVMe

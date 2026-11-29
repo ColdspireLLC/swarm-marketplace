@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks the catalog as Swarm reads it, and each plugin kept here: its
-# entry matches it, it passes swarm plugin check and pack (which hold the
-# overview to the listing's rules), and its tests pass.
+# entry matches it, what it builds from source is what's committed, it
+# passes swarm plugin check and pack (which hold the overview to the
+# listing's rules), and its tests pass.
 #
 #   ci/check.sh [SWARM]     SWARM is the swarm binary, else the one on PATH
 set -euo pipefail
@@ -38,5 +39,11 @@ for dir in plugins/*/; do
 		exit 1
 	fi
 	echo "== $id"
+	# What a plugin builds from source it keeps (a WebAssembly module, say)
+	# is committed: each build.sh of its folders says it's what its source
+	# builds, with --check.
+	for b in "$dir"*/build.sh; do
+		[ -f "$b" ] && "$b" --check
+	done
 	(cd "$dir" && "$SWARM" plugin types . >/dev/null && "$SWARM" plugin check . && "$SWARM" plugin pack . -o "$work/$id.zip" && "$SWARM" plugin test .)
 done

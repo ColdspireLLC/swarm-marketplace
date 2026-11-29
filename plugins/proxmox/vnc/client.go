@@ -46,6 +46,15 @@ type client struct {
 	tile   []byte
 	tiles  tiles
 	closed bool
+
+	// The server's picture of the pointer (RGBA, alpha 0 or 255), and
+	// its hotspot; the pointer's place, once it's been there. A rect told
+	// has it drawn in, as the screen shows under the pointer.
+	cur        []byte
+	curW, curH int
+	hotX, hotY int
+	px, py     int
+	ptrSeen    bool
 }
 
 func newClient(src io.Reader) *client {
@@ -340,13 +349,65 @@ func (c *client) update() error {
 	return nil
 }
 
-// drawn tells a rect of the screen, its pixels as they are now.
+// drawn tells a rect of the screen, its pixels as they are now, with the
+// pointer's picture drawn in where it's over it.
 func (c *client) drawn(x, y, w, h int) {
+	x, y, w, h = clip(x, y, w, h, 0, 0, c.w, c.h)
+	if w <= 0 || h <= 0 {
+		return
+	}
 	out := make([]byte, 4*w*h)
 	for j := 0; j < h; j++ {
 		copy(out[4*w*j:4*w*(j+1)], c.fb[4*((y+j)*c.w+x):])
 	}
+	if cx, cy, cw, ch := c.cursorRect(); cw > 0 {
+		ix, iy, iw, ih := clip(cx, cy, cw, ch, x, y, w, h)
+		for j := iy; j < iy+ih; j++ {
+			for i := ix; i < ix+iw; i++ {
+				s := c.cur[4*((j-cy)*c.curW+i-cx):]
+				if s[3] != 0 {
+					d := out[4*((j-y)*w+i-x):]
+					d[0], d[1], d[2] = s[0], s[1], s[2]
+				}
+			}
+		}
+	}
 	emit(event{kind: evRect, x: x, y: y, w: w, h: h, data: out})
+}
+
+// cursorRect is where the pointer's picture is drawn: none (w 0) without
+// one, or before the pointer's been over the screen.
+func (c *client) cursorRect() (x, y, w, h int) {
+	if c.cur == nil || !c.ptrSeen {
+		return 0, 0, 0, 0
+	}
+	return c.px - c.hotX, c.py - c.hotY, c.curW, c.curH
+}
+
+// clip is the rect x, y, w, h within the rect cx, cy, cw, ch.
+func clip(x, y, w, h, cx, cy, cw, ch int) (int, int, int, int) {
+	x0, y0 := max(x, cx), max(y, cy)
+	x1, y1 := min(x+w, cx+cw), min(y+h, cy+ch)
+	return x0, y0, max(0, x1-x0), max(0, y1-y0)
+}
+
+// redrawCursor tells the rects the pointer's picture was in and is in,
+// once change has moved or changed it.
+func (c *client) redrawCursor(change func()) {
+	ox, oy, ow, oh := c.cursorRect()
+	change()
+	nx, ny, nw, nh := c.cursorRect()
+	if ow > 0 && nw > 0 && ox < nx+nw && nx < ox+ow && oy < ny+nh && ny < oy+oh {
+		x0, y0 := min(ox, nx), min(oy, ny)
+		c.drawn(x0, y0, max(ox+ow, nx+nw)-x0, max(oy+oh, ny+nh)-y0)
+		return
+	}
+	if ow > 0 {
+		c.drawn(ox, oy, ow, oh)
+	}
+	if nw > 0 {
+		c.drawn(nx, ny, nw, nh)
+	}
 }
 
 func (c *client) readRaw(x, y, w, h int) error {
@@ -380,12 +441,27 @@ func (c *client) copyRect(x, y, w, h int) error {
 		copy(c.fb[4*((y+j)*c.w+x):4*((y+j)*c.w+x+w)], tmp[4*w*j:])
 	}
 	emit(event{kind: evCopy, x: x, y: y, w: w, h: h, sx: sx, sy: sy})
+	// The window copied the pointer's picture with what was under it:
+	// what's really there where it went, and the pointer where it is.
+	if cx, cy, cw, ch := c.cursorRect(); cw > 0 {
+		if ix, iy, iw, ih := clip(cx, cy, cw, ch, sx, sy, w, h); iw > 0 && ih > 0 {
+			c.drawn(ix+x-sx, iy+y-sy, iw, ih)
+		}
+		if _, _, iw, ih := clip(cx, cy, cw, ch, x, y, w, h); iw > 0 && ih > 0 {
+			c.drawn(cx, cy, cw, ch)
+		}
+	}
 	return nil
 }
 
 func (c *client) readCursor(hotX, hotY, w, h int) error {
 	if w > 256 || h > 256 {
 		return errors.New("the server's cursor is too large")
+	}
+	if w == 0 || h == 0 {
+		c.redrawCursor(func() { c.cur = nil })
+		emit(event{kind: evCursor})
+		return nil
 	}
 	pix := make([]byte, 4*w*h)
 	mask := make([]byte, (w+7)/8*h)
@@ -406,15 +482,20 @@ func (c *client) readCursor(hotX, hotY, w, h int) error {
 			}
 		}
 	}
-	emit(event{kind: evCursor, x: hotX, y: hotY, w: w, h: h, data: out})
+	c.redrawCursor(func() { c.cur, c.curW, c.curH, c.hotX, c.hotY = out, w, h, hotX, hotY })
+	emit(event{kind: evCursor, x: hotX, y: hotY, w: w, h: h})
 	return nil
 }
 
 // pointer moves the pointer to x, y with the buttons of mask held.
 func (c *client) pointer(x, y int, mask uint8) {
+	x, y = max(0, min(x, c.w-1)), max(0, min(y, c.h-1))
+	if x != c.px || y != c.py || !c.ptrSeen {
+		c.redrawCursor(func() { c.px, c.py, c.ptrSeen = x, y, true })
+	}
 	m := []byte{5, mask, 0, 0, 0, 0}
-	binary.BigEndian.PutUint16(m[2:], uint16(max(0, min(x, c.w-1))))
-	binary.BigEndian.PutUint16(m[4:], uint16(max(0, min(y, c.h-1))))
+	binary.BigEndian.PutUint16(m[2:], uint16(x))
+	binary.BigEndian.PutUint16(m[4:], uint16(y))
 	send(m)
 }
 
