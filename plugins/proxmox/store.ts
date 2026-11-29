@@ -73,6 +73,8 @@ export interface OpenedNode {
 	/** Its temperatures, as last read: its sensors (or why not) and each disk's. */
 	temps?: { sensors?: Sensor[]; source?: SensorSource; sensorsErr: string; disks: { devpath: string; model?: string; type?: string; c?: number }[]; at: number };
 	tempsReading: boolean;
+	/** Whether each sensor's tile shows under the temperatures' graph. */
+	allTemps?: boolean;
 	at: number;
 	busy: string;
 	actErr: string;

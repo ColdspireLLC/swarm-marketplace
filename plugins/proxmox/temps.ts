@@ -252,14 +252,27 @@ export type TempSample = [t: number, readings: Record<string, number>];
 /** The history kept: a day of samples a node, by server and node. */
 export const HISTORY_SPAN = 24 * 3600_000;
 
-/** A sample's readings: the CPU's hottest, and each drive's; what's graphed. */
+/** A sample's readings, a line each of the graph: the CPU's hottest, each drive's, the memory's hottest, and each other kind's (a network card, the board), by what it is. */
 export function sampleOf(rows: TempRow[]): Record<string, number> {
 	const out: Record<string, number> = {};
 	for (const r of rows) {
-		const name = r.key.startsWith("cpu-") ? "CPU" : r.key.startsWith("nvme-") || r.key.startsWith("disk-") ? r.sub.replace(/^(NVMe|SSD|HDD) · /, "") : "";
+		const name = r.key.startsWith("cpu-") ? "CPU" : r.key.startsWith("nvme-") || r.key.startsWith("disk-") ? r.sub.replace(/^(NVMe|SSD|HDD) · /, "") : r.title;
 		if (name) out[name] = Math.max(out[name] ?? -Infinity, Math.round(r.c * 10) / 10);
 	}
 	return out;
+}
+
+/** The lines a graph has room for, of a history's names: the CPU, the drives, the memory, then the hottest of the rest. */
+export function graphNames(history: TempSample[], room = 5): string[] {
+	const last = history.at(-1)?.[1] ?? {};
+	const rank = (n: string) => (n === "CPU" ? 0 : /^(nvme\d+|sd[a-z]+|hd[a-z]+|vd[a-z]+)/.test(n) ? 1 : n === "Memory" ? 2 : 3);
+	const names = [...new Set(history.flatMap(([, r]) => Object.keys(r)))];
+	return names.sort((a, b) => rank(a) - rank(b) || (rank(a) === 3 ? (last[b] ?? 0) - (last[a] ?? 0) : a.localeCompare(b))).slice(0, room);
+}
+
+/** The readings near where they're critical (10 °C short of it, or past), to say above a graph that has no room for them all. */
+export function nearCritical(rows: TempRow[]): TempRow[] {
+	return rows.filter((r) => r.crit !== undefined && r.c >= r.crit - 10);
 }
 
 /** A node's history with a sample added, and what's older than a day gone. */

@@ -52,7 +52,7 @@ import {
 	type Timeframe,
 } from "./store";
 import { hasSerial, type OpenConsole } from "./console";
-import { driveName, hotMark, LOGIN, tempRows, tempTone, type TempRow } from "./temps";
+import { nearCritical, graphNames, driveName, hotMark, LOGIN, tempRows, tempTone, type TempRow } from "./temps";
 import { EXPORTER_PORT } from "./exporter";
 import { tempHistory } from "./watch";
 import { current, servers, setCurrent } from "./servers";
@@ -662,14 +662,13 @@ function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
 	);
 }
 
-/** The day's temperatures of a node, as the watch sampled them from its node exporter: the CPU's hottest and each drive's. */
+/** The day's temperatures of a node, as the watch sampled them from its node exporter: a line a kind (the CPU's hottest, each drive's, the memory's), as many as it has room for. */
 function tempGraph(node: string): Child {
 	const s = current();
 	const h = s ? tempHistory(s.id, node) : [];
 	if (h.length < 2) return null;
-	const names = [...new Set(h.flatMap(([, r]) => Object.keys(r)))].sort((a, b) => (a === "CPU" ? -1 : b === "CPU" ? 1 : a.localeCompare(b)));
 	const colors: Series["color"][] = ["red", "accent", "violet", "green", "amber"];
-	const series: Series[] = names.slice(0, 5).map((n, i) => ({ name: n, values: h.map(([, r]) => r[n]), color: colors[i]!, format: (v) => `${Math.round(v)} °C` }));
+	const series: Series[] = graphNames(h, colors.length).map((n, i) => ({ name: n, values: h.map(([, r]) => r[n]), color: colors[i]!, format: (v) => `${Math.round(v)} °C` }));
 	const top = Math.max(...h.flatMap(([, r]) => Object.values(r)));
 	return graph(`temps-${node}`, "Temperatures, today", h.map(([t]) => t / 1000), series, { max: Math.ceil((top + 5) / 10) * 10, place: "column" });
 }
@@ -699,6 +698,10 @@ function tempsSection(node: string, o: OpenedNode): Child {
 	if (!o.temps && !o.tempsReading) void readTemps(node, o);
 	const t = o.temps;
 	const rows = t ? tempRows(t.sensors ?? [], t.disks, o.status?.cpuinfo?.model) : [];
+	// With a day of them graphed, the graph says them, a line a kind, and
+	// what's near critical above it; each sensor's tile on asking.
+	const graph = t ? tempGraph(node) : null;
+	const hot = graph ? nearCritical(rows) : [];
 	const tileBones = (i: number) => (
 		<ui.box key={i} style={{ flexBasis: phone.on ? "100%" : 200, flexGrow: 1, padding: "10 12", gap: 7, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
 			{[bone(120, 9), bone(70, 8), bone(50, 16, { marginTop: 4 })]}
@@ -711,9 +714,24 @@ function tempsSection(node: string, o: OpenedNode): Child {
 				<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[0, 1, 2].map(tileBones)}</ui.box>
 			) : (
 				<ui.box style={{ gap: 8 }}>
-					{rows.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{rows.map(tempTile)}</ui.box> : <ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>}
+					{graph ? (
+						<ui.box style={{ gap: 8 }}>
+							{hot.map((r) => (
+								<ui.box key={`hot-${r.key}`} style={{ flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 2 }}>
+									<ui.icon icon="temperature" style={{ width: 13, height: 13, color: tempTone(r.c, r.crit) ?? "amber", flexShrink: 0 }} />
+									<ui.text style={{ ...line, flex: 1 }}>{`${r.title}${r.sub ? `, ${r.sub}` : ""}: ${Math.round(r.c)} °C, critical at ${Math.round(r.crit!)}`}</ui.text>
+								</ui.box>
+							))}
+							{graph}
+							<ui.button size="sm" kind="ghost" icon={o.allTemps ? "chevron-down" : "chevron-right"} onClick={() => void (o.allTemps = !o.allTemps)} style={{ alignSelf: "flex-start" }}>{`All sensors (${rows.length})`}</ui.button>
+							{o.allTemps ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{rows.map(tempTile)}</ui.box> : null}
+						</ui.box>
+					) : rows.length ? (
+						<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{rows.map(tempTile)}</ui.box>
+					) : (
+						<ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>
+					)}
 					{t.source ? <ui.text style={{ ...faint, paddingLeft: 2 }}>{t.source === "exporter" ? `From ${node}'s node exporter, and its disks' SMART.` : `Through ${node}'s shell (a Shell task in Proxmox's log each time), and its disks' SMART.`}</ui.text> : null}
-					{tempGraph(node)}
 					{t.sensorsErr ? (
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", paddingLeft: 2 }}>
 							<ui.icon icon="info" style={{ width: 13, height: 13, color: "text3", marginTop: 2, flexShrink: 0 }} />
