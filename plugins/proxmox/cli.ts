@@ -345,7 +345,7 @@ export function registerCli() {
 					if (bad) throw new PluginCliError(`${bad} isn't a tag: letters, digits and - _ + .`, { code: "bad_tag" });
 					await api.setConfig(c, g, ch);
 					io.print(`Changed ${api.guestName(g)}.`);
-					if (g.type === "qemu" && g.status === "running" && (ch.cores !== undefined || ch.memory !== undefined || ch.balloon !== undefined)) io.print("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.");
+					if (g.type === "qemu" && g.status === "running" && (ch.cores !== undefined || ch.memory !== undefined)) io.print("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.");
 				}),
 			}),
 			nodes: cliCommand({
