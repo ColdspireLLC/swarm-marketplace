@@ -62,6 +62,13 @@ TOTP code where there's a second factor).
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
   through Proxmox's terminal proxy (`console.ts`; its protocol in
   `consoleproto.ts`). A VM's screen shows in Swarm too (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); on a phone, which draws no VNC, it opens in Proxmox's page.
+- **Temperatures** (`temps.ts`): on a node's page, its disks' from their
+  SMART, and its sensors (the CPU's, the board's, an NVMe drive's) from
+  `/sys/class/hwmon`, read through its shell as its Shell tab opens it, as
+  the page opens and as asked (each read is a Shell task in Proxmox's
+  log); nothing's typed but at a shell's prompt, and with an API token,
+  whose shell asks to log in, the sensors say they need root@pam's
+  password. `swarm proxmox temps`.
 - **A node's disks**: each one's model, size, wear and SMART health; a
   failing or worn-out one under the overview's Needs attention; its
   SMART attributes, or what smartctl printed, under it.

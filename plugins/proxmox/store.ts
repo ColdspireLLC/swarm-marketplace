@@ -4,6 +4,7 @@
 // here are watched until they end, with a toast as each does.
 import { ui } from "swarm";
 import { openConsole, openScreen, type ConsoleOf, type OpenConsole } from "./console";
+import { diskTemp, nodeSensors, type Sensor } from "./temps";
 import { connOf, current, servers } from "./servers";
 import * as api from "./pve";
 import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task } from "./pve";
@@ -67,6 +68,9 @@ export interface OpenedNode {
 	timeframe: Timeframe;
 	syslog?: string;
 	syslogErr: string;
+	/** Its temperatures, as last read: its sensors (or why not) and each disk's. */
+	temps?: { sensors?: Sensor[]; sensorsErr: string; disks: { devpath: string; model?: string; c?: number }[]; at: number };
+	tempsReading: boolean;
 	at: number;
 	busy: string;
 	actErr: string;
@@ -404,7 +408,7 @@ export const TASK_POLL = { every: 1000 };
 export function openedNode(node: string): OpenedNode {
 	let o = state.nodes.get(node);
 	if (!o) {
-		o = { tab: "summary", statusErr: "", rrdFor: "", timeframe: "hour", syslogErr: "", disksErr: "", smart: new Map(), openDisk: "", at: 0, busy: "", actErr: "" };
+		o = { tab: "summary", statusErr: "", rrdFor: "", timeframe: "hour", syslogErr: "", disksErr: "", smart: new Map(), openDisk: "", at: 0, busy: "", actErr: "", tempsReading: false };
 		state.nodes.set(node, o);
 	}
 	return o;
@@ -709,4 +713,26 @@ export async function runTask(what: string, start: (c: Conn) => Promise<string |
 	if (ok) ui.toast(`${done}.`);
 	ui.update();
 	return ok;
+}
+
+/**
+ * Reads a node's temperatures: its sensors through its shell (a Shell task
+ * in Proxmox's log, so as its page opens and as asked) and each disk's
+ * SMART, together.
+ */
+export async function readTemps(node: string, o: OpenedNode) {
+	const c = conn();
+	if (!c || o.tempsReading) return;
+	o.tempsReading = true;
+	ui.update();
+	const [sensors, disks] = await Promise.all([
+		nodeSensors(c, node).then((s) => ({ s, err: "" }), (e) => ({ s: undefined, err: message(e) })),
+		api.disks(c, node).then(
+			(ds) => Promise.all(ds.map(async (d) => ({ devpath: d.devpath, model: d.model, c: diskTemp(await api.smart(c, node, d.devpath).catch(() => undefined)) }))),
+			() => [] as { devpath: string; model?: string; c?: number }[],
+		),
+	]);
+	o.temps = { sensors: sensors.s, sensorsErr: sensors.err, disks, at: Date.now() };
+	o.tempsReading = false;
+	ui.update();
 }

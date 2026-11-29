@@ -116,6 +116,17 @@ datacenter's firewall is on. Turning a firewall on, or a DROP or REJECT
 rule, can cut the user (or you) off: ask first, and keep a rule that
 lets ssh in.
 
+## Temperatures
+
+```sh
+swarm proxmox temps [--node pve1] [--json]   # each disk's (SMART) and the node's sensors (CPU, board, NVMe)
+```
+
+The sensors are read through the node's shell, which with an API token
+asks to log in: they show only for a server Swarm signs in to as root@pam
+with its password; the disks' always do. Each read is a Shell task in
+Proxmox's log: read them when asked, not in a loop.
+
 ## High availability and Ceph
 
 ```sh

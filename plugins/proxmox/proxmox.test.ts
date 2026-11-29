@@ -75,7 +75,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		const byTicket = (req.headers["cookie"] ?? "").includes(`PVEAuthCookie=${encodeURIComponent(TICKET)}`) && (req.method === "GET" || req.headers["csrfpreventiontoken"] === "csrf1");
 		if (!byToken && !byTicket) return { status: 401, body: "" };
 		if (p === "/nodes/pve1/disks/list") return { json: { data: [{ devpath: "/dev/nvme0n1", model: "Samsung SSD 980 PRO 1TB", serial: "S5GXNX0R123", size: 1000 * GiB, type: "nvme", health: "PASSED", wearout: 97, used: "LVM" }, { devpath: "/dev/sda", model: "WDC WD40EFRX", serial: "WD-WCC7K1", size: 4000 * GiB, type: "hdd", health: "FAILED", wearout: "N/A", used: "ZFS" }] } };
-		if (p === "/nodes/pve1/disks/smart") return { json: { data: { health: "FAILED", type: "ata", attributes: [{ id: 5, name: "Reallocated_Sector_Ct", value: 1, worst: 1, threshold: 140, raw: "2016", fail: "FAILING_NOW" }, { id: 9, name: "Power_On_Hours", value: 40, worst: 40, threshold: 0, raw: "44123", fail: "-" }] } } };
+		if (p === "/nodes/pve1/disks/smart") return { json: { data: { health: "FAILED", type: "ata", attributes: [{ id: 5, name: "Reallocated_Sector_Ct", value: 1, worst: 1, threshold: 140, raw: "2016", fail: "FAILING_NOW" }, { id: 9, name: "Power_On_Hours", value: 40, worst: 40, threshold: 0, raw: "44123", fail: "-" }, { id: 194, name: "Temperature_Celsius", value: 59, worst: 45, threshold: 0, raw: "41 (Min/Max 20/51)", fail: "-" }] } } };
 		const term = /^\/nodes\/pve1(?:\/(?:lxc|qemu)\/\d+)?\/termproxy$/.exec(p);
 		if (term && req.method === "POST") return { json: { data: { port: 5900, ticket: "PVEVNC:x", user: TOKEN_ID } } };
 		if (p === "/nodes/pve1/qemu/100/vncproxy" && req.method === "POST") return { json: { data: { port: 5901, ticket: "PVEVNC:screen", user: TOKEN_ID, cert: "" } } };
@@ -445,6 +445,11 @@ test("several servers, a password with a second factor, disks and a console", as
 	// A node's disks: a failing one, and its SMART.
 	await w.click("pve1");
 	await w.see("Load average");
+	// Its disks' temperatures, from their SMART; its sensors, through its shell, which isn't here.
+	await w.see("nvme0n1 · Samsung SSD 980 PRO 1TB");
+	await w.see("41 °C");
+	await w.see("The CPU's and board's sensors:");
+	await w.screenshot("proxmox-temps");
 	await w.click("Disks");
 	await w.see("Failing");
 	await w.see("3% worn");

@@ -35,6 +35,7 @@ import {
 	startConsole,
 	readList,
 	readNode,
+	readTemps,
 	readHa,
 	readCeph,
 	readFirewall,
@@ -51,14 +52,15 @@ import {
 	type Timeframe,
 } from "./store";
 import { hasSerial, type OpenConsole } from "./console";
+import { chipName, LOGIN, tempTone } from "./temps";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
 import { newGuest } from "./create";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
-import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
+import { tabs, badge, phoneCard, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { bone, backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
 type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "firewall" } | { kind: "ha" } | { kind: "ceph" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
 
@@ -616,7 +618,7 @@ function disksTab(node: string, o: OpenedNode): Child {
 								<ui.icon icon="hard-drive" style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 								<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 									<ui.text style={{ fontWeight: 500, ...line }}>{`${d.devpath}${d.model ? ` · ${d.model}` : ""}`}</ui.text>
-									<ui.text style={{ ...faint, ...line }}>{[api.bytes(d.size), (d.type ?? "").toUpperCase(), typeof d.wearout === "number" ? `${100 - d.wearout}% worn` : "", d.used ?? "unused", d.serial ?? ""].filter(Boolean).join(" · ")}</ui.text>
+									<ui.text style={{ ...faint, ...line }}>{[api.bytes(d.size), (d.type ?? "").toUpperCase(), typeof d.wearout === "number" ? `${100 - d.wearout}% worn` : "", (() => { const t = o.temps?.disks.find((x) => x.devpath === d.devpath)?.c; return t === undefined ? "" : `${Math.round(t)} °C`; })(), d.used ?? "unused", d.serial ?? ""].filter(Boolean).join(" · ")}</ui.text>
 								</ui.box>
 								{badge(st.tone, st.label)}
 								<ui.icon icon={open ? "chevron-down" : "chevron-right"} style={{ width: 12, height: 12, color: "text3" }} />
@@ -639,6 +641,53 @@ function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
 		what === "reboot" ? `Reboot ${name}` : `Shut down ${name}`,
 		() => void nodePower(name, o, what),
 		{ icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" },
+	);
+}
+
+/** A reading's tile: what it is, how hot, and where it's critical. */
+function tempTile(key: string, name: string, c: number | undefined, crit?: number): Child {
+	const tone = c === undefined ? undefined : tempTone(c, crit);
+	return (
+		<ui.box key={key} style={{ ...(phone.on ? phoneCard : {}), ...(phone.on ? {} : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "control" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "47%" : 150, flexGrow: 1 }}>
+			<ui.text style={{ ...faint, ...line }}>{name}</ui.text>
+			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
+				<ui.text style={{ fontSize: 18, fontWeight: 600, color: tone ?? "text" }}>{c === undefined ? "—" : `${Math.round(c)} °C`}</ui.text>
+				{crit ? <ui.text style={faint}>{`of ${Math.round(crit)}`}</ui.text> : null}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/**
+ * A node's temperatures: its sensors (the CPU's first), and each disk's
+ * from its SMART; read as the page opens and as Refresh asks, as each
+ * read of the sensors is a Shell task in Proxmox's log.
+ */
+function tempsSection(node: string, o: OpenedNode): Child {
+	if (!o.temps && !o.tempsReading) void readTemps(node, o);
+	const t = o.temps;
+	const cpuFirst = (t?.sensors ?? []).slice().sort((a, b) => Number(chipName(b.chip) === "CPU") - Number(chipName(a.chip) === "CPU"));
+	const tiles: Child[] = [
+		...cpuFirst.map((s, i) => tempTile(`s${i}`, s.label && s.label !== s.chip ? `${chipName(s.chip)} · ${s.label}` : chipName(s.chip), s.c, s.crit)),
+		...(t?.disks ?? []).filter((d) => d.c !== undefined).map((d) => tempTile(`d-${d.devpath}`, `${d.devpath.replace(/^\/dev\//, "")}${d.model ? ` · ${d.model}` : ""}`, d.c)),
+	];
+	return (
+		<ui.box style={{ gap: 6 }}>
+			{sectionHead("Temperatures", refresh(o.tempsReading, () => void readTemps(node, o)))}
+			{!t ? (
+				<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{[0, 1, 2, 3].map((i) => <ui.box key={i} style={{ flexBasis: phone.on ? "47%" : 150, flexGrow: 1, padding: "10 12", gap: 8, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>{[bone(70, 8), bone(50, 16)]}</ui.box>)}</ui.box>
+			) : (
+				<ui.box style={{ gap: 8 }}>
+					{tiles.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{tiles}</ui.box> : <ui.text style={{ ...faint, padding: 4 }}>No temperatures to show.</ui.text>}
+					{t.sensorsErr ? (
+						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", paddingLeft: 2 }}>
+							<ui.icon icon="info" style={{ width: 13, height: 13, color: "text3", marginTop: 2, flexShrink: 0 }} />
+							<ui.text style={{ ...faint, whiteSpace: "normal", flex: 1 }}>{t.sensorsErr === LOGIN ? "The CPU's and board's sensors show when Swarm signs in to this server as root@pam with its password: with an API token, Proxmox's shell, which they're read through, asks to log in." : `The CPU's and board's sensors: ${t.sensorsErr}`}</ui.text>
+						</ui.box>
+					) : null}
+				</ui.box>
+			)}
+		</ui.box>
 	);
 }
 
@@ -686,6 +735,7 @@ function nodeView(name: string, base: string, open: string): Child {
 					</ui.card>
 				) : null}
 				{st || o.statusErr ? list(facts) : factBones([60, 24, 18, 22, 40, 52])}
+				{online ? tempsSection(name, o) : null}
 				{online ? (
 					<ui.box style={{ gap: 10 }}>
 						<ui.box style={{ flexDirection: "row", alignItems: "center" }}>
