@@ -141,8 +141,8 @@ export function tempTone(c: number, crit?: number): "red" | "amber" | undefined 
 /** A chip as a person names it. */
 export function chipName(chip: string): string {
 	return (
-		{ k10temp: "CPU", coretemp: "CPU", zenpower: "CPU", cpu_thermal: "CPU", nvme: "NVMe drive", acpitz: "Board", iwlwifi_1: "Wi-Fi", amdgpu: "GPU", nouveau: "GPU", radeon: "GPU", drivetemp: "Drive", mlx5: "Network card" } as Record<string, string>
-	)[chip] ?? (/^pch_/.test(chip) ? "Chipset" : /^nct|^it87|^f71|^w83/.test(chip) ? "Board" : /^bnxt|^ixgbe|^i40e|^ice|^mlx/.test(chip) ? "Network card" : chip);
+		{ k10temp: "CPU", coretemp: "CPU", zenpower: "CPU", cpu_thermal: "CPU", nvme: "NVMe drive", acpitz: "Board", iwlwifi_1: "Wi-Fi", amdgpu: "GPU", nouveau: "GPU", radeon: "GPU", drivetemp: "Drive", mlx5: "Network card", spd5118: "Memory", jc42: "Memory" } as Record<string, string>
+	)[chip] ?? (/^pch_/.test(chip) ? "Chipset" : /^nct|^it87|^f71|^w83/.test(chip) ? "Board" : /^bnxt|^ixgbe|^i40e|^ice|^mlx|^r81\d\d|^igc|^igb|^e1000/.test(chip) ? "Network card" : /^iwlwifi|^mt7\d|^ath\d|^rtw/.test(chip) ? "Wi-Fi" : chip);
 }
 
 /** A CPU sensor's label, as a person reads it: AMD's Tctl, Tdie and Tccd, Intel's package and cores. */
@@ -192,14 +192,24 @@ export function tempRows(sensors: Sensor[], disks: { devpath: string; model?: st
 	for (const s of sensors.filter((x) => chipName(x.chip) !== "CPU" && x.chip !== "nvme")) {
 		const kind = chipName(s.chip);
 		const label = s.label && s.label !== s.chip && !/^temp\d+$/.test(s.label) ? s.label : "";
-		const source = s.chip === "acpitz" ? "ACPI thermal zone" : s.chip;
-		rows.push({ key: `${s.chip}-${s.dev ?? ""}-${s.label}`, title: s.name || kind, sub: [s.name ? kind : "", label].filter(Boolean).join(" · ") || source, c: s.c, crit: s.crit });
+		const source = s.chip === "acpitz" ? "ACPI thermal zone" : s.chip === "spd5118" ? "DDR5" : s.chip;
+		const sub = [s.name ? kind : "", label].filter(Boolean).join(" · ") || source;
+		// Several of a kind alike (a memory stick each, a thermal zone each): told apart by where each is.
+		const twin = sensors.some((x) => x !== s && x.chip === s.chip && x.label === s.label && x.name === s.name);
+		rows.push({ key: `${s.chip}-${s.dev ?? ""}-${s.label}`, title: s.name || kind, sub: twin && s.dev ? `${sub} · ${s.dev}` : sub, c: s.c, crit: s.crit });
 	}
 	// Disks the sensors didn't cover, from their SMART.
 	for (const d of disks) {
 		if (d.c === undefined || [...seen].some((dev) => dev && d.devpath.startsWith(`/dev/${dev}n`))) continue;
 		const kind = d.type === "nvme" || d.devpath.startsWith("/dev/nvme") ? "NVMe" : d.type === "ssd" ? "SSD" : d.type === "hdd" ? "HDD" : "";
 		rows.push({ key: `disk-${d.devpath}`, title: d.model || d.devpath, sub: [kind, d.devpath.replace(/^\/dev\//, "")].filter(Boolean).join(" · "), c: d.c });
+	}
+	// Each row's key its own, whatever a node says of its sensors: two alike would fail the page.
+	const keys = new Map<string, number>();
+	for (const r of rows) {
+		const n = keys.get(r.key) ?? 0;
+		keys.set(r.key, n + 1);
+		if (n) r.key = `${r.key}#${n}`;
 	}
 	return rows;
 }

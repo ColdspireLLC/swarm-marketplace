@@ -51,10 +51,14 @@ export function sensorsOf(text: string): Sensor[] {
 		const id = x.labels.chip ?? "";
 		const key = `${id}/${x.labels.sensor}`;
 		if (x.value <= -40 || x.value >= 200) continue;
-		// nvme_nvme0; pci0000:00_0000:00:18_3; platform_coretemp_0; thermal_thermal_zone0.
+		// nvme_nvme0; pci0000:00_0000:00:18_3; a memory stick's i2c_0_0051;
+		// platform_coretemp_0; thermal_thermal_zone0. Each chip's device its
+		// own, as the shell says it, so two alike (a stick each) are told apart.
 		const nvme = /nvme_(nvme\d+)$/.exec(id)?.[1];
 		const pci = /_([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2})_(\d)$/.exec(id);
-		const dev = nvme ?? (pci ? `${pci[1]}.${pci[2]}` : undefined);
+		const i2c = /(?:^|_)(\d+)_(00[0-9a-f]{2})$/.exec(id);
+		const zone = /(thermal_zone\d+)$/.exec(id)?.[1];
+		const dev = nvme ?? (pci ? `${pci[1]}.${pci[2]}` : i2c ? `${i2c[1]}-${i2c[2]}` : (zone ?? (id || undefined)));
 		const chip = driver.get(id) ?? (nvme ? "nvme" : /thermal_zone/.test(id) ? "acpitz" : id);
 		const name = nvme ? models.get(nvme) : undefined;
 		out.push({ chip, label: label.get(key) ?? (chip === "acpitz" ? chip : x.labels.sensor ?? chip), c: x.value, ...(limit.has(key) ? { crit: limit.get(key) } : {}), ...(dev ? { dev } : {}), ...(name ? { name } : {}) });
