@@ -7,7 +7,7 @@ import * as swarm from "swarm";
 import { call, settings, ui, type Child, type IconName } from "swarm";
 import type { Device } from "./picker";
 import { pngSize } from "./devices";
-import { screenId } from "./where";
+import { screenId, screenKeys } from "./where";
 import type { Element } from "./elements";
 
 /** Swarm's API, as its default export has it (machines is there, not a named export). */
@@ -42,15 +42,14 @@ export const STEPS = "tap X Y, doubletap X Y, long X Y [MS], swipe X1 Y1 X2 Y2 [
 
 /** A device's screen as Swarm drives it from the plugin (swarm.machines.screen), where this Swarm can. */
 export interface DeviceScreen {
-	press(name: string): Promise<void>;
-	rotate(): Promise<void>;
 	tap(x: number, y: number): Promise<void>;
 	swipe(from: { x: number; y: number }, to: { x: number; y: number }, ms?: number): Promise<void>;
 	pinch(at: { x: number; y: number }, scale: number): Promise<void>;
 	type(text: string): Promise<void>;
+	/** A keyboard's key or chord, or one of the screen's own keys by the name Swarm lists it by. */
 	key(name: string): Promise<void>;
-	shot(): Promise<Uint8Array>;
-	/** A Swarm with it reads the screen as accessibility elements. */
+	screenshot(): Promise<Uint8Array>;
+	/** What's on the screen as accessibility elements, where the device says. */
 	describe?(): Promise<unknown[]>;
 }
 
@@ -96,20 +95,26 @@ export async function describe(scr: DeviceScreen, shot: () => Promise<Uint8Array
 
 const canDrive = () => typeof (api.machines as any)?.screen === "function";
 
-/** The keys the pill shows for a device: where Swarm can press them from here. */
+/** The page's state (./mine imports this file: read once loaded). */
+let mine: typeof import("./mine") | undefined;
+void import("./mine").then((m) => (mine = m));
+/** The machine a device of the page's runs on, as Swarm names it ("server" for its own). */
+const machineOf = async (d: Device) => (mine ?? (await import("./mine"))).page.machine[d.platform] || "server";
+
+/** The keys the pill shows for a device: those of ours its screen has, as Swarm lists them, where Swarm can press them from here. */
 export function keysFor(d: Device): Key[] {
-	if (!canDrive()) return [];
-	return d.platform === "ios" ? IOS_KEYS : ANDROID_KEYS;
+	const serial = d.platform === "ios" ? d.id : d.serial;
+	if (!canDrive() || !serial) return [];
+	const listed = screenKeys(mine?.page.machine[d.platform] || "server", serial);
+	return (d.platform === "ios" ? IOS_KEYS : ANDROID_KEYS).filter((k) => listed.includes(k.name));
 }
 
-/** Presses one of its keys (rotate turns it); why not, or null. */
+/** Presses one of its keys; why not, or null. */
 export async function press(d: Device, name: string): Promise<string | null> {
-	const machine = (await import("./mine")).page.machine[d.platform] || "server";
-	const s = screenOf(machine, d.platform === "ios" ? d.id : d.serial);
+	const s = screenOf(await machineOf(d), d.platform === "ios" ? d.id : d.serial);
 	if (!s) return "This Swarm can't press a simulator's keys from here: update it.";
 	try {
-		if (name === "rotate") await s.rotate();
-		else await s.press(name);
+		await s.key(name);
 		return null;
 	} catch (e) {
 		return e instanceof Error ? e.message : String(e);
@@ -123,8 +128,8 @@ const sizes = ui.store(new Map<string, { w: number; h: number }>(), { shallow: t
 export const sizeOf = (d: Device) => sizes.get(d.id);
 
 /** Whether the live view draws without its bar, and says the device's size. */
-/** UI format 21 brought ui.screen's bare, keep and onSize, and the file asks and ui.video. */
-const MEDIA_FORMAT = 21;
+/** UI format 25 brought ui.screen's bare, keep and onSize, and the file asks and ui.video. */
+const MEDIA_FORMAT = 25;
 export const canBare = () => (ui.format ?? 0) >= MEDIA_FORMAT;
 
 export function screen(props: Record<string, unknown>, d: Device): Child {

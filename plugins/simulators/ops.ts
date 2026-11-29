@@ -338,7 +338,7 @@ export async function describe(thread: string, platform: string | undefined, o: 
 const screenOfSlot = (s: Slot, w: Where) => (w.ssh ? null : hw.screenOf(w.machine ?? "server", s.platform === "ios" ? info(s).udid : info(s).serial));
 
 /** What an iOS simulator needs that this Swarm hasn't: said to the agent, with what it can do meanwhile. */
-const NEEDS_SWARM = "This Swarm can't drive or read an iOS simulator's screen itself yet (a newer Swarm does, swarm!875): sim_capture, sim_app and sim_device work meanwhile; tell the user it needs updating.";
+const NEEDS_SWARM = "This Swarm can't drive or read an iOS simulator's screen itself yet (a newer Swarm does, swarm!1029): sim_capture, sim_app and sim_device work meanwhile; tell the user it needs updating.";
 
 /** The screen as named elements: Swarm's own reading of a simulator (describe), uiautomator on Android. */
 async function elementsOf(s: Slot, w: Where): Promise<Element[]> {
@@ -421,11 +421,13 @@ async function hidStep(scr: hw.DeviceScreen, step: string, size: () => Promise<{
 			await scr.type(step.trim().slice(4).trimStart());
 			return true;
 		case "rotate":
-			await scr.rotate();
+			await scr.key("rotate");
 			return true;
 		case "key": {
 			const k = (rest[0] ?? "").toLowerCase();
-			if (/^(home|apps|lock|keyboard|swipe-home|back|recents|power)$/.test(k)) await scr.press(k === "recents" ? "recents" : k);
+			// A Face ID iPhone's way home: a finger up from the bottom edge, which iOS takes as the edge's gesture.
+			if (k === "swipe-home") await scr.swipe({ x: 0.5, y: 0.99 }, { x: 0.5, y: 0.35 }, 160);
+			else if (/^(home|apps|lock|keyboard|back|recents|power)$/.test(k)) await scr.key(k);
 			else if (/^(enter|return|delete|backspace|tab|escape|space|up|down|left|right)$/.test(k)) await scr.key(k === "return" ? "enter" : k === "delete" ? "backspace" : k);
 			else return false;
 			return true;
