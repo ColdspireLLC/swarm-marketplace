@@ -13,10 +13,9 @@
 //
 // A VM's screen, its graphical console, is VNC: Proxmox's vncproxy gives
 // a port and a ticket, its vncwebsocket carries RFB, and Swarm speaks it
-// (swarm.vnc.open, ui.vnc), the ticket as VNC's password. A Swarm
-// without that opens it in Proxmox's page in a browser.
-import * as swarm from "swarm";
-import { terminal, ui } from "swarm";
+// (swarm.vnc.open, ui.vnc), the ticket as VNC's password. A phone, which
+// draws no VNC, opens it in Proxmox's page.
+import { terminal, vnc } from "swarm";
 import * as api from "./pve";
 import type { Conn } from "./pve";
 import { bridge, type Sock } from "./consoleproto";
@@ -39,18 +38,8 @@ export interface OpenConsole {
 	close(): void;
 }
 
-type VncOpen = (o: { url: string; headers?: Record<string, string>; protocols?: string | string[]; certificate?: string; password?: string; title?: string; onOpen?: (i: { width: number; height: number; name: string }) => void; onClose?: (e?: Error) => void }) => { id: number; close(): void };
-
-/** swarm.vnc.open, where this Swarm has it. */
-const vncOpen = (): VncOpen | undefined => (swarm as unknown as { vnc?: { open?: VncOpen } }).vnc?.open;
-
-/** Whether this Swarm shows a VNC screen in a plugin's page (ui.vnc, format 22). */
-export const screensHere = () => typeof (ui as unknown as { vnc?: unknown }).vnc === "function" && typeof vncOpen() === "function";
-
 /** Opens a VM's screen in Swarm: once it's shown, or a PveError saying why not. ended is told as it closes. */
 export async function openScreen(c: Conn, of: ScreenOf, ended?: () => void): Promise<OpenConsole> {
-	const open = vncOpen();
-	if (!open || !screensHere()) throw new api.PveError("This Swarm can't show a VM's screen: update Swarm, or open it in Proxmox.", 0);
 	const base = pathOf(of);
 	const proxy = await api.req<{ port: number | string; ticket: string }>(c, "POST", `${base}/vncproxy`, { websocket: 1 });
 	const url = `${api.baseOf(c.url).replace(/^http/, "ws")}/api2/json${base}/vncwebsocket?port=${proxy.port}&vncticket=${enc(proxy.ticket)}`;
@@ -65,7 +54,7 @@ export async function openScreen(c: Conn, of: ScreenOf, ended?: () => void): Pro
 			else ok();
 		};
 	});
-	const s = open({
+	const s = vnc.open({
 		url,
 		headers: api.authHeaders(c),
 		protocols: "binary",
@@ -92,9 +81,6 @@ export async function openScreen(c: Conn, of: ScreenOf, ended?: () => void): Pro
 
 /** Opens a console in a terminal the page shows (ui.terminal): once Proxmox says OK, or a PveError. ended is told as it ends. */
 export async function openConsole(c: Conn, of: ConsoleOf, ended?: () => void): Promise<OpenConsole> {
-	// A Swarm from before terminals a plugin drives would open the user's
-	// own shell in their place: none is opened there.
-	if (!consolesHere()) throw new api.PveError("This Swarm can't show a console: update Swarm, or open it in Proxmox.", 0);
 	const base = pathOf(of);
 	const proxy = await api.req<{ port: number | string; ticket: string; user: string; upid?: string }>(c, "POST", `${base}/termproxy`, of.kind === "qemu" ? { serial: "serial0" } : {});
 	const wsUrl = `${api.baseOf(c.url).replace(/^http/, "ws")}/api2/json${base}/vncwebsocket?port=${proxy.port}&vncticket=${enc(proxy.ticket)}`;
@@ -143,9 +129,6 @@ export async function openConsole(c: Conn, of: ConsoleOf, ended?: () => void): P
 	const t = term;
 	return { id: t.id, title, close: () => t.close(0) };
 }
-
-/** Whether this Swarm has terminals a plugin drives and shows (ui.terminal, format 21). */
-export const consolesHere = () => typeof (ui as unknown as { terminal?: unknown }).terminal === "function";
 
 /** Whether a VM has a serial port its console can reach: serial0 in its configuration. */
 export const hasSerial = (cfg: Record<string, string | number> | undefined) => cfg?.serial0 !== undefined;

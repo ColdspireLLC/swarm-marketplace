@@ -45,7 +45,7 @@ test("signs in, waits for OK, then carries what's typed, the size and the output
 test("a proxy that closes before OK says so, and closing the terminal closes the socket", () => {
 	const f = fakes();
 	const settled: (string | undefined)[] = [];
-	const b = bridge(f.sock, () => f.term, "root@pam", "t", (why) => settled.push(why));
+	bridge(f.sock, () => f.term, "root@pam", "t", (why) => settled.push(why));
 	f.sock.onopen!();
 	f.sock.onclose!("401 permission denied");
 	expect(settled).toEqual(["401 permission denied"]);

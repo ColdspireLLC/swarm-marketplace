@@ -170,7 +170,7 @@ export function registerCli() {
 					const s = api.guestState(g, st.qmpstatus);
 					io.print(`${api.guestName(g)} (${g.vmid}), ${api.kindOf(g.type)} on ${g.node}: ${s.label}${s.running ? `, up ${api.uptime(st.uptime)}` : ""}`);
 					if (s.running) io.print(`CPU ${api.pct(st.cpu)} of ${st.cpus ?? g.maxcpu} cores; memory ${api.bytes(st.mem)} of ${api.bytes(st.maxmem)}`);
-					if (addrs.length) io.print(`Addresses: ${addrs.map((a) => a.ip).join(", ")}`);
+					if (addrs.length) io.print(`Addresses: ${[...addrs.filter((a) => !a.v6), ...addrs.filter((a) => a.v6)].map((a) => a.ip).join(", ")}`);
 					if (api.tagsOf(g).length) io.print(`Tags: ${api.tagsOf(g).join(", ")}`);
 					for (const r of hw) io.print(`  ${r.label}: ${r.value}`);
 					io.print(snapList.length ? `Snapshots: ${snapList.map((x) => x.name).join(", ")}` : "No snapshots.");

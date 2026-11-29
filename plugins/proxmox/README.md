@@ -46,8 +46,8 @@ TOTP code where there's a second factor).
   its mark (90% by default), a disk SMART says is failing, Ceph's health
   turning bad (and good again), a guest HA can't keep running. Each is
   turned on or off in Settings, Proxmox, Alerts. Told as a notification
-  where Swarm lets a plugin send one (`ui.notify`: the OS's while the
-  window's away, a phone's push), else a toast.
+  (`ui.notify`: a toast in the window in front, the system's while it's
+  away, a push to the phones away).
 - **New guests** (`create.tsx`): a container from a template or a VM
   booting an ISO, as Proxmox's wizard makes them, in a dialog.
 - **Firewall, HA, Ceph** (`cluster.tsx`): the datacenter's firewall and
@@ -61,7 +61,7 @@ TOTP code where there's a second factor).
   VM's serial console (with a `serial0`), each a tab where its guest or
   node is, Swarm's own terminal typed into in place (`ui.terminal`),
   through Proxmox's terminal proxy (`console.ts`; its protocol in
-  `consoleproto.ts`). A VM's screen shows in Swarm too, where Swarm draws VNC in a plugin's page (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); else, and on a phone, it opens in Proxmox's page.
+  `consoleproto.ts`). A VM's screen shows in Swarm too (`swarm.vnc.open`, `ui.vnc`, through Proxmox's vncproxy); on a phone, which draws no VNC, it opens in Proxmox's page.
 - **A node's disks**: each one's model, size, wear and SMART health; a
   failing or worn-out one under the overview's Needs attention; its
   SMART attributes, or what smartctl printed, under it.

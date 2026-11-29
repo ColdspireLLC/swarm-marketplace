@@ -314,22 +314,27 @@ export function smoothPath(xs: number[], ys: number[]): string {
 	return out;
 }
 
-/** How wide a graph's card is drawn for, by where it is: the drawing keeps its proportions in whatever width it gets, so a guess near it keeps lines and labels their size. */
+/** Where a graph is: a node's page's half or whole column, or a guest's pane (two by two on a wide page); its height goes by it. */
 export type GraphPlace = "column" | "half" | "pane";
 
-const graphWidth = (place: GraphPlace) => (phone.on ? 330 : place === "half" ? 310 : place === "pane" ? 520 : 660);
+/** The page's width from which a guest's graphs go two by two. */
+export const PANE_TWO = 1600;
+
+/** The width a graph's drawing is laid out in: the canvas stretches it to its place ("stretch"), its lines and dots keeping their size. */
+const PLOT_W = 600;
 
 /**
  * A graph of the last hour (or day, or week): the latest value large
  * over it, each series a smooth line over a fading area, a scale on the
  * left marked at its top and middle, the time under it, and a card at
- * each point naming its time and values. Its drawing has the card's
- * proportions and is fitted whole ("contain"), never stretched.
+ * each point naming its time and values. Its drawing stretches to the
+ * card's width ("stretch") at a height of its own, its lines, dots and
+ * the scale's text keeping their size.
  */
 export function graph(key: string, title: string, times: number[], series: Series[], opts: { max?: number; place?: GraphPlace; of?: string } = {}): Child {
 	const n = times.length;
-	const W = graphWidth(opts.place ?? "column");
-	const H = phone.on ? 92 : opts.place === "half" ? 96 : 112;
+	const place = opts.place ?? "column";
+	const H = phone.on ? 92 : place === "half" ? 96 : 112;
 	const finite = (v: number | undefined): v is number => v !== undefined && isFinite(v);
 	const largest = Math.max(0, ...series.flatMap((s) => s.values.filter(finite)));
 	const top = opts.max ?? niceTop(largest, series.some((s) => s.binary));
@@ -342,17 +347,18 @@ export function graph(key: string, title: string, times: number[], series: Serie
 		return span > 2 * 86400 ? `${d.toLocaleDateString(undefined, { weekday: "short" })} ${hm}` : hm;
 	};
 	const fmt = series[0]?.format ?? String;
-	// The scale's marks in a gutter of their own at the left, as wide as the longer's text.
+	// The scale's marks, text in a column of their own at the left, as wide as the longer.
 	const marks = [top, top / 2].map(fmt);
 	const L = Math.ceil(Math.max(...marks.map((m) => m.length)) * 5.6 + 8);
+	const W = PLOT_W;
 	const R = 4; // room for the latest point's dot
 	const T = 6;
 	const B = H - 1;
-	const x = (i: number) => L + (n <= 1 ? 0 : (i / (n - 1)) * (W - L - R));
+	const x = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * (W - R));
 	const y = (v: number) => B - (Math.max(0, Math.min(v, top)) / top) * (B - T);
 	const headValue = (i: number) => (now[i] === undefined ? "—" : series[i]!.format(now[i]!));
 	return (
-		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0 }}>
+		<ui.card key={key} padding={phone.on ? "s5 s5 s4" : "s5 s6 s4"} gap="s4" style={{ minWidth: 0, ...(place === "pane" && !phone.on ? paneCard : {}) }}>
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 3 }}>
 					<ui.text style={{ ...faint, fontWeight: 500, color: "text2" }}>{title}</ui.text>
@@ -381,18 +387,21 @@ export function graph(key: string, title: string, times: number[], series: Serie
 				</ui.box>
 			) : (
 				<ui.box style={{ gap: 6 }}>
-					<ui.canvas
+					<ui.box style={{ flexDirection: "row" }}>
+						<ui.box style={{ width: L, height: H, flexShrink: 0, position: "relative" }}>
+							{[top, top / 2, 0].map((v, i) => (
+								<ui.text key={i} style={{ position: "absolute", right: 8, top: y(v) - 7, fontSize: 10, lineHeight: 1.4, color: "text3", whiteSpace: "nowrap" }}>{i < 2 ? marks[i]! : "0"}</ui.text>
+							))}
+						</ui.box>
+						<ui.canvas
 							label={`${title}, ${series.map((s, i) => `${s.name} ${now[i] === undefined ? "none" : s.format(now[i]!)}`).join(", ")}`}
 							width={W}
 							height={H}
-							fit="contain"
+							fit="stretch"
+							style={{ flex: 1, minWidth: 0, height: H }}
 							draw={(g) => {
-								[1, 0.5].forEach((f, i) => {
-									g.line(L, y(top * f), W, y(top * f), { stroke: "divider", lineWidth: 1, opacity: 0.7 });
-									g.text(L - 8, y(top * f), marks[i]!, "text3", { size: 10, align: "end", baseline: "middle" });
-								});
-								g.line(L, B, W, B, { stroke: "divider", lineWidth: 1 });
-								g.text(L - 8, B - 2, "0", "text3", { size: 10, align: "end", baseline: "middle" });
+								for (const f of [1, 0.5]) g.line(0, y(top * f), W, y(top * f), { stroke: "divider", lineWidth: 1, opacity: 0.7 });
+								g.line(0, B, W, B, { stroke: "divider", lineWidth: 1 });
 								for (const s of series) {
 									// Each run of points Proxmox has, apart: no line across a gap.
 									let xs: number[] = [];
@@ -420,17 +429,17 @@ export function graph(key: string, title: string, times: number[], series: Serie
 										g.circle(x(last), y(lv), 2.5, { fill: s.color });
 									}
 								}
-								const w = (W - L - R) / Math.max(1, n - 1);
+								const w = (W - R) / Math.max(1, n - 1);
 								times.forEach((t, i) =>
-									g.hit(`p${i}`, Math.max(L, x(i) - w / 2), 0, w, H, {
+									g.hit(`p${i}`, Math.max(0, x(i) - w / 2), 0, w, H, {
 										title: when(t),
 										rows: series.map((s) => ({ label: s.name, value: s.values[i] === undefined ? "—" : s.format(s.values[i]!), color: s.color })),
 									}),
 								);
 							}}
 						/>
-					<ui.box style={{ flexDirection: "row" }}>
-						<ui.box style={{ width: `${Math.round((L / W) * 1000) / 10}%`, flexShrink: 0 }} />
+					</ui.box>
+					<ui.box style={{ flexDirection: "row", paddingLeft: L }}>
 						<ui.text style={{ ...faint, fontSize: 10 }}>{when(times[0]!)}</ui.text>
 						<ui.spacer />
 						{phone.on ? null : <ui.text style={{ ...faint, fontSize: 10 }}>{when(times[Math.floor((n - 1) / 2)]!)}</ui.text>}
@@ -442,6 +451,12 @@ export function graph(key: string, title: string, times: number[], series: Serie
 		</ui.card>
 	);
 }
+
+/** A guest's graph's card: the pane's width, or half of it from PANE_TWO. */
+export const paneCard: Style = { width: "100%", media: [{ minWidth: PANE_TWO, style: { width: "49%" } }] };
+
+/** A guest's graphs, in the pane: one under another, two by two where the page is wide. */
+export const paneGraphs = (cards: Child[]): Child => <ui.box style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>{cards}</ui.box>;
 
 /** Graphs in rows: two side by side where there's room (a node's page on a desktop), else one under another. */
 export function graphRows(rows: Child[][]): Child {

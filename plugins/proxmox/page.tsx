@@ -50,14 +50,14 @@ import {
 	type OpenedNode,
 	type Timeframe,
 } from "./store";
-import { hasSerial, screensHere, type OpenConsole } from "./console";
+import { hasSerial, type OpenConsole } from "./console";
 import { current, servers, setCurrent } from "./servers";
 import { certPrompt, codeCard, pageSetup } from "./settings";
 import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
 import { newGuest } from "./create";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
+import { tabs, badge, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
 import { backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
 
 type View = { kind: "overview" } | { kind: "guests" } | { kind: "tasks" } | { kind: "storage" } | { kind: "backups" } | { kind: "firewall" } | { kind: "ha" } | { kind: "ceph" } | { kind: "node"; node: string } | { kind: "add" } | { kind: "edit" };
@@ -487,7 +487,7 @@ const timeframes = [{ value: "hour", label: "Hour" }, { value: "day", label: "Da
 function graphsOf(key: string, rrd: api.Point[] | undefined, node: boolean): Child {
 	const place: GraphPlace = node ? "half" : "pane";
 	// A node's CPU and memory side by side, its network under them the width of both.
-	const arrange = (cs: Child[]) => graphRows(node ? [[cs[0], cs[1]], ...cs.slice(2).map((c) => [c])] : cs.map((c) => [c]));
+	const arrange = (cs: Child[]) => (node ? graphRows([[cs[0], cs[1]], ...cs.slice(2).map((c) => [c])]) : phone.on ? graphRows(cs.map((c) => [c])) : paneGraphs(cs));
 	if (!rrd) return arrange(["cpu", "mem", "net", ...(node ? [] : ["disk"])].map((k) => graphBones(`${key}-${k}-bones`, node && k !== "net" ? "half" : place)));
 	const pts = rrd.filter((p) => p.time);
 	const times = pts.map((p) => p.time);
@@ -544,12 +544,15 @@ function consoleTab(con: OpenConsole, inProxmox: string): Child {
  */
 function vmConsole(g: Guest, o: OpenedGuest, c: api.Conn, wide: Style | undefined): Child {
 	const name = api.guestName(g);
-	const screen = screensHere() && !phone.on;
+	// A phone draws no VNC: there, the screen opens in Proxmox's page.
+	const screen = !phone.on;
 	const serial = hasSerial(o.config);
 	const busy = opening.has(`screen/${g.vmid}`) || opening.has(`qemu/${g.vmid}`);
 	const show = () => void (o.tab = "console");
 	const fail = (e: string) => void (o.actErr = e);
 	const openScreen = () => void startConsole({ kind: "screen", node: g.node, vmid: g.vmid, name }, fail, show);
+	// Whether it has a serial port isn't known until its configuration is read: not a guess at Proxmox's page meanwhile.
+	if (!screen && !o.config && !o.configErr) return <ui.button icon="terminal" disabled style={wide}>Console</ui.button>;
 	if (!screen && !serial) return <ui.button icon="external" href={api.consoleUrl(c, g)} tooltip="Its screen, in Proxmox's page: give it a serial port for a console in Swarm" style={wide}>Console</ui.button>;
 	return (
 		<ui.menu label={busy ? "Connecting…" : "Console"} icon={screen ? "monitor" : "terminal"} kind="secondary" disabled={busy} tooltip="Open its console" style={wide}>

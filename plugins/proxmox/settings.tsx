@@ -332,12 +332,11 @@ function alertsCard(): Child {
 			<ui.toggle tooltip={title} checked={a[key]} onChange={(v) => setAlerts({ [key]: v })} />
 		</ui.box>
 	);
-	const notifies = typeof (ui as unknown as { notify?: unknown }).notify === "function";
 	return (
 		<ui.card padding="s0" gap="s0">
 			<ui.box style={{ padding: "s4 s6", gap: 2 }}>
 				<ui.text style={{ fontWeight: 500 }}>Alerts</ui.text>
-				<ui.text style={{ fontSize: "small", color: "text2" }}>{`Every server is looked at every few minutes, the page open or not, and each of these is told once, as it happens${notifies ? ": a notification while you're away, on your phone too" : ", as a toast while Swarm is open"}.`}</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text2" }}>{`Every server is looked at every few minutes, the page open or not, and each of these is told once, as it happens: a notification while you're away, on your phone too.`}</ui.text>
 			</ui.box>
 			{toggleRow("backups", "A backup fails", "Its guest, its server, and why.")}
 			{toggleRow("nodes", "A node goes offline", "And as it's back.")}

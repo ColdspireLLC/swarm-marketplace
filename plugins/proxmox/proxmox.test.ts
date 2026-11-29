@@ -157,7 +157,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		if (p === "/nodes/pve1/rrddata" || /^\/nodes\/pve1\/(qemu|lxc)\/\d+\/rrddata$/.test(p)) return { json: { data: rrd(70) } };
 		if (p === "/nodes/pve1/syslog") return { json: { data: [{ n: 1, t: "Nov 25 04:00:01 pve1 systemd[1]: Started pvesr.service." }] } };
 		if (p === "/nodes/pve1/qemu/100/status/current") return { json: { data: { status: "running", qmpstatus: "running", cpus: 4, cpu: 0.42, mem: 3 * GiB, maxmem: 8 * GiB, uptime: 7200, agent: 1 } } };
-		if (p === "/nodes/pve1/qemu/100/config") return { json: { data: { name: "web", cores: 4, sockets: 1, memory: "8192", ostype: "l26", scsi0: "local-lvm:vm-100-disk-0,iothread=1,size=32G", ide2: "none,media=cdrom", net0: "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0,firewall=1", agent: "1", onboot: 1, bios: "ovmf", description: "Serves **example.com**." } } };
+		if (p === "/nodes/pve1/qemu/100/config") return { json: { data: { name: "web", cores: 4, sockets: 1, memory: "8192", ostype: "l26", scsi0: "local-lvm:vm-100-disk-0,iothread=1,size=32G", ide2: "none,media=cdrom", net0: "virtio=BC:24:11:AA:BB:CC,bridge=vmbr0,firewall=1", serial0: "socket", agent: "1", onboot: 1, bios: "ovmf", description: "Serves **example.com**." } } };
 		if (p === "/nodes/pve1/qemu/100/agent/network-get-interfaces") return { json: { data: { result: [{ name: "lo", "ip-addresses": [{ "ip-address": "127.0.0.1", "ip-address-type": "ipv4" }] }, { name: "eth0", "ip-addresses": [{ "ip-address": "192.168.1.50", "ip-address-type": "ipv4" }, { "ip-address": "fe80::1", "ip-address-type": "ipv6" }] }] } } };
 		if (p === "/nodes/pve1/qemu/100/snapshot") {
 			if (req.method === "POST") {
@@ -512,6 +512,10 @@ test("a new container, its firewall, HA and Ceph", async (t) => {
 	await w.click("Firewall");
 	await w.see("No guest's rules apply while the datacenter's firewall is off.");
 	await w.click("Turn the firewall on");
+	// It asks first: what no rule allows is dropped.
+	await w.see("Turn on the datacenter's firewall?");
+	expect(srv.firewalls["/cluster"]!.enable).toBe(0);
+	await w.click("Turn it on");
 	await w.see("Turned the firewall on.");
 	expect(srv.firewalls["/cluster"]!.enable).toBe(1);
 
