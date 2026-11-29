@@ -6,7 +6,7 @@ import { Pool, type Platform, type Slot } from "./pool";
 import { parseKeep } from "./slimios";
 import { IOS_CATEGORIES } from "./slimios";
 import { ANDROID_KEEPABLE } from "./slimandroid";
-import { joinedMachines, whereOf, type Where } from "./where";
+import { joinedMachines, screenId, whereOf, type Where } from "./where";
 
 /** A slot's simulator, as last seen. */
 export interface SimInfo {
@@ -87,8 +87,10 @@ async function whereNow(p: Platform): Promise<Where> {
 export function liveLink(w: Where, s: Slot, title: string): string {
 	const i = info(s);
 	if (w.ssh || !i.booted) return "";
-	const q = s.platform === "android" ? (i.serial ? `phone=${encodeURIComponent(i.serial)}` : "") : i.udid ? `simulator=${encodeURIComponent(i.udid)}` : "";
-	return q ? `swarm://screen/${w.machine ?? "server"}?${q}&watch=${encodeURIComponent(title)}` : "";
+	const machine = w.machine ?? "server";
+	const serial = s.platform === "android" ? i.serial : i.udid;
+	const id = serial ? screenId(machine, serial) : "";
+	return id ? `swarm://screen/${encodeURIComponent(machine)}?screen=${encodeURIComponent(id)}&viewOnly=${encodeURIComponent(title)}` : "";
 }
 
 // ---- Settings ----

@@ -1,7 +1,7 @@
 // Where the simulators' programs run: on this computer, on a computer
 // joined to Swarm (by its name or id: Swarm reaches it, nothing to set
 // up), or over ssh to a target that's none of those. From test-machines.
-import { call, process, type RunOptions } from "swarm";
+import { call, process, ui, type RunOptions } from "swarm";
 
 export interface Where {
 	/** A computer joined to Swarm, by its id. */
@@ -57,4 +57,49 @@ export function runAt(w: Where, program: string, args: string[], o: RunOptions =
 		return process.run("ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", w.ssh, `sh -lc ${sh(line)}`], o);
 	}
 	return process.run(program, args, { ...o, machine: w.machine });
+}
+
+// ---- Swarm's screens ----
+// A device's screen in Swarm's window (ui.screen, swarm://screen/…) goes by
+// the id Swarm lists it by among its machine's screens (call("Machines",
+// { screens: true })): opaque, found by the device's serial, an adb serial
+// or a simulator's or an iPhone's UDID.
+
+interface Listed {
+	id: string;
+	screens?: { id: string; serial?: string }[];
+}
+
+/** The screens' ids by machine ("server" for Swarm's own computer) and serial, as Swarm last listed them. */
+export const screenIds = ui.store(new Map<string, string>(), { shallow: true });
+let screensListed = { at: 0, busy: false };
+const screenKey = (machine: string, serial: string) => `${machine} ${serial.toLowerCase()}`;
+
+async function listScreens() {
+	if (screensListed.busy) return;
+	screensListed.busy = true;
+	try {
+		const ms = (await call("Machines", { screens: true })) as Listed[];
+		const next = new Map<string, string>();
+		for (const m of ms) for (const s of m.screens ?? []) if (s.serial) next.set(screenKey(m.id || "server", s.serial), s.id);
+		if (next.size !== screenIds.size || [...next].some(([k, id]) => screenIds.get(k) !== id)) {
+			screenIds.clear();
+			for (const [k, id] of next) screenIds.set(k, id);
+		}
+	} catch {
+		// Swarm lists none: no live view.
+	} finally {
+		screensListed = { at: Date.now(), busy: false };
+	}
+}
+
+/**
+ * The id of the screen of a device on a machine ("server" for Swarm's own
+ * computer), by its serial, for ui.screen: "" until Swarm lists it. Asks
+ * Swarm again each 5 s at most while it doesn't, each 30 s while it does.
+ */
+export function screenId(machine: string, serial: string): string {
+	const id = screenIds.get(screenKey(machine, serial));
+	if (!screensListed.busy && Date.now() - screensListed.at > (id ? 30_000 : 5_000)) void listScreens();
+	return id ?? "";
 }

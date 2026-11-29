@@ -57,3 +57,34 @@ export function runAt(w: Where, program: string, args: string[], o: RunOptions =
 	}
 	return process.run(program, args, { ...o, machine: w.machine });
 }
+
+// ---- Swarm's screens ----
+// Swarm's window shows a device's screen (ui.screen, swarm://screen/…) by
+// the id Swarm lists it by among its machine's screens (call("Machines",
+// { screens: true })): opaque, found by the device's serial, an adb serial
+// or an iPhone's UDID.
+
+interface Listed {
+	id: string;
+	screens?: { id: string; serial?: string }[];
+}
+
+let screens: { at: number; ids: Map<string, string> } = { at: 0, ids: new Map() };
+const screenKey = (machine: string, serial: string) => `${machine} ${serial.toLowerCase()}`;
+
+/** The id of the screen of a device on a machine ("server" for Swarm's own computer), by its serial: "" where Swarm lists none. Swarm's asked again each 5 s at most. */
+export async function screenIdOf(machine: string, serial: string): Promise<string> {
+	if (Date.now() - screens.at > 5_000) {
+		const ids = new Map<string, string>();
+		try {
+			for (const m of (await call("Machines", { screens: true })) as Listed[]) for (const s of m.screens ?? []) if (s.serial) ids.set(screenKey(m.id || "server", s.serial), s.id);
+		} catch {
+			// Swarm lists none: no live view.
+		}
+		screens = { at: Date.now(), ids };
+	}
+	return screens.ids.get(screenKey(machine, serial)) ?? "";
+}
+
+/** The link that opens a screen of Swarm's by its id on a machine ("server" for Swarm's own computer), its main display without one. */
+export const screenLink = (machine: string, id?: string) => `swarm://screen/${encodeURIComponent(machine)}${id ? `?screen=${encodeURIComponent(id)}` : ""}`;

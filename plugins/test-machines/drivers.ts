@@ -14,7 +14,7 @@ import { fs, process, settings } from "swarm";
 import { MAX_ELEMENTS, parseUiAutomator, type Element } from "./elements";
 import { parseTeams } from "./teams";
 import { Screen } from "./png";
-import { runAt, whereOf } from "./where";
+import { runAt, screenIdOf, screenLink, whereOf } from "./where";
 
 export { elementLines, type Element } from "./elements";
 
@@ -433,8 +433,12 @@ export class ADB implements Driver {
 		const names = this.names();
 		const host = await whereOf(this.host());
 		const where = this.host() ? `, plugged into ${host.label}` : "";
-		// Swarm's window shows a phone on one of its machines (scrcpy's, by its serial): not one over ssh.
-		const screenOf = (serial: string) => (host.ssh ? undefined : `swarm://screen/${encodeURIComponent(host.machine ?? "server")}?phone=${encodeURIComponent(serial)}`);
+		// Swarm's window shows a phone on one of its machines (scrcpy's, by the id Swarm lists its screen by): not one over ssh.
+		const screenOf = async (serial: string) => {
+			const machine = host.machine ?? "server";
+			const id = host.ssh ? "" : await screenIdOf(machine, serial);
+			return id ? screenLink(machine, id) : undefined;
+		};
 		const serials = new Map<string, string>();
 		const found: Machine[] = [];
 		// USB first: a phone on both is one machine, by its cable.
@@ -461,7 +465,7 @@ export class ADB implements Driver {
 			if (hw) seen.add(hw);
 			serials.set(id, d.serial);
 			const model = d.model.replace(/_/g, " ");
-			found.push({ id, name: model || id, kind: "android", about: `Android, ${d.serial}${where}, through adb.`, driver: this, screen: screenOf(d.serial) });
+			found.push({ id, name: model || id, kind: "android", about: `Android, ${d.serial}${where}, through adb.`, driver: this, screen: await screenOf(d.serial) });
 		}
 		this.serials = serials;
 		return found;
@@ -916,10 +920,15 @@ export class WDA implements Driver {
 	}
 
 	async machines(): Promise<Machine[]> {
-		// Swarm's window shows an iPhone plugged into one of its Macs (its USB screen, by its UDID): not one over ssh.
+		// Swarm's window shows an iPhone plugged into one of its Macs (its USB screen, by the id Swarm lists it by): not one over ssh.
 		const host = String(settings.get("iosHost") ?? "").trim();
 		const w = host || process.platform === "darwin" ? await whereOf(host) : undefined;
-		const screenOf = (udid?: string) => (udid && w && !w.ssh ? `swarm://screen/${encodeURIComponent(w.machine ?? "server")}?iphone=${encodeURIComponent(udid)}` : undefined);
+		const screens = new Map<string, string>();
+		for (const [, p] of this.phones()) {
+			const id = p.udid && w && !w.ssh ? await screenIdOf(w.machine ?? "server", p.udid) : "";
+			if (id) screens.set(p.udid, screenLink(w!.machine ?? "server", id));
+		}
+		const screenOf = (udid?: string) => (udid ? screens.get(udid) : undefined);
 		return [...this.phones()].map(([id, p]) => ({ id, name: phoneModels.get(p.udid.toUpperCase()) ?? id, kind: "ios" as Kind, about: p.url ? `iOS, through WebDriverAgent at ${p.url}${p.udid ? ` (${p.udid})` : ""}.` : `iOS (${p.udid}), WebDriverAgent run by the plugin on the Mac it's plugged into.`, driver: this, screen: screenOf(p.udid) }));
 	}
 
