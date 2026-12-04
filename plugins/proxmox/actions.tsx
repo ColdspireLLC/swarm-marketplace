@@ -105,11 +105,14 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		const store = stores?.find((s) => s.storage === f.storage);
 		// Read yet, or not: the form is whole from the first, a bone where the storage will be.
 		const read = stores !== undefined;
+		const readErr = state.backupStoresErr.get(g.node);
 		return formCard(
 			`Back up ${name}`,
-			read && !stores.length
-				? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
-				: [
+			readErr
+				? [problem(`Couldn't read where ${g.node} backs up to: ${readErr}`)]
+				: read && !stores.length
+					? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
+					: [
 						labelled("To", read ? <ui.select style={pick} label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
 						labelled(
 							"Mode",

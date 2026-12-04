@@ -4,8 +4,7 @@
 // a disk, its network) and takes Proxmox's defaults for the rest.
 import { ui, type Child } from "swarm";
 import * as api from "./pve";
-import type { NodeStorage, Volume } from "./pve";
-import { conn, guests, nodes, PAGE, runTask } from "./store";
+import { conn, guests, nodes, PAGE, readOffer, runTask, state, type Offer } from "./store";
 import { faint, problem, tabs } from "./view";
 import { closeDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { pickBone } from "./bones";
@@ -28,9 +27,6 @@ interface Form {
 	password: string;
 	sshKeys: string;
 	start: boolean;
-	/** What the node offers, as read, for a container (rootDisks) and a VM (imageDisks) both; why not, if it couldn't be. */
-	read?: { node: string; templates: Volume[]; isos: Volume[]; rootDisks: NodeStorage[]; imageDisks: NodeStorage[]; bridges: string[] };
-	readErr: string;
 }
 
 const hostOk = (s: string) => /^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$/.test(s);
@@ -48,11 +44,14 @@ const row = (...kids: Child[]): Child => <ui.box style={{ flexDirection: "row", 
 const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
 /** The storages of what was read that hold this kind's disk. */
-const disksOf = (f: Form) => (f.kind === "lxc" ? f.read?.rootDisks : f.read?.imageDisks) ?? [];
+const disksOf = (f: Form) => {
+	const r = state.offers.get(f.node);
+	return (f.kind === "lxc" ? r?.rootDisks : r?.imageDisks) ?? [];
+};
 
 /** Chooses what the form starts with, of what the node offers this kind: what was chosen, where it still can be. */
 function settle(f: Form) {
-	const r = f.read;
+	const r = state.offers.get(f.node);
 	if (!r) return;
 	if (!f.template || !r.templates.some((t) => t.volid === f.template)) f.template = r.templates.find((t) => /debian|ubuntu/i.test(t.volid))?.volid ?? r.templates[0]?.volid ?? "";
 	if (f.iso && !r.isos.some((t) => t.volid === f.iso)) f.iso = "";
@@ -62,52 +61,31 @@ function settle(f: Form) {
 }
 
 /**
- * Reads what a node offers a new guest: its templates and ISOs, the
- * storages a container's disk and a VM's can be on, its bridges. For both
- * kinds at once: choosing the other then reads nothing, and shows at once.
+ * The form on its node: it shows what the node offered last, at once,
+ * and what it offers now as that's read (render settles on either,
+ * keeping what was chosen where it still can be).
  */
-async function readNode(f: Form) {
-	const c = conn();
-	if (!c) return;
-	const node = f.node;
-	f.read = undefined;
-	f.readErr = "";
-	ui.update();
-	try {
-		const [tStores, iStores, rootDisks, imageDisks, bridges] = await Promise.all([
-			api.nodeStorages(c, node, "vztmpl"),
-			api.nodeStorages(c, node, "iso"),
-			api.nodeStorages(c, node, "rootdir"),
-			api.nodeStorages(c, node, "images"),
-			api.bridges(c, node).catch(() => ["vmbr0"]),
-		]);
-		const content = async (stores: NodeStorage[], kind: "vztmpl" | "iso") => (await Promise.all(stores.filter((s) => s.active !== 0).map((s) => api.storageContent(c, node, s.storage, kind).catch(() => [] as Volume[])))).flat().sort((a, b) => api.volumeName(a.volid).localeCompare(api.volumeName(b.volid)));
-		const [templates, isos] = await Promise.all([content(tStores, "vztmpl"), content(iStores, "iso")]);
-		if (f.node !== node) return;
-		const on = (s: NodeStorage) => s.active !== 0;
-		f.read = { node, templates, isos, rootDisks: rootDisks.filter(on), imageDisks: imageDisks.filter(on), bridges: bridges.length ? bridges : ["vmbr0"] };
-		settle(f);
-	} catch (e) {
-		if (f.node === node) f.readErr = e instanceof Error ? e.message : String(e);
-	}
-	ui.update();
+function onNode(f: Form) {
+	void readOffer(f.node);
 }
 
 /** Opens the dialog for a new container or VM, on node (else the first online). */
 export function newGuest(kind: Kind, node?: string) {
 	const online = nodes().filter((n) => n.status === "online").map((n) => n.node!);
-	const f: Form = { kind, node: node && online.includes(node) ? node : online[0] ?? "", vmid: "", name: "", template: "", iso: "", ostype: "l26", cores: kind === "lxc" ? "1" : "2", memory: kind === "lxc" ? "512" : "2048", disk: kind === "lxc" ? "8" : "32", storage: "", bridge: "vmbr0", password: "", sshKeys: "", start: true, readErr: "" };
+	const f: Form = { kind, node: node && online.includes(node) ? node : online[0] ?? "", vmid: "", name: "", template: "", iso: "", ostype: "l26", cores: kind === "lxc" ? "1" : "2", memory: kind === "lxc" ? "512" : "2048", disk: kind === "lxc" ? "8" : "32", storage: "", bridge: "vmbr0", password: "", sshKeys: "", start: true };
 	const c = conn();
 	if (c) void api.nextId(c).then((id) => {
 		if (!f.vmid) f.vmid = String(id);
 		ui.update();
 	}).catch(() => undefined);
-	if (f.node) void readNode(f);
+	if (f.node) onNode(f);
 	showDialog("new-guest", () => render(f, online));
 }
 
 function render(f: Form, online: string[]): Child {
-	const r = f.read;
+	settle(f);
+	const r = state.offers.get(f.node);
+	const readErr = state.offersErr.get(f.node);
 	const lxc = f.kind === "lxc";
 	const errs = {
 		vmid: f.vmid && !vmidOk(f.vmid) ? (guests().some((g) => g.vmid === Number(f.vmid)) ? `${f.vmid} is taken.` : "A number from 100.") : "",
@@ -144,14 +122,14 @@ function render(f: Form, online: string[]): Child {
 			labelled("Name", <ui.field key="name" autoFocus value={f.name} placeholder={lxc ? "app" : "web"} onChange={set("name")} onSubmit={create} />, errs.name || undefined, !!errs.name),
 			<ui.box key="vmidbox" style={{ width: 110 }}>{labelled("vmid", <ui.field key="vmid" value={f.vmid} placeholder="Next free" onChange={set("vmid")} onSubmit={create} />, errs.vmid || undefined, !!errs.vmid)}</ui.box>,
 		),
-		online.length > 1 ? labelled("Node", <ui.select label="Node" value={f.node} options={online.map((n) => ({ value: n, label: n }))} onChange={(v) => { f.node = v; void readNode(f); }} style={pick} />) : null,
+		online.length > 1 ? labelled("Node", <ui.select label="Node" value={f.node} options={online.map((n) => ({ value: n, label: n }))} onChange={(v) => { f.node = v; onNode(f); }} style={pick} />) : null,
 	];
 	// The whole form from the first, a bone where a choice is still being
 	// read: it's the size it will be as it opens, and what doesn't wait
 	// (the name, cores, memory, the password) is there to fill in at once.
 	const disks = disksOf(f);
-	const choice = (label: string, of: (r: NonNullable<Form["read"]>) => Child, hint?: string, wide = 150): Child => labelled(label, r ? of(r) : pickBone(wide), hint);
-	if (f.readErr) body.push(problem(f.readErr));
+	const choice = (label: string, of: (r: Offer) => Child, hint?: string, wide = 150): Child => labelled(label, r ? of(r) : pickBone(wide), hint);
+	if (readErr) body.push(problem(`Couldn't read what ${f.node} offers: ${readErr}`));
 	if (lxc)
 		body.push(
 			r && !r.templates.length
