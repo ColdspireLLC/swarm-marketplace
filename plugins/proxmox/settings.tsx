@@ -314,7 +314,7 @@ function serverRow(s: Server, isCurrent: boolean): Child {
 				<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
 					{isCurrent ? null : <ui.item icon="eye" label="Show it" onClick={() => setCurrent(s.id)} />}
 					<ui.item icon="pencil" label="Change…" onClick={edit} />
-					<ui.item icon="trash" label="Remove…" danger onClick={() => confirmDialog(`Remove ${s.name}?`, `Swarm forgets ${s.name} and its ${s.auth === "token" ? "token" : "password"}. Proxmox keeps everything.`, `Remove ${s.name}`, () => { removeServer(s.id); forget(); }, { keep: "Keep it", icon: "trash" })} />
+					<ui.item icon="trash" label="Remove…" danger onClick={() => confirmDialog(`Remove ${s.name}?`, `Swarm forgets ${s.name} and its ${s.auth === "token" ? "token" : "password"}. Proxmox keeps everything.`, `Remove ${s.name}`, () => { removeServer(s.id); forget(); }, { keep: "Keep it" })} />
 				</ui.menu>
 			</ui.box>
 		</ui.box>

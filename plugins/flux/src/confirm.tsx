@@ -1,6 +1,7 @@
 // Flux's "Delete this issue?": a question before what can't be undone,
 // with Cancel and the danger's own button, Delete. Escape, a click
-// outside and Cancel keep it.
+// outside and Cancel keep it. Swarm's own dialog asks it (ui.confirm);
+// on a Swarm from before that, the overlay drawn here.
 import { ui } from "swarm";
 
 type Asking = { title: string; text: string; action: string; run: () => unknown; cancel?: string; onCancel?: () => unknown };
@@ -8,7 +9,14 @@ type Asking = { title: string; text: string; action: string; run: () => unknown;
 const asking = ui.state<Asking | null>(null);
 
 /** Asks before run: title, then text, and the action's button. cancel names the button that keeps it (Cancel), and onCancel is told it was kept, by it, Escape or a click outside. */
+/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
+const ask = ui.format >= 26 ? (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm : undefined;
+
 export function confirm(title: string, text: string, action: string, run: () => unknown, opts: { cancel?: string; onCancel?: () => unknown } = {}) {
+	if (ask) {
+		void ask({ title, text, action, cancel: opts.cancel, danger: true }).then((yes) => (yes ? Promise.resolve(run()).catch((e: unknown) => ui.toast(e instanceof Error ? e.message : String(e))) : opts.onCancel?.()));
+		return;
+	}
 	asking.value = { title, text, action, run, ...opts };
 	ui.showOverlay("flux-confirm");
 }

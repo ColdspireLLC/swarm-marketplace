@@ -659,7 +659,7 @@ function askNode(name: string, o: OpenedNode, what: "reboot" | "shutdown") {
 		`${n} ${n === 1 ? "guest" : "guests"} running on it ${what === "reboot" ? "stop while it restarts, and start again only if they start at boot" : "stop, and it stays off until it's turned on at the machine"}.`,
 		what === "reboot" ? `Reboot ${name}` : `Shut down ${name}`,
 		() => void nodePower(name, o, what),
-		{ icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" },
+		{ tone: what === "reboot" ? "amber" : "red" },
 	);
 }
 
@@ -1049,7 +1049,6 @@ function takeSnapshot(g: Guest, o: OpenedGuest) {
 			};
 			return dialogFrame({
 				title: `Take a snapshot of ${api.guestName(g)}`,
-				icon: "camera",
 				body: [
 					<ui.field key="snapname" autoFocus value={f.name} placeholder="Its name: pre-upgrade" onChange={(v) => void (f.name = v)} onSubmit={go} />,
 					!nameOk && f.name ? <ui.text key="bad" style={{ fontSize: "small", color: "red" }}>A letter first, then letters, digits, - or _; 2 to 40 of them.</ui.text> : null,
@@ -1086,8 +1085,8 @@ function snapshotsTab(g: Guest, o: OpenedGuest): Child {
 							{s.vmstate ? badge("muted", "With memory") : null}
 							{busy ? <ui.spinner /> : (
 								<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
-									<ui.item icon="undo" label="Roll back to it…" onClick={() => confirmDialog(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name), { icon: "undo", tone: "amber" })} />
-									<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${s.name}?`, "It can't be rolled back to after.", "Delete snapshot", () => void snapAction(g, o, "delete", s.name), { keep: "Keep it", icon: "trash" })} />
+									<ui.item icon="undo" label="Roll back to it…" onClick={() => confirmDialog(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name))} />
+									<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${s.name}?`, "It can't be rolled back to after.", "Delete snapshot", () => void snapAction(g, o, "delete", s.name), { keep: "Keep it" })} />
 								</ui.menu>
 							)}
 						</ui.box>
@@ -1137,7 +1136,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 	};
 	const ask = (what: "shutdown" | "reboot" | "stop") => {
 		const [title, detail, act] = askFirst[what]!;
-		confirmDialog(title, detail, act, () => void press(g, o, what), { keep: "Keep it running", icon: what === "reboot" ? "refresh" : "stop", tone: what === "reboot" ? "amber" : "red" });
+		confirmDialog(title, detail, act, () => void press(g, o, what), { keep: "Keep it running", tone: what === "reboot" ? "amber" : "red" });
 	};
 	setGo((id) => openIn(base, id));
 	return (

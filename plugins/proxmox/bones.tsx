@@ -10,6 +10,15 @@ export const bone = (width: number | `${number}%`, height = 10, style?: Style): 
 	<ui.box style={{ width, height, flexShrink: 0, borderRadius: height >= 20 ? 6 : 4, backgroundColor: "hover", animation: { name: "shimmer" }, ...style }} />
 );
 
+/**
+ * A choice still being read, in a form: a bone where the select will be,
+ * in a box of the select's height, so the form is the size it will be
+ * from the first and nothing under it moves as the choices come.
+ */
+export const pickBone = (width: number | `${number}%` = 150): Child => (
+	<ui.box label="Loading" style={{ height: phone.on ? 32 : 24, justifyContent: "center", alignSelf: "stretch" }}>{bone(width, 9)}</ui.box>
+);
+
 /** A card as the page draws one: Swarm's, or a phone's. */
 const card = (children: Child, style?: Style): Child =>
 	phone.on ? <ui.box style={{ ...phoneCard, ...style }}>{children}</ui.box> : <ui.card padding="s0" gap="s0" style={style}>{children}</ui.card>;

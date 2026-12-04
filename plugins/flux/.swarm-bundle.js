@@ -79308,7 +79308,12 @@ function imageIn(from4, src) {
 import { ui as ui4 } from "swarm";
 import { jsx, jsxs } from "swarm/jsx-runtime";
 var asking = ui4.state(null);
+var ask = ui4.format >= 26 ? ui4.confirm : void 0;
 function confirm(title, text3, action, run4, opts = {}) {
+  if (ask) {
+    void ask({ title, text: text3, action, cancel: opts.cancel, danger: true }).then((yes) => yes ? Promise.resolve(run4()).catch((e) => ui4.toast(e instanceof Error ? e.message : String(e))) : opts.onCancel?.());
+    return;
+  }
   asking.value = { title, text: text3, action, run: run4, ...opts };
   ui4.showOverlay("flux-confirm");
 }

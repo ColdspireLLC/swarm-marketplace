@@ -10,7 +10,7 @@
 import { ui, type Child, type RenderContext } from "swarm";
 import * as api from "./coolify";
 import type { Deployment, Resource } from "./coolify";
-import { environmentTab } from "./env";
+import { askFirst, environmentTab } from "./env";
 import { agentsCanSetUp, ask, fixPrompt, lookPrompt, setupPrompt } from "./agent";
 import {
 	allRecent,
@@ -701,6 +701,13 @@ function logsTab(r: Resource, o: Opened): Child {
 	);
 }
 
+/** Asks before a resource is stopped, which takes it offline: Swarm's own dialog (ui.confirm), or on a Swarm from before that, the card in its pane. */
+function askStop(r: Resource, o: Opened) {
+	if (!askFirst) return void (o.confirmStop = true);
+	const at = api.domains(r.fqdn).map((d) => d.replace(/^https?:\/\//, ""));
+	void askFirst({ title: `Stop ${api.displayName(r)}?`, text: `${at.length ? `${at.join(", ")} stop${at.length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`, action: `Stop ${api.displayName(r)}`, cancel: "Keep it running", danger: true }).then((yes) => yes && void press(r, o, "stop"));
+}
+
 function resourcePane(r: Resource | undefined, uuid: string, base: string): Child {
 	const c = conn();
 	const head = (
@@ -764,7 +771,7 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 							<ui.item icon="sparkle" label="Ask an agent about it…" onClick={() => ask(r, lookPrompt(r))} />
 							<ui.item icon="copy" label="Copy uuid" onClick={() => ui.copy(r.uuid)} />
 							{s.running ? <ui.separator /> : null}
-							{s.running ? <ui.item icon="stop" label="Stop…" danger onClick={() => void (o.confirmStop = true)} /> : null}
+							{s.running ? <ui.item icon="stop" label="Stop…" danger onClick={() => askStop(r, o)} /> : null}
 						</ui.menu>
 					</ui.box>
 					{o.confirmStop && s.running ? (
