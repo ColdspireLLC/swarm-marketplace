@@ -380,15 +380,19 @@ export async function readAllBackups() {
 	ui.update();
 }
 
+const readingStores = new Set<string>();
 /** The storages a node backs up to, read once. */
 export async function readBackupStores(node: string) {
 	const c = conn();
-	if (!c || state.backupStores.has(node)) return;
-	state.backupStores.set(node, []);
+	if (!c || state.backupStores.has(node) || readingStores.has(node)) return;
+	// Not there until read: a form waiting on them shows them as still to come, not as none.
+	readingStores.add(node);
 	try {
 		state.backupStores.set(node, (await api.nodeStorages(c, node, "backup")).filter((s) => s.active !== 0));
 	} catch {
-		state.backupStores.delete(node);
+		// Read again the next time they're asked for.
+	} finally {
+		readingStores.delete(node);
 	}
 	ui.update();
 }

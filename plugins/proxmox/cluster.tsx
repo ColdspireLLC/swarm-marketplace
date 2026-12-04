@@ -45,7 +45,6 @@ function addRuleDialog(of: api.FirewallOf) {
 		};
 		return dialogFrame({
 			title: of.kind === "cluster" ? "Add a rule to the datacenter" : `Add a rule to ${api.guestName(of.g)}`,
-			icon: "shield",
 			body: [
 				<ui.box key="row1" style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
 					{labelled("Direction", <ui.select label="Direction" value={r.type} options={[{ value: "in", label: "Incoming" }, { value: "out", label: "Outgoing" }]} onChange={(v) => void (r.type = v as "in" | "out")} style={{ marginLeft: -8 }} />)}
@@ -74,7 +73,7 @@ function askFirewallOn(of: api.FirewallOf, f: { options?: api.FirewallOptions; r
 		of.kind === "cluster"
 			? `Incoming traffic no rule allows is ${drop ? "dropped" : "let in"}, on every node and every guest whose firewall is on. Proxmox still lets its own network reach the web interface and ssh (its local_network), but nothing else is let in until a rule allows it.${allows ? "" : " There are no rules allowing anything yet."}`
 			: `Incoming traffic to ${what} no rule allows is ${drop ? "dropped" : "let in"}, on its networks with the firewall on, while the datacenter's firewall is on.${allows ? "" : ` No rule lets anything in yet: what it serves, ssh included, can't be reached.`}`;
-	confirmDialog(`Turn on ${of.kind === "cluster" ? "the datacenter's" : `${what}'s`} firewall?`, detail, "Turn it on", () => void fwAct(of, "enable", (c) => api.setFirewall(c, of, true), "Turned the firewall on"), { icon: "shield", tone: "amber" });
+	confirmDialog(`Turn on ${of.kind === "cluster" ? "the datacenter's" : `${what}'s`} firewall?`, detail, "Turn it on", () => void fwAct(of, "enable", (c) => api.setFirewall(c, of, true), "Turned the firewall on"), { tone: "amber" });
 }
 
 /** A firewall: on or off, its policies, its rules each turned on or off, added and deleted. */
@@ -112,7 +111,7 @@ export function firewallSection(of: api.FirewallOf): Child {
 							</ui.box>
 							<ui.toggle tooltip={`${r.enable ? "Turn off" : "Turn on"} ${api.ruleText(r)}`} checked={!!r.enable} disabled={!!f.busy} onChange={(v) => void fwAct(of, `rule:${r.pos}`, (c) => api.setRule(c, of, r.pos, v), v ? "Turned the rule on" : "Turned the rule off")} />
 							<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${api.ruleText(r)}`}>
-								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r.pos), "Deleted the rule"), { keep: "Keep it", icon: "trash" })} />
+								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r.pos), "Deleted the rule"), { keep: "Keep it" })} />
 							</ui.menu>
 						</ui.box>
 					)),
@@ -152,8 +151,8 @@ export function haChange(g: Guest, what: "add" | "remove" | "started" | "stopped
 			what === "add" ? `HA keeps ${name} running` : what === "remove" ? `HA no longer manages ${name}` : `HA keeps ${name} ${what}`,
 			readHa,
 		);
-	if (what === "remove") confirmDialog(`Stop HA managing ${name}?`, `If its node fails, ${name} stays down until it's started by hand.`, "Stop managing it", run, { icon: "life-ring", tone: "amber" });
-	else if (what === "stopped" || what === "disabled") confirmDialog(`${what === "stopped" ? "Stop" : "Disable"} ${name} through HA?`, what === "stopped" ? `HA shuts ${name} down and keeps it down until it's set to started.` : `HA stops ${name} and leaves it alone, even if its node comes back.`, what === "stopped" ? "Stop it" : "Disable it", run, { icon: "stop" });
+	if (what === "remove") confirmDialog(`Stop HA managing ${name}?`, `If its node fails, ${name} stays down until it's started by hand.`, "Stop managing it", run, { tone: "amber" });
+	else if (what === "stopped" || what === "disabled") confirmDialog(`${what === "stopped" ? "Stop" : "Disable"} ${name} through HA?`, what === "stopped" ? `HA shuts ${name} down and keeps it down until it's set to started.` : `HA stops ${name} and leaves it alone, even if its node comes back.`, what === "stopped" ? "Stop it" : "Disable it", run);
 	else run();
 }
 
@@ -164,7 +163,6 @@ function addToHaDialog() {
 	showDialog("ha-add", () =>
 		dialogFrame({
 			title: "Keep a guest running with HA",
-			icon: "life-ring",
 			body: left.length
 				? [
 						<ui.text key="what" style={{ color: "text2" }}>If its node fails, HA starts it on another one. Its disks must be on shared storage (or replicated) for that.</ui.text>,

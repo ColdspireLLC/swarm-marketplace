@@ -8,7 +8,7 @@ import type { NodeStorage, Volume } from "./pve";
 import { conn, guests, nodes, PAGE, runTask } from "./store";
 import { faint, problem, tabs } from "./view";
 import { closeDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { bone } from "./bones";
+import { pickBone } from "./bones";
 
 type Kind = "lxc" | "qemu";
 
@@ -28,8 +28,8 @@ interface Form {
 	password: string;
 	sshKeys: string;
 	start: boolean;
-	/** What the node offers, as read; why not, if it couldn't be. */
-	read?: { node: string; templates: Volume[]; isos: Volume[]; disks: NodeStorage[]; bridges: string[] };
+	/** What the node offers, as read, for a container (rootDisks) and a VM (imageDisks) both; why not, if it couldn't be. */
+	read?: { node: string; templates: Volume[]; isos: Volume[]; rootDisks: NodeStorage[]; imageDisks: NodeStorage[]; bridges: string[] };
 	readErr: string;
 }
 
@@ -47,7 +47,25 @@ const labelled = (label: string, child: Child, hint?: string, bad = false): Chil
 const row = (...kids: Child[]): Child => <ui.box style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>{kids}</ui.box>;
 const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
-/** Reads what a node offers a new guest: its templates and ISOs, the storages a disk can be on, its bridges. */
+/** The storages of what was read that hold this kind's disk. */
+const disksOf = (f: Form) => (f.kind === "lxc" ? f.read?.rootDisks : f.read?.imageDisks) ?? [];
+
+/** Chooses what the form starts with, of what the node offers this kind: what was chosen, where it still can be. */
+function settle(f: Form) {
+	const r = f.read;
+	if (!r) return;
+	if (!f.template || !r.templates.some((t) => t.volid === f.template)) f.template = r.templates.find((t) => /debian|ubuntu/i.test(t.volid))?.volid ?? r.templates[0]?.volid ?? "";
+	if (f.iso && !r.isos.some((t) => t.volid === f.iso)) f.iso = "";
+	const d = disksOf(f);
+	if (!d.some((s) => s.storage === f.storage)) f.storage = (d.find((s) => /lvm|zfs|ceph|rbd/.test(s.type)) ?? d[0])?.storage ?? "";
+	if (!r.bridges.includes(f.bridge)) f.bridge = r.bridges.includes("vmbr0") ? "vmbr0" : r.bridges[0]!;
+}
+
+/**
+ * Reads what a node offers a new guest: its templates and ISOs, the
+ * storages a container's disk and a VM's can be on, its bridges. For both
+ * kinds at once: choosing the other then reads nothing, and shows at once.
+ */
 async function readNode(f: Form) {
 	const c = conn();
 	if (!c) return;
@@ -56,21 +74,19 @@ async function readNode(f: Form) {
 	f.readErr = "";
 	ui.update();
 	try {
-		const [tStores, iStores, disks, bridges] = await Promise.all([
+		const [tStores, iStores, rootDisks, imageDisks, bridges] = await Promise.all([
 			api.nodeStorages(c, node, "vztmpl"),
 			api.nodeStorages(c, node, "iso"),
-			api.nodeStorages(c, node, f.kind === "lxc" ? "rootdir" : "images"),
+			api.nodeStorages(c, node, "rootdir"),
+			api.nodeStorages(c, node, "images"),
 			api.bridges(c, node).catch(() => ["vmbr0"]),
 		]);
 		const content = async (stores: NodeStorage[], kind: "vztmpl" | "iso") => (await Promise.all(stores.filter((s) => s.active !== 0).map((s) => api.storageContent(c, node, s.storage, kind).catch(() => [] as Volume[])))).flat().sort((a, b) => api.volumeName(a.volid).localeCompare(api.volumeName(b.volid)));
 		const [templates, isos] = await Promise.all([content(tStores, "vztmpl"), content(iStores, "iso")]);
 		if (f.node !== node) return;
-		const d = disks.filter((s) => s.active !== 0);
-		f.read = { node, templates, isos, disks: d, bridges: bridges.length ? bridges : ["vmbr0"] };
-		if (!f.template || !templates.some((t) => t.volid === f.template)) f.template = templates.find((t) => /debian|ubuntu/i.test(t.volid))?.volid ?? templates[0]?.volid ?? "";
-		if (f.iso && !isos.some((t) => t.volid === f.iso)) f.iso = "";
-		if (!d.some((s) => s.storage === f.storage)) f.storage = (d.find((s) => /lvm|zfs|ceph|rbd/.test(s.type)) ?? d[0])?.storage ?? "";
-		if (!f.read.bridges.includes(f.bridge)) f.bridge = f.read.bridges.includes("vmbr0") ? "vmbr0" : f.read.bridges[0]!;
+		const on = (s: NodeStorage) => s.active !== 0;
+		f.read = { node, templates, isos, rootDisks: rootDisks.filter(on), imageDisks: imageDisks.filter(on), bridges: bridges.length ? bridges : ["vmbr0"] };
+		settle(f);
 	} catch (e) {
 		if (f.node === node) f.readErr = e instanceof Error ? e.message : String(e);
 	}
@@ -122,7 +138,7 @@ function render(f: Form, online: string[]): Child {
 			f.cores = f.kind === "lxc" ? "1" : "2";
 			f.memory = f.kind === "lxc" ? "512" : "2048";
 			f.disk = f.kind === "lxc" ? "8" : "32";
-			void readNode(f);
+			settle(f);
 		}, { fill: true }),
 		row(
 			labelled("Name", <ui.field key="name" autoFocus value={f.name} placeholder={lxc ? "app" : "web"} onChange={set("name")} onSubmit={create} />, errs.name || undefined, !!errs.name),
@@ -130,46 +146,47 @@ function render(f: Form, online: string[]): Child {
 		),
 		online.length > 1 ? labelled("Node", <ui.select label="Node" value={f.node} options={online.map((n) => ({ value: n, label: n }))} onChange={(v) => { f.node = v; void readNode(f); }} style={pick} />) : null,
 	];
+	// The whole form from the first, a bone where a choice is still being
+	// read: it's the size it will be as it opens, and what doesn't wait
+	// (the name, cores, memory, the password) is there to fill in at once.
+	const disks = disksOf(f);
+	const choice = (label: string, of: (r: NonNullable<Form["read"]>) => Child, hint?: string, wide = 150): Child => labelled(label, r ? of(r) : pickBone(wide), hint);
 	if (f.readErr) body.push(problem(f.readErr));
-	else if (!r) body.push(<ui.box key="bones" style={{ gap: 14 }}>{[bone("30%", 9), bone("100%", 30, { borderRadius: 6 }), bone("40%", 9), bone("100%", 30, { borderRadius: 6 })]}</ui.box>);
-	else {
-		if (lxc)
-			body.push(
-				r.templates.length
-					? labelled("Template", <ui.select label="Template" value={f.template} options={r.templates.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))} onChange={(v) => void (f.template = v)} style={pick} />)
-					: problem(`${f.node} has no container templates: download one in Proxmox, under a storage's CT Templates, Templates.`),
-			);
-		else
-			body.push(
-				row(
-					labelled("Boot from", <ui.select label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; if (/win/i.test(v)) f.ostype = "win11"; }} style={pick} />, r.isos.length ? undefined : "No ISOs on its storage: upload one in Proxmox, or boot it from the network."),
-					labelled("System", <ui.select label="System" value={f.ostype} options={[{ value: "l26", label: "Linux" }, { value: "win11", label: "Windows 11" }, { value: "win10", label: "Windows 10" }, { value: "other", label: "Other" }]} onChange={(v) => void (f.ostype = v as Form["ostype"])} style={pick} />),
-				),
-			);
+	if (lxc)
+		body.push(
+			r && !r.templates.length
+				? problem(`${f.node} has no container templates: download one in Proxmox, under a storage's CT Templates, Templates.`)
+				: choice("Template", (r) => <ui.select label="Template" value={f.template} options={r.templates.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))} onChange={(v) => void (f.template = v)} style={pick} />, undefined, 240),
+		);
+	else
 		body.push(
 			row(
-				labelled("Cores", <ui.field key="cores" value={f.cores} onChange={set("cores")} onSubmit={create} />, errs.cores || undefined, !!errs.cores),
-				labelled("Memory, MiB", <ui.field key="memory" value={f.memory} onChange={set("memory")} onSubmit={create} />, errs.memory || undefined, !!errs.memory),
-				labelled("Disk, GiB", <ui.field key="disk" value={f.disk} onChange={set("disk")} onSubmit={create} />, errs.disk || undefined, !!errs.disk),
+				choice("Boot from", (r) => <ui.select label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; if (/win/i.test(v)) f.ostype = "win11"; }} style={pick} />, r && !r.isos.length ? "No ISOs on its storage: upload one in Proxmox, or boot it from the network." : undefined, 110),
+				labelled("System", <ui.select label="System" value={f.ostype} options={[{ value: "l26", label: "Linux" }, { value: "win11", label: "Windows 11" }, { value: "win10", label: "Windows 10" }, { value: "other", label: "Other" }]} onChange={(v) => void (f.ostype = v as Form["ostype"])} style={pick} />),
 			),
-			r.disks.length
-				? row(
-						labelled("Disk on", <ui.select label="Storage" value={f.storage} options={r.disks.map((s) => ({ value: s.storage, label: `${s.storage}${s.avail !== undefined ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} style={pick} />),
-						labelled("Network", <ui.select label="Bridge" value={f.bridge} options={r.bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} style={pick} />, "By DHCP."),
-					)
-				: problem(`No storage of ${f.node} holds ${lxc ? "containers" : "VM disks"}.`),
 		);
-		if (lxc)
-			body.push(
-				labelled("Root password", <ui.field key="password" secret value={f.password} placeholder="5 characters at least" onChange={set("password")} onSubmit={create} />, errs.password || undefined, !!errs.password),
-				labelled("SSH keys", <ui.field key="ssh" value={f.sshKeys} placeholder="ssh-ed25519 AAAA… (optional, or in place of a password)" onChange={set("sshKeys")} onSubmit={create} style={{ fontFamily: "mono" }} />),
-			);
-		body.push(<ui.checkbox key="start" label="Start it once it's made" checked={f.start} onChange={(v) => void (f.start = v)} />);
-		if (lxc) body.push(<ui.text key="unpriv" style={faint}>Unprivileged, with nesting on, as Proxmox makes one by default.</ui.text>);
-	}
+	body.push(
+		row(
+			labelled("Cores", <ui.field key="cores" value={f.cores} onChange={set("cores")} onSubmit={create} />, errs.cores || undefined, !!errs.cores),
+			labelled("Memory, MiB", <ui.field key="memory" value={f.memory} onChange={set("memory")} onSubmit={create} />, errs.memory || undefined, !!errs.memory),
+			labelled("Disk, GiB", <ui.field key="disk" value={f.disk} onChange={set("disk")} onSubmit={create} />, errs.disk || undefined, !!errs.disk),
+		),
+		r && !disks.length
+			? problem(`No storage of ${f.node} holds ${lxc ? "containers" : "VM disks"}.`)
+			: row(
+					choice("Disk on", () => <ui.select label="Storage" value={f.storage} options={disks.map((s) => ({ value: s.storage, label: `${s.storage}${s.avail !== undefined ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} style={pick} />),
+					choice("Network", (r) => <ui.select label="Bridge" value={f.bridge} options={r.bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} style={pick} />, "By DHCP.", 60),
+				),
+	);
+	if (lxc)
+		body.push(
+			labelled("Root password", <ui.field key="password" secret value={f.password} placeholder="5 characters at least" onChange={set("password")} onSubmit={create} />, errs.password || undefined, !!errs.password),
+			labelled("SSH keys", <ui.field key="ssh" value={f.sshKeys} placeholder="ssh-ed25519 AAAA… (optional, or in place of a password)" onChange={set("sshKeys")} onSubmit={create} style={{ fontFamily: "mono" }} />),
+		);
+	body.push(<ui.checkbox key="start" label="Start it once it's made" checked={f.start} onChange={(v) => void (f.start = v)} />);
+	if (lxc) body.push(<ui.text key="unpriv" style={faint}>Unprivileged, with nesting on, as Proxmox makes one by default.</ui.text>);
 	return dialogFrame({
 		title: lxc ? "New container" : "New virtual machine",
-		icon: lxc ? "box" : "monitor",
 		body,
 		actions: [dialogButton("Cancel", () => closeDialog("new-guest"), "ghost"), dialogButton("Create", create, "primary", !ready)],
 	});

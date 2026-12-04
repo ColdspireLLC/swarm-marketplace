@@ -2,13 +2,13 @@
 // restore, delete), a clone, a move to another node, and its settings
 // (name, cores, memory, start at boot, tags). Each is a form over the
 // dialog, or a question before what can't be undone.
-import { ui, type Child, type IconName } from "swarm";
+import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
 import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
 import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
-import { bone, rowBones } from "./bones";
+import { bone, pickBone, rowBones } from "./bones";
 
 /** Nodes online, other than this one: where a guest can move or be cloned to. */
 export const otherNodes = (node: string) => nodes().filter((n) => n.status === "online" && n.node !== node).map((n) => n.node!);
@@ -65,10 +65,9 @@ const close = (o: OpenedGuest) => () => {
  * closes it as it starts, and the guest's pane follows it; what's quick
  * (an edit) keeps it open, busy, until it's done or says why not.
  */
-function formCard(title: string, children: Child[], submit: { label: string; busy: string; disabled: boolean; run: () => void; stay?: boolean }, o: OpenedGuest, icon: IconName = "pencil"): Child {
+function formCard(title: string, children: Child[], submit: { label: string; busy: string; disabled: boolean; run: () => void; stay?: boolean }, o: OpenedGuest): Child {
 	return dialogFrame({
 		title,
-		icon,
 		body: [...children, submit.stay && o.actErr ? problem(o.actErr) : null],
 		actions: [
 			dialogButton("Cancel", () => closeDialog("form"), "ghost"),
@@ -104,33 +103,32 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		const stores = state.backupStores.get(g.node);
 		if (stores && stores.length && !stores.some((s) => s.storage === f.storage)) f.storage = stores.find((s) => s.type === "pbs")?.storage ?? stores[0]!.storage;
 		const store = stores?.find((s) => s.storage === f.storage);
+		// Read yet, or not: the form is whole from the first, a bone where the storage will be.
+		const read = stores !== undefined;
 		return formCard(
 			`Back up ${name}`,
-			stores === undefined || (!stores.length && !state.backupStores.has(g.node))
-				? [<ui.box key="bones" style={{ gap: 14 }}>{[bone("40%", 9), bone("100%", 30, { borderRadius: 6 }), bone("30%", 9), bone("100%", 30, { borderRadius: 6 })]}</ui.box>]
-				: !stores.length
-					? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
-					: [
-							labelled("To", <ui.select style={pick} label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} />),
-							labelled(
-								"Mode",
-								<ui.select
-									style={pick}
-									label="Mode"
-									value={f.mode}
-									options={[
-										{ value: "snapshot", label: "Snapshot: it keeps running" },
-										{ value: "suspend", label: "Suspend: paused while it's copied" },
-										{ value: "stop", label: "Stop: shut down, then started again" },
-									]}
-									onChange={(v) => void (f.mode = v as api.BackupMode)}
-								/>,
-								store?.type === "pbs" ? "To Proxmox Backup Server: only what changed since the last one is sent." : "Compressed with zstd.",
-							),
-						],
+			read && !stores.length
+				? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
+				: [
+						labelled("To", read ? <ui.select style={pick} label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
+						labelled(
+							"Mode",
+							<ui.select
+								style={pick}
+								label="Mode"
+								value={f.mode}
+								options={[
+									{ value: "snapshot", label: "Snapshot: it keeps running" },
+									{ value: "suspend", label: "Suspend: paused while it's copied" },
+									{ value: "stop", label: "Stop: shut down, then started again" },
+								]}
+								onChange={(v) => void (f.mode = v as api.BackupMode)}
+							/>,
+							store?.type === "pbs" ? "To Proxmox Backup Server: only what changed since the last one is sent." : read ? "Compressed with zstd." : " ",
+						),
+					],
 			{ label: "Start backup", busy: "Backing up…", disabled: !store, run: () => void act(g, o, "backup", (c) => api.backupNow(c, g, f.storage, f.mode, store?.type === "pbs"), `Backed up ${name} to ${f.storage}`, () => readGuestBackups(g, o), close(o)) },
 			o,
-			"archive",
 		);
 	}
 	if (f.kind === "clone") {
@@ -164,7 +162,6 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				},
 			},
 			o,
-			"copy",
 		);
 	}
 	if (f.kind === "migrate") {
@@ -179,7 +176,6 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 			],
 			{ label: "Move", busy: "Moving…", disabled: !f.target, run: () => void act(g, o, "migrate", (c) => api.migrate(c, g, f.target, running), `Moved ${name} to ${f.target}`, undefined, close(o)) },
 			o,
-			"arrow-right",
 		);
 	}
 	if (f.kind === "edit") {
@@ -222,7 +218,6 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				run: () => void act(g, o, "edit", (c) => api.setConfig(c, g, ch).then(() => null), `Saved ${f.name || name}`, () => readGuest(g, o), close(o)),
 			},
 			o,
-			"pencil",
 		);
 	}
 	// Restore.
@@ -252,7 +247,6 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 			},
 		},
 		o,
-		"undo",
 	);
 }
 
@@ -279,7 +273,7 @@ function backupRow(g: Guest, o: OpenedGuest, b: Backup): Child {
 						<ui.item icon="copy" label="Copy its volume ID" onClick={() => ui.copy(b.volid)} />
 						<ui.separator />
 						<ui.item icon="trash" label="Delete…" danger disabled={!!b.protected} onClick={() =>
-								confirmDialog(`Delete the backup of ${api.backupWhen(b)}?`, `It's gone from ${b.storage}, and can't be restored after.`, "Delete backup", () => void act(g, o, `delete-backup:${b.volid}`, (c) => api.deleteBackup(c, b), "Deleted the backup", () => readGuestBackups(g, o)), { keep: "Keep it", icon: "trash" })
+								confirmDialog(`Delete the backup of ${api.backupWhen(b)}?`, `It's gone from ${b.storage}, and can't be restored after.`, "Delete backup", () => void act(g, o, `delete-backup:${b.volid}`, (c) => api.deleteBackup(c, b), "Deleted the backup", () => readGuestBackups(g, o)), { keep: "Keep it" })
 							}
 						/>
 					</ui.menu>
