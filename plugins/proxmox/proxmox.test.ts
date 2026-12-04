@@ -382,11 +382,16 @@ test("a VM from a template: its disk grown, its cloud-init, where it is on the L
 	expect((await t.run("set", "web-staging", "--machine", "q35")).stdout).toContain("Changed web-staging.");
 	expect(srv.staging.machine).toBe("q35");
 	expect((await t.run("set", "web-staging", "--machine", "amiga")).stderr).toContain("amiga isn't a machine");
-	const add = await t.run("pci-add", "web-staging", "c4:00.0", "--pcie", "--primary-gpu", "--all-functions");
-	expect(add.stdout).toContain("Mapped it as radeon-610m, and passed through to web-staging as hostpci0.");
+	// Windows passes it with a ROM file a token can't set: without one its start can take the host down, so not without a yes.
+	const refused = await t.run("pci-add", "web-staging", "c4:00.0", "--pcie", "--primary-gpu", "--all-functions");
+	expect(refused.code).not.toBe(0);
+	expect(refused.stdout).toContain("Mapped it as radeon-610m, for root@pam or a later try.");
+	expect(refused.stderr).toContain("windows (102) passes it 0000:c4:00 with ROM vbios_610m.bin, and only root@pam may set a ROM file. Without one, starting web-staging can take the host down");
+	expect("hostpci0" in srv.staging).toBe(false);
+	const add = await t.run("pci-add", "web-staging", "radeon-610m", "--pcie", "--primary-gpu", "--without-rom");
+	expect(add.stdout).toContain("Passed radeon-610m through to web-staging as hostpci0.");
 	expect(add.stdout).toContain("windows (102, stopped) has it too: only one of them can run at once.");
 	expect(add.stdout).toContain("Proxmox's console shows nothing");
-	expect(add.stdout).toContain("windows passes it with the ROM file vbios_610m.bin, which only root@pam may set: if it doesn't work without, set it in Proxmox (web-staging, Hardware, hostpci0, ROM file).");
 	expect(srv.pciMaps).toEqual([{ id: "radeon-610m", map: ["node=pve1,path=0000:c4:00,id=1002:164e,subsystem-id=1462:7e12,iommugroup=21"], description: "Advanced Micro Devices, Inc. [AMD/ATI] Raphael [Radeon 610M]" }]);
 	expect(srv.staging.hostpci0).toBe("mapping=radeon-610m,pcie=1,x-vga=1");
 	expect((await t.run("pci-add", "web-staging", "radeon-610m")).stdout).toContain("has radeon-610m already");

@@ -495,6 +495,7 @@ export function registerCli() {
 					"primary-gpu": { type: "boolean", description: "As the VM's primary GPU (x-vga): Proxmox's emulated display goes, and its console with it" },
 					"all-functions": { type: "boolean", description: "Every function of the device (a GPU's audio beside it), not just the one named" },
 					mapping: { type: "string", description: "The name to give a new mapping of it; made from the device's name when left out" },
+					"without-rom": { type: "boolean", description: "Attach it though another VM passes it with a ROM file this can't set (starting it without may take the host down)" },
 				},
 				run: guard(async ({ positionals, options }, io, need) => {
 					const c = need();
@@ -531,17 +532,22 @@ export function registerCli() {
 						}
 					}
 					if (api.pciSlots(cfg).some((x) => x.mapping === mapping)) return io.print(`${api.guestName(g)} has ${mapping} already.`);
-					await api.setPci(c, g, slot, mapping, { pcie: !!options.pcie, primary: !!options["primary-gpu"] });
-					io.print(`${made ? `Mapped it as ${mapping}, and passed` : `Passed ${mapping}`} through to ${api.guestName(g)} as ${slot}.`);
-					// Who else has it: only one of them can run at once.
+					// Who else has it: only one of them can run at once; and how they pass it, before this one does.
 					const others = (await api.resources(c)).filter((r): r is Guest => r.type === "qemu" && r.node === g.node && r.vmid !== g.vmid && !r.template) as Guest[];
 					const cfgs = await Promise.all(others.map((o) => api.guestConfig(c, o).catch(() => ({}) as Record<string, string | number>)));
 					const same = (p?: string) => !!p && !!devPath && (p === devPath || p.startsWith(`${devPath}.`) || devPath.startsWith(`${p}.`));
 					const holders = others.filter((_, i) => api.pciSlots(cfgs[i]!).some((x) => x.mapping === mapping || same(x.path)));
+					// A ROM file the device works with elsewhere: only root@pam may set one. Without it QEMU reads the device's own,
+					// which an integrated GPU may not have: its start can hang the host, every guest with it. So not without a yes.
+					const roms = holders.flatMap((o) => api.pciSlots(cfgs[others.indexOf(o)]!).filter((x) => x.mapping === mapping || same(x.path)).map((x) => ({ vm: o, slot: x, rom: api.parseOpts(x.value).opts.romfile })).filter((x) => x.rom));
+					if (roms.length && !options["without-rom"]) {
+						const how = roms.map((x) => `${x.slot.path ?? x.slot.mapping} with ROM ${x.rom}`).join(", ");
+						if (made) io.print(`Mapped it as ${mapping}, for root@pam or a later try.`);
+						throw new PluginCliError(`${api.guestName(roms[0]!.vm)} (${roms[0]!.vm.vmid}) passes it ${how}, and only root@pam may set a ROM file. Without one, starting ${api.guestName(g)} can take the host down with every guest on it: have the user pass it through in Proxmox as ${api.guestName(roms[0]!.vm)} has it (its BIOS too: ${String(cfgs[others.indexOf(roms[0]!.vm)]!.bios ?? "seabios")}).`, { code: "needs_rom", hint: "--without-rom attaches it anyway: ask the user first" });
+					}
+					await api.setPci(c, g, slot, mapping, { pcie: !!options.pcie, primary: !!options["primary-gpu"] });
+					io.print(`${made ? `Mapped it as ${mapping}, and passed` : `Passed ${mapping}`} through to ${api.guestName(g)} as ${slot}.`);
 					if (holders.length) io.print(`${holders.map((o) => `${api.guestName(o)} (${o.vmid}, ${o.status})`).join(", ")} ${holders.length === 1 ? "has" : "have"} it too: only one of them can run at once.`);
-					// A ROM file the device works with elsewhere: only root@pam may set one, so it's the user's, in Proxmox.
-					const roms = [...new Set(holders.flatMap((o) => api.pciSlots(cfgs[others.indexOf(o)]!).filter((x) => x.mapping === mapping || same(x.path)).map((x) => api.parseOpts(x.value).opts.romfile).filter(Boolean)))];
-					if (roms.length) io.print(`${holders.length === 1 ? api.guestName(holders[0]!) : "Those"} pass${holders.length === 1 ? "es" : ""} it with the ROM file ${roms.join(", ")}, which only root@pam may set: if it doesn't work without, set it in Proxmox (${api.guestName(g)}, Hardware, ${slot}, ROM file).`);
 					io.print(`It takes hold when ${api.guestName(g)} next starts${g.status === "running" ? ": shut it down and start it (a reboot from inside it isn't enough)" : ""}. A VM with a PCI device holds all its memory, and can't move to another node while it runs.`);
 					if (options["primary-gpu"]) io.print("As its primary GPU, Proxmox's console shows nothing: reach it over SSH or its own remote desktop.");
 				}),

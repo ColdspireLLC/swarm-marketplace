@@ -122,12 +122,19 @@ swarm proxmox pci-remove app hostpci0           # or its mapping's name, or addr
 address when there's none, named from the device): an API token may use
 one, where only root@pam signed in with a password may pass a raw device
 (Proxmox VE 8 on). A ROM file is root@pam's alone: the user sets it in
-Proxmox. A device belongs to one running VM at a time; a VM with one
+Proxmox. When another VM passes the device with one, `pci-add` refuses:
+without it QEMU reads the device's own ROM, and an integrated GPU's start
+can then take the whole host down, every guest with it (it did: an AMD
+iGPU, its reset failing). Have the user copy that VM's setup, its BIOS
+(UEFI) and each function's ROM, in Proxmox. `--without-rom` is only for
+when the user says so. A device belongs to one running VM at a time; a VM with one
 holds all its memory and can't move while it runs; it takes hold at the
 VM's next start (shut down, then start: a reboot inside isn't enough),
 and `--primary-gpu` takes away Proxmox's console. A wrong device (a
 disk's or network's controller) can take the host's away with it: say
-which device and VM to the user, and wait for their yes.
+which device and VM to the user, and wait for their yes. The first start
+of a VM with a new device is the risky moment: ask before it, at a time
+the user picks, since the host and every guest on it may go down.
 
 ## New guests
 
