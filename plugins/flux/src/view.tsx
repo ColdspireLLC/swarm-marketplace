@@ -13,7 +13,7 @@ import { COLORS, PRIORITIES, PRIORITY_LABELS, SEARCH, STATUSES, STATUS_LABELS, t
 import { asIcon, colorOf, emojiSrc, glyphBytes, MARK_HEX } from "./marks";
 export { colorOf };
 import { pictureBytes, sourceOf, videoSource, type PictureSource } from "./pictures";
-import { isVideoUrl } from "./assets";
+import { LOCAL_ASSET_PREFIX, isVideoUrl } from "./assets";
 import { STATUS_COLOR, labelMark, memberMark, priorityMark, statusMark } from "./menumarks";
 import { dayDelta, dueLabel } from "./dates";
 import { dueItems } from "./due";
@@ -360,6 +360,8 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 	// A picture at its size and alignment, as Flux shows it; a click opens
 	// it in Swarm's viewer, as Flux's lightbox.
 	const picture = (key: string, src: string, alt: string, tag?: ImageTag | null): Child => {
+		// A file a Flux client is still uploading: only that client has it, until its URL takes the placeholder's place.
+		if (src.startsWith(LOCAL_ASSET_PREFIX)) return <ui.box key={key} label={`${alt || "A file"}, still uploading`} tooltip="Still uploading from where it was added" style={{ height: 120, width: "100%", maxWidth: phone ? "100%" : 640, alignSelf: "flex-start", borderRadius: "control", backgroundColor: "hover", animation: { name: "shimmer" } }} />;
 		if (isVideoUrl(src)) return <Video key={key} src={src} name={alt} from={sourceOf(image)} />;
 		const got = image ? image(src) : src;
 		const alignSelf = tag?.align === "center" ? "center" : tag?.align === "right" ? "flex-end" : "flex-start";

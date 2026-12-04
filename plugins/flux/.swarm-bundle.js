@@ -18258,6 +18258,7 @@ var IMAGE_TOO_LARGE = "Images must be 25 MB or smaller";
 var VIDEO_TOO_LARGE = "Videos must be 1 GB or smaller";
 var MEDIA_WRONG_TYPE = "Upload a PNG, JPEG, GIF, or WebP image, or an MP4, MOV, or WebM video";
 var ASSET_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+var LOCAL_ASSET_PREFIX = "flux-local:";
 var VIDEO_URL = /\.(mp4|mov|webm)$/i;
 function isVideoUrl(url2) {
   return VIDEO_URL.test(url2.trim().split(/[?#]/)[0]);
@@ -80933,6 +80934,7 @@ function Markdown({ md, onTask, image, mention }) {
   const inline2 = (text3) => inlineText(text3, mention);
   const blocks = [];
   const picture = (key, src, alt, tag) => {
+    if (src.startsWith(LOCAL_ASSET_PREFIX)) return /* @__PURE__ */ jsx5(ui8.box, { label: `${alt || "A file"}, still uploading`, tooltip: "Still uploading from where it was added", style: { height: 120, width: "100%", maxWidth: phone ? "100%" : 640, alignSelf: "flex-start", borderRadius: "control", backgroundColor: "hover", animation: { name: "shimmer" } } }, key);
     if (isVideoUrl(src)) return /* @__PURE__ */ jsx5(Video, { src, name: alt, from: sourceOf(image) }, key);
     const got2 = image ? image(src) : src;
     const alignSelf = tag?.align === "center" ? "center" : tag?.align === "right" ? "flex-end" : "flex-start";
