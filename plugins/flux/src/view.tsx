@@ -12,7 +12,8 @@ import { agentLogo } from "./agentlogos";
 import { COLORS, PRIORITIES, PRIORITY_LABELS, SEARCH, STATUSES, STATUS_LABELS, type ColorName, type Priority, type Status } from "./flux";
 import { asIcon, colorOf, emojiSrc, glyphBytes, MARK_HEX } from "./marks";
 export { colorOf };
-import { pictureBytes, type PictureSource } from "./pictures";
+import { pictureBytes, sourceOf, videoSource, type PictureSource } from "./pictures";
+import { LOCAL_ASSET_PREFIX, isVideoUrl } from "./assets";
 import { STATUS_COLOR, labelMark, memberMark, priorityMark, statusMark } from "./menumarks";
 import { dayDelta, dueLabel } from "./dates";
 import { dueItems } from "./due";
@@ -359,6 +360,9 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 	// A picture at its size and alignment, as Flux shows it; a click opens
 	// it in Swarm's viewer, as Flux's lightbox.
 	const picture = (key: string, src: string, alt: string, tag?: ImageTag | null): Child => {
+		// A file a Flux client is still uploading: only that client has it, until its URL takes the placeholder's place.
+		if (src.startsWith(LOCAL_ASSET_PREFIX)) return <ui.box key={key} label={`${alt || "A file"}, still uploading`} tooltip="Still uploading from where it was added" style={{ height: 120, width: "100%", maxWidth: phone ? "100%" : 640, alignSelf: "flex-start", borderRadius: "control", backgroundColor: "hover", animation: { name: "shimmer" } }} />;
+		if (isVideoUrl(src)) return <Video key={key} src={src} name={alt} from={sourceOf(image)} />;
 		const got = image ? image(src) : src;
 		const alignSelf = tag?.align === "center" ? "center" : tag?.align === "right" ? "flex-end" : "flex-start";
 		const width = tag?.width;
@@ -491,6 +495,19 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 		blocks.push(...pics);
 	}
 	return <ui.box style={{ gap: 10 }}>{blocks}</ui.box>;
+}
+
+/**
+ * A video of an issue's, as Flux shows one: Swarm's player in its place,
+ * its first picture until it's played. Swarm's host reads it from Flux as
+ * it plays, with the token.
+ */
+export function Video({ src, name, from }: { src: string; name: string; from: PictureSource }) {
+	const source = videoSource(src, from);
+	// No taller than 480: a phone's recording, upright, is narrower for it.
+	const style: Style = { maxWidth: phone ? "100%" : 640, maxHeight: 480, borderRadius: "control", alignSelf: "flex-start" };
+	if (!source) return <ui.box label={name || "Video"} style={{ ...style, width: "100%", aspectRatio: 16 / 9, backgroundColor: "hover", animation: { name: "shimmer" } }} />;
+	return <ui.video src={source} alt={name || "Video"} style={style} />;
 }
 
 /** Ticks a task of Markdown: the nth box. */

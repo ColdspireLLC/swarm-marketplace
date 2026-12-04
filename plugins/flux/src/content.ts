@@ -4,6 +4,7 @@
 // and a Flux mention reads back as `@username`.
 import { Marked, type Token, type Tokens } from "marked";
 import TurndownService from "turndown";
+import { isVideoUrl } from "./assets";
 import { HTML_IMAGE, imageOf, readImageTag, writeImage, type ImageTag } from "./markdown";
 
 export interface MentionTarget {
@@ -12,7 +13,8 @@ export interface MentionTarget {
   username: string;
 }
 
-const ASSET_PATH = /^\/assets\/[0-9a-f-]{36}$/i;
+// A video's carries its extension: /assets/<id>.mp4.
+const ASSET_PATH = /^\/assets\/[0-9a-f-]{36}(\.(mp4|mov|webm))?$/i;
 
 function escapeHtml(value: string): string {
   return value
@@ -51,13 +53,18 @@ function withoutCheckbox(tokens: readonly Token[]): Token[] {
 }
 
 function createMarked(baseUrl: string): Marked {
-  // Flux reference-counts uploaded images by their `/assets/<id>` path.
+  // Flux reference-counts uploads by their `/assets/<id>` path. A URL with
+  // a video's extension is a video, named by the image's description.
   const imageHtml = (image: ImageTag, title?: string | null): string => {
     if (!isSafeHref(image.src)) return escapeHtml(image.alt);
     let src = image.src;
     if (src.startsWith(baseUrl)) {
       const path = src.slice(baseUrl.length);
       if (ASSET_PATH.test(path)) src = path;
+    }
+    if (isVideoUrl(src)) {
+      const name = image.alt || title;
+      return `<video src="${escapeHtml(src)}" controls${name ? ` title="${escapeHtml(name)}"` : ""}></video>`;
     }
     let attrs = ` alt="${escapeHtml(image.alt)}"`;
     if (title) attrs += ` title="${escapeHtml(title)}"`;
@@ -154,7 +161,22 @@ export function markdownToHtml(
   const html = createMarked(options.baseUrl).parse(markdown.trim(), {
     async: false,
   });
-  return linkMentions(html.trim(), options.members);
+  return linkMentions(liftVideos(html.trim()), options.members);
+}
+
+/**
+ * Takes the videos of a paragraph that holds nothing else out of it: a
+ * video is a block of its own in Flux's documents, and one left in a
+ * paragraph reads back as an empty paragraph before it. Markdown writes it
+ * as an image, which is in a paragraph. Only the renderer above makes a
+ * `<video` (raw HTML is written as text).
+ */
+function liftVideos(html: string): string {
+  if (!html.includes("<video ")) return html;
+  return html.replace(
+    /<p>((?:\s*<video [^>]*><\/video>)+)\s*<\/p>/g,
+    (paragraph) => (paragraph.match(/<video [^>]*><\/video>/g) ?? []).join("\n"),
+  );
 }
 
 /** The Markdown of HTML lately converted, by what it was of: oldest first. */
@@ -257,6 +279,18 @@ function convertHtml(
       const md = writeImage(tag, escapeHtml);
       // A block of its own, as Flux's are, which Markdown keeps apart.
       return tag.width || tag.align ? `\n\n${md}\n\n` : md;
+    },
+  });
+  turndown.addRule("video", {
+    filter: "video",
+    // One with no src of its own (the web's, with sources inside) isn't
+    // Flux's, and reads as what's in it.
+    replacement: (content, node) => {
+      const element = node as HTMLElement;
+      let src = element.getAttribute("src") ?? "";
+      if (src.startsWith("/")) src = `${options.baseUrl}${src}`;
+      const name = element.getAttribute("title") ?? "";
+      return src ? `\n\n![${name.replace(/([\\\[\]])/g, "\\$1")}](${src})\n\n` : content;
     },
   });
   turndown.addRule("unsafeLink", {

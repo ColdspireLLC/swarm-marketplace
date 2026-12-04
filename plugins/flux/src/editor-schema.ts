@@ -139,6 +139,39 @@ export const ImageNode = Image.extend({
 });
 
 /**
+ * A video: a block of its own, Flux's upload (`/assets/<id>.mp4`) or the
+ * web's, named by its title. Flux's editor plays it; here it only has to
+ * be in the schema, or a description written through it would lose its
+ * videos.
+ */
+export const VideoNode = Node.create({
+  name: "video",
+  group: "block",
+  atom: true,
+  selectable: true,
+  draggable: false,
+
+  addAttributes() {
+    return {
+      src: { default: null },
+      title: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("title") || null,
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "video[src]" }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    const { src, title } = HTMLAttributes;
+    return ["video", { src, controls: "", title }];
+  },
+});
+
+/**
  * The document schema, exactly as Flux defines it. The editor passes its
  * own callout, code block, and image (these nodes, extended with views).
  */
@@ -167,6 +200,7 @@ export function documentSchemaExtensions(
       inline: false,
       allowBase64: false,
     }),
+    VideoNode,
     Mention.configure({ HTMLAttributes: { class: "mention" } }),
     TableKit.configure({
       table: { resizable: true, lastColumnResizable: false },

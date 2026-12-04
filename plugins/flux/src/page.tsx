@@ -11,6 +11,7 @@ import type { Flux } from "./service";
 import { threadInfo } from "./threads";
 import { MARK_HEX, navMark } from "./marks";
 import { imageOf, pictureBytes } from "./pictures";
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES } from "./assets";
 import { confirmDelete, duplicateProject, openNewProject, openProjectSettings, projectAt, projectMenuItems } from "./projects";
 import { confirm } from "./confirm";
 import { openPalette, type PaletteKind } from "./palette";
@@ -1554,7 +1555,7 @@ export function NewIssue({ flux }: { flux: Flux }) {
 				</ui.box>
 				{/* A title is one line however it wraps: Enter creates the issue. */}
 				<ui.field key="new-title" autoFocus multiline value={st.draftTitle} placeholder="Issue title" keys={["Enter"]} onKeyDown={() => void submitNew(flux)} onChange={(value) => { st.draftTitle = value.replace(/\n/g, ""); }} style={{ fontSize: 18, fontWeight: 500, lineHeight: "28px", minHeight: 0, backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
-				<ui.editor key="new-body" value={st.draftBody} placeholder="Add description…" label="Description" options={mentionOptions(flux)} images={editorImages(st.draftBody, imageOf)} onChange={(value) => { st.draftBody = value; }} onSubmit={() => void submitNew(flux)} onUpload={(file) => uploadInto(flux, file, "issue_image", () => st.draftBody, (md) => { st.draftBody = md; })} style={{ minHeight: 144, boxShadow: "none" }} />
+				<ui.editor key="new-body" value={st.draftBody} placeholder="Add description…" label="Description" options={mentionOptions(flux)} images={editorImages(st.draftBody, imageOf)} uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES} onChange={(value) => { st.draftBody = value; }} onSubmit={() => void submitNew(flux)} onUpload={(file) => uploadInto(flux, file, "issue_image", () => st.draftBody, (md) => { st.draftBody = md; })} style={{ minHeight: 144, boxShadow: "none" }} />
 			</ui.box>
 			<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 			<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", paddingLeft: 16, paddingRight: 16, paddingTop: 12 }}>
@@ -2065,7 +2066,7 @@ function Comment({ flux, comment, members, image }: { flux: Flux; comment: Issue
 				{editing ? (
 					<ui.box label="Edit comment" keys={["Escape"]} onKeyDown={() => { st.editingComment = ""; }} style={{ marginTop: 4, gap: 0, borderRadius: 8, border: "1px solid border", backgroundColor: "overlay", boxShadow: "0 1px 2px rgba(0,0,0,0.05)", focus: { borderColor: "borderStrong" } }}>
 						<ui.box style={{ paddingLeft: 8, paddingRight: 8, paddingTop: 6 }}>
-							<ui.editor key={"edit-" + comment.id} value={st.commentBody} label="Edit comment" placeholder="Edit comment…" options={mentionOptions(flux)} images={editorImages(st.commentBody, image)} onChange={(value) => { st.commentBody = value; }} onSubmit={() => saveComment(flux, comment.id)} onUpload={(file) => uploadInto(flux, file, "comment_image", () => st.commentBody, (md) => { st.commentBody = md; })} style={{ padding: 0 }} />
+							<ui.editor key={"edit-" + comment.id} value={st.commentBody} label="Edit comment" placeholder="Edit comment…" options={mentionOptions(flux)} images={editorImages(st.commentBody, image)} uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES} onChange={(value) => { st.commentBody = value; }} onSubmit={() => saveComment(flux, comment.id)} onUpload={(file) => uploadInto(flux, file, "comment_image", () => st.commentBody, (md) => { st.commentBody = md; })} style={{ padding: 0 }} />
 						</ui.box>
 						<ui.box style={{ flexDirection: "row", gap: 6, justifyContent: "flex-end", paddingLeft: 6, paddingRight: 6, paddingBottom: 6 }}>
 							<ui.button size="sm" kind="ghost" onClick={() => { st.editingComment = ""; }}>Cancel</ui.button>

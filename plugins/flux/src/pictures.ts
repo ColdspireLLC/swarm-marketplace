@@ -2,8 +2,8 @@
 // from their bytes: Flux's uploads, which it shows its members only, with
 // the API token, and avatars elsewhere on the web. Bytes are kept once
 // and named in a recording by their hash, not carried in each.
-import { ui } from "swarm";
-import { fluxAssetId } from "./assets";
+import { ui, type UISource } from "swarm";
+import { fluxAssetId, isVideoUrl } from "./assets";
 import type { FluxClient } from "./client";
 import { hub } from "./hub";
 
@@ -23,6 +23,8 @@ const got = ui.store(new Map<string, Uint8Array | "loading" | "failed">());
  */
 export function pictureBytes(src: string | null | undefined, from: PictureSource = hub.active): Uint8Array | null {
 	if (!src) return null;
+	// A video isn't read as a picture is: Swarm's host reads it as it plays (videoSource).
+	if (isVideoUrl(src)) return null;
 	const flux = from;
 	const id = fluxAssetId(src, flux.baseUrl);
 	const key = id ? `asset:${flux.baseUrl}#${id}` : src;
@@ -64,8 +66,37 @@ const imageOfs = new WeakMap<PictureSource, (src: string) => string | Uint8Array
 export function imageFrom(from: PictureSource): (src: string) => string | Uint8Array | null {
 	if (from === hub.active) return imageOf;
 	let of = imageOfs.get(from);
-	if (!of) imageOfs.set(from, (of = (src) => imageIn(from, src)));
+	if (!of) {
+		imageOfs.set(from, (of = (src) => imageIn(from, src)));
+		sources.set(of, from);
+	}
 	return of;
+}
+
+const sources = new WeakMap<object, PictureSource>();
+
+/** The Flux an imageOf reads uploads from: the active one's, unless it's imageFrom's of another. */
+export function sourceOf(image: ((src: string) => string | Uint8Array | null) | undefined): PictureSource {
+	return (image && sources.get(image)) || hub.active;
+}
+
+/**
+ * A video as ui.video takes it: Flux's upload at its URL with the token,
+ * which Swarm's host reads a piece at a time as it plays, so the plugin
+ * never holds it; the web's by its address. null while from isn't
+ * connected.
+ */
+export function videoSource(src: string, from: PictureSource = hub.active): string | UISource | null {
+	const id = fluxAssetId(src, from.baseUrl);
+	if (!id) return /^https?:\/\//i.test(src) ? src : null;
+	try {
+		const { authorization, "x-workspace-id": workspace } = from.requireClient().headers();
+		const extension = /\.[a-z0-9]+$/i.exec(src.split(/[?#]/)[0]!)?.[0] ?? "";
+		return { url: `${from.baseUrl}/assets/${id}${extension}`, headers: { authorization: authorization!, ...(workspace ? { "x-workspace-id": workspace } : {}) } };
+	} catch {
+		// Not connected yet: shown once it is.
+		return null;
+	}
 }
 
 function imageIn(from: PictureSource, src: string): string | Uint8Array | null {

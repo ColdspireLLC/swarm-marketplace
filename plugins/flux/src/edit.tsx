@@ -1,13 +1,15 @@
 // Descriptions and comments, in the editor Swarm draws. Typing stays in
 // the window; what it reports is written into the issue, descriptions
 // through the live Yjs document.
-import swarm, { call, ui, type ThreadSpawnOptions, type UIPlaceChoice } from "swarm";
+import swarm, { call, ui, uploads, type ThreadSpawnOptions, type UIEditorUpload, type UIPlaceChoice } from "swarm";
 import { Avatar, Markdown, type ImageOf } from "./view";
 import { clearDraft, drafted, editDraft, finishUpload, setDraft } from "./drafts";
 import type { Flux } from "./service";
 import type { Issue, Project } from "./contract";
 import { startPrompt } from "./prompt";
 import { imageSources } from "./markdown";
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, isVideoUrl } from "./assets";
+import { sourceOf, videoSource } from "./pictures";
 import { ProjectMark, StatusIcon } from "./view";
 import { DEFAULT_ID, addConfig, freshName, same, saveConfig, spawnConfig, spawnConfigs, type Choice } from "./spawn";
 import { phone } from "./phone";
@@ -19,9 +21,20 @@ export function mentionOptions(flux: Flux) {
 	];
 }
 
+/**
+ * The pictures and videos an editor shows for its Markdown's images: a
+ * picture's bytes once they're read, a video as Swarm plays one, from Flux
+ * through its host, in its place in the text.
+ */
 export function editorImages(markdown: string, image: ImageOf) {
-	const images: { url: string; src: string }[] = [];
+	const images: { url: string; src: string; video?: boolean }[] = [];
 	for (const url of imageSources(markdown)) {
+		if (isVideoUrl(url)) {
+			const source = videoSource(url, sourceOf(image));
+			// The editor keeps a source by reference, as a picture's bytes; the type is the recording's string.
+			if (source) images.push({ url, src: source as unknown as string, video: true });
+			continue;
+		}
 		const got = image(url);
 		// The editor keeps picture bytes by reference; the type is the recording's string.
 		if (got instanceof Uint8Array) images.push({ url, src: got as unknown as string });
@@ -29,20 +42,31 @@ export function editorImages(markdown: string, image: ImageOf) {
 	return images;
 }
 
-export type EditorFile = { id: string; name: string; type: string; base64: string };
+export type EditorFile = UIEditorUpload;
 
 /** Placeholder for a picture that's still uploading: the editor inserts it, and Flux won't take it. */
 export const uploading = (markdown: string) => markdown.includes("flux-local:");
 
 /**
- * Uploads a picture an editor took (pasted, dropped, or picked with /Image)
- * into a draft kept in the page's store, read with get and written with set:
- * its URL replaces the editor's placeholder, or the picture comes out when
- * it can't upload.
+ * Sends what an editor took to Flux, and gives its URL there: a picture's
+ * bytes, or a video, which the window handed Swarm's host (file) and
+ * Swarm sends from there, so the plugin never holds it.
+ */
+function sendUpload(flux: Flux, file: EditorFile, entity: "issue_image" | "comment_image"): Promise<string> {
+	const handed = file.file;
+	if (!handed) return flux.uploadMedia(Uint8Array.fromBase64(file.base64 ?? ""), file.type, file.name, entity);
+	return flux.uploadSent((request) => uploads.send(handed, request), file.type, file.name, entity).finally(() => void uploads.release(handed));
+}
+
+/**
+ * Uploads a picture or a video an editor took (pasted, dropped, or picked
+ * with /Image or /Video) into a draft kept in the page's store, read with
+ * get and written with set: its URL replaces the editor's placeholder, or
+ * it comes out when it can't upload.
  */
 export function uploadInto(flux: Flux, file: EditorFile, entity: "issue_image" | "comment_image", get: () => string, set: (markdown: string) => void) {
 	const placeholder = "flux-local:" + file.id;
-	void flux.uploadImage(Uint8Array.fromBase64(file.base64), file.type, file.name, entity).then(
+	void sendUpload(flux, file, entity).then(
 		(url) => set(get().replaceAll(placeholder, url)),
 		(error: unknown) => {
 			set(get().replace(new RegExp(`!\\[[^\\]]*\\]\\(${placeholder}\\)`, "g"), ""));
@@ -51,9 +75,8 @@ export function uploadInto(flux: Flux, file: EditorFile, entity: "issue_image" |
 	);
 }
 
-function upload(flux: Flux, key: string, file: { id: string; name: string; type: string; base64: string }, entity: "issue_image" | "comment_image", save: (markdown: string) => Promise<void>, keep = false) {
-	const bytes = Uint8Array.fromBase64(file.base64);
-	void flux.uploadImage(bytes, file.type, file.name, entity).then(
+function upload(flux: Flux, key: string, file: EditorFile, entity: "issue_image" | "comment_image", save: (markdown: string) => Promise<void>, keep = false) {
+	void sendUpload(flux, file, entity).then(
 		(url) => finishUpload(key, file.id, url, save, keep),
 		(error: unknown) => ui.toast(error instanceof Error ? error.message : String(error)),
 	);
@@ -89,14 +112,16 @@ export function DescriptionEditor({ flux, issue, markdown, html = "", image }: {
 	}
 	const key = `desc:${flux.id}:${issue.id}`;
 	const save = (md: string) => flux.replaceDescription(issue.id, md);
+	const text = drafted(key, markdown);
 	return (
 		<ui.editor
 			key={key}
-			value={drafted(key, markdown)}
+			value={text}
 			placeholder="Add description…"
 			label="Description"
 			options={mentionOptions(flux)}
-			images={editorImages(drafted(key, markdown), image)}
+			images={editorImages(text, image)}
+			uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES}
 			onChange={(value) => editDraft(key, value, save)}
 			onUpload={(file) => upload(flux, key, file, "issue_image", save)}
 			// As Flux's (min-h-[50vh]): the description is the page's, and a click anywhere in it writes there.
@@ -132,6 +157,7 @@ export function CommentEditor({ flux, issue, image }: { flux: Flux; issue: Issue
 						label="Comment"
 						options={mentionOptions(flux)}
 						images={editorImages(value, image)}
+						uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES}
 						onChange={(next) => setDraft(key, next)}
 						onSubmit={send}
 						onUpload={(file) => upload(flux, key, file, "comment_image", keep, true)}

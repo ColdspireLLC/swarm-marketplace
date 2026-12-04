@@ -1,10 +1,16 @@
 // A small typed client for the Flux HTTP API (bb's). A response body streams
 // as it's read. The workspace stays live on GET /sync/events. Pictures go
-// up with POST /assets. Request bodies are read whole, 32 MB at most.
+// up with POST /assets. Request bodies through the script are read whole,
+// 32 MB at most: a file Swarm sends itself (uploadRequest) is any size.
 // Authenticated with a personal API token (Settings → API tokens in Flux).
+import type { FileRequest, FileSent } from "swarm";
 import { z } from "zod";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+/** An upload's through the script, and a video's read to save it: tens of MB, over a slow line. */
+export const MEDIA_TIMEOUT_MS = 180_000;
+/** A file Swarm sends itself: up to Flux's 1 GB, over a slow line. */
+const SEND_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
 export class FluxHttpError extends Error {
   constructor(
@@ -217,9 +223,11 @@ export class FluxClient {
       headers?: Record<string, string>;
       body?: string;
       signal?: AbortSignal;
+      /** How long it may take; a request's 20 s when not given. */
+      timeoutMs?: number;
     },
   ): Promise<Response> {
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS);
     const signal = init.signal
       ? AbortSignal.any([init.signal, timeout])
       : timeout;
@@ -234,7 +242,7 @@ export class FluxClient {
       if (init.signal?.aborted) throw cause;
       if (timeout.aborted) {
         throw new FluxUnreachableError(
-          `Flux did not answer ${path} within 20s`,
+          `Flux did not answer ${path} within ${Math.round((init.timeoutMs ?? REQUEST_TIMEOUT_MS) / 1000)}s`,
         );
       }
       throw this.unreachable(cause);
@@ -248,16 +256,18 @@ export class FluxClient {
   }
 
   /**
-   * An uploaded image (`/assets/<id>`). Flux only serves these to members,
-   * hence the token. Throws FluxHttpError when Flux refuses.
+   * An upload (`/assets/<id>`), an image or a video. Flux only serves these
+   * to members, hence the token. Throws FluxHttpError when Flux refuses.
    */
   async asset(
     id: string,
     signal?: AbortSignal,
+    timeoutMs?: number,
   ): Promise<{ bytes: ArrayBuffer; contentType: string }> {
     const response = await this.send(`/assets/${encodeURIComponent(id)}`, {
-      headers: { accept: "image/*" },
+      headers: { accept: "image/*, video/*" },
       signal,
+      timeoutMs,
     });
     if (!response.ok) {
       const parsed = parseJson(await response.text().catch(() => ""));
@@ -329,7 +339,31 @@ export class FluxClient {
     return response.body;
   }
 
-  /** Uploads a picture. entity is what Flux files it as. */
+  /**
+   * Where an upload goes, for a file Swarm sends itself (a command's
+   * io.sendFile, an editor's uploads.send), the script never holding it:
+   * a video of hundreds of MB goes that way. uploaded reads its answer.
+   */
+  uploadRequest(file: { name: string; type: string }, entity: string): FileRequest {
+    return { url: `${this.baseUrl}/assets`, headers: this.headers(), field: "file", fields: { entityType: entity }, name: file.name, type: file.type, timeout: SEND_TIMEOUT_MS };
+  }
+
+  /** The upload Flux made of a file sent to it, or its refusal. */
+  uploaded(sent: FileSent): { id: string; url: string } {
+    const parsed = parseJson(sent.body);
+    if (!sent.ok) throw this.refused(sent.status, parsed);
+    return uploadedAssetSchema.parse(parsed);
+  }
+
+  /** An upload's size in bytes, asked with a range of one byte; null where Flux doesn't say. */
+  async assetSize(id: string, signal?: AbortSignal): Promise<number | null> {
+    const response = await this.send(`/assets/${encodeURIComponent(id)}`, { headers: { accept: "image/*, video/*", range: "bytes=0-0" }, signal });
+    await response.body?.cancel().catch(() => {});
+    const total = /\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1];
+    return response.status === 206 && total ? Number(total) : null;
+  }
+
+  /** Uploads a picture or a video. entity is what Flux files it as. */
   async upload(
     file: { name: string; type: string; bytes: Uint8Array },
     entity: string,
@@ -338,7 +372,7 @@ export class FluxClient {
     const form = new FormData();
     form.append("entityType", entity);
     form.append("file", new File([file.bytes as unknown as BlobPart], file.name || "image", { type: file.type || "application/octet-stream" }));
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(MEDIA_TIMEOUT_MS);
     const response = await fetch(`${this.baseUrl}/assets`, {
       method: "POST",
       headers: this.headers(),

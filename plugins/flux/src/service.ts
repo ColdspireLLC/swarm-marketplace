@@ -3,7 +3,7 @@
 // stream (GET /sync/events), and changed by pushes of whole items,
 // retried when another change won. Ported from bb's service.ts and
 // replica.ts, which kept it in SQLite.
-import swarm, { storage, ui, type UIComputed as Computed } from "swarm";
+import swarm, { storage, ui, type FileRequest, type FileSent, type UIComputed as Computed } from "swarm";
 import { z } from "zod";
 import type { CommentAgent } from "./agent";
 import { parseCommentAgent } from "./agent";
@@ -1169,7 +1169,7 @@ export class Flux {
 		const me = this.me;
 		if (!me) throw new FluxNotReadyError("Flux is not connected.");
 		this.online();
-		const description = input.descriptionHtml !== undefined ? input.descriptionHtml : input.descriptionMarkdown?.trim() ? markdownToHtml(await liftDataImages(input.descriptionMarkdown, (bytes, type, name) => this.uploadImage(bytes, type, name, "issue_image")), { baseUrl: this.baseUrl, members: this.mentionTargets() }) : "";
+		const description = input.descriptionHtml !== undefined ? input.descriptionHtml : input.descriptionMarkdown?.trim() ? markdownToHtml(await liftDataImages(input.descriptionMarkdown, (bytes, type, name) => this.uploadMedia(bytes, type, name, "issue_image")), { baseUrl: this.baseUrl, members: this.mentionTargets() }) : "";
 		const assignees = unique(input.assigneeIds ?? []);
 		const issueId = crypto.randomUUID();
 		await this.transact(() => {
@@ -1284,7 +1284,7 @@ export class Flux {
 	async replaceDescription(id: string, markdown: string): Promise<void> {
 		this.item(id, "issue");
 		// Pictures pasted in go up now, or the change waits with them in it.
-		if (this.state === "ready") markdown = await liftDataImages(markdown, (bytes, type, name) => this.uploadImage(bytes, type, name, "issue_image"));
+		if (this.state === "ready") markdown = await liftDataImages(markdown, (bytes, type, name) => this.uploadMedia(bytes, type, name, "issue_image"));
 		const issue = this.issue(id);
 		await this.change(withExcerpt(issue ? `Description of ${issue.key}` : "A description", markdown), { type: "description", id, markdown });
 	}
@@ -1293,7 +1293,7 @@ export class Flux {
 	private async writeDescription(id: string, markdown: string): Promise<void> {
 		const client = this.requireClient();
 		this.item(id, "issue");
-		markdown = await liftDataImages(markdown, (bytes, type, name) => this.uploadImage(bytes, type, name, "issue_image"));
+		markdown = await liftDataImages(markdown, (bytes, type, name) => this.uploadMedia(bytes, type, name, "issue_image"));
 		const parsed = parseDescription(markdownToHtml(markdown, { baseUrl: this.baseUrl, members: this.mentionTargets() }));
 		const path = `/sync/docs/${encodeURIComponent(id)}?workspaceId=${encodeURIComponent(client.workspaceId ?? "")}`;
 		let seeded: { created: boolean; update: string } | null = null;
@@ -1334,7 +1334,7 @@ export class Flux {
 		const me = this.me;
 		if (!me) throw new FluxNotReadyError("Flux is not connected.");
 		const commentId = crypto.randomUUID();
-		const lifted = this.state === "ready" ? await liftDataImages(markdown, (bytes, type, name) => this.uploadImage(bytes, type, name, "comment_image")) : markdown;
+		const lifted = this.state === "ready" ? await liftDataImages(markdown, (bytes, type, name) => this.uploadMedia(bytes, type, name, "comment_image")) : markdown;
 		const html = markdownToHtml(lifted, { baseUrl: this.baseUrl, members: this.mentionTargets() });
 		const issue = this.item(issueId, "issue");
 		await this.change(withExcerpt(`Comment on ${this.issue(issueId)?.key ?? "an issue"}`, html), { type: "comment", id: commentId, body: { type: "comment", issueId, authorId: me.id, body: html, ...(agent ? { agent } : {}) } });
@@ -1391,7 +1391,7 @@ export class Flux {
 		if (!me) throw new FluxNotReadyError("Flux is not connected.");
 		const it = this.item(id, "comment");
 		if (asString(it.body.authorId) !== me.id) throw new Error("You can edit only your own comments.");
-		const lifted = this.state === "ready" ? await liftDataImages(markdown, (bytes, type, name) => this.uploadImage(bytes, type, name, "comment_image")) : markdown;
+		const lifted = this.state === "ready" ? await liftDataImages(markdown, (bytes, type, name) => this.uploadMedia(bytes, type, name, "comment_image")) : markdown;
 		const html = markdownToHtml(lifted, { baseUrl: this.baseUrl, members: this.mentionTargets() });
 		await this.change(withExcerpt(`Edit to a comment on ${this.issue(asString(it.body.issueId))?.key ?? "an issue"}`, html), { type: "commentEdit", id, html });
 	}
@@ -1591,8 +1591,20 @@ export class Flux {
 		};
 	}
 
-	/** Uploads a picture and returns the URL Markdown should use. */
-	async uploadImage(bytes: Uint8Array, type: string, name: string, entity: "issue_image" | "comment_image"): Promise<string> {
+	/**
+	 * Uploads a file Swarm sends itself, with send (a command's
+	 * io.sendFile of a named file, uploads.send of one a window handed
+	 * over), so the script never holds it: a video of any size Flux takes.
+	 * Returns the URL Markdown should use.
+	 */
+	async uploadSent(send: (request: FileRequest) => Promise<FileSent>, type: string, name: string, entity: "issue_image" | "comment_image"): Promise<string> {
+		const client = this.requireClient();
+		const up = client.uploaded(await send(client.uploadRequest({ name, type }, entity)));
+		return up.url.startsWith("/") ? this.baseUrl + up.url : up.url;
+	}
+
+	/** Uploads a picture or a video and returns the URL Markdown should use: a video's ends with its extension. */
+	async uploadMedia(bytes: Uint8Array, type: string, name: string, entity: "issue_image" | "comment_image"): Promise<string> {
 		const up = await this.requireClient().upload({ name, type, bytes }, entity);
 		return up.url.startsWith("/") ? this.baseUrl + up.url : up.url;
 	}
