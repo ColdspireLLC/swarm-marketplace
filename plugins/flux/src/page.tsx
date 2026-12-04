@@ -171,10 +171,14 @@ export function FluxPage({ path, slot, item, section, image }: { path: string; s
 	// an issue's breadcrumb, the same bar either way, so nothing in it
 	// moves as one opens the other; Flux's name is the sidebar's.
 	// Which Flux, at the end of the sidebar's row that names the page.
-	if (slot === "side") return unset ? null : <WorkspaceSwitcher />;
+	// Shown while there's a workspace to name, or another to go to: one
+	// that won't take its token isn't a dead end while others are set up.
+	const switcher = !unset || hub.connected().length > 1;
+	if (slot === "side") return switcher ? <WorkspaceSwitcher /> : null;
 	if (slot === "head") {
-		// A phone's bar has Flux's name already: nothing to say again under it.
-		if (unset || cantLoad) return phone ? null : <HeadTitle />;
+		// A phone's bar has Flux's name already: nothing to say again under
+		// it, but which workspace, which the phone has no sidebar to show.
+		if (unset || cantLoad) return phone ? (switcher ? <PhoneBarEnd /> : null) : <HeadTitle />;
 		if (route.kind === "issue") return <IssueHead flux={flux} issueKey={route.key} />;
 		const project = projectAt(flux, route.project);
 		if (phone) return <PhoneBarEnd onCreate={() => openCreate(flux, project?.id)} />;
@@ -397,14 +401,22 @@ function ProjectPicker({ flux, project, style }: { flux: Flux; project: Project 
 const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "control", color: "text2" } as const;
 
 /**
- * New issue at the end of a phone's bar, where Swarm draws the page's
- * head: a + a finger's size, the bar's own, as its other actions.
+ * The end of a phone's bar, where Swarm draws the page's head: which
+ * workspace, and New issue, a + a finger's size, the bar's own, as its
+ * other actions. Without onCreate, where there's no board to add to, the
+ * workspace alone, in the same place: its menu stays open as the page
+ * under it changes.
  */
-function PhoneBarEnd({ onCreate }: { onCreate: () => void }) {
+function PhoneBarEnd({ onCreate }: { onCreate?: () => void }) {
 	return (
-		<ui.pressable label="New issue" onClick={onCreate} style={{ ...phoneIcon, color: "text" }}>
-			<ui.icon icon="plus" style={{ width: 20, height: 20, color: "currentColor" }} />
-		</ui.pressable>
+		<ui.box style={{ flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }}>
+			<PhoneWorkspace />
+			{onCreate ? (
+				<ui.pressable label="New issue" onClick={onCreate} style={{ ...phoneIcon, color: "text" }}>
+					<ui.icon icon="plus" style={{ width: 20, height: 20, color: "currentColor" }} />
+				</ui.pressable>
+			) : null}
+		</ui.box>
 	);
 }
 
@@ -2201,26 +2213,56 @@ function workspaceMark(flux: Flux) {
  * to the sidebar's title, cut short.
  */
 function WorkspaceSwitcher() {
-	const list = hub.connected();
 	const active = hub.active;
-	const name = active.workspace?.name || active.baseUrl || "Flux";
-	const ready = active.connection().state === "ready";
+	const { name, ready, label } = workspaceNamed(active);
 	return (
-		<ui.menu label={`Workspace: ${name}${ready ? "" : " (offline)"}`} tooltip={ready ? `Workspace: ${name}` : `${name} can't be reached`} style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+		<ui.menu label={label} tooltip={ready ? `Workspace: ${name}` : `${name} can't be reached`} style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 			<WorkspaceMark flux={active} size={16} />
 			<ui.text style={{ fontSize: 13, minWidth: 0, color: "currentColor" }} maxLines={1}>{name}</ui.text>
 			{/* Away, it says so; reachable, the mark is enough. */}
 			{ready ? null : <ui.box style={{ width: 6, height: 6, flexShrink: 0, borderRadius: "full", backgroundColor: "amber" }} />}
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, flexShrink: 0, color: "text3" }} />
-			{list.map((item) => {
-				const connection = item.connection();
-				const title = connection.workspace?.name || connection.baseUrl || item.url || "Not connected";
-				return <ui.item key={item.id} {...workspaceMark(item)} checked={item.id === active.id} onClick={() => hub.use(item.id)}>{title}</ui.item>;
-			})}
-			<ui.separator />
-			<ui.item icon="settings" href={SETTINGS}>Flux settings…</ui.item>
+			{workspaceItems(active)}
 		</ui.menu>
 	);
+}
+
+/**
+ * Which Flux on a phone, at its bar's end beside New issue: the
+ * workspace's mark alone, a finger's size, as a phone's apps show the
+ * account they're on; its dot says it can't be reached. A tap lists the
+ * workspaces to go to, as the sidebar's menu does.
+ */
+function PhoneWorkspace() {
+	const active = hub.active;
+	const { ready, label } = workspaceNamed(active);
+	return (
+		<ui.menu label={label} style={{ ...phoneIcon, position: "relative", backgroundColor: "transparent", checked: { backgroundColor: "press" } }}>
+			<WorkspaceMark flux={active} size={24} />
+			{ready ? null : <ui.box style={{ position: "absolute", top: 3, right: 3, width: 10, height: 10, borderRadius: "full", backgroundColor: "amber", border: "2px solid bg" }} />}
+			{workspaceItems(active)}
+		</ui.menu>
+	);
+}
+
+/** A Flux's workspace's name, whether it's reachable, and its switcher's label, which says both. */
+function workspaceNamed(flux: Flux) {
+	const name = flux.workspace?.name || flux.baseUrl || "Flux";
+	const ready = flux.connection().state === "ready";
+	return { name, ready, label: `Workspace: ${name}${ready ? "" : " (offline)"}` };
+}
+
+/** The workspace menu's items: each Flux set up, the active one ticked, then Flux's page of Settings. */
+function workspaceItems(active: Flux): MenuChild[] {
+	return [
+		...hub.connected().map((item) => {
+			const connection = item.connection();
+			const title = connection.workspace?.name || connection.baseUrl || item.url || "Not connected";
+			return <ui.item key={item.id} {...workspaceMark(item)} checked={item.id === active.id} onClick={() => hub.use(item.id)}>{title}</ui.item>;
+		}),
+		<ui.separator key="sep" />,
+		<ui.item key="settings" icon="settings" href={SETTINGS}>Flux settings…</ui.item>,
+	];
 }
 
 /** Flux's page of Settings, which connects another Flux and links projects. */

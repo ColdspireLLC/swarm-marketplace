@@ -82976,9 +82976,10 @@ function FluxPage({ path, slot, item, section, image }) {
   const connection = flux2.connection();
   const unset = connection.state === "unconfigured" || connection.state === "unauthorized";
   const cantLoad = (connection.state === "error" || connection.state === "offline") && connection.issueCount === 0;
-  if (slot === "side") return unset ? null : /* @__PURE__ */ jsx11(WorkspaceSwitcher, {});
+  const switcher = !unset || hub.connected().length > 1;
+  if (slot === "side") return switcher ? /* @__PURE__ */ jsx11(WorkspaceSwitcher, {}) : null;
   if (slot === "head") {
-    if (unset || cantLoad) return phone ? null : /* @__PURE__ */ jsx11(HeadTitle, {});
+    if (unset || cantLoad) return phone ? switcher ? /* @__PURE__ */ jsx11(PhoneBarEnd, {}) : null : /* @__PURE__ */ jsx11(HeadTitle, {});
     if (route.kind === "issue") return /* @__PURE__ */ jsx11(IssueHead, { flux: flux2, issueKey: route.key });
     const project = projectAt(flux2, route.project);
     if (phone) return /* @__PURE__ */ jsx11(PhoneBarEnd, { onCreate: () => openCreate(flux2, project?.id) });
@@ -83138,7 +83139,10 @@ function ProjectPicker({ flux: flux2, project, style }) {
 }
 var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "control", color: "text2" };
 function PhoneBarEnd({ onCreate }) {
-  return /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", onClick: onCreate, style: { ...phoneIcon, color: "text" }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 20, height: 20, color: "currentColor" } }) });
+  return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }, children: [
+    /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
+    onCreate ? /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", onClick: onCreate, style: { ...phoneIcon, color: "text" }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 20, height: 20, color: "currentColor" } }) }) : null
+  ] });
 }
 function PhoneToolbar({ flux: flux2, project, options }) {
   const shell = { flexShrink: 0, height: TAP + 8, flexDirection: "row", gap: 4, alignItems: "center", paddingLeft: SIDE - 8, paddingRight: SIDE - 4 };
@@ -84590,23 +84594,40 @@ function workspaceMark(flux2) {
   return workspaceMenuMark(flux2.workspace, flux2.baseUrl, flux2);
 }
 function WorkspaceSwitcher() {
-  const list2 = hub.connected();
   const active = hub.active;
-  const name = active.workspace?.name || active.baseUrl || "Flux";
-  const ready = active.connection().state === "ready";
-  return /* @__PURE__ */ jsxs10(ui16.menu, { label: `Workspace: ${name}${ready ? "" : " (offline)"}`, tooltip: ready ? `Workspace: ${name}` : `${name} can't be reached`, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+  const { name, ready, label } = workspaceNamed(active);
+  return /* @__PURE__ */ jsxs10(ui16.menu, { label, tooltip: ready ? `Workspace: ${name}` : `${name} can't be reached`, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
     /* @__PURE__ */ jsx11(WorkspaceMark, { flux: active, size: 16 }),
     /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, minWidth: 0, color: "currentColor" }, maxLines: 1, children: name }),
     ready ? null : /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, flexShrink: 0, borderRadius: "full", backgroundColor: "amber" } }),
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, flexShrink: 0, color: "text3" } }),
-    list2.map((item) => {
+    workspaceItems(active)
+  ] });
+}
+function PhoneWorkspace() {
+  const active = hub.active;
+  const { ready, label } = workspaceNamed(active);
+  return /* @__PURE__ */ jsxs10(ui16.menu, { label, style: { ...phoneIcon, position: "relative", backgroundColor: "transparent", checked: { backgroundColor: "press" } }, children: [
+    /* @__PURE__ */ jsx11(WorkspaceMark, { flux: active, size: 24 }),
+    ready ? null : /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", top: 3, right: 3, width: 10, height: 10, borderRadius: "full", backgroundColor: "amber", border: "2px solid bg" } }),
+    workspaceItems(active)
+  ] });
+}
+function workspaceNamed(flux2) {
+  const name = flux2.workspace?.name || flux2.baseUrl || "Flux";
+  const ready = flux2.connection().state === "ready";
+  return { name, ready, label: `Workspace: ${name}${ready ? "" : " (offline)"}` };
+}
+function workspaceItems(active) {
+  return [
+    ...hub.connected().map((item) => {
       const connection = item.connection();
       const title = connection.workspace?.name || connection.baseUrl || item.url || "Not connected";
       return /* @__PURE__ */ jsx11(ui16.item, { ...workspaceMark(item), checked: item.id === active.id, onClick: () => hub.use(item.id), children: title }, item.id);
     }),
-    /* @__PURE__ */ jsx11(ui16.separator, {}),
-    /* @__PURE__ */ jsx11(ui16.item, { icon: "settings", href: SETTINGS, children: "Flux settings…" })
-  ] });
+    /* @__PURE__ */ jsx11(ui16.separator, {}, "sep"),
+    /* @__PURE__ */ jsx11(ui16.item, { icon: "settings", href: SETTINGS, children: "Flux settings…" }, "settings")
+  ];
 }
 var SETTINGS = "swarm://settings/flux/flux";
 function CantLoad({ flux: flux2 }) {
