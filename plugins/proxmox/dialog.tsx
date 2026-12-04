@@ -88,13 +88,22 @@ export const dialogButton = (label: string, run: () => void, kind: ButtonKind = 
 	</ui.button>
 );
 
+/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
+const ask = (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm;
+
 /**
  * Asks before what can't be undone at once: what happens, then a way out
  * and the act, in the danger's color unless it's only to be sure of
- * (amber). The act closes it and runs: what it does shows where it was
- * asked from, as it goes.
+ * (amber). Swarm's own dialog asks it (ui.confirm); on a Swarm from
+ * before that, one drawn here as Swarm's. The act closes it and runs:
+ * what it does shows where it was asked from, as it goes.
  */
 export function confirmDialog(title: string, detail: string, act: string, onYes: () => void, opts: { keep?: string; tone?: "red" | "amber" } = {}) {
+	if (ask && ui.format >= 26) {
+		closeDialog();
+		void ask.call(ui, { title, text: detail, action: act, cancel: opts.keep, danger: opts.tone !== "amber" }).then((yes) => yes && onYes());
+		return;
+	}
 	showDialog(`confirm:${title}`, () =>
 		dialogFrame({
 			title,
