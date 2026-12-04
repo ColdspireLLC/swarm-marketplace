@@ -295,6 +295,11 @@ test("the panel shows the page live, and the user's clicks and keys reach it", a
 		const width = Number(/The tool said: (\d+)/.exec(await tool(thread, "evaluate", { expression: "innerWidth" }))?.[1]);
 		return width > 200 && width < 900;
 	}, { what: "the page sized to the panel" });
+	// Left to the system's color scheme, the page follows Swarm's theme, as a browser its system's.
+	await w.dark(true);
+	await t.until(async () => (await tool(thread, "evaluate", { expression: "matchMedia('(prefers-color-scheme: dark)').matches" })).includes("The tool said: true"), { what: "the page to turn dark with the window" });
+	await w.dark(false);
+	await t.until(async () => (await tool(thread, "evaluate", { expression: "matchMedia('(prefers-color-scheme: dark)').matches" })).includes("The tool said: false"), { what: "the page to turn light again" });
 	// The agent was just on the page: the user's press waits until they take it, and the agent's
 	// until they hand it back.
 	await w.click("Take control");

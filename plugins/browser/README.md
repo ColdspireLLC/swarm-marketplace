@@ -27,7 +27,8 @@ shows its picture.
   the page is sized to that (Fits the panel), at the display's pixels up
   to 3.2 MP a frame; `shown` says whether any window draws it, and
   nothing is cast while none does. The window's pointer and keys there
-  go to the page as input events (`keys.ts`).
+  go to the page as input events (`keys.ts`). `theme` says how the window
+  looks: pages left to the system's color scheme take Swarm's.
 - **Agents** (`ops.ts`, `page.ts`): `browser_status`, `browser_open`,
   `browser_navigate`, `browser_snapshot`, `browser_act`,
   `browser_evaluate`, `browser_wait_for`, `browser_console`,

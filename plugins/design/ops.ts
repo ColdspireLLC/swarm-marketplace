@@ -1,0 +1,623 @@
+// What an agent does with a design, the same from its tools (tools.ts)
+// and its shell (cli.ts): each an action on the calling thread's design,
+// answered in words the agent reads, with a picture where it asked for
+// one. What a turn changes is remembered frame by frame as it was before
+// (store.ts's turns), so the turn's card in the timeline can put it back.
+import { call, fs, ui } from "swarm";
+import { ChromiumError } from "./chromium";
+import { bump, capture, message, peek, record, redo, repin, restore, serial, session, showPage, stage, StageError, state, toBase64, undo, type Selection, type Session } from "./engine";
+import * as store from "./store";
+import { DesignError, type FrameDoc, type Work } from "./store";
+
+export type Out = { text: string; image?: Uint8Array };
+
+const DEVICES: Record<string, [number, number]> = { desktop: [1440, 900], laptop: [1280, 800], tablet: [768, 1024], phone: [390, 844] };
+
+// ---- which design ----
+
+/** The design an action is on: the one named, else the thread's own. */
+export function workOf(thread: string, id?: string): Work {
+	if (id) return store.need(id);
+	const w = thread ? store.linked(thread) : undefined;
+	if (!w) throw new DesignError("This thread has no design yet: design_create starts one, design_open takes one from the library (design_status lists them).");
+	return w;
+}
+
+function frameOf(w: Work, id: string | undefined) {
+	const key = String(id ?? "").trim();
+	if (!key) {
+		if (w.frames.length === 1) return w.frames[0]!;
+		throw new DesignError(w.frames.length ? `Say which frame: ${w.frames.map((f) => `${f.id} "${f.title}"`).join(", ")}.` : "This design has no frame yet: design_frame draws one.");
+	}
+	const f = w.frames.find((m) => m.id === key) ?? w.frames.find((m) => m.title.toLowerCase() === key.toLowerCase());
+	if (!f) throw new DesignError(`There's no frame ${key} in "${w.title}": it has ${w.frames.map((m) => `${m.id} "${m.title}"`).join(", ") || "none"}.`);
+	return f;
+}
+
+// ---- turns ----
+
+/** The timeline's last item of each thread with a design, which a turn's card comes after. */
+const lastItem = new Map<string, number>();
+/** The turn each thread's agent is in, once it changed a design in it. */
+const openTurn = new Map<string, number>();
+type CardMeta = Omit<store.Turn, "before">;
+const cards = new Map<string, { meta: CardMeta; card: { update(): void; remove(): void } }>();
+
+/** What the core tells of the threads: where each timeline is, and where a turn ends. */
+export function onEvent(e: { type: string; thread?: string; data?: unknown }) {
+	const thread = e.thread ?? "";
+	if (!thread) return;
+	if (e.type === "item.added") {
+		const id = Number((e.data as { Item?: { id?: number } } | undefined)?.Item?.id);
+		// Only where a design is, so the map holds no more than the threads that draw.
+		if (id > 0 && (store.linked(thread) || lastItem.has(thread))) lastItem.set(thread, id);
+	} else if (e.type === "prompt.delivered" || e.type === "turn.ended") {
+		// The row above the composer that says the agent is drawing goes with the turn.
+		watched.delete(thread);
+		if (openTurn.delete(thread)) bump();
+	} else if (e.type === "thread.deleted") {
+		lastItem.delete(thread);
+		openTurn.delete(thread);
+		watched.delete(thread);
+		for (const [k, c] of cards) {
+			if (c.meta.thread !== thread) continue;
+			c.card.remove();
+			cards.delete(k);
+		}
+		void store.forgetThread(thread).catch(() => {});
+	}
+}
+
+/** The threads whose Design panel was asked for in the turn they're in: once a turn, so one the user closed stays closed. */
+const watched = new Set<string>();
+
+/**
+ * Shows the Design panel beside a thread whose agent has begun on a
+ * design, where Swarm lets a plugin ask (ui.showPanel): the user watches
+ * it drawn without looking for it. Once a turn.
+ */
+function watch(thread: string) {
+	if (!thread || watched.has(thread)) return;
+	watched.add(thread);
+	// A Swarm from before the call leaves the panel to the turn's card and the row above the composer.
+	if (typeof ui.showPanel === "function") ui.showPanel(thread, "design");
+}
+
+/** The design a thread's agent has changed in the turn it's in, if it has. */
+export function drawingNow(thread: string): Work | undefined {
+	return openTurn.has(thread) ? store.linked(thread) : undefined;
+}
+
+/** Notes how frames are before an agent's turn first changes them, and gives the turn. */
+async function before(thread: string, w: Work, frames: string[]): Promise<store.Turn | null> {
+	if (!thread) return null;
+	let n = openTurn.get(thread);
+	let t = n ? await store.turn(thread, n) : null;
+	if (!t || t.work !== w.id) {
+		t = await store.beginTurn(thread, w.id, lastItem.get(thread) ?? 0);
+		openTurn.set(thread, (n = t.turn));
+	}
+	watch(thread);
+	for (const id of frames) if (!(id in t.before)) t.before[id] = await store.frame(w.id, id);
+	return t;
+}
+
+/** Notes what the turn did, and shows (or updates) its card. */
+async function after(t: store.Turn | null, created: string[], updated: string[]) {
+	if (!t) return;
+	for (const id of created) if (!t.created.includes(id)) t.created.push(id);
+	for (const id of updated) if (!t.created.includes(id) && !t.updated.includes(id)) t.updated.push(id);
+	await store.saveTurn(t);
+	const { before: _b, ...meta } = t;
+	showCard(meta);
+}
+
+const cardKey = (m: { thread: string; turn: number }) => `${m.thread}/${m.turn}`;
+
+/** A turn's card in its thread's timeline. Its drawing is the panel's (cards.tsx), set as the plugin starts. */
+export const drawing: { card: (m: CardMeta) => unknown } = { card: () => null };
+
+function showCard(meta: CardMeta) {
+	const key = cardKey(meta);
+	const have = cards.get(key);
+	if (have) {
+		have.meta = meta;
+		have.card.update();
+		return;
+	}
+	const entry = { meta, card: null as unknown as { update(): void; remove(): void } };
+	entry.card = ui.timelineCard(meta.thread, { id: `turn-${meta.turn}`, after: meta.item || undefined, render: () => drawing.card(entry.meta) as never });
+	cards.set(key, entry);
+	// A thread keeps its last forty turns (store.ts): the card of the one that just went goes too.
+	const old = cardKey({ thread: meta.thread, turn: meta.turn - store.LIMITS.turnsKept });
+	cards.get(old)?.card.remove();
+	cards.delete(old);
+}
+
+/** The cards of the turns kept, as the plugin starts. */
+export async function restoreCards() {
+	for (const meta of await store.turnCards()) showCard(meta);
+}
+
+/** Puts a turn's frames back as they were before it. */
+export async function restoreTurn(thread: string, n: number): Promise<string> {
+	const t = await store.turn(thread, n);
+	if (!t || !store.get(t.work)) throw new DesignError("That turn's design is gone.");
+	if (!Object.keys(t.before).length) throw new DesignError("What this turn changed was too large to keep: undo it frame by frame instead.");
+	const s = await session(t.work);
+	await restore(s, "Restore previous version", t.before);
+	t.restored = true;
+	await store.saveTurn(t);
+	const { before: _b, ...meta } = t;
+	showCard(meta);
+	return `Restored "${store.need(t.work).title}" to before that turn.`;
+}
+
+/** Forgets a design's cards: it was deleted. */
+export function forgetCards(work: string) {
+	for (const [k, c] of cards) {
+		if (c.meta.work !== work) continue;
+		c.card.remove();
+		cards.delete(k);
+	}
+}
+
+// ---- reading ----
+
+const size = (f: { w: number; h: number }) => `${Math.round(f.w)}×${Math.round(f.h)}`;
+
+/** What the user has selected on a design's canvas, in words; "" for nothing. */
+export function selectionLine(w: Work): string {
+	const sel = peek(w.id)?.sel;
+	if (!sel) return "";
+	return describeSelection(sel);
+}
+
+export function describeSelection(sel: Selection): string {
+	if (sel.kind === "frame") return `frame ${sel.frame} "${sel.title}"`;
+	const items = sel.items.map((i) => `#${i.id} <${i.tag}>${i.preview ? ` "${i.preview.slice(0, 60)}"` : ""} (${i.w}×${i.h})`);
+	return `in frame ${sel.frame} "${sel.title}": ${items.join(", ")}`;
+}
+
+function summary(w: Work, own: boolean): string[] {
+	const lines = [`Design ${w.id} "${w.title}"${own ? " (this thread's)" : ""}: ${w.frames.length ? `${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}` : "no frame yet"}`];
+	if (w.pages.length === 1) {
+		for (const f of w.frames) lines.push(`- ${f.id} "${f.title}" ${size(f)}`);
+		return lines;
+	}
+	// More pages than one: each with its frames, and the one the canvas shows.
+	const on = peek(w.id)?.pageId ?? store.pageIn(w, w.shown);
+	for (const p of w.pages) {
+		lines.push(`Page "${p.title}"${p.id === on ? " (the one the canvas shows)" : ""}:`);
+		const frames = w.frames.filter((f) => f.page === p.id);
+		for (const f of frames) lines.push(`- ${f.id} "${f.title}" ${size(f)}`);
+		if (!frames.length) lines.push("- no frame yet");
+	}
+	return lines;
+}
+
+/** The page an action names, by its title or id: made, where there's none of that title yet. */
+async function pageFor(w: Work, ref: string | undefined, or: string): Promise<string> {
+	const key = String(ref ?? "").trim();
+	if (!key) return store.pageIn(w, or);
+	return (store.page(w, key) ?? (await store.addPage(w.id, key))).id;
+}
+
+/** Has the canvas show the page a frame is on: what an agent draws, or points at, is seen. */
+async function toPage(s: Session, w: Work, frame: string) {
+	const f = w.frames.find((m) => m.id === frame);
+	if (f) await showPage(s, f.page);
+}
+
+export async function status(thread: string, all = false, design?: string): Promise<Out> {
+	const own = design ? store.need(design) : thread ? store.linked(thread) : undefined;
+	const lines: string[] = [];
+	if (own) {
+		lines.push(...summary(own, !design));
+		const sel = selectionLine(own);
+		if (sel) lines.push(`The user has selected ${sel}.`);
+		if (own.open) lines.push(`${own.open} open comment${own.open === 1 ? "" : "s"} (design_comments reads them).`);
+	} else {
+		lines.push("This thread has no design yet. design_create starts one: read the design skill first, and post your brief before drawing.");
+	}
+	const others = store.list().filter((w) => w.id !== own?.id);
+	if (others.length) {
+		lines.push("", all ? "The library:" : "Lately in the library (design_open takes one):");
+		for (const w of others.slice(0, all ? 100 : 6)) lines.push(`- ${w.id} "${w.title}", ${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}`);
+	}
+	if (state.error) lines.push("", `The canvas can't draw now: ${state.error}`);
+	return { text: lines.join("\n") };
+}
+
+export type Read = { design?: string; frame?: string; element?: string; format?: "tree" | "html"; depth?: number; styles?: string[] };
+
+export async function read(thread: string, o: Read): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const f = frameOf(w, o.frame);
+	const s = await session(w.id);
+	if (o.styles?.length) {
+		const items = await stage<{ id: string; tag: string; x: number; y: number; w: number; h: number; styles: Record<string, string>; inline: Record<string, string> }[]>(s, "styles", f.id, o.styles);
+		return { text: items.map((i) => `#${i.id} <${i.tag}> ${i.w}×${i.h} at ${i.x},${i.y}\n` + Object.entries(i.styles).map(([k, v]) => `  ${k}: ${v}`).join("\n") + (Object.keys(i.inline).length ? `\n  set on it: ${Object.entries(i.inline).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "")).join("\n\n") };
+	}
+	if (o.format === "html") {
+		const r = await stage<{ html: string; css?: string; fonts?: string[] }>(s, "html", f.id, o.element ?? "");
+		const parts = [r.html];
+		if (r.css) parts.unshift(`<style>\n${r.css}\n</style>`);
+		if (r.fonts?.length) parts.unshift(r.fonts.map((u) => `<link rel="stylesheet" href="${u}">`).join("\n"));
+		const text = parts.join("\n");
+		return { text: text.length > 120_000 ? text.slice(0, 120_000) + "\n… (cut: read a part by its element)" : text };
+	}
+	const r = await stage<{ text: string; contentHeight: number; elements: number }>(s, "outline", f.id, { id: o.element, depth: o.depth });
+	const head = `Frame ${f.id} "${f.title}" ${size(f)}, ${r.elements} elements${r.contentHeight > f.h + 1 ? `; its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - f.h)} past the frame (design_layout height: "fit")` : ""}. Each line: #id tag.classes width×height at x,y "its own text".`;
+	return { text: `${head}\n${r.text || "(empty)"}` };
+}
+
+// ---- writing ----
+
+export async function create(thread: string, o: { title?: string; project?: string; agent?: boolean }): Promise<Out> {
+	const w = await store.create({ title: o.title ?? "", project: o.project, thread });
+	if (thread) await store.link(thread, w.id);
+	// An agent's new design opens beside its thread, empty until it draws; one the user makes is where they made it.
+	if (o.agent) watch(thread);
+	bump();
+	return { text: `Made design ${w.id} "${w.title}", now this thread's: the user sees it in the Design panel beside the thread. Draw its first frame with design_frame.` };
+}
+
+export async function openWork(thread: string, id: string): Promise<Out> {
+	const w = store.need(id);
+	if (w.archived) throw new DesignError(`"${w.title}" is archived: the user restores it from Design's library.`);
+	if (!thread) throw new DesignError("A thread takes a design: run it from a thread.");
+	await store.link(thread, w.id);
+	watch(thread);
+	bump();
+	return { text: [`"${w.title}" is this thread's design now.`, ...summary(w, true)].join("\n") };
+}
+
+function sizeFrom(o: { device?: string; width?: number; height?: number | string }): { w: number; h: number | "fit" } {
+	const dev = o.device ? DEVICES[o.device.toLowerCase()] : undefined;
+	if (o.device && !dev) throw new DesignError(`${o.device} isn't a device: desktop (1440×900), laptop (1280×800), tablet (768×1024) or phone (390×844), or give width and height.`);
+	const w = Math.round(Number(o.width ?? dev?.[0] ?? 1440));
+	const h = o.height === "fit" ? "fit" : Math.round(Number(o.height ?? dev?.[1] ?? 900));
+	if (!(w >= 16 && w <= 4096)) throw new DesignError("A frame is 16 to 4096 wide.");
+	if (h !== "fit" && !(h >= 16 && h <= 16384)) throw new DesignError('A frame is 16 to 16384 tall, or "fit" for as tall as its content.');
+	return { w, h };
+}
+
+type PutResult = { frame: FrameDoc; dropped: string[]; contentHeight: number; top: { id: string; tag: string; text: string }[] };
+
+const droppedLines = (dropped: string[]) => (dropped.length ? ["Left out (nothing else changed):", ...dropped.map((d) => `- ${d}`)] : []);
+
+export type Put = { design?: string; frame?: string; page?: string; title?: string; device?: string; width?: number; height?: number | string; html: string; fonts?: string[]; x?: number; y?: number };
+
+/** Draws a frame from an agent's HTML: a new one, or one's document replaced. */
+export async function putFrame(thread: string, o: Put): Promise<Out> {
+	const w = workOf(thread, o.design);
+	if (typeof o.html !== "string" || !o.html.trim()) throw new DesignError("Give the frame's html.");
+	const have = o.frame ? frameOf(w, o.frame) : undefined;
+	const s = await session(w.id);
+	return serial(s, async () => {
+		const id = have?.id ?? (await store.nextFrameId(w.id));
+		const t = await before(thread, w, have ? [id] : []);
+		const explicit = o.device !== undefined || o.width !== undefined || o.height !== undefined;
+		const z = have && !explicit ? null : sizeFrom(o);
+		// A new frame goes on the page named, else the one the canvas shows; one redrawn stays where it is unless told.
+		const page = have && !o.page ? have.page : await pageFor(w, o.page, s.pageId);
+		const at = have ? null : await store.nextPlace(w.id, page);
+		const r = await stage<PutResult>(s, "put", { id, page, title: o.title ? store.cleanTitle(o.title, "") : undefined, html: o.html, fonts: o.fonts, w: z?.w ?? have?.w, h: z?.h ?? have?.h, x: o.x ?? at?.x, y: o.y ?? at?.y });
+		try {
+			await record(s, have ? `Agent: redraw ${r.frame.title}` : `Agent: draw ${r.frame.title}`, [r.frame]);
+		} catch (e) {
+			// It couldn't be kept (a limit): the canvas shows what's kept.
+			if (!have) await stage(s, "remove", id).catch(() => {});
+			throw e;
+		}
+		if (!have && t) t.before[id] = null;
+		await after(t, have ? [] : [id], have ? [id] : []);
+		await showPage(s, page);
+		if (!have && w.frames.filter((f) => f.page === page).length > 1) await stage(s, "reveal", id).catch(() => {});
+		bump();
+		const over = r.contentHeight > r.frame.h + 1;
+		const where = w.pages.length > 1 ? `, on its page "${w.pages.find((p) => p.id === page)?.title}"` : "";
+		return {
+			text: [
+				`${have ? "Redrew" : "Drew"} frame ${id} "${r.frame.title}" ${size(r.frame)} in "${w.title}"${where}.`,
+				over ? `Its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame, which clips it: design_layout with height "fit" (or a height), unless it's meant to scroll.` : "",
+				r.top.length ? `Its top elements: ${r.top.map((e) => `#${e.id} <${e.tag}>`).join(", ")}${r.top.length >= 30 ? ", …" : ""}. design_read gives the rest.` : "It's empty.",
+				...droppedLines(r.dropped),
+				"Look at it before going on: design_screenshot.",
+			]
+				.filter(Boolean)
+				.join("\n"),
+		};
+	});
+}
+
+type Applied = { frame: FrameDoc; created: string[]; changed: string[]; dropped: string[]; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
+
+/** Applies edits to a frame's elements: all of them, or none. */
+export async function edit(thread: string, o: { design?: string; frame?: string; operations: unknown[] }, who: "agent" | "user" = "agent"): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const f = frameOf(w, o.frame);
+	const s = await session(w.id);
+	return serial(s, async () => {
+		const t = who === "agent" ? await before(thread, w, [f.id]) : null;
+		const r = await stage<Applied>(s, "apply", f.id, o.operations, who);
+		await record(s, who === "agent" ? `Agent: edit ${f.title}` : "Edit", [r.frame]);
+		await after(t, [], [f.id]);
+		bump();
+		const lines = [`Edited frame ${f.id} "${f.title}": ${o.operations.length} operation${o.operations.length === 1 ? "" : "s"} applied.`];
+		if (r.created.length) lines.push(`Made: ${r.created.map((id) => `#${id}`).join(", ")}.`);
+		for (const d of r.duplicates) lines.push(`Copy of #${d.source}: #${d.id}${d.texts.length ? `, its texts ${d.texts.map((x) => `#${x.id} "${x.text}"`).join(", ")}` : ""}.`);
+		if (r.contentHeight > r.frame.h + 1) lines.push(`Its content is now ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame: design_layout with height "fit".`);
+		lines.push(...droppedLines(r.dropped));
+		return { text: lines.join("\n") };
+	});
+}
+
+export type Layout = { design?: string; frame?: string; page?: string; title?: string; x?: number; y?: number; width?: number; height?: number | string; device?: string; delete?: boolean; duplicate?: boolean; rename_design?: string };
+
+/** A frame's name, place and size; a copy of it; its removal; the design's name. */
+export async function layout(thread: string, o: Layout, who: "agent" | "user" = "agent"): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const said: string[] = [];
+	if (o.rename_design !== undefined) {
+		await store.rename(w.id, o.rename_design);
+		said.push(`The design is "${w.title}" now.`);
+		bump();
+		if (o.frame === undefined && !o.delete && !o.duplicate && o.title === undefined && o.width === undefined && o.height === undefined && o.device === undefined && o.x === undefined && o.y === undefined) return { text: said.join("\n") };
+	}
+	const f = frameOf(w, o.frame);
+	const s = await session(w.id);
+	return serial(s, async () => {
+		const agent = who === "agent";
+		if (o.delete) {
+			const t = agent ? await before(thread, w, [f.id]) : null;
+			await stage(s, "remove", f.id);
+			await record(s, agent ? `Agent: delete ${f.title}` : "Delete frame", [], [f.id]);
+			await after(t, [], [f.id]);
+			await repin(w.id);
+			bump();
+			return { text: [...said, `Deleted frame ${f.id} "${f.title}".`].join("\n") };
+		}
+		if (o.duplicate) {
+			const doc = await stage<FrameDoc>(s, "kept", f.id);
+			const id = await store.nextFrameId(w.id);
+			const t = agent ? await before(thread, w, []) : null;
+			const page = await pageFor(w, o.page, doc.page);
+			const at = await store.nextPlace(w.id, page);
+			const copy: FrameDoc = { ...doc, id, page, title: store.cleanTitle(o.title ?? `${doc.title} copy`, "Frame"), x: o.x ?? at.x, y: o.y ?? at.y };
+			await stage(s, "restore", copy);
+			try {
+				await record(s, agent ? `Agent: copy ${f.title}` : "Duplicate frame", [copy]);
+			} catch (e) {
+				await stage(s, "remove", id).catch(() => {});
+				throw e;
+			}
+			if (t) t.before[id] = null;
+			await after(t, [id], []);
+			await showPage(s, page);
+			if (agent) await stage(s, "reveal", id).catch(() => {});
+			else await stage(s, "select", id, []).catch(() => {});
+			bump();
+			return { text: [...said, `Copied frame ${f.id} as ${id} "${copy.title}", with the same element ids.`].join("\n") };
+		}
+		const l: Record<string, unknown> = {};
+		if (o.title !== undefined) l.title = store.cleanTitle(o.title, f.title);
+		if (o.x !== undefined) l.x = Number(o.x);
+		if (o.y !== undefined) l.y = Number(o.y);
+		if (o.device !== undefined || o.width !== undefined || o.height !== undefined) {
+			const z = sizeFrom({ device: o.device, width: o.width ?? (o.device ? undefined : f.w), height: o.height ?? (o.device ? undefined : f.h) });
+			l.w = z.w;
+			l.h = z.h;
+		}
+		if (o.page !== undefined) {
+			// To another page: right of what's there.
+			const to = await pageFor(w, o.page, f.page);
+			if (to !== f.page) {
+				l.page = to;
+				if (o.x === undefined && o.y === undefined) Object.assign(l, await store.nextPlace(w.id, to));
+			}
+		}
+		if (!Object.keys(l).length) throw new DesignError("Say what to change: title, page, x, y, width, height, device, duplicate or delete.");
+		const t = agent ? await before(thread, w, [f.id]) : null;
+		const r = await stage<{ frame: FrameDoc; contentHeight: number }>(s, "layout", f.id, l);
+		await record(s, agent ? `Agent: lay out ${f.title}` : "Frame", [r.frame]);
+		// What an agent moves to another page is followed there; what the user moves leaves them where they are.
+		if (agent && typeof l.page === "string") await showPage(s, l.page);
+		await after(t, [], [f.id]);
+		bump();
+		return { text: [...said, `Frame ${f.id} "${r.frame.title}" is ${size(r.frame)} at ${r.frame.x},${r.frame.y}.${r.contentHeight > r.frame.h + 1 ? ` Its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past it.` : ""}`].join("\n") };
+	});
+}
+
+export type Pages = { design?: string; add?: string; rename?: string; title?: string; remove?: string; show?: string };
+
+/** A design's pages: listed, one added, named, taken away once it's empty, or shown on the canvas. */
+export async function pages(thread: string, o: Pages): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const said: string[] = [];
+	const named = (ref: string) => {
+		const p = store.page(w, ref);
+		if (!p) throw new DesignError(`There's no page ${ref} in "${w.title}": it has ${w.pages.map((x) => `"${x.title}"`).join(", ")}.`);
+		return p;
+	};
+	if (o.add !== undefined) said.push(`Added the page "${(await store.addPage(w.id, o.add)).title}": design_frame draws on it with page: its title.`);
+	if (o.rename !== undefined) {
+		const p = named(o.rename);
+		await store.renamePage(w.id, p.id, o.title ?? "");
+		said.push(`The page is "${p.title}" now.`);
+	}
+	if (o.remove !== undefined) {
+		const p = named(o.remove);
+		const s = peek(w.id);
+		if (s?.pageId === p.id) await showPage(s, "");
+		await store.removePage(w.id, p.id);
+		said.push(`Took the page "${p.title}" away.`);
+	}
+	if (o.show !== undefined) {
+		const p = named(o.show);
+		await showPage(await session(w.id), p.id);
+		said.push(`The canvas shows the page "${p.title}".`);
+	}
+	bump();
+	const on = peek(w.id)?.pageId ?? store.pageIn(w, w.shown);
+	return { text: [...said, ...w.pages.map((p) => `Page "${p.title}"${p.id === on ? " (shown)" : ""}: ${w.frames.filter((f) => f.page === p.id).length} frames`)].join("\n") };
+}
+
+/** Selects a frame or its elements on the canvas, as the user does by clicking: to point at them. */
+export async function select(thread: string, o: { design?: string; frame?: string; elements?: string[]; clear?: boolean }): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const s = await session(w.id);
+	if (o.clear) {
+		await stage(s, "select", "", []);
+		return { text: "Nothing is selected now." };
+	}
+	const f = frameOf(w, o.frame);
+	await toPage(s, w, f.id);
+	const sel = await stage<Selection | null>(s, "select", f.id, o.elements ?? []);
+	await stage(s, "reveal", f.id).catch(() => {});
+	bump();
+	return { text: sel ? `Selected ${describeSelection(sel)}: the user sees it marked on the canvas.` : "Nothing is selected." };
+}
+
+/** Takes back the design's last change, or makes the last one undone again: the canvas's own undo. */
+export async function undoLast(thread: string, design: string | undefined, again: boolean): Promise<Out> {
+	const w = workOf(thread, design);
+	const s = await session(w.id);
+	const label = again ? await redo(s) : await undo(s);
+	return { text: label ? `${again ? "Redid" : "Undid"}: ${label}.` : again ? "Nothing to redo." : "Nothing to undo: the canvas remembers the changes made since it opened." };
+}
+
+// ---- pictures ----
+
+/** Keeps a picture with the thread, for its reply to show: the Markdown line. */
+async function showLine(thread: string, data: Uint8Array, caption: string): Promise<string> {
+	const path = await call("KeepMedia", { thread, file: toBase64(data) });
+	return `![${caption.replace(/[[\]]/g, "")}](<${String(path).replace(/\\/g, "/")}>)`;
+}
+
+/** The line that shows a picture to the user, or why there's none: Design may not have been granted to add pictures to threads. */
+async function shown(thread: string, data: Uint8Array, caption: string): Promise<string> {
+	try {
+		return `To show it to the user, put this line in your reply: ${await showLine(thread, data, caption)}`;
+	} catch (e) {
+		return `It can't be shown in your reply (${message(e)}): the user sees the frame on the canvas, in the Design panel.`;
+	}
+}
+
+const MAX_SHOT = 6_000_000;
+
+/** A frame drawn alone, as it's kept: with nothing of the canvas over it. */
+export async function picture(w: Work, frame: string, o: { element?: string; scale?: number } = {}): Promise<{ bytes: Uint8Array; scale: number; title: string }> {
+	const s = await session(w.id);
+	const doc = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", frame);
+	let scale = o.scale === 2 ? 2 : 1;
+	// A whole frame of many pixels is drawn smaller rather than refused.
+	if (!o.element && doc.w * doc.h * scale * scale > MAX_SHOT) scale = Math.max(0.25, Math.sqrt(MAX_SHOT / (doc.w * doc.h)));
+	return { bytes: await capture(doc, { scale, element: o.element, format: "png" }), scale, title: doc.title };
+}
+
+export async function screenshot(thread: string, o: { design?: string; frame?: string; element?: string; scale?: number; show?: boolean }): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const f = frameOf(w, o.frame);
+	const p = await picture(w, f.id, o);
+	const what = o.element ? `#${o.element.replace(/^#/, "")} of frame ${f.id} "${f.title}", with what's around it` : `frame ${f.id} "${f.title}" ${size(f)}`;
+	const lines = [`A picture of ${what}${p.scale !== 1 ? `, at ${Math.round(p.scale * 100)}%` : ""}.`];
+	if (o.show && thread) lines.push(await shown(thread, p.bytes, `${w.title}: ${f.title}`));
+	lines.push("Review it before your next change: spacing and alignment, type (sizes, line lengths, last lines), contrast, the palette against your brief, and anything clipped, empty or repeated.");
+	return { text: lines.join("\n"), image: p.bytes };
+}
+
+const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml" };
+
+const isAbsolute = (p: string) => p.startsWith("/") || p.startsWith("~") || /^[A-Za-z]:[\\/]/.test(p);
+const join = (dir: string, p: string) => (isAbsolute(p) || !dir ? p : `${dir.replace(/[\\/]+$/, "")}/${p}`);
+
+/** Adds a picture file to a design, for its frames to name. */
+export async function asset(thread: string, o: { design?: string; path: string; name?: string }, dir: string): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const path = join(dir, String(o.path ?? "").trim());
+	if (!path) throw new DesignError("Give the picture's path.");
+	const base = path.split(/[\\/]/).pop() ?? "";
+	const ext = (base.split(".").pop() ?? "").toLowerCase();
+	const mime = MIME[ext];
+	if (!mime) throw new DesignError(`${base} isn't a picture a design takes: PNG, JPEG, GIF, WebP, AVIF or SVG.`);
+	let bytes: Uint8Array;
+	try {
+		bytes = await fs.readBytes(path);
+	} catch (e) {
+		throw new DesignError(`Couldn't read ${path}: ${message(e)}`);
+	}
+	if (bytes.length > store.LIMITS.assetBytes) throw new DesignError(`${base} is ${(bytes.length / (1 << 20)).toFixed(1)} MB: a design's picture is ${store.LIMITS.assetBytes >> 20} MB at most. Scale it down first.`);
+	const name = (o.name ?? base).toLowerCase().replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || `picture.${ext}`;
+	const ref = await store.addAsset(w.id, name, `data:${mime};base64,${toBase64(bytes)}`);
+	const s = peek(w.id);
+	if (s) await stage(s, "assets", await store.assets(w.id)).catch(() => {});
+	return { text: `Added ${base} to "${w.title}" as ${ref}: name it in a frame's <img src="${ref}">, or in its stylesheet as url(${ref}).` };
+}
+
+export type Export = { design?: string; frame?: string; format?: string; path?: string };
+
+/** A frame's bytes in a format: what an export writes, or the window saves. */
+export async function exported(w: Work, frame: string, format: string): Promise<{ bytes: Uint8Array | string; ext: string; title: string }> {
+	const s = await session(w.id);
+	const doc = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", frame);
+	if (format === "html") return { bytes: doc.html, ext: "html", title: doc.title };
+	if (format === "pdf") return { bytes: await capture(doc, { format: "pdf" }), ext: "pdf", title: doc.title };
+	if (format !== "png") throw new DesignError(`${format} isn't a format a frame exports as: png, pdf or html.`);
+	const scale = doc.w * doc.h * 4 > 24_000_000 ? 1 : 2;
+	return { bytes: await capture(doc, { scale, format: "png" }), ext: "png", title: doc.title };
+}
+
+export const fileName = (title: string) => title.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "frame";
+
+/** Writes a frame to a file, in the thread's folder unless the path says elsewhere. */
+export async function exportFrame(thread: string, o: Export, dir: string): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const f = frameOf(w, o.frame);
+	const format = String(o.format ?? (o.path?.split(".").pop() ?? "png")).toLowerCase();
+	const out = await exported(w, f.id, format);
+	const path = join(dir, o.path?.trim() || `${fileName(f.title)}.${out.ext}`);
+	try {
+		if (typeof out.bytes === "string") await fs.writeText(path, out.bytes);
+		else await fs.writeBytes(path, out.bytes);
+	} catch (e) {
+		throw new DesignError(`Couldn't write ${path}: ${message(e)}`);
+	}
+	return { text: `Wrote frame ${f.id} "${f.title}" to ${path}${format === "html" ? ": one self-contained page, its element ids kept as data-d" : ""}.` };
+}
+
+// ---- comments ----
+
+export type Comments = { design?: string; all?: boolean; reply?: string; text?: string; resolve?: string; reopen?: string; frame?: string; element?: string };
+
+export async function comments(thread: string, o: Comments, by: "agent" | "user" = "agent"): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const said: string[] = [];
+	if (o.reply) {
+		const c = await store.reply(w.id, o.reply, o.text ?? "", by);
+		said.push(`Replied to comment ${c.n}.`);
+	} else if (o.text) {
+		const f = frameOf(w, o.frame);
+		const c = await store.addComment(w.id, { frame: f.id, el: (o.element ?? "").replace(/^#/, ""), text: o.text, by });
+		said.push(`Added comment ${c.n} on frame ${f.id}.`);
+	}
+	if (o.resolve) said.push(`Resolved comment ${(await store.resolve(w.id, o.resolve, true)).n}.`);
+	if (o.reopen) said.push(`Reopened comment ${(await store.resolve(w.id, o.reopen, false)).n}.`);
+	if (said.length) {
+		await repin(w.id);
+		bump();
+	}
+	const list = (await store.comments(w.id)).filter((c) => o.all || !c.resolved);
+	const lines = [...said, list.length ? `${o.all ? "Comments" : "Open comments"} on "${w.title}":` : `No ${o.all ? "" : "open "}comments on "${w.title}".`];
+	for (const c of list) {
+		const frame = w.frames.find((f) => f.id === c.frame);
+		lines.push(`${c.n}. ${c.resolved ? "(resolved) " : ""}on frame ${c.frame}${frame ? ` "${frame.title}"` : ""}${c.el ? `, element #${c.el}` : ` at ${Math.round(c.x)},${Math.round(c.y)}`}, by ${c.by === "agent" ? "an agent" : "the user"}: ${c.text}`);
+		for (const r of c.replies) lines.push(`   ${r.by === "agent" ? "agent" : "user"}: ${r.text}`);
+	}
+	if (list.some((c) => !c.resolved) && by === "agent") lines.push("Reply to each you act on (reply, text), and resolve it once it's done.");
+	return { text: lines.join("\n") };
+}
+
+/** What an action's failure says to who asked. */
+export const said = (e: unknown) => (e instanceof DesignError || e instanceof StageError || e instanceof ChromiumError ? e.message : `Failed: ${message(e)}`);

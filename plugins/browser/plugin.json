@@ -1,8 +1,8 @@
 {
-	"$schema": "./plugin.schema.json",
+	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
 	"id": "browser",
 	"name": "Browser",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "A browser beside each thread: pages live in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. A headless Chromium on the machine the agents work on, so localhost is their dev server.",
 	"adds": [
 		"Side panel",
@@ -458,7 +458,7 @@
 		{
 			"name": "emulate",
 			"title": "Viewport and color scheme",
-			"description": "Set this thread's pages' viewport: fill (the size of the user's panel), desktop (1440x900), laptop (1280x800), tablet (820x1180), phone (390x844), or WIDTHxHEIGHT, turned on its side with landscape; a zoom for a page that fills the panel; and their prefers-color-scheme: system, light or dark. The size only, not the user agent.",
+			"description": "Set this thread's pages' viewport: fill (the size of the user's panel), desktop (1440x900), laptop (1280x800), tablet (820x1180), phone (390x844), or WIDTHxHEIGHT, turned on its side with landscape; a zoom for a page that fills the panel; and their prefers-color-scheme: system (Swarm's own theme, light or dark as the user's window is), light or dark. The size only, not the user agent.",
 			"presentation": {
 				"label": {
 					"pending": "Sizing the page",

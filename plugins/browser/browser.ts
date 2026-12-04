@@ -750,8 +750,14 @@ async function attach(cdp: Cdp, tv: ThreadView, t: Tab, target: string) {
 
 const applySize = (cdp: Cdp, t: Tab, z: Size) => cdp.send("Emulation.setDeviceMetricsOverride", { width: z.width, height: z.height, deviceScaleFactor: z.dpr, mobile: false }, t.session);
 
-const applyScheme = (cdp: Cdp, t: Tab, scheme: Scheme) =>
-	cdp.send("Emulation.setEmulatedMedia", { features: scheme === "system" ? [] : [{ name: "prefers-color-scheme", value: scheme }] }, t.session);
+/** Whether the window that last drew a page is dark (a framebuffer's theme event); null until one said, and on a Swarm from before it. */
+let windowDark: boolean | null = null;
+
+/** A thread's pages' color scheme: the one chosen, or, left to the system, Swarm's own theme's, as a browser follows its system's. */
+const applyScheme = (cdp: Cdp, t: Tab, scheme: Scheme) => {
+	const value = scheme !== "system" ? scheme : windowDark === null ? "" : windowDark ? "dark" : "light";
+	return cdp.send("Emulation.setEmulatedMedia", { features: value ? [{ name: "prefers-color-scheme", value }] : [] }, t.session);
+};
 
 /** Why an address didn't load, in words; "" for a load Chromium gave up for a download, which is none. */
 const failure = (url: string, error: string) => (error === "net::ERR_ABORTED" ? "" : `Couldn't load ${url}: ${error}`);
@@ -1257,6 +1263,17 @@ function input(tv: ThreadView, e: FramebufferInput) {
 		tv.paste = e.text;
 		return;
 	}
+	if (e.type === "theme") {
+		// The window's theme turned: the pages left to the system's scheme turn with it.
+		if (e.dark === windowDark) return;
+		windowDark = e.dark;
+		for (const v of allViews()) {
+			if (v.scheme !== "system") continue;
+			const cdp = live(v);
+			if (cdp) for (const t of v.tabs) if (t.session) void applyScheme(cdp, t, v.scheme).catch(() => {});
+		}
+		return;
+	}
 	if (e.type === "size") {
 		const place = { width: e.width / e.scale, height: e.height / e.scale, scale: e.scale };
 		// The preview above the composer is no place to fit a page to: it's drawn there small, at the size it has.
@@ -1274,7 +1291,9 @@ function input(tv: ThreadView, e: FramebufferInput) {
 	const cdp = live(tv);
 	if (!t?.session || !cdp || t.dialog) return;
 	t.used = Date.now();
-	const k = tv.fbW > 0 ? tv.size.width / tv.fbW : 1;
+	// By the framebuffer's size the point was placed on, which a resize just made may be newer than.
+	const placed = e.type === "pointer" && e.width > 0 ? e.width : tv.fbW;
+	const k = placed > 0 ? tv.size.width / placed : 1;
 	const where = e.type === "pointer" ? { x: Math.round(e.x * k * 100) / 100, y: Math.round(e.y * k * 100) / 100 } : { x: 0, y: 0 };
 	if (taking.input?.(tv, t, e, where)) return;
 	// The agent is on the page: the user's presses and keys wait until they take it, so the two don't act at once.
