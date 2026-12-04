@@ -1,0 +1,1816 @@
+// The canvas: the page Design's Chromium draws, whose picture the window
+// shows. This file is JavaScript, loaded as text (main's `import STAGE
+// from "./stage.txt"`) and evaluated in that page, never in the plugin's
+// own engine. Each frame of a design is an iframe of its own document,
+// sandboxed without scripts, laid out on a world the camera pans and
+// zooms; what's drawn over them (titles, the selection, handles, pins)
+// is this page's. The plugin calls window.__design, and is told what the
+// user does through the binding __designTell.
+(() => {
+	"use strict";
+	if (window.__design) return;
+
+	const tell = (o) => {
+		try {
+			window.__designTell(JSON.stringify(o));
+		} catch {
+			// no plugin listening: a page opened by hand
+		}
+	};
+
+	// ---- what a design may hold ----
+
+	const FONT_CSS = "https://fonts.googleapis.com/";
+	const FONT_FILES = "https://fonts.gstatic.com/";
+	const CSP = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:";
+	/** Elements that run, load or embed something: left out, with what's in them. */
+	const DROP = new Set(["script", "noscript", "iframe", "frame", "frameset", "object", "embed", "applet", "meta", "base", "link", "title", "audio", "video", "source", "track", "template", "portal", "math", "foreignobject", "animate", "animatemotion", "animatetransform", "set", "handler", "listener"]);
+	const URL_ATTRS = new Set(["src", "href", "xlink:href", "poster", "data", "action", "formaction", "background", "srcset", "ping", "manifest", "codebase", "longdesc", "usemap"]);
+	const NEVER_ATTRS = new Set(["srcdoc", "sandbox", "contenteditable", "autofocus", "target", "nonce", "integrity", "data-asset", "is"]);
+	const IMAGE = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i;
+
+	/** An address a design may name: a picture inline, one of the design's own, or a part of the same document. */
+	const ownUrl = (u) => IMAGE.test(u) || /^asset:[\w.-]+$/.test(u) || u.startsWith("#");
+
+	/** A stylesheet's text with what reaches elsewhere taken out: imports (Google Fonts' become fonts), and addresses that aren't the design's own. */
+	function cleanCss(css, out) {
+		css = String(css || "").replace(/@import\s+(?:url\(\s*)?(['"]?)([^'")\s;]+)\1\s*\)?[^;]*;?/gi, (_m, _q, url) => {
+			if (url.startsWith(FONT_CSS)) out.fonts.push(url);
+			else out.dropped.push(`@import of ${short(url)} (only Google Fonts load)`);
+			return "";
+		});
+		return cleanUrls(css, out, true);
+	}
+
+	function cleanUrls(text, out, fontFiles) {
+		return text.replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (m, _q, url) => {
+			url = url.trim();
+			if (ownUrl(url) || (fontFiles && url.startsWith(FONT_FILES))) return m;
+			out.dropped.push(`url(${short(url)}) (an address outside the design: add the picture with design_asset, or draw it)`);
+			return "none";
+		});
+	}
+
+	const short = (s) => (s.length > 60 ? s.slice(0, 57) + "…" : s);
+
+	/** Cleans a parsed tree in place: what runs or loads goes, and is noted. */
+	function cleanTree(root, out) {
+		const all = [...root.querySelectorAll("*")];
+		for (const el of all) {
+			// Gone with something it was in.
+			if (!root.contains(el)) continue;
+			const tag = el.localName.toLowerCase();
+			if (tag === "style") {
+				out.css += cleanCss(el.textContent, out) + "\n";
+				el.remove();
+				continue;
+			}
+			if (tag === "link") {
+				const href = el.getAttribute("href") || "";
+				if (/stylesheet/i.test(el.getAttribute("rel") || "") && href.startsWith(FONT_CSS)) out.fonts.push(href);
+				else if (/stylesheet/i.test(el.getAttribute("rel") || "")) out.dropped.push(`<link> to ${short(href)} (only Google Fonts load)`);
+				el.remove();
+				continue;
+			}
+			if (tag === "title") {
+				out.title = out.title || el.textContent.trim();
+				el.remove();
+				continue;
+			}
+			if (DROP.has(tag)) {
+				if (tag !== "meta" && tag !== "base") out.dropped.push(`<${tag}> (designs are static)`);
+				el.remove();
+				continue;
+			}
+			for (const a of [...el.attributes]) {
+				const name = a.name.toLowerCase();
+				const value = a.value.trim();
+				if (name.startsWith("on") || NEVER_ATTRS.has(name)) {
+					el.removeAttribute(a.name);
+					if (name.startsWith("on")) out.dropped.push(`${name} on <${tag}> (designs are static)`);
+				} else if (URL_ATTRS.has(name)) {
+					if (tag === "a" && name === "href") el.setAttribute("href", "#");
+					else if ((tag === "img" || tag === "image") && (name === "src" || name === "href" || name === "xlink:href") && ownUrl(value) && !value.startsWith("#")) continue;
+					else if (name.endsWith("href") && value.startsWith("#")) continue;
+					else {
+						el.removeAttribute(a.name);
+						if (value) out.dropped.push(`${name}="${short(value)}" on <${tag}> (an address outside the design: add the picture with design_asset, or draw it)`);
+					}
+				} else if (name === "style") {
+					const cleaned = cleanUrls(a.value, out, false).replace(/url\(\s*(['"]?)asset:[^)]*\)/gi, () => {
+						out.dropped.push("url(asset:…) in a style attribute (name the design's pictures in <img src> or in the stylesheet)");
+						return "none";
+					});
+					if (cleaned !== a.value) el.setAttribute("style", cleaned);
+				} else if (name === "data-d" && !/^e\d+$/.test(value)) {
+					el.removeAttribute(a.name);
+				}
+			}
+		}
+	}
+
+	/** A document or a fragment an agent wrote, as a frame keeps it. */
+	function sanitize(html) {
+		const out = { html: "", css: "", fonts: [], attrs: {}, title: "", dropped: [] };
+		const doc = new DOMParser().parseFromString(String(html ?? ""), "text/html");
+		cleanTree(doc.documentElement, out);
+		const pick = (el, name) => el.getAttribute(name) || undefined;
+		out.attrs = { bodyClass: pick(doc.body, "class"), bodyStyle: pick(doc.body, "style"), htmlClass: pick(doc.documentElement, "class"), htmlStyle: pick(doc.documentElement, "style") };
+		for (const k of Object.keys(out.attrs)) if (out.attrs[k] === undefined) delete out.attrs[k];
+		out.html = doc.body.innerHTML;
+		out.fonts = [...new Set(out.fonts)].slice(0, 12);
+		out.dropped = [...new Set(out.dropped)].slice(0, 40);
+		out.css = out.css.trim();
+		return out;
+	}
+
+	const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+	/** A frame's document, as its iframe loads it and as it's exported. */
+	function compose(f, bare) {
+		const a = f.attrs || {};
+		const attr = (name, v) => (v ? ` ${name}="${esc(v)}"` : "");
+		const css = (f.css || "").replace(/<\/(style)/gi, "<\\/$1");
+		return (
+			`<!doctype html><html${attr("class", a.htmlClass)}${attr("style", a.htmlStyle)}><head><meta charset="utf-8">` +
+			`<meta http-equiv="Content-Security-Policy" content="${CSP}">` +
+			`<meta name="viewport" content="width=${Math.round(f.w)}">` +
+			(bare ? `<title>${esc(f.title || "")}</title>` : "") +
+			(f.fonts || []).map((u) => `<link rel="stylesheet" href="${esc(u)}">`).join("") +
+			`<style id="design-base">html{overflow:hidden}body{margin:0}</style>` +
+			`<style id="design-css">${css}</style></head>` +
+			`<body${attr("class", a.bodyClass)}${attr("style", a.bodyStyle)}>${f.html || ""}</body></html>`
+		);
+	}
+
+	// ---- the page ----
+
+	const state = {
+		frames: new Map(),
+		order: [],
+		assets: {},
+		// The page of the design that's shown: every frame is loaded, and the ones of other pages are there
+		// unseen, so an agent reads and changes them all the same.
+		page: "",
+		cam: { x: 80, y: 80, z: 1 },
+		// How many of the page's pixels make a point of the window's: the page is as large as the picture's
+		// pixels, so what's drawn over the frames is drawn this much larger, and 100% is this zoom.
+		k: 1,
+		sel: null, // {frame, ids: [], kind: "element" | "frame"}
+		hover: null, // {frame, id}
+		tool: "select",
+		comments: [],
+		pin: "",
+		// Where a comment is being written, before it's one: its mark shows there.
+		draft: null,
+		editing: null,
+		flashes: [],
+		clip: "",
+		dark: false,
+		touched: false,
+	};
+
+	document.documentElement.style.cssText = "height:100%;overflow:hidden";
+	document.body.style.cssText = "margin:0;height:100%;overflow:hidden;font:12px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;user-select:none;-webkit-user-select:none";
+	const style = document.createElement("style");
+	style.textContent = `
+		body{--accent:#2f6bea;--label:#85847e;--ring:rgba(27,27,25,.10);background:#efeeeb;color:#1b1b19}
+		body.dark{--accent:#5a8dff;--label:#8d8c86;--ring:rgba(236,235,232,.12);background:#0f0f0e;color:#ecebe8}
+		#world{position:absolute;left:0;top:0;transform-origin:0 0}
+		.frame{position:absolute;background:#fff;box-shadow:0 0 0 1px var(--ring),0 1px 2px rgba(0,0,0,.04)}
+		.frame iframe{display:block;border:0;width:100%;height:100%;pointer-events:none;background:transparent}
+		#ov{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;transform-origin:0 0}
+		#ov>*{position:absolute;box-sizing:border-box}
+		.ft{pointer-events:auto;font-size:11.5px;line-height:16px;height:20px;padding:0 1px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--label);transform:translateY(-100%);cursor:default}
+		.ft.on{color:var(--accent);font-weight:500}
+		.box{border:1px solid var(--accent)}
+		.box.frame-sel{border-width:1.5px}
+		.box.hover{border-width:1.5px}
+		.drop{background:var(--accent);border-radius:1px;min-width:2px;min-height:2px}
+		.drop.in{background:color-mix(in srgb,var(--accent) 12%,transparent);outline:2px solid var(--accent)}
+		.box.flash{border:1.5px solid #8b5cf6;background:rgba(139,92,246,.10)}
+		.box.flash.whole{background:none}
+		.badge{background:var(--accent);color:var(--on-accent,#fff);font-size:10.5px;font-weight:500;line-height:16px;height:16px;padding:0 5px;border-radius:4px;white-space:nowrap;transform:translate(-50%,5px);font-variant-numeric:tabular-nums}
+		.h{pointer-events:auto;width:8px;height:8px;background:#fff;border:1px solid var(--accent);border-radius:1.5px;transform:translate(-50%,-50%);box-shadow:0 0 0 .5px rgba(0,0,0,.08)}
+		.h::before{content:"";position:absolute;inset:-10px}
+		.pin{pointer-events:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px 11px 11px 3px;background:#d98a16;color:#fff;font-size:11px;font-weight:600;line-height:22px;text-align:center;transform:translateY(-100%);box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff}
+		.pin.done{background:#a3a29c}
+		.pin.on{box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff,0 0 0 3.5px var(--accent)}
+		#empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--label);font-size:calc(13px * var(--k, 1));line-height:1.5;pointer-events:none;padding:0 calc(24px * var(--k, 1))}
+	`;
+	document.head.appendChild(style);
+	const world = document.createElement("div");
+	world.id = "world";
+	const ov = document.createElement("div");
+	ov.id = "ov";
+	const empty = document.createElement("div");
+	empty.id = "empty";
+	empty.textContent = "Nothing drawn yet.";
+	document.body.append(world, ov, empty);
+
+	const frame = (id) => {
+		const f = state.frames.get(id);
+		if (!f) throw new Error(`no frame ${id} in this design`);
+		return f;
+	};
+	const docOf = (f) => f.iframe.contentDocument;
+	const elOf = (f, id) => {
+		id = String(id || "").replace(/^#/, "");
+		if (id === "body" || id === "frame" || id === "") return docOf(f).body;
+		const el = docOf(f).querySelector(`[data-d="${CSS.escape(id)}"]`);
+		if (!el) throw new Error(`no element #${id} in frame ${f.id}`);
+		return el;
+	};
+	const idOf = (el) => (el && el.getAttribute ? el.getAttribute("data-d") || (el.localName === "body" ? "body" : "") : "");
+
+	/** Gives every element an id of its frame's, keeping the ones it has. */
+	function assignIds(f, root) {
+		const doc = docOf(f);
+		const taken = new Set();
+		for (const el of doc.body.querySelectorAll("[data-d]")) if (!root.contains(el)) taken.add(el.getAttribute("data-d"));
+		const els = root === doc.body ? [...root.querySelectorAll("*")] : [root, ...root.querySelectorAll("*")];
+		for (const el of els) {
+			const have = el.getAttribute("data-d");
+			if (have && /^e\d+$/.test(have) && !taken.has(have)) {
+				taken.add(have);
+				f.next = Math.max(f.next, Number(have.slice(1)) + 1);
+				continue;
+			}
+			let id;
+			do id = `e${f.next++}`;
+			while (taken.has(id));
+			el.setAttribute("data-d", id);
+			taken.add(id);
+		}
+	}
+
+	/** Shows the design's own pictures: an asset's name becomes its bytes, the name kept beside it. */
+	function showAssets(f, root) {
+		for (const img of root.querySelectorAll('img[src^="asset:"], image[href^="asset:"]')) {
+			const name = img.localName === "img" ? "src" : "href";
+			const ref = img.getAttribute(name);
+			const data = state.assets[ref.slice(6)];
+			img.setAttribute("data-asset", ref);
+			if (data) img.setAttribute(name, data);
+			else img.removeAttribute(name);
+		}
+	}
+
+	function showCss(f) {
+		const el = docOf(f).getElementById("design-css");
+		if (el) el.textContent = (f.css || "").replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none"));
+	}
+
+	/** A frame's content as it's kept: the editor's marks taken off. */
+	function bodyHtml(f) {
+		const body = docOf(f).body.cloneNode(true);
+		for (const el of body.querySelectorAll("[data-asset]")) {
+			el.setAttribute(el.localName === "img" ? "src" : "href", el.getAttribute("data-asset"));
+			el.removeAttribute("data-asset");
+		}
+		for (const el of body.querySelectorAll("[contenteditable]")) el.removeAttribute("contenteditable");
+		return body.innerHTML;
+	}
+
+	/** What the plugin keeps of a frame. */
+	function kept(f) {
+		const b = docOf(f).body;
+		const h = docOf(f).documentElement;
+		const attrs = {};
+		if (b.getAttribute("class")) attrs.bodyClass = b.getAttribute("class");
+		if (b.getAttribute("style")) attrs.bodyStyle = b.getAttribute("style");
+		if (h.getAttribute("class")) attrs.htmlClass = h.getAttribute("class");
+		if (h.getAttribute("style")) attrs.htmlStyle = h.getAttribute("style");
+		f.attrs = attrs;
+		f.html = bodyHtml(f);
+		return { id: f.id, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs, next: f.next, page: f.page || "" };
+	}
+
+	const onPage = (f) => (f.page || "") === state.page;
+	/** The frames of the page shown, in their order. */
+	const shown = () => state.order.map((id) => state.frames.get(id)).filter((f) => f && onPage(f));
+
+	function place(f) {
+		f.el.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px${onPage(f) ? "" : ";visibility:hidden"}`;
+	}
+
+	let loads = 0;
+
+	/** Loads a frame's document into its iframe, and waits for it and its fonts: never longer than a load can take. */
+	function loadFrame(f) {
+		// A load begun before this one is over: what waited for it goes on.
+		if (f.loaded) f.loaded();
+		f.ready = new Promise((resolve) => {
+			let over = false;
+			const end = () => {
+				if (over) return;
+				over = true;
+				clearTimeout(late);
+				if (f.loaded === end) f.loaded = null;
+				draw();
+				resolve();
+			};
+			// A frame taken off the canvas while it loads never says it loaded, nor does one whose document Chromium gave up on.
+			f.loaded = end;
+			const late = setTimeout(end, 15000);
+			const done = () => {
+				if (over) return;
+				try {
+					const doc = docOf(f);
+					if (!doc || !doc.body) return end();
+					assignIds(f, doc.body);
+					showAssets(f, doc.body);
+					showCss(f);
+					const fonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
+					// Fonts that never come (offline) don't hold the frame.
+					Promise.race([fonts, new Promise((r) => setTimeout(r, 4000))]).then(end, end);
+				} catch {
+					end();
+				}
+			};
+			f.iframe.addEventListener("load", done, { once: true });
+			// Never the document it has, word for word: Chromium loads nothing for that, and says nothing.
+			f.iframe.srcdoc = compose(f, false) + `<!-- ${++loads} -->`;
+		});
+		return f.ready;
+	}
+
+	function addFrame(data) {
+		const f = { id: data.id, title: data.title || "Frame", x: data.x || 0, y: data.y || 0, w: data.w, h: data.h, html: data.html || "", css: data.css || "", fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" };
+		f.el = document.createElement("div");
+		f.el.className = "frame";
+		f.iframe = document.createElement("iframe");
+		f.iframe.setAttribute("sandbox", "allow-same-origin");
+		f.iframe.setAttribute("tabindex", "-1");
+		f.el.appendChild(f.iframe);
+		place(f);
+		world.appendChild(f.el);
+		state.frames.set(f.id, f);
+		state.order.push(f.id);
+		return f;
+	}
+
+	function dropFrame(id) {
+		const f = state.frames.get(id);
+		if (!f) return;
+		if (f.loaded) f.loaded();
+		f.el.remove();
+		state.frames.delete(id);
+		state.order = state.order.filter((x) => x !== id);
+		if (state.sel && state.sel.frame === id) select(null);
+		if (state.hover && state.hover.frame === id) state.hover = null;
+	}
+
+	// ---- the camera ----
+
+	const toScreen = (f, r) => ({ x: (f.x + r.x) * state.cam.z + state.cam.x, y: (f.y + r.y) * state.cam.z + state.cam.y, w: r.width * state.cam.z, h: r.height * state.cam.z });
+	const toWorld = (sx, sy) => ({ x: (sx - state.cam.x) / state.cam.z, y: (sy - state.cam.y) / state.cam.z });
+
+	const clampZoom = (z) => Math.min(8 * state.k, Math.max(0.05 * state.k, z));
+	/** The camera as it's kept and shown: in the window's points, whatever the picture's pixels. */
+	const camera = () => ({ x: state.cam.x / state.k, y: state.cam.y / state.k, z: state.cam.z / state.k });
+
+	let camTimer = 0;
+	function setCam(x, y, z, quiet) {
+		state.cam = { x, y, z: clampZoom(z) };
+		world.style.transform = `translate(${state.cam.x}px,${state.cam.y}px) scale(${state.cam.z})`;
+		draw();
+		if (quiet) return;
+		clearTimeout(camTimer);
+		const page = state.page;
+		camTimer = setTimeout(() => tell({ t: "cam", cam: camera(), page }), 300);
+	}
+
+	/** Pans what's selected back into view, where the place shrank over it (the inspector opening under the canvas): as little as it takes, the zoom kept. */
+	function keepInView() {
+		const sel = state.sel;
+		const f = sel && frame(sel.frame);
+		if (!f || !onPage(f)) return;
+		const r = sel.kind === "frame" ? frameRect(f) : rectOf(f, sel.ids[0]);
+		if (!r) return;
+		// Clear of the zoom over the top and the tools along the foot, as well as the edges.
+		const shift = (lo, size, room, a, b) => (size + a + b > room || lo < a ? a - lo : lo + size > room - b ? room - b - (lo + size) : 0);
+		const dx = shift(r.x, r.w, innerWidth, 24 * state.k, 24 * state.k);
+		const dy = shift(r.y, r.h, innerHeight, 60 * state.k, 72 * state.k);
+		if (dx || dy) setCam(state.cam.x + dx, state.cam.y + dy, state.cam.z);
+	}
+
+	function zoomAt(sx, sy, z) {
+		z = clampZoom(z);
+		const w = toWorld(sx, sy);
+		setCam(sx - w.x * z, sy - w.y * z, z);
+	}
+
+	function bounds(ids) {
+		const fs = ids && ids.length ? ids.map((id) => state.frames.get(id)).filter(Boolean) : shown();
+		if (!fs.length) return null;
+		const x0 = Math.min(...fs.map((f) => f.x));
+		const y0 = Math.min(...fs.map((f) => f.y));
+		const x1 = Math.max(...fs.map((f) => f.x + f.w));
+		const y1 = Math.max(...fs.map((f) => f.y + f.h));
+		return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+	}
+
+	/** Shows all of the design, or some of its frames, as large as fits (never past its own size). */
+	function fit(ids, quiet) {
+		const b = bounds(ids);
+		if (!b) return setCam(80 * state.k, 80 * state.k, state.k, quiet);
+		const pad = 56 * state.k;
+		const vw = Math.max(120, innerWidth);
+		const vh = Math.max(120, innerHeight);
+		const z = Math.min(state.k, (vw - pad * 2) / b.w, (vh - pad * 2) / b.h);
+		setCam((vw - b.w * z) / 2 - b.x * z, Math.max(pad, (vh - b.h * z) / 2) - b.y * z, z, quiet);
+	}
+
+	function zoom(how) {
+		const cx = innerWidth / 2;
+		const cy = innerHeight / 2;
+		if (how === "in") zoomAt(cx, cy, state.cam.z * 1.25);
+		else if (how === "out") zoomAt(cx, cy, state.cam.z / 1.25);
+		else if (how === "100") zoomAt(cx, cy, state.k);
+		else if (how === "selection" && state.sel) fit([state.sel.frame]);
+		else fit();
+		return camera();
+	}
+
+	/** Takes the window's look: its ground behind the frames, its accent for what's marked, and what reads on that accent. */
+	function setLook(l) {
+		l = l || {};
+		state.dark = !!l.dark;
+		document.body.classList.toggle("dark", state.dark);
+		const rgb = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
+		document.body.style.background = rgb.test(l.ground || "") ? l.ground : "";
+		const m = rgb.exec(l.accent || "");
+		if (!m) {
+			document.body.style.removeProperty("--accent");
+			document.body.style.removeProperty("--on-accent");
+			return;
+		}
+		document.body.style.setProperty("--accent", l.accent);
+		// White on the accent where it reads, else near black: a pale accent's size badge stays legible.
+		const [r, g, b] = [m[1], m[2], m[3]].map((h) => parseInt(h, 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+		document.body.style.setProperty("--on-accent", 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.45 ? "#1b1b19" : "#fff");
+	}
+
+	function setScale(k) {
+		state.k = Math.min(4, Math.max(0.5, Number(k) || 1));
+		ov.style.transform = `scale(${state.k})`;
+		ov.style.width = `${100 / state.k}%`;
+		ov.style.height = `${100 / state.k}%`;
+		document.documentElement.style.setProperty("--k", String(state.k));
+	}
+
+	// ---- what's drawn over the frames ----
+
+	let drawing = 0;
+	function draw() {
+		if (drawing) return;
+		drawing = requestAnimationFrame(() => {
+			drawing = 0;
+			paint();
+		});
+	}
+
+	/** A place of the page as what's drawn over the frames has it: that layer is scaled up by k. */
+	const pt = (v) => v / state.k;
+
+	function box(cls, r) {
+		const d = document.createElement("div");
+		d.className = cls;
+		d.style.cssText = `left:${pt(r.x)}px;top:${pt(r.y)}px;width:${pt(r.w)}px;height:${pt(r.h)}px`;
+		ov.appendChild(d);
+		return d;
+	}
+
+	function rectOf(f, id) {
+		try {
+			const el = elOf(f, id);
+			return toScreen(f, el.getBoundingClientRect());
+		} catch {
+			return null;
+		}
+	}
+
+	const frameRect = (f) => toScreen(f, { x: 0, y: 0, width: f.w, height: f.h });
+
+	function paint() {
+		ov.textContent = "";
+		empty.style.display = shown().length ? "none" : "flex";
+		for (const f of shown()) {
+			const r = frameRect(f);
+			const t = document.createElement("div");
+			const on = state.sel && state.sel.frame === f.id && state.sel.kind === "frame";
+			t.className = "ft" + (on ? " on" : "");
+			t.dataset.frame = f.id;
+			t.textContent = f.title;
+			t.style.cssText = `left:${pt(r.x)}px;top:${pt(r.y)}px;max-width:${Math.max(40, pt(r.w))}px`;
+			ov.appendChild(t);
+		}
+		const h = state.hover;
+		if (h && state.frames.has(h.frame) && !(state.sel && state.sel.frame === h.frame && state.sel.ids.includes(h.id))) {
+			const r = rectOf(frame(h.frame), h.id);
+			if (r) box("box hover", r);
+		}
+		const s = state.sel;
+		if (s && state.frames.has(s.frame)) {
+			const f = frame(s.frame);
+			if (s.kind === "frame") {
+				const r = frameRect(f);
+				box("box frame-sel", r);
+				for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
+					const d = document.createElement("div");
+					d.className = "h";
+					d.dataset.handle = dir;
+					d.style.cssText = `left:${pt(r.x + r.w * hx)}px;top:${pt(r.y + r.h * hy)}px`;
+					ov.appendChild(d);
+				}
+				badge(r, `${Math.round(f.w)} × ${Math.round(f.h)}`);
+			} else {
+				let last = null;
+				for (const id of s.ids) {
+					const r = rectOf(f, id);
+					if (r) box("box", (last = r));
+				}
+				if (last && s.ids.length === 1 && !state.editing) {
+					for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
+						const d = document.createElement("div");
+						d.className = "h";
+						d.dataset.handle = dir;
+						d.style.cssText = `left:${pt(last.x + last.w * hx)}px;top:${pt(last.y + last.h * hy)}px`;
+						ov.appendChild(d);
+					}
+					badge(last, `${Math.round(last.w / state.cam.z)} × ${Math.round(last.h / state.cam.z)}`);
+				}
+			}
+		}
+		if (drag && drag.kind === "el" && drag.drop) {
+			const f = drag.f;
+			const l = drag.drop.line;
+			box("drop", toScreen(f, { x: l.x, y: l.y, width: l.w, height: l.h }));
+		}
+		const now = performance.now();
+		state.flashes = state.flashes.filter((fl) => now - fl.at < 1400);
+		for (const fl of state.flashes) {
+			const f = state.frames.get(fl.frame);
+			if (!f || !onPage(f)) continue;
+			const r = fl.id ? rectOf(f, fl.id) : frameRect(f);
+			if (!r) continue;
+			const d = box(fl.id ? "box flash" : "box flash whole", r);
+			d.style.opacity = String(Math.max(0, 1 - (now - fl.at) / 1400));
+		}
+		if (state.flashes.length) setTimeout(draw, 60);
+		for (const c of state.draft ? [...state.comments, { ...state.draft, id: "", n: "+", fresh: true }] : state.comments) {
+			const f = state.frames.get(c.frame);
+			if (!f || !onPage(f)) continue;
+			let at = null;
+			if (c.el) {
+				const r = rectOf(f, c.el);
+				if (r) at = { x: r.x + (c.ex || 0) * state.cam.z, y: r.y + (c.ey || 0) * state.cam.z };
+			}
+			if (!at) at = { x: (f.x + c.x) * state.cam.z + state.cam.x, y: (f.y + c.y) * state.cam.z + state.cam.y };
+			const p = document.createElement("div");
+			p.className = "pin" + (c.resolved ? " done" : "") + (c.fresh || state.pin === c.id ? " on" : "");
+			if (!c.fresh) p.dataset.pin = c.id;
+			p.textContent = String(c.n);
+			p.style.cssText = `left:${pt(at.x)}px;top:${pt(at.y)}px`;
+			ov.appendChild(p);
+		}
+	}
+
+	function badge(r, text) {
+		const d = document.createElement("div");
+		d.className = "badge";
+		d.textContent = text;
+		d.style.cssText = `left:${pt(r.x + r.w / 2)}px;top:${pt(r.y + r.h)}px`;
+		ov.appendChild(d);
+	}
+
+	// ---- the selection ----
+
+	const STYLE_PROPS = ["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "padding", "margin", "width", "height", "color", "background-color", "background-image", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "border-radius", "border-top-width", "border-top-style", "border-top-color", "box-shadow", "opacity", "position", "overflow"];
+
+	const ownText = (el) =>
+		[...el.childNodes]
+			.filter((n) => n.nodeType === 3)
+			.map((n) => n.nodeValue)
+			.join(" ")
+			.replace(/\s+/g, " ")
+			.trim();
+
+	/** An element's text as it reads: each run of it, a space between. */
+	const spoken = (el) => {
+		const parts = [];
+		const walk = el.ownerDocument.createTreeWalker(el, 4);
+		for (let n = walk.nextNode(); n; n = walk.nextNode()) if (n.nodeValue.trim()) parts.push(n.nodeValue.trim());
+		return parts.join(" ");
+	};
+
+	/** What may sit in a text and still leave it a text: what styles a part of it. */
+	const INLINE = new Set(["b", "strong", "i", "em", "u", "s", "span", "a", "br", "code", "small", "sub", "sup", "mark", "del", "ins", "kbd", "abbr", "q", "cite", "time", "wbr", "font"]);
+
+	/** Whether an element's content is text, with nothing in it but what styles a part of it: edited in place. */
+	const isText = (el) => {
+		if (el.localName === "body" || !el.textContent.trim()) return false;
+		if (el instanceof el.ownerDocument.defaultView.SVGElement) return (el.localName === "text" || el.localName === "tspan") && el.childElementCount === 0;
+		for (const n of el.querySelectorAll("*")) if (!INLINE.has(n.localName)) return false;
+		return true;
+	};
+	/** What an element is, as the layers show it: a text, a picture, a drawing, a control, a row or column of things, a box. */
+	const kindOf = (el) => {
+		const tag = el.localName;
+		if (tag === "svg") return "vector";
+		if (tag === "img" || tag === "picture" || tag === "canvas") return "picture";
+		if (tag === "input" || tag === "button" || tag === "select" || tag === "textarea") return "control";
+		if (isText(el)) return "text";
+		const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+		if (cs.display.includes("grid")) return "grid";
+		if (cs.display.includes("flex")) return cs.flexDirection.startsWith("row") ? "row" : "column";
+		return "box";
+	};
+	/** What an element is called: its text, else its class, else what its tag says. */
+	const nameOf = (el, kind) => {
+		if (kind === "text" || kind === "control") {
+			const text = spoken(el).replace(/\s+/g, " ").trim() || el.getAttribute("placeholder") || el.getAttribute("value") || "";
+			if (text) return short(text).slice(0, 48);
+		}
+		if (kind === "picture" && el.getAttribute("alt")) return el.getAttribute("alt").slice(0, 48);
+		const cls = (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean)[0];
+		return cls || el.getAttribute("id") || el.localName;
+	};
+
+	/** A color as the inspector writes it: #rrggbb, with its alpha where it has one; "" for none at all. */
+	const hexOf = (color) => {
+		const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+%?))?\s*\)$/.exec(String(color || "").trim());
+		if (!m) return "";
+		const a = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+		if (!(a > 0)) return "";
+		const h = (n) => Math.round(Math.max(0, Math.min(255, Number(n)))).toString(16).padStart(2, "0");
+		return `#${h(m[1])}${h(m[2])}${h(m[3])}${a < 1 ? h(a * 255) : ""}`;
+	};
+
+	/** The whole text an element is part of: a styled word's paragraph. */
+	const textHost = (el) => {
+		while (el.parentElement && el.parentElement.localName !== "body" && isText(el.parentElement)) el = el.parentElement;
+		return el;
+	};
+
+	function describe(f, el) {
+		const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+		const r = el.getBoundingClientRect();
+		const styles = {};
+		for (const p of STYLE_PROPS) styles[p] = cs.getPropertyValue(p);
+		const inline = {};
+		for (let i = 0; i < el.style.length; i++) inline[el.style[i]] = el.style.getPropertyValue(el.style[i]);
+		const path = [];
+		for (let n = el; n && n.localName !== "html"; n = n.parentElement) path.unshift({ id: idOf(n), tag: n.localName });
+		const kind = kindOf(el);
+		return {
+			id: idOf(el),
+			tag: el.localName,
+			kind,
+			name: nameOf(el, kind),
+			classes: el.getAttribute("class") || "",
+			text: el.childElementCount === 0 && isText(el) ? el.textContent : null,
+			rich: el.childElementCount > 0 && isText(el),
+			positioned: cs.position === "absolute" || cs.position === "fixed",
+			preview: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+			children: el.childElementCount,
+			x: Math.round(r.x),
+			y: Math.round(r.y),
+			w: Math.round(r.width),
+			h: Math.round(r.height),
+			styles,
+			inline,
+			path,
+		};
+	}
+
+	/** What's selected, as the plugin and the agents are told it. */
+	function selection() {
+		const s = state.sel;
+		if (!s || !state.frames.has(s.frame)) return null;
+		const f = frame(s.frame);
+		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor };
+		const items = [];
+		for (const id of s.ids) {
+			try {
+				items.push(describe(f, elOf(f, id)));
+			} catch {
+				// gone since
+			}
+		}
+		if (!items.length) return null;
+		return { frame: f.id, title: f.title, kind: "element", ids: items.map((i) => i.id), items };
+	}
+
+	function select(sel, quiet) {
+		state.sel = sel;
+		draw();
+		if (!quiet) tell({ t: "sel", sel: selection() });
+	}
+
+	/** How tall a frame's content is by itself: measured with the frame all but shut, so one filling its viewport (100vh) counts as what's in it. */
+	const contentHeight = (f) => {
+		const d = docOf(f);
+		if (!d || !d.body) return f.h;
+		const was = f.el.style.height;
+		f.el.style.height = "1px";
+		const h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight);
+		f.el.style.height = was;
+		return h;
+	};
+	/** A frame as tall as its content, where the content has a height of its own. */
+	const fitHeight = (f) => {
+		const h = contentHeight(f);
+		return h >= 24 ? Math.min(16384, h) : f.h;
+	};
+
+	/** What's under a point of the screen: a frame, and the deepest element there. */
+	function hit(sx, sy) {
+		const w = toWorld(sx, sy);
+		for (let i = state.order.length - 1; i >= 0; i--) {
+			const f = state.frames.get(state.order[i]);
+			if (!onPage(f) || w.x < f.x || w.y < f.y || w.x > f.x + f.w || w.y > f.y + f.h) continue;
+			const doc = docOf(f);
+			let el = doc ? doc.elementFromPoint(w.x - f.x, w.y - f.y) : null;
+			while (el && !idOf(el)) el = el.parentElement;
+			// What's locked, and what's in it, isn't picked on the canvas: the pointer falls to what holds it.
+			for (let lock = el && el.closest("[data-locked]"); lock; lock = el && el.closest("[data-locked]")) el = lock.parentElement;
+			return { frame: f.id, id: el ? idOf(el) : "body", lx: w.x - f.x, ly: w.y - f.y };
+		}
+		return null;
+	}
+
+	// ---- edits ----
+
+	/** Tells the plugin the frames an act of the user's changed, to keep and to undo. */
+	function edited(label, ids, more) {
+		const frames = [];
+		for (const id of ids) if (state.frames.has(id)) frames.push(kept(frame(id)));
+		tell({ t: "edit", label, frames, ...more });
+		draw();
+		tell({ t: "sel", sel: selection() });
+	}
+
+	function startText(f, el) {
+		if (state.editing) endText(true);
+		f.iframe.style.pointerEvents = "auto";
+		el.setAttribute("contenteditable", "true");
+		// A part made bold or colored is a span with that style, not a tag of its own.
+		try {
+			docOf(f).execCommand("styleWithCSS", false, true);
+		} catch {
+			// an older Chromium: tags it is
+		}
+		state.editing = { f, el, before: el.innerHTML };
+		const onKey = (e) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				endText(false);
+			} else if (e.key === "Enter" && !e.shiftKey) {
+				e.preventDefault();
+				endText(true);
+			}
+			e.stopPropagation();
+		};
+		const onBlur = () => endText(true);
+		el.addEventListener("keydown", onKey);
+		el.addEventListener("blur", onBlur);
+		state.editing.off = () => {
+			el.removeEventListener("keydown", onKey);
+			el.removeEventListener("blur", onBlur);
+		};
+		f.iframe.contentWindow.focus();
+		el.focus();
+		const sel = docOf(f).getSelection();
+		sel.selectAllChildren(el);
+		draw();
+		tell({ t: "editing", on: true });
+	}
+
+	function endText(keep) {
+		const e = state.editing;
+		if (!e) return;
+		state.editing = null;
+		e.off();
+		e.el.removeAttribute("contenteditable");
+		e.f.iframe.style.pointerEvents = "none";
+		try {
+			docOf(e.f).getSelection().removeAllRanges();
+		} catch {
+			// the frame went meanwhile
+		}
+		window.focus();
+		tell({ t: "editing", on: false });
+		if (!keep) e.el.innerHTML = e.before;
+		else if (e.el.innerHTML !== e.before) {
+			// What the editing made (a styled part, a line break) is cleaned as anything written is, and takes ids.
+			cleanTree(e.el, { css: "", fonts: [], dropped: [] });
+			for (const n of e.el.querySelectorAll("font")) {
+				const span = docOf(e.f).createElement("span");
+				if (n.getAttribute("color")) span.style.color = n.getAttribute("color");
+				span.append(...n.childNodes);
+				n.replaceWith(span);
+			}
+			assignIds(e.f, e.el);
+			edited("Edit text", [e.f.id]);
+		}
+		draw();
+	}
+
+	function removeSelected() {
+		const s = state.sel;
+		if (!s) return;
+		const f = frame(s.frame);
+		if (s.kind === "frame") {
+			const k = kept(f);
+			dropFrame(f.id);
+			tell({ t: "edit", label: "Delete frame", frames: [], removed: [k.id] });
+			tell({ t: "sel", sel: null });
+			draw();
+			return;
+		}
+		let parent = "";
+		for (const id of s.ids) {
+			try {
+				const el = elOf(f, id);
+				if (el.localName === "body") continue;
+				parent = idOf(el.parentElement);
+				el.remove();
+			} catch {
+				// gone
+			}
+		}
+		state.sel = parent && parent !== "body" ? { frame: f.id, ids: [parent], kind: "element" } : null;
+		edited("Delete", [f.id]);
+	}
+
+	/** Remembers the selected elements, to paste: in this canvas, in any of its frames. */
+	function copySelected() {
+		const s = state.sel;
+		if (!s || s.kind !== "element") return false;
+		const f = frame(s.frame);
+		const parts = [];
+		for (const id of s.ids) {
+			const el = elOf(f, id).cloneNode(true);
+			for (const n of [el, ...el.querySelectorAll("[data-asset]")]) {
+				if (!n.hasAttribute("data-asset")) continue;
+				n.setAttribute(n.localName === "img" ? "src" : "href", n.getAttribute("data-asset"));
+				n.removeAttribute("data-asset");
+			}
+			parts.push(el.outerHTML);
+		}
+		state.clip = parts.join("");
+		return parts.length > 0;
+	}
+
+	/** Pastes what was copied: after the selected element, or at the end of the selected frame. */
+	function pasteCopied() {
+		const s = state.sel;
+		if (!state.clip || !s) return;
+		const f = frame(s.frame);
+		const out = { dropped: [] };
+		let nodes;
+		try {
+			nodes = fragment(f, state.clip, out);
+		} catch {
+			return;
+		}
+		const made = s.kind === "element" ? insertAt(f, nodes, { after: s.ids[s.ids.length - 1] }) : insertAt(f, nodes, {});
+		showCss(f);
+		if (!made.length) return;
+		state.sel = { frame: f.id, ids: made, kind: "element" };
+		edited("Paste", [f.id]);
+	}
+
+	/** Moves the selected element a place later, or earlier, among what it sits with. */
+	function reorderSelected(later) {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || s.ids.length !== 1) return;
+		const f = frame(s.frame);
+		const el = elOf(f, s.ids[0]);
+		const to = later ? el.nextElementSibling : el.previousElementSibling;
+		if (!to) return;
+		later ? to.after(el) : to.before(el);
+		edited(later ? "Move later" : "Move earlier", [f.id]);
+	}
+
+	function duplicateSelected() {
+		const s = state.sel;
+		if (!s || s.kind !== "element") return;
+		const f = frame(s.frame);
+		const made = [];
+		for (const id of s.ids) {
+			const el = elOf(f, id);
+			if (el.localName === "body") continue;
+			const copy = el.cloneNode(true);
+			for (const n of [copy, ...copy.querySelectorAll("[data-d]")]) n.removeAttribute("data-d");
+			el.after(copy);
+			assignIds(f, copy);
+			made.push(idOf(copy));
+		}
+		if (!made.length) return;
+		state.sel = { frame: f.id, ids: made, kind: "element" };
+		edited("Duplicate", [f.id]);
+	}
+
+	// ---- the pointer and the keys ----
+
+	let drag = null;
+	let space = false;
+	let resting = 0;
+
+	addEventListener("pointerdown", (e) => {
+		state.touched = true;
+		if (state.editing) endText(true);
+		const t = e.target instanceof Element ? e.target : null;
+		const pan = e.button === 1 || space || state.tool === "hand";
+		if (pan) {
+			drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx: state.cam.x, cy: state.cam.y };
+			return;
+		}
+		if (e.button !== 0) return;
+		if (t && t.dataset.pin) {
+			state.pin = t.dataset.pin;
+			draw();
+			tell({ t: "pin", id: state.pin });
+			return;
+		}
+		if (t && t.dataset.handle && state.sel) {
+			const f = frame(state.sel.frame);
+			if (state.sel.kind === "frame") drag = { kind: "size", dir: t.dataset.handle, f, sx: e.clientX, sy: e.clientY, w: f.w, h: f.h };
+			else {
+				const el = elOf(f, state.sel.ids[0]);
+				const r = el.getBoundingClientRect();
+				drag = { kind: "elsize", dir: t.dataset.handle, f, el, sx: e.clientX, sy: e.clientY, w: r.width, h: r.height };
+			}
+			return;
+		}
+		if (t && t.dataset.frame) {
+			const f = frame(t.dataset.frame);
+			select({ frame: f.id, ids: [], kind: "frame" });
+			drag = { kind: "move", f, sx: e.clientX, sy: e.clientY, x: f.x, y: f.y, moved: false };
+			return;
+		}
+		const h = hit(e.clientX, e.clientY);
+		if (state.tool === "comment") {
+			if (!h) return;
+			const f = frame(h.frame);
+			let ex = 0;
+			let ey = 0;
+			if (h.id !== "body") {
+				const r = elOf(f, h.id).getBoundingClientRect();
+				ex = h.lx - r.x;
+				ey = h.ly - r.y;
+			}
+			state.draft = { frame: h.frame, el: h.id === "body" ? "" : h.id, x: Math.round(h.lx), y: Math.round(h.ly), ex: Math.round(ex), ey: Math.round(ey) };
+			state.pin = "";
+			draw();
+			tell({ t: "comment", at: state.draft });
+			return;
+		}
+		if (!h) {
+			if (state.sel) select(null);
+			drag = { kind: "pan", sx: e.clientX, sy: e.clientY, cx: state.cam.x, cy: state.cam.y };
+			return;
+		}
+		if (h.id === "body") {
+			select({ frame: h.frame, ids: [], kind: "frame" });
+			return;
+		}
+		const s = state.sel;
+		if (e.shiftKey && s && s.kind === "element" && s.frame === h.frame) {
+			const ids = s.ids.includes(h.id) ? s.ids.filter((x) => x !== h.id) : [...s.ids, h.id];
+			select(ids.length ? { frame: h.frame, ids, kind: "element" } : null);
+		} else {
+			select({ frame: h.frame, ids: [h.id], kind: "element" });
+			drag = { kind: "el", f: frame(h.frame), id: h.id, sx: e.clientX, sy: e.clientY, started: false, drop: null };
+		}
+	});
+
+	const flows = (el) => {
+		const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+		return cs.display.includes("flex") && cs.flexDirection.startsWith("row");
+	};
+	const inline = (el) => el.ownerDocument.defaultView.getComputedStyle(el).display.startsWith("inline");
+
+	/** Where an element dragged over a point of its frame would go: into what, before what, and the line that shows it. */
+	function dropAt(f, el, lx, ly) {
+		const doc = docOf(f);
+		let over = doc.elementFromPoint(lx, ly);
+		while (over && over.localName !== "body" && !idOf(over)) over = over.parentElement;
+		if (!over || el.contains(over)) return null;
+		const svg = over.closest("svg");
+		if (svg) over = svg;
+		const edge = (ref, after, across) => {
+			const r = ref.getBoundingClientRect();
+			return across ? { x: (after ? r.right : r.left) - 1, y: r.top, w: 2, h: r.height } : { x: r.left, y: (after ? r.bottom : r.top) - 1, w: r.width, h: 2 };
+		};
+		const kids = [...over.children].filter((c) => c !== el);
+		// In a box's own room (its padding, the gaps between what it holds): among what it holds, by where the point is.
+		if (over.localName === "body" || (kids.length && !isText(over))) {
+			const across = flows(over);
+			for (const c of kids) {
+				const r = c.getBoundingClientRect();
+				if ((across ? lx : ly) < (across ? r.left + r.width / 2 : r.top + r.height / 2)) return { parent: over, before: c, line: edge(c, false, across) };
+			}
+			const last = kids[kids.length - 1];
+			if (last) return { parent: over, before: null, line: edge(last, true, across) };
+			const r = over.getBoundingClientRect();
+			return { parent: over, before: null, into: true, line: { x: r.left, y: r.top, w: r.width, h: r.height } };
+		}
+		// An empty box takes it in.
+		if (!over.textContent.trim() && !(over instanceof doc.defaultView.SVGElement) && !["img", "input", "hr", "br", "textarea", "select", "button"].includes(over.localName)) {
+			const r = over.getBoundingClientRect();
+			return { parent: over, before: null, into: true, line: { x: r.left, y: r.top, w: r.width, h: r.height } };
+		}
+		// Over an element: before or after it, by which half the point is in.
+		const parent = over.parentElement;
+		const across = flows(parent) || inline(over);
+		const r = over.getBoundingClientRect();
+		const after = (across ? lx : ly) > (across ? r.left + r.width / 2 : r.top + r.height / 2);
+		let next = after ? over.nextElementSibling : over;
+		if (next === el) next = el.nextElementSibling;
+		return { parent, before: next, line: edge(over, after, across) };
+	}
+
+	addEventListener("pointermove", (e) => {
+		// The button came up where the page didn't see it (outside the picture): the drag ends where it is.
+		if (drag && e.buttons === 0) endDrag();
+		if (!drag) {
+			if (state.editing) return;
+			const h = state.tool === "hand" ? null : hit(e.clientX, e.clientY);
+			const next = h && h.id !== "body" ? { frame: h.frame, id: h.id } : null;
+			// The pointer leaving the picture isn't told: what it was over stays marked a moment, not for good.
+			clearTimeout(resting);
+			resting = setTimeout(() => {
+				if (!state.hover) return;
+				state.hover = null;
+				draw();
+			}, 2500);
+			if ((next && next.frame) !== (state.hover && state.hover.frame) || (next && next.id) !== (state.hover && state.hover.id)) {
+				state.hover = next;
+				draw();
+			}
+			return;
+		}
+		const dx = e.clientX - drag.sx;
+		const dy = e.clientY - drag.sy;
+		if (drag.kind === "pan") setCam(drag.cx + dx, drag.cy + dy, state.cam.z);
+		else if (drag.kind === "move") {
+			if (Math.abs(dx) + Math.abs(dy) < 3 * state.k && !drag.moved) return;
+			drag.moved = true;
+			drag.f.x = Math.round(drag.x + dx / state.cam.z);
+			drag.f.y = Math.round(drag.y + dy / state.cam.z);
+			place(drag.f);
+			draw();
+		} else if (drag.kind === "size") {
+			if (drag.dir.includes("e")) drag.f.w = Math.max(16, Math.min(4096, Math.round(drag.w + dx / state.cam.z)));
+			if (drag.dir.includes("s")) drag.f.h = Math.max(16, Math.min(16384, Math.round(drag.h + dy / state.cam.z)));
+			drag.changed = true;
+			place(drag.f);
+			draw();
+		} else if (drag.kind === "elsize") {
+			if (drag.dir.includes("e")) drag.el.style.width = `${Math.max(1, Math.round(drag.w + dx / state.cam.z))}px`;
+			if (drag.dir.includes("s")) drag.el.style.height = `${Math.max(1, Math.round(drag.h + dy / state.cam.z))}px`;
+			drag.changed = true;
+			draw();
+		} else if (drag.kind === "el") {
+			if (!drag.started) {
+				if (Math.abs(dx) + Math.abs(dy) < 5 * state.k) return;
+				let el;
+				try {
+					el = elOf(drag.f, drag.id);
+				} catch {
+					drag = null;
+					return;
+				}
+				const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+				drag.started = true;
+				drag.el = el;
+				// What's placed by its own left and top moves by them; what flows moves among what it flows with.
+				drag.free = cs.position === "absolute" || cs.position === "fixed";
+				drag.left = Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft;
+				drag.top = Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop;
+				state.hover = null;
+			}
+			if (drag.free) {
+				drag.el.style.left = `${Math.round(drag.left + dx / state.cam.z)}px`;
+				drag.el.style.top = `${Math.round(drag.top + dy / state.cam.z)}px`;
+				if (drag.el.style.right) drag.el.style.right = "auto";
+				if (drag.el.style.bottom) drag.el.style.bottom = "auto";
+				drag.changed = true;
+			} else {
+				const w = toWorld(e.clientX, e.clientY);
+				const inside = w.x >= drag.f.x && w.y >= drag.f.y && w.x <= drag.f.x + drag.f.w && w.y <= drag.f.y + drag.f.h;
+				drag.drop = inside ? dropAt(drag.f, drag.el, w.x - drag.f.x, w.y - drag.f.y) : null;
+			}
+			draw();
+		}
+	});
+
+	function endDrag() {
+		const d = drag;
+		drag = null;
+		if (!d) return;
+		if (d.kind === "move" && d.moved) edited("Move frame", [d.f.id]);
+		if (d.kind === "size" && d.changed) edited("Resize frame", [d.f.id]);
+		if (d.kind === "elsize" && d.changed) edited("Resize", [d.f.id]);
+		if (d.kind === "el" && d.started) {
+			if (d.free && d.changed) edited("Move", [d.f.id]);
+			else if (d.drop && !(d.drop.parent === d.el.parentElement && d.drop.before === d.el.nextElementSibling)) {
+				d.drop.before ? d.drop.before.before(d.el) : d.drop.parent.append(d.el);
+				edited("Move", [d.f.id]);
+			} else draw();
+		}
+	}
+	addEventListener("pointerup", endDrag);
+
+	addEventListener("dblclick", (e) => {
+		if (state.tool !== "select") return;
+		const h = hit(e.clientX, e.clientY);
+		if (!h || h.id === "body") return;
+		const f = frame(h.frame);
+		let el = elOf(f, h.id);
+		if (!isText(el)) return;
+		el = textHost(el);
+		drag = null;
+		select({ frame: f.id, ids: [idOf(el)], kind: "element" });
+		startText(f, el);
+	});
+
+	addEventListener(
+		"wheel",
+		(e) => {
+			e.preventDefault();
+			state.touched = true;
+			if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, state.cam.z * Math.exp((-e.deltaY / state.k) * 0.002));
+			else if (e.shiftKey && !e.deltaX) setCam(state.cam.x - e.deltaY, state.cam.y, state.cam.z);
+			else setCam(state.cam.x - e.deltaX, state.cam.y - e.deltaY, state.cam.z);
+		},
+		{ passive: false },
+	);
+
+	addEventListener("keydown", (e) => {
+		if (state.editing) return;
+		const mod = e.ctrlKey || e.metaKey;
+		const k = e.key;
+		if (k === " ") {
+			space = true;
+			e.preventDefault();
+			return;
+		}
+		if (mod && k.toLowerCase() === "z") {
+			e.preventDefault();
+			tell({ t: e.shiftKey ? "redo" : "undo" });
+		} else if (mod && k.toLowerCase() === "y") {
+			e.preventDefault();
+			tell({ t: "redo" });
+		} else if (mod && k.toLowerCase() === "d") {
+			e.preventDefault();
+			duplicateSelected();
+		} else if (mod && k.toLowerCase() === "c") {
+			e.preventDefault();
+			copySelected();
+		} else if (mod && k.toLowerCase() === "x") {
+			e.preventDefault();
+			if (copySelected()) removeSelected();
+		} else if (mod && k.toLowerCase() === "v") {
+			e.preventDefault();
+			pasteCopied();
+		} else if (mod && (k === "[" || k === "]")) {
+			e.preventDefault();
+			reorderSelected(k === "]");
+		} else if (mod && (k === "=" || k === "+")) {
+			e.preventDefault();
+			zoom("in");
+		} else if (mod && k === "-") {
+			e.preventDefault();
+			zoom("out");
+		} else if (mod && k === "0") {
+			e.preventDefault();
+			zoom("100");
+		} else if (mod) {
+			return;
+		} else if (k === "Delete" || k === "Backspace") {
+			e.preventDefault();
+			removeSelected();
+		} else if (k === "Escape") {
+			const s = state.sel;
+			if (state.tool !== "select") setTool("select");
+			else if (s && s.kind === "element" && s.ids.length) {
+				const el = elOf(frame(s.frame), s.ids[0]);
+				const up = el.parentElement;
+				select(up && up.localName !== "body" && idOf(up) ? { frame: s.frame, ids: [idOf(up)], kind: "element" } : { frame: s.frame, ids: [], kind: "frame" });
+			} else if (s) select(null);
+		} else if (k === "Enter") {
+			const s = state.sel;
+			if (s && s.kind === "element" && s.ids.length === 1) {
+				const f = frame(s.frame);
+				const el = elOf(f, s.ids[0]);
+				if (isText(el)) {
+					e.preventDefault();
+					startText(f, textHost(el));
+				}
+			}
+		} else if (k === "1") fit();
+		else if (k === "2") zoom("selection");
+		else if (k === "0") zoom("100");
+		else if (k === "+" || k === "=") zoom("in");
+		else if (k === "-") zoom("out");
+		else if (k.toLowerCase() === "v") setTool("select");
+		else if (k.toLowerCase() === "h") setTool("hand");
+		else if (k.toLowerCase() === "c") setTool("comment");
+		else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "frame") {
+			e.preventDefault();
+			const f = frame(state.sel.frame);
+			const by = e.shiftKey ? 10 : 1;
+			if (k === "ArrowLeft") f.x -= by;
+			if (k === "ArrowRight") f.x += by;
+			if (k === "ArrowUp") f.y -= by;
+			if (k === "ArrowDown") f.y += by;
+			place(f);
+			clearTimeout(nudge);
+			nudge = setTimeout(() => edited("Move frame", [f.id]), 400);
+			draw();
+		}
+	});
+	let nudge = 0;
+
+	addEventListener("keyup", (e) => {
+		if (e.key === " ") space = false;
+	});
+	addEventListener("resize", () => {
+		// Until the user has moved the camera, the design stays fitted to the place it's shown in.
+		if (!state.touched && shown().length) fit(null);
+		else draw();
+	});
+	addEventListener("contextmenu", (e) => e.preventDefault());
+
+	function setTool(tool) {
+		state.tool = tool === "hand" || tool === "comment" ? tool : "select";
+		if (state.tool !== "select") state.hover = null;
+		if (state.tool !== "comment") state.draft = null;
+		draw();
+		tell({ t: "tool", tool: state.tool });
+	}
+
+	// ---- what an agent's edit is ----
+
+	const kebab = (name) => (name.startsWith("--") ? name : name.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase()));
+
+	function setStyles(el, styles, out) {
+		for (const [name, raw] of Object.entries(styles || {})) {
+			const prop = kebab(name);
+			if (raw === null || raw === undefined || raw === "") {
+				el.style.removeProperty(prop);
+				continue;
+			}
+			let value = cleanUrls(String(raw), out, false);
+			// An address taken out: the property keeps what it had, and the edit says so.
+			if (value !== String(raw)) continue;
+			if (/url\(\s*['"]?asset:/i.test(value)) throw new Error(`url(asset:…) in a style: name the design's pictures in <img src> or in the stylesheet`);
+			const important = /!important\s*$/.test(value);
+			value = value.replace(/\s*!important\s*$/, "");
+			const before = el.style.getPropertyValue(prop);
+			el.style.setProperty(prop, value, important ? "important" : "");
+			if (el.style.getPropertyValue(prop) === before && before !== value && !prop.startsWith("--")) {
+				// Chromium kept what was there: the value isn't one the property takes.
+				const probe = el.ownerDocument.createElement("div");
+				probe.style.setProperty(prop, value);
+				if (!probe.style.getPropertyValue(prop)) out.dropped.push(`${prop}: ${short(value)} (not a value CSS takes)`);
+			}
+		}
+		if (!el.getAttribute("style")) el.removeAttribute("style");
+	}
+
+	function setAttrs(el, attrs, out) {
+		for (const [rawName, raw] of Object.entries(attrs || {})) {
+			const name = rawName.toLowerCase();
+			if (name.startsWith("on") || NEVER_ATTRS.has(name) || name === "data-d") throw new Error(`${rawName} can't be set on a design's element`);
+			if (name === "style") throw new Error("set styles with set_style, a property at a time");
+			if (raw === null || raw === undefined) {
+				el.removeAttribute(rawName);
+				continue;
+			}
+			const value = String(raw);
+			if (URL_ATTRS.has(name)) {
+				const img = (el.localName === "img" && name === "src") || (el.localName === "image" && name.endsWith("href"));
+				if (el.localName === "a" && name === "href") {
+					el.setAttribute("href", "#");
+					continue;
+				}
+				if (!(img && ownUrl(value) && !value.startsWith("#")) && !(name.endsWith("href") && value.startsWith("#"))) {
+					throw new Error(`${rawName}="${short(value)}" is an address outside the design: add the picture with design_asset and name it asset:NAME`);
+				}
+				if (img && value.startsWith("asset:")) {
+					el.setAttribute(name, value);
+					showAssets(null, el.parentElement || el);
+					continue;
+				}
+			}
+			el.setAttribute(rawName, value);
+		}
+	}
+
+	/** Parses what an agent wrote into nodes of a frame's document, cleaned; its styles go to the frame's stylesheet. */
+	function fragment(f, html, out) {
+		const part = sanitize(html);
+		out.dropped.push(...part.dropped);
+		if (part.css) f.css = (f.css ? f.css + "\n" : "") + part.css;
+		for (const u of part.fonts) addFont(f, u);
+		const tpl = docOf(f).createElement("template");
+		tpl.innerHTML = part.html;
+		const nodes = [...tpl.content.childNodes].map((n) => docOf(f).importNode(n, true));
+		if (!nodes.some((n) => n.nodeType === 1)) throw new Error("the html has no element");
+		return nodes;
+	}
+
+	function addFont(f, url) {
+		if (!url.startsWith(FONT_CSS)) throw new Error("only Google Fonts load: https://fonts.googleapis.com/css2?family=…");
+		if (f.fonts.includes(url)) return;
+		if (f.fonts.length >= 12) throw new Error("a frame takes 12 font stylesheets at most");
+		f.fonts = [...f.fonts, url];
+		const link = docOf(f).createElement("link");
+		link.rel = "stylesheet";
+		link.href = url;
+		docOf(f).head.appendChild(link);
+	}
+
+	/** A Google Fonts family as an agent names it ("Inter:wght@400;600"), as its stylesheet's address. */
+	const fontUrl = (family) => (family.startsWith("https://") ? family : `${FONT_CSS}css2?family=${encodeURIComponent(family.trim()).replace(/%20/g, "+").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%3B/gi, ";").replace(/%2C/gi, ",")}&display=swap`);
+
+	function insertAt(f, nodes, op) {
+		const doc = docOf(f);
+		if (op.before || op.after) {
+			const ref = elOf(f, op.before || op.after);
+			if (ref.localName === "body") throw new Error("before and after take an element, not the frame");
+			for (const n of op.before ? nodes : [...nodes].reverse()) op.before ? ref.before(n) : ref.after(n);
+		} else {
+			const parent = op.parent ? elOf(f, op.parent) : doc.body;
+			parent.append(...nodes);
+		}
+		const made = [];
+		for (const n of nodes) {
+			if (n.nodeType !== 1) continue;
+			assignIds(f, n);
+			showAssets(f, n.parentElement || n);
+			made.push(idOf(n));
+		}
+		return made;
+	}
+
+	const LIMIT = { elements: 4000, bytes: 400_000 };
+
+	/** Applies an agent's (or the inspector's) edits to a frame, all or none. */
+	function apply(frameId, ops) {
+		const f = frame(frameId);
+		const doc = docOf(f);
+		const before = { html: doc.body.innerHTML, css: f.css, fonts: f.fonts, next: f.next, bodyClass: doc.body.getAttribute("class"), bodyStyle: doc.body.getAttribute("style") };
+		const out = { created: [], duplicates: [], dropped: [], changed: [], fonts: [], css: "" };
+		let i = 0;
+		try {
+			if (!Array.isArray(ops) || !ops.length) throw new Error("give at least one operation");
+			if (ops.length > 100) throw new Error("100 operations at most in one edit");
+			for (; i < ops.length; i++) {
+				const op = ops[i] || {};
+				switch (op.op) {
+					case "set_text": {
+						const el = elOf(f, op.id);
+						if (el.childElementCount && !op.force) {
+							const inner = [...el.querySelectorAll("*")].filter((n) => n.childElementCount === 0 && n.textContent.trim()).slice(0, 5);
+							throw new Error(`#${idOf(el)} holds other elements: set the text of ${inner.map((n) => `#${idOf(n)} "${short(n.textContent.trim())}"`).join(", ") || "one of them"}, or pass force to replace all it holds`);
+						}
+						el.textContent = String(op.text ?? "");
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "set_style": {
+						const el = elOf(f, op.id);
+						setStyles(el, op.style, out);
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "set_attr": {
+						const el = elOf(f, op.id);
+						setAttrs(el, op.attrs, out);
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "insert_html": {
+						const made = insertAt(f, fragment(f, op.html, out), op);
+						out.created.push(...made);
+						break;
+					}
+					case "replace_html": {
+						const el = elOf(f, op.id);
+						if (el.localName === "body") throw new Error("replace the whole frame with design_frame");
+						const nodes = fragment(f, op.html, out);
+						const first = nodes.find((n) => n.nodeType === 1);
+						// The first element takes the old one's place and its id, so what points at it (a comment) still does.
+						if (!first.getAttribute("data-d")) first.setAttribute("data-d", idOf(el));
+						el.removeAttribute("data-d");
+						el.before(...nodes);
+						el.remove();
+						for (const n of nodes) {
+							if (n.nodeType !== 1) continue;
+							assignIds(f, n);
+							out.created.push(idOf(n));
+						}
+						showAssets(f, first.parentElement);
+						break;
+					}
+					case "delete": {
+						const el = elOf(f, op.id);
+						if (el.localName === "body") throw new Error("delete a frame with design_layout");
+						el.remove();
+						break;
+					}
+					case "move": {
+						const el = elOf(f, op.id);
+						if (el.localName === "body") throw new Error("move a frame with design_layout");
+						if (op.before || op.after) {
+							const ref = elOf(f, op.before || op.after);
+							if (el.contains(ref)) throw new Error("an element can't move into itself");
+							op.before ? ref.before(el) : ref.after(el);
+						} else {
+							const parent = op.parent ? elOf(f, op.parent) : doc.body;
+							if (el.contains(parent)) throw new Error("an element can't move into itself");
+							parent.append(el);
+						}
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "duplicate": {
+						const el = elOf(f, op.id);
+						if (el.localName === "body") throw new Error("duplicate a frame with design_layout");
+						const count = Math.max(1, Math.min(50, Math.floor(Number(op.count) || 1)));
+						let last = el;
+						for (let n = 0; n < count; n++) {
+							const copy = el.cloneNode(true);
+							for (const x of [copy, ...copy.querySelectorAll("[data-d]")]) x.removeAttribute("data-d");
+							last.after(copy);
+							assignIds(f, copy);
+							last = copy;
+							const texts = [copy, ...copy.querySelectorAll("*")].filter((x) => isText(x)).slice(0, 20).map((x) => ({ id: idOf(x), text: short(x.textContent.trim()) }));
+							out.duplicates.push({ source: idOf(el), id: idOf(copy), texts });
+							out.created.push(idOf(copy));
+						}
+						break;
+					}
+					case "add_css":
+						f.css = (f.css ? f.css + "\n" : "") + cleanCss(op.css, out);
+						break;
+					case "set_css":
+						f.css = cleanCss(op.css, out);
+						break;
+					case "add_font":
+						addFont(f, fontUrl(String(op.family || op.url || "")));
+						break;
+					default:
+						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css or add_font`);
+				}
+			}
+			for (const u of out.fonts) addFont(f, u);
+			showCss(f);
+			const count = doc.body.querySelectorAll("*").length;
+			if (count > LIMIT.elements) throw new Error(`a frame holds ${LIMIT.elements} elements at most; this would make ${count}`);
+			const k = kept(f);
+			if (k.html.length + k.css.length > LIMIT.bytes) throw new Error(`a frame holds ${Math.round(LIMIT.bytes / 1000)} KB of HTML and CSS at most`);
+			out.frame = k;
+			out.contentHeight = contentHeight(f);
+			out.dropped = [...new Set(out.dropped)].slice(0, 40);
+			draw();
+			return out;
+		} catch (e) {
+			doc.body.innerHTML = before.html;
+			f.css = before.css;
+			f.next = before.next;
+			if (f.fonts !== before.fonts) {
+				for (const l of [...doc.head.querySelectorAll('link[rel="stylesheet"]')]) if (!before.fonts.includes(l.href)) l.remove();
+				f.fonts = before.fonts;
+			}
+			before.bodyClass === null ? doc.body.removeAttribute("class") : doc.body.setAttribute("class", before.bodyClass);
+			before.bodyStyle === null ? doc.body.removeAttribute("style") : doc.body.setAttribute("style", before.bodyStyle);
+			showCss(f);
+			draw();
+			const at = i < (ops?.length ?? 0) ? `operations[${i}] (${ops[i]?.op ?? "?"}${ops[i]?.id ? ` on #${String(ops[i].id).replace(/^#/, "")}` : ""}) was refused: ` : "";
+			throw new Error(at + (e && e.message ? e.message : String(e)) + ". Nothing of this edit was applied.");
+		}
+	}
+
+	// ---- what an agent reads ----
+
+	function outline(frameId, o) {
+		const f = frame(frameId);
+		const root = elOf(f, (o && o.id) || "body");
+		const depth = Math.max(1, Math.min(20, Number(o && o.depth) || 6));
+		const lines = [];
+		let cut = false;
+		const walk = (el, level) => {
+			if (lines.length >= 400) {
+				cut = true;
+				return;
+			}
+			const r = el.getBoundingClientRect();
+			const cls = (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean).slice(0, 3);
+			const text = ownText(el);
+			const kids = [...el.children];
+			let line = `${"  ".repeat(level)}#${idOf(el) || "?"} ${el.localName}${cls.length ? "." + cls.join(".") : ""} ${Math.round(r.width)}×${Math.round(r.height)} at ${Math.round(r.x)},${Math.round(r.y)}`;
+			if (text) line += ` "${short(text)}"`;
+			if (el.localName === "svg" && !(o && o.id)) {
+				lines.push(`${line} (svg, ${el.querySelectorAll("*").length} shapes inside)`);
+				return;
+			}
+			if (kids.length && level >= depth) {
+				lines.push(`${line} (+${el.querySelectorAll("*").length} inside)`);
+				return;
+			}
+			lines.push(line);
+			for (const k of kids) walk(k, level + 1);
+		};
+		if (root.localName === "body") for (const k of root.children) walk(k, 0);
+		else walk(root, 0);
+		if (cut) lines.push("… (400 lines shown: read a part by its element)");
+		return { text: lines.join("\n"), contentHeight: contentHeight(f), elements: docOf(f).body.querySelectorAll("*").length };
+	}
+
+	function htmlOf(frameId, id) {
+		const f = frame(frameId);
+		kept(f);
+		if (!id || id === "body") return { html: f.html, css: f.css, fonts: f.fonts, attrs: f.attrs };
+		const el = elOf(f, id).cloneNode(true);
+		for (const n of [el, ...el.querySelectorAll("[data-asset]")]) {
+			if (!n.hasAttribute("data-asset")) continue;
+			n.setAttribute(n.localName === "img" ? "src" : "href", n.getAttribute("data-asset"));
+			n.removeAttribute("data-asset");
+		}
+		return { html: el.outerHTML };
+	}
+
+	function stylesOf(frameId, ids) {
+		const f = frame(frameId);
+		return ids.slice(0, 20).map((id) => describe(f, elOf(f, id)));
+	}
+
+	/** A frame's document with its pictures in it, to draw alone (a screenshot, an export). */
+	function documentOf(frameId) {
+		const f = frame(frameId);
+		kept(f);
+		const doc = new DOMParser().parseFromString(compose(f, true), "text/html");
+		// Parsed a second time, so what a first parse let through, a second catches before it leaves the canvas.
+		cleanTree(doc.body, { css: "", fonts: [], dropped: [] });
+		for (const img of doc.querySelectorAll('img[src^="asset:"], image[href^="asset:"]')) {
+			const name = img.localName === "img" ? "src" : "href";
+			const data = state.assets[img.getAttribute(name).slice(6)];
+			data ? img.setAttribute(name, data) : img.removeAttribute(name);
+		}
+		const css = doc.getElementById("design-css");
+		css.textContent = css.textContent.replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none")).replace(/<\/(style)/gi, "<\\/$1");
+		doc.getElementById("design-base").textContent = "body{margin:0}";
+		return { html: "<!doctype html>" + doc.documentElement.outerHTML, w: f.w, h: f.h, title: f.title };
+	}
+
+	// ---- what the plugin calls ----
+
+	window.__design = {
+		sanitize,
+		/** Shows a design: its frames, the pictures they name, its comments, where the camera was. */
+		async load(d) {
+			for (const id of [...state.frames.keys()]) dropFrame(id);
+			setScale(d.k);
+			state.page = d.page || "";
+			state.assets = d.assets || {};
+			state.comments = d.comments || [];
+			setLook(d.look);
+			empty.textContent = d.empty || "Nothing drawn yet.";
+			state.sel = null;
+			state.hover = null;
+			const fs = (d.frames || []).map(addFrame);
+			await Promise.all(fs.map(loadFrame));
+			if (d.cam && Number.isFinite(d.cam.z)) setCam(d.cam.x * state.k, d.cam.y * state.k, d.cam.z * state.k, true);
+			else fit(null, true);
+			draw();
+			return { frames: fs.length };
+		},
+		/** Adds a frame, or replaces one's document, from what an agent wrote: cleaned, loaded, measured. */
+		async put(data) {
+			const part = sanitize(data.html);
+			let f = state.frames.get(data.id);
+			const fresh = !f;
+			if (!f) f = addFrame({ id: data.id, title: data.title || part.title || "Frame", x: data.x, y: data.y, w: data.w, h: data.h === "fit" ? 900 : data.h, page: data.page });
+			else {
+				if (typeof data.page === "string") f.page = data.page;
+				if (data.title) f.title = data.title;
+				if (data.w) f.w = data.w;
+				if (data.h && data.h !== "fit") f.h = data.h;
+				if (Number.isFinite(data.x)) f.x = data.x;
+				if (Number.isFinite(data.y)) f.y = data.y;
+				place(f);
+			}
+			const fonts = [...new Set([...part.fonts, ...(data.fonts || []).map(fontUrl)])].slice(0, 12);
+			for (const u of fonts) if (!u.startsWith(FONT_CSS)) throw new Error("only Google Fonts load: https://fonts.googleapis.com/css2?family=…");
+			Object.assign(f, { html: part.html, css: part.css, fonts, attrs: part.attrs, next: 1 });
+			if (part.html.length + part.css.length > LIMIT.bytes) {
+				if (fresh) dropFrame(f.id);
+				throw new Error(`a frame holds ${Math.round(LIMIT.bytes / 1000)} KB of HTML and CSS at most; this is ${Math.round((part.html.length + part.css.length) / 1000)} KB`);
+			}
+			await loadFrame(f);
+			const content = contentHeight(f);
+			if (data.h === "fit") {
+				f.h = fitHeight(f);
+				place(f);
+			}
+			state.flashes.push({ frame: f.id, id: "", at: performance.now() });
+			if (!state.touched && onPage(f)) fit(null);
+			draw();
+			return { frame: kept(f), dropped: part.dropped, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
+		},
+		/** Puts a frame back as it was kept: an undo, a restore. */
+		async restore(data) {
+			let f = state.frames.get(data.id);
+			if (!f) f = addFrame(data);
+			Object.assign(f, { title: data.title, x: data.x, y: data.y, w: data.w, h: data.h, html: data.html, css: data.css, fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" });
+			place(f);
+			await loadFrame(f);
+			draw();
+			tell({ t: "sel", sel: selection() });
+			return true;
+		},
+		remove(id) {
+			dropFrame(id);
+			draw();
+			return true;
+		},
+		/** A frame's title, place or size. */
+		layout(id, l) {
+			const f = frame(id);
+			if (typeof l.title === "string" && l.title.trim()) f.title = l.title.trim().slice(0, 80);
+			for (const k of ["x", "y"]) if (Number.isFinite(l[k])) f[k] = Math.round(l[k]);
+			if (typeof l.page === "string" && l.page !== (f.page || "")) {
+				f.page = l.page;
+				if (state.sel && state.sel.frame === f.id && !onPage(f)) select(null);
+			}
+			if (Number.isFinite(l.w)) f.w = Math.max(16, Math.min(4096, Math.round(l.w)));
+			if (l.h === "fit") f.h = fitHeight(f);
+			else if (Number.isFinite(l.h)) f.h = Math.max(16, Math.min(16384, Math.round(l.h)));
+			place(f);
+			draw();
+			return { frame: kept(f), contentHeight: contentHeight(f) };
+		},
+		apply(frameId, ops, who) {
+			const out = apply(frameId, ops);
+			if (who === "agent") {
+				const at = performance.now();
+				for (const id of [...out.created, ...out.changed].slice(0, 40)) state.flashes.push({ frame: frameId, id, at });
+				draw();
+			}
+			tell({ t: "sel", sel: selection() });
+			return out;
+		},
+		outline,
+		html: htmlOf,
+		styles: stylesOf,
+		document: documentOf,
+		kept: (id) => kept(frame(id)),
+		measure: (id) => ({ contentHeight: contentHeight(frame(id)) }),
+		selection,
+		select(frameId, ids) {
+			if (!frameId) return select(null), null;
+			const f = frame(frameId);
+			const list = (ids || []).map((id) => idOf(elOf(f, id))).filter((id) => id && id !== "body");
+			select(list.length ? { frame: f.id, ids: list, kind: "element" } : { frame: f.id, ids: [], kind: "frame" });
+			return selection();
+		},
+		zoom,
+		fit: (ids) => (fit(ids), camera()),
+		/** The page was sized to the picture's place: how many of its pixels make a point of the window's now. */
+		scale(k) {
+			const was = state.k;
+			setScale(k);
+			if (state.k !== was) setCam((state.cam.x / was) * state.k, (state.cam.y / was) * state.k, (state.cam.z / was) * state.k, true);
+			// Fitted to the new size now, not as the page's resize event comes: a design drawn before any window
+			// showed it was fitted to a size of the plugin's, and the first click must land on what's drawn.
+			if (!state.touched && shown().length) fit(null);
+			else keepInView();
+			return camera();
+		},
+		/** Brings a frame into view where it isn't, without changing the zoom more than it must. */
+		reveal(id) {
+			const f = frame(id);
+			if (!onPage(f)) return camera();
+			const r = frameRect(f);
+			if (r.x >= 0 && r.y >= 0 && r.x + r.w <= innerWidth && r.y + r.h <= innerHeight) return camera();
+			fit([id]);
+			return camera();
+		},
+		camera,
+		/** Shows another page of the design: its frames, with the camera where it was there, or fitted to them. */
+		page(id, cam) {
+			state.page = id || "";
+			for (const f of state.frames.values()) place(f);
+			state.hover = null;
+			state.draft = null;
+			if (state.editing) endText(true);
+			select(null);
+			if (cam && Number.isFinite(cam.z)) setCam(cam.x * state.k, cam.y * state.k, cam.z * state.k, true);
+			else fit(null, true);
+			draw();
+			return camera();
+		},
+		tool: (t) => (setTool(t), state.tool),
+		comments(list, pin) {
+			state.comments = list || [];
+			state.pin = pin || "";
+			state.draft = null;
+			draw();
+			return true;
+		},
+		/** Where a comment is being written, or null once it's given up. */
+		draft(at) {
+			state.draft = at || null;
+			draw();
+			return true;
+		},
+		assets(map) {
+			state.assets = map || {};
+			for (const f of state.frames.values()) {
+				showAssets(f, docOf(f).body);
+				showCss(f);
+			}
+			draw();
+			return true;
+		},
+		/** How the canvas looks: light or dark, the color behind the frames, and the accent its marks are drawn in. */
+		look(l) {
+			setLook(l);
+			draw();
+			return true;
+		},
+		duplicateSelected,
+		removeSelected,
+		copySelected,
+		pasteCopied,
+		reorderSelected,
+		/** A frame's elements as rows of a tree: each one's id, tag, what names it, how deep it is and how many it holds. */
+		layers(frameId) {
+			const f = frame(frameId);
+			const rows = [];
+			const walk = (el, depth) => {
+				if (rows.length >= 1500) return;
+				const kind = kindOf(el);
+				const leaf = kind === "vector" || kind === "text" || kind === "picture";
+				rows.push({ id: idOf(el), tag: el.localName, kind, label: nameOf(el, kind), depth, kids: leaf ? 0 : el.childElementCount, hidden: el.style.display === "none", locked: el.hasAttribute("data-locked") });
+				if (!leaf) for (const c of el.children) walk(c, depth + 1);
+			};
+			for (const c of docOf(f).body.children) walk(c, 0);
+			return rows;
+		},
+		/** The colors a frame uses, the most used first: what the inspector offers for a fill or a text. */
+		palette(frameId) {
+			const f = frame(frameId);
+			const view = docOf(f).defaultView;
+			const count = new Map();
+			const add = (c) => {
+				const h = hexOf(c);
+				if (h) count.set(h, (count.get(h) || 0) + 1);
+			};
+			add(view.getComputedStyle(docOf(f).body).backgroundColor);
+			let n = 0;
+			for (const el of docOf(f).body.querySelectorAll("*")) {
+				if (++n > 1500) break;
+				const cs = view.getComputedStyle(el);
+				add(cs.backgroundColor);
+				if (ownText(el)) add(cs.color);
+				if (parseFloat(cs.borderTopWidth) > 0) add(cs.borderTopColor);
+				if (el instanceof view.SVGElement) {
+					add(cs.fill);
+					add(cs.stroke);
+				}
+			}
+			return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([h]) => h);
+		},
+		/** Styles the selected part of the text being edited: bold, italic, underline, strikeThrough, foreColor, removeFormat. */
+		format(command, value) {
+			const e = state.editing;
+			if (!e || !["bold", "italic", "underline", "strikeThrough", "foreColor", "removeFormat"].includes(command)) return false;
+			docOf(e.f).execCommand(command, false, value === undefined ? null : String(value));
+			draw();
+			return true;
+		},
+		editText() {
+			const s = state.sel;
+			if (!s || s.kind !== "element" || s.ids.length !== 1) return false;
+			const f = frame(s.frame);
+			const el = elOf(f, s.ids[0]);
+			if (!isText(el)) return false;
+			startText(f, el);
+			return true;
+		},
+		endText(keep) {
+			endText(keep !== false);
+			return true;
+		},
+	};
+	tell({ t: "ready" });
+})();

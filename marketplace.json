@@ -288,6 +288,77 @@
       }
     },
     {
+      "id": "design",
+      "displayName": "Design",
+      "description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. A headless Chromium on the machine the agents work on draws them.",
+      "icon": "plugins/design/icon.svg",
+      "tags": [
+        "design",
+        "canvas",
+        "prototype",
+        "ui",
+        "agents"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/design/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/design",
+          "range": "^0.1.0",
+          "tagPrefix": "design/"
+        }
+      },
+      "adds": [
+        "Side panel",
+        "App page",
+        "Timeline cards",
+        "Composer status",
+        "/ command",
+        "Agent tools",
+        "Agent skill",
+        "Command line"
+      ],
+      "permissions": {
+        "api": [
+          "read",
+          "threads",
+          "media"
+        ],
+        "storage": true,
+        "process": [
+          "*"
+        ],
+        "network": [
+          "localhost",
+          "googlechromelabs.github.io"
+        ],
+        "fs": [
+          {
+            "path": "~/.cache/swarm-design",
+            "write": true
+          },
+          {
+            "path": "~/.cache/swarm-browser"
+          },
+          {
+            "path": "@projects",
+            "write": true
+          },
+          {
+            "path": "@temp",
+            "write": true
+          }
+        ],
+        "required": [
+          "process:*",
+          "network:localhost",
+          "storage",
+          "fs+write:~/.cache/swarm-design"
+        ]
+      }
+    },
+    {
       "id": "automations",
       "displayName": "Automations",
       "description": "Scheduled work: an agent given a prompt, or a script, on a cron or once. Each run's thread or output, and its history, on a page of its own; agents make them with swarm automations.",

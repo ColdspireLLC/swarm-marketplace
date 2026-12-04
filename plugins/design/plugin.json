@@ -1,0 +1,618 @@
+{
+	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
+	"id": "design",
+	"name": "Design",
+	"version": "0.1.0",
+	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. A headless Chromium on the machine the agents work on draws them.",
+	"adds": [
+		"Side panel",
+		"App page",
+		"Timeline cards",
+		"Composer status",
+		"/ command",
+		"Agent tools",
+		"Agent skill",
+		"Command line"
+	],
+	"icon": "icon.svg",
+	"engines": { "swarm": ">=0.5.0" },
+	"main": "main.tsx",
+	"permissions": {
+		"api": [
+			"read",
+			"threads",
+			"media"
+		],
+		"storage": true,
+		"process": [
+			"*"
+		],
+		"network": [
+			"localhost",
+			"googlechromelabs.github.io"
+		],
+		"fs": [
+			{
+				"path": "~/.cache/swarm-design",
+				"write": true
+			},
+			{
+				"path": "~/.cache/swarm-browser"
+			},
+			{
+				"path": "@projects",
+				"write": true
+			},
+			{
+				"path": "@temp",
+				"write": true
+			}
+		],
+		"required": [
+			"process:*",
+			"network:localhost",
+			"storage",
+			"fs+write:~/.cache/swarm-design"
+		]
+	},
+	"settings": [
+		{
+			"key": "chromePath",
+			"title": "Chromium",
+			"type": "text",
+			"default": "",
+			"placeholder": "/usr/bin/chromium",
+			"description": "The Chrome, Chromium, Edge or Brave that draws the designs, by its path. Empty: the one Design downloaded, the Browser plugin's, else the one installed on this computer."
+		},
+		{
+			"key": "sandbox",
+			"title": "Sandbox",
+			"type": "toggle",
+			"default": true,
+			"description": "Run Chromium with its sandbox. Turn it off only where it can't start: in a container, or on an Ubuntu that restricts user namespaces."
+		},
+		{
+			"key": "canvas",
+			"title": "Canvas",
+			"type": "choice",
+			"default": "auto",
+			"options": [
+				{
+					"value": "auto",
+					"label": "As Swarm's theme"
+				},
+				{
+					"value": "light",
+					"label": "Light"
+				},
+				{
+					"value": "dark",
+					"label": "Dark"
+				}
+			],
+			"description": "The color behind the frames: Swarm's own theme's, with its accent for what's selected, or always light or dark."
+		}
+	],
+	"tools": [
+		{
+			"name": "status",
+			"title": "This thread's design",
+			"readOnly": true,
+			"description": "This thread's design: its id and title, its pages where it has more than one, each frame's id, title and size, what the user has selected on the canvas, and how many comments are open; then the library's recent designs. Never draws anything. Call it first in a turn about a design: the user may have selected, edited or commented since your last look.",
+			"presentation": {
+				"label": {
+					"pending": "Checking the design",
+					"completed": "Checked the design"
+				},
+				"icon": "brush",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"all": {
+						"type": "boolean",
+						"description": "List every design of the library, not only the recent ones."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "create",
+			"title": "Start a design",
+			"description": "Start a new design and make it this thread's: an empty canvas the user sees in the Design panel beside the thread, which design_frame draws frames on. Read the design skill first (once per thread), and post your brief in the chat before drawing. Don't make a second design for more frames of the same work: a design holds many.",
+			"presentation": {
+				"label": {
+					"pending": "Starting a design",
+					"completed": "Started a design"
+				},
+				"icon": "brush",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"description": "What the design is, in a few words: Checkout redesign. Never Untitled."
+					}
+				},
+				"required": [
+					"title"
+				]
+			}
+		},
+		{
+			"name": "open",
+			"title": "Take a design from the library",
+			"description": "Make a design of the library this thread's, to read and change it here: the design the Design panel shows beside the thread from then on.",
+			"presentation": {
+				"label": {
+					"pending": "Opening a design",
+					"completed": "Opened a design"
+				},
+				"icon": "brush",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"design": {
+						"type": "string",
+						"description": "The design's id, from design_status."
+					}
+				},
+				"required": [
+					"design"
+				]
+			}
+		},
+		{
+			"name": "frame",
+			"title": "Draw a frame",
+			"description": "Draw a frame (an artboard: one screen, page or poster) from HTML you write: a new frame, right of the others, or with frame an existing one's whole document replaced. html is a document or a fragment, static: its <style> and inline styles are kept, Google Fonts load (a <link> to fonts.googleapis.com, or fonts), pictures are data: addresses, inline SVG, or the design's own (design_asset, then <img src=\"asset:NAME\">). Scripts, event handlers, iframes, and addresses outside the design are left out and listed in the result. Size it as a device (desktop 1440x900, laptop 1280x800, tablet 768x1024, phone 390x844) or with width and height; height \"fit\" makes it as tall as its content. Every element gets an id (#e12) that design_read lists and design_edit takes. A design may have pages (page), each its own canvas: a flow apart from another, a draft from what's settled. Draw one frame at a time and look at it (design_screenshot) before the next; change a part with design_edit rather than drawing the frame again.",
+			"presentation": {
+				"label": {
+					"pending": "Drawing a frame",
+					"completed": "Drew a frame"
+				},
+				"icon": "brush",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"html": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The frame's HTML and CSS: a document or a fragment. 400 KB at most."
+					},
+					"title": {
+						"type": "string",
+						"description": "The frame's name on the canvas: Home, Checkout / empty cart."
+					},
+					"device": {
+						"type": "string",
+						"enum": [
+							"desktop",
+							"laptop",
+							"tablet",
+							"phone"
+						],
+						"description": "Its size as a device's. Left out with no width: desktop."
+					},
+					"width": {
+						"type": "number",
+						"minimum": 16,
+						"maximum": 4096
+					},
+					"height": {
+						"description": "16 to 16384, or \"fit\": as tall as its content.",
+						"anyOf": [
+							{
+								"type": "number",
+								"minimum": 16,
+								"maximum": 16384
+							},
+							{
+								"type": "string",
+								"enum": [
+									"fit"
+								]
+							}
+						]
+					},
+					"fonts": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "Google Fonts families, each with its weights: \"Inter:wght@400;500;600\". 12 at most."
+					},
+					"frame": {
+						"type": "string",
+						"description": "Replace this frame's document instead of drawing a new one: its id or title. Its size stays unless given."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					},
+					"page": {
+						"type": "string",
+						"description": "The page of the design it goes on, by its title: made if there's none. Left out: the page the canvas shows. Pages keep flows or drafts apart; most designs need only the first."
+					}
+				},
+				"required": [
+					"html"
+				]
+			}
+		},
+		{
+			"name": "read",
+			"title": "Read a frame",
+			"readOnly": true,
+			"description": "A frame as an outline of its elements: each line an element's id, tag and classes, its size and place in the frame, and its own text, indented under what holds it. element reads only the part under one. format \"html\" gives the frame's (or the element's) HTML with its stylesheet instead, ids included as data-d. styles gives the box and computed styles of up to 20 elements by id, to check a size, a color or a font as it's drawn.",
+			"presentation": {
+				"label": {
+					"pending": "Reading the design",
+					"completed": "Read the design"
+				},
+				"icon": "eye",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"element": {
+						"type": "string",
+						"description": "Only the part under this element: e12."
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"tree",
+							"html"
+						],
+						"description": "tree (the outline) when left out."
+					},
+					"depth": {
+						"type": "number",
+						"minimum": 1,
+						"maximum": 20,
+						"description": "How deep the outline goes: 6 when left out."
+					},
+					"styles": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"maxItems": 20,
+						"description": "Instead: the box and computed styles of these elements."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "edit",
+			"title": "Edit a frame",
+			"description": "Change a frame's elements by their ids, 100 operations at most, applied whole or not at all (a refusal names the operation and why). Operations, each {\"op\": NAME, …} on an element by its id (\"e12\"; \"body\" is the frame itself): set_text {id, text} (an element holding other elements is refused: set its text holders, or force); set_style {id, style: {property: value}} (CSS's names or camelCase, null removes one); set_attr {id, attrs: {name: value}}; insert_html {html, parent | before | after} (new elements at parent's end, the frame's when left out, or beside an element; its <style> joins the frame's stylesheet); replace_html {id, html} (the first new element keeps the id); delete {id}; move {id, parent | before | after}; duplicate {id, count} (copies after it with new ids; the result lists each copy's texts, to set with set_text); add_css {css}; set_css {css}; add_font {family} (Google Fonts: \"Inter:wght@400;600\"). One visual group per call. Repeat a row or a card with duplicate and set_text on the copy's texts, not by writing it again. The user sees each change as it's made, and can undo it.",
+			"presentation": {
+				"label": {
+					"pending": "Editing the design",
+					"completed": "Edited the design"
+				},
+				"icon": "pencil",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"operations": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 100,
+						"items": {
+							"type": "object",
+							"properties": {
+								"op": {
+									"type": "string",
+									"enum": [
+										"set_text",
+										"set_style",
+										"set_attr",
+										"insert_html",
+										"replace_html",
+										"delete",
+										"move",
+										"duplicate",
+										"add_css",
+										"set_css",
+										"add_font"
+									]
+								},
+								"id": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"op"
+							]
+						}
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": [
+					"operations"
+				]
+			}
+		},
+		{
+			"name": "layout",
+			"title": "Lay out a frame",
+			"description": "A frame's name, place on the canvas and size (a device, or width and height; height \"fit\" makes it as tall as its content, measured); page moves it to another page of the design; duplicate copies it beside the others, as a start for a variant or the next state; delete removes it. rename_design names the design itself.",
+			"presentation": {
+				"label": {
+					"pending": "Laying out the design",
+					"completed": "Laid out the design"
+				},
+				"icon": "brush",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"title": {
+						"type": "string"
+					},
+					"x": {
+						"type": "number",
+						"description": "Where its left edge is on the canvas."
+					},
+					"y": {
+						"type": "number"
+					},
+					"device": {
+						"type": "string",
+						"enum": [
+							"desktop",
+							"laptop",
+							"tablet",
+							"phone"
+						]
+					},
+					"width": {
+						"type": "number",
+						"minimum": 16,
+						"maximum": 4096
+					},
+					"height": {
+						"anyOf": [
+							{
+								"type": "number",
+								"minimum": 16,
+								"maximum": 16384
+							},
+							{
+								"type": "string",
+								"enum": [
+									"fit"
+								]
+							}
+						]
+					},
+					"duplicate": {
+						"type": "boolean"
+					},
+					"delete": {
+						"type": "boolean"
+					},
+					"rename_design": {
+						"type": "string",
+						"description": "A new title for the design."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					},
+					"page": {
+						"type": "string",
+						"description": "Move the frame to this page, by its title: made if there's none."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "screenshot",
+			"title": "Look at a frame",
+			"readOnly": true,
+			"description": "A picture of a frame as it's drawn, or of one element with what's around it (scale 2 for small text): how you see your own work. Take one after each frame or section you draw, check it (spacing and alignment, type sizes and line breaks, contrast, the palette against your brief, anything clipped, empty or repeated), and fix what's off with design_edit before going on. show also gives a Markdown image line that shows the picture to the user in your reply.",
+			"presentation": {
+				"label": {
+					"pending": "Looking at the design",
+					"completed": "Looked at the design"
+				},
+				"icon": "camera",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"element": {
+						"type": "string",
+						"description": "Only this element, with a margin around it: e12."
+					},
+					"scale": {
+						"type": "number",
+						"enum": [
+							1,
+							2
+						],
+						"description": "2 draws it twice as large."
+					},
+					"show": {
+						"type": "boolean",
+						"description": "Also give a Markdown image line, to show the picture to the user in your reply."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "comments",
+			"title": "The design's comments",
+			"description": "The design's open comments, each with its number, the frame and element it's on, and its replies: what the user asks to change. reply with text answers one by its number; resolve closes one once what it asks is done; frame with text (and element) adds a comment of your own, a question for the user where it applies. all lists the resolved ones too.",
+			"presentation": {
+				"label": {
+					"pending": "Reading the comments",
+					"completed": "Read the comments"
+				},
+				"icon": "message",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"reply": {
+						"type": "string",
+						"description": "A comment's number, to answer with text."
+					},
+					"text": {
+						"type": "string",
+						"description": "The reply, or the new comment."
+					},
+					"resolve": {
+						"type": "string",
+						"description": "A comment's number, to resolve."
+					},
+					"reopen": {
+						"type": "string",
+						"description": "A comment's number, to open again."
+					},
+					"frame": {
+						"type": "string",
+						"description": "With text and no reply: comment on this frame."
+					},
+					"element": {
+						"type": "string",
+						"description": "The element the new comment is about: e12."
+					},
+					"all": {
+						"type": "boolean"
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "asset",
+			"title": "Add a picture to the design",
+			"description": "Add a picture file (PNG, JPEG, GIF, WebP, AVIF or SVG, 2 MB at most) to the design, by its path in the thread's folder: a logo, a screenshot, a photo the user gave. The result is its name, asset:NAME, for a frame's <img src> or its stylesheet's url(). Frames reach no address outside the design, so this is how a picture gets in.",
+			"presentation": {
+				"label": {
+					"pending": "Adding a picture",
+					"completed": "Added a picture"
+				},
+				"icon": "image",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"path": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The file, absolute or from the thread's folder."
+					},
+					"name": {
+						"type": "string",
+						"description": "What the frames call it; the file's name when left out."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": [
+					"path"
+				]
+			}
+		},
+		{
+			"name": "export",
+			"title": "Export a frame",
+			"description": "Write a frame to a file in the thread's folder: a PNG at twice its size, a one-page PDF its size, or one self-contained HTML page (its element ids kept as data-d), to build the real thing from. The format is the path's extension when left out.",
+			"presentation": {
+				"label": {
+					"pending": "Exporting a frame",
+					"completed": "Exported a frame"
+				},
+				"icon": "download",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"png",
+							"pdf",
+							"html"
+						]
+					},
+					"path": {
+						"type": "string",
+						"description": "Where, absolute or from the thread's folder; the frame's name there when left out."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		}
+	],
+	"skills": "skills",
+	"hooks": [
+		"message"
+	]
+}
