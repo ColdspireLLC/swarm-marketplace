@@ -1,0 +1,120 @@
+# Browser
+
+A browser beside each thread, after t3code's built-in one: pages live in
+a side panel, to click and type in, and tools for the agents to open,
+read, drive and screenshot them.
+
+Swarm has no webview, so the page isn't drawn in the window: it runs in
+a headless Chromium on the machine the agents work on, and the panel
+shows its picture.
+
+- **Chromium** (`chromium.ts`): the one the user names (`chromePath`),
+  else the one downloaded (Chrome for Testing's headless shell, the
+  stable one, with `curl` and `unzip` into `~/.cache/swarm-browser`),
+  else a Chrome, Chromium, Edge or Brave installed there. Started
+  headless with a profile of its own (`~/.cache/swarm-browser/profile`),
+  driven over its DevTools socket on the loopback (`cdp.ts`). It starts
+  as the first tab needs it and stops a minute after the last sleeps.
+- **Tabs** (`browser.ts`): a thread's own, kept as address and title
+  (`storage`), so they outlive a restart. A tab's page lives in Chromium
+  while the thread's panel shows it or its agent uses it, and sleeps
+  after a quarter of an hour of neither; a thread deleted or archived
+  loses its tabs. A page that opens a window gets a tab.
+- **The picture**: the current tab's screencast (JPEG frames, each
+  acknowledged once drawn, so Chromium sends no faster than they're
+  taken), put in a framebuffer (`swarm.framebuffer`) the panel draws.
+  The framebuffer's `size` event says how large the panel draws it, and
+  the page is sized to that (Fits the panel), at the display's pixels up
+  to 3.2 MP a frame; `shown` says whether any window draws it, and
+  nothing is cast while none does. The window's pointer and keys there
+  go to the page as input events (`keys.ts`).
+- **Agents** (`ops.ts`, `page.ts`): `browser_status`, `browser_open`,
+  `browser_navigate`, `browser_snapshot`, `browser_act`,
+  `browser_evaluate`, `browser_wait_for`, `browser_console`,
+  `browser_dialog`, `browser_emulate`, `browser_record`,
+  `browser_close`; `swarm browser …`
+  the same from a shell. A snapshot is Chromium's accessibility tree as
+  an outline (`snapshot.ts`), each element with a ref an action takes.
+  A command that would wait behind a script's dialog gives up as the
+  dialog opens, and says so.
+- **The user**: the panel (`panel.tsx`), a row above the composer while
+  the agent uses a page no window shows, and Settings > Browser for what
+  it keeps: `swarm browser doctor`, `download` and `clear` do the same.
+- **Picking** (`pick.ts`): while it's on, the pointer reaches the page
+  no more; the element under it is marked (a box of ours in the page:
+  Chromium's inspector overlay isn't in a headless page's picture), a
+  click picks it and a drag marks an area. What's picked goes to the
+  composer (`ui.attach`) as a picture and a Markdown file of the
+  element's selector, box, styles, HTML and the component that made it,
+  read from React's fibers, Vue's components and Svelte's meta.
+- **Who has the page**: while the agent acts (four seconds after its
+  last action), the user's presses and keys wait; Take control gives the
+  page to the user, and the agent's acting tools refuse until it's
+  handed back, or two minutes pass with nothing done to it.
+- **The clipboard**: a paste in the picture brings the user's clipboard
+  (the framebuffer's `clipboard` event), typed into the page; a copy in
+  the page (its `copy` and `cut` events, told from a world of ours, and
+  Chromium's own clipboard read after a click, for a page's Copy button)
+  goes to the window (`fb.clipboard`).
+- **Recording** (`rec.ts`): the frames cast, one every tenth of a
+  second, piped to `ffmpeg` as an H.264 MP4; clicks ringed in the page
+  meanwhile. The agent's (`browser_record`) is kept with the thread for
+  its reply; the user's goes to the message or a file.
+- **Servers** (`servers.ts`): what listens on localhost (`ss`, or
+  `lsof` on macOS) from a program whose folder is the thread's.
+- **Profiles** (`browser.ts`): each a folder of the plugin's (`profile`
+  the default one's, `profiles/pN` the others') and a Chromium of its
+  own while its tabs are awake; a thread uses the default one, or the
+  one its panel's menu gave it, and its tabs sleep and wake in the other
+  Chromium as that changes.
+- **A server's sign-in**: a page that came as a 401 (its navigation's
+  `responseStatus`, or the load Chromium ended for the challenge) asks
+  for a name and password in the panel; the page is loaded again with
+  `Fetch` answering the challenge once, which is on only for that load.
+  The agent is told it's the user's alone.
+- **The preview**: the row above the composer, opened, shows the page
+  live (the same framebuffer, at the page's shape); a place that small
+  isn't one the page is sized to.
+- **A thread on another machine** (`reach.ts`): its servers are looked
+  for there (`process.run`'s `machine`), and each port of localhost a
+  page is opened at is forwarded here (`swarm.machines.forward`), at
+  the same number where it's free; the port it got instead is kept, to
+  be asked for again after a restart.
+- **Importing sign-ins** (`import.ts`, `cookies.ts`): another browser's
+  cookie file read with `sqlite3`, Chrome's and its kin's values
+  decrypted with the key their keyring keeps (`secret-tool`, macOS's
+  `security`, or the one Chromium uses where there's no keyring), and
+  given to Chromium (`Storage.setCookies`). Only the user starts it.
+  Not on Windows, where Chrome binds its key to itself.
+
+## What it needs of the machine
+
+On Linux, Chromium needs its libraries (`libnss3`, `libatk-bridge2.0-0`,
+`libgbm1` and the rest) and, for its sandbox, unprivileged user
+namespaces: where they're restricted (a container, Ubuntu 23.10 and
+later), turn Sandbox off in the plugin's settings. Its errors say which.
+
+Anything on the computer can reach Chromium's DevTools port while it
+runs, as with any browser started for automation: it listens on the
+loopback only.
+
+## Tests
+
+`swarm plugin test .` runs the pure parts everywhere, and the rest
+against a real Chromium where one is on the `PATH` (`chrome`,
+`chromium`, `google-chrome`…), skipping it elsewhere, as the recording
+does without `ffmpeg` and the import without `sqlite3`:
+
+```
+PATH="$PATH:$HOME/.cache/ms-playwright/chromium_headless_shell-NNNN/chrome-headless-shell-linux64" swarm plugin test .
+```
+
+## Not there yet
+
+- A frame of another site is named in the outline, not read: it's
+  another process's, and `browser_evaluate` doesn't reach into it either.
+- A page's request for the camera, microphone or location is refused.
+- Recording takes `ffmpeg`, and importing `sqlite3`, on the computer.
+- A thread on another machine hasn't been tried against a real one: the
+  forward is tested in Swarm (`TestRunOnMachine`), its use here by its
+  parts.

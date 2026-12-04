@@ -1,0 +1,294 @@
+// The plugin's page of Settings: the Chromium it runs, its profiles and
+// what each keeps, the sign-ins it copies from the user's own browser,
+// and how pages open. The settings are plugin.json's, hidden from the
+// plain list, which this page lays out beside what they're about.
+import { settings, ui, type Child, type IconName } from "swarm";
+import { addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
+import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded } from "./chromium";
+import { importFrom, ImportError, sources, type Source } from "./import";
+
+const said = (e: unknown) => (e instanceof ChromiumError || e instanceof PageError || e instanceof ImportError ? e.message : `Couldn't: ${message(e)}`);
+const mb = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n < 1 << 20 ? (n ? "Under 1 MB" : "Nothing kept yet") : `${Math.round(n / (1 << 20))} MB`);
+
+/** What the page shows that's read off the disk, and what it's doing: looked up as it first shows, and after each thing done. */
+const disk = ui.store({ looked: false, chromium: 0, version: "", busy: "", sources: [] as Source[], sizes: {} as Record<string, number>, into: "", naming: "" });
+/** Text settings being edited, saved with Enter or Save. */
+const draft = ui.store(new Map<string, string>(), { shallow: true });
+
+async function measure() {
+	const k = await kept();
+	disk.chromium = k.chromium;
+	disk.version = k.version;
+	disk.sources = await sources().catch(() => []);
+	const sizes: Record<string, number> = {};
+	for (const p of profiles()) sizes[p.id] = await profileSize(profileFolder(p.id));
+	disk.sizes = sizes;
+}
+
+/** Does one thing at a time, its button saying so, then looks at the disk again. */
+async function run(what: string, fn: () => Promise<unknown>) {
+	disk.busy = what;
+	try {
+		await fn();
+	} catch (e) {
+		ui.toast(said(e));
+	}
+	disk.busy = "";
+	await measure();
+	retry();
+}
+
+/** Whether the page is drawn on a phone (args.compact): its cards a phone's, a wide control under its row's words. */
+let compact = false;
+/** A card's fill on a phone: the background, 5% toward the text. */
+const CARD = "color-mix(in srgb, text 5%, bg)";
+
+/** A row's mark: a small tile with an icon, or a dot, in it. */
+const MARK = { width: 30, height: 30, borderRadius: 8, backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", alignItems: "center", justifyContent: "center", flexShrink: 0 } as const;
+
+/** The picture of a browser, by what it's called: Chromium's for one it doesn't know. */
+function browserIcon(name: string): string {
+	const n = name.toLowerCase();
+	return `icons/${n.includes("firefox") ? "firefox" : n.includes("brave") ? "brave" : n.includes("edge") ? "edge" : n.includes("chromium") ? "chromium" : n.includes("chrome") ? "chrome" : "chromium"}.svg`;
+}
+
+/** A row's mark of a browser: its picture in the tile, and a dot on its corner where it says how it is. */
+function browserMark(name: string, dot?: "green" | "amber" | "text3"): Child {
+	return (
+		<ui.box style={{ ...MARK, alignSelf: "flex-start", position: "relative" }}>
+			<ui.image src={browserIcon(name)} alt={name} style={{ width: 18, height: 18 }} />
+			{dot ? <ui.box style={{ position: "absolute", right: -3, bottom: -3, width: 10, height: 10, borderRadius: 5, backgroundColor: dot, border: "2px solid raised" }} /> : null}
+		</ui.box>
+	);
+}
+
+/** A row of a section: what it's of in a mark, its title and what it says, and its control; below, what takes the row's width. */
+function row(o: { key?: string; icon?: IconName; mark?: Child; title: Child; about?: Child; control?: Child; below?: Child }): Child {
+	return (
+		<ui.box key={o.key} style={{ gap: compact ? 10 : 8, padding: compact ? "12px 16px" : "s5 s6" }}>
+			<ui.box style={{ flexDirection: "row", gap: compact ? 12 : 14, alignItems: "center" }}>
+				{o.mark ??
+					(o.icon ? (
+						// Beside the row's first line, not its middle, as a card's mark sits.
+						<ui.box style={{ ...MARK, alignSelf: "flex-start" }}>
+							<ui.icon icon={o.icon} style={{ width: 15, height: 15, color: "text2" }} />
+						</ui.box>
+					) : null)}
+				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+					{typeof o.title === "string" ? <ui.text style={{ fontWeight: 500 }}>{o.title}</ui.text> : o.title}
+					{o.about ? <ui.text style={{ fontSize: "small", color: "text2" }}>{o.about}</ui.text> : null}
+				</ui.box>
+				{o.control ? <ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}>{o.control}</ui.box> : null}
+			</ui.box>
+			{o.below}
+		</ui.box>
+	);
+}
+
+/** A section: its name, what it's for in a line, and its rows in a card. */
+function section(title: string, about: string, ...rows: Child[]): Child {
+	const shown = rows.filter(Boolean);
+	return (
+		<ui.box style={{ gap: 8 }}>
+			<ui.box style={{ gap: 2, paddingLeft: 4 }}>
+				<ui.text style={compact ? { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase" } : { fontSize: "small", fontWeight: 600, color: "text2" }}>{title}</ui.text>
+				{about ? <ui.text style={{ fontSize: "small", color: "text3" }}>{about}</ui.text> : null}
+			</ui.box>
+			<ui.box style={compact ? { borderRadius: 10, backgroundColor: CARD } : { borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
+				{shown.map((r, i) => (
+					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
+						{r}
+					</ui.box>
+				))}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/** A word in a pill beside a name: Default, Running. */
+function pill(text: string, color: "accent" | "green"): Child {
+	return (
+		<ui.box style={{ padding: "1px 7px", borderRadius: "full", backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`, flexShrink: 0 }}>
+			<ui.text style={{ fontSize: "caption", fontWeight: 600, color }}>{text}</ui.text>
+		</ui.box>
+	);
+}
+
+/** A text setting, typed and saved with Enter or Save. */
+function input(key: string, placeholder: string): Child {
+	const now = String(settings.get(key) ?? "");
+	const value = draft.has(key) ? draft.get(key)! : now;
+	const save = () => {
+		if (!draft.has(key)) return;
+		settings.set({ [key]: draft.get(key)!.trim() });
+		draft.delete(key);
+	};
+	return (
+		<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+			<ui.field key={key} value={value} placeholder={placeholder} style={{ flex: 1, fontFamily: "mono" }} onChange={(v) => void draft.set(key, v)} onSubmit={save} />
+			{draft.has(key) && draft.get(key) !== now ? <ui.button label="Save" size="sm" kind="primary" onClick={save} /> : null}
+		</ui.box>
+	);
+}
+
+/** How the Chromium is, as a dot and a line. */
+function chromium(): Child {
+	const running = isRunning();
+	const color = running ? "green" : state.missing ? "amber" : "text3";
+	const says = running ? `Running ${state.label}.` : state.missing ? "None on this computer yet: download one, or install Chrome, Chromium or Edge." : state.error || "Not running: it starts with the first tab, and stops a minute after the last one sleeps.";
+	return row({
+		// The browser it runs, or would: the one downloaded is Chromium, as one not yet known is drawn.
+		mark: browserMark(running ? state.label : "Chromium", color),
+		title: "Chromium",
+		about: says,
+		control: (
+			<ui.button
+				label={disk.busy === "download" ? "Downloading…" : disk.version ? "Update" : "Download"}
+				icon="download"
+				kind={state.missing ? "primary" : "secondary"}
+				size="sm"
+				disabled={!!disk.busy}
+				onClick={() => void run("download", async () => { await download(); await stopBrowser(); })}
+			/>
+		),
+	});
+}
+
+/** A profile's row: what it holds, who uses it, and what's done with it. */
+function profileRow(p: Profile, chosen: string): Child {
+	const threads = allViews().filter((tv) => tv.tabs.length && profileOf(tv).id === p.id).length;
+	const about = [mb(disk.sizes[p.id] ?? 0), threads ? `${threads} ${threads === 1 ? "thread's" : "threads'"} tabs` : ""].filter(Boolean).join(" · ");
+	return row({
+		key: p.id,
+		icon: "user",
+		title: (
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 }}>
+				<ui.text style={{ fontWeight: 500, flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</ui.text>
+				{p.id === chosen ? pill("Default", "accent") : null}
+				{isRunning(p.id) ? pill("Running", "green") : null}
+			</ui.box>
+		),
+		about,
+		control: (
+			<>
+				{p.id !== chosen ? <ui.button label="Make default" kind="ghost" size="sm" disabled={!!disk.busy} onClick={() => chooseProfile(p.id)} /> : null}
+				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+					<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
+					<ui.item
+						icon="trash"
+						label="Clear its data…"
+						disabled={!!disk.busy}
+						onClick={async () => {
+							if (!(await ui.confirm({ title: `Clear ${p.name}'s data?`, text: "Its cookies, logins, history and site data go: its pages are signed out. The tabs stay.", action: "Clear", danger: true }))) return;
+							void run("clear", async () => { await stopBrowser(p.id); await clearProfile(profileFolder(p.id)); });
+						}}
+					/>
+					{p.id !== DEFAULT.id ? (
+						<ui.item
+							icon="x"
+							label="Remove the profile…"
+							danger
+							disabled={!!disk.busy}
+							onClick={async () => {
+								if (!(await ui.confirm({ title: `Remove the profile ${p.name}?`, text: "Its cookies, logins and site data go with it. The threads that used it use the default one.", action: "Remove", danger: true }))) return;
+								void run("remove", async () => { await removeProfile(p.id); await clearProfile(profileFolder(p.id)); });
+							}}
+						/>
+					) : null}
+				</ui.menu>
+			</>
+		),
+	});
+}
+
+/** A browser on this computer to copy sign-ins from. */
+function sourceRow(src: Source, into: Profile, several: boolean): Child {
+	return row({
+		key: src.id,
+		mark: browserMark(src.label),
+		title: src.label,
+		about: src.dir,
+		control: (
+			<ui.button
+				label={disk.busy === src.id ? "Importing…" : "Import…"}
+				kind="secondary"
+				size="sm"
+				disabled={!!disk.busy}
+				onClick={async () => {
+					if (!(await ui.confirm({ title: `Import ${src.label}'s sign-ins${several ? ` into ${into.name}` : ""}?`, text: "Its cookies are copied into Browser: the agents' pages open signed in as you. Close that browser first, and allow the keyring if it asks.", action: "Import" }))) return;
+					void run(src.id, async () => {
+						const r = await importFrom(src, false, into.id);
+						ui.toast(`Imported ${r.imported} ${r.imported === 1 ? "cookie" : "cookies"} from ${src.label}${r.locked ? `; ${r.locked} didn't open with this computer's keyring` : ""}.`);
+					});
+				}}
+			/>
+		),
+	});
+}
+
+export function settingsPage({ args }: { args: { [name: string]: string } }): Child {
+	void view.v;
+	compact = args.compact === "1";
+	if (!disk.looked) {
+		disk.looked = true;
+		void measure();
+	}
+	const all = profiles();
+	const chosen = chosenProfile().id;
+	const into = all.find((p) => p.id === disk.into) ?? chosenProfile();
+	const add = () => {
+		try {
+			addProfile(disk.naming);
+			disk.naming = "";
+			void measure();
+		} catch (e) {
+			ui.toast(said(e));
+		}
+	};
+	return (
+		<ui.box style={{ gap: compact ? 24 : 22, maxWidth: 680 }}>
+			<ui.text style={{ color: "text2" }}>Pages beside your threads, for you and their agents, in a headless Chromium on this computer. What it keeps is in ~/.cache/swarm-browser, apart from your own browser's.</ui.text>
+			{section(
+				"Chromium",
+				"",
+				chromium(),
+				disk.chromium > 0
+					? row({ mark: browserMark("Chromium"), title: `Downloaded Chromium ${disk.version}`, about: `${mb(disk.chromium)}. Without it, Browser runs the Chrome, Chromium or Edge installed here.`, control: <ui.button label="Remove" kind="ghost" size="sm" disabled={!!disk.busy} onClick={() => void run("remove", async () => { await stopBrowser(); await removeDownloaded(); })} /> })
+					: null,
+				row({ icon: "folder", title: "Another Chromium", about: "The Chrome, Chromium, Edge or Brave to run instead, by its path. Empty: the one downloaded, else the one installed.", below: input("chromePath", "/usr/bin/chromium") }),
+				row({ icon: "shield", title: "Sandbox", about: "Run Chromium with its sandbox. Turn it off only where it can't start: a container, or an Ubuntu that restricts user namespaces.", control: <ui.toggle checked={settings.get("sandbox") !== false} onChange={(on) => void settings.set({ sandbox: on })} /> }),
+			)}
+			{section(
+				"Profiles",
+				"Each keeps cookies, logins, history and site data of its own. A thread's pages use the default one, unless its panel's menu chooses another.",
+				...all.map((p) => profileRow(p, chosen)),
+				row({
+					icon: "plus",
+					title: (
+						<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+							<ui.field key="new-profile" value={disk.naming} placeholder="A new profile: Work, Staging…" style={{ flex: 1, maxWidth: 280 }} onChange={(v) => void (disk.naming = v)} onSubmit={add} />
+							<ui.button label="Add" kind="secondary" size="sm" disabled={!disk.naming.trim() || all.length > 8} onClick={add} />
+						</ui.box>
+					),
+				}),
+			)}
+			{section(
+				"Sign-ins from your browser",
+				"Copy a browser's cookies into a profile, once, so its pages are signed in where you are: the agents' too. What you sign in to later stays apart.",
+				all.length > 1 && disk.sources.length ? row({ icon: "user", title: "Import into", about: "The profile the cookies are copied to.", control: <ui.select value={into.id} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => void (disk.into = v)} /> }) : null,
+				...disk.sources.map((src) => sourceRow(src, into, all.length > 1)),
+				disk.sources.length ? null : row({ icon: "globe", title: "No browser found here", about: "Chrome, Chromium, Brave, Edge and Firefox are looked for on this computer, on Linux and macOS. From a terminal, swarm browser import --from takes a profile's folder." }),
+			)}
+			{section(
+				"Pages",
+				"",
+				row({
+					icon: "search",
+					title: "Search with",
+					about: "Where words typed in the address bar are searched for.",
+					control: <ui.select value={String(settings.get("searchEngine") ?? "google")} options={[{ value: "google", label: "Google" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "bing", label: "Bing" }]} onChange={(v) => void settings.set({ searchEngine: v })} />,
+				}),
+			)}
+		</ui.box>
+	);
+}

@@ -1,0 +1,555 @@
+{
+	"$schema": "./plugin.schema.json",
+	"id": "browser",
+	"name": "Browser",
+	"version": "0.1.0",
+	"description": "A browser beside each thread: pages live in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. A headless Chromium on the machine the agents work on, so localhost is their dev server.",
+	"adds": [
+		"Side panel",
+		"Settings page",
+		"Composer status",
+		"Agent tools",
+		"Agent skill",
+		"Command line"
+	],
+	"icon": "icon.svg",
+	"main": "main.tsx",
+	"permissions": {
+		"api": [
+			"read",
+			"media"
+		],
+		"storage": true,
+		"process": [
+			"*"
+		],
+		"network": [
+			"localhost",
+			"googlechromelabs.github.io"
+		],
+		"fs": [
+			{
+				"path": "~/.cache/swarm-browser",
+				"write": true
+			}
+		],
+		"required": [
+			"process:*",
+			"network:localhost",
+			"storage",
+			"fs+write:~/.cache/swarm-browser"
+		],
+		"machines": true
+	},
+	"settings": [
+		{
+			"key": "chromePath",
+			"title": "Chromium",
+			"type": "text",
+			"default": "",
+			"placeholder": "/usr/bin/chromium",
+			"description": "The Chrome, Chromium, Edge or Brave to run, by its path. Empty: the one Browser downloaded, else the one installed on this computer.",
+			"hidden": true
+		},
+		{
+			"key": "sandbox",
+			"title": "Sandbox",
+			"type": "toggle",
+			"default": true,
+			"description": "Run Chromium with its sandbox. Turn it off only where it can't start: in a container, or on an Ubuntu that restricts user namespaces.",
+			"hidden": true
+		},
+		{
+			"key": "searchEngine",
+			"title": "Search with",
+			"type": "choice",
+			"default": "google",
+			"options": [
+				{
+					"value": "google",
+					"label": "Google"
+				},
+				{
+					"value": "duckduckgo",
+					"label": "DuckDuckGo"
+				},
+				{
+					"value": "bing",
+					"label": "Bing"
+				}
+			],
+			"description": "Where words typed in the address bar are searched for.",
+			"hidden": true
+		}
+	],
+	"tools": [
+		{
+			"name": "status",
+			"title": "Browser tabs",
+			"readOnly": true,
+			"description": "This thread's browser tabs: each one's id, title, address and whether it's loading, a dialog waiting on it, the viewport, what listens on localhost from this thread's folder (its dev servers' ports), and whether the user has taken control. Never opens anything.",
+			"presentation": {
+				"label": {
+					"pending": "Checking the browser",
+					"completed": "Checked the browser"
+				},
+				"icon": "globe",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {},
+				"required": []
+			}
+		},
+		{
+			"name": "open",
+			"title": "Open a page",
+			"description": "Open an address in this thread's browser, which the user sees live in the Browser panel: in the current tab, or a new one with new_tab. A port (3000) or localhost:3000 is this computer's dev server; a site's name goes over https. Waits for the load, and says the tab's title and address, or why it didn't load.",
+			"presentation": {
+				"label": {
+					"pending": "Opening a page",
+					"completed": "Opened a page"
+				},
+				"icon": "globe",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"url": {
+						"type": "string",
+						"minLength": 1,
+						"description": "The address: https://example.com, localhost:5173/path, or a port."
+					},
+					"new_tab": {
+						"type": "boolean",
+						"description": "Open it in a new tab, keeping the current one."
+					}
+				},
+				"required": [
+					"url"
+				]
+			}
+		},
+		{
+			"name": "navigate",
+			"title": "Back, forward or reload",
+			"description": "Go back or forward in a tab's history, or load its page again.",
+			"presentation": {
+				"label": {
+					"pending": "Navigating",
+					"completed": "Navigated"
+				},
+				"icon": "globe",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"back",
+							"forward",
+							"reload"
+						]
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": [
+					"action"
+				]
+			}
+		},
+		{
+			"name": "snapshot",
+			"title": "Read the page",
+			"readOnly": true,
+			"description": "The page as an outline of its elements (role, name, state), each with a ref to act on with browser_act: cheaper and surer than a screenshot to find what to click. Refs hold until the tab's next snapshot or page. Also its recent console errors. screenshot: also a picture of it, to see how it looks; show: a Markdown image line to put in your reply, which shows the screenshot to the user. ref or selector: only that part of a long page.",
+			"presentation": {
+				"label": {
+					"pending": "Reading the page",
+					"completed": "Read the page"
+				},
+				"icon": "eye",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					},
+					"ref": {
+						"type": "string",
+						"description": "Only the part under this element of the last snapshot."
+					},
+					"selector": {
+						"type": "string",
+						"description": "Only the part under the first element this CSS selector matches."
+					},
+					"screenshot": {
+						"type": "boolean",
+						"description": "Also return a screenshot, a pixel to each of the page's."
+					},
+					"full": {
+						"type": "boolean",
+						"description": "The screenshot is of the whole page, not only what the viewport shows."
+					},
+					"show": {
+						"type": "boolean",
+						"description": "Give a Markdown image line of the screenshot, to show it to the user in your reply."
+					},
+					"outline": {
+						"type": "boolean",
+						"description": "False: no outline, when only the screenshot is wanted."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "act",
+			"title": "Act on the page",
+			"description": "One action on the page, on an element by its ref from browser_snapshot (or a CSS selector, or x and y). click, double_click, right_click, hover. type: text into the element, or where the focus is; clear replaces what it had; submit presses Enter after. press: a key (Enter, Escape, Tab, ArrowDown, a, Control+A) to the element, or where the focus is. select: values of a native <select>, by value or label. scroll: dy pixels down (negative up), dx right, over the element or the page. drag: the element onto to_ref or to_selector. upload: absolute paths to an <input type=file>. Says what happened, the new address if the page changed, and a dialog it opened. snapshot: the page's new outline after, saving a call.",
+			"presentation": {
+				"label": {
+					"pending": "Using the page",
+					"completed": "Used the page"
+				},
+				"icon": "hand",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"click",
+							"double_click",
+							"right_click",
+							"hover",
+							"type",
+							"press",
+							"select",
+							"scroll",
+							"drag",
+							"upload"
+						]
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					},
+					"ref": {
+						"type": "string",
+						"description": "An element's ref from this tab's last browser_snapshot: e12."
+					},
+					"selector": {
+						"type": "string",
+						"description": "A CSS selector, instead of a ref: the first element it matches."
+					},
+					"x": {
+						"type": "number",
+						"description": "With y, a point of the page's viewport in its pixels, instead of an element."
+					},
+					"y": {
+						"type": "number"
+					},
+					"text": {
+						"type": "string",
+						"description": "type: the text."
+					},
+					"clear": {
+						"type": "boolean",
+						"description": "type: replace what the field had."
+					},
+					"submit": {
+						"type": "boolean",
+						"description": "type: press Enter after."
+					},
+					"key": {
+						"type": "string",
+						"description": "press: the key, with modifiers before it: Control+A, Shift+Tab."
+					},
+					"values": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "select: the options' values or labels."
+					},
+					"dx": {
+						"type": "number"
+					},
+					"dy": {
+						"type": "number"
+					},
+					"to_ref": {
+						"type": "string",
+						"description": "drag: the element to drop on."
+					},
+					"to_selector": {
+						"type": "string"
+					},
+					"paths": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "upload: the files' absolute paths on this computer."
+					},
+					"snapshot": {
+						"type": "boolean",
+						"description": "Return the page's outline after the action."
+					}
+				},
+				"required": [
+					"action"
+				]
+			}
+		},
+		{
+			"name": "evaluate",
+			"title": "Run a script in the page",
+			"description": "Run JavaScript in the page and get what it gives back as JSON (64 KB at most): read what the outline doesn't say (computed styles, storage, a fetch's answer; await works), or do what no action does. It can change the page.",
+			"presentation": {
+				"label": {
+					"pending": "Running a script in the page",
+					"completed": "Ran a script in the page"
+				},
+				"icon": "code",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"expression": {
+						"type": "string",
+						"minLength": 1
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": [
+					"expression"
+				]
+			}
+		},
+		{
+			"name": "wait_for",
+			"title": "Wait for the page",
+			"readOnly": true,
+			"description": "Wait until the page shows text, has an element matching selector, and is at an address containing url, all that are given; with gone, until it doesn't. Instead of guessing how long something takes.",
+			"presentation": {
+				"label": {
+					"pending": "Waiting for the page",
+					"completed": "Waited for the page"
+				},
+				"icon": "hourglass",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"selector": {
+						"type": "string"
+					},
+					"url": {
+						"type": "string"
+					},
+					"gone": {
+						"type": "boolean",
+						"description": "Wait for it to no longer be so."
+					},
+					"timeout": {
+						"type": "number",
+						"minimum": 0.1,
+						"maximum": 120,
+						"description": "Seconds to wait (default 15)."
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "console",
+			"title": "The page's console",
+			"readOnly": true,
+			"description": "What the page logged: its console's messages, uncaught errors, and failed requests, the last 200. level: only that and worse (warn, error).",
+			"presentation": {
+				"label": {
+					"pending": "Reading the page's console",
+					"completed": "Read the page's console"
+				},
+				"icon": "terminal",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"level": {
+						"type": "string",
+						"enum": [
+							"log",
+							"info",
+							"warn",
+							"error"
+						]
+					},
+					"clear": {
+						"type": "boolean",
+						"description": "Empty it after reading."
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "dialog",
+			"title": "Answer the page's dialog",
+			"description": "Answer what the page waits on: an alert, confirm or prompt (accept, or not; text for a prompt), or a file chooser (accept with the files' absolute paths as text, one a line; accept false cancels it).",
+			"presentation": {
+				"label": {
+					"pending": "Answering the page's dialog",
+					"completed": "Answered the page's dialog"
+				},
+				"icon": "message",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"accept": {
+						"type": "boolean"
+					},
+					"text": {
+						"type": "string"
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": [
+					"accept"
+				]
+			}
+		},
+		{
+			"name": "emulate",
+			"title": "Viewport and color scheme",
+			"description": "Set this thread's pages' viewport: fill (the size of the user's panel), desktop (1440x900), laptop (1280x800), tablet (820x1180), phone (390x844), or WIDTHxHEIGHT, turned on its side with landscape; a zoom for a page that fills the panel; and their prefers-color-scheme: system, light or dark. The size only, not the user agent.",
+			"presentation": {
+				"label": {
+					"pending": "Sizing the page",
+					"completed": "Sized the page"
+				},
+				"icon": "monitor",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"viewport": {
+						"type": "string"
+					},
+					"color_scheme": {
+						"type": "string",
+						"enum": [
+							"system",
+							"light",
+							"dark"
+						]
+					},
+					"landscape": {
+						"type": "boolean",
+						"description": "Turn a viewport of a size on its side: a phone held sideways."
+					},
+					"zoom": {
+						"type": "number",
+						"minimum": 50,
+						"maximum": 200,
+						"description": "Percent, for a page that fills the panel: 125 draws it a quarter larger."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "record",
+			"title": "Record the page",
+			"description": "Film this thread's page while you act on it, to show the user a flow: start, do the actions, then stop, which gives a Markdown line to put in your reply (an MP4 the thread plays). Clicks are ringed in the film. 3 minutes at most; it takes ffmpeg on this computer.",
+			"presentation": {
+				"label": {
+					"pending": "Recording the page",
+					"completed": "Recorded the page"
+				},
+				"icon": "video",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"action": {
+						"type": "string",
+						"enum": [
+							"start",
+							"stop"
+						]
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": [
+					"action"
+				]
+			}
+		},
+		{
+			"name": "close",
+			"title": "Close a tab",
+			"description": "Close a tab of this thread's: the current one, or the one named.",
+			"presentation": {
+				"label": {
+					"pending": "Closing a tab",
+					"completed": "Closed a tab"
+				},
+				"icon": "x",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
+					}
+				},
+				"required": []
+			}
+		}
+	],
+	"skills": "skills"
+}
