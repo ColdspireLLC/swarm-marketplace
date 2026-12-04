@@ -7,6 +7,12 @@ import manifest from "./plugin.json";
 const ME = { id: "u1", username: "ada", name: "Ada Lovelace", email: "ada@example.com", avatarUrl: null, avatarColor: "blue" };
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const ASSET = "0192f0e4-0000-7000-8000-0000000000aa";
+// A one-second video (ffmpeg's testsrc, 160 by 90), which Swarm's player plays.
+const MP4 = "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";
+/** A video of the first issue's: Flux's upload, its URL ending as a video's. */
+const CLIP = "0192f0e4-0000-7000-8000-0000000000ab";
+/** The nth upload's id: Flux's own for each. */
+const uploadOf = (n: number) => `0192f0e4-0000-7000-8000-0000000000c${n}`;
 
 /** The nth workspace's logo, an asset of its own. */
 const logoOf = (n: number) => `0192f0e4-0000-7000-8000-0000000000b${n}`;
@@ -20,7 +26,7 @@ interface Stored {
 	body: Record<string, unknown> | null;
 }
 
-async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; demo?: boolean; unset?: boolean; workspace?: string; many?: number; long?: boolean; marks?: boolean; rich?: boolean; hold?: boolean; talk?: boolean; crowd?: boolean; long_name?: boolean; workspaces?: string[] } = {}) {
+async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; demo?: boolean; unset?: boolean; workspace?: string; many?: number; long?: boolean; clip?: boolean; marks?: boolean; rich?: boolean; hold?: boolean; talk?: boolean; crowd?: boolean; long_name?: boolean; workspaces?: string[] } = {}) {
 	let version = 0;
 	const items = new Map<string, Stored>();
 	const put = (id: string, body: Record<string, unknown> | null) => {
@@ -80,6 +86,10 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 	if (opts.rich) {
 		put("r1", { type: "issue", projectId: "p1", number: 9, title: "Plan the release", description: '<p>Before we ship:</p><table><tbody><tr><th><p>Step</p></th><th><p>Owner</p></th></tr><tr><td><p>Notes</p></td><td><p>Ada</p></td></tr></tbody></table><div data-type="callout" data-mark=\'{"type":"emoji","value":"💡"}\'><p>Freeze on Friday.</p></div><hr><p>The end.</p>', status: "todo", priority: "none", assigneeIds: [], labelIds: [], subscriberIds: [], creatorId: "u1", dueDate: null, parentId: null, position: 60 });
 	}
+	if (opts.clip) {
+		// An issue whose description has a video, as an agent's recording of a bug.
+		put("v1", { type: "issue", projectId: "p1", number: 8, title: "Tour the docs", description: `<p>Watch it:</p><video src="/assets/${CLIP}.mp4" controls title="The docs, toured"></video><p>Then read on.</p>`, status: "todo", priority: "none", assigneeIds: [], labelIds: [], subscriberIds: [], creatorId: "u1", dueDate: null, parentId: null, position: 80 });
+	}
 	put("c1", { type: "comment", issueId: "i1", authorId: "u1", body: "<p>Seen on Safari too: <code>?next=</code> is dropped.</p>" });
 	if (opts.talk) {
 		// A comment that mentions a member and a project, shows a picture, and was edited; and an agent's.
@@ -88,8 +98,11 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 		put("l9", { type: "label", name: "Later", color: "gray" });
 		put("c2", { type: "comment", issueId: "i1", authorId: "u1", body: said });
 		put("c3", { type: "comment", issueId: "i1", authorId: "u1", body: "<p>Plan settled.</p>", agent: { name: "Claude Code", provider: "claude-code", threadId: "th_gone" } });
+		// An agent's recording: a video, which plays in its place.
+		put("c4", { type: "comment", issueId: "i1", authorId: "u1", body: `<p>Recorded the fix:</p><video src="/assets/${CLIP}.mp4" controls title="The redirect, fixed"></video>`, agent: { name: "Claude Code", provider: "claude-code", threadId: "th_gone" } });
 	}
 	let conflict = !!opts.conflictOnce;
+	const uploads: { id: string; video: boolean; entity: string; name: string }[] = [];
 	const docs = new Set<string>();
 	// down: Flux's proxy answering 503, as when Flux is away.
 	const away = { down: false };
@@ -149,6 +162,16 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 			return { json: { created, update: (req.json() as { update: string }).update } };
 		}
 		if (path === `/assets/${ASSET}`) return { headers: { "content-type": "image/png" }, base64: PNG };
+		if (path === `/assets/${CLIP}`) return { headers: { "content-type": "video/mp4" }, base64: MP4 };
+		// An upload: a video's URL ends with its extension, as Flux's.
+		if (path === "/assets" && req.method === "POST") {
+			const id = uploadOf(uploads.length);
+			const video = req.body.includes("ftypisom");
+			uploads.push({ id, video, entity: /name="entityType"\r\n\r\n(\w+)/.exec(req.body)?.[1] ?? "", name: /filename="([^"]*)"/.exec(req.body)?.[1] ?? "" });
+			return { json: { id, url: `/assets/${id}${video ? ".mp4" : ""}` } };
+		}
+		const uploaded = uploads.find((u) => path === `/assets/${u.id}`);
+		if (uploaded) return uploaded.video ? { headers: { "content-type": "video/mp4" }, base64: MP4 } : { headers: { "content-type": "image/png" }, base64: PNG };
 		return { status: 404, json: { message: "Not found" } };
 	});
 	const pushes = () => srv.requests.filter((r) => r.path === "/sync/push").map((r) => r.json().ops);
@@ -157,7 +180,7 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 		await t.set("token", "tok");
 		if (!opts.hold) await t.until(async () => (await t.run("status")).stdout.includes("Flux: ready"), { what: "Flux ready" });
 	}
-	return { srv, items, pushes, away, put, held };
+	return { srv, items, pushes, away, put, held, uploads };
 }
 
 test("not set up, it says so", async (t) => {
@@ -575,8 +598,8 @@ test("sub-issues are filed in place, one per Enter, as Flux's", async (t) => {
 	await w.screenshot("flux-subs");
 });
 
-test("comments as Flux's: mentions, pictures, agents, Edited, times", async (t) => {
-	await flux(t, { talk: true });
+test("comments as Flux's: mentions, pictures, videos, agents, Edited, times", async (t) => {
+	const { srv } = await flux(t, { talk: true });
 	const w = await t.window();
 	await w.resize(1280, 1400);
 	await w.click("Flux");
@@ -594,6 +617,17 @@ test("comments as Flux's: mentions, pictures, agents, Edited, times", async (t) 
 	await w.dark(true);
 	await w.screenshot("flux-comments-dark");
 	await w.dark(false);
+	// A video is read only once it's asked for, then Swarm's player has it.
+	const asked = () => srv.requests.filter((r) => r.path === `/assets/${CLIP}`).length;
+	expect(asked()).toBe(0);
+	await w.scroll("Activity", 0, 700);
+	await w.screenshot("flux-comment-video-tile");
+	await w.click("Load The redirect, fixed");
+	await t.until(() => asked() === 1, { what: "the video asked of Flux" });
+	// Its tile goes as it's here: the one to load it, then the one that says it's coming.
+	await w.gone("Load The redirect, fixed");
+	await w.gone("Loading The redirect, fixed");
+	await w.screenshot("flux-comment-video", { delay: 400 });
 	// A project's chip opens it.
 	await w.click("@ABC");
 	await w.see("Write the docs");
@@ -869,6 +903,27 @@ test("typing at the end of a description leaves the page where it was", async (t
 	await w.screenshot("flux-desc-z");
 });
 
+test("a description's video stays as it's edited in Swarm, and plays under the editor", async (t) => {
+	const { items } = await flux(t, { clip: true });
+	const w = await t.window();
+	await w.resize(1280, 900);
+	await w.click("Flux");
+	await w.click("All issues");
+	await w.click("Tour the docs");
+	// The editor draws pictures only: the video plays under it.
+	await w.see("Load The docs, toured");
+	await w.screenshot("flux-desc-video", { delay: 300 });
+	await w.click("Description");
+	await w.key("Mod+End");
+	await w.type(" Twice.");
+	const saved = await t.until(() => {
+		const html = String(items.get("v1")!.body!.description);
+		return html.includes("Twice.") && html;
+	}, { what: "the description saved" });
+	expect(saved).toContain(`<video src="/assets/${CLIP}.mp4" controls="" title="The docs, toured"></video>`);
+	expect(saved).toContain("Then read on. Twice.");
+});
+
 test("a description Swarm can't keep shows as it is, to edit in Flux", async (t) => {
 	await flux(t, { rich: true });
 	// Agents read its table as Markdown's.
@@ -1067,6 +1122,51 @@ test("create, update and comment push what Flux takes", async (t) => {
 	expect(items.get(comment.id)!.deleted).toBe(true);
 	expect((await t.run("update", "ABC-1")).stderr).toContain("nothing to change");
 	expect((await t.run("update", "ABC-1", "--status", "nope")).stderr).toContain('unknown status "nope"');
+});
+
+test("an agent's comment puts a picture and a video in Flux, from the files its Markdown names", async (t) => {
+	const { items, uploads } = await flux(t);
+	// A screenshot and a recording Swarm kept for the thread, as its tools leave them.
+	const th = await t.thread("say hi");
+	await th.idle();
+	const shot = await t.call("KeepMedia", { thread: th.id, file: PNG });
+	const clip = await t.call("KeepMedia", { thread: th.id, file: MP4 });
+	const said = await t.runIn(th, "comment", "ABC-2", "--body", `Fixed.\n\n![The loop, gone](${shot})\n\n![](${clip})\n\nIn code it stays: \`![x](${shot})\``);
+	expect(said.stderr).toBe("");
+	expect(said.stdout).toMatch(/^Uploaded 1 picture and 1 video \(0\.0 MB\)\.\nCommented on ABC-2 /);
+	expect(uploads.map((u) => [u.video, u.entity, /\.(png|mp4)$/.exec(u.name)?.[1]])).toEqual([[false, "comment_image", "png"], [true, "comment_image", "mp4"]]);
+	// Flux's URLs take the paths' places: the picture an image, the video
+	// a video named for its file, as Flux's editor writes them.
+	const comment = [...items.values()].find((i) => i.body?.type === "comment" && i.body.issueId === "i2")!;
+	const html = String(comment.body!.body);
+	expect(html).toContain(`<img src="/assets/${uploadOf(0)}" alt="The loop, gone">`);
+	expect(html).toMatch(new RegExp(`<video src="/assets/${uploadOf(1)}\\.mp4" controls title="shown-[0-9a-f]+"></video>`));
+	expect(html).toContain(`<code>![x](${shot})</code>`);
+	// A description's, the same; the same file twice goes up once.
+	const described = await t.runIn(th, "update", "ABC-2", "--description", `![Before](${shot}) and again ![After](${shot})`);
+	expect(described.stdout).toBe("Uploaded 1 picture (0.0 MB).\nUpdated ABC-2: description\n");
+	expect(uploads.map((u) => u.entity)).toEqual(["comment_image", "comment_image", "issue_image"]);
+	expect(String(items.get("i2")!.body!.description).match(new RegExp(`src="/assets/${uploadOf(2)}"`, "g"))).toHaveLength(2);
+	// What an agent reads back: each numbered, a video apart from the images.
+	const shown = (await t.run("show", "ABC-2")).stdout;
+	expect(shown).toContain("[Image 1]\n\nand again\n\n[Image 1]");
+	expect(shown).toContain("Fixed.\n\n[Image 2]\n\n[Video 1]");
+	expect(shown).toContain("This issue has 1 video, written [Video 1]");
+	// A file that isn't there, or isn't a picture or a video, sends nothing: neither it nor the comment.
+	const before = { uploads: uploads.length, items: items.size };
+	const missing = await t.runIn(th, "comment", "ABC-2", "--body", `![Here](${shot}) ![Gone](nope.png)`);
+	expect(missing.code).toBe(2);
+	expect(missing.stderr).toContain("Error: no file at nope.png");
+	const readme = await t.runIn(th, "comment", "ABC-2", "--body", `![Notes](${t.project}/README.md)`);
+	expect(readme.stderr).toContain("README.md isn't a picture or video Flux takes");
+	// A URL is left as it is.
+	const linked = await t.runIn(th, "comment", "ABC-2", "--body", "![Chart](https://example.com/chart.png)");
+	expect(linked.stdout).toMatch(/^Commented on ABC-2 /);
+	expect([uploads.length, items.size]).toEqual([before.uploads, before.items + 1]);
+	// The agent saves the video to a file, to take frames from.
+	await th.send('tool flux_issue_images {"issue": "ABC-2", "videos": [1]}');
+	await th.see("[Video 1] in a comment by Ada Lovelace (@ada)");
+	expect(await th.text()).toMatch(/saved as \S+shown-[0-9a-f]+\.mp4 \(video\/mp4, 0\.0 MB\)/);
 });
 
 test("a picture's size and alignment go to Flux and come back, as its image node keeps them", async (t) => {

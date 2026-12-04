@@ -5,6 +5,7 @@
 // its agent's, and start attaches the thread.
 import { call, command, type CommandIO, type ThreadInfo } from "swarm";
 import { agentLogo } from "./agentlogos";
+import { MediaError, liftLocalMedia, uploadedLine, type Uploaded } from "./attach";
 import type { CommentAgent } from "./agent";
 import { describe } from "./client";
 import type { Issue, IssuePatch, Label } from "./contract";
@@ -165,6 +166,11 @@ Commands:
   swarm flux members            Workspace members and their @usernames
   swarm flux open [ISSUE]       Print an issue's link in Flux
 
+Pictures and videos: in --description and --body, a Markdown image whose
+address is a file's path, not a URL, uploads that file to Flux and shows
+it there: ![The fixed sign-in](shots/sign-in.png), ![](\$TMPDIR/flow.mp4).
+PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB.
+
 Every connected workspace stays synced, the one selected in the window or
 not. Every command takes --json, and --flux NAME (a workspace's name or
 slug) to use one; \`swarm flux status\` lists them. Without it, a command
@@ -203,6 +209,17 @@ export function registerCli(resolve: (name?: string) => Flux, owners: Owners = {
 	const json = (io: CommandIO, v: unknown) => io.print(JSON.stringify(v, null, 2));
 
 	/** Runs a command, Flux's errors said as the command line's. */
+	// Markdown from the command line with the files its images name by path
+	// uploaded to Flux, their URLs in the paths' place (attach.ts).
+	const withMedia = async (markdown: string, io: CommandIO, entity: "issue_image" | "comment_image"): Promise<{ markdown: string; uploaded: Uploaded[] }> => {
+		try {
+			return await liftLocalMedia(markdown, io.cwd, (bytes, type, name) => flux.uploadMedia(bytes, type, name, entity));
+		} catch (e) {
+			if (e instanceof MediaError) throw new CliError(e.message, e.hint);
+			throw e;
+		}
+	};
+
 	const guarded = (name: string, fn: (args: string[], io: CommandIO, ctx: Context) => Promise<void | number>) => {
 		command(name, async (args, io) => {
 			try {
@@ -423,11 +440,12 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 		const priority = str(o.priority) ? priorityOrThrow(str(o.priority)!) : undefined;
 		const assigneeIds = memberIds(list(o.assignee)).filter(Boolean);
 		const labels = await addedLabelIds(list(o.label), !!o["create-labels"]);
-		const created = await flux.createIssue({ projectId: project.id, title, descriptionMarkdown: str(o.description), status, priority, assigneeIds, labelIds: labels.ids, parentId: parent?.id ?? null });
+		const description = str(o.description) === undefined ? null : await withMedia(str(o.description)!, io, "issue_image");
+		const created = await flux.createIssue({ projectId: project.id, title, descriptionMarkdown: description?.markdown, status, priority, assigneeIds, labelIds: labels.ids, parentId: parent?.id ?? null });
 		const issue = o.start ? await flux.attach(created.id, ctx.thread, true) : created;
 		if (o.json) return json(io, issue);
 		const attached = o.start ? [`Attached this thread to it (${STATUS_LABELS[issue.status]}).`] : [];
-		io.print([...createdLine(labels.created), `Created ${issue.key} · ${issue.title}`, flux.issueUrl(issue), ...attached].join("\n"));
+		io.print([...createdLine(labels.created), ...uploadedLine(description?.uploaded ?? []), `Created ${issue.key} · ${issue.title}`, flux.issueUrl(issue), ...attached].join("\n"));
 	});
 
 	guarded("update", async (args, io, ctx) => {
@@ -473,7 +491,8 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 		if (Object.keys(patch).length === 0 && desc === undefined) {
 			throw new CliError("nothing to change", "Give --status, --priority, --title, --description, --assign, --unassign, --add-label, --remove-label, --due or --parent.");
 		}
-		if (desc !== undefined) await flux.replaceDescription(issue.id, desc);
+		const description = desc === undefined ? null : await withMedia(desc, io, "issue_image");
+		if (description) await flux.replaceDescription(issue.id, description.markdown);
 		const updated = Object.keys(patch).length ? await flux.updateIssue(issue.id, patch) : flux.issue(issue.id)!;
 		if (o.json) return json(io, updated);
 		const names = lookup();
@@ -487,7 +506,7 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 			patch.dueDate !== undefined && `due → ${updated.dueDate ?? "none"}`,
 			patch.parentId !== undefined && `parent → ${updated.parentId ? flux.issue(updated.parentId)?.key : "none"}`,
 		].filter(Boolean);
-		io.print([...createdLine(created), `Updated ${updated.key}: ${changes.join("; ")}`].join("\n"));
+		io.print([...createdLine(created), ...uploadedLine(description?.uploaded ?? []), `Updated ${updated.key}: ${changes.join("; ")}`].join("\n"));
 	});
 
 	guarded("comment", async (args, io, ctx) => {
@@ -504,14 +523,16 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 		if (!body.trim()) throw new CliError("comment body is empty", str(o.edit) !== undefined ? 'swarm flux comment ABC-12 --edit ID --body "…"' : 'swarm flux comment ABC-12 --body "…"');
 		if (str(o.edit) !== undefined) {
 			const comment = commentOf(issue, str(o.edit)!);
-			await flux.updateComment(comment.id, body);
+			const text = await withMedia(body, io, "comment_image");
+			await flux.updateComment(comment.id, text.markdown);
 			const edited = flux.comments(issue.id).find((c) => c.id === comment.id) ?? comment;
 			if (o.json) return json(io, edited);
-			return io.print(`Edited comment ${shortId(comment.id)} on ${issue.key}. ${flux.issueUrl(issue)}`);
+			return io.print([...uploadedLine(text.uploaded), `Edited comment ${shortId(comment.id)} on ${issue.key}. ${flux.issueUrl(issue)}`].join("\n"));
 		}
-		const comment = await flux.addComment(issue.id, body, ctx.agent);
+		const text = await withMedia(body, io, "comment_image");
+		const comment = await flux.addComment(issue.id, text.markdown, ctx.agent);
 		if (o.json) return json(io, comment);
-		io.print(`Commented on ${issue.key} (${comment.markdown.length} characters). ${flux.issueUrl(issue)}`);
+		io.print([...uploadedLine(text.uploaded), `Commented on ${issue.key} (${comment.markdown.length} characters). ${flux.issueUrl(issue)}`].join("\n"));
 	});
 
 	guarded("start", async (args, io, ctx) => {

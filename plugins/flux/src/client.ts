@@ -5,6 +5,8 @@
 import { z } from "zod";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+/** An upload's, and a video's read: Flux's 32 MB, over a slow line. */
+export const MEDIA_TIMEOUT_MS = 180_000;
 
 export class FluxHttpError extends Error {
   constructor(
@@ -217,9 +219,11 @@ export class FluxClient {
       headers?: Record<string, string>;
       body?: string;
       signal?: AbortSignal;
+      /** How long it may take; a request's 20 s when not given. */
+      timeoutMs?: number;
     },
   ): Promise<Response> {
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(init.timeoutMs ?? REQUEST_TIMEOUT_MS);
     const signal = init.signal
       ? AbortSignal.any([init.signal, timeout])
       : timeout;
@@ -234,7 +238,7 @@ export class FluxClient {
       if (init.signal?.aborted) throw cause;
       if (timeout.aborted) {
         throw new FluxUnreachableError(
-          `Flux did not answer ${path} within 20s`,
+          `Flux did not answer ${path} within ${Math.round((init.timeoutMs ?? REQUEST_TIMEOUT_MS) / 1000)}s`,
         );
       }
       throw this.unreachable(cause);
@@ -248,16 +252,18 @@ export class FluxClient {
   }
 
   /**
-   * An uploaded image (`/assets/<id>`). Flux only serves these to members,
-   * hence the token. Throws FluxHttpError when Flux refuses.
+   * An upload (`/assets/<id>`), an image or a video. Flux only serves these
+   * to members, hence the token. Throws FluxHttpError when Flux refuses.
    */
   async asset(
     id: string,
     signal?: AbortSignal,
+    timeoutMs?: number,
   ): Promise<{ bytes: ArrayBuffer; contentType: string }> {
     const response = await this.send(`/assets/${encodeURIComponent(id)}`, {
-      headers: { accept: "image/*" },
+      headers: { accept: "image/*, video/*" },
       signal,
+      timeoutMs,
     });
     if (!response.ok) {
       const parsed = parseJson(await response.text().catch(() => ""));
@@ -329,7 +335,7 @@ export class FluxClient {
     return response.body;
   }
 
-  /** Uploads a picture. entity is what Flux files it as. */
+  /** Uploads a picture or a video. entity is what Flux files it as. */
   async upload(
     file: { name: string; type: string; bytes: Uint8Array },
     entity: string,
@@ -338,7 +344,7 @@ export class FluxClient {
     const form = new FormData();
     form.append("entityType", entity);
     form.append("file", new File([file.bytes as unknown as BlobPart], file.name || "image", { type: file.type || "application/octet-stream" }));
-    const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(MEDIA_TIMEOUT_MS);
     const response = await fetch(`${this.baseUrl}/assets`, {
       method: "POST",
       headers: this.headers(),

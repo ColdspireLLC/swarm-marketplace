@@ -23,7 +23,9 @@ whose output another command or script will read. `swarm flux help` lists the co
 
    Images in the issue read `[Image N]`: Flux shows them only to its
    members, so look at them with the Flux plugin's `issue_images` tool (`flux_issue_images`) rather than
-   fetching a link.
+   fetching a link. Videos read `[Video N]`: the same tool saves one to a
+   file (`videos: [1]`), which you can take frames from with `ffmpeg` to
+   look at.
 
 2. Whenever you work on an issue, attach this thread to it, including one
    you file yourself for the work you're about to do. That shows the thread
@@ -71,6 +73,33 @@ whose output another command or script will read. `swarm flux help` lists the co
    builds or deploys, so check it's in one first. A merge moves the issue
    to `review`, never to `complete`. If you can't finish, leave a comment
    that explains what's blocking and keep the status.
+
+## Pictures and videos
+
+To put a screenshot or a recording in a comment or a description, write
+it as a Markdown image whose address is the file's path: `swarm flux`
+uploads the file to Flux and shows it there, a video as a player. The
+same line shows it in your reply in Swarm.
+
+```sh
+swarm flux comment ABC-12 --body "Fixed: the sheet no longer covers the button.
+
+![The sign-in sheet, fixed](/path/to/sign-in.png)
+
+![The whole flow](recordings/sign-in.mp4)"
+```
+
+- A path is absolute, from the home folder (`~/…`), or from the folder
+  you run the command in. The file has to be in the thread's project or
+  worktree, in its temporary folder (`$TMPDIR`), or be a picture or video
+  Swarm kept for your reply (the path a screenshot or recording tool gave
+  you); copy one from elsewhere to `$TMPDIR` first.
+- PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB. Trim or
+  scale down what's larger.
+- Describe it in the brackets: that's the picture's alternative text, and
+  the video's name.
+- Show what the words can't: the screen after a UI change, the steps of a
+  bug as a recording. Don't attach a picture of text you could quote.
 
 ## Longer text
 

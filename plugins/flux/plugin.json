@@ -9,8 +9,9 @@
   "main": "main.tsx",
   "permissions": {
     "required": ["api:read", "storage", "network:*"],
-    "api": ["read"],
+    "api": ["read", "media"],
     "storage": true,
+    "fs": [{ "path": "@projects" }, { "path": "@temp" }, { "path": "@attachments" }],
     "network": ["*"],
     "localNetwork": true,
     "threads": true,
@@ -27,9 +28,9 @@
     { "name": "status", "usage": "[--json]", "description": "The Flux connection, workspace, and signed-in account" },
     { "name": "list", "usage": "[--project KEY] [--status S] [--assignee me] [-q TEXT] [--all]", "description": "Issues, open ones first, grouped by status" },
     { "name": "show", "usage": "[ISSUE]", "description": "An issue with its description, sub-issues, and comments" },
-    { "name": "create", "usage": "--title T [--project KEY] [--description MD]", "description": "Create an issue" },
+    { "name": "create", "usage": "--title T [--project KEY] [--description MD]", "description": "Create an issue; ![name](path) in its Markdown uploads a picture or a video" },
     { "name": "update", "usage": "[ISSUE] [--status S] [--description MD] …", "description": "Change an issue" },
-    { "name": "comment", "usage": "[ISSUE] --body MD | --edit ID --body MD | --delete ID", "description": "Comment on an issue in Markdown, or edit or delete one of yours" },
+    { "name": "comment", "usage": "[ISSUE] --body MD | --edit ID --body MD | --delete ID", "description": "Comment on an issue in Markdown, where ![name](path) uploads a picture or a video; or edit or delete one of yours" },
     { "name": "start", "usage": "ISSUE", "description": "Attach this thread to an issue and move it to In Progress" },
     { "name": "detach", "usage": "[ISSUE]", "description": "Detach this thread from an issue" },
     { "name": "projects", "description": "Flux projects and the Swarm projects they're linked to" },
@@ -41,14 +42,15 @@
   "tools": [
     {
       "name": "issue_images",
-      "title": "A Flux issue's images",
-      "description": "Look at the images in a Flux issue's description and comments, which `swarm flux show` writes as [Image N]. Flux shows them only to its members, so their links can't be opened any other way.",
+      "title": "A Flux issue's images and videos",
+      "description": "Look at the images in a Flux issue's description and comments, which `swarm flux show` writes as [Image N], or save its videos, written [Video N], to files (videos: [1]) to take frames from or show in your reply. Flux shows them only to its members, so their links can't be opened any other way.",
       "readOnly": true,
       "input": {
         "type": "object",
         "properties": {
           "issue": { "type": "string", "description": "Issue key, e.g. ABC-12" },
-          "images": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "maxItems": 5, "description": "Which images, by their N in [Image N]. Defaults to the first 5." }
+          "images": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "maxItems": 5, "description": "Which images, by their N in [Image N]. Defaults to the first 5." },
+          "videos": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "maxItems": 2, "description": "Which videos to save to files instead, by their N in [Video N]." }
         },
         "required": ["issue"]
       }

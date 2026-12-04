@@ -179,7 +179,7 @@ export function activate() {
 	});
 
 	// The issue's own Flux, which needn't be the active one: a thread's may be another's.
-	tool<{ issue: string; images?: number[] }>("issue_images", (params) => issueImages(hub.findIssue(params.issue)?.flux ?? hub.active, params));
+	tool<{ issue: string; images?: number[]; videos?: number[] }>("issue_images", (params, ctx) => issueImages(hub.findIssue(params.issue)?.flux ?? hub.active, params, ctx));
 
 	// A thread attached to an issue is told to keep it current, with its
 	// next message after it's attached.

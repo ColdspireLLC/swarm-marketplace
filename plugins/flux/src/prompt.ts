@@ -1,6 +1,6 @@
 // Markdown that describes an issue to an agent: used for @-mentions, the
 // prompt seeded when starting an agent, and `swarm flux show`.
-import { fluxAssetId } from "./assets";
+import { fluxAssetId, isVideoUrl } from "./assets";
 import type { IssueDetail, Label, Member, Project } from "./contract";
 import { PRIORITY_LABELS, STATUS_LABELS } from "./flux";
 import { HTML_IMAGE, MARKDOWN_IMAGE, imageSources, mapOutsideCode, readImageTag } from "./markdown";
@@ -63,8 +63,9 @@ export function issueFacts(detail: IssueDetail, lookup: Lookup): string[] {
 export function issueContext(detail: IssueDetail, lookup: Lookup): string {
   const { issue } = detail;
   const images = issueImageIds(detail, lookup.baseUrl);
+  const videos = issueVideoIds(detail, lookup.baseUrl);
   const numbered = (markdown: string) =>
-    numberImages(markdown, images, lookup.baseUrl);
+    numberImages(markdown, images, lookup.baseUrl, videos);
   const sections = [
     `# ${issue.key} · ${issue.title}`,
     issueFacts(detail, lookup).join("\n"),
@@ -101,16 +102,30 @@ export function issueContext(detail: IssueDetail, lookup: Lookup): string {
       `## Images\n\n${images.length === 1 ? "This issue has 1 image, written [Image 1]" : `This issue has ${images.length} images, written [Image 1] to [Image ${images.length}]`}. Flux shows them only to its members, so look at them with the \`${IMAGE_TOOL}\` tool (issue "${issue.key}").`,
     );
   }
+  if (videos.length > 0) {
+    sections.push(
+      `## Videos\n\n${videos.length === 1 ? "This issue has 1 video, written [Video 1]" : `This issue has ${videos.length} videos, written [Video 1] to [Video ${videos.length}]`}. The \`${IMAGE_TOOL}\` tool (issue "${issue.key}", videos: [1]) saves one to a file, to take frames from or show in your reply.`,
+    );
+  }
   return sections.join("\n\n");
 }
 
-/** Flux's own images in `markdown`, in order, without repeats. */
+/** Flux's own images in `markdown`, in order, without repeats; its videos are videoIds's. */
 export function imageIds(markdown: string, baseUrl: string): string[] {
+  return uploadIds(markdown, baseUrl, false);
+}
+
+/** Flux's own videos in `markdown` (an image whose URL ends as a video's), in order, without repeats. */
+export function videoIds(markdown: string, baseUrl: string): string[] {
+  return uploadIds(markdown, baseUrl, true);
+}
+
+function uploadIds(markdown: string, baseUrl: string, video: boolean): string[] {
   const ids: string[] = [];
   if (!markdown.includes("![") && !/<img\b/i.test(markdown)) return ids;
   mapOutsideCode(markdown, (part) => {
     for (const src of imageSources(part)) {
-      const id = fluxAssetId(src, baseUrl);
+      const id = isVideoUrl(src) === video ? fluxAssetId(src, baseUrl) : null;
       if (id && !ids.includes(id)) ids.push(id);
     }
     return part;
@@ -120,18 +135,22 @@ export function imageIds(markdown: string, baseUrl: string): string[] {
 
 /**
  * `markdown` with each image in `ids` written `[Image N]`, N its place in
- * `ids`. Flux serves its images only to its members, so neither Swarm's timeline
- * nor an agent can load the links.
+ * `ids`, and each video in `videos` `[Video N]`. Flux serves its uploads
+ * only to its members, so neither Swarm's timeline nor an agent can load
+ * the links.
  */
 export function numberImages(
   markdown: string,
   ids: readonly string[],
   baseUrl: string,
+  videos: readonly string[] = [],
 ): string {
-  if (ids.length === 0 || (!markdown.includes("![") && !/<img\b/i.test(markdown))) return markdown;
+  if ((ids.length === 0 && videos.length === 0) || (!markdown.includes("![") && !/<img\b/i.test(markdown))) return markdown;
   const number = (whole: string, url: string) => {
-    const index = ids.indexOf(fluxAssetId(url, baseUrl) ?? "");
-    return index >= 0 ? `[Image ${index + 1}]` : whole;
+    const id = fluxAssetId(url, baseUrl) ?? "";
+    const video = isVideoUrl(url);
+    const index = (video ? videos : ids).indexOf(id);
+    return index >= 0 ? `[${video ? "Video" : "Image"} ${index + 1}]` : whole;
   };
   return mapOutsideCode(markdown, (part) =>
     part
@@ -154,10 +173,21 @@ export function issueImageIds(detail: IssueDetail, baseUrl: string): string[] {
   return ids;
 }
 
+/** Every Flux video in an issue, numbered as its images are: `[Video N]`. */
+export function issueVideoIds(detail: IssueDetail, baseUrl: string): string[] {
+  const ids = videoIds(detail.descriptionMarkdown, baseUrl);
+  for (const comment of detail.comments) {
+    for (const id of videoIds(comment.markdown, baseUrl)) {
+      if (!ids.includes(id)) ids.push(id);
+    }
+  }
+  return ids;
+}
+
 /**
  * The first `max` of Flux's images in `markdown`, which go with a message as
- * attachments, and the Markdown with them written `[Image N]`. The rest keep
- * their links.
+ * attachments, and the Markdown with them written `[Image N]` and its videos
+ * `[Video N]`. The rest keep their links.
  */
 export function attachedImages(
   markdown: string,
@@ -165,7 +195,7 @@ export function attachedImages(
   max = MAX_START_IMAGES,
 ): { markdown: string; ids: string[] } {
   const ids = imageIds(markdown, baseUrl).slice(0, max);
-  return { markdown: numberImages(markdown, ids, baseUrl), ids };
+  return { markdown: numberImages(markdown, ids, baseUrl, videoIds(markdown, baseUrl)), ids };
 }
 
 /**
