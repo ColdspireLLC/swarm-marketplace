@@ -58,6 +58,10 @@ async function proxmox(t: T, cluster = "homelab") {
 		pbs: [{ volid: "pbs:backup/vm/100/2026-11-25T03:00:00Z", vmid: 100, ctime: now - 3600, size: 3.2 * GiB, verification: { state: "ok" } }],
 	};
 	let n = 10;
+	// web-staging's configuration, as a template's clone has it: a 20G disk, a cloud-init drive, a key of the user's.
+	const staging: Record<string, string | number> = { name: "web-staging", cores: 2, memory: 4096, boot: "order=scsi0;ide2;net0", scsi0: "local-lvm:vm-103-disk-0,size=20G", scsi1: "local-lvm:vm-103-disk-1,size=100G", ide2: "local-lvm:vm-103-cloudinit,media=cdrom", net0: "virtio=BC:24:11:12:34:56,bridge=vmbr0", agent: "1", sshkeys: encodeURIComponent("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIUserKey user@laptop\n") };
+	// The cluster's PCI mappings: a test makes one.
+	const pciMaps: { id: string; map: string[]; description?: string }[] = [];
 	// What the guest agent was asked to run, each by its pid less one.
 	const execs: string[][] = [];
 	const started = (type: string, id: string, exit = "OK") => {
@@ -154,6 +158,39 @@ async function proxmox(t: T, cluster = "homelab") {
 		const mig = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/migrate$/.exec(p);
 		if (mig && req.method === "POST") return started(mig[1] === "qemu" ? "qmigrate" : "vzmigrate", mig[2]!);
 		if (p === "/nodes/pve1/qemu/100/config" && req.method === "PUT") return { json: { data: null } };
+		if (p === "/nodes/pve1/qemu/103/config") {
+			if (req.method === "PUT") {
+				for (const [k, v] of form) if (k !== "delete") staging[k] = v;
+				for (const k of (form.get("delete") ?? "").split(",").filter(Boolean)) delete staging[k];
+				return { json: { data: null } };
+			}
+			return { json: { data: staging } };
+		}
+		if (p === "/nodes/pve1/qemu/103/resize" && req.method === "PUT") {
+			const key = form.get("disk")!;
+			const was = Number(/size=(\d+)G/.exec(String(staging[key]))![1]);
+			const size = form.get("size")!;
+			const to = size.startsWith("+") ? was + Number(size.slice(1, -1)) : Number(size.slice(0, -1));
+			staging[key] = String(staging[key]).replace(/size=\d+G/, `size=${to}G`);
+			return started("resize", "103");
+		}
+		if (p === "/nodes/pve1/qemu/103/cloudinit" && req.method === "PUT") return { json: { data: null } };
+		// The node's GPU (and its audio), which the Windows VM has by its raw address, as root@pam set it.
+		if (p === "/nodes/pve1/qemu/102/config") return { json: { data: { name: "windows", cores: 4, memory: 8192, machine: "pc-q35-9.0", hostpci0: "0000:c4:00,pcie=1,x-vga=1,romfile=vbios_610m.bin", scsi0: "local-lvm:vm-102-disk-0,size=64G" } } };
+		if (p === "/nodes/pve1/hardware/pci") return { json: { data: [
+			{ id: "0000:c4:00.0", class: "0x030000", vendor: "0x1002", device: "0x164e", vendor_name: "Advanced Micro Devices, Inc. [AMD/ATI]", device_name: "Raphael [Radeon 610M]", subsystem_vendor: "0x1462", subsystem_device: "0x7e12", iommugroup: 21 },
+			{ id: "0000:c4:00.1", class: "0x040300", vendor: "0x1002", device: "0x1640", vendor_name: "Advanced Micro Devices, Inc. [AMD/ATI]", device_name: "Rembrandt Radeon High Definition Audio Controller", iommugroup: 22 },
+			{ id: "0000:00:00.2", class: "0x080600", vendor: "0x1022", device: "0x14d9", vendor_name: "Advanced Micro Devices, Inc. [AMD]", device_name: "Raphael/Granite Ridge IOMMU", iommugroup: -1 },
+			{ id: "0000:01:00.0", class: "0x010802", vendor: "0x144d", device: "0xa80a", vendor_name: "Samsung Electronics Co Ltd", device_name: "NVMe SSD Controller PM9A1/PM9A3/980PRO", iommugroup: 14 },
+		] } };
+		if (p === "/cluster/mapping/pci") {
+			if (req.method === "POST") {
+				pciMaps.push({ id: form.get("id")!, map: form.getAll("map"), description: form.get("description") ?? undefined });
+				return { json: { data: null } };
+			}
+			return { json: { data: pciMaps } };
+		}
+		if (p === "/nodes/pve1/qemu/103/status/current") return { json: { data: { status: "running", qmpstatus: "running", cpus: 2, cpu: 0.01, mem: GiB, maxmem: 4 * GiB, uptime: 60, agent: 1 } } };
 		if (p === "/nodes/pve1/lxc/104/config") return { json: { data: { hostname: "app", cores: 1, memory: 512, rootfs: "local-lvm:vm-104-disk-0,size=8G", net0: "name=eth0,bridge=vmbr0,firewall=1,ip=dhcp", ostype: "debian", unprivileged: 1 } } };
 		if (p === "/cluster/status") return { json: { data: [{ type: "cluster", name: cluster, quorate: 1, nodes: 2 }, { type: "node", name: "pve1", online: 1 }, { type: "node", name: "pve2", online: 0 }] } };
 		if (p === "/cluster/tasks") return { json: { data: clusterTasks } };
@@ -196,7 +233,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		}
 		return { status: 501, body: "" };
 	});
-	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat, execs });
+	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat, execs, staging, pciMaps });
 }
 
 /** A server's entry, as Settings keeps it, for a test that starts connected. */
@@ -300,6 +337,77 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 
 // A VM runs an agent's command as root, so only where the user allowed
 // it: never from the agent's own allowing, nor in a VM renamed since.
+test("a VM from a template: its disk grown, its cloud-init, where it is on the LAN", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+
+	// Its boot disk, by default; by +SIZE, or to SIZE; never smaller.
+	const grow = await t.run("resize-disk", "web-staging", "+492G");
+	expect(grow.stdout).toContain("Grew web-staging's scsi0 to 512 GiB.");
+	expect(srv.staging.scsi0).toBe("local-lvm:vm-103-disk-0,size=512G");
+	expect((await t.run("resize-disk", "web-staging", "200G", "--disk", "scsi1")).stdout).toContain("scsi1 to 200 GiB");
+	expect((await t.run("resize-disk", "web-staging", "64G", "--disk", "scsi1")).stderr).toContain("a disk only grows");
+	expect((await t.run("resize-disk", "web-staging", "+10G", "--disk", "ide2")).stderr).toContain("has no disk ide2: scsi0, scsi1.");
+	expect((await t.run("resize-disk", "web-staging", "lots")).stderr).toContain("lots isn't a size");
+
+	// What it has; a key added beside the user's, encoded the way Proxmox wants (each space %20, once inside the form).
+	const ci = await t.run("cloud-init", "web-staging");
+	expect(ci.stdout).toContain("User: the image's default");
+	expect(ci.stdout).toContain("user@laptop");
+	const AGENT_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAgentKey devbox->devbox2";
+	const set = await t.run("cloud-init", "web-staging", "--user", "coldspire", "--ssh-key", AGENT_KEY, "--ip", "dhcp");
+	expect(set.stdout).toContain("Changed web-staging's cloud-init.");
+	expect(set.stdout).toContain("user@laptop");
+	expect(set.stdout).toContain("devbox->devbox2");
+	const put = srv.requests.filter((r) => r.path.endsWith("/qemu/103/config") && r.method === "PUT").at(-1)!;
+	expect(put.body).toContain("sshkeys=ssh-ed25519%2520AAAAC3NzaC1lZDI1NTE5AAAAIUserKey%2520user%2540laptop%250Assh-ed25519%2520");
+	expect([srv.staging.ciuser, srv.staging.ipconfig0]).toEqual(["coldspire", "ip=dhcp"]);
+	// The same key twice is there once; one taken out by its comment; a line that isn't a key refused.
+	await t.run("cloud-init", "web-staging", "--ssh-key", AGENT_KEY);
+	expect(decodeURIComponent(String(srv.staging.sshkeys)).split("\n").length).toBe(2);
+	await t.run("cloud-init", "web-staging", "--remove-ssh-key", "user@laptop");
+	expect(decodeURIComponent(String(srv.staging.sshkeys))).toBe(AGENT_KEY);
+	expect((await t.run("cloud-init", "web-staging", "--ssh-key", "not a key")).stderr).toContain("isn't an SSH public key");
+	expect((await t.run("cloud-init", "db", "--user", "x")).stderr).toContain("cloud-init is a VM's");
+	await t.run("cloud-init", "web-staging", "--regenerate");
+	expect(srv.requests.some((r) => r.path.endsWith("/qemu/103/cloudinit") && r.method === "PUT")).toBe(true);
+
+	// The node's GPU, and who has it; passed through as PCI-Express, which needs q35, by a mapping a token may use.
+	const devs = await t.run("pci-devices");
+	expect(devs.stdout).toContain("0000:c4:00.0  Advanced Micro Devices, Inc. [AMD/ATI] Raphael [Radeon 610M] [GPU]  IOMMU group 21, in windows (102)");
+	expect(devs.stdout).not.toContain("NVMe");
+	expect(devs.stdout).not.toContain("IOMMU group -1");
+	expect((await t.run("pci-add", "web-staging", "c4:00.0", "--pcie")).stderr).toContain("machine isn't q35");
+	expect((await t.run("set", "web-staging", "--machine", "q35")).stdout).toContain("Changed web-staging.");
+	expect(srv.staging.machine).toBe("q35");
+	expect((await t.run("set", "web-staging", "--machine", "amiga")).stderr).toContain("amiga isn't a machine");
+	const add = await t.run("pci-add", "web-staging", "c4:00.0", "--pcie", "--primary-gpu", "--all-functions");
+	expect(add.stdout).toContain("Mapped it as radeon-610m, and passed through to web-staging as hostpci0.");
+	expect(add.stdout).toContain("windows (102, stopped) has it too: only one of them can run at once.");
+	expect(add.stdout).toContain("Proxmox's console shows nothing");
+	expect(add.stdout).toContain("windows passes it with the ROM file vbios_610m.bin, which only root@pam may set: if it doesn't work without, set it in Proxmox (web-staging, Hardware, hostpci0, ROM file).");
+	expect(srv.pciMaps).toEqual([{ id: "radeon-610m", map: ["node=pve1,path=0000:c4:00,id=1002:164e,subsystem-id=1462:7e12,iommugroup=21"], description: "Advanced Micro Devices, Inc. [AMD/ATI] Raphael [Radeon 610M]" }]);
+	expect(srv.staging.hostpci0).toBe("mapping=radeon-610m,pcie=1,x-vga=1");
+	expect((await t.run("pci-add", "web-staging", "radeon-610m")).stdout).toContain("has radeon-610m already");
+	expect((await t.run("pci-add", "web-staging", "ff:00.0")).stderr).toContain("pve1 has no PCI device 0000:ff:00.0");
+	expect((await t.run("pci-add", "web-staging", "the-gpu")).stderr).toContain("neither a PCI address (c4:00.0) nor a mapping (radeon-610m)");
+	expect((await t.run("pci-devices")).stdout).toContain("mapping radeon-610m, in windows (102), web-staging (103)");
+
+	// Running, its agent not answering: where it is on the LAN instead; its GPU and machine type.
+	srv.resources.find((r) => r.vmid === 103)!.status = "running";
+	const show = await t.run("show", "web-staging");
+	expect(show.stdout).toContain("No addresses: its guest agent isn't answering (install qemu-guest-agent in it). On the LAN, it's MAC bc:24:11:12:34:56");
+	expect(show.stdout).toContain("Network (net0): virtio, on vmbr0, MAC bc:24:11:12:34:56");
+	expect(show.stdout).toContain("PCI device (hostpci0): mapping radeon-610m, PCI-Express, primary GPU");
+	expect(show.stdout).toContain("Machine: q35");
+	expect(JSON.parse((await t.run("show", "web-staging", "--json")).stdout).macs).toEqual([{ key: "net0", mac: "bc:24:11:12:34:56", bridge: "vmbr0" }]);
+	const rm = await t.run("pci-remove", "web-staging", "radeon-610m");
+	expect(rm.stdout).toContain("Took radeon-610m out of web-staging: it goes when it's next shut down and started.");
+	expect("hostpci0" in srv.staging).toBe(false);
+	expect((await t.run("pci-remove", "web-staging", "hostpci0")).stderr).toContain("has no PCI device");
+});
+
 test("commands in a VM: only where the user allowed, each kept", async (t) => {
 	const srv = await proxmox(t);
 	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));

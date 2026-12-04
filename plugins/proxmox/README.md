@@ -48,6 +48,17 @@ TOTP code where there's a second factor).
   turned on or off in Settings, Proxmox, Alerts. Told as a notification
   (`ui.notify`: a toast in the window in front, the system's while it's
   away, a push to the phones away).
+- **A VM from a cloud image** (the command line): `resize-disk` grows a
+  disk (only grows); `cloud-init` shows and sets its user, SSH keys (added
+  beside those it has), password, network and DNS, and rebuilds its drive;
+  `show` gives each network's MAC, so a VM without its guest agent can
+  be found on the LAN, its passed-through devices and machine type.
+- **PCI passthrough** (the command line): `pci-devices` lists a node's
+  GPUs and other devices, their mapping and the VMs that have each;
+  `pci-add` passes one through by a resource mapping, made from its
+  address when there's none (a token may use a mapping, where only
+  root@pam signed in with a password may pass a raw device; Proxmox VE 8
+  on); `pci-remove` takes it out; `set --machine q35` for PCI-Express.
 - **New guests** (`create.tsx`): a container from a template or a VM
   booting an ISO, as Proxmox's wizard makes them, in a dialog.
 - **Firewall, HA, Ceph** (`cluster.tsx`): the datacenter's firewall and

@@ -90,6 +90,45 @@ A clone is made stopped: start it after. A running VM takes new cores
 and memory at its next start, unless hotplug is on for them. Moving a
 guest, and taking its cores or memory down, are the user's to agree to.
 
+## A VM from a cloud image: its disk, cloud-init, where it is
+
+```sh
+swarm proxmox resize-disk app +100G             # its boot disk; --disk scsi1 for another; 512G for the size it ends at
+swarm proxmox cloud-init app                    # its user, keys, network: what it has
+swarm proxmox cloud-init app --user me --ssh-key "$(cat ~/.ssh/id_ed25519.pub)" --ip dhcp
+swarm proxmox cloud-init app --remove-ssh-key old@laptop    # keys with that in them
+swarm proxmox show app                          # without its guest agent, its MAC: find it with ip neigh
+```
+
+A template's clone has the template's disk (often 20G): grow it before
+its first start, and cloud-init grows the filesystem as it boots. Disks
+only grow, never shrink, so say the size before you grow one much.
+`--ssh-key` adds beside the keys it has; it doesn't replace the user's.
+Cloud-init settings take hold at the VM's next start (a running one: a
+reboot). Without the QEMU guest agent, `show` has no addresses: it gives
+the MAC instead, and `ip neigh` on the same LAN (after a ping sweep)
+finds it; install `qemu-guest-agent` in the VM once you're in.
+
+## PCI passthrough (a GPU)
+
+```sh
+swarm proxmox pci-devices [--node pve1]         # GPUs and the rest, their mapping, the VMs that have each
+swarm proxmox set app --machine q35             # PCI-Express needs it; at its next start
+swarm proxmox pci-add app c4:00.0 --pcie [--primary-gpu] [--all-functions]
+swarm proxmox pci-remove app hostpci0           # or its mapping's name, or address
+```
+
+`pci-add` passes a device through by a resource mapping (made from the
+address when there's none, named from the device): an API token may use
+one, where only root@pam signed in with a password may pass a raw device
+(Proxmox VE 8 on). A ROM file is root@pam's alone: the user sets it in
+Proxmox. A device belongs to one running VM at a time; a VM with one
+holds all its memory and can't move while it runs; it takes hold at the
+VM's next start (shut down, then start: a reboot inside isn't enough),
+and `--primary-gpu` takes away Proxmox's console. A wrong device (a
+disk's or network's controller) can take the host's away with it: say
+which device and VM to the user, and wait for their yes.
+
 ## New guests
 
 ```sh
@@ -146,7 +185,8 @@ stopping one through it.
 
 ## What it can't do
 
-Deleting guests, restoring backups, changing disks or networks, Ceph's
+Deleting guests, restoring backups, adding or removing disks, changing
+networks, a passed-through device's ROM file, Ceph's
 OSDs and pools, and a node's reboot or shutdown are for the user, in
 Proxmox or Swarm's Proxmox page. Say what you'd do and leave it to them.
 

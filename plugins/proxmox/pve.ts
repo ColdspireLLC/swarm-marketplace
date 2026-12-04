@@ -574,8 +574,15 @@ export function configRows(type: GuestType, cfg: Record<string, string | number>
 	for (const k of Object.keys(cfg).filter((k) => /^net\d+$/.test(k)).sort(diskOrder)) {
 		const { head, opts } = parseOpts(s(k));
 		const model = type === "qemu" ? head.split("=")[0] : opts.name;
-		rows.push({ label: `Network (${k})`, value: [model, opts.bridge ? `on ${opts.bridge}` : "", opts.tag ? `VLAN ${opts.tag}` : "", opts.ip ? `IP ${opts.ip}` : "", opts.firewall === "1" ? "firewall" : ""].filter(Boolean).join(", ") });
+		const mac = type === "qemu" ? head.split("=")[1] : opts.hwaddr;
+		rows.push({ label: `Network (${k})`, value: [model, opts.bridge ? `on ${opts.bridge}` : "", opts.tag ? `VLAN ${opts.tag}` : "", opts.ip ? `IP ${opts.ip}` : "", opts.firewall === "1" ? "firewall" : "", mac ? `MAC ${mac.toLowerCase()}` : ""].filter(Boolean).join(", ") });
 	}
+	for (const k of Object.keys(cfg).filter((k) => /^hostpci\d+$/.test(k)).sort(diskOrder)) {
+		const { head, opts } = parseOpts(s(k));
+		const dev = opts.mapping ? `mapping ${opts.mapping}` : head || opts.host || "";
+		rows.push({ label: `PCI device (${k})`, value: [dev, opts.pcie === "1" ? "PCI-Express" : "", opts["x-vga"] === "1" ? "primary GPU" : "", opts.rombar === "0" ? "no ROM-Bar" : "", opts.romfile ? `ROM ${opts.romfile}` : ""].filter(Boolean).join(", ") });
+	}
+	if (type === "qemu" && s("machine")) rows.push({ label: "Machine", value: s("machine") });
 	if (s("ostype")) rows.push({ label: "OS type", value: osLabel(s("ostype")) });
 	if (type === "qemu" && s("bios")) rows.push({ label: "BIOS", value: s("bios") === "ovmf" ? "UEFI (OVMF)" : "SeaBIOS" });
 	if (type === "qemu") rows.push({ label: "Guest agent", value: parseOpts(s("agent")).head === "1" || /enabled=1/.test(s("agent")) ? "On" : "Off" });
@@ -720,6 +727,145 @@ export function setConfig(c: Conn, g: Guest, ch: Changes) {
 	return req<null>(c, "PUT", `${guestPath(g)}/config`, form);
 }
 
+// ---- Disks' sizes ----
+
+const UNITS: Record<string, number> = { "": 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
+
+/** A size as Proxmox writes one (32G, 512M, 1T, or bytes), in bytes; NaN when it isn't one. */
+export function sizeBytes(s: string): number {
+	const m = /^(\d+(?:\.\d+)?)([KMGT]?)i?B?$/i.exec(String(s).trim());
+	return m ? Number(m[1]) * UNITS[m[2]!.toUpperCase()]! : NaN;
+}
+
+/** The disks of a guest that hold data (not CD/DVD drives, cloud-init, EFI or TPM state), the boot disk first. */
+export function dataDisks(type: GuestType, cfg: Record<string, string | number>): { key: string; volume: string; size: number }[] {
+	const keys = Object.keys(cfg).filter((k) => (type === "lxc" ? /^(rootfs|mp\d+)$/ : /^(scsi|virtio|sata|ide)\d+$/).test(k));
+	const disks = keys
+		.map((key) => ({ key, ...parseOpts(String(cfg[key])) }))
+		.filter((d) => d.opts.media !== "cdrom" && d.head !== "none" && !/cloudinit/.test(d.head))
+		.map((d) => ({ key: d.key, volume: d.head, size: sizeBytes(d.opts.size ?? "") }));
+	const order = String(cfg.boot ?? "").replace(/^order=/, "").split(";");
+	const rank = (k: string) => (k === "rootfs" ? -1 : order.includes(k) ? order.indexOf(k) : 99);
+	return disks.sort((a, b) => rank(a.key) - rank(b.key) || a.key.localeCompare(b.key, undefined, { numeric: true }));
+}
+
+/**
+ * The size to give resize for a disk of `current` bytes asked to be `want` (+10G, or 64G): Proxmox's
+ * form of it, and the size it ends at; an error's words when it'd shrink or isn't a size. Disks only grow.
+ */
+export function growth(current: number, want: string): { size: string; bytes: number } | { error: string } {
+	const w = want.trim();
+	const rel = w.startsWith("+");
+	const n = sizeBytes(w.replace(/^\+/, ""));
+	if (!Number.isFinite(n) || n <= 0) return { error: `${want} isn't a size: say +100G to add, or 512G for the size it ends at (K, M, G or T).` };
+	const end = rel ? current + n : n;
+	if (!rel && Number.isFinite(current) && end <= current) return { error: `It's ${bytes(current)} already: a disk only grows, so say a bigger size, or +SIZE to add.` };
+	return { size: w.toUpperCase().replace(/I?B$/, ""), bytes: end };
+}
+
+/** Grows a guest's disk: its task's UPID, or null where Proxmox does it at once (before 8). */
+export const resizeDisk = (c: Conn, g: Guest, disk: string, size: string) => req<string | null>(c, "PUT", `${guestPath(g)}/resize`, { disk, size });
+
+// ---- Cloud-init ----
+
+/** A VM's cloud-init settings, from its configuration. */
+export interface CloudInit {
+	/** Whether it has a cloud-init drive at all. */
+	drive: boolean;
+	user?: string;
+	password: boolean;
+	keys: string[];
+	ip?: string;
+	dns?: string;
+	search?: string;
+	upgrade?: boolean;
+}
+
+export function cloudInitOf(cfg: Record<string, string | number>): CloudInit {
+	const drive = Object.keys(cfg).some((k) => /^(ide|scsi|sata)\d+$/.test(k) && /cloudinit/.test(String(cfg[k])));
+	let raw = cfg.sshkeys === undefined ? "" : String(cfg.sshkeys);
+	try {
+		raw = decodeURIComponent(raw);
+	} catch {
+		// Not encoded: as it is.
+	}
+	return {
+		drive,
+		user: cfg.ciuser === undefined ? undefined : String(cfg.ciuser),
+		password: cfg.cipassword !== undefined && String(cfg.cipassword) !== "",
+		keys: raw.split("\n").map((k) => k.trim()).filter(Boolean),
+		ip: cfg.ipconfig0 === undefined ? undefined : String(cfg.ipconfig0),
+		dns: cfg.nameserver === undefined ? undefined : String(cfg.nameserver),
+		search: cfg.searchdomain === undefined ? undefined : String(cfg.searchdomain),
+		upgrade: cfg.ciupgrade === undefined ? undefined : String(cfg.ciupgrade) === "1",
+	};
+}
+
+/** Whether a line is an SSH public key Proxmox would take. */
+export const sshKeyOk = (k: string) => /^(ssh-(ed25519|rsa|dss)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) [A-Za-z0-9+/=]+( .*)?$/.test(k.trim());
+
+/** What to change of a VM's cloud-init. keys are the whole list it ends with. */
+export interface CloudInitChanges {
+	user?: string;
+	password?: string;
+	keys?: string[];
+	ip?: string;
+	dns?: string;
+	search?: string;
+	upgrade?: boolean;
+}
+
+/**
+ * Changes a VM's cloud-init. Proxmox wants sshkeys URL-encoded inside the form (each space %20, not +),
+ * so it's encoded once here and again by the form.
+ */
+export function setCloudInit(c: Conn, g: Guest, ch: CloudInitChanges) {
+	const form: Form = {
+		ciuser: ch.user,
+		cipassword: ch.password,
+		ipconfig0: ch.ip,
+		nameserver: ch.dns,
+		searchdomain: ch.search,
+		ciupgrade: ch.upgrade,
+	};
+	if (ch.keys) {
+		if (ch.keys.length) form.sshkeys = encodeURIComponent(ch.keys.join("\n"));
+		else form.delete = "sshkeys";
+	}
+	return req<null>(c, "PUT", `${guestPath(g)}/config`, form);
+}
+
+/** A configuration as it is once changes are made to its cloud-init: to show what it has now. */
+export function withCloudInit(cfg: Record<string, string | number>, ch: CloudInitChanges): Record<string, string | number> {
+	const out = { ...cfg };
+	if (ch.user !== undefined) out.ciuser = ch.user;
+	if (ch.password !== undefined) out.cipassword = "**********";
+	if (ch.keys) out.sshkeys = encodeURIComponent(ch.keys.join("\n"));
+	if (ch.ip !== undefined) out.ipconfig0 = ch.ip;
+	if (ch.dns !== undefined) out.nameserver = ch.dns;
+	if (ch.search !== undefined) out.searchdomain = ch.search;
+	if (ch.upgrade !== undefined) out.ciupgrade = ch.upgrade ? 1 : 0;
+	return out;
+}
+
+/** Rebuilds a VM's cloud-init drive from its settings now (Proxmox 7.2 on), rather than at its next start. */
+export const regenerateCloudInit = (c: Conn, g: Guest) => req<null>(c, "PUT", `${guestPath(g)}/cloudinit`, {});
+
+// ---- Networks' MAC addresses ----
+
+/** Each network of a VM or container, with its MAC address: how to find one on the LAN without its guest agent. */
+export function macs(type: GuestType, cfg: Record<string, string | number>): { key: string; mac: string; bridge: string }[] {
+	return Object.keys(cfg)
+		.filter((k) => /^net\d+$/.test(k))
+		.sort(diskOrder)
+		.map((key) => {
+			const { head, opts } = parseOpts(String(cfg[key]));
+			const mac = type === "qemu" ? (head.split("=")[1] ?? "") : (opts.hwaddr ?? "");
+			return { key, mac: mac.toLowerCase(), bridge: opts.bridge ?? "" };
+		})
+		.filter((n) => n.mac);
+}
+
 /** The storage a container's root disk is on, from its configuration (local-lvm:vm-101-disk-0,size=8G). */
 export const rootStorage = (cfg: Record<string, string | number> | undefined) => (cfg?.rootfs ? String(cfg.rootfs).split(":")[0] : undefined);
 
@@ -861,6 +1007,91 @@ export const createVm = (c: Conn, node: string, n: NewVm) =>
 
 /** Where a firewall's rules are: the datacenter's, or a guest's. */
 export type FirewallOf = { kind: "cluster" } | { kind: "guest"; g: Guest };
+
+// ---- PCI passthrough ----
+
+/** A node's PCI device, as Proxmox lists them (bridges and memory controllers left out). */
+export interface PciDevice {
+	id: string;
+	class: string;
+	vendor: string;
+	device: string;
+	vendor_name?: string;
+	device_name?: string;
+	subsystem_vendor?: string;
+	subsystem_device?: string;
+	iommugroup: number;
+}
+
+/** A PCI resource mapping: a name for a device on each node, which a token may pass through where it may not pass a raw one. */
+export interface PciMapping {
+	id: string;
+	description?: string;
+	map: string[];
+}
+
+export const hostPci = (c: Conn, node: string) => req<PciDevice[]>(c, "GET", `/nodes/${enc(node)}/hardware/pci`);
+export const pciMappings = (c: Conn) => req<PciMapping[]>(c, "GET", "/cluster/mapping/pci");
+
+/** A PCI address as Proxmox writes it (0000:c4:00.0) from one given short (c4:00.0); "" when it isn't one. */
+export function pciAddress(s: string): string {
+	const m = /^(?:([0-9a-f]{4}):)?([0-9a-f]{2}):([0-9a-f]{2})(?:\.([0-7]))?$/i.exec(s.trim());
+	return m ? `${m[1] ?? "0000"}:${m[2]}:${m[3]}${m[4] !== undefined ? `.${m[4]}` : ""}`.toLowerCase() : "";
+}
+
+const hex = (s: string | undefined) => (s ?? "").replace(/^0x/i, "").toLowerCase();
+
+/** The name of the mapping that is a node's device at a path, if one is. */
+export function mappingFor(maps: PciMapping[], node: string, path: string): string | undefined {
+	return maps.find((m) => (m.map ?? []).some((e) => {
+		const o = parseOpts(e).opts;
+		return o.node === node && o.path?.toLowerCase() === path;
+	}))?.id;
+}
+
+/** A mapping's name made from a device's: radeon-610m, from "Raphael [Radeon 610M]"; Proxmox wants a letter first. */
+export function mappingName(d: PciDevice | undefined, path: string): string {
+	const words = (d?.device_name ?? "").replace(/.*\[(.+)\].*/, "$1");
+	const slug = words.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+	return /^[a-z]/.test(slug) ? slug : `pci-${path.replace(/[:.]/g, "-")}`;
+}
+
+/** Makes a mapping of a node's device: a token with Mapping.Modify may, where only root@pam may pass a raw one through. */
+export function addPciMapping(c: Conn, name: string, node: string, path: string, d: PciDevice | undefined) {
+	const entry = [`node=${node}`, `path=${path}`, d ? `id=${hex(d.vendor)}:${hex(d.device)}` : "", d?.subsystem_vendor && d.subsystem_device ? `subsystem-id=${hex(d.subsystem_vendor)}:${hex(d.subsystem_device)}` : "", d ? `iommugroup=${d.iommugroup}` : ""].filter(Boolean).join(",");
+	return req<null>(c, "POST", "/cluster/mapping/pci", { id: name, map: [entry], description: d?.device_name ? `${d.vendor_name ?? ""} ${d.device_name}`.trim().slice(0, 200) : undefined });
+}
+
+/** A VM's passed-through devices: each slot (hostpci0…), with its mapping or raw path. */
+export function pciSlots(cfg: Record<string, string | number>): { key: string; mapping?: string; path?: string; value: string }[] {
+	return Object.keys(cfg)
+		.filter((k) => /^hostpci\d+$/.test(k))
+		.sort(diskOrder)
+		.map((key) => {
+			const { head, opts } = parseOpts(String(cfg[key]));
+			const raw = opts.host ?? (head.includes("=") ? "" : head);
+			return { key, mapping: opts.mapping, path: raw ? pciAddress(raw.split(";")[0]!) || raw : undefined, value: String(cfg[key]) };
+		});
+}
+
+/** The first free hostpci slot of a VM (Proxmox has 16). */
+export function freePciSlot(cfg: Record<string, string | number>): string | undefined {
+	for (let i = 0; i < 16; i++) if (cfg[`hostpci${i}`] === undefined) return `hostpci${i}`;
+	return undefined;
+}
+
+/** Passes a mapped device through to a VM, in a slot; pcie needs the q35 machine. x-vga makes it the primary GPU. */
+export const setPci = (c: Conn, g: Guest, slot: string, mapping: string, o: { pcie?: boolean; primary?: boolean }) =>
+	req<null>(c, "PUT", `${guestPath(g)}/config`, { [slot]: [`mapping=${mapping}`, o.pcie ? "pcie=1" : "", o.primary ? "x-vga=1" : ""].filter(Boolean).join(",") });
+
+export const removePci = (c: Conn, g: Guest, slot: string) => req<null>(c, "PUT", `${guestPath(g)}/config`, { delete: slot });
+
+/** Sets a VM's machine type (q35, i440fx, or a versioned one): pending until it's stopped and started. */
+export const setMachine = (c: Conn, g: Guest, machine: string) =>
+	req<null>(c, "PUT", `${guestPath(g)}/config`, machine === "i440fx" ? { delete: "machine" } : { machine });
+
+/** Whether a VM's machine is q35, which PCI-Express passthrough needs. */
+export const isQ35 = (cfg: Record<string, string | number>) => /q35/.test(String(cfg.machine ?? ""));
 
 export interface FirewallRule {
 	pos: number;
