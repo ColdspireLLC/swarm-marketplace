@@ -349,6 +349,21 @@ function runRow(r: Run, divided: boolean): Child {
 	);
 }
 
+/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
+const ask = ui.format >= 26 ? (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm : undefined;
+
+/** Asks before an automation is deleted: Swarm's own dialog (ui.confirm), or on a Swarm from before that, the card on its page. */
+function askDelete(a: Automation) {
+	if (!ask) return void (view.deleting = a.id);
+	const n = (runs.get(a.id) ?? []).length;
+	void ask({ title: `Delete ${a.name}?`, text: `It and its ${n === 1 ? "run" : `${n} runs`} go; the threads it started stay.`, action: "Delete", cancel: "Keep it", danger: true }).then(async (yes) => {
+		if (!yes) return;
+		await remove(a.id);
+		ui.navTo(NAV, "");
+		ui.toast(`Deleted ${a.name}`);
+	});
+}
+
 function moreMenu(a: Automation): Child {
 	return (
 		<ui.menu label={phone.on ? "" : "More"} icon="more" kind={phone.on ? "secondary" : "ghost"} size={phone.on ? "md" : "sm"} tooltip="More">
@@ -356,7 +371,7 @@ function moreMenu(a: Automation): Child {
 			<ui.item icon="copy" label="Duplicate" onClick={() => openForm({ a, copy: true })} />
 			<ui.item icon="copy" label="Copy its id" detail={a.id} onClick={() => (ui.copy(a.id), ui.toast("Copied its id"))} />
 			<ui.separator />
-			<ui.item icon="trash" label="Delete…" danger onClick={() => void (view.deleting = a.id)} />
+			<ui.item icon="trash" label="Delete…" danger onClick={() => askDelete(a)} />
 		</ui.menu>
 	);
 }

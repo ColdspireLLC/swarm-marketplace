@@ -4,8 +4,8 @@
 // its foot on a phone, shows whichever is open: what it shows is drawn
 // by the function it was opened with, so it stays current as what it's
 // about changes, and it closes as Escape, Close or a click outside says.
-import { ui, type Child, type IconName } from "swarm";
-import { line, phone, setPhone } from "./view";
+import { ui, type Child } from "swarm";
+import { phone, setPhone } from "./view";
 
 const ID = "proxmox-dialog";
 
@@ -52,46 +52,62 @@ export function registerDialog() {
 	});
 }
 
-/** A dialog's look: its mark and title, Close, what it says, and its buttons at its foot. */
-export function dialogFrame(d: { title: string; icon?: IconName; tone?: "red" | "amber" | "accent"; body: Child; actions: Child[] }): Child {
-	const tone = d.tone ?? "accent";
+/**
+ * A dialog's look, as Swarm's own dialogs: its title, what it says or
+ * asks for, and its buttons at its end, what it's for last. Escape, a
+ * click outside and its first button close it.
+ */
+export function dialogFrame(d: { title: string; body: Child; actions: Child[]; words?: boolean }): Child {
 	return (
-		<ui.box style={{ gap: 16, padding: phone.on ? "4 20 12" : "20 22 18", minWidth: 0 }}>
-			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-				{d.icon ? (
-					<ui.box style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: tone === "red" ? "redSoft" : tone === "amber" ? "amberSoft" : "accentSoft", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-						<ui.icon icon={d.icon} style={{ width: 15, height: 15, color: tone }} />
-					</ui.box>
-				) : null}
-				<ui.text style={{ fontSize: 16, fontWeight: 600, flex: 1, ...line, whiteSpace: "normal" }}>{d.title}</ui.text>
-				{phone.on ? null : <ui.iconButton icon="x" label="Close" onClick={() => closeDialog()} />}
+		<ui.box style={{ gap: phone.on ? 16 : 20, padding: phone.on ? "4 20 12" : 16, minWidth: 0 }}>
+			{/* Words sit close under their title, as a sentence under its heading; a form's fields a little off it. */}
+			<ui.box style={{ gap: d.words ? 8 : 14, minWidth: 0, minHeight: 0, flexShrink: 1 }}>
+				<ui.text style={{ fontSize: "title", fontWeight: 600 }}>{d.title}</ui.text>
+				<ui.scroll style={{ maxHeight: phone.on ? "60vh" : "64vh", minHeight: 0 }}>
+					<ui.box style={{ gap: 14, minWidth: 0 }}>{d.body}</ui.box>
+				</ui.scroll>
 			</ui.box>
-			<ui.scroll style={{ maxHeight: phone.on ? "60vh" : "64vh", minHeight: 0 }}>
-				<ui.box style={{ gap: 14, minWidth: 0 }}>{d.body}</ui.box>
-			</ui.scroll>
-			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end", paddingTop: 2 }}>{d.actions}</ui.box>
+			<ui.box style={{ flexDirection: "row", gap: phone.on ? 8 : 6, justifyContent: "flex-end" }}>{d.actions}</ui.box>
 		</ui.box>
 	);
 }
 
+type ButtonKind = "primary" | "danger" | "secondary" | "ghost";
+
+/**
+ * The button of what can't be undone: filled with the danger's color, as
+ * Swarm's own Delete, where the window draws it (UI format 26), and its
+ * outline in a window from before.
+ */
+const dangerKind = () => (ui.format >= 26 ? "dangerSolid" : "danger") as "danger";
+
 /** A dialog's button: as wide as its share of the foot on a phone. */
-export const dialogButton = (label: string, run: () => void, kind: "primary" | "danger" | "secondary" | "ghost" = "secondary", disabled = false): Child => (
-	<ui.button key={label} kind={kind === "ghost" && phone.on ? "secondary" : kind} disabled={disabled} onClick={run} style={phone.on ? { flex: 1 } : undefined}>
+export const dialogButton = (label: string, run: () => void, kind: ButtonKind = "secondary", disabled = false): Child => (
+	<ui.button key={label} kind={kind === "danger" ? dangerKind() : kind === "ghost" && phone.on ? "secondary" : kind} disabled={disabled} onClick={run} style={phone.on ? { flex: 1 } : undefined}>
 		{label}
 	</ui.button>
 );
 
+/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
+const ask = (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm;
+
 /**
- * Asks before what can't be undone at once: what happens, then the act
- * and a way out. The act closes it and runs: what it does shows where it
- * was asked from, as it goes.
+ * Asks before what can't be undone at once: what happens, then a way out
+ * and the act, in the danger's color unless it's only to be sure of
+ * (amber). Swarm's own dialog asks it (ui.confirm); on a Swarm from
+ * before that, one drawn here as Swarm's. The act closes it and runs:
+ * what it does shows where it was asked from, as it goes.
  */
-export function confirmDialog(title: string, detail: string, act: string, onYes: () => void, opts: { keep?: string; icon?: IconName; tone?: "red" | "amber" } = {}) {
+export function confirmDialog(title: string, detail: string, act: string, onYes: () => void, opts: { keep?: string; tone?: "red" | "amber" } = {}) {
+	if (ask && ui.format >= 26) {
+		closeDialog();
+		void ask.call(ui, { title, text: detail, action: act, cancel: opts.keep, danger: opts.tone !== "amber" }).then((yes) => yes && onYes());
+		return;
+	}
 	showDialog(`confirm:${title}`, () =>
 		dialogFrame({
 			title,
-			icon: opts.icon ?? "alert",
-			tone: opts.tone ?? "red",
+			words: true,
 			body: <ui.text style={{ color: "text2" }}>{detail}</ui.text>,
 			actions: [
 				dialogButton(opts.keep ?? "Cancel", () => closeDialog(), "ghost"),

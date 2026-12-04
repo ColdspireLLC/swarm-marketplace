@@ -99,6 +99,15 @@ function save(r: Resource, o: Opened, e: Editing) {
 	void change(r, o, e, () => api.saveEnv(c, api.kindOf(r.type), r.uuid, input, d.was), d.was ? `Saved ${key}.` : `Added ${key}.`);
 }
 
+/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
+export const askFirst = ui.format >= 26 ? (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm : undefined;
+
+/** Asks before a variable is deleted, whose value may be one nothing can read back: Swarm's own dialog (ui.confirm), or on a Swarm from before that, in its row. */
+function askDelete(r: Resource, o: Opened, e: Editing, v: EnvVar) {
+	if (!askFirst) return void (e.deleting = v.key);
+	void askFirst({ title: `Delete ${v.key}?`, text: `Its value is gone for good, and ${api.displayName(r)} stops getting it from its next deploy.`, action: `Delete ${v.key}`, cancel: "Keep", danger: true }).then((yes) => yes && remove(r, o, e, v));
+}
+
 function remove(r: Resource, o: Opened, e: Editing, v: EnvVar) {
 	if (!v.uuid) return;
 	const c = conn()!;
@@ -198,7 +207,7 @@ function phoneRow(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 					{value != null ? <ui.item icon="copy" label="Copy the value" onClick={() => { ui.copy(value); ui.toast(`Copied ${v.key}.`); }} /> : null}
 					<ui.item icon="pencil" label="Edit" onClick={() => { e.draft = draftOf(v, e.previews); e.err = ""; e.paste = undefined; }} />
 					<ui.separator />
-					<ui.item icon="trash" label="Delete…" danger onClick={() => void (e.deleting = v.key)} />
+					<ui.item icon="trash" label="Delete…" danger onClick={() => askDelete(r, o, e, v)} />
 				</ui.menu>
 			</ui.box>
 			{confirming ? (
@@ -235,7 +244,7 @@ function row(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 					{value != null ? <ui.iconButton icon={shown ? "eye-off" : "eye"} label={`${shown ? "Hide" : "Show"} ${v.key}`} onClick={() => void (shown ? o.shown.delete(v.key) : o.shown.add(v.key))} /> : null}
 					{value != null ? <ui.iconButton icon="copy" label={`Copy ${v.key}`} onClick={() => { ui.copy(value); ui.toast(`Copied ${v.key}.`); }} /> : null}
 					<ui.iconButton icon="pencil" label={`Edit ${v.key}`} onClick={() => { e.draft = draftOf(v, e.previews); e.err = ""; e.paste = undefined; }} />
-					<ui.iconButton icon="trash" label={`Delete ${v.key}`} onClick={() => void (e.deleting = v.key)} />
+					<ui.iconButton icon="trash" label={`Delete ${v.key}`} onClick={() => askDelete(r, o, e, v)} />
 				</ui.box>
 			)}
 		</ui.box>

@@ -9,7 +9,7 @@ import { keepSample } from "./watch";
 import { exporterSensors, nodeAddress } from "./exporter";
 import { connOf, current, servers } from "./servers";
 import * as api from "./pve";
-import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task } from "./pve";
+import type { Address, Backup, BackupMode, ClusterStatus, Conn, Guest, GuestStatus, NodeStatus, NodeStorage, Point, Power, Resource, Snapshot, Task, Volume } from "./pve";
 
 export const PAGE = "proxmox";
 /** How old the resources are read again, while the page shows. */
@@ -108,6 +108,12 @@ export const state = {
 	backupsReading: false,
 	/** Each node's storages that take backups, as the Back up form offers them. */
 	backupStores: new Map<string, NodeStorage[]>(),
+	/** Why a node's couldn't be read, while none of its are known. */
+	backupStoresErr: new Map<string, string>(),
+	/** What each node offers a new guest, as last read: the New form opens with it, and reads it anew behind. */
+	offers: new Map<string, Offer>(),
+	/** Why a node's couldn't be read, while none is known. */
+	offersErr: new Map<string, string>(),
 	/** Disks of the online nodes that are failing or worn out, read every ten minutes, for the overview. */
 	badDisks: [] as { node: string; devpath: string; label: string }[],
 	/** Each online node's drives' temperatures, read with them, for the overview: its rows' hottest, and what runs hot. */
@@ -380,18 +386,63 @@ export async function readAllBackups() {
 	ui.update();
 }
 
-/** The storages a node backs up to, read once. */
-export async function readBackupStores(node: string) {
+/**
+ * Reads once at a time what's kept by node and shown from what was read
+ * last: the read lands in keep, for the server it was asked of alone,
+ * and why it failed in errs only while nothing of the node is known (what
+ * was read before is better than an error over it).
+ */
+async function readKept<T>(reading: Set<string>, keep: Map<string, T>, errs: Map<string, string>, node: string, read: (c: Conn) => Promise<T>) {
 	const c = conn();
-	if (!c || state.backupStores.has(node)) return;
-	state.backupStores.set(node, []);
+	const server = current()?.id;
+	if (!c || reading.has(node)) return;
+	reading.add(node);
+	errs.delete(node);
+	ui.update();
 	try {
-		state.backupStores.set(node, (await api.nodeStorages(c, node, "backup")).filter((s) => s.active !== 0));
-	} catch {
-		state.backupStores.delete(node);
+		const got = await read(c);
+		if (current()?.id === server) keep.set(node, got);
+	} catch (e) {
+		if (current()?.id === server && !keep.has(node)) errs.set(node, message(e));
+	} finally {
+		reading.delete(node);
 	}
 	ui.update();
 }
+
+const readingStores = new Set<string>();
+/** The storages a node backs up to: shown as last read, and read anew each time the Back up form opens. */
+export const readBackupStores = (node: string) => readKept(readingStores, state.backupStores, state.backupStoresErr, node, async (c) => (await api.nodeStorages(c, node, "backup")).filter((s) => s.active !== 0));
+
+/** What a node offers a new guest: its templates and ISOs, the storages a container's disk (rootDisks) and a VM's (imageDisks) can be on, its bridges. */
+export interface Offer {
+	templates: Volume[];
+	isos: Volume[];
+	rootDisks: NodeStorage[];
+	imageDisks: NodeStorage[];
+	bridges: string[];
+}
+
+const readingOffers = new Set<string>();
+/**
+ * Reads what a node offers a new guest, for a container and a VM at
+ * once, so choosing the other reads nothing. Kept by node: the form
+ * opens with what was read last, whole, while this reads it anew.
+ */
+export const readOffer = (node: string) =>
+	readKept(readingOffers, state.offers, state.offersErr, node, async (c) => {
+		const [tStores, iStores, rootDisks, imageDisks, bridges] = await Promise.all([
+			api.nodeStorages(c, node, "vztmpl"),
+			api.nodeStorages(c, node, "iso"),
+			api.nodeStorages(c, node, "rootdir"),
+			api.nodeStorages(c, node, "images"),
+			api.bridges(c, node).catch(() => ["vmbr0"]),
+		]);
+		const on = (s: NodeStorage) => s.active !== 0;
+		const content = async (stores: NodeStorage[], kind: "vztmpl" | "iso") => (await Promise.all(stores.filter(on).map((s) => api.storageContent(c, node, s.storage, kind).catch(() => [] as Volume[])))).flat().sort((a, b) => api.volumeName(a.volid).localeCompare(api.volumeName(b.volid)));
+		const [templates, isos] = await Promise.all([content(tStores, "vztmpl"), content(iStores, "iso")]);
+		return { templates, isos, rootDisks: rootDisks.filter(on), imageDisks: imageDisks.filter(on), bridges: bridges.length ? bridges : ["vmbr0"] };
+	});
 
 /** Follows a task started here to its end: an error that says why, when it failed. */
 async function follow(c: Conn, upid: string, doing: string) {
@@ -598,6 +649,9 @@ export function forget() {
 	state.nodes.clear();
 	state.backups = undefined;
 	state.backupStores.clear();
+	state.backupStoresErr.clear();
+	state.offers.clear();
+	state.offersErr.clear();
 	state.badDisks = [];
 	state.driveTemps.clear();
 	state.nodeSensors.clear();
