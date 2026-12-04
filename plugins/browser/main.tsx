@@ -1,0 +1,45 @@
+// Browser: pages beside a thread, as t3code's built-in browser has them.
+// A headless Chromium on the machine the agents work on (chromium.ts),
+// driven over its DevTools socket (cdp.ts); each thread's tabs in it
+// (browser.ts), the current one's screencast put in a framebuffer the
+// panel draws at its own size, the window's pointer and keys sent back.
+// The agents read and drive the same tabs through tools (tools.ts) and
+// the command line (cli.ts), both the same actions (ops.ts, page.ts).
+import { call, on, ui } from "swarm";
+import { forget, restore, shutdown, sweep } from "./browser";
+import { registerCli } from "./cli";
+import { unreach } from "./reach";
+import { registerPanel } from "./panel";
+import { settingsPage } from "./settingsPage";
+import { sweepRecordings } from "./rec";
+import { registerTools } from "./tools";
+
+let sweeping: ReturnType<typeof setInterval> | undefined;
+
+export async function activate() {
+	registerTools();
+	registerCli();
+	registerPanel();
+	ui.page({ id: "browser", title: "Browser", icon: "globe", render: settingsPage });
+	// The tabs kept, but those of threads deleted while the plugin was off.
+	let alive: Set<string> | undefined;
+	try {
+		alive = new Set((await call("Threads", {})).map((t) => t.id));
+	} catch {
+		// Not granted to see the threads: every tab kept stays.
+	}
+	restore(alive);
+	void sweepRecordings();
+	on("event", (e) => {
+		if ((e.type === "thread.deleted" || e.type === "thread.archived") && e.thread) {
+			unreach(e.thread);
+			void forget(e.thread);
+		}
+	});
+	sweeping = setInterval(() => void sweep(), 30_000);
+}
+
+export function deactivate() {
+	if (sweeping) clearInterval(sweeping);
+	return shutdown();
+}

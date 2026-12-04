@@ -236,6 +236,58 @@
       }
     },
     {
+      "id": "browser",
+      "displayName": "Browser",
+      "description": "A browser beside each thread, for you and its agent: pages live in a side panel to click, type and point in, and tools for the agent to open, read, drive, screenshot and film them. A headless Chromium where the agents work, so localhost is their dev server.",
+      "icon": "plugins/browser/icon.svg",
+      "tags": [
+        "browser",
+        "web",
+        "preview",
+        "testing",
+        "agents"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/browser/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/browser",
+          "range": "^0.1.0",
+          "tagPrefix": "browser/"
+        }
+      },
+      "adds": [
+        "Side panel",
+        "Settings page",
+        "Composer status",
+        "Agent tools",
+        "Agent skill",
+        "Command line"
+      ],
+      "permissions": {
+        "api": [
+          "read",
+          "media"
+        ],
+        "storage": true,
+        "process": [
+          "*"
+        ],
+        "network": [
+          "localhost",
+          "googlechromelabs.github.io"
+        ],
+        "fs": [
+          {
+            "path": "~/.cache/swarm-browser",
+            "write": true
+          }
+        ],
+        "machines": true
+      }
+    },
+    {
       "id": "automations",
       "displayName": "Automations",
       "description": "Scheduled work: an agent given a prompt, or a script, on a cron or once. Each run's thread or output, and its history, on a page of its own; agents make them with swarm automations.",

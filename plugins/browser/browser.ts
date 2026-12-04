@@ -1,0 +1,1369 @@
+// The browser itself: one headless Chromium, started as the first tab
+// needs it and stopped a minute after the last sleeps, and each thread's
+// tabs in it. A tab is kept as its address and title; its page lives in
+// Chromium while the thread's panel shows it or its agent uses it, and
+// sleeps after a quarter of an hour of neither, to wake where it was.
+// The panel's picture is the active tab's screencast, put in a
+// framebuffer the size of the place the window draws it in, and the
+// window's pointer and keys there go to the page.
+import { framebuffer, process, settings, storage, ui, type FramebufferInput, type OpenFramebuffer } from "swarm";
+import { Cdp } from "./cdp";
+import { baseDir, ChromiumError, launch, type Running } from "./chromium";
+import { keyEvent } from "./keys";
+import type { Server } from "./servers";
+
+/** What the panel reads: bumped as anything it shows changes. */
+export const view = ui.store({ v: 0 });
+export const bump = () => void view.v++;
+
+export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** An error an agent reads as the page's or the action's, not a crash. */
+export class PageError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "PageError";
+	}
+}
+
+export type Log = { level: "log" | "info" | "warn" | "error"; text: string; at: number };
+
+/** What a page waits on the user or the agent for: a script's dialog, a file to choose, or its server's sign-in (the user's alone). */
+export type Dialog = { kind: "alert" | "confirm" | "prompt" | "file" | "auth"; message: string; value: string; node?: number; multiple?: boolean };
+
+export type Tab = {
+	id: string;
+	thread: string;
+	url: string;
+	title: string;
+	/** Its page in Chromium, "" while it sleeps. */
+	target: string;
+	session: string;
+	/** Its main frame. */
+	frame: string;
+	loading: boolean;
+	canBack: boolean;
+	canForward: boolean;
+	dialog: Dialog | null;
+	/** Why its last load failed, as Chromium says it. */
+	failed: string;
+	logs: Log[];
+	/** The last snapshot's refs: each element's backend node id. */
+	refs: Map<string, number>;
+	/** When the user or the agent last used it, and the agent alone. */
+	used: number;
+	agentAt: number;
+	/** Told as its load ends. */
+	loaded: (() => void)[];
+	waking: Promise<void> | null;
+	/** The name and password the user gave its server's sign-in, while the page loads again with them, and the requests they were given to. */
+	auth: { user: string; password: string; given: Set<string> } | null;
+};
+
+export type Scheme = "system" | "light" | "dark";
+
+/** A thread's browser: its tabs, and the panel's picture of the active one. */
+export type ThreadView = {
+	thread: string;
+	tabs: Tab[];
+	active: string;
+	/** "fill" (the panel's size), a preset's name, or WIDTHxHEIGHT. */
+	viewport: string;
+	scheme: Scheme;
+	fb: OpenFramebuffer | null;
+	fbW: number;
+	fbH: number;
+	/** Whether a window draws the picture now, and since when it doesn't. */
+	shown: boolean;
+	hiddenAt: number;
+	/** The place the window draws it in, in points, and the display's pixels to a point. */
+	place: { width: number; height: number; scale: number } | null;
+	/** The page's size, as its tabs have it. */
+	size: Size;
+	/** The session whose screencast feeds the picture, "" for none. */
+	cast: string;
+	queue: Promise<void>;
+	buttons: number;
+	click: { at: number; x: number; y: number; count: number };
+	sizing: ReturnType<typeof setTimeout> | null;
+	/** What couldn't be done for it last: no Chromium, or one that wouldn't start. */
+	error: string;
+	/** The agent used it while no window showed it: the row above the composer offers it. */
+	unseen: boolean;
+	/** The frame last drawn, as the JPEG it came as: the screenshot a click attaches at once. */
+	lastFrame: Uint8Array | null;
+	/** The profile the user gave the thread, "" for the chosen one. */
+	profile: string;
+	/** How much larger than life a page that fits the panel is drawn: 1.25 is 125%. */
+	zoom: number;
+	/** A viewport of a size turned on its side: a phone held sideways. */
+	rotated: boolean;
+	/** Find on page: open, what's looked for, and how many places have it. */
+	find: { open: boolean; text: string; count: number };
+	/** The user took the page from the agent, and when they last used it since: the agent waits until they hand it back. */
+	control: boolean;
+	controlAt: number;
+	/** The servers of the programs started in the thread's folder, and when they were last looked for. */
+	servers: Server[];
+	serversAt: number;
+	/** A film the user recorded, until it's added to the message, saved or let go. */
+	film: { data: Uint8Array; seconds: number } | null;
+	/** The user's clipboard, told as they paste in the picture: what the paste's key pastes. */
+	paste: string | null;
+	clipping: ReturnType<typeof setTimeout> | null;
+	/** Picking: the pointer chooses an element or an area of the page, and reaches the page no more. */
+	picking: boolean;
+	/** What was picked, until it's added to the message or let go. */
+	picked: Picked | null;
+};
+
+/** An element or an area of a page the user picked, as the agent is told of it. */
+export type Picked = { title: string; detail: string; name: string; markdown: string; image: Uint8Array | null };
+
+/** What takes the window's pointer and keys in place of the page, while it does (pick.ts). */
+export const taking: { input: ((tv: ThreadView, t: Tab, e: FramebufferInput, at: { x: number; y: number }) => boolean) | null } = { input: null };
+
+/** An address as Chromium here reaches it, for a thread: a thread on another computer has that one's localhost (reach.ts). */
+export const reaching: { url: (thread: string, url: string) => Promise<string> } = { url: async (_thread, url) => url };
+
+/** What's told of a thread's page as it's cast and pressed, while it's recorded (rec.ts): whether it is, each frame, each press. */
+export const filming: { on: (tv: ThreadView) => boolean; frame: (tv: ThreadView, t: Tab | null, bytes: Uint8Array) => void; press: (tv: ThreadView, t: Tab, x: number, y: number) => void; drop: (tv: ThreadView) => void } = { on: () => false, frame: () => {}, press: () => {}, drop: () => {} };
+
+export type Size = { width: number; height: number; dpr: number };
+
+export const PRESETS: Record<string, { width: number; height: number; label: string }> = {
+	desktop: { width: 1440, height: 900, label: "Desktop" },
+	laptop: { width: 1280, height: 800, label: "Laptop" },
+	tablet: { width: 820, height: 1180, label: "Tablet" },
+	phone: { width: 390, height: 844, label: "Phone" },
+};
+
+/** The most pixels a frame has: past it, a HiDPI page is drawn at fewer pixels a point. */
+const MAX_PIXELS = 3_200_000;
+/** A wheel's notch, in the page's pixels: what the window scrolled to make one. */
+const NOTCH = 40;
+/** How long a tab nobody shows or uses stays awake, and Chromium runs with none awake. */
+export const timing = { idle: 15 * 60_000, linger: 60_000, hidden: 30_000 };
+
+const threads = new Map<string, ThreadView>();
+/** A profile's Chromium: running, on its way up or out, and when it last had a tab awake. */
+type Engine = { profile: string; running: Running | null; starting: Promise<Running> | null; stopping: Promise<void> | null; lastAwake: number };
+const engines = new Map<string, Engine>();
+
+function engine(profile: string): Engine {
+	let e = engines.get(profile);
+	if (!e) engines.set(profile, (e = { profile, running: null, starting: null, stopping: null, lastAwake: 0 }));
+	return e;
+}
+
+// ---- profiles ----
+
+/** A profile: cookies, logins and site data of its own, in a folder of its own, a Chromium of its own while its tabs are awake. */
+export type Profile = { id: string; name: string };
+export const DEFAULT: Profile = { id: "default", name: "Default" };
+
+type KeptProfiles = { list: Profile[]; chosen: string; next: number };
+let shelf: KeptProfiles = { list: [], chosen: DEFAULT.id, next: 1 };
+
+/** The profiles: the one there always is, then the user's. */
+export const profiles = (): Profile[] => [DEFAULT, ...shelf.list];
+/** The profile a thread with none of its own uses. */
+export const chosenProfile = (): Profile => profiles().find((p) => p.id === shelf.chosen) ?? DEFAULT;
+/** A thread's profile: the one the user gave it, while there is one, else the chosen one. */
+export const profileOf = (tv: ThreadView): Profile => profiles().find((p) => p.id === tv.profile) ?? chosenProfile();
+/** A profile's folder of the plugin's. */
+export const profileFolder = (id: string) => (id === DEFAULT.id ? "profile" : `profiles/${id}`);
+
+function saveProfiles() {
+	storage.set("profiles", shelf);
+	bump();
+}
+
+export function addProfile(name: string): Profile {
+	const clean = name.trim().slice(0, 40);
+	if (!clean) throw new PageError("Give the profile a name.");
+	if (profiles().some((p) => p.name.toLowerCase() === clean.toLowerCase())) throw new PageError(`There's a profile ${clean} already.`);
+	if (shelf.list.length >= 8) throw new PageError("Eight profiles at most: remove one first.");
+	const p = { id: `p${shelf.next++}`, name: clean };
+	shelf.list.push(p);
+	saveProfiles();
+	return p;
+}
+
+export function chooseProfile(id: string) {
+	if (!profiles().some((p) => p.id === id)) throw new PageError(`No profile ${id}.`);
+	const before = chosenProfile().id;
+	shelf.chosen = id;
+	saveProfiles();
+	if (before !== id) for (const tv of threads.values()) if (!profiles().some((p) => p.id === tv.profile)) void moved(tv, before);
+}
+
+/** Removes a profile and what it kept: the threads that used it go to the chosen one. Its folder is the caller's to remove, once its Chromium stopped. */
+export async function removeProfile(id: string): Promise<void> {
+	if (id === DEFAULT.id || !shelf.list.some((p) => p.id === id)) throw new PageError("The default profile stays; another is removed by its id.");
+	for (const tv of threads.values()) if (profileOf(tv).id === id) for (const t of tv.tabs) await sleep(t);
+	shelf.list = shelf.list.filter((p) => p.id !== id);
+	if (shelf.chosen === id) shelf.chosen = DEFAULT.id;
+	for (const tv of threads.values()) if (tv.profile === id) tv.profile = "";
+	saveProfiles();
+	persist();
+	await stopBrowser(id);
+	engines.delete(id);
+}
+
+/** Gives a thread a profile of its own ("" for the chosen one): its tabs sleep, and wake in that profile's Chromium. */
+export async function useProfile(tv: ThreadView, id: string) {
+	if (id && !profiles().some((p) => p.id === id)) throw new PageError(`No profile ${id}.`);
+	const before = profileOf(tv).id;
+	tv.profile = id;
+	persist();
+	bump();
+	await moved(tv, before);
+}
+
+/** A thread's profile changed from before: its pages, which were the other Chromium's, sleep, and the one shown wakes in its own. */
+async function moved(tv: ThreadView, before: string) {
+	if (profileOf(tv).id === before) return;
+	const old = engines.get(before)?.running;
+	for (const t of tv.tabs) {
+		const target = t.target;
+		if (!target) continue;
+		if (tv.cast === t.session) tv.cast = "";
+		slept(t);
+		await old?.cdp.send("Target.closeTarget", { targetId: target }).catch(() => {});
+	}
+	bump();
+	recastNow(tv);
+}
+let nextTab = 1;
+
+/** How the browser is, for the panel: starting, running under what, or why not. */
+export const state = { starting: false, label: "", missing: false, error: "" };
+
+// ---- what's kept ----
+
+type Kept = { tabs: { id: string; url: string; title: string }[]; active: string; viewport: string; scheme: Scheme; zoom?: number; rotated?: boolean; profile?: string };
+
+let saving: ReturnType<typeof setTimeout> | null = null;
+
+function persist() {
+	saving ??= setTimeout(flush, 500);
+}
+
+function flush() {
+	if (saving) clearTimeout(saving);
+	saving = null;
+	const out: Record<string, Kept> = {};
+	for (const tv of threads.values()) {
+		if (!tv.tabs.length && tv.viewport === "fill" && tv.scheme === "system" && tv.zoom === 1 && !tv.profile) continue;
+		out[tv.thread] = { tabs: tv.tabs.map((t) => ({ id: t.id, url: t.url, title: t.title })), active: tv.active, viewport: tv.viewport, scheme: tv.scheme, zoom: tv.zoom, rotated: tv.rotated, ...(tv.profile ? { profile: tv.profile } : {}) };
+	}
+	storage.set("threads", out);
+	storage.set("nextTab", nextTab);
+}
+
+function newTab(thread: string, id: string, url: string, title: string): Tab {
+	return { id, thread, url, title, target: "", session: "", frame: "", loading: false, canBack: false, canForward: false, dialog: null, failed: "", logs: [], refs: new Map(), used: Date.now(), agentAt: 0, loaded: [], waking: null, auth: null };
+}
+
+function newView(thread: string): ThreadView {
+	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, find: { open: false, text: "", count: 0 }, control: false, controlAt: 0, servers: [], serversAt: 0, film: null, paste: null, clipping: null, picking: false, picked: null };
+}
+
+/** Brings back the tabs kept, asleep, but those of threads that are no more. */
+export function restore(alive?: Set<string>) {
+	nextTab = Number(storage.get("nextTab")) || 1;
+	const p = storage.get("profiles") as Partial<KeptProfiles> | undefined;
+	shelf = { list: Array.isArray(p?.list) ? p.list.filter((x) => /^p\d+$/.test(String(x?.id)) && typeof x?.name === "string") : [], chosen: typeof p?.chosen === "string" ? p.chosen : DEFAULT.id, next: Number(p?.next) || 1 };
+	const kept = (storage.get("threads") ?? {}) as Record<string, Kept>;
+	for (const [thread, k] of Object.entries(kept)) {
+		if (alive && !alive.has(thread)) continue;
+		const tv = newView(thread);
+		tv.tabs = (k.tabs ?? []).map((t) => newTab(thread, String(t.id), String(t.url ?? ""), String(t.title ?? "")));
+		tv.active = tv.tabs.some((t) => t.id === k.active) ? k.active : (tv.tabs[0]?.id ?? "");
+		tv.viewport = typeof k.viewport === "string" ? k.viewport : "fill";
+		tv.scheme = k.scheme === "light" || k.scheme === "dark" ? k.scheme : "system";
+		tv.zoom = typeof k.zoom === "number" && k.zoom >= 0.25 && k.zoom <= 3 ? k.zoom : 1;
+		tv.rotated = k.rotated === true;
+		tv.profile = typeof k.profile === "string" ? k.profile : "";
+		threads.set(thread, tv);
+	}
+	if (alive) persist();
+}
+
+export function threadView(thread: string): ThreadView {
+	let tv = threads.get(thread);
+	if (!tv) threads.set(thread, (tv = newView(thread)));
+	return tv;
+}
+
+export const allViews = () => [...threads.values()];
+export const activeTab = (tv: ThreadView) => tv.tabs.find((t) => t.id === tv.active) ?? null;
+const tabOfSession = (session: string) => allTabs().find((t) => t.session === session && session !== "") ?? null;
+const tabOfTarget = (target: string) => allTabs().find((t) => t.target === target && target !== "") ?? null;
+const allTabs = () => [...threads.values()].flatMap((tv) => tv.tabs);
+
+/** One thing at a time for a thread's picture: waking, sizing, casting. */
+function serial(tv: ThreadView, fn: () => Promise<void>): Promise<void> {
+	const next = tv.queue.then(fn).catch((e) => {
+		console.warn(`thread ${tv.thread}'s page: ${message(e)}`);
+		tv.error = message(e);
+		bump();
+	});
+	tv.queue = next;
+	return next;
+}
+
+// ---- Chromium ----
+
+/** A profile's Chromium, started if it isn't running. */
+async function browser(profile: string): Promise<Running> {
+	const e = engine(profile);
+	if (e.running) return e.running;
+	e.starting ??= (async () => {
+		state.starting = true;
+		state.error = "";
+		state.missing = false;
+		bump();
+		try {
+			if (e.stopping) await e.stopping;
+			const r = await launch(profileFolder(profile));
+			await setup(e, r);
+			e.running = r;
+			state.label = r.label;
+			e.lastAwake = Date.now();
+			return r;
+		} catch (err) {
+			state.missing = err instanceof ChromiumError && err.missing;
+			state.error = message(err);
+			throw err;
+		} finally {
+			state.starting = false;
+			e.starting = null;
+			bump();
+		}
+	})();
+	return e.starting;
+}
+
+/** The Chromium a tab's page is in, or would be: its thread's profile's. */
+const browserOf = (t: Tab) => browser(profileOf(threadView(t.thread)).id);
+/** The DevTools of a thread's profile's Chromium, while it runs. */
+const live = (tv: ThreadView) => engines.get(profileOf(tv).id)?.running?.cdp;
+
+/** Whether a Chromium runs now: a profile's, or any. */
+export const isRunning = (profile?: string) => (profile ? !!engines.get(profile)?.running : [...engines.values()].some((e) => e.running));
+
+/**
+ * Stops a profile's Chromium, or every one: its tabs sleep where they
+ * are. It's asked to close, so that it writes what its profile had not
+ * yet saved (a cookie set a moment ago), and ended if it hasn't by
+ * itself; the next of that profile waits for it, since two can't have
+ * a profile.
+ */
+export function stopBrowser(profile?: string): Promise<void> {
+	if (!profile) return Promise.all([...engines.keys()].map((id) => stopBrowser(id))).then(() => {});
+	const e = engine(profile);
+	const r = e.running;
+	if (!r) return e.stopping ?? Promise.resolve();
+	e.running = null;
+	asleep(profile);
+	r.cdp.onClose = null;
+	bump();
+	const done = r.cdp
+		.send("Browser.close", {}, "", 2000)
+		.catch(() => {})
+		.then(() => new Promise<void>((resolve) => setTimeout(resolve, 600)))
+		.then(() => {
+			r.cdp.close();
+			r.stop();
+			if (e.stopping === done) e.stopping = null;
+		});
+	return (e.stopping = done);
+}
+
+/** A profile's Chromium's own DevTools, started if it isn't running: for what's the browser's, not a tab's (its cookies). */
+export const devtools = async (profile = chosenProfile().id) => (await browser(profile)).cdp;
+
+/** Every tab of a profile's threads asleep, as its Chromium goes. */
+function asleep(profile: string) {
+	for (const tv of threads.values()) {
+		if (profileOf(tv).id !== profile) continue;
+		tv.cast = "";
+		for (const t of tv.tabs) slept(t);
+	}
+}
+
+function slept(t: Tab) {
+	t.target = t.session = t.frame = "";
+	t.loading = false;
+	t.dialog = null;
+	t.auth = null;
+	t.refs = new Map();
+	for (const fn of t.loaded.splice(0)) fn();
+}
+
+async function setup(e: Engine, r: Running) {
+	const { cdp } = r;
+	cdp.onClose = () => {
+		// It went by itself: crashed, or killed.
+		if (e.running !== r) return;
+		e.running = null;
+		asleep(e.profile);
+		r.stop();
+		state.error = "Chromium stopped. Reload a tab to start it again.";
+		bump();
+	};
+	listen(cdp);
+	await cdp.send("Target.setDiscoverTargets", { discover: true });
+	// The page it started with is nobody's.
+	const { targetInfos } = await cdp.send<{ targetInfos: { targetId: string; type: string }[] }>("Target.getTargets");
+	for (const t of targetInfos ?? []) if (t.type === "page") void cdp.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
+	// Pages may use their own clipboard (a Copy button's writeText), which is Chromium's alone until the window takes it.
+	await cdp.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] }).catch(() => {});
+	try {
+		const base = await baseDir();
+		const slash = process.platform === "windows" ? "\\" : "/";
+		// ~/.cache/swarm-browser, so two up is the home folder.
+		const home = base.split(slash).slice(0, -2).join(slash);
+		await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: `${home}${slash}Downloads`, eventsEnabled: true });
+	} catch {
+		// An older Chromium: downloads stay as it has them.
+	}
+}
+
+function log(t: Tab, level: Log["level"], text: string) {
+	t.logs.push({ level, text: text.length > 2000 ? text.slice(0, 2000) + "…" : text, at: Date.now() });
+	if (t.logs.length > 200) t.logs.splice(0, t.logs.length - 200);
+}
+
+const said = (a: any): string => (a?.value !== undefined ? (typeof a.value === "string" ? a.value : JSON.stringify(a.value)) : String(a?.description ?? a?.unserializableValue ?? a?.type ?? ""));
+
+function listen(cdp: Cdp) {
+	cdp.on("Target.targetInfoChanged", ({ targetInfo: i }) => {
+		const t = tabOfTarget(i?.targetId);
+		if (!t) return;
+		const title = String(i.title ?? "");
+		if (title !== t.title && !untitled(title, String(i.url ?? t.url))) {
+			t.title = title;
+			persist();
+			bump();
+		}
+	});
+	cdp.on("Target.targetCreated", ({ targetInfo: i }) => {
+		// A page a tab opened (a link's new window, window.open): a tab of that thread's.
+		if (i?.type !== "page" || !i.openerId || tabOfTarget(i.targetId)) return;
+		const opener = tabOfTarget(i.openerId);
+		if (!opener) return;
+		const tv = threadView(opener.thread);
+		const t = newTab(opener.thread, String(nextTab++), String(i.url ?? ""), "");
+		tv.tabs.push(t);
+		tv.active = t.id;
+		trim(tv);
+		t.waking = attach(cdp, tv, t, i.targetId).finally(() => (t.waking = null));
+		void serial(tv, () => recast(tv));
+		persist();
+		bump();
+	});
+	const gone = (id: string, why: string) => {
+		const t = tabOfTarget(id);
+		if (!t) return;
+		const tv = threadView(t.thread);
+		if (tv.cast === t.session) tv.cast = "";
+		slept(t);
+		if (why) {
+			t.failed = why;
+			void cdp.send("Target.closeTarget", { targetId: id }).catch(() => {});
+		} else removeTab(tv, t); // the page closed itself
+		bump();
+	};
+	cdp.on("Target.targetDestroyed", ({ targetId }) => gone(targetId, ""));
+	cdp.on("Target.targetCrashed", ({ targetId }) => gone(targetId, "This page crashed. Reload it to start it again."));
+
+	cdp.on("Page.frameStartedLoading", ({ frameId }, s) => {
+		const t = tabOfSession(s);
+		if (!t || frameId !== t.frame) return;
+		t.loading = true;
+		bump();
+	});
+	cdp.on("Page.frameStoppedLoading", ({ frameId }, s) => {
+		const t = tabOfSession(s);
+		if (!t || frameId !== t.frame) return;
+		t.loading = false;
+		bump();
+		// Its title first: what waited for the load reads it.
+		void history(cdp, t)
+			.then(() => signIn(cdp, t))
+			.then(() => {
+				for (const fn of t.loaded.splice(0)) fn();
+			});
+	});
+	cdp.on("Page.frameNavigated", ({ frame }, s) => {
+		const t = tabOfSession(s);
+		if (!t || frame?.parentId) return;
+		t.frame = frame.id;
+		// Chromium's own page for a load that failed keeps the address asked for.
+		if (!String(frame.url).startsWith("chrome-error://")) {
+			t.url = String(frame.url ?? "");
+			t.failed = "";
+		}
+		t.refs = new Map();
+		t.title = "";
+		void history(cdp, t);
+		persist();
+		bump();
+	});
+	cdp.on("Page.navigatedWithinDocument", ({ frameId, url }, s) => {
+		const t = tabOfSession(s);
+		if (!t || frameId !== t.frame) return;
+		t.url = String(url ?? "");
+		void history(cdp, t);
+		persist();
+		bump();
+	});
+	cdp.on("Page.javascriptDialogOpening", (p, s) => {
+		const t = tabOfSession(s);
+		if (!t) return;
+		if (p.type === "beforeunload") {
+			void cdp.send("Page.handleJavaScriptDialog", { accept: true }, s).catch(() => {});
+			return;
+		}
+		t.dialog = { kind: p.type, message: String(p.message ?? ""), value: String(p.defaultPrompt ?? "") };
+		bump();
+	});
+	cdp.on("Page.javascriptDialogClosed", (_p, s) => {
+		const t = tabOfSession(s);
+		if (!t || t.dialog?.kind === "file" || t.dialog?.kind === "auth") return;
+		t.dialog = null;
+		bump();
+	});
+	cdp.on("Runtime.bindingCalled", (p, s) => {
+		const t = tabOfSession(s);
+		if (!t || p.name !== TELL) return;
+		let told: { title?: unknown; copy?: unknown };
+		try {
+			told = JSON.parse(String(p.payload ?? ""));
+		} catch {
+			return;
+		}
+		if (typeof told.copy === "string") copied(threadView(t.thread), told.copy);
+		if (typeof told.title !== "string") return;
+		const title = told.title.slice(0, 300);
+		if (title === t.title) return;
+		t.title = title;
+		persist();
+		bump();
+	});
+	// A page loading again with the user's sign-in: each request goes on, the server's challenge answered once.
+	cdp.on("Fetch.requestPaused", (p, s) => void cdp.send("Fetch.continueRequest", { requestId: p.requestId }, s).catch(() => {}));
+	cdp.on("Fetch.authRequired", (p, s) => {
+		const a = tabOfSession(s)?.auth;
+		const give = a && !a.given.has(p.requestId);
+		if (give) a.given.add(p.requestId);
+		const response = give ? { response: "ProvideCredentials", username: a.user, password: a.password } : { response: "CancelAuth" };
+		void cdp.send("Fetch.continueWithAuth", { requestId: p.requestId, authChallengeResponse: response }, s).catch(() => {});
+	});
+	cdp.on("Page.fileChooserOpened", (p, s) => {
+		const t = tabOfSession(s);
+		if (!t) return;
+		t.dialog = { kind: "file", message: p.mode === "selectMultiple" ? "The page asks for files." : "The page asks for a file.", value: "", node: p.backendNodeId, multiple: p.mode === "selectMultiple" };
+		bump();
+	});
+	cdp.on("Runtime.consoleAPICalled", (p, s) => {
+		const t = tabOfSession(s);
+		if (!t) return;
+		const level = p.type === "error" || p.type === "assert" ? "error" : p.type === "warning" ? "warn" : p.type === "info" ? "info" : "log";
+		log(t, level, (p.args ?? []).map(said).join(" "));
+	});
+	cdp.on("Runtime.exceptionThrown", ({ exceptionDetails: d }, s) => {
+		const t = tabOfSession(s);
+		if (!t || !d) return;
+		const where = d.url ? ` (${d.url}:${(d.lineNumber ?? 0) + 1})` : "";
+		log(t, "error", `${d.exception?.description ?? d.text ?? "Uncaught exception"}${where}`);
+	});
+	cdp.on("Log.entryAdded", ({ entry: e }, s) => {
+		const t = tabOfSession(s);
+		if (!t || !e || e.level === "verbose") return;
+		log(t, e.level === "error" ? "error" : e.level === "warning" ? "warn" : "info", `${e.text ?? ""}${e.url ? ` (${e.url})` : ""}`);
+	});
+	cdp.on("Browser.downloadProgress", (p) => {
+		if (p.state === "completed") ui.toast("Downloaded to your Downloads folder.");
+	});
+	cdp.on("Page.screencastFrame", (p, s) => {
+		const began = performance.now();
+		frame(s, String(p.data ?? ""));
+		const took = performance.now() - began;
+		// Acknowledged once drawn, and Chromium sends the next only then: a page that never rests is
+		// drawn 30 times a second at most, and takes half the plugin's time at most, the rest its tools'.
+		const ack = () => void cdp.send("Page.screencastFrameAck", { sessionId: p.sessionId }, s).catch(() => {});
+		setTimeout(ack, Math.max(FRAME_EVERY - took, took));
+	});
+}
+
+/**
+ * A page whose server wants a name and password (HTTP's own sign-in, a
+ * 401) asks the user for them in the panel: Chromium shows no dialog of
+ * its own when it's driven. The sign-in just tried and refused asks again.
+ */
+async function signIn(cdp: Cdp, t: Tab) {
+	if (!t.session) return;
+	const tried = t.auth !== null;
+	if (tried) {
+		t.auth = null;
+		await cdp.send("Fetch.disable", {}, t.session).catch(() => {});
+	}
+	try {
+		// A 401's own page, or Chromium's page for a load its server's challenge ended.
+		const r = await cdp.send<{ result: { value?: boolean } }>("Runtime.evaluate", { expression: `(performance.getEntriesByType("navigation")[0] || {}).responseStatus === 401 || (${tried} && location.href.startsWith("chrome-error:"))`, returnByValue: true }, t.session, 5000);
+		if (!r.result.value || t.dialog) return;
+		challenge(t, tried);
+	} catch {
+		// The page went meanwhile.
+	}
+}
+
+/** Asks the user for a tab's server's name and password. */
+function challenge(t: Tab, tried = false) {
+	let host = t.url;
+	try {
+		host = new URL(t.url).host;
+	} catch {
+		// as it is
+	}
+	t.dialog = { kind: "auth", message: tried ? `${host} didn't take that name and password.` : `${host} asks for a name and password.`, value: "" };
+	bump();
+}
+
+/** What Chromium calls a load its server's sign-in ended, with nobody to ask. */
+const CHALLENGED = "net::ERR_INVALID_AUTH_CREDENTIALS";
+
+/** A title Chromium makes up of the address, for a page that has none. */
+const untitled = (title: string, url: string) => !title || title === url || title === url.replace(/^[a-z]+:\/\//, "").replace(/\/$/, "") || title.startsWith("about:");
+
+/** Brings a tab's title, and whether it can go back and forward, to what its page's history says. */
+async function history(cdp: Cdp, t: Tab) {
+	if (!t.session) return;
+	try {
+		const h = await cdp.send<{ currentIndex: number; entries: { title: string; url: string }[] }>("Page.getNavigationHistory", {}, t.session);
+		const at = h.entries[h.currentIndex];
+		const title = at && !untitled(at.title, at.url) ? at.title : "";
+		const back = h.currentIndex > 0;
+		const forward = h.currentIndex < h.entries.length - 1;
+		if (back !== t.canBack || forward !== t.canForward || (title && title !== t.title)) {
+			t.canBack = back;
+			t.canForward = forward;
+			if (title) t.title = title;
+			persist();
+			bump();
+		}
+	} catch {
+		// The page went meanwhile.
+	}
+}
+
+// ---- tabs ----
+
+const WORLD = "swarm-browser";
+const TELL = "__swarmBrowserTell";
+/**
+ * What a page tells of itself, from a world of its own, which the
+ * headless shell tells of in no event: its title as it's set (the head
+ * watched, where a title is, not the whole page), and what a copy or a
+ * cut puts on the clipboard (what the page's own handler set, else what
+ * was selected; never a password's).
+ */
+const PAGE_SCRIPT = `(() => {
+	if (window !== window.top) return;
+	const tell = (o) => { try { ${TELL}(JSON.stringify(o)); } catch {} };
+	let last;
+	const title = () => { const t = document.title; if (t !== last) { last = t; tell({ title: t }); } };
+	const watch = () => { const h = document.head; if (!h) return false; new MutationObserver(title).observe(h, { childList: true, subtree: true, characterData: true }); title(); return true; };
+	if (!watch()) document.addEventListener("DOMContentLoaded", watch, { once: true });
+	const copied = (e) => {
+		let text = "";
+		try { text = e.clipboardData.getData("text/plain"); } catch {}
+		if (!text) {
+			const a = document.activeElement;
+			if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && typeof a.selectionStart === "number") text = a.type === "password" ? "" : a.value.slice(a.selectionStart, a.selectionEnd);
+			else text = String(getSelection());
+		}
+		if (text) tell({ copy: text.slice(0, 1000000) });
+	};
+	addEventListener("copy", copied);
+	addEventListener("cut", copied);
+})()`;
+
+/** What Chromium's clipboard last had, as the window was told it. */
+let clipboard = "";
+
+/** A copy in a page: the clipboard of the window that has the keyboard on the thread's picture. */
+function copied(tv: ThreadView, text: string) {
+	if (!text || text === clipboard) return;
+	clipboard = text;
+	const fb = tv.fb as (OpenFramebuffer & { clipboard?: (text: string) => void }) | null;
+	try {
+		fb?.clipboard?.(text.slice(0, 1_000_000));
+	} catch {
+		// An older Swarm, or text past its limit: the page keeps its copy.
+	}
+}
+
+/**
+ * Reads Chromium's clipboard after a click, where the page may read it
+ * (https, localhost): what a page's own Copy button put there, which
+ * says so in no event.
+ */
+function readClipboard(tv: ThreadView, t: Tab) {
+	if (tv.clipping) clearTimeout(tv.clipping);
+	tv.clipping = setTimeout(() => {
+		tv.clipping = null;
+		const cdp = live(tv);
+		if (!cdp || !t.session || t.dialog) return;
+		cdp.send<{ result: { value?: unknown } }>("Runtime.evaluate", { expression: "window.isSecureContext && navigator.clipboard && document.hasFocus() ? navigator.clipboard.readText().catch(() => null) : null", awaitPromise: true, returnByValue: true }, t.session, 5000)
+			.then((r) => {
+				if (typeof r.result.value === "string") copied(tv, r.result.value);
+			})
+			.catch(() => {});
+	}, 250);
+}
+
+/** Has a page of Chromium's be the tab's: its events told, sized as the thread's are. */
+async function attach(cdp: Cdp, tv: ThreadView, t: Tab, target: string) {
+	const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId: target, flatten: true });
+	t.target = target;
+	t.session = sessionId;
+	t.failed = "";
+	const s = sessionId;
+	await Promise.all([cdp.send("Page.enable", {}, s), cdp.send("Runtime.enable", {}, s), cdp.send("Log.enable", {}, s)]);
+	const tree = await cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree", {}, s);
+	t.frame = tree.frameTree.frame.id;
+	await Promise.all([
+		// Its title and its copies, as they're made: a script of ours tells them, from a world of its own.
+		cdp.send("Runtime.addBinding", { name: TELL, executionContextName: WORLD }, s).catch(() => {}),
+		cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SCRIPT, worldName: WORLD }, s).catch(() => {}),
+		cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, s).catch(() => {}),
+		cdp.send("Page.setInterceptFileChooserDialog", { enabled: true }, s).catch(() => {}),
+		applySize(cdp, t, tv.size),
+		applyScheme(cdp, t, tv.scheme),
+	]);
+}
+
+const applySize = (cdp: Cdp, t: Tab, z: Size) => cdp.send("Emulation.setDeviceMetricsOverride", { width: z.width, height: z.height, deviceScaleFactor: z.dpr, mobile: false }, t.session);
+
+const applyScheme = (cdp: Cdp, t: Tab, scheme: Scheme) =>
+	cdp.send("Emulation.setEmulatedMedia", { features: scheme === "system" ? [] : [{ name: "prefers-color-scheme", value: scheme }] }, t.session);
+
+/** Why an address didn't load, in words; "" for a load Chromium gave up for a download, which is none. */
+const failure = (url: string, error: string) => (error === "net::ERR_ABORTED" ? "" : `Couldn't load ${url}: ${error}`);
+
+/** Wakes a tab: its page made in Chromium, at its address. */
+export function wake(t: Tab): Promise<void> {
+	if (t.target) return Promise.resolve();
+	return (t.waking ??= (async () => {
+		const tv = threadView(t.thread);
+		try {
+			const profile = profileOf(tv).id;
+			const { cdp } = await browser(profile);
+			tv.error = "";
+			tv.size = sizeOf(tv);
+			const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+			await attach(cdp, tv, t, targetId);
+			if (t.url && t.url !== "about:blank") {
+				t.loading = true;
+				let to = t.url;
+				try {
+					to = await reaching.url(t.thread, t.url);
+				} catch (e) {
+					t.failed = message(e);
+					t.loading = false;
+					return;
+				}
+				const r = await cdp.send<{ errorText?: string }>("Page.navigate", { url: to }, t.session);
+				if (r.errorText === CHALLENGED) challenge(t);
+				else if (r.errorText) t.failed = failure(t.url, r.errorText);
+				if (r.errorText) t.loading = false;
+			}
+			engine(profile).lastAwake = Date.now();
+		} finally {
+			t.waking = null;
+			bump();
+		}
+	})());
+}
+
+/** Puts a tab to sleep: its page closed, its address kept. */
+export async function sleep(t: Tab) {
+	const target = t.target;
+	if (!target) return;
+	const tv = threadView(t.thread);
+	if (tv.cast === t.session) tv.cast = "";
+	slept(t);
+	engine(profileOf(tv).id).lastAwake = Date.now();
+	await live(tv)?.send("Target.closeTarget", { targetId: target }).catch(() => {});
+	bump();
+}
+
+/** How many tabs a thread keeps: past it, the one longest unused goes. */
+const MAX_TABS = 24;
+
+function trim(tv: ThreadView) {
+	while (tv.tabs.length > MAX_TABS) {
+		const out = tv.tabs.filter((t) => t.id !== tv.active).sort((a, b) => a.used - b.used)[0];
+		if (!out) return;
+		void closeTab(out);
+		tv.tabs.splice(tv.tabs.indexOf(out), 1);
+	}
+}
+
+/** A new tab of a thread's, the one it shows now. */
+export function openTab(thread: string, url: string): Tab {
+	const tv = threadView(thread);
+	const t = newTab(thread, String(nextTab++), url, "");
+	tv.tabs.push(t);
+	tv.active = t.id;
+	trim(tv);
+	persist();
+	bump();
+	void serial(tv, () => recast(tv));
+	return t;
+}
+
+function removeTab(tv: ThreadView, t: Tab) {
+	const i = tv.tabs.indexOf(t);
+	if (i < 0) return;
+	tv.tabs.splice(i, 1);
+	if (tv.active === t.id) tv.active = (tv.tabs[i] ?? tv.tabs[i - 1])?.id ?? "";
+	persist();
+	bump();
+	void serial(tv, () => recast(tv));
+}
+
+export async function closeTab(t: Tab) {
+	await sleep(t);
+	removeTab(threadView(t.thread), t);
+}
+
+/** Shows another of a thread's tabs. */
+export function activate(tv: ThreadView, id: string) {
+	if (tv.active === id || !tv.tabs.some((t) => t.id === id)) return;
+	tv.active = id;
+	// What was being picked was the other tab's.
+	tv.picking = false;
+	tv.picked = null;
+	persist();
+	bump();
+	void serial(tv, () => recast(tv));
+}
+
+/** A thread is no more: its tabs and its picture go. */
+export async function forget(thread: string) {
+	const tv = threads.get(thread);
+	if (!tv) return;
+	threads.delete(thread);
+	if (tv.sizing) clearTimeout(tv.sizing);
+	if (tv.clipping) clearTimeout(tv.clipping);
+	filming.drop(tv);
+	for (const t of tv.tabs) await sleep(t);
+	closeFb(tv);
+	persist();
+	bump();
+}
+
+/** Loads an address in a tab, awake or not: Chromium's word of why it couldn't, "" when it could. */
+export async function navigate(t: Tab, url: string): Promise<string> {
+	t.used = Date.now();
+	if (!t.target) {
+		t.url = url;
+		t.title = "";
+		persist();
+		await wake(t);
+		return t.failed;
+	}
+	const { cdp } = await browserOf(t);
+	try {
+		url = await reaching.url(t.thread, url);
+	} catch (e) {
+		t.failed = message(e);
+		bump();
+		return t.failed;
+	}
+	t.loading = true;
+	t.failed = "";
+	bump();
+	const r = await cdp.send<{ errorText?: string; loaderId?: string }>("Page.navigate", { url }, t.session);
+	if (r.errorText === CHALLENGED) {
+		t.url = url;
+		challenge(t);
+	} else if (r.errorText) t.failed = failure(url, r.errorText);
+	if (r.errorText || !r.loaderId) {
+		t.loading = false;
+		for (const fn of t.loaded.splice(0)) fn();
+	}
+	bump();
+	return t.failed;
+}
+
+/** Back, forward, or the page again. */
+export async function travel(t: Tab, how: "back" | "forward" | "reload") {
+	t.used = Date.now();
+	if (!t.target) return wake(t);
+	const { cdp } = await browserOf(t);
+	if (how === "reload") {
+		await cdp.send("Page.reload", {}, t.session);
+		return;
+	}
+	const h = await cdp.send<{ currentIndex: number; entries: { id: number }[] }>("Page.getNavigationHistory", {}, t.session);
+	const to = h.entries[h.currentIndex + (how === "back" ? -1 : 1)];
+	if (!to) throw new PageError(`There's no page to go ${how} to.`);
+	t.loading = true;
+	await cdp.send("Page.navigateToHistoryEntry", { entryId: to.id }, t.session);
+}
+
+/** A tab's title and history, read from its page now. */
+export async function refresh(t: Tab) {
+	const cdp = live(threadView(t.thread));
+	if (cdp && t.session) await history(cdp, t);
+}
+
+/** Waits for a tab's load to end, as long as ms: whether it did. */
+export function loaded(t: Tab, ms: number): Promise<boolean> {
+	if (!t.loading) return Promise.resolve(true);
+	return new Promise((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			resolve(true);
+		};
+		const timer = setTimeout(() => {
+			const i = t.loaded.indexOf(done);
+			if (i >= 0) t.loaded.splice(i, 1);
+			resolve(false);
+		}, ms);
+		t.loaded.push(done);
+	});
+}
+
+/** Answers a tab's dialog: a script's, accepted or not, or a file chooser's, with the paths chosen (none cancels it). */
+export async function answer(t: Tab, accept: boolean, text?: string) {
+	const d = t.dialog;
+	if (!d || !t.session) throw new PageError("No dialog is open.");
+	const { cdp } = await browserOf(t);
+	if (d.kind === "auth") {
+		t.dialog = null;
+		bump();
+		if (!accept) return;
+		const [user = "", password = ""] = (text ?? "").split("\n");
+		t.auth = { user, password, given: new Set() };
+		await cdp.send("Fetch.enable", { handleAuthRequests: true }, t.session);
+		t.loading = true;
+		// Its address again, not a reload: what's shown may be Chromium's page for the load that failed.
+		const r = await cdp.send<{ errorText?: string }>("Page.navigate", { url: t.url }, t.session);
+		if (r.errorText) {
+			// Refused again, with no page to say so: asked again here.
+			t.auth = null;
+			t.loading = false;
+			await cdp.send("Fetch.disable", {}, t.session).catch(() => {});
+			if (r.errorText === CHALLENGED) challenge(t, true);
+			else t.failed = failure(t.url, r.errorText);
+			for (const fn of t.loaded.splice(0)) fn();
+			bump();
+		}
+		return;
+	}
+	if (d.kind === "file") {
+		const files = accept ? (text ?? "").split("\n").map((p) => p.trim()).filter(Boolean) : [];
+		t.dialog = null;
+		bump();
+		if (files.length) await cdp.send("DOM.setFileInputFiles", { files: d.multiple ? files : files.slice(0, 1), backendNodeId: d.node }, t.session);
+		return;
+	}
+	await cdp.send("Page.handleJavaScriptDialog", { accept, ...(d.kind === "prompt" && accept ? { promptText: text ?? d.value } : {}) }, t.session);
+	t.dialog = null;
+	bump();
+}
+
+/** A command to a tab's page, awake. */
+export async function send<T = any>(t: Tab, method: string, params: object = {}, timeout?: number): Promise<T> {
+	await wake(t);
+	const { cdp } = await browserOf(t);
+	return cdp.send<T>(method, params, t.session, timeout);
+}
+
+// ---- the page's size ----
+
+/** The steps a zoom goes through. */
+export const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
+
+/**
+ * The page's size for a thread: its viewport's (on its side when
+ * rotated), or the place the panel draws it in, a zoomed page having
+ * fewer of its own pixels across the same place.
+ */
+export function sizeOf(tv: ThreadView): Size {
+	const scale = tv.place?.scale ?? 1;
+	const preset = PRESETS[tv.viewport];
+	const custom = /^(\d{2,4})x(\d{2,4})$/.exec(tv.viewport);
+	let width = 1280;
+	let height = 800;
+	let dpr = Math.min(2, Math.max(1, scale));
+	if (preset || custom) {
+		width = preset ? preset.width : Number(custom![1]);
+		height = preset ? preset.height : Number(custom![2]);
+		if (tv.rotated) [width, height] = [height, width];
+		// As many pixels as the place draws it with, no more.
+		if (tv.place) dpr = Math.min(2, Math.max(1, Math.min((tv.place.width * scale) / width, (tv.place.height * scale) / height)));
+	} else if (tv.place) {
+		width = Math.round(tv.place.width / tv.zoom);
+		height = Math.round(tv.place.height / tv.zoom);
+		dpr = Math.min(3, Math.max(0.5, scale * tv.zoom));
+	}
+	width = Math.max(240, Math.min(3840, width));
+	height = Math.max(160, Math.min(3840, height));
+	if (width * height * dpr * dpr > MAX_PIXELS) dpr = Math.max(0.5, Math.sqrt(MAX_PIXELS / (width * height)));
+	return { width, height, dpr: Math.round(dpr * 100) / 100 };
+}
+
+/** The viewport as the user reads it. */
+export function viewportLabel(tv: ThreadView): string {
+	const p = PRESETS[tv.viewport];
+	if (tv.viewport === "fill") return tv.zoom === 1 ? "Fits the panel" : `Fits the panel, ${Math.round(tv.zoom * 100)}%`;
+	const z = sizeOf(tv);
+	return `${p ? `${p.label} ` : ""}${z.width}×${z.height}${tv.rotated ? ", on its side" : ""}`;
+}
+
+/** Sets a thread's viewport or color scheme, on its tabs awake too. */
+export function emulate(tv: ThreadView, o: { viewport?: string; scheme?: Scheme; zoom?: number; rotated?: boolean }) {
+	if (o.zoom !== undefined) tv.zoom = Math.max(ZOOMS[0]!, Math.min(ZOOMS[ZOOMS.length - 1]!, o.zoom));
+	if (o.rotated !== undefined) tv.rotated = o.rotated;
+	if (o.viewport !== undefined) {
+		const v = o.viewport.toLowerCase().replace("×", "x");
+		if (v !== "fill" && !PRESETS[v] && !/^\d{2,4}x\d{2,4}$/.test(v)) throw new PageError(`No viewport ${o.viewport}: fill, ${Object.keys(PRESETS).join(", ")}, or WIDTHxHEIGHT.`);
+		if (v !== tv.viewport && o.rotated === undefined) tv.rotated = false;
+		tv.viewport = v;
+	}
+	if (o.scheme !== undefined) tv.scheme = o.scheme;
+	persist();
+	bump();
+	return serial(tv, async () => {
+		const cdp = live(tv);
+		if (cdp) for (const t of tv.tabs) if (t.session) await applyScheme(cdp, t, tv.scheme).catch(() => {});
+		await resize(tv);
+	});
+}
+
+/** The page's size brought to what the thread's is now, and the picture's with it. */
+async function resize(tv: ThreadView) {
+	const z = sizeOf(tv);
+	const same = z.width === tv.size.width && z.height === tv.size.height && z.dpr === tv.size.dpr;
+	tv.size = z;
+	const cdp = live(tv);
+	if (!cdp) return;
+	if (!same) for (const t of tv.tabs) if (t.session) await applySize(cdp, t, z).catch(() => {});
+	if (!same && tv.cast) {
+		// The screencast is of a size: again, at the new one.
+		await cdp.send("Page.stopScreencast", {}, tv.cast).catch(() => {});
+		tv.cast = "";
+	}
+	await recast(tv);
+}
+
+// ---- the picture ----
+
+export const fromBase64: (s: string) => Uint8Array =
+	typeof (Uint8Array as any).fromBase64 === "function"
+		? (s) => (Uint8Array as any).fromBase64(s)
+		: (s) => {
+				const bin = atob(s);
+				const out = new Uint8Array(bin.length);
+				for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+				return out;
+			};
+
+/** A JPEG's width and height, from its frame header. */
+export function jpegSize(b: Uint8Array): { width: number; height: number } | null {
+	let i = 2;
+	while (i + 9 < b.length) {
+		if (b[i] !== 0xff) return null;
+		const marker = b[i + 1]!;
+		if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+			return { height: (b[i + 5]! << 8) | b[i + 6]!, width: (b[i + 7]! << 8) | b[i + 8]! };
+		}
+		i += 2 + ((b[i + 2]! << 8) | b[i + 3]!);
+	}
+	return null;
+}
+
+/** The least time between two frames, in milliseconds. */
+const FRAME_EVERY = 33;
+
+/** What the pictures cost so far: frames drawn, their bytes, and the time they took. */
+export const drawn = { frames: 0, bytes: 0, ms: 0 };
+
+/** A screencast's frame, put in the picture of the thread it's cast for. */
+function frame(session: string, data: string) {
+	const tv = allViews().find((v) => v.cast === session && session !== "");
+	if (!tv || !data) return;
+	const began = performance.now();
+	try {
+		const bytes = fromBase64(data);
+		filming.frame(tv, activeTab(tv), bytes);
+		const z = jpegSize(bytes);
+		if (!z || !tv.fb) return;
+		if (z.width !== tv.fbW || z.height !== tv.fbH) {
+			tv.fb.resize(z.width, z.height);
+			tv.fbW = z.width;
+			tv.fbH = z.height;
+		}
+		tv.fb.put(0, 0, z.width, z.height, bytes, "jpeg");
+		tv.lastFrame = bytes;
+		drawn.frames++;
+		drawn.bytes += bytes.length;
+		drawn.ms += performance.now() - began;
+	} catch (e) {
+		console.warn(`a frame: ${message(e)}`);
+	}
+}
+
+function closeFb(tv: ThreadView) {
+	const fb = tv.fb;
+	if (!fb) return;
+	tv.fb = null;
+	tv.shown = false;
+	tv.lastFrame = null;
+	try {
+		fb.close();
+	} catch {
+		// closed already
+	}
+}
+
+/** How many pictures are open at once: Swarm's limit of a plugin's framebuffers. */
+const MAX_PICTURES = 4;
+
+/** The thread's picture, opened as its panel first draws it: four at once, the one longest unseen making room; 0 when all four are on screen. */
+export function picture(tv: ThreadView): number {
+	if (tv.fb) return tv.fb.id;
+	const open = allViews().filter((v) => v.fb);
+	if (open.length >= MAX_PICTURES) {
+		// Room made by one no window draws; with every one on screen, this panel waits its turn.
+		const out = open.filter((v) => !v.shown).sort((a, b) => a.hiddenAt - b.hiddenAt)[0];
+		if (!out) return 0;
+		closeFb(out);
+	}
+	const z = sizeOf(tv);
+	tv.fbW = Math.round(z.width * z.dpr);
+	tv.fbH = Math.round(z.height * z.dpr);
+	tv.hiddenAt = Date.now();
+	tv.fb = framebuffer.open({
+		width: tv.fbW,
+		height: tv.fbH,
+		title: "Browser",
+		onInput: (e) => input(tv, e),
+		onClose: () => {
+			if (tv.fb) {
+				tv.fb = null;
+				tv.shown = false;
+				void serial(tv, () => recast(tv));
+			}
+		},
+	});
+	return tv.fb.id;
+}
+
+/**
+ * Casts the active tab into the picture while a window draws it, and
+ * nothing while none does: the tab woken, the cast of another stopped.
+ */
+export async function recast(tv: ThreadView) {
+	const t = activeTab(tv);
+	// Watched in a window, or recorded.
+	const watched = (tv.shown && tv.fb !== null) || filming.on(tv);
+	if (watched && t && !t.target && !t.failed) await wake(t);
+	const cdp = live(tv);
+	const want = watched && t?.session ? t.session : "";
+	if (tv.cast && tv.cast !== want) {
+		await cdp?.send("Page.stopScreencast", {}, tv.cast).catch(() => {});
+		tv.cast = "";
+	}
+	if (!want || !cdp || tv.cast === want) return;
+	// A page between two documents (a load that just began) takes no cast yet: a moment later it does.
+	for (let tries = 0; ; tries++) {
+		try {
+			tv.cast = want;
+			await cdp.send("Page.startScreencast", { format: "jpeg", quality: 80, maxWidth: Math.round(tv.size.width * tv.size.dpr), maxHeight: Math.round(tv.size.height * tv.size.dpr), everyNthFrame: 1 }, want);
+			return;
+		} catch (e) {
+			tv.cast = "";
+			if (tries >= 8 || !/Not attached to an active page/i.test(message(e))) throw e;
+			await new Promise((r) => setTimeout(r, 120));
+			if (!((tv.shown && tv.fb !== null) || filming.on(tv)) || activeTab(tv)?.session !== want) return;
+		}
+	}
+}
+
+/** Casts, or stops casting, a thread's page as what watches it changed. */
+export const recastNow = (tv: ThreadView) => void serial(tv, () => recast(tv));
+
+/** Has what the panel shows tried again: after a download, or a setting that changes which Chromium runs. */
+export function retry() {
+	state.error = "";
+	state.missing = false;
+	for (const tv of threads.values()) {
+		tv.error = "";
+		for (const t of tv.tabs) t.failed = t.target ? t.failed : "";
+		if (tv.shown) void serial(tv, () => recast(tv));
+	}
+	bump();
+}
+
+// ---- the window's input ----
+
+/** How high the preview above the composer is, in points. */
+export const PREVIEW = 200;
+
+/** How long after an agent's action it's taken to be on the page still. */
+export const DRIVING = 4000;
+/** How long the user's hold on a page lasts with nothing done to it. */
+export const CONTROL = 120_000;
+
+/** Whether the agent is on a tab now. */
+export const driving = (t: Tab) => Date.now() - t.agentAt < DRIVING;
+
+/** Whether the user holds the thread's pages, the agent waiting: until they hand them back, or leave them be two minutes. */
+export function userHolds(tv: ThreadView): boolean {
+	if (tv.control && Date.now() - tv.controlAt > CONTROL) tv.control = false;
+	return tv.control;
+}
+
+/** The user takes the thread's pages from the agent, or hands them back. */
+export function setControl(tv: ThreadView, on: boolean) {
+	tv.control = on;
+	tv.controlAt = Date.now();
+	bump();
+	// The pill goes by itself as the hold lapses.
+	if (on) setTimeout(bump, CONTROL + 500);
+}
+
+const modifiers = (e: { alt: boolean; ctrl: boolean; meta: boolean; shift: boolean }) => (e.alt ? 1 : 0) | (e.ctrl ? 2 : 0) | (e.meta ? 4 : 0) | (e.shift ? 8 : 0);
+
+function input(tv: ThreadView, e: FramebufferInput) {
+	if (e.type === "shown") {
+		tv.shown = e.shown;
+		if (!e.shown) tv.hiddenAt = Date.now();
+		bump();
+		void serial(tv, () => recast(tv));
+		return;
+	}
+	if (e.type === "clipboard") {
+		tv.paste = e.text;
+		return;
+	}
+	if (e.type === "size") {
+		const place = { width: e.width / e.scale, height: e.height / e.scale, scale: e.scale };
+		// The preview above the composer is no place to fit a page to: it's drawn there small, at the size it has.
+		if (place.width < 120 || place.height < PREVIEW + 40) return;
+		tv.place = place;
+		// A window being dragged to size says so many times: the page is sized where it ends.
+		if (tv.sizing) clearTimeout(tv.sizing);
+		tv.sizing = setTimeout(() => {
+			tv.sizing = null;
+			void serial(tv, () => resize(tv));
+		}, 120);
+		return;
+	}
+	const t = activeTab(tv);
+	const cdp = live(tv);
+	if (!t?.session || !cdp || t.dialog) return;
+	t.used = Date.now();
+	const k = tv.fbW > 0 ? tv.size.width / tv.fbW : 1;
+	const where = e.type === "pointer" ? { x: Math.round(e.x * k * 100) / 100, y: Math.round(e.y * k * 100) / 100 } : { x: 0, y: 0 };
+	if (taking.input?.(tv, t, e, where)) return;
+	// The agent is on the page: the user's presses and keys wait until they take it, so the two don't act at once.
+	const acts = e.type === "key" || (e.type === "pointer" && !e.wheel && (e.buttons !== 0 || tv.buttons !== 0));
+	if (acts && !tv.control && driving(t)) {
+		tv.buttons = 0;
+		return;
+	}
+	if (acts && tv.control) tv.controlAt = Date.now();
+	const go = (method: string, params: object) => void cdp.send(method, params, t.session).catch(() => {});
+	if (e.type === "key") {
+		// Find on page is the panel's, as a browser's is its own.
+		if ((e.ctrl || e.meta) && !e.alt && !e.shift && e.key.toLowerCase() === "f") {
+			if (e.down) {
+				tv.find.open = true;
+				bump();
+			}
+			return;
+		}
+		// A paste pastes the user's clipboard, which the window told just before its key: typed in as text.
+		if ((e.ctrl || e.meta) && !e.alt && e.key.toLowerCase() === "v" && tv.paste !== null) {
+			if (!e.down) tv.paste = null;
+			else go("Input.insertText", { text: tv.paste });
+			return;
+		}
+		go("Input.dispatchKeyEvent", keyEvent(e, process.platform));
+		return;
+	}
+	const at = { ...where, modifiers: modifiers(e) };
+	if (e.wheel) {
+		go("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: e.wheel.dx * NOTCH, deltaY: e.wheel.dy * NOTCH, buttons: e.buttons });
+		return;
+	}
+	const changed = tv.buttons ^ e.buttons;
+	tv.buttons = e.buttons;
+	if (!changed) {
+		go("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, button: e.buttons & 1 ? "left" : "none", buttons: e.buttons });
+		return;
+	}
+	for (const [bit, button] of [[1, "left"], [2, "right"], [4, "middle"]] as const) {
+		if (!(changed & bit)) continue;
+		if (e.buttons & bit) {
+			const now = Date.now();
+			const again = bit === 1 && now - tv.click.at < 400 && Math.abs(at.x - tv.click.x) < 5 && Math.abs(at.y - tv.click.y) < 5;
+			tv.click = { at: now, x: at.x, y: at.y, count: again ? Math.min(3, tv.click.count + 1) : 1 };
+			go("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button, buttons: e.buttons, clickCount: tv.click.count });
+			filming.press(tv, t, at.x, at.y);
+		} else {
+			go("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button, buttons: e.buttons, clickCount: tv.click.count || 1 });
+			if (bit === 1) readClipboard(tv, t);
+		}
+	}
+}
+
+// ---- what runs by itself ----
+
+/** Lets go of what nobody uses: pictures no window draws, tabs asleep after idle, Chromium with none awake. */
+export async function sweep(now = Date.now()) {
+	for (const tv of allViews()) {
+		if (tv.fb && !tv.shown && now - tv.hiddenAt > timing.hidden) closeFb(tv);
+		for (const t of tv.tabs) {
+			const watched = (tv.shown || filming.on(tv)) && tv.active === t.id;
+			if (t.target && !watched && now - t.used > timing.idle) await sleep(t);
+		}
+	}
+	for (const e of engines.values()) {
+		const awake = allViews().some((tv) => profileOf(tv).id === e.profile && tv.tabs.some((t) => t.target || t.waking));
+		if (awake) e.lastAwake = now;
+		else if (e.running && !e.starting && now - e.lastAwake > timing.linger) void stopBrowser(e.profile);
+	}
+}
+
+/** As the plugin stops: Chromium with it. */
+export function shutdown(): Promise<void> {
+	if (saving) flush();
+	for (const tv of threads.values()) {
+		if (tv.sizing) clearTimeout(tv.sizing);
+		if (tv.clipping) clearTimeout(tv.clipping);
+		filming.drop(tv);
+	}
+	return stopBrowser();
+}
+
+let ran = { chromePath: settings.get("chromePath"), sandbox: settings.get("sandbox") };
+settings.onChange(() => {
+	const now = { chromePath: settings.get("chromePath"), sandbox: settings.get("sandbox") };
+	if (now.chromePath === ran.chromePath && now.sandbox === ran.sandbox) return;
+	ran = now;
+	// Another Chromium, or its sandbox: the tabs shown start it as set.
+	void stopBrowser();
+	retry();
+});
