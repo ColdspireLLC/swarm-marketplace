@@ -73,7 +73,7 @@ function askFirewallOn(of: api.FirewallOf, f: { options?: api.FirewallOptions; r
 		of.kind === "cluster"
 			? `Incoming traffic no rule allows is ${drop ? "dropped" : "let in"}, on every node and every guest whose firewall is on. Proxmox still lets its own network reach the web interface and ssh (its local_network), but nothing else is let in until a rule allows it.${allows ? "" : " There are no rules allowing anything yet."}`
 			: `Incoming traffic to ${what} no rule allows is ${drop ? "dropped" : "let in"}, on its networks with the firewall on, while the datacenter's firewall is on.${allows ? "" : ` No rule lets anything in yet: what it serves, ssh included, can't be reached.`}`;
-	confirmDialog(`Turn on ${of.kind === "cluster" ? "the datacenter's" : `${what}'s`} firewall?`, detail, "Turn it on", () => void fwAct(of, "enable", (c) => api.setFirewall(c, of, true), "Turned the firewall on"), { tone: "amber" });
+	confirmDialog(`Turn on ${of.kind === "cluster" ? "the datacenter's" : `${what}'s`} firewall?`, detail, "Turn it on", () => void fwAct(of, "enable", (c) => api.setFirewall(c, of, true), "Turned the firewall on"));
 }
 
 /** A firewall: on or off, its policies, its rules each turned on or off, added and deleted. */

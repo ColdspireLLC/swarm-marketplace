@@ -1085,7 +1085,7 @@ function snapshotsTab(g: Guest, o: OpenedGuest): Child {
 							{s.vmstate ? badge("muted", "With memory") : null}
 							{busy ? <ui.spinner /> : (
 								<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${s.name}`}>
-									<ui.item icon="undo" label="Roll back to it…" onClick={() => confirmDialog(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name), { tone: "amber" })} />
+									<ui.item icon="undo" label="Roll back to it…" onClick={() => confirmDialog(`Roll ${api.guestName(g)} back to ${s.name}?`, `Its disks${s.vmstate ? " and memory" : ""} go back to how they were ${s.snaptime ? api.ago(s.snaptime) : "then"}: what changed since is lost${running ? ", and it stops first" : ""}.`, "Roll back", () => void snapAction(g, o, "rollback", s.name))} />
 									<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${s.name}?`, "It can't be rolled back to after.", "Delete snapshot", () => void snapAction(g, o, "delete", s.name), { keep: "Keep it" })} />
 								</ui.menu>
 							)}

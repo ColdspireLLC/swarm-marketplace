@@ -10,7 +10,7 @@
 import { ui, type Child, type RenderContext } from "swarm";
 import * as api from "./coolify";
 import type { Deployment, Resource } from "./coolify";
-import { environmentTab } from "./env";
+import { askFirst, environmentTab } from "./env";
 import { agentsCanSetUp, ask, fixPrompt, lookPrompt, setupPrompt } from "./agent";
 import {
 	allRecent,
@@ -701,14 +701,11 @@ function logsTab(r: Resource, o: Opened): Child {
 	);
 }
 
-/** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
-const ask = ui.format >= 26 ? (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm : undefined;
-
 /** Asks before a resource is stopped, which takes it offline: Swarm's own dialog (ui.confirm), or on a Swarm from before that, the card in its pane. */
 function askStop(r: Resource, o: Opened) {
-	if (!ask) return void (o.confirmStop = true);
+	if (!askFirst) return void (o.confirmStop = true);
 	const at = api.domains(r.fqdn).map((d) => d.replace(/^https?:\/\//, ""));
-	void ask({ title: `Stop ${api.displayName(r)}?`, text: `${at.length ? `${at.join(", ")} stop${at.length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`, action: `Stop ${api.displayName(r)}`, cancel: "Keep it running", danger: true }).then((yes) => yes && void press(r, o, "stop"));
+	void askFirst({ title: `Stop ${api.displayName(r)}?`, text: `${at.length ? `${at.join(", ")} stop${at.length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`, action: `Stop ${api.displayName(r)}`, cancel: "Keep it running", danger: true }).then((yes) => yes && void press(r, o, "stop"));
 }
 
 function resourcePane(r: Resource | undefined, uuid: string, base: string): Child {

@@ -521,6 +521,12 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.key("Enter");
 	await w.see("Took snapshot pre-deploy of web.");
 	await w.see("pre-deploy");
+	// Rolling back loses what changed since: it asks first, and Cancel leaves it.
+	await w.click("Act on pre-deploy");
+	await w.click("Roll back to it…");
+	await w.see("Roll web back to pre-deploy?");
+	await w.screenshot("proxmox-rollback");
+	await w.click("Cancel");
 
 	// The Backups view: who's never been backed up; a guest from it opens on its backups.
 	await w.click("Backups");
@@ -705,6 +711,7 @@ test("a new container, its firewall, HA and Ceph", async (t) => {
 	await w.click("Turn the firewall on");
 	// It asks first: what no rule allows is dropped.
 	await w.see("Turn on the datacenter's firewall?");
+	await w.screenshot("proxmox-firewall-on");
 	expect(srv.firewalls["/cluster"]!.enable).toBe(0);
 	await w.click("Turn it on");
 	await w.see("Turned the firewall on.");
