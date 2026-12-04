@@ -1918,6 +1918,45 @@ test("the title bar gives way as it narrows: the filter, New issue's name, the s
 	await w.dark(false);
 });
 
+test("a phone's bar has the workspace, a tap from another, and still while one won't take its token", async (t) => {
+	await flux(t);
+	const second = await flux(t, { unset: true, workspace: "Syntad" });
+	for (const id of ["c1", "i1", "i2", "p1"]) second.put(id, null);
+	second.put("p9", { type: "project", key: "SYN", name: "Syncing", mark: { type: "emoji", value: "🌿", color: "green" }, position: 0, nextNumber: 2 });
+	second.put("y1", { type: "issue", projectId: "p9", number: 1, title: "Ship the Syntad sync", description: "", status: "todo", priority: "none", assigneeIds: ["u1"], labelIds: [], subscriberIds: [], creatorId: "u1", dueDate: null, parentId: null, position: 0 });
+	await t.set("connections", JSON.stringify([{ id: "syn", url: second.srv.url, token: "tok" }]));
+	await t.until(async () => (await t.run("status", "--flux", "syn")).stdout.includes("Flux: ready"), { what: "Syntad ready" });
+	const w = await t.window();
+	await w.resize(1280, 800);
+	await w.click("Flux");
+	await w.see("Fix the login redirect");
+	// A phone has no sidebar: the bar's end names the workspace, beside New issue.
+	await w.resize(390, 844);
+	await w.see("Workspace: Coldspire");
+	await w.screenshot("flux-phone-workspace");
+	await w.click("Workspace: Coldspire");
+	await w.see("Flux settings…");
+	await w.screenshot("flux-phone-workspace-menu");
+	await w.click("Syntad");
+	await w.see("Ship the Syntad sync");
+	await w.see("Workspace: Syntad");
+	await t.until(async () => (await t.run("status")).stdout.includes("Workspace: Syntad"), { what: "Syntad active" });
+	await w.dark(true);
+	await w.screenshot("flux-phone-workspace-dark");
+	await w.dark(false);
+
+	// Syntad's token refused: its page is Connect Flux, and the bar still goes back to Coldspire.
+	await t.set("connections", JSON.stringify([{ id: "syn", url: second.srv.url, token: "bad" }]));
+	await w.see("Connect Flux");
+	await w.see("Workspace: Syntad (offline)");
+	await w.gone("New issue");
+	await w.screenshot("flux-phone-workspace-refused");
+	await w.click("Workspace: Syntad (offline)");
+	await w.see("Flux settings…");
+	await w.click("Coldspire");
+	await w.see("Fix the login redirect");
+});
+
 test("the sidebar makes a project with its heading's plus, and each project's right-click is Flux's", async (t) => {
 	const { items } = await flux(t, { demo: true });
 	const w = await t.window();
