@@ -22,16 +22,18 @@ agent or you complete it once it's out. The sidebar's projects drag into a new o
 Pictures and videos: in the Markdown `swarm flux create`, `update` and
 `comment` take, an image whose address is a file's path uploads that
 file to Flux (`src/attach.ts`): a PNG, JPEG, GIF or WebP up to 10 MB, an
-MP4, MOV or WebM up to 32 MB. The plugin reads it with the files it was
-granted: your projects and their worktrees, the threads' temporary
-folders, and the pictures and videos Swarm kept for their replies. A
+MP4, MOV or WebM up to 32 MB. Swarm reads the file for the command
+(`io.readFile`), wherever it is and on whichever machine the agent runs,
+since the command line named it: the plugin asks for no files. A
 video's URL ends with its extension (`/assets/<id>.mp4`), which is how
-Markdown, where both are `![name](url)`, tells it from an image. On the
-issue's page a video is a tile until it's clicked: it's read whole to
-play, one at a time, in Swarm's player. The editor draws pictures only,
-so a description's video is a tile in it and plays under it. An agent
-reads one as `[Video N]`, and `issue_images` saves it to a file with the
-thread, to take frames from.
+Markdown, where both are `![name](url)`, tells it from an image. A video
+is at home wherever a picture is: on the issue's page and in the
+editors it's Swarm's player in its place, its first picture showing,
+which Swarm's host reads from Flux a piece at a time as it plays, with
+the token (`ui.video({url, headers})`), so the plugin never holds it;
+and the editors take one pasted, dropped or picked with /Video, as they
+take a picture. An agent reads one as `[Video N]`, and `issue_images`
+saves it to a file with the thread, to take frames from.
 
 Its page of Settings (Settings, Plugins, Flux; or Flux settings… in the
 board's Flux menu) connects it: a Flux's URL and an API token, tried with

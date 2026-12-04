@@ -18296,6 +18296,12 @@ function fluxAssetId(src, baseUrl) {
   return id2 && ASSET_ID_PATTERN.test(id2) ? id2.toLowerCase() : null;
 }
 
+// src/hub.ts
+import { settings, storage as storage3, ui as ui2 } from "swarm";
+
+// src/service.ts
+import swarm, { storage as storage2, ui } from "swarm";
+
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -38013,6 +38019,54 @@ function date4(params2) {
   return _coercedDate(ZodDate, params2);
 }
 
+// src/agent.ts
+var commentAgentSchema = external_exports.object({
+  name: external_exports.string(),
+  /** bb's provider id, such as "claude-code". */
+  provider: external_exports.string(),
+  /** The provider's mark: a base64 SVG data URL, drawn as a mask. */
+  icon: external_exports.string().optional(),
+  /** The mark's color in each theme. */
+  tint: external_exports.object({ light: external_exports.string(), dark: external_exports.string() }).optional(),
+  /** A link to the bb thread the agent ran in. */
+  url: external_exports.string().optional(),
+  /** The bb thread the agent ran in. */
+  threadId: external_exports.string().optional()
+});
+var MAX_NAME = 60;
+var MAX_AGENT_ICON = 12e3;
+var ICON = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/;
+var THREAD_ID = /^[\w-]{1,64}$/;
+var COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+function parseCommentAgent(value) {
+  if (!value || typeof value !== "object") return null;
+  const raw = value;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  const provider = typeof raw.provider === "string" ? raw.provider : "";
+  if (!name || !provider) return null;
+  const agent2 = {
+    name: name.slice(0, MAX_NAME),
+    provider: provider.slice(0, MAX_NAME)
+  };
+  if (typeof raw.icon === "string" && raw.icon.length <= MAX_AGENT_ICON && ICON.test(raw.icon)) {
+    agent2.icon = raw.icon;
+  }
+  const tint = raw.tint;
+  if (tint && typeof tint.light === "string" && typeof tint.dark === "string" && COLOR.test(tint.light) && COLOR.test(tint.dark)) {
+    agent2.tint = { light: tint.light, dark: tint.dark };
+  }
+  if (typeof raw.url === "string" && /^https?:\/\//i.test(raw.url)) {
+    try {
+      agent2.url = new URL(raw.url).href;
+    } catch {
+    }
+  }
+  if (typeof raw.threadId === "string" && THREAD_ID.test(raw.threadId)) {
+    agent2.threadId = raw.threadId;
+  }
+  return agent2;
+}
+
 // src/client.ts
 var REQUEST_TIMEOUT_MS = 2e4;
 var MEDIA_TIMEOUT_MS = 18e4;
@@ -38317,60 +38371,6 @@ function describe3(cause) {
     return cause.message;
   }
   return String(cause);
-}
-
-// src/hub.ts
-import { settings, storage as storage3, ui as ui2 } from "swarm";
-
-// src/service.ts
-import swarm, { storage as storage2, ui } from "swarm";
-
-// src/agent.ts
-var commentAgentSchema = external_exports.object({
-  name: external_exports.string(),
-  /** bb's provider id, such as "claude-code". */
-  provider: external_exports.string(),
-  /** The provider's mark: a base64 SVG data URL, drawn as a mask. */
-  icon: external_exports.string().optional(),
-  /** The mark's color in each theme. */
-  tint: external_exports.object({ light: external_exports.string(), dark: external_exports.string() }).optional(),
-  /** A link to the bb thread the agent ran in. */
-  url: external_exports.string().optional(),
-  /** The bb thread the agent ran in. */
-  threadId: external_exports.string().optional()
-});
-var MAX_NAME = 60;
-var MAX_AGENT_ICON = 12e3;
-var ICON = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/;
-var THREAD_ID = /^[\w-]{1,64}$/;
-var COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-function parseCommentAgent(value) {
-  if (!value || typeof value !== "object") return null;
-  const raw = value;
-  const name = typeof raw.name === "string" ? raw.name.trim() : "";
-  const provider = typeof raw.provider === "string" ? raw.provider : "";
-  if (!name || !provider) return null;
-  const agent2 = {
-    name: name.slice(0, MAX_NAME),
-    provider: provider.slice(0, MAX_NAME)
-  };
-  if (typeof raw.icon === "string" && raw.icon.length <= MAX_AGENT_ICON && ICON.test(raw.icon)) {
-    agent2.icon = raw.icon;
-  }
-  const tint = raw.tint;
-  if (tint && typeof tint.light === "string" && typeof tint.dark === "string" && COLOR.test(tint.light) && COLOR.test(tint.dark)) {
-    agent2.tint = { light: tint.light, dark: tint.dark };
-  }
-  if (typeof raw.url === "string" && /^https?:\/\//i.test(raw.url)) {
-    try {
-      agent2.url = new URL(raw.url).href;
-    } catch {
-    }
-  }
-  if (typeof raw.threadId === "string" && THREAD_ID.test(raw.threadId)) {
-    agent2.threadId = raw.threadId;
-  }
-  return agent2;
 }
 
 // node_modules/marked/lib/marked.esm.js
@@ -40388,21 +40388,6 @@ function writeImage(image, escape2) {
   if (image.width && image.height) tag += ` height="${image.height}"`;
   if (image.align) tag += ` data-align="${image.align}"`;
   return tag + ">";
-}
-function videosIn(markdown, video) {
-  const found2 = [];
-  if (!markdown.includes("![") && !/<img\b/i.test(markdown)) return found2;
-  let at3 = 0;
-  mapOutsideCode(markdown, (part) => {
-    for (const m of part.matchAll(MARKDOWN_IMAGE)) if (video(m[2])) found2.push({ at: at3 + m.index, src: m[2], name: m[1].replace(/\\(.)/g, "$1") });
-    for (const m of part.matchAll(HTML_IMAGE)) {
-      const tag = readImageTag(m[0]);
-      if (tag && video(tag.src)) found2.push({ at: at3 + m.index, src: tag.src, name: tag.alt });
-    }
-    at3 += part.length;
-    return part;
-  });
-  return found2.sort((a3, b) => a3.at - b.at).filter((v2, i2, all2) => all2.findIndex((o) => o.src === v2.src) === i2);
 }
 function imageSources(markdown) {
   const found2 = [];
@@ -59293,14 +59278,14 @@ var deepFreeze = (o) => {
 };
 
 // node_modules/lib0/function.js
-var callAll = (fs2, args2, i2 = 0) => {
+var callAll = (fs, args2, i2 = 0) => {
   try {
-    for (; i2 < fs2.length; i2++) {
-      fs2[i2](...args2);
+    for (; i2 < fs.length; i2++) {
+      fs[i2](...args2);
     }
   } finally {
-    if (i2 < fs2.length) {
-      callAll(fs2, args2, i2 + 1);
+    if (i2 < fs.length) {
+      callAll(fs, args2, i2 + 1);
     }
   }
 };
@@ -61934,18 +61919,18 @@ var cleanupTransactions = (transactionCleanups, i2) => {
       sortAndMergeDeleteSet(ds);
       transaction.afterState = getStateVector(transaction.doc.store);
       doc4.emit("beforeObserverCalls", [transaction, doc4]);
-      const fs2 = [];
+      const fs = [];
       transaction.changed.forEach(
-        (subs, itemtype) => fs2.push(() => {
+        (subs, itemtype) => fs.push(() => {
           if (itemtype._item === null || !itemtype._item.deleted) {
             itemtype._callObserver(transaction, subs);
           }
         })
       );
-      fs2.push(() => {
+      fs.push(() => {
         transaction.changedParentTypes.forEach((events, type) => {
           if (type._dEH.l.length > 0 && (type._item === null || !type._item.deleted)) {
-            fs2.push(() => {
+            fs.push(() => {
               events = events.filter(
                 (event) => event.target._item === null || !event.target._item.deleted
               );
@@ -61958,14 +61943,14 @@ var cleanupTransactions = (transactionCleanups, i2) => {
             });
           }
         });
-        fs2.push(() => doc4.emit("afterTransaction", [transaction, doc4]));
-        fs2.push(() => {
+        fs.push(() => doc4.emit("afterTransaction", [transaction, doc4]));
+        fs.push(() => {
           if (transaction._needFormattingCleanup) {
             cleanupYTextAfterTransaction(transaction);
           }
         });
       });
-      callAll(fs2, []);
+      callAll(fs, []);
     } finally {
       if (doc4.gc) {
         tryGcDeleteSet(ds, store, doc4.gcFilter);
@@ -79300,35 +79285,16 @@ var sources = /* @__PURE__ */ new WeakMap();
 function sourceOf(image) {
   return image && sources.get(image) || hub.active;
 }
-var played = ui3.store({ key: "", state: "idle", bytes: null, why: "" }, { shallow: true });
-var asked = 0;
-var videoKey = (src, from4) => {
+function videoSource(src, from4 = hub.active) {
   const id2 = fluxAssetId(src, from4.baseUrl);
-  return id2 ? `asset:${from4.baseUrl}#${id2}` : src;
-};
-function videoOf(src, from4 = hub.active) {
-  if (played.key !== videoKey(src, from4) || played.state === "idle") return { state: "idle", why: "" };
-  if (played.state === "ready" && played.bytes) return { state: "ready", bytes: played.bytes };
-  return { state: played.state === "loading" ? "loading" : "failed", why: played.why };
-}
-function loadVideo(src, from4 = hub.active) {
-  const key = videoKey(src, from4);
-  if (played.key === key && (played.state === "loading" || played.state === "ready")) return;
-  const mine = ++asked;
-  Object.assign(played, { key, state: "loading", bytes: null, why: "" });
-  const id2 = fluxAssetId(src, from4.baseUrl);
-  const read = id2 ? Promise.resolve().then(() => from4.requireClient().asset(id2, void 0, MEDIA_TIMEOUT_MS)).then((a3) => new Uint8Array(a3.bytes)) : fetch(src, { signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS) }).then(async (res) => {
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return new Uint8Array(await res.arrayBuffer());
-  });
-  read.then(
-    (bytes) => {
-      if (mine === asked) Object.assign(played, { state: "ready", bytes });
-    },
-    (e) => {
-      if (mine === asked) Object.assign(played, { state: "failed", why: e instanceof Error ? e.message : String(e) });
-    }
-  );
+  if (!id2) return /^https?:\/\//i.test(src) ? src : null;
+  try {
+    const { authorization, "x-workspace-id": workspace } = from4.requireClient().headers();
+    const extension = /\.[a-z0-9]+$/i.exec(src.split(/[?#]/)[0])?.[0] ?? "";
+    return { url: `${from4.baseUrl}/assets/${id2}${extension}`, headers: { authorization, ...workspace ? { "x-workspace-id": workspace } : {} } };
+  } catch {
+    return null;
+  }
 }
 function imageIn(from4, src) {
   const id2 = fluxAssetId(src, from4.baseUrl);
@@ -79878,7 +79844,6 @@ function agentLogo(provider) {
 }
 
 // src/attach.ts
-import { fs } from "swarm";
 var IMAGE = /!\[((?:\\.|[^\\\]])*)\]\(\s*(<[^<>\n]+>|[^()\s<>]+)((?:\s+"[^"]*")?)\s*\)/g;
 var CODE = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 var MediaError = class extends Error {
@@ -79888,76 +79853,36 @@ var MediaError = class extends Error {
   }
   hint;
 };
-var WHERE = "Flux reads files in the thread's project and worktree, in its temporary folder ($TMPDIR), and the pictures and videos Swarm kept for its replies: put the file in $TMPDIR and name it there.";
-function localPath(address, cwd) {
-  let path = address.startsWith("<") && address.endsWith(">") ? address.slice(1, -1) : address;
-  path = path.trim();
+function localPath(address) {
+  const path = (address.startsWith("<") && address.endsWith(">") ? address.slice(1, -1) : address).trim();
   if (!path || path.startsWith("#") || path.startsWith("?") || path.startsWith("//")) return null;
-  if (/^file:\/\//i.test(path)) {
-    try {
-      path = decodeURIComponent(new URL(path).pathname);
-    } catch {
-      return null;
-    }
-    if (/^\/[a-zA-Z]:[\\/]/.test(path)) path = path.slice(1);
-  } else if (/^[a-zA-Z][a-zA-Z0-9+.-]+:/.test(path)) {
-    return null;
-  }
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]+:/.test(path)) return null;
   if (fluxAssetId(path, null)) return null;
-  if (path === "~" || path.startsWith("~/") || path.startsWith("~\\")) return path;
-  if (path.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(path) || path.startsWith("\\\\")) return path;
-  return join3(cwd, path);
-}
-function join3(dir, rel) {
-  const windows3 = /^[a-zA-Z]:[\\/]/.test(dir) || dir.startsWith("\\\\");
-  const sep = windows3 ? "\\" : "/";
-  const parts = dir.split(windows3 ? /[\\/]/ : "/");
-  for (const part of rel.split(windows3 ? /[\\/]/ : "/")) {
-    if (part === "" || part === ".") continue;
-    if (part === "..") {
-      if (parts.length > 1) parts.pop();
-    } else parts.push(part);
-  }
-  return parts.join(sep) || sep;
+  return path;
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? "";
 var megabytes = (bytes) => `${(bytes / (1 << 20)).toFixed(1)} MB`;
-async function liftLocalMedia(markdown, cwd, upload2) {
+async function liftLocalMedia(markdown, read, upload2) {
   if (!markdown.includes("![")) return { markdown, uploaded: [] };
   const files = /* @__PURE__ */ new Map();
   const parts = markdown.split(CODE);
   for (let i2 = 0; i2 < parts.length; i2 += 2) {
     for (const match2 of parts[i2].matchAll(IMAGE)) {
-      const address = match2[2];
-      let path = localPath(address, cwd);
+      const path = localPath(match2[2]);
       if (!path || files.has(path)) continue;
-      let stat = await statOf(path, address);
-      if (!stat && path.includes("%")) {
-        try {
-          const decoded = decodeURIComponent(path);
-          if (stat = await statOf(decoded, address)) {
-            if (files.has(decoded)) continue;
-            path = decoded;
-          }
-        } catch {
-        }
-      }
-      const shown = address.replace(/^<|>$/g, "");
-      if (!stat) throw new MediaError(`no file at ${shown}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in.");
-      if (stat.dir) throw new MediaError(`${shown} is a folder`, "Name the picture or video itself.");
-      if (stat.size > MAX_VIDEO_BYTES) throw new MediaError(`${shown} is ${megabytes(stat.size)}`, `${IMAGE_TOO_LARGE.replace("must be", "in Flux are")}, videos 32 MB: trim the recording, or record it smaller.`);
       let bytes;
       try {
-        bytes = await fs.readBytes(path);
+        bytes = await read(path);
       } catch (e) {
-        throw new MediaError(`can't read ${shown}: ${e instanceof Error ? e.message : String(e)}`, WHERE);
+        throw new MediaError(`can't read ${path}: ${e instanceof Error ? e.message : String(e)}`);
       }
+      if (!bytes) throw new MediaError(`no file at ${path}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in (one with spaces in angle brackets: ![name](<my shot.png>)).");
       const kind = sniffMedia(bytes);
-      if (!kind) throw new MediaError(`${shown} isn't a picture or video Flux takes`, `${MEDIA_WRONG_TYPE}.`);
-      if (!kind.video && bytes.length > MAX_IMAGE_BYTES) throw new MediaError(`${shown} is ${megabytes(bytes.length)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
-      if (kind.video && bytes.length > MAX_VIDEO_BYTES) throw new MediaError(`${shown} is ${megabytes(bytes.length)}`, `${VIDEO_TOO_LARGE}.`);
+      if (!kind) throw new MediaError(`${path} isn't a picture or video Flux takes`, `${MEDIA_WRONG_TYPE}.`);
+      if (!kind.video && bytes.length > MAX_IMAGE_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
+      if (kind.video && bytes.length > MAX_VIDEO_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${VIDEO_TOO_LARGE}: trim the recording, or record it smaller.`);
       const stem = baseName(path).replace(/\.[^.]*$/, "") || (kind.video ? "video" : "image");
-      files.set(path, { address, bytes, type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video });
+      files.set(path, { bytes, type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video });
     }
   }
   if (files.size === 0) return { markdown, uploaded: [] };
@@ -79965,38 +79890,18 @@ async function liftLocalMedia(markdown, cwd, upload2) {
   const uploaded = [];
   for (const [path, file2] of files) {
     urls.set(path, await upload2(file2.bytes, file2.type, file2.name));
-    uploaded.push({ path: file2.address.replace(/^<|>$/g, ""), video: file2.video, bytes: file2.bytes.length });
+    uploaded.push({ path, video: file2.video, bytes: file2.bytes.length });
   }
-  const byAddress = /* @__PURE__ */ new Map();
-  for (const [path, file2] of files) byAddress.set(file2.address, { url: urls.get(path), name: file2.name, video: file2.video });
   for (let i2 = 0; i2 < parts.length; i2 += 2) {
     parts[i2] = parts[i2].replace(IMAGE, (whole, alt, address, title) => {
-      let to = byAddress.get(address);
-      if (!to) {
-        const path = localPath(address, cwd);
-        const same2 = path ? [...files].find(([p]) => p === path || safeDecode3(path) === p) : void 0;
-        if (same2) to = { url: urls.get(same2[0]), name: same2[1].name, video: same2[1].video };
-      }
-      if (!to) return whole;
-      const name = alt || (to.video ? to.name.replace(/\.[^.]*$/, "") : "");
-      return `![${name}](${to.url}${title})`;
+      const path = localPath(address);
+      const file2 = path ? files.get(path) : void 0;
+      if (!path || !file2) return whole;
+      const name = alt || (file2.video ? file2.name.replace(/\.[^.]*$/, "") : "");
+      return `![${name}](${urls.get(path)}${title})`;
     });
   }
   return { markdown: parts.join(""), uploaded };
-}
-function safeDecode3(path) {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
-}
-async function statOf(path, address) {
-  try {
-    return await fs.stat(path);
-  } catch (e) {
-    throw new MediaError(`can't read ${address.replace(/^<|>$/g, "")}: ${e instanceof Error ? e.message : String(e)}`, WHERE);
-  }
 }
 function uploadedLine(uploaded) {
   if (uploaded.length === 0) return [];
@@ -80317,7 +80222,7 @@ function registerCli(resolve, owners = { ofThread: () => void 0, ofIssue: () => 
   const json2 = (io, v2) => io.print(JSON.stringify(v2, null, 2));
   const withMedia = async (markdown, io, entity) => {
     try {
-      return await liftLocalMedia(markdown, io.cwd, (bytes, type, name) => flux2.uploadMedia(bytes, type, name, entity));
+      return await liftLocalMedia(markdown, (path) => io.readFile(path), (bytes, type, name) => flux2.uploadMedia(bytes, type, name, entity));
     } catch (e) {
       if (e instanceof MediaError) throw new CliError(e.message, e.hint);
       throw e;
@@ -81123,24 +81028,10 @@ function Markdown({ md, onTask, image, mention }) {
   return /* @__PURE__ */ jsx5(ui8.box, { style: { gap: 10 }, children: blocks });
 }
 function Video({ src, name, from: from4 }) {
-  const video = videoOf(src, from4);
-  const label = name || "Video";
-  if (video.state === "ready") return /* @__PURE__ */ jsx5(ui8.video, { src: video.bytes, alt: label, style: { maxWidth: phone ? "100%" : 640, borderRadius: "control", alignSelf: "flex-start" } });
-  const loading = video.state === "loading";
-  const failed2 = video.state === "failed";
-  return /* @__PURE__ */ jsxs4(
-    ui8.pressable,
-    {
-      label: loading ? `Loading ${label}` : `Load ${label}`,
-      disabled: loading,
-      onClick: () => loadVideo(src, from4),
-      style: { width: "100%", maxWidth: phone ? "100%" : 640, aspectRatio: 16 / 9, flexDirection: "column", alignSelf: "flex-start", alignItems: "center", justifyContent: "center", gap: 10, padding: "s5", borderRadius: "control", backgroundColor: "#000000", cursor: loading ? "default" : "pointer" },
-      children: [
-        loading ? /* @__PURE__ */ jsx5(ui8.spinner, {}) : /* @__PURE__ */ jsx5(ui8.box, { style: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.16)" }, children: /* @__PURE__ */ jsx5(ui8.icon, { icon: failed2 ? "refresh" : "play", style: { width: 18, height: 18, color: "#ffffff" } }) }),
-        /* @__PURE__ */ jsx5(ui8.text, { maxLines: 2, style: { fontSize: "small", color: "rgba(255,255,255,0.85)", textAlign: "center" }, children: loading ? `Loading ${label}…` : failed2 ? `Couldn't load ${label}: ${video.why}` : label })
-      ]
-    }
-  );
+  const source = videoSource(src, from4);
+  const style = { maxWidth: phone ? "100%" : 640, maxHeight: 480, borderRadius: "control", alignSelf: "flex-start" };
+  if (!source) return /* @__PURE__ */ jsx5(ui8.box, { label: name || "Video", style: { ...style, width: "100%", aspectRatio: 16 / 9, backgroundColor: "hover", animation: { name: "shimmer" } } });
+  return /* @__PURE__ */ jsx5(ui8.video, { src: source, alt: name || "Video", style });
 }
 function tickTask(md, n, done) {
   let seen = -1;
@@ -81490,14 +81381,12 @@ function mentionOptions(flux2) {
     ...flux2.projects().map((project) => ({ value: project.key, label: `${project.name} (@${project.key})` }))
   ];
 }
-var VIDEO_POSTER = Uint8Array.fromBase64(
-  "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"
-);
 function editorImages(markdown, image) {
   const images = [];
   for (const url2 of imageSources(markdown)) {
     if (isVideoUrl(url2)) {
-      images.push({ url: url2, src: VIDEO_POSTER });
+      const source = videoSource(url2, sourceOf(image));
+      if (source) images.push({ url: url2, src: source, video: true });
       continue;
     }
     const got2 = image(url2);
@@ -81546,8 +81435,7 @@ function DescriptionEditor({ flux: flux2, issue: issue2, markdown, html = "", im
   const key = `desc:${flux2.id}:${issue2.id}`;
   const save = (md) => flux2.replaceDescription(issue2.id, md);
   const text3 = drafted(key, markdown);
-  const videos = videosIn(text3, isVideoUrl);
-  const editor = /* @__PURE__ */ jsx7(
+  return /* @__PURE__ */ jsx7(
     ui11.editor,
     {
       value: text3,
@@ -81556,17 +81444,13 @@ function DescriptionEditor({ flux: flux2, issue: issue2, markdown, html = "", im
       options: mentionOptions(flux2),
       images: editorImages(text3, image),
       uploadMax: MAX_IMAGE_BYTES,
+      uploadVideoMax: MAX_VIDEO_BYTES,
       onChange: (value) => editDraft(key, value, save),
       onUpload: (file2) => upload(flux2, key, file2, "issue_image", save),
-      style: { minHeight: phone || videos.length ? 96 : "50vh", fontSize: 15, boxShadow: "none" }
+      style: { minHeight: phone ? 96 : "50vh", fontSize: 15, boxShadow: "none" }
     },
     key
   );
-  if (videos.length === 0) return editor;
-  return /* @__PURE__ */ jsxs6(ui11.box, { style: { gap: 14, minHeight: phone ? 0 : "50vh" }, children: [
-    editor,
-    /* @__PURE__ */ jsx7(ui11.box, { label: "Videos", style: { gap: 10 }, children: videos.map((video) => /* @__PURE__ */ jsx7(Video, { src: video.src, name: video.name, from: sourceOf(image) }, video.src)) })
-  ] });
 }
 function CommentEditor({ flux: flux2, issue: issue2, image }) {
   const key = `comment:${flux2.id}:${issue2.id}`;
@@ -81594,6 +81478,7 @@ function CommentEditor({ flux: flux2, issue: issue2, image }) {
           options: mentionOptions(flux2),
           images: editorImages(value, image),
           uploadMax: MAX_IMAGE_BYTES,
+          uploadVideoMax: MAX_VIDEO_BYTES,
           onChange: (next2) => setDraft(key, next2),
           onSubmit: send,
           onUpload: (file2) => upload(flux2, key, file2, "comment_image", keep2, true),
@@ -84118,7 +84003,7 @@ function NewIssue({ flux: flux2 }) {
       /* @__PURE__ */ jsx11(ui16.field, { autoFocus: true, multiline: true, value: st6.draftTitle, placeholder: "Issue title", keys: ["Enter"], onKeyDown: () => void submitNew(flux2), onChange: (value) => {
         st6.draftTitle = value.replace(/\n/g, "");
       }, style: { fontSize: 18, fontWeight: 500, lineHeight: "28px", minHeight: 0, backgroundColor: "transparent", boxShadow: "none", padding: 0 } }, "new-title"),
-      /* @__PURE__ */ jsx11(ui16.editor, { value: st6.draftBody, placeholder: "Add description…", label: "Description", options: mentionOptions(flux2), images: editorImages(st6.draftBody, imageOf2), uploadMax: MAX_IMAGE_BYTES, onChange: (value) => {
+      /* @__PURE__ */ jsx11(ui16.editor, { value: st6.draftBody, placeholder: "Add description…", label: "Description", options: mentionOptions(flux2), images: editorImages(st6.draftBody, imageOf2), uploadMax: MAX_IMAGE_BYTES, uploadVideoMax: MAX_VIDEO_BYTES, onChange: (value) => {
         st6.draftBody = value;
       }, onSubmit: () => void submitNew(flux2), onUpload: (file2) => uploadInto(flux2, file2, "issue_image", () => st6.draftBody, (md) => {
         st6.draftBody = md;
@@ -84552,7 +84437,7 @@ function Comment({ flux: flux2, comment, members: members2, image }) {
       editing2 ? /* @__PURE__ */ jsxs10(ui16.box, { label: "Edit comment", keys: ["Escape"], onKeyDown: () => {
         st6.editingComment = "";
       }, style: { marginTop: 4, gap: 0, borderRadius: 8, border: "1px solid border", backgroundColor: "overlay", boxShadow: "0 1px 2px rgba(0,0,0,0.05)", focus: { borderColor: "borderStrong" } }, children: [
-        /* @__PURE__ */ jsx11(ui16.box, { style: { paddingLeft: 8, paddingRight: 8, paddingTop: 6 }, children: /* @__PURE__ */ jsx11(ui16.editor, { value: st6.commentBody, label: "Edit comment", placeholder: "Edit comment…", options: mentionOptions(flux2), images: editorImages(st6.commentBody, image), uploadMax: MAX_IMAGE_BYTES, onChange: (value) => {
+        /* @__PURE__ */ jsx11(ui16.box, { style: { paddingLeft: 8, paddingRight: 8, paddingTop: 6 }, children: /* @__PURE__ */ jsx11(ui16.editor, { value: st6.commentBody, label: "Edit comment", placeholder: "Edit comment…", options: mentionOptions(flux2), images: editorImages(st6.commentBody, image), uploadMax: MAX_IMAGE_BYTES, uploadVideoMax: MAX_VIDEO_BYTES, onChange: (value) => {
           st6.commentBody = value;
         }, onSubmit: () => saveComment(flux2, comment.id), onUpload: (file2) => uploadInto(flux2, file2, "comment_image", () => st6.commentBody, (md) => {
           st6.commentBody = md;

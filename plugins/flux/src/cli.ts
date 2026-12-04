@@ -213,7 +213,7 @@ export function registerCli(resolve: (name?: string) => Flux, owners: Owners = {
 	// uploaded to Flux, their URLs in the paths' place (attach.ts).
 	const withMedia = async (markdown: string, io: CommandIO, entity: "issue_image" | "comment_image"): Promise<{ markdown: string; uploaded: Uploaded[] }> => {
 		try {
-			return await liftLocalMedia(markdown, io.cwd, (bytes, type, name) => flux.uploadMedia(bytes, type, name, entity));
+			return await liftLocalMedia(markdown, (path) => io.readFile(path), (bytes, type, name) => flux.uploadMedia(bytes, type, name, entity));
 		} catch (e) {
 			if (e instanceof MediaError) throw new CliError(e.message, e.hint);
 			throw e;

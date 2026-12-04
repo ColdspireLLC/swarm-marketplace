@@ -12,7 +12,7 @@ import { agentLogo } from "./agentlogos";
 import { COLORS, PRIORITIES, PRIORITY_LABELS, SEARCH, STATUSES, STATUS_LABELS, type ColorName, type Priority, type Status } from "./flux";
 import { asIcon, colorOf, emojiSrc, glyphBytes, MARK_HEX } from "./marks";
 export { colorOf };
-import { loadVideo, pictureBytes, sourceOf, videoOf, type PictureSource } from "./pictures";
+import { pictureBytes, sourceOf, videoSource, type PictureSource } from "./pictures";
 import { isVideoUrl } from "./assets";
 import { STATUS_COLOR, labelMark, memberMark, priorityMark, statusMark } from "./menumarks";
 import { dayDelta, dueLabel } from "./dates";
@@ -496,27 +496,16 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 }
 
 /**
- * A video of an issue's, as Flux shows one: its name on a dark tile until
- * it's played, since a video is read whole (32 MB at most) to play it, then
- * Swarm's player. One plays at a time; the one before goes back to its tile.
+ * A video of an issue's, as Flux shows one: Swarm's player in its place,
+ * its first picture until it's played. Swarm's host reads it from Flux as
+ * it plays, with the token.
  */
 export function Video({ src, name, from }: { src: string; name: string; from: PictureSource }) {
-	const video = videoOf(src, from);
-	const label = name || "Video";
-	if (video.state === "ready") return <ui.video src={video.bytes} alt={label} style={{ maxWidth: phone ? "100%" : 640, borderRadius: "control", alignSelf: "flex-start" }} />;
-	const loading = video.state === "loading";
-	const failed = video.state === "failed";
-	return (
-		<ui.pressable label={loading ? `Loading ${label}` : `Load ${label}`} disabled={loading} onClick={() => loadVideo(src, from)}
-			style={{ width: "100%", maxWidth: phone ? "100%" : 640, aspectRatio: 16 / 9, flexDirection: "column", alignSelf: "flex-start", alignItems: "center", justifyContent: "center", gap: 10, padding: "s5", borderRadius: "control", backgroundColor: "#000000", cursor: loading ? "default" : "pointer" }}>
-			{loading ? <ui.spinner /> : (
-				<ui.box style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.16)" }}>
-					<ui.icon icon={failed ? "refresh" : "play"} style={{ width: 18, height: 18, color: "#ffffff" }} />
-				</ui.box>
-			)}
-			<ui.text maxLines={2} style={{ fontSize: "small", color: "rgba(255,255,255,0.85)", textAlign: "center" }}>{loading ? `Loading ${label}…` : failed ? `Couldn't load ${label}: ${video.why}` : label}</ui.text>
-		</ui.pressable>
-	);
+	const source = videoSource(src, from);
+	// No taller than 480: a phone's recording, upright, is narrower for it.
+	const style: Style = { maxWidth: phone ? "100%" : 640, maxHeight: 480, borderRadius: "control", alignSelf: "flex-start" };
+	if (!source) return <ui.box label={name || "Video"} style={{ ...style, width: "100%", aspectRatio: 16 / 9, backgroundColor: "hover", animation: { name: "shimmer" } }} />;
+	return <ui.video src={source} alt={name || "Video"} style={style} />;
 }
 
 /** Ticks a task of Markdown: the nth box. */

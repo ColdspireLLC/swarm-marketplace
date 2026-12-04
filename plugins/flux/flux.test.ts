@@ -162,7 +162,8 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 			return { json: { created, update: (req.json() as { update: string }).update } };
 		}
 		if (path === `/assets/${ASSET}`) return { headers: { "content-type": "image/png" }, base64: PNG };
-		if (path === `/assets/${CLIP}`) return { headers: { "content-type": "video/mp4" }, base64: MP4 };
+		// A video by its id, with its extension or without, as Flux serves one.
+		if (path === `/assets/${CLIP}` || path === `/assets/${CLIP}.mp4`) return { headers: { "content-type": "video/mp4" }, base64: MP4 };
 		// An upload: a video's URL ends with its extension, as Flux's.
 		if (path === "/assets" && req.method === "POST") {
 			const id = uploadOf(uploads.length);
@@ -170,7 +171,7 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 			uploads.push({ id, video, entity: /name="entityType"\r\n\r\n(\w+)/.exec(req.body)?.[1] ?? "", name: /filename="([^"]*)"/.exec(req.body)?.[1] ?? "" });
 			return { json: { id, url: `/assets/${id}${video ? ".mp4" : ""}` } };
 		}
-		const uploaded = uploads.find((u) => path === `/assets/${u.id}`);
+		const uploaded = uploads.find((u) => path === `/assets/${u.id}` || path === `/assets/${u.id}.mp4`);
 		if (uploaded) return uploaded.video ? { headers: { "content-type": "video/mp4" }, base64: MP4 } : { headers: { "content-type": "image/png" }, base64: PNG };
 		return { status: 404, json: { message: "Not found" } };
 	});
@@ -599,7 +600,7 @@ test("sub-issues are filed in place, one per Enter, as Flux's", async (t) => {
 });
 
 test("comments as Flux's: mentions, pictures, videos, agents, Edited, times", async (t) => {
-	const { srv } = await flux(t, { talk: true });
+	await flux(t, { talk: true });
 	const w = await t.window();
 	await w.resize(1280, 1400);
 	await w.click("Flux");
@@ -617,17 +618,11 @@ test("comments as Flux's: mentions, pictures, videos, agents, Edited, times", as
 	await w.dark(true);
 	await w.screenshot("flux-comments-dark");
 	await w.dark(false);
-	// A video is read only once it's asked for, then Swarm's player has it.
-	const asked = () => srv.requests.filter((r) => r.path === `/assets/${CLIP}`).length;
-	expect(asked()).toBe(0);
+	// A video is Swarm's player in its place, named for it, as a picture is
+	// a picture: Swarm reads it from Flux as it plays, not the plugin.
 	await w.scroll("Activity", 0, 700);
-	await w.screenshot("flux-comment-video-tile");
-	await w.click("Load The redirect, fixed");
-	await t.until(() => asked() === 1, { what: "the video asked of Flux" });
-	// Its tile goes as it's here: the one to load it, then the one that says it's coming.
-	await w.gone("Load The redirect, fixed");
-	await w.gone("Loading The redirect, fixed");
-	await w.screenshot("flux-comment-video", { delay: 400 });
+	await t.until(async () => (await w.texts()).some((text) => text.endsWith("The redirect, fixed")), { what: "the video's player" });
+	await w.screenshot("flux-comment-video", { delay: 600 });
 	// A project's chip opens it.
 	await w.click("@ABC");
 	await w.see("Write the docs");
@@ -903,15 +898,16 @@ test("typing at the end of a description leaves the page where it was", async (t
 	await w.screenshot("flux-desc-z");
 });
 
-test("a description's video stays as it's edited in Swarm, and plays under the editor", async (t) => {
+test("a description's video plays in the editor, in its place, and stays as the text is edited", async (t) => {
 	const { items } = await flux(t, { clip: true });
 	const w = await t.window();
-	await w.resize(1280, 900);
+	// Tall, so the editor has room under the video to click into.
+	await w.resize(1280, 2000);
 	await w.click("Flux");
 	await w.click("All issues");
 	await w.click("Tour the docs");
-	// The editor draws pictures only: the video plays under it.
-	await w.see("Load The docs, toured");
+	// It's Swarm's player in the editor, where it is in the text.
+	await t.until(async () => (await w.texts()).some((text) => text.endsWith("The docs, toured")), { what: "the video's player" });
 	await w.screenshot("flux-desc-video", { delay: 300 });
 	await w.click("Description");
 	await w.key("Mod+End");

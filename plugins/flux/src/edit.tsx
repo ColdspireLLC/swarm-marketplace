@@ -2,14 +2,14 @@
 // the window; what it reports is written into the issue, descriptions
 // through the live Yjs document.
 import swarm, { call, ui, type ThreadSpawnOptions, type UIPlaceChoice } from "swarm";
-import { Avatar, Markdown, Video, type ImageOf } from "./view";
+import { Avatar, Markdown, type ImageOf } from "./view";
 import { clearDraft, drafted, editDraft, finishUpload, setDraft } from "./drafts";
 import type { Flux } from "./service";
 import type { Issue, Project } from "./contract";
 import { startPrompt } from "./prompt";
-import { imageSources, videosIn } from "./markdown";
-import { MAX_IMAGE_BYTES, isVideoUrl } from "./assets";
-import { sourceOf } from "./pictures";
+import { imageSources } from "./markdown";
+import { MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, isVideoUrl } from "./assets";
+import { sourceOf, videoSource } from "./pictures";
 import { ProjectMark, StatusIcon } from "./view";
 import { DEFAULT_ID, addConfig, freshName, same, saveConfig, spawnConfig, spawnConfigs, type Choice } from "./spawn";
 import { phone } from "./phone";
@@ -22,19 +22,17 @@ export function mentionOptions(flux: Flux) {
 }
 
 /**
- * What the editor shows for a video: it draws pictures only, so a video is
- * a dark tile with a play mark there, and plays under the editor (Videos).
+ * The pictures and videos an editor shows for its Markdown's images: a
+ * picture's bytes once they're read, a video as Swarm plays one, from Flux
+ * through its host, in its place in the text.
  */
-// A PNG, 640 by 360: the editor draws bitmaps.
-const VIDEO_POSTER = Uint8Array.fromBase64(
-	"iVBORw0KGgoAAAANSUhEUgAAAoAAAAFoBAMAAAA1HFdiAAAAMFBMVEX////9/f3V1dU9PT0sLCwrKysqKiopKSkoKCglJSUgICAXFxcLCwsDAwMBAQEAAAD0n8wtAAAGJ0lEQVR42u3dvW8bZRzA8XP/Aif8CQHBmi7QMILtQjrGsWp1TO0YGG3fiTImdcLLFigNdHOANqqyNLiNImUpVEld3YhAjTzzIm4vsY+7pKR3vue5O9cDv0jf75KhS/XRc36ee+782HBprAwIAAQQQAAJQAABBJAABBBAAAlAAAEEkAAEEEAACUAAAQSQAAQQQAAJQAABBJAABBBAAAlAAAEEkAAEEEAAASQAAQQQQAIQQAABJAABBBBAAhBAAAEkAAEEEEACEEAAASQAAQQQQAIQQAABJAABBBBAAhBAAAEEEAIAAQQQQAIQQAABJAABBBBAAhBAAAEkAAEEEEACEEAAASQAAQQQQAIQQAABJAABBBBAAhBAAAEkAAEEEEAACUAAlf3tnPwB8KXy9fqHhz3vzwDAkfPMnj7e+eHmzdU7u09ONAEcqb92bszl5iuVSvHd2uYTsYPQkHr5Pr6Rq660TC9rpTlX23UGAI5yAR/UqyvmaVYzv9kbAJjeb79omaFac9/0AEzdfr5lDmUtfOYAmLKDYsTPF/wWwHT90zBVWVfvDgBMUb9tmereswFM8wF4UeNnLn8IYHJH8y0doFnfAzCxbTOmcg/ApBmkEAe4dBfAhHu4e604QOv9HoDxA/CiGdvSFoCx/RTvZ1qzAMZOwaUEQHNpzwFQ36/VJEDzCiMwpo1EP7PWA1DXIGkKOV5MbwGo7VEA6rrm49C6BGCaK9i63K6ehWtYFGBwDq6df3vtLNwQiwL8PQg4PTlTVwt+AqCmh60goPHKek7+WloSYP/L4Cfd9IQxdSevHII2gOqPwEIIMOMJ3i9IvxmRBPisFAY0JjKvbisEm7cYgcp+MYcAjey5C4rFjHVpAKCq0FbgMaAnqFrMlBmByhu57yIj0Mh4gorFTA9A1RxiRgE9wcmPi5FZxHYATNpJeA5oZBSLmcYWIzBpEj4FNLzFzO2C3GlYEGB4M/UU0FvMTH0/JPgRgIoeaQCNbOZCuyR1HSMI8KGpAfQWMzOh5aA1C2C0oSfCQUB/MbMkdCEoaARua0egv5iZnQv84wc9AKNt6AH9xcx6XuSmtKB1YBygL/jgxVS8CGC0/ldxgP5ysHMq2LABHBXQWw6+0QFwDEBvMfMmgOMAThivNQEc4xI2pu5XAYwBvB4L6O/KMInEAiYsY4L7gosAjrqQzk4Gd6ZZSI8ImBl6NgLgaJsJkadzbCao0gP6z4dLbGcl9bPuEo68oQCgMt2WvuKx0hUuYUWah0qe36c5Hiql2M7SPNbMTs7WeayZpqOq8sH6uZk1ya9nCQIM3ww/Bxx+nnRyCduMQOU6JgqYzby+EX1bv+wAmLiOOQacyAS2oUWuYkQB/hF5wTL0IORFX7gAqgpNwx7g0KM4XvEdaRbxAL0FTFH1jrmg3UBhX3O4F/qaw/DrCCJfUJUFGLyZq02rFjDyvvAqCjD4IVg7/1Zb/XVDSfch0r7uGvimjfVOR3d+hw2gruCJCasF3akJAwDT7Cc0NeOvccsFMN3tsLqmDWDKu7kzce6JMMD4g59OTt5xAEy5llYOQGnHj0kDfJZwboewKUQeYL8df/iYoJc6ZAK6v8UOweXPXQDHGILWZUFfMxQK6P5ZOEvnL0o8hPbHRS2guOMXRQIerWkuYmt+zwUwzTySVwpadYlHmYs8Cn6/oDoKvnGt5wCYbibuRAWtRtl2GYHpco46w1exVS/bAwDTTyQPclaQsLVwzZb5P5X6m0r9g/r8f4RW62p+U6ifWEDH7d5eyFV8v8pcbn3XdQEcVbDf3fl6uVgsrW7u9uT+spzcn0XzyfpPu93uoSv4Z+VE/zTkwAn/BfClhqEj+3/Ir7sCCCCAABKAAAIIIAEIIIAAEoAAAgggAQgggAASgAACCCABCCCAABKAAAIIIAEIIIAAEoAAAgggAQgggAACSAACCCCABCCAAAJIAAIIIIAEIIAAAkgAAggggAQggAACSAACCCCABCCAAAJIAAIIIIAEIIAAAkgAAggggAASgAACCCABCCCAABKAAAIIIAEIIIAAEoAAAgggAQgggAASgAACCCABCCCAABKAAAIIIAEIIIAAAkgA/o/9C1SdI2nC0XlaAAAAAElFTkSuQmCC",
-);
-
 export function editorImages(markdown: string, image: ImageOf) {
-	const images: { url: string; src: string }[] = [];
+	const images: { url: string; src: string; video?: boolean }[] = [];
 	for (const url of imageSources(markdown)) {
 		if (isVideoUrl(url)) {
-			images.push({ url, src: VIDEO_POSTER as unknown as string });
+			const source = videoSource(url, sourceOf(image));
+			// The editor keeps a source by reference, as a picture's bytes; the type is the recording's string.
+			if (source) images.push({ url, src: source as unknown as string, video: true });
 			continue;
 		}
 		const got = image(url);
@@ -105,8 +103,7 @@ export function DescriptionEditor({ flux, issue, markdown, html = "", image }: {
 	const key = `desc:${flux.id}:${issue.id}`;
 	const save = (md: string) => flux.replaceDescription(issue.id, md);
 	const text = drafted(key, markdown);
-	const videos = videosIn(text, isVideoUrl);
-	const editor = (
+	return (
 		<ui.editor
 			key={key}
 			value={text}
@@ -114,24 +111,13 @@ export function DescriptionEditor({ flux, issue, markdown, html = "", image }: {
 			label="Description"
 			options={mentionOptions(flux)}
 			images={editorImages(text, image)}
-			uploadMax={MAX_IMAGE_BYTES}
+			uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES}
 			onChange={(value) => editDraft(key, value, save)}
 			onUpload={(file) => upload(flux, key, file, "issue_image", save)}
 			// As Flux's (min-h-[50vh]): the description is the page's, and a click anywhere in it writes there.
 			// A phone's half-screen would push what follows out of sight: a few lines' room.
-			// With videos under it, it's as tall as what's written.
-			style={{ minHeight: phone || videos.length ? 96 : "50vh", fontSize: 15, boxShadow: "none" }}
+			style={{ minHeight: phone ? 96 : "50vh", fontSize: 15, boxShadow: "none" }}
 		/>
-	);
-	if (videos.length === 0) return editor;
-	// The editor draws a video as a tile: each plays here, under it.
-	return (
-		<ui.box style={{ gap: 14, minHeight: phone ? 0 : "50vh" }}>
-			{editor}
-			<ui.box label="Videos" style={{ gap: 10 }}>
-				{videos.map((video) => <Video key={video.src} src={video.src} name={video.name} from={sourceOf(image)} />)}
-			</ui.box>
-		</ui.box>
 	);
 }
 
@@ -161,7 +147,7 @@ export function CommentEditor({ flux, issue, image }: { flux: Flux; issue: Issue
 						label="Comment"
 						options={mentionOptions(flux)}
 						images={editorImages(value, image)}
-						uploadMax={MAX_IMAGE_BYTES}
+						uploadMax={MAX_IMAGE_BYTES} uploadVideoMax={MAX_VIDEO_BYTES}
 						onChange={(next) => setDraft(key, next)}
 						onSubmit={send}
 						onUpload={(file) => upload(flux, key, file, "comment_image", keep, true)}

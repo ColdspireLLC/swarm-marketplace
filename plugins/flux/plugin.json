@@ -11,7 +11,6 @@
     "required": ["api:read", "storage", "network:*"],
     "api": ["read", "media"],
     "storage": true,
-    "fs": [{ "path": "@projects" }, { "path": "@temp" }, { "path": "@attachments" }],
     "network": ["*"],
     "localNetwork": true,
     "threads": true,

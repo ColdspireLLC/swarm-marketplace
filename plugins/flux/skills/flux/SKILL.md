@@ -90,10 +90,8 @@ swarm flux comment ABC-12 --body "Fixed: the sheet no longer covers the button.
 ```
 
 - A path is absolute, from the home folder (`~/…`), or from the folder
-  you run the command in. The file has to be in the thread's project or
-  worktree, in its temporary folder (`$TMPDIR`), or be a picture or video
-  Swarm kept for your reply (the path a screenshot or recording tool gave
-  you); copy one from elsewhere to `$TMPDIR` first.
+  you run the command in: any file you can read, on the machine you run
+  on. Put one with spaces in angle brackets: `![name](<my shot.png>)`.
 - PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB. Trim or
   scale down what's larger.
 - Describe it in the brackets: that's the picture's alternative text, and

@@ -70,26 +70,6 @@ export function writeImage(image: ImageTag, escape: (s: string) => string): stri
   return tag + ">";
 }
 
-/**
- * The videos in Markdown, outside its code, in order, once each: the images
- * (`![]()` and `<img>` alike) whose URL video says is one, each with its name.
- */
-export function videosIn(markdown: string, video: (src: string) => boolean): { src: string; name: string }[] {
-  const found: { at: number; src: string; name: string }[] = [];
-  if (!markdown.includes("![") && !/<img\b/i.test(markdown)) return found;
-  let at = 0;
-  mapOutsideCode(markdown, (part) => {
-    for (const m of part.matchAll(MARKDOWN_IMAGE)) if (video(m[2]!)) found.push({ at: at + m.index!, src: m[2]!, name: m[1]!.replace(/\\(.)/g, "$1") });
-    for (const m of part.matchAll(HTML_IMAGE)) {
-      const tag = readImageTag(m[0]);
-      if (tag && video(tag.src)) found.push({ at: at + m.index!, src: tag.src, name: tag.alt });
-    }
-    at += part.length;
-    return part;
-  });
-  return found.sort((a, b) => a.at - b.at).filter((v, i, all) => all.findIndex((o) => o.src === v.src) === i);
-}
-
 /** The source of each image in Markdown, `![]()` and `<img>` alike, in order. */
 export function imageSources(markdown: string): string[] {
   const found: { at: number; src: string }[] = [];
