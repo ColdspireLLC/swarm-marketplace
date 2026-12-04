@@ -18252,10 +18252,10 @@ import swarm4, { call as call6, hook, on as on2, settings as settings2, tool, ui
 import { ui as ui3 } from "swarm";
 
 // src/assets.ts
-var MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-var MAX_VIDEO_BYTES = 32 * 1024 * 1024 - 16 * 1024;
-var IMAGE_TOO_LARGE = "Images must be 10 MB or smaller";
-var VIDEO_TOO_LARGE = "Videos must be 32 MB or smaller";
+var MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+var MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
+var IMAGE_TOO_LARGE = "Images must be 25 MB or smaller";
+var VIDEO_TOO_LARGE = "Videos must be 1 GB or smaller";
 var MEDIA_WRONG_TYPE = "Upload a PNG, JPEG, GIF, or WebP image, or an MP4, MOV, or WebM video";
 var ASSET_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var VIDEO_URL = /\.(mp4|mov|webm)$/i;
@@ -38070,6 +38070,7 @@ function parseCommentAgent(value) {
 // src/client.ts
 var REQUEST_TIMEOUT_MS = 2e4;
 var MEDIA_TIMEOUT_MS = 18e4;
+var SEND_TIMEOUT_MS = 3 * 60 * 60 * 1e3;
 var FluxHttpError = class extends Error {
   constructor(status, message, body) {
     super(message);
@@ -38303,6 +38304,28 @@ var FluxClient = class {
       throw this.refused(response.status, parsed);
     }
     return response.body;
+  }
+  /**
+   * Where an upload goes, for a file Swarm sends itself (a command's
+   * io.sendFile, an editor's uploads.send), the script never holding it:
+   * a video of hundreds of MB goes that way. uploaded reads its answer.
+   */
+  uploadRequest(file2, entity) {
+    return { url: `${this.baseUrl}/assets`, headers: this.headers(), field: "file", fields: { entityType: entity }, name: file2.name, type: file2.type, timeout: SEND_TIMEOUT_MS };
+  }
+  /** The upload Flux made of a file sent to it, or its refusal. */
+  uploaded(sent) {
+    const parsed = parseJson(sent.body);
+    if (!sent.ok) throw this.refused(sent.status, parsed);
+    return uploadedAssetSchema.parse(parsed);
+  }
+  /** An upload's size in bytes, asked with a range of one byte; null where Flux doesn't say. */
+  async assetSize(id2, signal) {
+    const response = await this.send(`/assets/${encodeURIComponent(id2)}`, { headers: { accept: "image/*, video/*", range: "bytes=0-0" }, signal });
+    await response.body?.cancel().catch(() => {
+    });
+    const total = /\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1];
+    return response.status === 206 && total ? Number(total) : null;
   }
   /** Uploads a picture or a video. entity is what Flux files it as. */
   async upload(file2, entity, signal) {
@@ -78981,6 +79004,17 @@ ${ws.id}`;
       syncedAt: this.syncedAt
     };
   }
+  /**
+   * Uploads a file Swarm sends itself, with send (a command's
+   * io.sendFile of a named file, uploads.send of one a window handed
+   * over), so the script never holds it: a video of any size Flux takes.
+   * Returns the URL Markdown should use.
+   */
+  async uploadSent(send, type, name, entity) {
+    const client = this.requireClient();
+    const up = client.uploaded(await send(client.uploadRequest({ name, type }, entity)));
+    return up.url.startsWith("/") ? this.baseUrl + up.url : up.url;
+  }
   /** Uploads a picture or a video and returns the URL Markdown should use: a video's ends with its extension. */
   async uploadMedia(bytes, type, name, entity) {
     const up = await this.requireClient().upload({ name, type, bytes }, entity);
@@ -79867,40 +79901,43 @@ function localPath(address) {
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? "";
 var megabytes = (bytes) => `${(bytes / (1 << 20)).toFixed(1)} MB`;
-async function liftLocalMedia(markdown, read, upload2) {
+async function liftLocalMedia(markdown, files, upload2) {
   if (!markdown.includes("![")) return { markdown, uploaded: [] };
-  const files = /* @__PURE__ */ new Map();
+  const found2 = /* @__PURE__ */ new Map();
   const parts = markdown.split(CODE);
   for (let i2 = 0; i2 < parts.length; i2 += 2) {
     for (const match2 of parts[i2].matchAll(IMAGE)) {
       const path = localPath(match2[2]);
-      if (!path || files.has(path)) continue;
-      let bytes;
+      if (!path || found2.has(path)) continue;
+      let size3, head;
       try {
-        bytes = await read(path);
+        const stat = await files.statFile(path);
+        if (!stat) throw new MediaError(`no file at ${path}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in (one with spaces in angle brackets: ![name](<my shot.png>)).");
+        size3 = stat.size;
+        head = await files.readFile(path, { length: 64 });
       } catch (e) {
+        if (e instanceof MediaError) throw e;
         throw new MediaError(`can't read ${path}: ${e instanceof Error ? e.message : String(e)}`);
       }
-      if (!bytes) throw new MediaError(`no file at ${path}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in (one with spaces in angle brackets: ![name](<my shot.png>)).");
-      const kind = sniffMedia(bytes);
+      const kind = head ? sniffMedia(head) : null;
       if (!kind) throw new MediaError(`${path} isn't a picture or video Flux takes`, `${MEDIA_WRONG_TYPE}.`);
-      if (!kind.video && bytes.length > MAX_IMAGE_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
-      if (kind.video && bytes.length > MAX_VIDEO_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${VIDEO_TOO_LARGE}: trim the recording, or record it smaller.`);
+      if (!kind.video && size3 > MAX_IMAGE_BYTES) throw new MediaError(`${path} is ${megabytes(size3)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
+      if (kind.video && size3 > MAX_VIDEO_BYTES) throw new MediaError(`${path} is ${megabytes(size3)}`, `${VIDEO_TOO_LARGE}: trim the recording, or record it smaller.`);
       const stem = baseName(path).replace(/\.[^.]*$/, "") || (kind.video ? "video" : "image");
-      files.set(path, { bytes, type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video });
+      found2.set(path, { type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video, bytes: size3 });
     }
   }
-  if (files.size === 0) return { markdown, uploaded: [] };
+  if (found2.size === 0) return { markdown, uploaded: [] };
   const urls = /* @__PURE__ */ new Map();
   const uploaded = [];
-  for (const [path, file2] of files) {
-    urls.set(path, await upload2(file2.bytes, file2.type, file2.name));
-    uploaded.push({ path, video: file2.video, bytes: file2.bytes.length });
+  for (const [path, file2] of found2) {
+    urls.set(path, await upload2((request) => files.sendFile(path, request), file2.type, file2.name));
+    uploaded.push({ path, video: file2.video, bytes: file2.bytes });
   }
   for (let i2 = 0; i2 < parts.length; i2 += 2) {
     parts[i2] = parts[i2].replace(IMAGE, (whole, alt, address, title) => {
       const path = localPath(address);
-      const file2 = path ? files.get(path) : void 0;
+      const file2 = path ? found2.get(path) : void 0;
       if (!path || !file2) return whole;
       const name = alt || (file2.video ? file2.name.replace(/\.[^.]*$/, "") : "");
       return `![${name}](${urls.get(path)}${title})`;
@@ -80206,7 +80243,7 @@ Commands:
 Pictures and videos: in --description and --body, a Markdown image whose
 address is a file's path, not a URL, uploads that file to Flux and shows
 it there: ![The fixed sign-in](shots/sign-in.png), ![]($TMPDIR/flow.mp4).
-PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB.
+PNG, JPEG, GIF or WebP up to 25 MB; MP4, MOV or WebM up to 1 GB.
 
 Every connected workspace stays synced, the one selected in the window or
 not. Every command takes --json, and --flux NAME (a workspace's name or
@@ -80227,7 +80264,7 @@ function registerCli(resolve, owners = { ofThread: () => void 0, ofIssue: () => 
   const json2 = (io, v2) => io.print(JSON.stringify(v2, null, 2));
   const withMedia = async (markdown, io, entity) => {
     try {
-      return await liftLocalMedia(markdown, (path) => io.readFile(path), (bytes, type, name) => flux2.uploadMedia(bytes, type, name, entity));
+      return await liftLocalMedia(markdown, io, (send, type, name) => flux2.uploadSent(send, type, name, entity));
     } catch (e) {
       if (e instanceof MediaError) throw new CliError(e.message, e.hint);
       throw e;
@@ -80602,7 +80639,7 @@ Swarm threads: ${issue2.threadIds.join(", ")}` : ""));
 }
 
 // src/edit.tsx
-import swarm2, { call as call2, ui as ui11 } from "swarm";
+import swarm2, { call as call2, ui as ui11, uploads } from "swarm";
 
 // src/view.tsx
 import { ui as ui8 } from "swarm";
@@ -81400,9 +81437,14 @@ function editorImages(markdown, image) {
   return images;
 }
 var uploading = (markdown) => markdown.includes("flux-local:");
+function sendUpload(flux2, file2, entity) {
+  const handed = file2.file;
+  if (!handed) return flux2.uploadMedia(Uint8Array.fromBase64(file2.base64 ?? ""), file2.type, file2.name, entity);
+  return flux2.uploadSent((request) => uploads.send(handed, request), file2.type, file2.name, entity).finally(() => void uploads.release(handed));
+}
 function uploadInto(flux2, file2, entity, get2, set2) {
   const placeholder = "flux-local:" + file2.id;
-  void flux2.uploadMedia(Uint8Array.fromBase64(file2.base64), file2.type, file2.name, entity).then(
+  void sendUpload(flux2, file2, entity).then(
     (url2) => set2(get2().replaceAll(placeholder, url2)),
     (error62) => {
       set2(get2().replace(new RegExp(`!\\[[^\\]]*\\]\\(${placeholder}\\)`, "g"), ""));
@@ -81411,8 +81453,7 @@ function uploadInto(flux2, file2, entity, get2, set2) {
   );
 }
 function upload(flux2, key, file2, entity, save, keep2 = false) {
-  const bytes = Uint8Array.fromBase64(file2.base64);
-  void flux2.uploadMedia(bytes, file2.type, file2.name, entity).then(
+  void sendUpload(flux2, file2, entity).then(
     (url2) => finishUpload(key, file2.id, url2, save, keep2),
     (error62) => ui11.toast(error62 instanceof Error ? error62.message : String(error62))
   );
@@ -81861,6 +81902,7 @@ import { call as call4 } from "swarm";
 var IMAGES_PER_CALL = 5;
 var failure2 = (text3) => ({ content: [{ type: "text", text: text3 }], isError: true });
 var VIDEOS_PER_CALL = 2;
+var MAX_SAVED_VIDEO = 48 << 20;
 async function issueImages(flux2, params2, ctx) {
   await flux2.whenReady();
   const issue2 = flux2.findIssue(params2.issue);
@@ -81917,6 +81959,11 @@ async function issueVideos(flux2, detail2, wanted, thread) {
   for (const n of wanted.slice(0, VIDEOS_PER_CALL)) {
     const id2 = ids[n - 1];
     try {
+      const size3 = await flux2.requireClient().assetSize(id2);
+      if (size3 !== null && size3 > MAX_SAVED_VIDEO) {
+        lines.push(`[Video ${n}] ${place(id2)}: ${(size3 / (1 << 20)).toFixed(0)} MB, more than can be saved with this thread (${MAX_SAVED_VIDEO >> 20} MB). Ask the user to watch it in Flux: ${detail2.url}`);
+        continue;
+      }
       const asset = await flux2.requireClient().asset(id2, void 0, MEDIA_TIMEOUT_MS);
       const bytes = new Uint8Array(asset.bytes);
       const path = await call4("KeepMedia", { thread, file: base644(bytes) });

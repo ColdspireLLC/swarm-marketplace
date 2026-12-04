@@ -1,7 +1,7 @@
 // Descriptions and comments, in the editor Swarm draws. Typing stays in
 // the window; what it reports is written into the issue, descriptions
 // through the live Yjs document.
-import swarm, { call, ui, type ThreadSpawnOptions, type UIPlaceChoice } from "swarm";
+import swarm, { call, ui, uploads, type ThreadSpawnOptions, type UIEditorUpload, type UIPlaceChoice } from "swarm";
 import { Avatar, Markdown, type ImageOf } from "./view";
 import { clearDraft, drafted, editDraft, finishUpload, setDraft } from "./drafts";
 import type { Flux } from "./service";
@@ -42,20 +42,31 @@ export function editorImages(markdown: string, image: ImageOf) {
 	return images;
 }
 
-export type EditorFile = { id: string; name: string; type: string; base64: string };
+export type EditorFile = UIEditorUpload;
 
 /** Placeholder for a picture that's still uploading: the editor inserts it, and Flux won't take it. */
 export const uploading = (markdown: string) => markdown.includes("flux-local:");
 
 /**
- * Uploads a picture an editor took (pasted, dropped, or picked with /Image)
- * into a draft kept in the page's store, read with get and written with set:
- * its URL replaces the editor's placeholder, or the picture comes out when
- * it can't upload.
+ * Sends what an editor took to Flux, and gives its URL there: a picture's
+ * bytes, or a video, which the window handed Swarm's host (file) and
+ * Swarm sends from there, so the plugin never holds it.
+ */
+function sendUpload(flux: Flux, file: EditorFile, entity: "issue_image" | "comment_image"): Promise<string> {
+	const handed = file.file;
+	if (!handed) return flux.uploadMedia(Uint8Array.fromBase64(file.base64 ?? ""), file.type, file.name, entity);
+	return flux.uploadSent((request) => uploads.send(handed, request), file.type, file.name, entity).finally(() => void uploads.release(handed));
+}
+
+/**
+ * Uploads a picture or a video an editor took (pasted, dropped, or picked
+ * with /Image or /Video) into a draft kept in the page's store, read with
+ * get and written with set: its URL replaces the editor's placeholder, or
+ * it comes out when it can't upload.
  */
 export function uploadInto(flux: Flux, file: EditorFile, entity: "issue_image" | "comment_image", get: () => string, set: (markdown: string) => void) {
 	const placeholder = "flux-local:" + file.id;
-	void flux.uploadMedia(Uint8Array.fromBase64(file.base64), file.type, file.name, entity).then(
+	void sendUpload(flux, file, entity).then(
 		(url) => set(get().replaceAll(placeholder, url)),
 		(error: unknown) => {
 			set(get().replace(new RegExp(`!\\[[^\\]]*\\]\\(${placeholder}\\)`, "g"), ""));
@@ -64,9 +75,8 @@ export function uploadInto(flux: Flux, file: EditorFile, entity: "issue_image" |
 	);
 }
 
-function upload(flux: Flux, key: string, file: { id: string; name: string; type: string; base64: string }, entity: "issue_image" | "comment_image", save: (markdown: string) => Promise<void>, keep = false) {
-	const bytes = Uint8Array.fromBase64(file.base64);
-	void flux.uploadMedia(bytes, file.type, file.name, entity).then(
+function upload(flux: Flux, key: string, file: EditorFile, entity: "issue_image" | "comment_image", save: (markdown: string) => Promise<void>, keep = false) {
+	void sendUpload(flux, file, entity).then(
 		(url) => finishUpload(key, file.id, url, save, keep),
 		(error: unknown) => ui.toast(error instanceof Error ? error.message : String(error)),
 	);

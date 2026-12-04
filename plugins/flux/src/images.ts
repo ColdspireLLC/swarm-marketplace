@@ -12,8 +12,10 @@ export const IMAGES_PER_CALL = 5;
 
 const failure = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
 
-/** Videos per call: each is up to Flux's 32 MB. */
+/** Videos per call. */
 export const VIDEOS_PER_CALL = 2;
+/** The largest video saved to a file with a thread: it's read whole, through the plugin. */
+const MAX_SAVED_VIDEO = 48 << 20;
 
 export async function issueImages(flux: Flux, params: { issue: string; images?: number[]; videos?: number[] }, ctx?: ToolContext): Promise<ToolResult> {
 	await flux.whenReady();
@@ -78,6 +80,12 @@ async function issueVideos(flux: Flux, detail: ReturnType<Flux["detail"]>, wante
 	for (const n of wanted.slice(0, VIDEOS_PER_CALL)) {
 		const id = ids[n - 1]!;
 		try {
+			// Swarm keeps a video of 64 MB at most with a thread, and it comes through here whole.
+			const size = await flux.requireClient().assetSize(id);
+			if (size !== null && size > MAX_SAVED_VIDEO) {
+				lines.push(`[Video ${n}] ${place(id)}: ${(size / (1 << 20)).toFixed(0)} MB, more than can be saved with this thread (${MAX_SAVED_VIDEO >> 20} MB). Ask the user to watch it in Flux: ${detail.url}`);
+				continue;
+			}
 			const asset = await flux.requireClient().asset(id, undefined, MEDIA_TIMEOUT_MS);
 			const bytes = new Uint8Array(asset.bytes);
 			const path = await call("KeepMedia", { thread, file: base64(bytes) });

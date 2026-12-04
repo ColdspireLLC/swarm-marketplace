@@ -1,12 +1,16 @@
 // A small typed client for the Flux HTTP API (bb's). A response body streams
 // as it's read. The workspace stays live on GET /sync/events. Pictures go
-// up with POST /assets. Request bodies are read whole, 32 MB at most.
+// up with POST /assets. Request bodies through the script are read whole,
+// 32 MB at most: a file Swarm sends itself (uploadRequest) is any size.
 // Authenticated with a personal API token (Settings → API tokens in Flux).
+import type { FileRequest, FileSent } from "swarm";
 import { z } from "zod";
 
 const REQUEST_TIMEOUT_MS = 20_000;
-/** An upload's, and a video's read: Flux's 32 MB, over a slow line. */
+/** An upload's through the script, and a video's read to save it: tens of MB, over a slow line. */
 export const MEDIA_TIMEOUT_MS = 180_000;
+/** A file Swarm sends itself: up to Flux's 1 GB, over a slow line. */
+const SEND_TIMEOUT_MS = 3 * 60 * 60 * 1000;
 
 export class FluxHttpError extends Error {
   constructor(
@@ -333,6 +337,30 @@ export class FluxClient {
       throw this.refused(response.status, parsed);
     }
     return response.body;
+  }
+
+  /**
+   * Where an upload goes, for a file Swarm sends itself (a command's
+   * io.sendFile, an editor's uploads.send), the script never holding it:
+   * a video of hundreds of MB goes that way. uploaded reads its answer.
+   */
+  uploadRequest(file: { name: string; type: string }, entity: string): FileRequest {
+    return { url: `${this.baseUrl}/assets`, headers: this.headers(), field: "file", fields: { entityType: entity }, name: file.name, type: file.type, timeout: SEND_TIMEOUT_MS };
+  }
+
+  /** The upload Flux made of a file sent to it, or its refusal. */
+  uploaded(sent: FileSent): { id: string; url: string } {
+    const parsed = parseJson(sent.body);
+    if (!sent.ok) throw this.refused(sent.status, parsed);
+    return uploadedAssetSchema.parse(parsed);
+  }
+
+  /** An upload's size in bytes, asked with a range of one byte; null where Flux doesn't say. */
+  async assetSize(id: string, signal?: AbortSignal): Promise<number | null> {
+    const response = await this.send(`/assets/${encodeURIComponent(id)}`, { headers: { accept: "image/*, video/*", range: "bytes=0-0" }, signal });
+    await response.body?.cancel().catch(() => {});
+    const total = /\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1];
+    return response.status === 206 && total ? Number(total) : null;
   }
 
   /** Uploads a picture or a video. entity is what Flux files it as. */

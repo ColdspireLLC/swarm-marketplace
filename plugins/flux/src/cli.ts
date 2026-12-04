@@ -169,7 +169,7 @@ Commands:
 Pictures and videos: in --description and --body, a Markdown image whose
 address is a file's path, not a URL, uploads that file to Flux and shows
 it there: ![The fixed sign-in](shots/sign-in.png), ![](\$TMPDIR/flow.mp4).
-PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB.
+PNG, JPEG, GIF or WebP up to 25 MB; MP4, MOV or WebM up to 1 GB.
 
 Every connected workspace stays synced, the one selected in the window or
 not. Every command takes --json, and --flux NAME (a workspace's name or
@@ -213,7 +213,7 @@ export function registerCli(resolve: (name?: string) => Flux, owners: Owners = {
 	// uploaded to Flux, their URLs in the paths' place (attach.ts).
 	const withMedia = async (markdown: string, io: CommandIO, entity: "issue_image" | "comment_image"): Promise<{ markdown: string; uploaded: Uploaded[] }> => {
 		try {
-			return await liftLocalMedia(markdown, (path) => io.readFile(path), (bytes, type, name) => flux.uploadMedia(bytes, type, name, entity));
+			return await liftLocalMedia(markdown, io, (send, type, name) => flux.uploadSent(send, type, name, entity));
 		} catch (e) {
 			if (e instanceof MediaError) throw new CliError(e.message, e.hint);
 			throw e;

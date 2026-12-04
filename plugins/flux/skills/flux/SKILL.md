@@ -92,7 +92,7 @@ swarm flux comment ABC-12 --body "Fixed: the sheet no longer covers the button.
 - A path is absolute, from the home folder (`~/…`), or from the folder
   you run the command in: any file you can read, on the machine you run
   on. Put one with spaces in angle brackets: `![name](<my shot.png>)`.
-- PNG, JPEG, GIF or WebP up to 10 MB; MP4, MOV or WebM up to 32 MB. Trim or
+- PNG, JPEG, GIF or WebP up to 25 MB; MP4, MOV or WebM up to 1 GB. Trim or
   scale down what's larger.
 - Describe it in the brackets: that's the picture's alternative text, and
   the video's name.

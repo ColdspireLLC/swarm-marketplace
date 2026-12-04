@@ -3,7 +3,7 @@
 // stream (GET /sync/events), and changed by pushes of whole items,
 // retried when another change won. Ported from bb's service.ts and
 // replica.ts, which kept it in SQLite.
-import swarm, { storage, ui, type UIComputed as Computed } from "swarm";
+import swarm, { storage, ui, type FileRequest, type FileSent, type UIComputed as Computed } from "swarm";
 import { z } from "zod";
 import type { CommentAgent } from "./agent";
 import { parseCommentAgent } from "./agent";
@@ -1589,6 +1589,18 @@ export class Flux {
 			dropped: this.dropped,
 			syncedAt: this.syncedAt,
 		};
+	}
+
+	/**
+	 * Uploads a file Swarm sends itself, with send (a command's
+	 * io.sendFile of a named file, uploads.send of one a window handed
+	 * over), so the script never holds it: a video of any size Flux takes.
+	 * Returns the URL Markdown should use.
+	 */
+	async uploadSent(send: (request: FileRequest) => Promise<FileSent>, type: string, name: string, entity: "issue_image" | "comment_image"): Promise<string> {
+		const client = this.requireClient();
+		const up = client.uploaded(await send(client.uploadRequest({ name, type }, entity)));
+		return up.url.startsWith("/") ? this.baseUrl + up.url : up.url;
 	}
 
 	/** Uploads a picture or a video and returns the URL Markdown should use: a video's ends with its extension. */

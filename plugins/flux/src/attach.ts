@@ -4,7 +4,9 @@
 // a screenshot, a recording. It's uploaded to Flux, and its URL there takes
 // the path's place, as a picture pasted into Flux's editor: the same way an
 // agent shows a file in its reply in Swarm. Swarm reads the file for the
-// command (io.readFile), wherever it is, since the command line named it.
+// command, wherever it is, since the command line named it, and sends it
+// to Flux itself (io.sendFile): the plugin never holds it.
+import type { CommandIO, FileRequest, FileSent } from "swarm";
 import { IMAGE_TOO_LARGE, MAX_IMAGE_BYTES, MAX_VIDEO_BYTES, MEDIA_WRONG_TYPE, VIDEO_TOO_LARGE, fluxAssetId, sniffMedia } from "./assets";
 
 /** `![alt](path "title")`, the path bare or in angle brackets (one with spaces). */
@@ -26,8 +28,11 @@ export interface Uploaded {
 	bytes: number;
 }
 
-/** Reads a file the command line names, as the command's io does: null for none there. */
-export type ReadFile = (path: string) => Promise<Uint8Array | null>;
+/** The files the command line names, as the command's io has them: one's size, its first bytes, and it sent. */
+export type Files = Pick<CommandIO, "statFile" | "readFile" | "sendFile">;
+
+/** Sends a file to Flux, which Swarm does itself: the request is where it goes. */
+export type Send = (request: FileRequest) => Promise<FileSent>;
 
 /**
  * The file an image's address names, as the command line wrote it; null
@@ -49,46 +54,52 @@ const megabytes = (bytes: number) => `${(bytes / (1 << 20)).toFixed(1)} MB`;
 
 /**
  * Markdown with the files its images name by path uploaded (once each),
- * and Flux's URLs in their place; images in code stay as written. Nothing
- * is uploaded when a file isn't there, can't be read, or isn't a picture or
- * video Flux takes: that's a MediaError, and the Markdown isn't sent.
+ * and Flux's URLs in their place; images in code stay as written. Each
+ * file is told by its first bytes, and Swarm sends it to Flux itself, so
+ * a video of any size Flux takes goes without the plugin holding it.
+ * Nothing is uploaded when a file isn't there, can't be read, or isn't a
+ * picture or video Flux takes: that's a MediaError, and the Markdown
+ * isn't sent.
  */
-export async function liftLocalMedia(markdown: string, read: ReadFile, upload: (bytes: Uint8Array, type: string, name: string) => Promise<string>): Promise<{ markdown: string; uploaded: Uploaded[] }> {
+export async function liftLocalMedia(markdown: string, files: Files, upload: (send: Send, type: string, name: string) => Promise<string>): Promise<{ markdown: string; uploaded: Uploaded[] }> {
 	if (!markdown.includes("![")) return { markdown, uploaded: [] };
-	// Read them all before any goes up, so a wrong path uploads nothing.
-	const files = new Map<string, { bytes: Uint8Array; type: string; name: string; video: boolean }>();
+	// Look at them all before any goes up, so a wrong path uploads nothing.
+	const found = new Map<string, { type: string; name: string; video: boolean; bytes: number }>();
 	const parts = markdown.split(CODE);
 	for (let i = 0; i < parts.length; i += 2) {
 		for (const match of parts[i]!.matchAll(IMAGE)) {
 			const path = localPath(match[2]!);
-			if (!path || files.has(path)) continue;
-			let bytes: Uint8Array | null;
+			if (!path || found.has(path)) continue;
+			let size: number, head: Uint8Array | null;
 			try {
-				bytes = await read(path);
+				const stat = await files.statFile(path);
+				if (!stat) throw new MediaError(`no file at ${path}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in (one with spaces in angle brackets: ![name](<my shot.png>)).");
+				size = stat.size;
+				head = await files.readFile(path, { length: 64 });
 			} catch (e) {
+				if (e instanceof MediaError) throw e;
 				throw new MediaError(`can't read ${path}: ${e instanceof Error ? e.message : String(e)}`);
 			}
-			if (!bytes) throw new MediaError(`no file at ${path}`, "In Markdown for Flux, an image whose address isn't a URL is a file to upload: give its path, absolute or from the folder the command runs in (one with spaces in angle brackets: ![name](<my shot.png>)).");
-			const kind = sniffMedia(bytes);
+			const kind = head ? sniffMedia(head) : null;
 			if (!kind) throw new MediaError(`${path} isn't a picture or video Flux takes`, `${MEDIA_WRONG_TYPE}.`);
-			if (!kind.video && bytes.length > MAX_IMAGE_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
-			if (kind.video && bytes.length > MAX_VIDEO_BYTES) throw new MediaError(`${path} is ${megabytes(bytes.length)}`, `${VIDEO_TOO_LARGE}: trim the recording, or record it smaller.`);
+			if (!kind.video && size > MAX_IMAGE_BYTES) throw new MediaError(`${path} is ${megabytes(size)}`, `${IMAGE_TOO_LARGE}: scale the picture down, or save it as a JPEG.`);
+			if (kind.video && size > MAX_VIDEO_BYTES) throw new MediaError(`${path} is ${megabytes(size)}`, `${VIDEO_TOO_LARGE}: trim the recording, or record it smaller.`);
 			// Named by what it is, whatever the file was called.
 			const stem = baseName(path).replace(/\.[^.]*$/, "") || (kind.video ? "video" : "image");
-			files.set(path, { bytes, type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video });
+			found.set(path, { type: kind.type, name: `${stem}.${kind.extension}`, video: kind.video, bytes: size });
 		}
 	}
-	if (files.size === 0) return { markdown, uploaded: [] };
+	if (found.size === 0) return { markdown, uploaded: [] };
 	const urls = new Map<string, string>();
 	const uploaded: Uploaded[] = [];
-	for (const [path, file] of files) {
-		urls.set(path, await upload(file.bytes, file.type, file.name));
-		uploaded.push({ path, video: file.video, bytes: file.bytes.length });
+	for (const [path, file] of found) {
+		urls.set(path, await upload((request) => files.sendFile(path, request), file.type, file.name));
+		uploaded.push({ path, video: file.video, bytes: file.bytes });
 	}
 	for (let i = 0; i < parts.length; i += 2) {
 		parts[i] = parts[i]!.replace(IMAGE, (whole, alt: string, address: string, title: string) => {
 			const path = localPath(address);
-			const file = path ? files.get(path) : undefined;
+			const file = path ? found.get(path) : undefined;
 			if (!path || !file) return whole;
 			// A video is named by its description in Flux: its file's name, when it has none.
 			const name = alt || (file.video ? file.name.replace(/\.[^.]*$/, "") : "");

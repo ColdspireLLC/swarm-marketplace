@@ -11,21 +11,18 @@ export const IMAGE_TYPES = [
   "image/webp",
 ] as const;
 
-/** An image in an issue or a comment: a screenshot of a large screen fits. */
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+/** An image in an issue or a comment: what Swarm shows of one in a thread. */
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 /** The video types Flux accepts in an issue or a comment. */
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
 
-/**
- * A video: Flux's 32 MiB, less the form around it, since Swarm sends a
- * request's body whole, 32 MiB at most.
- */
-export const MAX_VIDEO_BYTES = 32 * 1024 * 1024 - 16 * 1024;
+/** A video: Flux's 1 GiB, which is as much as Swarm's player plays. Swarm sends one itself, so the plugin never holds it. */
+export const MAX_VIDEO_BYTES = 1024 * 1024 * 1024;
 
 /** Flux's own error wording for the limits. */
-export const IMAGE_TOO_LARGE = "Images must be 10 MB or smaller";
-export const VIDEO_TOO_LARGE = "Videos must be 32 MB or smaller";
+export const IMAGE_TOO_LARGE = "Images must be 25 MB or smaller";
+export const VIDEO_TOO_LARGE = "Videos must be 1 GB or smaller";
 export const IMAGE_WRONG_TYPE = "Upload a PNG, JPEG, GIF, or WebP image";
 export const MEDIA_WRONG_TYPE = "Upload a PNG, JPEG, GIF, or WebP image, or an MP4, MOV, or WebM video";
 
