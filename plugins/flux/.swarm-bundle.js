@@ -40524,7 +40524,14 @@ function markdownToHtml(markdown, options) {
   const html = createMarked(options.baseUrl).parse(markdown.trim(), {
     async: false
   });
-  return linkMentions(html.trim(), options.members);
+  return linkMentions(liftVideos(html.trim()), options.members);
+}
+function liftVideos(html) {
+  if (!html.includes("<video ")) return html;
+  return html.replace(
+    /<p>((?:\s*<video [^>]*><\/video>)+)\s*<\/p>/g,
+    (paragraph) => (paragraph.match(/<video [^>]*><\/video>/g) ?? []).join("\n")
+  );
 }
 var converted = /* @__PURE__ */ new Map();
 var convertedSize = 0;

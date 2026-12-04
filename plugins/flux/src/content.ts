@@ -161,7 +161,22 @@ export function markdownToHtml(
   const html = createMarked(options.baseUrl).parse(markdown.trim(), {
     async: false,
   });
-  return linkMentions(html.trim(), options.members);
+  return linkMentions(liftVideos(html.trim()), options.members);
+}
+
+/**
+ * Takes the videos of a paragraph that holds nothing else out of it: a
+ * video is a block of its own in Flux's documents, and one left in a
+ * paragraph reads back as an empty paragraph before it. Markdown writes it
+ * as an image, which is in a paragraph. Only the renderer above makes a
+ * `<video` (raw HTML is written as text).
+ */
+function liftVideos(html: string): string {
+  if (!html.includes("<video ")) return html;
+  return html.replace(
+    /<p>((?:\s*<video [^>]*><\/video>)+)\s*<\/p>/g,
+    (paragraph) => (paragraph.match(/<video [^>]*><\/video>/g) ?? []).join("\n"),
+  );
 }
 
 /** The Markdown of HTML lately converted, by what it was of: oldest first. */

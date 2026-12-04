@@ -1140,7 +1140,8 @@ test("an agent's comment puts a picture and a video in Flux, from the files its 
 	const comment = [...items.values()].find((i) => i.body?.type === "comment" && i.body.issueId === "i2")!;
 	const html = String(comment.body!.body);
 	expect(html).toContain(`<img src="/assets/${uploadOf(0)}" alt="The loop, gone">`);
-	expect(html).toMatch(new RegExp(`<video src="/assets/${uploadOf(1)}\\.mp4" controls title="shown-[0-9a-f]+"></video>`));
+	// A block of its own, not in a paragraph, as Flux's editor has a video.
+	expect(html).toMatch(new RegExp(`</p>\n<video src="/assets/${uploadOf(1)}\\.mp4" controls title="shown-[0-9a-f]+"></video>\n<p>`));
 	expect(html).toContain(`<code>![x](${shot})</code>`);
 	// A description's, the same; the same file twice goes up once.
 	const described = await t.runIn(th, "update", "ABC-2", "--description", `![Before](${shot}) and again ![After](${shot})`);
