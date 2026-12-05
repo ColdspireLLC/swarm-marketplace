@@ -58,10 +58,19 @@ function draftOf(v: EnvVar | undefined, preview: boolean): Draft {
 	};
 }
 
+/** The changes asked, one after another: one asked while another still runs (a delete confirmed as an add reloads the list) waits for it, rather than going undone. */
+let changing: Promise<void> = Promise.resolve();
+
 /** Runs a change, then reads the variables again. */
-async function change(r: Resource, o: Opened, e: Editing, fn: () => Promise<unknown>, done: string) {
+function change(r: Resource, o: Opened, e: Editing, fn: () => Promise<unknown>, done: string): Promise<void> {
+	const run = changing.then(() => changeNow(r, o, e, fn, done));
+	changing = run.catch(() => {});
+	return run;
+}
+
+async function changeNow(r: Resource, o: Opened, e: Editing, fn: () => Promise<unknown>, done: string) {
 	const c = conn();
-	if (!c || e.busy) return;
+	if (!c) return;
 	e.busy = true;
 	e.err = "";
 	ui.update();
