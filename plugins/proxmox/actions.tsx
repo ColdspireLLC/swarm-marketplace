@@ -9,6 +9,7 @@ import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBa
 import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { bone, pickBone, rowBones } from "./bones";
+import { scheduleSections } from "./schedules";
 
 /** Nodes online, other than this one: where a guest can move or be cloned to. */
 export const otherNodes = (node: string) => nodes().filter((n) => n.status === "online" && n.node !== node).map((n) => n.node!);
@@ -353,6 +354,7 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 		<ui.box style={{ gap: 18 }}>
 			{state.backupsErr ? problem(state.backupsErr) : null}
 			{q ? null : backupStores(all)}
+			{q ? null : scheduleSections(open, openIn)}
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead("Guests")}
 				<ui.text style={{ fontSize: "small", color: "text2", paddingLeft: phone.on ? 4 : 0, paddingBottom: 2 }}>
@@ -388,7 +390,7 @@ function backupStores(all: Backup[]): Child {
 							<ui.icon icon={pbs ? "vault" : "hard-drive"} style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 								<ui.text style={{ fontWeight: 500, ...line }}>{s.storage}</ui.text>
-								<ui.text style={{ ...faint, ...line }}>{[pbs ? "Proxmox Backup Server" : s.plugintype, s.shared ? "shared" : s.node, `${mine.length} ${mine.length === 1 ? "backup" : "backups"}`, newest ? `newest ${api.ago(newest)}` : ""].filter(Boolean).join(" · ")}</ui.text>
+								<ui.text style={{ ...faint, ...line, ...(phone.on ? { whiteSpace: "normal" } : {}) }}>{[pbs ? "Proxmox Backup Server" : s.plugintype, s.shared ? "shared" : s.node, `${mine.length} ${mine.length === 1 ? "backup" : "backups"}`, newest ? `newest ${api.ago(newest)}` : ""].filter(Boolean).join(" · ")}</ui.text>
 							</ui.box>
 							{failed ? badge("red", `${failed} failed verify`) : null}
 							<ui.box style={{ width: phone.on ? 70 : 130, gap: 4, flexShrink: 0 }}>

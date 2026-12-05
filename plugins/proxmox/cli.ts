@@ -5,7 +5,10 @@ import type { Conn, Guest, Power, Resource } from "./pve";
 import { connOf, current, serverNamed, servers } from "./servers";
 import { TASK_POLL } from "./store";
 import * as exec from "./exec";
+import { addCloudInitDrive, agentLine, cpuLine, HwError, passThrough, pciShown, pciTable, withOpts } from "./hw";
+import { hardwareCommands } from "./clihw";
 import { diskTemp, readSensors, tempRows, type Sensor, type SensorSource } from "./temps";
+import { storageCommands } from "./clistorage";
 
 /** The server a command names (--server), else the one shown: how to reach it, or null when there's none. */
 function connFor(server: unknown): Conn | null {
@@ -21,15 +24,19 @@ function needFor(server: unknown): Conn {
 	return c;
 }
 
-const json = { json: { type: "boolean", description: "Print JSON, for a script or another command to read." } } as const;
+export const json = { json: { type: "boolean", description: "Print JSON, for a script or another command to read." } } as const;
 const guestArg = { name: "guest", description: "A VM's or container's vmid or name", required: true };
 
 /** Wraps a command's run: need is its server's Conn (--server's), and Proxmox's refusals are the CLI's errors. */
-function guard<I extends { options: Record<string, unknown> }>(fn: (input: I, io: CommandIO, need: () => Conn) => Promise<void | number>) {
+export function guard<I extends { options: Record<string, unknown> }>(fn: (input: I, io: CommandIO, need: () => Conn) => Promise<void | number>) {
 	return async (input: I, io: CommandIO) => {
 		try {
 			return await fn(input, io, () => needFor(input.options.server));
 		} catch (e) {
+			if (e instanceof HwError) {
+				for (const n of e.notes) io.print(n);
+				throw new PluginCliError(e.message, { code: e.code, hint: e.hint });
+			}
 			if (e instanceof api.PveError) {
 				const code = e.certificate ? "certificate" : e.status === 401 ? "unauthorized" : e.status === 403 ? "forbidden" : e.status === 404 ? "not_found" : "proxmox_error";
 				throw new PluginCliError(e.message, { code, hint: e.certificate ? "Trust its certificate in Swarm: Settings, Proxmox." : e.code === "tfa" ? "Sign in again in Swarm: Settings, Proxmox." : undefined });
@@ -68,7 +75,7 @@ const guestLine = (g: Guest) => {
 };
 
 /** Starts a task, and waits for it unless told not to: its exit code, 0 when it ended well. */
-async function runTask(c: Conn, upid: string, done: string, wait: boolean, io: CommandIO): Promise<number> {
+export async function runTask(c: Conn, upid: string, done: string, wait: boolean, io: CommandIO): Promise<number> {
 	if (!wait) {
 		io.print(`Started: ${upid}`);
 		return 0;
@@ -83,7 +90,7 @@ async function runTask(c: Conn, upid: string, done: string, wait: boolean, io: C
 	return 1;
 }
 
-const noWait = { "no-wait": { type: "boolean", description: "Return once Proxmox has started it, with its task's UPID, not once it's done." } } as const;
+export const noWait = { "no-wait": { type: "boolean", description: "Return once Proxmox has started it, with its task's UPID, not once it's done." } } as const;
 
 function powerCommand(what: Power, summary: string, done: string) {
 	return cliCommand({
@@ -318,7 +325,7 @@ export function registerCli() {
 				}),
 			}),
 			set: cliCommand({
-				summary: "Change a guest's name, cores, memory, a VM's memory floor, start at boot or tags",
+				summary: "Change a guest's name, CPU, memory, swap, start at boot and order, protection, guest agent, OS type, a container's features, notes or tags",
 				positionals: [guestArg],
 				options: {
 					name: { type: "string", description: "Its new name" },
@@ -328,6 +335,19 @@ export function registerCli() {
 					onboot: { type: "enum", values: ["yes", "no"], description: "Whether it starts as its node does" },
 					tags: { type: "string", description: "Its tags, separated by commas or spaces, in place of those it has; \"\" for none" },
 					machine: { type: "string", description: "A VM's machine: q35 (PCI-Express passthrough needs it) or i440fx; it takes hold at its next start" },
+					sockets: { type: "number", description: "A VM's sockets: its cores are cores × sockets" },
+					"cpu-type": { type: "string", description: "A VM's CPU type: host (all the node's CPU has, but no live moves between unlike nodes), x86-64-v2-AES, x86-64-v3, kvm64…" },
+					"cpu-limit": { type: "number", description: "A ceiling on its CPU, in cores (1.5); 0 for none" },
+					swap: { type: "number", description: "A container's swap, in MiB" },
+					protection: { type: "enum", values: ["yes", "no"], description: "Whether Proxmox refuses to delete it or its disks" },
+					agent: { type: "enum", values: ["yes", "no"], description: "Whether Proxmox talks to the QEMU guest agent in a VM (for its addresses, a clean shutdown, exec)" },
+					"start-order": { type: "number", description: "Where it starts among the guests that start at boot (1 first); 0 for any order" },
+					"start-delay": { type: "number", description: "Seconds to wait after it starts before the next one does" },
+					ostype: { type: "string", description: "What it runs: l26 (Linux), win11, win10, other… for a VM; debian, ubuntu, alpine… for a container" },
+					nesting: { type: "enum", values: ["yes", "no"], description: "Whether a container may run containers (Docker) or systemd's sandboxing in it" },
+					keyctl: { type: "enum", values: ["yes", "no"], description: "Whether an unprivileged container may use the kernel's keyring (Docker needs it)" },
+					fuse: { type: "enum", values: ["yes", "no"], description: "Whether a container may mount FUSE filesystems" },
+					notes: { type: "string", description: "Its notes, in Markdown, in place of those it has; \"\" for none" },
 				},
 				run: guard(async ({ positionals, options }, io, need) => {
 					const c = need();
@@ -344,13 +364,61 @@ export function registerCli() {
 						ch.balloon = min;
 					}
 					if (options.onboot !== undefined) ch.onboot = options.onboot === "yes";
+					const vmOnly = (o: string) => {
+						if (options[o] !== undefined && g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: --${o} is a VM's.`, { code: "container" });
+					};
+					const ctOnly = (o: string) => {
+						if (options[o] !== undefined && g.type !== "lxc") throw new PluginCliError(`${api.guestName(g)} is a VM: --${o} is a container's.`, { code: "vm" });
+					};
+					["sockets", "cpu-type", "agent"].forEach(vmOnly);
+					["swap", "nesting", "keyctl", "fuse"].forEach(ctOnly);
+					const cfgNow = Object.keys(options).some((k) => ["cpu-type", "agent", "start-order", "start-delay", "nesting", "keyctl", "fuse"].includes(k) && options[k] !== undefined) ? await api.guestConfig(c, g) : {};
+					if (options.sockets !== undefined) {
+						if (!Number.isInteger(options.sockets) || (options.sockets as number) < 1 || (options.sockets as number) > 4) throw new PluginCliError("Sockets are 1 to 4.", { code: "bad_value" });
+						ch.sockets = options.sockets as number;
+					}
+					if (options["cpu-type"] !== undefined) {
+						const t = String(options["cpu-type"]);
+						if (!/^[A-Za-z0-9_.-]+$/.test(t)) throw new PluginCliError(`${t} isn't a CPU type: host, x86-64-v2-AES, kvm64…`, { code: "bad_value" });
+						ch.cpu = cpuLine(String(cfgNow.cpu ?? ""), t);
+					}
+					if (options["cpu-limit"] !== undefined) {
+						const l = options["cpu-limit"] as number;
+						if (!(l >= 0 && l <= 128)) throw new PluginCliError("Its CPU limit is 0 (none) to 128 cores.", { code: "bad_value" });
+						ch.cpulimit = l;
+					}
+					if (options.swap !== undefined) {
+						if (!Number.isInteger(options.swap) || (options.swap as number) < 0) throw new PluginCliError("Swap is a whole number of MiB, 0 or more.", { code: "bad_value" });
+						ch.swap = options.swap as number;
+					}
+					if (options.protection !== undefined) ch.protection = options.protection === "yes";
+					if (options.agent !== undefined) ch.agent = agentLine(String(cfgNow.agent ?? ""), options.agent === "yes");
+					if (options["start-order"] !== undefined || options["start-delay"] !== undefined) {
+						const st = String(cfgNow.startup ?? "");
+						const order = options["start-order"] as number | undefined;
+						const up = options["start-delay"] as number | undefined;
+						if (order !== undefined && !(Number.isInteger(order) && order >= 0)) throw new PluginCliError("Its start order is a whole number: 1 first, 0 for any.", { code: "bad_value" });
+						if (up !== undefined && !(Number.isInteger(up) && up >= 0)) throw new PluginCliError("Its start delay is a whole number of seconds.", { code: "bad_value" });
+						ch.startup = withOpts(st ? (st.includes("=") ? st : `order=${st}`) : "", { ...(order !== undefined ? { order: order ? String(order) : undefined } : {}), ...(up !== undefined ? { up: up ? String(up) : undefined } : {}) }, "");
+					}
+					if (options.ostype !== undefined) {
+						const t = String(options.ostype);
+						if (!api.osTypes(g.type).some((o) => o.value === t)) throw new PluginCliError(`${t} isn't an OS type for a ${g.type === "qemu" ? "VM" : "container"}: ${api.osTypes(g.type).map((o) => o.value).join(", ")}.`, { code: "bad_value" });
+						ch.ostype = t;
+					}
+					if (options.nesting !== undefined || options.keyctl !== undefined || options.fuse !== undefined) {
+						const set: Record<string, string | undefined> = {};
+						for (const f of ["nesting", "keyctl", "fuse"]) if (options[f] !== undefined) set[f] = options[f] === "yes" ? "1" : undefined;
+						ch.features = withOpts(String(cfgNow.features ?? ""), set, "");
+					}
+					if (options.notes !== undefined) ch.description = String(options.notes);
 					if (options.tags !== undefined) ch.tags = String(options.tags).split(/[\s,;]+/).filter(Boolean);
 					const machine = options.machine as string | undefined;
 					if (machine !== undefined) {
 						if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM has a machine type.`, { code: "container" });
 						if (!/^(q35|i440fx|pc|pc-(q35|i440fx)-\d+\.\d+(\+pve\d+)?)$/.test(machine)) throw new PluginCliError(`${machine} isn't a machine: q35 or i440fx (or a versioned one, pc-q35-9.0).`, { code: "bad_value" });
 					}
-					if (!Object.keys(ch).length && machine === undefined) throw new PluginCliError("Say what to change: --name, --cores, --memory, --min-memory, --onboot, --tags or --machine.", { code: "nothing" });
+					if (!Object.keys(ch).length && machine === undefined) throw new PluginCliError("Say what to change: --name, --cores, --sockets, --cpu-type, --cpu-limit, --memory, --min-memory, --swap, --onboot, --start-order, --start-delay, --protection, --agent, --ostype, --nesting, --keyctl, --fuse, --notes, --tags or --machine.", { code: "nothing" });
 					const bad = (ch.tags ?? []).find((t) => !api.tagOk(t));
 					if (bad) throw new PluginCliError(`${bad} isn't a tag: letters, digits and - _ + .`, { code: "bad_tag" });
 					if (Object.keys(ch).length) await api.setConfig(c, g, ch);
@@ -398,12 +466,18 @@ export function registerCli() {
 					"search-domain": { type: "string", description: "Its DNS search domain" },
 					upgrade: { type: "enum", values: ["yes", "no"], description: "Whether it upgrades its packages at first boot" },
 					regenerate: { type: "boolean", description: "Rebuild its cloud-init drive now, not at its next start (a running VM still reads it as it boots)" },
+					"add-drive": { type: "string", description: "Give it a cloud-init drive, on this storage, where it has none" },
 				},
 				run: guard(async ({ positionals, options }, io, need) => {
 					const c = need();
 					const g = await guestOf(c, positionals.guest as string);
 					if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: cloud-init is a VM's. A container takes its user's SSH key when it's made.`, { code: "container" });
-					const cfg = await api.guestConfig(c, g);
+					let cfg = await api.guestConfig(c, g);
+					if (options["add-drive"] !== undefined) {
+						const key = await addCloudInitDrive(c, g, cfg, String(options["add-drive"]));
+						io.print(`Gave ${api.guestName(g)} a cloud-init drive, ${key} on ${options["add-drive"]}.`);
+						cfg = await api.guestConfig(c, g);
+					}
 					const ci = api.cloudInitOf(cfg);
 					const ch: api.CloudInitChanges = {};
 					if (options.user !== undefined) {
@@ -467,20 +541,10 @@ export function registerCli() {
 					const res = await api.resources(c);
 					const node = (options.node as string | undefined) ?? res.find((r) => r.type === "node" && r.status === "online")?.node;
 					if (!node) throw new PluginCliError("No node is online.", { code: "no_node" });
-					const vms = res.filter((r): r is Guest => r.type === "qemu" && r.node === node && !r.template) as Guest[];
-					const [devs, maps, cfgs] = await Promise.all([
-						api.hostPci(c, node),
-						api.pciMappings(c).catch(() => [] as api.PciMapping[]),
-						Promise.all(vms.map((g) => api.guestConfig(c, g).catch(() => ({}) as Record<string, string | number>))),
-					]);
-					const rows = devs.map((d) => {
-						const mapping = api.mappingFor(maps, node, d.id) ?? api.mappingFor(maps, node, d.id.replace(/\.\d$/, ""));
-						const usedBy = vms.filter((_, i) => api.pciSlots(cfgs[i]!).some((x) => (x.path && (x.path === d.id || d.id.startsWith(`${x.path}.`))) || (x.mapping && x.mapping === mapping))).map((g) => `${api.guestName(g)} (${g.vmid})`);
-						return { ...d, gpu: /^0x03/.test(d.class), mapping: mapping ?? null, usedBy };
-					});
+					const rows = await pciTable(c, node, res);
 					if (options.json) return io.print(JSON.stringify(rows));
 					// Bridges' and the IOMMU's own (no group) can't be passed through; disks', networks', audio and USB only matter in use.
-					const shown = rows.filter((r) => r.iommugroup >= 0 && (r.gpu || r.mapping || r.usedBy.length || !/^0x0(1|2|4|c)/.test(r.class)));
+					const shown = rows.filter(pciShown);
 					for (const r of [...shown.filter((x) => x.gpu), ...shown.filter((x) => !x.gpu)]) {
 						io.print(`${r.id}  ${[r.vendor_name, r.device_name].filter(Boolean).join(" ")}${r.gpu ? " [GPU]" : ""}  IOMMU group ${r.iommugroup}${r.mapping ? `, mapping ${r.mapping}` : ""}${r.usedBy.length ? `, in ${r.usedBy.join(", ")}` : ""}`);
 					}
@@ -500,54 +564,10 @@ export function registerCli() {
 				run: guard(async ({ positionals, options }, io, need) => {
 					const c = need();
 					const g = await guestOf(c, positionals.guest as string);
-					if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM takes a PCI device.`, { code: "container" });
-					const cfg = await api.guestConfig(c, g);
-					if (options.pcie && !api.isQ35(cfg)) throw new PluginCliError(`${api.guestName(g)}'s machine isn't q35, which PCI-Express needs.`, { code: "not_q35", hint: `swarm proxmox set ${g.vmid} --machine q35` });
-					const slot = api.freePciSlot(cfg);
-					if (!slot) throw new PluginCliError(`${api.guestName(g)} has every PCI slot taken.`, { code: "no_slot" });
-					const maps = await api.pciMappings(c).catch((e) => {
-						throw e instanceof api.PveError && e.status === 501 ? new PluginCliError("This Proxmox has no PCI mappings: they came in Proxmox VE 8.0. Pass the device through in Proxmox, as root@pam.", { code: "too_old" }) : e;
-					});
-					const what = String(positionals.device);
-					let mapping = maps.find((m) => m.id === what)?.id;
-					// The device's path on this node: from its mapping, or the address given.
-					let devPath = maps.find((m) => m.id === what)?.map.map((e) => api.parseOpts(e).opts).find((o) => o.node === g.node)?.path?.toLowerCase();
-					let made = false;
-					if (!mapping) {
-						const addr = api.pciAddress(what);
-						if (!addr) throw new PluginCliError(`${what} is neither a PCI address (c4:00.0) nor a mapping (${maps.map((m) => m.id).join(", ") || "there are none"}).`, { code: "bad_device", hint: "swarm proxmox pci-devices" });
-						const full = addr.includes(".") ? addr : `${addr}.0`;
-						const path = options["all-functions"] ? full.replace(/\.\d$/, "") : full;
-						devPath = path;
-						const dev = (await api.hostPci(c, g.node)).find((d) => d.id === full);
-						if (!dev) throw new PluginCliError(`${g.node} has no PCI device ${full}.`, { code: "bad_device", hint: `swarm proxmox pci-devices --node ${g.node}` });
-						mapping = api.mappingFor(maps, g.node, path);
-						if (!mapping) {
-							const name = (options.mapping as string | undefined) ?? api.mappingName(dev, path);
-							if (!/^[a-z][a-z0-9_-]+$/i.test(name)) throw new PluginCliError(`${name} isn't a mapping's name: a letter, then letters, digits, - or _.`, { code: "bad_value" });
-							if (maps.some((m) => m.id === name)) throw new PluginCliError(`There's a mapping ${name} already, of another device: name this one with --mapping.`, { code: "taken" });
-							await api.addPciMapping(c, name, g.node, path, dev);
-							mapping = name;
-							made = true;
-						}
-					}
-					if (api.pciSlots(cfg).some((x) => x.mapping === mapping)) return io.print(`${api.guestName(g)} has ${mapping} already.`);
-					// Who else has it: only one of them can run at once; and how they pass it, before this one does.
-					const others = (await api.resources(c)).filter((r): r is Guest => r.type === "qemu" && r.node === g.node && r.vmid !== g.vmid && !r.template) as Guest[];
-					const cfgs = await Promise.all(others.map((o) => api.guestConfig(c, o).catch(() => ({}) as Record<string, string | number>)));
-					const same = (p?: string) => !!p && !!devPath && (p === devPath || p.startsWith(`${devPath}.`) || devPath.startsWith(`${p}.`));
-					const holders = others.filter((_, i) => api.pciSlots(cfgs[i]!).some((x) => x.mapping === mapping || same(x.path)));
-					// A ROM file the device works with elsewhere: only root@pam may set one. Without it QEMU reads the device's own,
-					// which an integrated GPU may not have: its start can hang the host, every guest with it. So not without a yes.
-					const roms = holders.flatMap((o) => api.pciSlots(cfgs[others.indexOf(o)]!).filter((x) => x.mapping === mapping || same(x.path)).map((x) => ({ vm: o, slot: x, rom: api.parseOpts(x.value).opts.romfile })).filter((x) => x.rom));
-					if (roms.length && !options["without-rom"]) {
-						const how = roms.map((x) => `${x.slot.path ?? x.slot.mapping} with ROM ${x.rom}`).join(", ");
-						if (made) io.print(`Mapped it as ${mapping}, for root@pam or a later try.`);
-						throw new PluginCliError(`${api.guestName(roms[0]!.vm)} (${roms[0]!.vm.vmid}) passes it ${how}, and only root@pam may set a ROM file. Without one, starting ${api.guestName(g)} can take the host down with every guest on it: have the user pass it through in Proxmox as ${api.guestName(roms[0]!.vm)} has it (its BIOS too: ${String(cfgs[others.indexOf(roms[0]!.vm)]!.bios ?? "seabios")}).`, { code: "needs_rom", hint: "--without-rom attaches it anyway: ask the user first" });
-					}
-					await api.setPci(c, g, slot, mapping, { pcie: !!options.pcie, primary: !!options["primary-gpu"] });
-					io.print(`${made ? `Mapped it as ${mapping}, and passed` : `Passed ${mapping}`} through to ${api.guestName(g)} as ${slot}.`);
-					if (holders.length) io.print(`${holders.map((o) => `${api.guestName(o)} (${o.vmid}, ${o.status})`).join(", ")} ${holders.length === 1 ? "has" : "have"} it too: only one of them can run at once.`);
+					const p = await passThrough(c, g, String(positionals.device), { pcie: !!options.pcie, primary: !!options["primary-gpu"], allFunctions: !!options["all-functions"], mapping: options.mapping as string | undefined, withoutRom: !!options["without-rom"] });
+					if (p.already) return io.print(`${api.guestName(g)} has ${p.mapping} already.`);
+					io.print(`${p.made ? `Mapped it as ${p.mapping}, and passed` : `Passed ${p.mapping}`} through to ${api.guestName(g)} as ${p.slot}.`);
+					if (p.holders.length) io.print(`${p.holders.map((o) => `${api.guestName(o)} (${o.vmid}, ${o.status})`).join(", ")} ${p.holders.length === 1 ? "has" : "have"} it too: only one of them can run at once.`);
 					io.print(`It takes hold when ${api.guestName(g)} next starts${g.status === "running" ? ": shut it down and start it (a reboot from inside it isn't enough)" : ""}. A VM with a PCI device holds all its memory, and can't move to another node while it runs.`);
 					if (options["primary-gpu"]) io.print("As its primary GPU, Proxmox's console shows nothing: reach it over SSH or its own remote desktop.");
 				}),
@@ -932,6 +952,8 @@ export function registerCli() {
 					for (const l of await api.taskLog(c, upid)) io.print(l.t);
 				}),
 			}),
+			...hardwareCommands({ guard, guestOf, runTask, json, noWait, guestArg }),
+			...storageCommands(),
 	};
 	// Every command acts on the server --server names, else the one shown.
 	for (const c of Object.values(commands)) c.options = { ...c.options, server: { type: "string", description: "The server, by its name in Swarm; the one shown in Swarm when left out (swarm proxmox servers)" } };

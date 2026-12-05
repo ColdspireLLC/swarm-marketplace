@@ -133,13 +133,13 @@ function render(f: Form, online: string[]): Child {
 	if (lxc)
 		body.push(
 			r && !r.templates.length
-				? problem(`${f.node} has no container templates: download one in Proxmox, under a storage's CT Templates, Templates.`)
+				? problem(`${f.node} has no container templates: download one in Storage (a storage that holds them, Templates from Proxmox).`)
 				: choice("Template", (r) => <ui.select label="Template" value={f.template} options={r.templates.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))} onChange={(v) => void (f.template = v)} style={pick} />, undefined, 240),
 		);
 	else
 		body.push(
 			row(
-				choice("Boot from", (r) => <ui.select label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; if (/win/i.test(v)) f.ostype = "win11"; }} style={pick} />, r && !r.isos.length ? "No ISOs on its storage: upload one in Proxmox, or boot it from the network." : undefined, 110),
+				choice("Boot from", (r) => <ui.select label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; if (/win/i.test(v)) f.ostype = "win11"; }} style={pick} />, r && !r.isos.length ? "No ISOs on its storage: download one in Storage, or boot it from the network." : undefined, 110),
 				labelled("System", <ui.select label="System" value={f.ostype} options={[{ value: "l26", label: "Linux" }, { value: "win11", label: "Windows 11" }, { value: "win10", label: "Windows 10" }, { value: "other", label: "Other" }]} onChange={(v) => void (f.ostype = v as Form["ostype"])} style={pick} />),
 			),
 		);

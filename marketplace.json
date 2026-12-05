@@ -95,7 +95,7 @@
     {
       "id": "proxmox",
       "displayName": "Proxmox",
-      "description": "Your Proxmox VE servers in Swarm: nodes, VMs and containers with their graphs, consoles and screens; power, new guests, snapshots, backups, clones and moves; firewalls, high availability and Ceph; alerts; and agents that do the same.",
+      "description": "Your Proxmox VE servers in Swarm: nodes, VMs and containers with their graphs, consoles and screens; power, new guests, snapshots, backups and their schedules, clones and moves; their disks, networks and hardware changed in place; what each storage holds; firewalls, high availability and Ceph; alerts; and agents that do the same.",
       "icon": "plugins/proxmox/proxmox.svg",
       "tags": [
         "proxmox",
@@ -109,7 +109,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/proxmox",
-          "range": "^0.5.0",
+          "range": "^0.6.0",
           "tagPrefix": "proxmox/"
         }
       },

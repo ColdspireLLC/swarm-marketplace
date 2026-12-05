@@ -60,6 +60,9 @@ async function proxmox(t: T, cluster = "homelab") {
 	let n = 10;
 	// web-staging's configuration, as a template's clone has it: a 20G disk, a cloud-init drive, a key of the user's.
 	const staging: Record<string, string | number> = { name: "web-staging", cores: 2, memory: 4096, boot: "order=scsi0;ide2;net0", scsi0: "local-lvm:vm-103-disk-0,size=20G", scsi1: "local-lvm:vm-103-disk-1,size=100G", ide2: "local-lvm:vm-103-cloudinit,media=cdrom", net0: "virtio=BC:24:11:12:34:56,bridge=vmbr0", agent: "1", sshkeys: encodeURIComponent("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIUserKey user@laptop\n") };
+	// db's configuration, a container's; and the disks made, numbered on from those there.
+	const dbCfg: Record<string, string | number> = { hostname: "db", cores: 2, memory: 2048, swap: 512, rootfs: "local-lvm:vm-101-disk-0,size=8G", net0: "name=eth0,bridge=vmbr0,hwaddr=BC:24:11:00:01:01,ip=dhcp,type=veth", ostype: "debian", unprivileged: 1, features: "nesting=1" };
+	const disks = { n: 2 };
 	// The cluster's PCI mappings: a test makes one.
 	const pciMaps: { id: string; map: string[]; description?: string }[] = [];
 	// What the guest agent was asked to run, each by its pid less one.
@@ -91,7 +94,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		if (p === "/cluster/resources") return { json: { data: resources } };
 		if (p === "/cluster/nextid") return { json: { data: "104" } };
 		if (p === "/nodes/pve1/storage") {
-			const all = [{ storage: "local", type: "dir", content: "iso,backup,vztmpl", active: 1, total: 100 * GiB, avail: 60 * GiB }, { storage: "local-lvm", type: "lvmthin", content: "images,rootdir", active: 1, total: 100 * GiB, avail: 5 * GiB }, { storage: "pbs", type: "pbs", content: "backup", active: 1, shared: 1, total: 2000 * GiB, avail: 1500 * GiB }];
+			const all = [{ storage: "local", type: "dir", content: "iso,backup,vztmpl", active: 1, total: 100 * GiB, avail: 60 * GiB }, { storage: "local-lvm", type: "lvmthin", content: "images,rootdir", active: 1, total: 100 * GiB, avail: 5 * GiB }, { storage: "pbs", type: "pbs", content: "backup", active: 1, shared: 1, total: 2000 * GiB, avail: 1500 * GiB }, { storage: "fast", type: "zfspool", content: "images,rootdir", active: 1, total: 900 * GiB, avail: 800 * GiB }];
 			const want = new URLSearchParams(req.query).get("content");
 			return { json: { data: all.filter((s) => !want || s.content.split(",").includes(want)) } };
 		}
@@ -158,13 +161,43 @@ async function proxmox(t: T, cluster = "homelab") {
 		const mig = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/migrate$/.exec(p);
 		if (mig && req.method === "POST") return started(mig[1] === "qemu" ? "qmigrate" : "vzmigrate", mig[2]!);
 		if (p === "/nodes/pve1/qemu/100/config" && req.method === "PUT") return { json: { data: null } };
-		if (p === "/nodes/pve1/qemu/103/config") {
-			if (req.method === "PUT") {
-				for (const [k, v] of form) if (k !== "delete") staging[k] = v;
-				for (const k of (form.get("delete") ?? "").split(",").filter(Boolean)) delete staging[k];
-				return { json: { data: null } };
+		// web-staging's and db's configurations change as Proxmox's do: a disk given as storage:size is made, a disk
+		// taken out stays as an unused one (whose deletion deletes it), and an unused one given a slot again leaves its own.
+		const cf = /^\/nodes\/pve1\/(qemu\/103|lxc\/101)\/config$/.exec(p);
+		if (cf) {
+			const cfg = cf[1] === "qemu/103" ? staging : dbCfg;
+			if (req.method === "PUT" || req.method === "POST") {
+				form.forEach((v, k) => {
+					if (k === "delete") return;
+					for (const u of Object.keys(cfg).filter((x) => /^unused\d+$/.test(x))) if (v.split(",")[0] === cfg[u]) delete cfg[u];
+					const made = /^([\w-]+):(\d+)(,.*)?$/.exec(v);
+					cfg[k] = made ? `${made[1]}:vm-${cf[1]!.split("/")[1]}-disk-${disks.n++},size=${made[2]}G${made[3] ?? ""}` : v;
+				});
+				for (const k of (form.get("delete") ?? "").split(",").filter(Boolean)) {
+					const v = String(cfg[k] ?? "");
+					if (/^(scsi|virtio|sata|ide|mp)\d+$/.test(k) && !/media=cdrom|cloudinit/.test(v)) cfg[`unused${Object.keys(cfg).filter((x) => /^unused/.test(x)).length}`] = v.split(",")[0]!;
+					delete cfg[k];
+				}
+				return req.method === "POST" ? started("qmconfig", "103") : { json: { data: null } };
 			}
-			return { json: { data: staging } };
+			return { json: { data: cfg } };
+		}
+		if (p === "/nodes/pve1/qemu/103/move_disk" && req.method === "POST") {
+			const key = form.get("disk")!;
+			const [vol, ...rest] = String(staging[key]).split(",");
+			if (form.get("delete") === "0") staging[`unused${Object.keys(staging).filter((x) => /^unused/.test(x)).length}`] = vol!;
+			staging[key] = [`${form.get("storage")}:${vol!.split(":")[1]}`, ...rest].join(",");
+			return started("qmmove", "103");
+		}
+		const gone = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)$/.exec(p);
+		if (gone && req.method === "DELETE") {
+			resources.splice(resources.findIndex((r) => r.vmid === Number(gone[2])), 1);
+			return started(gone[1] === "qemu" ? "qmdestroy" : "vzdestroy", gone[2]!);
+		}
+		const tpl = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/template$/.exec(p);
+		if (tpl && req.method === "POST") {
+			Object.assign(resources.find((r) => r.vmid === Number(tpl[2]))!, { template: 1 });
+			return started("qmtemplate", tpl[2]!);
 		}
 		if (p === "/nodes/pve1/qemu/103/resize" && req.method === "PUT") {
 			const key = form.get("disk")!;
@@ -221,7 +254,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		}
 		const rb = /^\/nodes\/pve1\/qemu\/100\/snapshot\/([^/]+)\/rollback$/.exec(p);
 		if (rb && req.method === "POST") return started("qmrollback", "100");
-		const power = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/status\/(start|stop|shutdown|reboot|suspend|resume)$/.exec(p);
+		const power = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/status\/(start|stop|shutdown|reboot|suspend|resume|reset)$/.exec(p);
 		if (power && req.method === "POST") return started(`${power[1] === "qemu" ? "qm" : "vz"}${power[3]}`, power[2]!, power[2] === "102" ? "TASK ERROR: start failed: QEMU exited with code 1" : "OK");
 		const ts = /^\/nodes\/pve1\/tasks\/([^/]+)\/(status|log)$/.exec(p);
 		if (ts) {
@@ -233,7 +266,7 @@ async function proxmox(t: T, cluster = "homelab") {
 		}
 		return { status: 501, body: "" };
 	});
-	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat, execs, staging, pciMaps });
+	return Object.assign(srv, { tasks: clusterTasks, resources, firewalls, ha, heat, execs, staging, dbCfg, pciMaps });
 }
 
 /** A server's entry, as Settings keeps it, for a test that starts connected. */
@@ -413,6 +446,79 @@ test("a VM from a template: its disk grown, its cloud-init, where it is on the L
 	expect((await t.run("pci-remove", "web-staging", "hostpci0")).stderr).toContain("has no PCI device");
 });
 
+test("a guest's hardware from the command line: disks, drives, networks, boot order, settings, its end", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const st = srv.staging;
+
+	expect((await t.run("disks", "web-staging")).stdout).toContain("ide2       Cloud-init drive  local-lvm:vm-103-cloudinit");
+	// A disk made by a task, on the node's first LVM storage; an I/O thread only where its controller takes one.
+	expect((await t.run("disk-add", "web-staging", "50G", "--discard", "--no-backup")).stdout).toContain("Added disk scsi2, 50 GiB on local-lvm, to web-staging.");
+	expect(st.scsi2).toBe("local-lvm:vm-103-disk-2,size=50G,discard=on,backup=0");
+	expect((await t.run("disk-add", "web-staging", "half")).stderr).toContain("half isn't a size");
+	await t.run("disk-set", "web-staging", "scsi2", "--backup", "yes", "--ssd", "yes");
+	expect(st.scsi2).toBe("local-lvm:vm-103-disk-2,size=50G,discard=on,ssd=1");
+	expect((await t.run("disk-set", "web-staging", "scsi2", "--iothread", "yes")).stderr).toContain("An I/O thread needs VirtIO");
+	// Moved with its copy kept; detached; an unused disk deleted, another attached again.
+	await t.run("disk-move", "web-staging", "scsi2", "fast", "--keep");
+	expect([st.scsi2, st.unused0]).toEqual(["fast:vm-103-disk-2,size=50G,discard=on,ssd=1", "local-lvm:vm-103-disk-2"]);
+	expect((await t.run("disk-detach", "web-staging", "scsi1")).stdout).toContain("local-lvm:vm-103-disk-1 is kept as an unused disk.");
+	expect(st.unused1).toBe("local-lvm:vm-103-disk-1");
+	expect((await t.run("disk-delete", "web-staging", "scsi0")).stderr).toContain("isn't an unused disk");
+	await t.run("disk-delete", "web-staging", "unused0");
+	expect("unused0" in st).toBe(false);
+	expect((await t.run("disk-attach", "web-staging", "unused1", "--bus", "virtio")).stdout).toContain("as virtio0.");
+	expect([st.virtio0, "unused1" in st]).toEqual(["local-lvm:vm-103-disk-1,iothread=1", false]);
+
+	// An ISO in a new drive (its cloud-init drive has ide2), then out.
+	expect((await t.run("cdrom", "web-staging", "debian")).stdout).toContain("Put debian-12.7.0-amd64-netinst.iso in web-staging's ide0.");
+	expect(st.ide0).toBe("local:iso/debian-12.7.0-amd64-netinst.iso,media=cdrom");
+	await t.run("cdrom", "web-staging", "eject");
+	expect(st.ide0).toBe("none,media=cdrom");
+
+	// Networks: one added on another bridge and VLAN; one disconnected and limited, its MAC kept; bad values refused.
+	await t.run("net-add", "web-staging", "--bridge", "vmbr1", "--vlan", "20");
+	expect(st.net1).toBe("virtio,bridge=vmbr1,tag=20,firewall=1");
+	await t.run("net-set", "web-staging", "net0", "--link", "down", "--rate", "50");
+	expect(st.net0).toBe("virtio=BC:24:11:12:34:56,bridge=vmbr0,rate=50,link_down=1");
+	expect((await t.run("net-set", "web-staging", "net0", "--vlan", "5000")).stderr).toContain("5000 isn't a VLAN");
+	expect((await t.run("net-set", "web-staging", "net0", "--ip", "dhcp")).stderr).toContain("--ip is a container's");
+	await t.run("net-remove", "web-staging", "net1");
+	expect("net1" in st).toBe(false);
+	// A container's: a static address with its gateway, and a mount point.
+	await t.run("net-add", "db", "--ip", "10.0.0.5/24", "--gw", "10.0.0.1");
+	expect(srv.dbCfg.net1).toBe("name=eth1,bridge=vmbr0,firewall=1,ip=10.0.0.5/24,gw=10.0.0.1");
+	expect((await t.run("net-add", "db", "--gw", "10.0.0.1")).stderr).toContain("A gateway goes with a static address.");
+	expect((await t.run("disk-add", "db", "16")).stderr).toContain("--path /mnt/data");
+	await t.run("disk-add", "db", "16", "--path", "/srv/data");
+	expect(srv.dbCfg.mp0).toBe("local-lvm:vm-101-disk-3,size=16G,mp=/srv/data,backup=1");
+	await t.run("set", "db", "--keyctl", "yes", "--swap", "1024");
+	expect([srv.dbCfg.features, srv.dbCfg.swap]).toEqual(["nesting=1,keyctl=1", "1024"]);
+
+	// The boot order, read and set.
+	expect((await t.run("boot-order", "web-staging")).stdout).toContain("web-staging boots from: scsi0, net0");
+	await t.run("boot-order", "web-staging", "virtio0", "ide0", "net0");
+	expect(st.boot).toBe("order=virtio0;ide0;net0");
+	expect((await t.run("boot-order", "web-staging", "scsi9")).stderr).toContain("scsi9 isn't a device it can boot from");
+
+	// Its settings; protected, it isn't deleted.
+	await t.run("set", "web-staging", "--sockets", "2", "--cpu-type", "host", "--protection", "yes", "--start-order", "2", "--notes", "Staging, for **web**.");
+	expect([st.sockets, st.cpu, st.protection, st.startup, st.description]).toEqual(["2", "host", "1", "order=2", "Staging, for **web**."]);
+	expect((await t.run("set", "db", "--sockets", "2")).stderr).toContain("--sockets is a VM's");
+	expect((await t.run("destroy", "web-staging")).stderr).toContain("web-staging is protected");
+	await t.run("set", "web-staging", "--protection", "no");
+	expect((await t.run("destroy", "web-staging")).stdout).toContain("Deleted web-staging (103).");
+	const del = srv.requests.find((r) => r.method === "DELETE" && r.path.endsWith("/qemu/103"))!;
+	expect(new URLSearchParams(del.query).get("purge")).toBe("1");
+	expect(srv.resources.some((r) => r.vmid === 103)).toBe(false);
+
+	// A VM reset; a stopped one made a template, a running one not.
+	expect((await t.run("reset", "web")).stdout).toContain("web (100) reset.");
+	expect((await t.run("template", "web")).stderr).toContain("web is running: shut it down first.");
+	expect((await t.run("template", "windows")).stdout).toContain("Made windows (102) a template.");
+});
+
 test("commands in a VM: only where the user allowed, each kept", async (t) => {
 	const srv = await proxmox(t);
 	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
@@ -502,7 +608,8 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 
 	await w.click("Hardware");
 	await w.see("UEFI (OVMF)");
-	await w.see("local-lvm:vm-100-disk-0, 32G");
+	await w.see("Disk scsi0, 32.0 GiB");
+	await w.see("local-lvm:vm-100-disk-0 · I/O thread");
 	await w.screenshot("proxmox-vm-hardware");
 
 	// Shutting down asks first.
@@ -551,7 +658,8 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 
 	// Its settings, from Hardware.
 	await w.click("Hardware");
-	await w.click("Edit name, cores, memory and tags");
+	await w.click("More actions");
+	await w.click("Edit…");
 	await w.click("Start it when its node starts");
 	await w.screenshot("proxmox-edit");
 	await w.click("Save");
@@ -586,6 +694,144 @@ test("the page: connect, the overview, a VM's tabs and actions, a node", async (
 	await w.click("Start windows, Failed");
 	await w.see("task started by HA resource agent");
 	await w.screenshot("proxmox-tasks");
+
+	const log = (await t.log()).join("\n");
+	expect(log).not.toMatch(/error|threw/i);
+});
+
+// web-staging's Hardware tab, each part changed where it shows, and the VM
+// deleted at its end, once its name's typed.
+test("a VM's hardware, changed on its page, and the VM deleted", async (t) => {
+	const srv = await proxmox(t);
+	const st = srv.staging;
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	// Tall enough for its options and notes too.
+	await w.resize(1440, 1800);
+	await w.click("Proxmox");
+	await w.click("VMs & containers");
+	await w.click("web-staging, Stopped");
+	await w.click("Hardware");
+	await w.see("Disks and drives");
+	await w.see("Cloud-init drive ide2");
+	await w.screenshot("proxmox-hardware");
+	await w.dark(true);
+	await w.screenshot("proxmox-hardware-dark");
+	await w.dark(false);
+
+	// A disk added, on the storage it picks; another grown; one detached, then deleted.
+	await w.click("Add drive");
+	await w.click("Disk…");
+	await w.see("As scsi2.");
+	await w.see("local-lvm (5.0 GiB free)");
+	await w.screenshot("proxmox-add-disk");
+	await w.click("Add");
+	await w.see("Added a 32 GiB disk to web-staging.");
+	expect(st.scsi2).toBe("local-lvm:vm-103-disk-2,size=32G,discard=on");
+	await w.click("Act on scsi1");
+	await w.click("Grow…");
+	await w.see("From 100 GiB to 108 GiB.");
+	await w.click("Grow");
+	await w.see("Grew web-staging's scsi1 by 8 GiB.");
+	expect(st.scsi1).toBe("local-lvm:vm-103-disk-1,size=108G");
+	await w.click("Act on scsi1");
+	await w.click("Move to another storage…");
+	await w.see("From local-lvm, 108 GiB.");
+	await w.screenshot("proxmox-move-disk");
+	await w.click("Move");
+	await w.see("Moved web-staging's scsi1 to fast.");
+	expect(st.scsi1).toBe("fast:vm-103-disk-1,size=108G");
+	await w.click("Act on scsi2");
+	await w.click("Detach…");
+	await w.see("Detach scsi2 from web-staging?");
+	await w.click("Detach");
+	await w.see("Unused disk unused0");
+	await w.see("Unused");
+	await w.click("Act on unused0");
+	await w.click("Delete…");
+	await w.click("Delete disk");
+	await w.gone("Unused disk unused0");
+	expect(Object.keys(st).filter((k) => /^(scsi2|unused)/.test(k))).toEqual([]);
+
+	// A network added on a VLAN; the first disconnected.
+	await w.click("Add network");
+	await w.see("Add a network to web-staging");
+	await w.click("None");
+	await w.type("30");
+	await w.screenshot("proxmox-add-net");
+	await w.click("Add");
+	await w.see("Added net1 to web-staging.");
+	expect(st.net1).toBe("virtio,bridge=vmbr0,tag=30,firewall=1");
+	await w.click("Act on net0");
+	await w.click("Disconnect…");
+	await w.click("Disconnect");
+	await w.see("Disconnected");
+	expect(st.net0).toBe("virtio=BC:24:11:12:34:56,bridge=vmbr0,link_down=1");
+
+	// Its cloud-init: a user and a static address.
+	await w.click("Edit cloud-init");
+	await w.click("The image's default");
+	await w.type("coldspire");
+	await w.click("Static");
+	await w.click("192.168.1.20/24");
+	await w.type("10.0.0.9/24");
+	await w.screenshot("proxmox-cloud-init");
+	await w.click("Save");
+	await w.see("Saved web-staging's cloud-init.");
+	expect([st.ciuser, st.ipconfig0]).toEqual(["coldspire", "ip=10.0.0.9/24"]);
+
+	// Its processor, and what it boots from.
+	await w.click("Edit processor and memory");
+	await w.click("More: Sockets");
+	await w.see("4 in all.");
+	await w.click("Save");
+	await w.see("Saved web-staging's processor and memory.");
+	expect(st.sockets).toBe("2");
+	await w.click("Change");
+	await w.see("What web-staging boots from");
+	await w.click("Move net0 up");
+	await w.screenshot("proxmox-boot-order");
+	await w.click("Save");
+	await w.see("web-staging boots from net0, scsi0.");
+	expect(st.boot).toBe("order=net0;scsi0");
+
+	// The node's GPU passed through, its machine made q35 for PCI-Express; windows passes it with a ROM file a token
+	// can't set, so it says so, and attaches it only once that's ticked.
+	await w.click("Pass through");
+	await w.see("Raphael [Radeon 610M] (GPU) · 0000:c4:00.0 · in windows (102)");
+	await w.click("Switch its machine to q35, which PCI-Express needs");
+	await w.click("Pass it through");
+	await w.see("only root@pam may set a ROM file");
+	expect([st.machine, "hostpci0" in st]).toEqual(["q35", false]);
+	await w.click("Attach it without the ROM file (starting it may take the host down)");
+	await w.screenshot("proxmox-pci");
+	await w.click("Pass it through");
+	await w.see("Passed Raphael [Radeon 610M] through to web-staging.");
+	expect(st.hostpci0).toBe("mapping=radeon-610m,pcie=1");
+	await w.see("hostpci0, mapping radeon-610m");
+
+	// Protected, it can't be deleted; unprotected, its name typed, it is, and the pane goes.
+	await w.click("Protect web-staging from being deleted");
+	await w.see("Protected web-staging.");
+	expect(st.protection).toBe("1");
+	await w.click("More actions");
+	await w.click("Delete…");
+	await w.see("web-staging is protected: turn its protection off first.");
+	await w.click("Keep it");
+	await w.click("Protect web-staging from being deleted");
+	await w.see("web-staging is no longer protected.");
+	await w.click("More actions");
+	await w.click("Delete…");
+	await w.see("Type web-staging to delete it");
+	await w.type("web-stagin");
+	await w.screenshot("proxmox-delete");
+	expect(await w.has("Delete web-staging?")).toBe(true);
+	await w.type("g");
+	await w.click("Delete web-staging");
+	await w.see("Deleted web-staging (103).");
+	expect(srv.resources.some((r) => r.vmid === 103)).toBe(false);
+	await w.gone("Disks and drives");
 
 	const log = (await t.log()).join("\n");
 	expect(log).not.toMatch(/error|threw/i);
