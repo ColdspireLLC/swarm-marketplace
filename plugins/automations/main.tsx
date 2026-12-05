@@ -5,13 +5,14 @@
 // tick, or a timer between ticks (runner.ts); what's kept is store.ts;
 // making and changing them, and what an agent may make, edit.ts; the
 // command line cli.ts, the page page.tsx.
-import { hook, schedule, ui } from "swarm";
+import { hook, rpc, schedule, ui } from "swarm";
+import { describeCron } from "./cron";
 import { registerCli } from "./cli";
 import { registerPage, syncNav } from "./page";
-import { learnProjects } from "./parts";
+import { learnProjects, state } from "./parts";
 import { registerThread, syncBadges } from "./thread";
 import { arm, settle, tick, turnEnded } from "./runner";
-import { listeners, load } from "./store";
+import { automations, listeners, load } from "./store";
 
 export async function activate() {
 	ui.tracked();
@@ -19,6 +20,13 @@ export async function activate() {
 	registerPage();
 	registerThread();
 	hook("turnEnd", (p) => turnEnded(p.thread, p.reason, p.error));
+	// Another plugin may read which automations there are, or those that re-prompt a thread (target): a bot's page lists what wakes it.
+	rpc.handle("list", (input: { target?: unknown }) => {
+		const target = typeof input?.target === "string" ? input.target : "";
+		return [...automations.values()]
+			.filter((a) => !target || a.target === target)
+			.map((a) => ({ id: a.id, name: a.name, schedule: a.cron ? describeCron(a.cron) : "Once", state: state(a), nextAt: a.enabled ? a.nextAt : null, target: a.target ?? null, href: `swarm://plugin/automations/a/${a.id}` }));
+	});
 	schedule("tick", "* * * * *", async () => {
 		tick();
 		await learnProjects();

@@ -399,7 +399,8 @@
           "node",
           "python3"
         ],
-        "storage": true
+        "storage": true,
+        "rpc": true
       }
     }
   ]
