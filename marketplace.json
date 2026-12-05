@@ -404,6 +404,60 @@
         "storage": true,
         "rpc": true
       }
+    },
+    {
+      "id": "bots",
+      "displayName": "Bots",
+      "description": "Long-lived agents you name and keep: each owns an area of a project, runs a crew of threads for the work, reviews it, and remembers how you want things done. Ask one in its thread, by @-mention, from Flux or Ember, or on a schedule.",
+      "icon": "plugins/bots/icon.svg",
+      "tags": [
+        "agents",
+        "bots",
+        "crews",
+        "flux",
+        "ember"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/bots/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/bots",
+          "range": "^0.1.0",
+          "tagPrefix": "bots/"
+        }
+      },
+      "adds": [
+        "Sidebar section",
+        "App page",
+        "Side panel",
+        "Composer status",
+        "Thread menu",
+        "Mentions",
+        "Command line",
+        "Agent skill",
+        "Flux and Ember"
+      ],
+      "permissions": {
+        "api": [
+          "read",
+          "threads",
+          "full"
+        ],
+        "threads": true,
+        "storage": true,
+        "mentions": true,
+        "http": true,
+        "rpcTo": [
+          "thread-list",
+          "automations",
+          "flux"
+        ],
+        "publicHttp": true,
+        "network": [
+          "*"
+        ]
+      }
     }
   ]
 }
