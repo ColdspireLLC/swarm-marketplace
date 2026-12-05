@@ -121,7 +121,8 @@ async function submit() {
 	try {
 		const a = await apply(spec(), USER, was);
 		draft.error = "";
-		ui.navTo(NAV, "a/" + a.id, { title: a.name });
+		// The form's place goes to what it made: Back doesn't return to it.
+		ui.navTo(NAV, "a/" + a.id, { title: a.name, replace: true });
 		ui.toast(was ? `Saved ${a.name}` : `Made ${a.name}`);
 	} catch (e) {
 		draft.error = e instanceof EditError ? e.message : String(e);
@@ -340,7 +341,7 @@ function sentence(): string {
 export function Form(): Child {
 	const d = draft;
 	const was = d.id ? automations.get(d.id) : undefined;
-	const close = () => ui.navTo(NAV, was ? "a/" + was.id : "");
+	const close = () => ui.navTo(NAV, was ? "a/" + was.id : "", { replace: true });
 	const projectOptions = [...projectNames].map(([value, label]) => ({ value, label }));
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
