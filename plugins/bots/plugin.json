@@ -1,0 +1,85 @@
+{
+	"$schema": "./plugin.schema.json",
+	"id": "bots",
+	"name": "Bots",
+	"version": "0.1.0",
+	"author": "Coldspire",
+	"engines": {
+		"swarm": ">=0.6.0"
+	},
+	"description": "Long-lived agents you name and keep: each owns an area of a project, runs threads of its own (its crew) for the work, reviews what they did, and remembers how you want things done in its rules and notes. Chat with one, @-mention it from any thread, wake it on a schedule or from a webhook.",
+	"adds": [
+		"Sidebar section",
+		"App page",
+		"Side panel",
+		"Composer status",
+		"Thread menu",
+		"Mentions",
+		"Command line",
+		"Agent skill",
+		"Flux and Ember"
+	],
+	"icon": "icon.svg",
+	"main": "main.tsx",
+	"skills": "skills",
+	"hooks": [
+		"message",
+		"turnEnd"
+	],
+	"permissions": {
+		"api": [
+			"read",
+			"threads",
+			"full"
+		],
+		"threads": true,
+		"storage": true,
+		"mentions": true,
+		"http": true,
+		"rpcTo": [
+			"thread-list",
+			"automations",
+			"flux"
+		],
+		"required": [
+			"storage",
+			"api:read",
+			"api:threads",
+			"threads"
+		],
+		"publicHttp": true,
+		"network": [
+			"*"
+		]
+	},
+	"settings": [
+		{
+			"key": "fluxUsers",
+			"title": "Flux members who may ask",
+			"type": "text",
+			"default": "",
+			"placeholder": "maya",
+			"description": "Usernames or user IDs, comma-separated. Until listed, only the account the Flux plugin is signed in as: a bot acts on this computer, as you."
+		},
+		{
+			"key": "emberWebhook",
+			"title": "Ember webhook",
+			"type": "secret",
+			"description": "From Ember: Server Settings, Integrations, a webhook for the bots' channel, Copy Webhook URL. Bots post there as themselves."
+		},
+		{
+			"key": "emberSecret",
+			"title": "Ember signing secret",
+			"type": "secret",
+			"description": "The same webhook's signing secret (its card, Copy): checks that a reply is Ember's. Give the webhook Bots' Ember address, on this bot's page, as its callback URL."
+		},
+		{
+			"key": "emberUsers",
+			"title": "Ember members who may ask",
+			"type": "text",
+			"default": "",
+			"placeholder": "maya",
+			"description": "Usernames or user IDs, comma-separated. Nobody until listed: a bot acts on this computer, as you."
+		}
+	]
+}
