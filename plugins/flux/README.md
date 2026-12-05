@@ -36,6 +36,21 @@ or picked with /Video, which the window hands Swarm's host and Swarm
 sends on (`swarm.uploads`). An agent reads one as `[Video N]`, and
 `issue_images` saves it to a file with the thread, to take frames from.
 
+Other plugins use the first Flux through this one's connection and
+token, with Swarm's rpc (`src/rpc.ts`), once you grant Flux Answer other
+plugins and the caller its call to `flux` (`rpcTo`): `status` is whether
+it's connected, its URL, workspace and account; `comments {since?}` the
+comments new in the workspace after a cursor it gave, oldest first, 50 at
+most, with each one's issue, author, Markdown and agent, and the cursor
+past them (without `since`, none and a cursor for now). It answers from
+the copy, by the sync version each comment was written at, kept as they
+come and across a restart, the latest 500; one posted here comes at once.
+`comment {issue, markdown, agent?}` comments as the account, as `swarm
+flux comment` does; with an agent `{name, icon?, tint?, url?, threadId?}`
+it's that agent's comment, its provider `plugin:` and the caller's id,
+which Swarm says, and what fails Flux's checks left out.
+`swarm flux comments [--since CURSOR]` is the same feed for a script.
+
 Its page of Settings (Settings, Plugins, Flux; or Flux settings… in the
 board's Flux menu) connects it: a Flux's URL and an API token, tried with
 Flux before they're kept, more Fluxes beside it (each kept on its

@@ -14,6 +14,7 @@ import { parseDescription, descriptionState, writeLiveDescription } from "./desc
 import { ItemStore } from "./store";
 import { aliasesAfter, keyOwner, keyProblem as formatProblem, normalizeProjectKey, uniqueProjectKey, type Keyed } from "./keys";
 import { dueLabel } from "./dates";
+import { Arrivals, readSince, type Arrival, type CommentEvent } from "./rpc";
 import { COLORS, CLOSED_STATUSES, PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, parseIssueKey, type ColorName, type Priority, type Status } from "./flux";
 
 export class FluxNotReadyError extends Error {
@@ -224,6 +225,16 @@ export class Flux {
 	private ready: Promise<void> = Promise.resolve();
 	private generation = 0;
 	private device = "";
+	/**
+	 * The comments come new to the copy, by the version each was written
+	 * at, for other plugins to follow (rpc.ts): kept across a restart, so
+	 * one that comes on its next pull is still new, and those it posts as
+	 * they're taken, before they're pulled back.
+	 */
+	private readonly arrivals: Arrivals;
+	private arrivalsChanged = false;
+	/** Comments being posted: pulled back before Flux answers, each is new all the same. */
+	private readonly posting = new Set<string>();
 	/** Told after what the copy has changes. */
 	onChange: () => void = () => {};
 	/** Told the workspace a connection set to none is on, once Flux says, to keep it there. */
@@ -233,6 +244,9 @@ export class Flux {
 	constructor(readonly id = "default", private readonly storePrefix = "") {
 		this.replica = { scope: "", version: -1, items: {} };
 		this.disk = new ItemStore(storePrefix || "default");
+		const noted = storage.get<{ scope: string; list: Arrival[] }>(this.storeKey("arrivals"));
+		const copied = storage.get<{ scope: string; version: number }>(this.storeKey("copy"));
+		this.arrivals = new Arrivals(noted && copied && noted.scope === copied.scope && Array.isArray(noted.list) ? noted.list : []);
 		// The copy was one value once, which ran out of memory on a big
 		// workspace: it's the database's now, and the old one is dropped.
 		if (storage.keys().includes(this.storeKey("replica"))) storage.delete(this.storeKey("replica"));
@@ -254,7 +268,7 @@ export class Flux {
 		this.me = storage.get<Account>(this.storeKey("me")) ?? null;
 	}
 
-	private storeKey(name: "replica" | "copy" | "members" | "me" | "queue" | "dropped" | "syncedAt") {
+	private storeKey(name: "replica" | "copy" | "members" | "me" | "queue" | "dropped" | "syncedAt" | "arrivals") {
 		return this.storePrefix ? `${this.storePrefix}:${name}` : name;
 	}
 
@@ -341,7 +355,7 @@ export class Flux {
 		this.reset("");
 		this.cleared = false;
 		void this.disk.write([], [], true).catch(() => {});
-		for (const name of ["copy", "members", "me"] as const) storage.delete(this.storeKey(name));
+		for (const name of ["copy", "members", "me", "arrivals"] as const) storage.delete(this.storeKey(name));
 		this.onChange();
 	}
 
@@ -572,6 +586,8 @@ export class Flux {
 		let changed = false;
 		for (;;) {
 			let page;
+			// From the start, every comment is in the pull: none of them is new.
+			const fresh = this.replica.version >= 0;
 			try {
 				page = await client.pull(this.replica.version);
 			} catch (e) {
@@ -581,7 +597,7 @@ export class Flux {
 				}
 				throw e;
 			}
-			for (const it of page.items) changed = this.apply(it) || changed;
+			for (const it of page.items) changed = this.apply(it, fresh) || changed;
 			this.replica.version = page.nextVersion;
 			if (!page.hasMore) break;
 		}
@@ -595,6 +611,11 @@ export class Flux {
 
 	/** Drops the copy, to be pulled again from the start. */
 	private reset(scope: string) {
+		// Another workspace's versions are another count.
+		if (scope !== this.replica.scope && this.arrivals.list.length) {
+			this.arrivals.clear();
+			this.arrivalsChanged = true;
+		}
 		this.replica = { scope, version: -1, items: {} };
 		this.dirty.clear();
 		this.cleared = true;
@@ -615,13 +636,24 @@ export class Flux {
 			() => storage.set(this.storeKey("copy"), meta),
 			() => {},
 		);
+		if (this.arrivalsChanged) {
+			this.arrivalsChanged = false;
+			storage.set(this.storeKey("arrivals"), { scope: this.replica.scope, list: this.arrivals.list });
+		}
 	}
 
-	private apply(it: SyncItem): boolean {
+	/** Notes a comment come new to the copy, written at version. */
+	private arrived(id: string, version: number) {
+		if (this.arrivals.record(id, version)) this.arrivalsChanged = true;
+	}
+
+	/** Takes an item pulled; fresh, a comment new to the copy is noted as come. */
+	private apply(it: SyncItem, fresh = false): boolean {
 		const shadowed = this.shadow.has(it.id);
 		const had = shadowed ? this.shadow.get(it.id) : this.replica.items[it.id];
 		if (had && had.version >= it.version) return false;
 		const next = it.deleted || !isObject(it.body) ? undefined : { id: it.id, version: it.version, createdAt: it.createdAt, updatedAt: it.updatedAt, body: it.body };
+		if (fresh && next?.body.type === "comment" && (!had || this.posting.has(it.id))) this.arrived(it.id, it.version);
 		// Under a change waiting to be sent, the synced item changes; the
 		// change shows over it again once the pull is in (replayQueue).
 		if (shadowed) this.shadow.set(it.id, next);
@@ -810,6 +842,12 @@ export class Flux {
 		if (this.state === "offline" || this.state === "connecting") {
 			throw new FluxNotReadyError(`Flux can't be reached right now, so this has to wait until it's back${this.message ? ` (${this.message})` : ""}.`);
 		}
+	}
+
+	/** Refuses what needs Flux connected and caught up now, saying why it isn't. */
+	requireReady(): Workspace {
+		if (this.state !== "ready" || !this.workspace) throw new FluxNotReadyError(`Flux isn't connected${this.message ? `: ${this.message}` : ` (${this.state})`}.`);
+		return this.workspace;
 	}
 
 	requireClient(): FluxClient {
@@ -1063,6 +1101,31 @@ export class Flux {
 		return c.value;
 	}
 
+	/**
+	 * The comments come new since a cursor this gave, oldest first, and
+	 * the cursor past them; a cursor for now without one (rpc.ts's
+	 * readSince). Made of what came, not the workspace's every comment.
+	 */
+	newComments(since?: string): { cursor: string; comments: CommentEvent[] } {
+		const ws = this.requireReady();
+		return readSince(this.arrivals, ws.id, this.replica.version, since, (id) => {
+			const it = this.replica.items[id];
+			if (!it || it.body.type !== "comment") return null;
+			const issue = this.issueById.value.get(asString(it.body.issueId));
+			if (!issue) return null;
+			const author = this.members.find((m) => m.id === asString(it.body.authorId));
+			const agent = parseCommentAgent(it.body.agent);
+			return {
+				id,
+				issue: { id: issue.id, key: issue.key, title: issue.title, url: this.issueUrl(issue) },
+				author: author ? { id: author.id, username: author.username, name: author.name } : null,
+				markdown: htmlToMarkdown(asString(it.body.body), { baseUrl: this.baseUrl, members: this.mentionTargets() }),
+				agent: agent ? { name: agent.name, provider: agent.provider } : null,
+				createdAt: it.createdAt,
+			};
+		});
+	}
+
 	detail(id: string): IssueDetail {
 		let c = this.details.get(id);
 		if (!c) {
@@ -1105,6 +1168,8 @@ export class Flux {
 			const writes = build();
 			if (writes.length === 0) return;
 			const before = new Map(writes.map((w) => [w.itemId, this.replica.items[w.itemId]]));
+			const posted = writes.filter((w) => !before.get(w.itemId) && w.body?.type === "comment").map((w) => w.itemId);
+			for (const id of posted) this.posting.add(id);
 			const now = new Date().toISOString();
 			for (const w of writes) {
 				if (w.body === null) delete this.replica.items[w.itemId];
@@ -1125,14 +1190,17 @@ export class Flux {
 				for (const a of res.applied) {
 					const w = writes.find((x) => x.itemId === a.itemId)!;
 					const had = before.get(a.itemId);
+					if (posted.includes(a.itemId) && a.version >= 0) this.arrived(a.itemId, a.version);
 					if (w.body === null) delete this.replica.items[a.itemId];
 					else this.replica.items[a.itemId] = { id: a.itemId, version: a.version, createdAt: had?.createdAt ?? now, updatedAt: now, body: w.body };
 					this.dirty.add(a.itemId);
 				}
+				for (const id of posted) this.posting.delete(id);
 				this.save();
 				this.onChange();
 				return;
 			} catch (e) {
+				for (const id of posted) this.posting.delete(id);
 				for (const [id, item] of before) {
 					if (item) this.replica.items[id] = item;
 					else delete this.replica.items[id];

@@ -7,4 +7,6 @@ Your Flux issues in Swarm, for you and your agents.
 - **Pictures and videos**: an agent puts a screenshot or a recording in a comment or a description, from the file's path, and you paste or drop one into the editor; a video plays where it is, on the issue's page and in the editor.
 - **Issues wherever they're named**: an agent's link to an issue opens it here, and shows its status and title as you point at it; paste an issue's link in a message and it becomes the issue's mention.
 
-It asks to reach your Flux, keep a copy of its workspace and work with your threads, and to keep a video an agent asks to look at with its thread. Connect it in its settings, with your Flux's address and an API token.
+- **Other plugins**: a plugin you allow reads new comments and answers them through this connection, its comments shown as its own agent's.
+
+It asks to reach your Flux, keep a copy of its workspace and work with your threads, to keep a video an agent asks to look at with its thread, and to answer the plugins you allow to call it. Connect it in its settings, with your Flux's address and an API token.

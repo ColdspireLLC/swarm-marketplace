@@ -2,23 +2,20 @@
 // the comment (`agent`, app/src/lib/comment-agent.ts). The comment still
 // belongs to the author's account; this only changes how it's shown. Shared
 // by the server, which writes it for comments from bb threads, and the app,
-// which shows it.
-import { z } from "zod";
-
-export const commentAgentSchema = z.object({
-  name: z.string(),
-  /** bb's provider id, such as "claude-code". */
-  provider: z.string(),
+// which shows it. Plain, with no packages, so tests import it.
+export interface CommentAgent {
+  name: string;
+  /** bb's provider id, such as "claude-code"; "plugin:ID" for another plugin's (rpc.ts). */
+  provider: string;
   /** The provider's mark: a base64 SVG data URL, drawn as a mask. */
-  icon: z.string().optional(),
+  icon?: string;
   /** The mark's color in each theme. */
-  tint: z.object({ light: z.string(), dark: z.string() }).optional(),
+  tint?: { light: string; dark: string };
   /** A link to the bb thread the agent ran in. */
-  url: z.string().optional(),
+  url?: string;
   /** The bb thread the agent ran in. */
-  threadId: z.string().optional(),
-});
-export type CommentAgent = z.infer<typeof commentAgentSchema>;
+  threadId?: string;
+}
 
 const MAX_NAME = 60;
 export const MAX_AGENT_ICON = 12_000;

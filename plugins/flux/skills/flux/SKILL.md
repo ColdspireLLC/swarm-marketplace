@@ -116,6 +116,12 @@ EOF
 
 Or from a file: `--body "$(cat notes.md)"`.
 
+To follow what people say in the workspace, from a script or a loop:
+`swarm flux comments --json` gives a cursor for now, and `swarm flux
+comments --since CURSOR --json` the comments that came after it (each with
+its issue, author, Markdown and agent), oldest first, 50 at most, and the
+cursor to pass next.
+
 ## Find and file issues
 
 ```sh
