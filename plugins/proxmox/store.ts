@@ -302,6 +302,7 @@ const powerWords: Record<Power, [string, string]> = {
 	reboot: ["Rebooting", "rebooted"],
 	suspend: ["Pausing", "paused"],
 	resume: ["Resuming", "resumed"],
+	reset: ["Resetting", "reset"],
 };
 
 /**

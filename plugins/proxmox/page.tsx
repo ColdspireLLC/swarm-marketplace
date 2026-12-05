@@ -58,8 +58,11 @@ import { tempHistory } from "./watch";
 import { current, servers, setCurrent } from "./servers";
 import * as exec from "./exec";
 import { certPrompt, codeCard, pageSetup } from "./settings";
-import { busyStrip, cephView, firewallSection, firewallView, haChange, haOf, haView } from "./cluster";
+import { askReset, askTemplate, deleteDialog, hardwareTab, hwWorking } from "./hardware";
+import { busyStrip, cephView, firewallView, haChange, haOf, haView } from "./cluster";
 import { newGuest } from "./create";
+import { storageRefresh, storageTitle, storageView } from "./storageview";
+import { readJobs } from "./schedules";
 import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { tabs, badge, phoneCard, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
@@ -97,7 +100,7 @@ const join = (base: string, open: string) => {
 export function titleOf(path: string): string | undefined {
 	const chosen = /^server\/([^/]+)$/.exec(path);
 	if (chosen) return servers().find((s) => s.id === chosen[1])?.name;
-	const { view, open } = parsePath(path);
+	const { view, base, open } = parsePath(path);
 	if (open) {
 		const g = guestById(open);
 		return g ? api.guestName(g) : `Guest ${open.split("/")[1]}`;
@@ -110,7 +113,7 @@ export function titleOf(path: string): string | undefined {
 		case "backups":
 			return "Backups";
 		case "storage":
-			return "Storage";
+			return storageTitle(base);
 		case "node":
 			return view.node;
 		case "add":
@@ -474,38 +477,6 @@ function tasksView(): Child {
 	);
 }
 
-function storageView(): Child {
-	const ss = storages().sort((a, b) => (a.storage ?? "").localeCompare(b.storage ?? "") || (a.node ?? "").localeCompare(b.node ?? ""));
-	if (!ss.length) return <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>No storage this token may see.</ui.text>;
-	return list(
-		ss.map((s) => {
-			const f = api.frac(s.disk, s.maxdisk);
-			const up = s.status === "available";
-			return (
-				<ui.box key={s.id} style={{ ...rowOf(), hover: {} }}>
-					<ui.icon icon="hard-drive" style={{ width: 15, height: 15, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
-					<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-						<ui.text style={{ fontWeight: 500, ...line }}>{s.storage ?? s.id}</ui.text>
-						<ui.text style={{ ...faint, ...line }}>{[s.node, s.plugintype, (s.content ?? "").split(",").filter(Boolean).join(", "), s.shared ? "shared" : ""].filter(Boolean).join(" · ")}</ui.text>
-					</ui.box>
-					{up ? (
-						<ui.box style={{ width: phone.on ? 90 : 160, gap: 4, flexShrink: 0 }}>
-							<ui.box style={{ flexDirection: "row" }}>
-								<ui.text style={faint}>{api.pct(f)}</ui.text>
-								<ui.spacer />
-								{phone.on ? null : <ui.text style={faint}>{`${api.bytes(s.disk)} of ${api.bytes(s.maxdisk)}`}</ui.text>}
-							</ui.box>
-							{meter(f)}
-						</ui.box>
-					) : (
-						badge("red", s.status ? s.status.charAt(0).toUpperCase() + s.status.slice(1) : "Unknown")
-					)}
-				</ui.box>
-			);
-		}),
-	);
-}
-
 // ---- A node ----
 
 const timeframes = [{ value: "hour", label: "Hour" }, { value: "day", label: "Day" }, { value: "week", label: "Week" }];
@@ -830,7 +801,7 @@ function nodeView(name: string, base: string, open: string): Child {
 function working(busy: string): Child {
 	const [what, arg] = busy.split(/:(.*)/s) as [string, string | undefined];
 	const words: Record<string, string> = { backup: "Backing up", clone: "Cloning", migrate: "Moving to another node", restore: "Restoring the backup", "delete-backup": "Deleting the backup", take: `Taking snapshot ${arg}`, rollback: `Rolling back to ${arg}`, delete: `Deleting snapshot ${arg}` };
-	const text = words[what];
+	const text = words[what] ?? hwWorking(busy);
 	if (!text) return null;
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s4 s5", borderRadius: "card", backgroundColor: "accentSoft" }}>
@@ -856,10 +827,11 @@ function board(view: View, base: string, open: string, head = false): Child {
 	} else if (view.kind === "tasks") title = "Tasks";
 	else if (view.kind === "backups") {
 		title = "Backups";
-		end[0] = refresh(state.backupsReading, () => void readAllBackups());
+		end[0] = refresh(state.backupsReading, () => void Promise.all([readAllBackups(), readJobs()]));
 	} else if (view.kind === "storage" || view.kind === "firewall" || view.kind === "ha" || view.kind === "ceph") {
-		title = titleOf(view.kind)!;
+		title = titleOf(base)!;
 		search = false;
+		if (view.kind === "storage") end[0] = storageRefresh(base, end[0]);
 		if (view.kind === "ha") end[0] = refresh(false, () => void readHa());
 		if (view.kind === "ceph") end[0] = refresh(false, () => void readCeph());
 		if (view.kind === "firewall") end[0] = refresh(false, () => void readFirewall({ kind: "cluster" }));
@@ -894,7 +866,7 @@ function board(view: View, base: string, open: string, head = false): Child {
 	} else if (!state.list) {
 		return view.kind === "guests" ? guestsBones() : view.kind === "tasks" ? tasksBones() : view.kind === "storage" ? storageBones() : view.kind === "backups" ? backupsBones() : view.kind === "node" ? nodeBones() : overviewBones();
 	} else {
-		const inner = view.kind === "overview" ? overview(base, open) : view.kind === "guests" ? guestsView(base, open) : view.kind === "tasks" ? tasksView() : view.kind === "storage" ? storageView() : view.kind === "backups" ? backupsView(open, (id) => openIn(base, id)) : view.kind === "firewall" ? firewallView() : view.kind === "ha" ? haView((id) => openIn(base, id)) : view.kind === "ceph" ? cephView() : nodeView(view.node, base, open);
+		const inner = view.kind === "overview" ? overview(base, open) : view.kind === "guests" ? guestsView(base, open) : view.kind === "tasks" ? tasksView() : view.kind === "storage" ? storageView(base, open, (id) => openIn(base, id)) : view.kind === "backups" ? backupsView(open, (id) => openIn(base, id)) : view.kind === "firewall" ? firewallView() : view.kind === "ha" ? haView((id) => openIn(base, id)) : view.kind === "ceph" ? cephView() : nodeView(view.node, base, open);
 		body = (
 			<ui.scroll style={{ flexGrow: 1, minHeight: 0 }}>
 				<ui.box style={{ ...columnStyle(), gap: phone.on ? 20 : 16, paddingBottom: phone.on ? 32 : 24 }}>
@@ -1000,35 +972,6 @@ function execSection(g: Guest): Child {
 					</ui.box>
 				))}
 			</ui.card>
-		</ui.box>
-	);
-}
-
-function hardwareTab(g: Guest, o: OpenedGuest): Child {
-	const fw = g.template ? null : firewallSection({ kind: "guest", g });
-	if (o.configErr && !o.config) return <ui.box style={{ gap: 14 }}>{[problem(o.configErr), fw]}</ui.box>;
-	if (!o.config) return factBones([20, 24, 34, 52, 60, 18, 26, 22]);
-	const rows = api.configRows(g.type, o.config);
-	const desc = String(o.config.description ?? "").trim();
-	return (
-		<ui.box style={{ gap: 14 }}>
-			{list(rows.map((r) => fact(r.label, <ui.text style={{ color: "text2", ...line }} selectable>{r.value}</ui.text>)))}
-			{desc ? (
-				<ui.box style={{ gap: 6 }}>
-					{sectionHead("Notes")}
-					<ui.card padding="s4 s5">
-						<ui.markdown text={desc} />
-					</ui.card>
-				</ui.box>
-			) : null}
-			{g.template ? null : (
-				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-					<ui.button size="sm" icon="pencil" onClick={() => openForm(g, o, "edit")}>Edit name, cores, memory and tags</ui.button>
-					<ui.spacer />
-					<ui.text style={faint}>Disks and networks change in Proxmox.</ui.text>
-				</ui.box>
-			)}
-			{fw}
 		</ui.box>
 	);
 }
@@ -1162,6 +1105,13 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 					{g.template ? (
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 							<ui.button kind="primary" icon="plus" disabled={!!o.busy} onClick={() => openForm(g, o, "clone")} style={wide}>New guest from it</ui.button>
+							<ui.menu label={phone.on ? "" : "More actions"} tooltip="More actions" icon="more" kind={phone.on ? "secondary" : "ghost"}>
+								<ui.item icon="archive" label="Back up now…" onClick={() => { o.tab = "backups"; openForm(g, o, "backup"); }} />
+								{otherNodes(g.node).length ? <ui.item icon="arrow-right" label="Move to another node…" onClick={() => openForm(g, o, "migrate")} /> : null}
+								<ui.item icon="tag" label="Copy vmid" onClick={() => ui.copy(String(g.vmid))} />
+								<ui.separator />
+								<ui.item icon="trash" label="Delete…" danger onClick={() => deleteDialog(g, o, () => go(base))} />
+							</ui.menu>
 						</ui.box>
 					) : (
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -1182,8 +1132,11 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 								<ui.item icon="pencil" label="Edit…" onClick={() => openForm(g, o, "edit")} />
 								<ui.item icon="tag" label="Copy vmid" onClick={() => ui.copy(String(g.vmid))} />
 								{clusterName() || state.ha.resources?.length ? (haOf(g) ? <ui.item icon="life-ring" label="Stop HA managing it…" onClick={() => haChange(g, "remove")} /> : <ui.item icon="life-ring" label="Keep it running with HA" onClick={() => haChange(g, "add")} />) : null}
-								{running || paused ? <ui.separator /> : null}
+								{!running && !paused ? <ui.item icon="layers" label="Make it a template…" onClick={() => askTemplate(g, o)} /> : null}
+								<ui.separator />
+								{running && g.type === "qemu" ? <ui.item icon="refresh" label="Reset at once…" danger onClick={() => askReset(g, () => void press(g, o, "reset"))} /> : null}
 								{running || paused ? <ui.item icon="stop" label="Stop at once…" danger onClick={() => ask("stop")} /> : null}
+								{!running && !paused ? <ui.item icon="trash" label="Delete…" danger onClick={() => deleteDialog(g, o, () => go(base))} /> : null}
 							</ui.menu>
 						</ui.box>
 					)}

@@ -118,7 +118,7 @@ export function firewallSection(of: api.FirewallOf): Child {
 					...(f.rules?.length ? [] : [<ui.text key="none" style={{ ...faint, padding: phone.on ? "12 14" : "s4 s5" }}>No rules yet.</ui.text>]),
 				])
 			) : null}
-			{of.kind === "guest" ? <ui.text style={faint}>A guest's rules apply to its networks with the firewall on (firewall=1), while the datacenter's firewall is on.</ui.text> : null}
+			{of.kind === "guest" ? <ui.text style={{ ...faint, whiteSpace: "normal" }}>A guest's rules apply to its networks with the firewall on (firewall=1), while the datacenter's firewall is on.</ui.text> : null}
 		</ui.box>
 	);
 }

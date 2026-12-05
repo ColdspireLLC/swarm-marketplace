@@ -1,6 +1,6 @@
 ---
 name: proxmox
-description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; new containers and VMs; snapshots and backups; clone, move and resize them; firewall rules, high availability and Ceph's health; read the cluster's tasks and their logs; and run commands in the VMs the user allowed, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
+description: "Look at and act on the user's Proxmox VE: its nodes, VMs and containers, their state, use, addresses and hardware; start, shut down, reboot, stop, pause and resume them; new containers and VMs; snapshots, backups and backup schedules; what a storage holds, ISOs and templates downloaded to it, and disks no guest uses; clone, move and resize them; their disks, mount points, CD/DVD drives, networks, boot order and settings; make one a template or delete it; firewall rules, high availability and Ceph's health; read the cluster's tasks and their logs; and run commands in the VMs the user allowed, with `swarm proxmox`. Use it when asked about a VM, a container, a homelab server or Proxmox itself."
 ---
 
 # Proxmox
@@ -22,7 +22,7 @@ swarm proxmox list                  # every VM and container: vmid, name, VM/CT,
 swarm proxmox list --running --node pve1
 swarm proxmox show web              # state, use, addresses, hardware, snapshots
 swarm proxmox nodes                 # each node: state, uptime, CPU, memory
-swarm proxmox storage               # each storage and how full it is
+swarm proxmox storage               # each storage and how full it is (content STORAGE: what it holds)
 swarm proxmox servers               # the servers Swarm knows, * the one commands act on
 swarm proxmox tasks --guest web     # recent tasks, newest first (--failed, --limit N)
 swarm proxmox task-log UPID         # a task's log, to see why it failed
@@ -76,6 +76,45 @@ that takes backups. `snapshot` mode keeps the guest running; `stop`
 takes it down, so ask first. Restoring replaces a guest or makes a new
 one: that's for the user, in Swarm's Proxmox page (the guest, Backups).
 
+## Backup schedules
+
+```sh
+swarm proxmox backup-jobs           # each schedule: when, which guests, where to, how many it keeps, on or off
+swarm proxmox not-backed-up         # the guests no schedule backs up
+swarm proxmox backup-job-add --schedule "02:00" --storage pbs --all --keep-daily 7 --keep-weekly 4
+swarm proxmox backup-job-add --schedule "sun 01:00" --storage pbs --guests web,db [--mode snapshot] [--comment "…"]
+swarm proxmox backup-job-set backup-1a2b --disable          # --enable, or any option of add; --keep-daily 0 drops that limit
+swarm proxmox backup-job-run backup-1a2b                    # now, on each node with guests it backs up
+swarm proxmox backup-job-delete backup-1a2b                 # the backups it made stay
+```
+
+A schedule is a calendar event as Proxmox writes one: `02:00` (every
+day), `sun 01:00`, `mon..fri 21:00`, `*/6:00` (every six hours). With no
+`--keep-*`, the storage's own retention applies; a lower one deletes the
+older backups as it next runs. Say a new schedule or a change before you
+make it. Running one now (stop and suspend take its guests down a while),
+deleting one, and keeping fewer are the user's to agree to.
+
+## Storage: ISOs, templates, disks no guest uses
+
+```sh
+swarm proxmox content local                         # what a storage holds: ISOs, templates, disk images (each one's guest), backups
+swarm proxmox content local-lvm --kind images       # [orphaned]: no guest uses it
+swarm proxmox download https://…/debian-12.7.0-amd64-netinst.iso --storage local [--checksum sha256:HEX]
+swarm proxmox appliances --search debian            # Proxmox's catalog of container templates
+swarm proxmox appliance-download debian-12-standard --storage local
+swarm proxmox volume-delete local-lvm:vm-105-disk-0
+```
+
+`download` takes the file's name from its server (`--filename` to give
+one) and checks the checksum once it's down; both downloads wait for
+their task, which can take a while (`--no-wait`). A disk image is
+orphaned when nothing refers to it: its guest left it unused, no guest
+has its vmid, or its guest doesn't name it. `volume-delete` refuses a
+disk a guest, a snapshot of one or a guest the token can't see still has,
+and an ISO a VM has in its CD drive. A deleted volume can't be got back:
+ask the user first, every time, naming it and its size.
+
 ## Clone, move, change
 
 ```sh
@@ -84,11 +123,16 @@ swarm proxmox clone web --name web-test [--vmid 120] [--node pve2]
 swarm proxmox migrate web pve2      # a running VM moves live; a container restarts there
 swarm proxmox set web --cores 4 --memory 8192 --onboot yes --tags "prod web"
 swarm proxmox set web --min-memory 4096   # a VM's memory floor while it balloons; 0 turns it off
+swarm proxmox set web --sockets 2 --cpu-type host --cpu-limit 2   # a VM's CPU; host is fastest, but won't move live to an unlike node
+swarm proxmox set web --start-order 1 --start-delay 30 --protection yes --agent yes --notes "Serves **example.com**"
+swarm proxmox set app --swap 1024 --nesting yes --keyctl yes      # a container's swap and features (Docker wants both)
 ```
 
 A clone is made stopped: start it after. A running VM takes new cores
 and memory at its next start, unless hotplug is on for them. Moving a
 guest, and taking its cores or memory down, are the user's to agree to.
+Turning protection off is too: it's what stands between a guest and its
+deletion.
 
 ## A VM from a cloud image: its disk, cloud-init, where it is
 
@@ -108,6 +152,52 @@ Cloud-init settings take hold at the VM's next start (a running one: a
 reboot). Without the QEMU guest agent, `show` has no addresses: it gives
 the MAC instead, and `ip neigh` on the same LAN (after a ping sweep)
 finds it; install `qemu-guest-agent` in the VM once you're in.
+
+## Disks, drives and networks
+
+```sh
+swarm proxmox disks web                          # every drive: disks, mount points, CD/DVD, cloud-init, EFI, TPM, unused
+swarm proxmox disk-add web 100G [--storage fast] [--bus virtio] [--ssd] [--discard] [--no-backup]
+swarm proxmox disk-add app 50G --path /srv/data  # a container's: a mount point
+swarm proxmox disk-set web scsi1 --backup no [--ssd yes] [--discard yes] [--iothread yes] [--cache writeback]
+swarm proxmox disk-set app mp0 --read-only yes [--path /mnt/other]
+swarm proxmox disk-move web scsi0 fast [--keep]  # to another storage: a VM's as it runs, a container's stopped
+swarm proxmox disk-detach web scsi1              # kept as an unused disk (unused0)
+swarm proxmox disk-attach web unused0 [--bus scsi] [--path /mnt/x]
+swarm proxmox disk-delete web unused0            # its volume is gone, for good
+swarm proxmox cdrom web debian-12                # an ISO in its CD/DVD drive (one's added where it has none); eject to empty it
+swarm proxmox drive-remove web ide2              # a CD/DVD or cloud-init drive
+swarm proxmox cloud-init web --add-drive local-lvm   # a cloud-init drive, where it has none
+swarm proxmox networks web
+swarm proxmox net-add web --bridge vmbr1 --vlan 20 [--model virtio] [--firewall no] [--rate 50] [--mac …]
+swarm proxmox net-add app --ip 10.0.0.5/24 --gw 10.0.0.1    # a container's has its address; dhcp by default
+swarm proxmox net-set web net0 --link down       # disconnected, as its cable pulled; --link up again
+swarm proxmox net-remove web net1
+swarm proxmox boot-order web                     # what it boots from, in order
+swarm proxmox boot-order web scsi0 ide2 net0
+```
+
+A new VM disk is blank: partition and format it inside. Adding a disk,
+a drive or a network is fine when the task needs it; say what you
+added. Ask the user first before you detach a disk (what's on it goes
+from the guest), delete an unused disk (it's gone for good), move a
+disk, or change, disconnect or remove a network (you or the user may
+lose the way in). A VM's change to a disk's options, its boot order or
+its machine takes hold at its next start.
+
+## Its end: a template, deleted
+
+```sh
+swarm proxmox reset web                          # a VM, at once, as its reset button: prefer reboot
+swarm proxmox template app                       # stopped; it can't run again, but clones are made from it
+swarm proxmox destroy app [--keep-jobs] [--keep-unreferenced]
+```
+
+`destroy` deletes a stopped guest and its disks for good, out of backup
+jobs, replication and HA too; a protected one is refused. Making a
+template can't be undone either. Ask the user first, every time, and
+name the guest and its vmid; never turn protection off to get past it
+without their yes. `reset` loses what wasn't written: ask first too.
 
 ## PCI passthrough (a GPU)
 
@@ -192,10 +282,9 @@ stopping one through it.
 
 ## What it can't do
 
-Deleting guests, restoring backups, adding or removing disks, changing
-networks, a passed-through device's ROM file, Ceph's
-OSDs and pools, and a node's reboot or shutdown are for the user, in
-Proxmox or Swarm's Proxmox page. Say what you'd do and leave it to them.
+Restoring backups, a passed-through device's ROM file, Ceph's OSDs and
+pools, and a node's reboot or shutdown are for the user, in Proxmox or
+Swarm's Proxmox page. Say what you'd do and leave it to them.
 
 Consoles (a container's, a node's shell, a VM's serial console) are the
 user's, in Swarm's Proxmox page: there's no command for one.

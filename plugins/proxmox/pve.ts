@@ -187,7 +187,7 @@ export interface Address {
 }
 
 /** The power actions, as the API names them. */
-export type Power = "start" | "stop" | "shutdown" | "reboot" | "suspend" | "resume";
+export type Power = "start" | "stop" | "shutdown" | "reboot" | "suspend" | "resume" | "reset";
 
 /**
  * The address the API's under, from what the user gave. A bare host
@@ -345,8 +345,8 @@ export async function req<T>(c: Conn, method: string, path: string, form?: Form)
 	return r.data as T;
 }
 
-const enc = encodeURIComponent;
-const guestPath = (g: { node: string; type: GuestType; vmid: number }) => `/nodes/${enc(g.node)}/${g.type}/${g.vmid}`;
+export const enc = encodeURIComponent;
+export const guestPath = (g: { node: string; type: GuestType; vmid: number }) => `/nodes/${enc(g.node)}/${g.type}/${g.vmid}`;
 
 export const version = (c: Conn) => req<{ version: string; release?: string }>(c, "GET", "/version");
 export const resources = (c: Conn) => req<Resource[]>(c, "GET", "/cluster/resources");
@@ -562,20 +562,28 @@ export function configRows(type: GuestType, cfg: Record<string, string | number>
 	rows.push({ label: "CPU", value: `${cores} ${cores === 1 ? "core" : "cores"}${cfg.sockets && Number(cfg.sockets) > 1 ? ` (${cfg.sockets} sockets)` : ""}${s("cpu") ? `, ${parseOpts(s("cpu")).head}` : ""}${s("cpulimit") ? `, limit ${s("cpulimit")}` : ""}` });
 	const mem = Number(cfg.memory ?? 512);
 	rows.push({ label: "Memory", value: `${bytes(mem * 1024 * 1024)}${type === "qemu" && cfg.balloon !== undefined && Number(cfg.balloon) > 0 && Number(cfg.balloon) !== mem ? `, ballooning from ${bytes(Number(cfg.balloon) * 1024 * 1024)}` : ""}${type === "lxc" && cfg.swap !== undefined ? `, ${bytes(Number(cfg.swap) * 1024 * 1024)} swap` : ""}` });
-	const diskKeys = Object.keys(cfg).filter((k) => /^(rootfs|mp\d+|scsi\d+|virtio\d+|sata\d+|ide\d+|efidisk\d+|tpmstate\d+)$/.test(k)).sort(diskOrder);
+	const diskKeys = Object.keys(cfg).filter((k) => /^(rootfs|mp\d+|scsi\d+|virtio\d+|sata\d+|ide\d+|efidisk\d+|tpmstate\d+|unused\d+)$/.test(k)).sort(diskOrder);
 	for (const k of diskKeys) {
 		const { head, opts } = parseOpts(s(k));
 		if (opts.media === "cdrom") {
 			rows.push({ label: `CD/DVD (${k})`, value: head === "none" ? "Empty" : head });
 			continue;
 		}
-		rows.push({ label: k === "rootfs" ? "Root disk" : /^mp/.test(k) ? `Mount point (${k})` : `Disk (${k})`, value: [head, opts.size, opts.mp ? `at ${opts.mp}` : ""].filter(Boolean).join(", ") });
+		if (/^unused/.test(k)) {
+			rows.push({ label: `Unused disk (${k})`, value: head });
+			continue;
+		}
+		if (/cloudinit/.test(head)) {
+			rows.push({ label: `Cloud-init drive (${k})`, value: head });
+			continue;
+		}
+		rows.push({ label: k === "rootfs" ? "Root disk" : /^mp/.test(k) ? `Mount point (${k})` : `Disk (${k})`, value: [head, opts.size, opts.mp ? `at ${opts.mp}` : "", opts.backup === "0" ? "not backed up" : "", opts.ro === "1" ? "read-only" : ""].filter(Boolean).join(", ") });
 	}
 	for (const k of Object.keys(cfg).filter((k) => /^net\d+$/.test(k)).sort(diskOrder)) {
 		const { head, opts } = parseOpts(s(k));
 		const model = type === "qemu" ? head.split("=")[0] : opts.name;
 		const mac = type === "qemu" ? head.split("=")[1] : opts.hwaddr;
-		rows.push({ label: `Network (${k})`, value: [model, opts.bridge ? `on ${opts.bridge}` : "", opts.tag ? `VLAN ${opts.tag}` : "", opts.ip ? `IP ${opts.ip}` : "", opts.firewall === "1" ? "firewall" : "", mac ? `MAC ${mac.toLowerCase()}` : ""].filter(Boolean).join(", ") });
+		rows.push({ label: `Network (${k})`, value: [model, opts.bridge ? `on ${opts.bridge}` : "", opts.tag ? `VLAN ${opts.tag}` : "", opts.ip ? `IP ${opts.ip}` : "", opts.firewall === "1" ? "firewall" : "", opts.rate ? `${opts.rate} MB/s` : "", opts.link_down === "1" ? "disconnected" : "", mac ? `MAC ${mac.toLowerCase()}` : ""].filter(Boolean).join(", ") });
 	}
 	for (const k of Object.keys(cfg).filter((k) => /^hostpci\d+$/.test(k)).sort(diskOrder)) {
 		const { head, opts } = parseOpts(s(k));
@@ -587,14 +595,43 @@ export function configRows(type: GuestType, cfg: Record<string, string | number>
 	if (type === "qemu" && s("bios")) rows.push({ label: "BIOS", value: s("bios") === "ovmf" ? "UEFI (OVMF)" : "SeaBIOS" });
 	if (type === "qemu") rows.push({ label: "Guest agent", value: parseOpts(s("agent")).head === "1" || /enabled=1/.test(s("agent")) ? "On" : "Off" });
 	if (type === "lxc") rows.push({ label: "Unprivileged", value: s("unprivileged") === "1" ? "Yes" : "No" });
+	if (type === "lxc" && s("features")) rows.push({ label: "Features", value: s("features").split(",").filter((f) => /=1$/.test(f)).map((f) => f.replace(/=1$/, "")).join(", ") || "None" });
+	if (type === "qemu" && bootOrder(type, cfg).length) rows.push({ label: "Boot order", value: bootOrder(type, cfg).join(", ") });
 	rows.push({ label: "Start at boot", value: s("onboot") === "1" ? "Yes" : "No" });
+	if (s("startup")) rows.push({ label: "Start order", value: startupWords(s("startup")) });
+	rows.push({ label: "Protection", value: s("protection") === "1" ? "On: it can't be deleted" : "Off" });
 	return rows;
 }
 
-function diskOrder(a: string, b: string): number {
-	const order = (k: string) => (k === "rootfs" ? 0 : /^efidisk/.test(k) ? 9 : /^tpm/.test(k) ? 10 : 1);
+export function diskOrder(a: string, b: string): number {
+	const order = (k: string) => (k === "rootfs" ? 0 : /^efidisk/.test(k) ? 9 : /^tpm/.test(k) ? 10 : /^unused/.test(k) ? 11 : 1);
 	return order(a) - order(b) || a.localeCompare(b, undefined, { numeric: true });
 }
+
+/** The devices a VM boots from, in order (scsi0, ide2, net0), from its boot line, new (order=) or old (cdn and bootdisk). */
+export function bootOrder(type: GuestType, cfg: Record<string, string | number>): string[] {
+	if (type !== "qemu") return [];
+	const b = String(cfg.boot ?? "");
+	if (/order=/.test(b)) return (parseOpts(b).opts.order ?? "").split(";").filter((k) => k && cfg[k] !== undefined);
+	// Before Proxmox 6.3: c the disk (bootdisk), d the CD, n the networks.
+	const out: string[] = [];
+	for (const ch of b || "cdn") {
+		if (ch === "c" && cfg.bootdisk && cfg[String(cfg.bootdisk)] !== undefined) out.push(String(cfg.bootdisk));
+		if (ch === "d") out.push(...Object.keys(cfg).filter((k) => /^(ide|sata|scsi)\d+$/.test(k) && /media=cdrom/.test(String(cfg[k]))).sort(diskOrder));
+		if (ch === "n") out.push(...Object.keys(cfg).filter((k) => /^net\d+$/.test(k)).sort(diskOrder));
+	}
+	return out;
+}
+
+/** A startup line in words: "1st, 30 s before the next, 60 s to shut down". */
+export function startupWords(v: string): string {
+	const o = parseOpts(v.includes("=") ? v : `order=${v}`).opts;
+	return [o.order !== undefined ? `order ${o.order}` : "", o.up ? `${o.up} s before the next starts` : "", o.down ? `${o.down} s to shut down` : ""].filter(Boolean).join(", ") || "Any order";
+}
+
+/** The OS types a guest can say it runs, as Proxmox lists them. */
+export const osTypes = (type: GuestType): { value: string; label: string }[] =>
+	(type === "qemu" ? ["l26", "win11", "win10", "win8", "win7", "l24", "solaris", "other"] : ["debian", "ubuntu", "alpine", "centos", "fedora", "archlinux", "nixos", "opensuse", "unmanaged"]).map((v) => ({ value: v, label: osLabel(v) }));
 
 function osLabel(t: string): string {
 	const map: Record<string, string> = { l26: "Linux 2.6 – 6.x", l24: "Linux 2.4", win11: "Windows 11/2022/2025", win10: "Windows 10/2016/2019", win8: "Windows 8/2012", win7: "Windows 7/2008 R2", other: "Other", solaris: "Solaris", debian: "Debian", ubuntu: "Ubuntu", alpine: "Alpine", centos: "CentOS", fedora: "Fedora", archlinux: "Arch Linux", nixos: "NixOS", opensuse: "openSUSE", unmanaged: "Unmanaged" };
@@ -699,31 +736,76 @@ export const clone = (c: Conn, g: Guest, newid: number, name: string, full: bool
 export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
 	req<string>(c, "POST", `${guestPath(g)}/migrate`, g.type === "qemu" ? { target, online: running ? 1 : undefined, "with-local-disks": 1 } : { target, restart: running ? 1 : undefined });
 
-/** What can be changed of a guest here. */
+/** What can be changed of a guest here. A string given empty ("") takes the setting out, back to Proxmox's default. */
 export interface Changes {
 	cores?: number;
+	/** A VM's sockets: its cores are cores × sockets. */
+	sockets?: number;
+	/** A VM's CPU line: its type, and its flags (x86-64-v2-AES, host, kvm64,flags=+aes). */
+	cpu?: string;
+	/** A ceiling on its CPU, in cores (1.5); 0 for none. */
+	cpulimit?: number;
 	memory?: number;
 	/** A VM's memory floor, in MiB, that ballooning gives back no further than; 0 turns ballooning off. */
 	balloon?: number;
+	/** A container's swap, in MiB. */
+	swap?: number;
 	onboot?: boolean;
+	/** Proxmox refuses to delete it, or its disks, while it's on. */
+	protection?: boolean;
+	/** When it starts among the others, as its node does: order=1,up=30,down=60. */
+	startup?: string;
+	/** A VM's QEMU guest agent line: enabled=1, and its options. */
+	agent?: string;
+	/** The order a VM boots from its devices: order=scsi0;ide2;net0. */
+	boot?: string;
+	/** A container's features: nesting=1,keyctl=1. */
+	features?: string;
+	ostype?: string;
+	/** Its notes, Markdown. */
+	description?: string;
 	tags?: string[];
 	name?: string;
 }
 
 /** Changes a guest's configuration. A running VM takes cores and memory at its next start, unless it hotplugs them. */
 export function setConfig(c: Conn, g: Guest, ch: Changes) {
+	const vm = g.type === "qemu";
 	const form: Record<string, string | number | boolean | undefined> = {
 		cores: ch.cores,
+		sockets: vm ? ch.sockets : undefined,
+		cpu: vm ? ch.cpu : undefined,
+		cpulimit: ch.cpulimit,
 		memory: ch.memory,
-		balloon: g.type === "qemu" ? ch.balloon : undefined,
+		balloon: vm ? ch.balloon : undefined,
+		swap: vm ? undefined : ch.swap,
 		onboot: ch.onboot,
+		protection: ch.protection,
+		startup: ch.startup,
+		agent: vm ? ch.agent : undefined,
+		boot: vm ? ch.boot : undefined,
+		features: vm ? undefined : ch.features,
+		ostype: ch.ostype,
+		description: ch.description,
 		tags: ch.tags ? ch.tags.join(";") : undefined,
-		[g.type === "qemu" ? "name" : "hostname"]: ch.name || undefined,
+		[vm ? "name" : "hostname"]: ch.name || undefined,
 	};
+	const del: string[] = [];
 	if (ch.tags && !ch.tags.length) {
 		form.tags = undefined;
-		form.delete = "tags";
+		del.push("tags");
 	}
+	if (ch.cpulimit === 0) {
+		form.cpulimit = undefined;
+		del.push("cpulimit");
+	}
+	for (const k of ["cpu", "startup", "agent", "boot", "features", "description", "ostype"] as const) {
+		if (form[k] === "") {
+			form[k] = undefined;
+			del.push(k);
+		}
+	}
+	if (del.length) form.delete = del.join(",");
 	return req<null>(c, "PUT", `${guestPath(g)}/config`, form);
 }
 
@@ -828,10 +910,19 @@ export function setCloudInit(c: Conn, g: Guest, ch: CloudInitChanges) {
 		searchdomain: ch.search,
 		ciupgrade: ch.upgrade,
 	};
+	const del: string[] = [];
 	if (ch.keys) {
 		if (ch.keys.length) form.sshkeys = encodeURIComponent(ch.keys.join("\n"));
-		else form.delete = "sshkeys";
+		else del.push("sshkeys");
 	}
+	// One given empty goes back to the image's own.
+	for (const k of ["ciuser", "ipconfig0", "nameserver", "searchdomain"]) {
+		if (form[k] === "") {
+			form[k] = undefined;
+			del.push(k);
+		}
+	}
+	if (del.length) form.delete = del.join(",");
 	return req<null>(c, "PUT", `${guestPath(g)}/config`, form);
 }
 
