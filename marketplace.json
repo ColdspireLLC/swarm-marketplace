@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "swarm",
   "displayName": "Swarm",
   "description": "Plugins reviewed by Coldspire.",
@@ -453,6 +453,7 @@
           "automations",
           "flux"
         ],
+        "publicHttp": true,
         "network": [
           "*"
         ]
