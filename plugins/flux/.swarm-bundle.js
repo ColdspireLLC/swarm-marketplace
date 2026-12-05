@@ -18246,7 +18246,7 @@ var require_core = __commonJS({
 });
 
 // main.tsx
-import swarm4, { call as call6, hook, on as on2, settings as settings2, tool, ui as ui18 } from "swarm";
+import swarm4, { call as call6, hook, on as on2, rpc, settings as settings2, tool, ui as ui18 } from "swarm";
 
 // src/pictures.ts
 import { ui as ui3 } from "swarm";
@@ -21865,7 +21865,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     }
     return propValues;
   });
-  const isObject5 = isObject;
+  const isObject6 = isObject;
   const catchall = def.catchall;
   let value;
   const memo2 = globalConfig.memoizer;
@@ -21873,7 +21873,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject5(input2)) {
+    if (!isObject6(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -22009,7 +22009,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     return doc4.compile();
   };
   let fastpass;
-  const isObject5 = isObject;
+  const isObject6 = isObject;
   const jit = !globalConfig.jitless;
   const allowsEval2 = allowsEval;
   const fastEnabled = jit && allowsEval2.value;
@@ -22018,7 +22018,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject5(input2)) {
+    if (!isObject6(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -38021,19 +38021,6 @@ function date4(params2) {
 }
 
 // src/agent.ts
-var commentAgentSchema = external_exports.object({
-  name: external_exports.string(),
-  /** bb's provider id, such as "claude-code". */
-  provider: external_exports.string(),
-  /** The provider's mark: a base64 SVG data URL, drawn as a mask. */
-  icon: external_exports.string().optional(),
-  /** The mark's color in each theme. */
-  tint: external_exports.object({ light: external_exports.string(), dark: external_exports.string() }).optional(),
-  /** A link to the bb thread the agent ran in. */
-  url: external_exports.string().optional(),
-  /** The bb thread the agent ran in. */
-  threadId: external_exports.string().optional()
-});
 var MAX_NAME = 60;
 var MAX_AGENT_ICON = 12e3;
 var ICON = /^data:image\/svg\+xml;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -77516,6 +77503,91 @@ function parseDue(query, now = /* @__PURE__ */ new Date()) {
   return null;
 }
 
+// src/rpc.ts
+var MAX_ARRIVALS = 500;
+var COMMENTS_PAGE = 50;
+var Arrivals = class {
+  list;
+  ids = /* @__PURE__ */ new Set();
+  constructor(list2 = []) {
+    this.list = list2.filter((a3) => a3 && typeof a3.id === "string" && typeof a3.v === "number").slice(-MAX_ARRIVALS);
+    for (const a3 of this.list) this.ids.add(a3.id);
+  }
+  /** Notes a comment new to the copy, once; whether it was new to this. */
+  record(id2, v2) {
+    if (this.ids.has(id2)) return false;
+    this.list.push({ id: id2, v: v2 });
+    this.ids.add(id2);
+    if (this.list.length > MAX_ARRIVALS) {
+      for (const gone of this.list.splice(0, this.list.length - MAX_ARRIVALS)) this.ids.delete(gone.id);
+    }
+    return true;
+  }
+  version(id2) {
+    return this.ids.has(id2) ? this.list.find((a3) => a3.id === id2)?.v : void 0;
+  }
+  clear() {
+    this.list.length = 0;
+    this.ids.clear();
+  }
+};
+function encode4(c) {
+  return [String(c.v), c.ws, ...c.seen.length ? [c.seen.join(",")] : []].join(":");
+}
+function decode3(s) {
+  const [v2 = "", ws = "", seen = ""] = s.split(":");
+  if (!/^-?\d+$/.test(v2) || !ws) throw new Error(`${JSON.stringify(s)} isn't a cursor comments gave.`);
+  return { ws, v: Number(v2), seen: seen ? seen.split(",") : [] };
+}
+function readSince(arrivals, ws, version2, since2, make) {
+  if (since2 === void 0) return { cursor: encode4({ ws, v: version2, seen: [] }), comments: [] };
+  const at3 = decode3(since2);
+  if (at3.ws !== ws) return { cursor: encode4({ ws, v: version2, seen: [] }), comments: [] };
+  const seen = new Set(at3.seen);
+  const fresh = arrivals.list.filter((a3) => a3.v > at3.v && !seen.has(a3.id)).sort((a3, b) => a3.v - b.v);
+  const passed = fresh.slice(0, COMMENTS_PAGE);
+  const comments = passed.map((a3) => make(a3.id)).filter((e) => e !== null);
+  const last2 = passed[passed.length - 1];
+  const upTo = Math.max(at3.v, fresh.length > COMMENTS_PAGE && last2 ? Math.min(version2, last2.v - 1) : version2);
+  const past = /* @__PURE__ */ new Set();
+  for (const id2 of at3.seen) if ((arrivals.version(id2) ?? -Infinity) > upTo) past.add(id2);
+  for (const a3 of passed) if (a3.v > upTo) past.add(a3.id);
+  return { cursor: encode4({ ws, v: upTo, seen: [...past] }), comments };
+}
+var isObject4 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+function statusOf(flux2) {
+  return {
+    connected: flux2.state === "ready",
+    ...flux2.baseUrl ? { url: flux2.baseUrl } : {},
+    ...flux2.workspace ? { workspace: { id: flux2.workspace.id, name: flux2.workspace.name } } : {},
+    ...flux2.me ? { me: { id: flux2.me.id, username: flux2.me.username, name: flux2.me.name } } : {}
+  };
+}
+function agentOf(input2, caller) {
+  const raw = isObject4(input2) ? input2 : {};
+  const agent2 = parseCommentAgent({ name: raw.name, icon: raw.icon, tint: raw.tint, url: raw.url, threadId: raw.threadId, provider: `plugin:${caller}` });
+  if (!agent2) throw new Error("A comment's agent needs a name: {name, icon?, tint?, url?, threadId?}.");
+  return agent2;
+}
+async function postComment(flux2, input2, caller) {
+  const o = isObject4(input2) ? input2 : {};
+  const ref = typeof o.issue === "string" ? o.issue.trim() : "";
+  const markdown = typeof o.markdown === "string" ? o.markdown : "";
+  if (!ref) throw new Error('Say which issue: {issue: "ABC-12", markdown}.');
+  if (!markdown.trim()) throw new Error("The comment is empty: give its markdown.");
+  const agent2 = o.agent === void 0 || o.agent === null ? null : agentOf(o.agent, caller);
+  const issue2 = flux2.findIssue(ref);
+  if (!issue2) throw new Error(`No Flux issue ${ref}.`);
+  const comment = await flux2.addComment(issue2.id, markdown, agent2);
+  return { id: comment.id, url: flux2.issueUrl(issue2) };
+}
+function sinceOf(input2) {
+  const since2 = isObject4(input2) ? input2.since : void 0;
+  if (since2 === void 0 || since2 === null || since2 === "") return void 0;
+  if (typeof since2 !== "string") throw new Error("since is the cursor a call of comments gave, a string.");
+  return since2;
+}
+
 // src/flux.ts
 var STATUSES = [
   "backlog",
@@ -77629,7 +77701,7 @@ var PROJECT_NAME_MAX = 60;
 var FALLBACK_MS = 3e4;
 var SAFETY_MS = 5 * 6e4;
 var PULL_DEBOUNCE_MS = 150;
-var isObject4 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var isObject5 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var asString = (v2) => typeof v2 === "string" ? v2 : "";
 var asNumber = (v2, d = 0) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : d;
 var asStringList = (v2) => Array.isArray(v2) ? v2.filter((x2) => typeof x2 === "string") : [];
@@ -77673,6 +77745,9 @@ var Flux = class {
     this.storePrefix = storePrefix;
     this.replica = { scope: "", version: -1, items: {} };
     this.disk = new ItemStore(storePrefix || "default");
+    const noted = storage2.get(this.storeKey("arrivals"));
+    const copied = storage2.get(this.storeKey("copy"));
+    this.arrivals = new Arrivals(noted && copied && noted.scope === copied.scope && Array.isArray(noted.list) ? noted.list : []);
     if (storage2.keys().includes(this.storeKey("replica"))) storage2.delete(this.storeKey("replica"));
     const meta3 = storage2.get(this.storeKey("copy"));
     this.loaded = meta3 ? this.disk.load().then(
@@ -77795,6 +77870,16 @@ var Flux = class {
   ready = Promise.resolve();
   generation = 0;
   device = "";
+  /**
+   * The comments come new to the copy, by the version each was written
+   * at, for other plugins to follow (rpc.ts): kept across a restart, so
+   * one that comes on its next pull is still new, and those it posts as
+   * they're taken, before they're pulled back.
+   */
+  arrivals;
+  arrivalsChanged = false;
+  /** Comments being posted: pulled back before Flux answers, each is new all the same. */
+  posting = /* @__PURE__ */ new Set();
   /** Told after what the copy has changes. */
   onChange = () => {
   };
@@ -77884,7 +77969,7 @@ ${workspace}`;
     this.cleared = false;
     void this.disk.write([], [], true).catch(() => {
     });
-    for (const name of ["copy", "members", "me"]) storage2.delete(this.storeKey(name));
+    for (const name of ["copy", "members", "me", "arrivals"]) storage2.delete(this.storeKey(name));
     this.onChange();
   }
   stop() {
@@ -78050,7 +78135,7 @@ ${ws.id}`;
     let data = {};
     try {
       const parsed = JSON.parse(frame.data);
-      if (isObject4(parsed)) data = parsed;
+      if (isObject5(parsed)) data = parsed;
     } catch {
       return;
     }
@@ -78099,6 +78184,7 @@ ${ws.id}`;
     let changed = false;
     for (; ; ) {
       let page;
+      const fresh = this.replica.version >= 0;
       try {
         page = await client.pull(this.replica.version);
       } catch (e) {
@@ -78108,7 +78194,7 @@ ${ws.id}`;
         }
         throw e;
       }
-      for (const it2 of page.items) changed = this.apply(it2) || changed;
+      for (const it2 of page.items) changed = this.apply(it2, fresh) || changed;
       this.replica.version = page.nextVersion;
       if (!page.hasMore) break;
     }
@@ -78121,6 +78207,10 @@ ${ws.id}`;
   }
   /** Drops the copy, to be pulled again from the start. */
   reset(scope) {
+    if (scope !== this.replica.scope && this.arrivals.list.length) {
+      this.arrivals.clear();
+      this.arrivalsChanged = true;
+    }
     this.replica = { scope, version: -1, items: {} };
     this.dirty.clear();
     this.cleared = true;
@@ -78140,12 +78230,22 @@ ${ws.id}`;
       () => {
       }
     );
+    if (this.arrivalsChanged) {
+      this.arrivalsChanged = false;
+      storage2.set(this.storeKey("arrivals"), { scope: this.replica.scope, list: this.arrivals.list });
+    }
   }
-  apply(it2) {
+  /** Notes a comment come new to the copy, written at version. */
+  arrived(id2, version2) {
+    if (this.arrivals.record(id2, version2)) this.arrivalsChanged = true;
+  }
+  /** Takes an item pulled; fresh, a comment new to the copy is noted as come. */
+  apply(it2, fresh = false) {
     const shadowed = this.shadow.has(it2.id);
     const had = shadowed ? this.shadow.get(it2.id) : this.replica.items[it2.id];
     if (had && had.version >= it2.version) return false;
-    const next2 = it2.deleted || !isObject4(it2.body) ? void 0 : { id: it2.id, version: it2.version, createdAt: it2.createdAt, updatedAt: it2.updatedAt, body: it2.body };
+    const next2 = it2.deleted || !isObject5(it2.body) ? void 0 : { id: it2.id, version: it2.version, createdAt: it2.createdAt, updatedAt: it2.updatedAt, body: it2.body };
+    if (fresh && next2?.body.type === "comment" && (!had || this.posting.has(it2.id))) this.arrived(it2.id, it2.version);
     if (shadowed) this.shadow.set(it2.id, next2);
     else if (next2) this.replica.items[it2.id] = next2;
     else delete this.replica.items[it2.id];
@@ -78314,6 +78414,11 @@ ${ws.id}`;
       throw new FluxNotReadyError(`Flux can't be reached right now, so this has to wait until it's back${this.message ? ` (${this.message})` : ""}.`);
     }
   }
+  /** Refuses what needs Flux connected and caught up now, saying why it isn't. */
+  requireReady() {
+    if (this.state !== "ready" || !this.workspace) throw new FluxNotReadyError(`Flux isn't connected${this.message ? `: ${this.message}` : ` (${this.state})`}.`);
+    return this.workspace;
+  }
   requireClient() {
     if (!this.client) throw new FluxNotReadyError(this.message || "Flux isn't set up.");
     return this.client;
@@ -78348,7 +78453,7 @@ ${ws.id}`;
   projectList = kept(() => {
     const links = storage2.get("projectLinks") ?? {};
     return this.ofType("project").map((it2) => {
-      const mark2 = isObject4(it2.body.mark) ? it2.body.mark : {};
+      const mark2 = isObject5(it2.body.mark) ? it2.body.mark : {};
       return {
         id: it2.id,
         key: asString(it2.body.key) || "PRJ",
@@ -78534,6 +78639,30 @@ ${ws.id}`;
     if (!c) this.commentsOf.set(issueId, c = ui.computed(() => this.commentsByIssue.value.get(issueId) ?? [], { equals: sameList }));
     return c.value;
   }
+  /**
+   * The comments come new since a cursor this gave, oldest first, and
+   * the cursor past them; a cursor for now without one (rpc.ts's
+   * readSince). Made of what came, not the workspace's every comment.
+   */
+  newComments(since2) {
+    const ws = this.requireReady();
+    return readSince(this.arrivals, ws.id, this.replica.version, since2, (id2) => {
+      const it2 = this.replica.items[id2];
+      if (!it2 || it2.body.type !== "comment") return null;
+      const issue2 = this.issueById.value.get(asString(it2.body.issueId));
+      if (!issue2) return null;
+      const author = this.members.find((m) => m.id === asString(it2.body.authorId));
+      const agent2 = parseCommentAgent(it2.body.agent);
+      return {
+        id: id2,
+        issue: { id: issue2.id, key: issue2.key, title: issue2.title, url: this.issueUrl(issue2) },
+        author: author ? { id: author.id, username: author.username, name: author.name } : null,
+        markdown: htmlToMarkdown(asString(it2.body.body), { baseUrl: this.baseUrl, members: this.mentionTargets() }),
+        agent: agent2 ? { name: agent2.name, provider: agent2.provider } : null,
+        createdAt: it2.createdAt
+      };
+    });
+  }
   detail(id2) {
     let c = this.details.get(id2);
     if (!c) {
@@ -78574,6 +78703,8 @@ ${ws.id}`;
       const writes = build();
       if (writes.length === 0) return;
       const before = new Map(writes.map((w2) => [w2.itemId, this.replica.items[w2.itemId]]));
+      const posted = writes.filter((w2) => !before.get(w2.itemId) && w2.body?.type === "comment").map((w2) => w2.itemId);
+      for (const id2 of posted) this.posting.add(id2);
       const now = (/* @__PURE__ */ new Date()).toISOString();
       for (const w2 of writes) {
         if (w2.body === null) delete this.replica.items[w2.itemId];
@@ -78591,14 +78722,17 @@ ${ws.id}`;
         for (const a3 of res.applied) {
           const w2 = writes.find((x2) => x2.itemId === a3.itemId);
           const had = before.get(a3.itemId);
+          if (posted.includes(a3.itemId) && a3.version >= 0) this.arrived(a3.itemId, a3.version);
           if (w2.body === null) delete this.replica.items[a3.itemId];
           else this.replica.items[a3.itemId] = { id: a3.itemId, version: a3.version, createdAt: had?.createdAt ?? now, updatedAt: now, body: w2.body };
           this.dirty.add(a3.itemId);
         }
+        for (const id2 of posted) this.posting.delete(id2);
         this.save();
         this.onChange();
         return;
       } catch (e) {
+        for (const id2 of posted) this.posting.delete(id2);
         for (const [id2, item] of before) {
           if (item) this.replica.items[id2] = item;
           else delete this.replica.items[id2];
@@ -80233,6 +80367,8 @@ Commands:
   swarm flux comment [ISSUE]    Comment on an issue in Markdown; @username notifies people
                                 (--edit ID --body MD to change one of yours, --delete ID to remove it;
                                 show prints each comment's ID)
+  swarm flux comments           The comments new since --since CURSOR, oldest first, and the cursor past
+                                them; without --since, a cursor for now
   swarm flux start ISSUE        Attach this thread to an issue and move it to In Progress
   swarm flux detach [ISSUE]     Detach this thread from an issue
   swarm flux projects           Flux projects and the Swarm projects they're linked to
@@ -80567,6 +80703,20 @@ Swarm threads: ${issue2.threadIds.join(", ")}` : ""));
     const comment = await flux2.addComment(issue2.id, text3.markdown, ctx.agent);
     if (o.json) return json2(io, comment);
     io.print([...uploadedLine(text3.uploaded), `Commented on ${issue2.key} (${comment.markdown.length} characters). ${flux2.issueUrl(issue2)}`].join("\n"));
+  });
+  guarded("comments", async (args2, io) => {
+    const { values: o } = parse3(args2, { since: { type: "string" }, json: { type: "boolean" } });
+    const got2 = flux2.newComments(str(o.since) || void 0);
+    if (o.json) return json2(io, got2);
+    const lines = got2.comments.map((c) => {
+      const who = c.author ? `${c.author.name} (@${c.author.username})` : "Someone";
+      const text3 = c.markdown.replace(/\s+/g, " ").trim();
+      return `${pad(c.issue.key, 9)} ${c.agent ? `${c.agent.name} for ${who}` : who}: ${text3.length > 100 ? `${text3.slice(0, 99)}…` : text3}`;
+    });
+    if (!str(o.since)) lines.push("No comments before now are given: pass this cursor as --since to read the ones that come after it.");
+    else if (!lines.length) lines.push("No new comments.");
+    lines.push(`Cursor: ${got2.cursor}`);
+    io.print(lines.join("\n"));
   });
   guarded("start", async (args2, io, ctx) => {
     const { values: o, positionals } = parse3(args2, { "keep-status": { type: "boolean" }, json: { type: "boolean" } });
@@ -85010,6 +85160,15 @@ function activate() {
     all: () => hub.connected(),
     active: () => hub.active.id
   });
+  try {
+    rpc.handle("status", () => statusOf(hub.main));
+    rpc.handle("comments", (input2) => hub.main.newComments(sinceOf(input2)));
+    rpc.handle("comment", (input2, caller) => {
+      hub.main.requireReady();
+      return postComment(hub.main, input2, caller.plugin);
+    });
+  } catch {
+  }
   tool("issue_images", (params2, ctx) => issueImages(hub.findIssue(params2.issue)?.flux ?? hub.active, params2, ctx));
   hook("message", ({ thread }) => {
     const issues = hub.issuesOfThread(thread).map((a3) => a3.issue);

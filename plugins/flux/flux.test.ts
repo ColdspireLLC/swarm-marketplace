@@ -1,4 +1,4 @@
-import { expect, test, type Request, type T } from "swarm/test";
+import { expect, test, type Reply, type Request, type T } from "swarm/test";
 import manifest from "./plugin.json";
 
 // A Flux of the test's: its sync API over items with versions, as Flux's
@@ -26,7 +26,7 @@ interface Stored {
 	body: Record<string, unknown> | null;
 }
 
-async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; demo?: boolean; unset?: boolean; workspace?: string; many?: number; long?: boolean; clip?: boolean; marks?: boolean; rich?: boolean; hold?: boolean; talk?: boolean; crowd?: boolean; long_name?: boolean; workspaces?: string[] } = {}) {
+async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; demo?: boolean; unset?: boolean; workspace?: string; many?: number; long?: boolean; clip?: boolean; marks?: boolean; rich?: boolean; hold?: boolean; talk?: boolean; crowd?: boolean; long_name?: boolean; workspaces?: string[]; stream?: boolean } = {}) {
 	let version = 0;
 	const items = new Map<string, Stored>();
 	const put = (id: string, body: Record<string, unknown> | null) => {
@@ -109,6 +109,9 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 	// hold: the first pull waits for release(), as a first sync of a big workspace does.
 	const held = { release: () => {} };
 	const pulled = opts.hold ? new Promise<void>((done) => { held.release = done; }) : Promise.resolve();
+	// stream: Flux's event stream, held open until tell() says something
+	// changed elsewhere; then it ends, as a stream that drops does.
+	const stream = { tell: () => {} };
 	const srv = await t.server((req: Request) => {
 		if (away.down) return { status: 503, json: { message: "Service Unavailable" } };
 		if (req.headers["authorization"] !== "Bearer tok") return { status: 401, json: { message: "no" } };
@@ -161,6 +164,11 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 			docs.add(id);
 			return { json: { created, update: (req.json() as { update: string }).update } };
 		}
+		if (path === "/sync/events" && opts.stream) {
+			return new Promise<Reply>((done) => {
+				stream.tell = () => done({ headers: { "content-type": "text/event-stream" }, body: `event: changed\ndata: ${JSON.stringify({ workspaceId: "w1", originDeviceId: "elsewhere" })}\n\n` });
+			});
+		}
 		if (path === `/assets/${ASSET}`) return { headers: { "content-type": "image/png" }, base64: PNG };
 		// A video by its id, with its extension or without, as Flux serves one.
 		if (path === `/assets/${CLIP}` || path === `/assets/${CLIP}.mp4`) return { headers: { "content-type": "video/mp4" }, base64: MP4 };
@@ -181,7 +189,7 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 		await t.set("token", "tok");
 		if (!opts.hold) await t.until(async () => (await t.run("status")).stdout.includes("Flux: ready"), { what: "Flux ready" });
 	}
-	return { srv, items, pushes, away, put, held, uploads };
+	return { srv, items, pushes, away, put, held, uploads, stream };
 }
 
 test("not set up, it says so", async (t) => {
@@ -1118,6 +1126,38 @@ test("create, update and comment push what Flux takes", async (t) => {
 	expect(items.get(comment.id)!.deleted).toBe(true);
 	expect((await t.run("update", "ABC-1")).stderr).toContain("nothing to change");
 	expect((await t.run("update", "ABC-1", "--status", "nope")).stderr).toContain('unknown status "nope"');
+});
+
+test("new comments follow the event stream, each given once from its cursor, across a restart too", async (t) => {
+	const { srv, put, stream } = await flux(t, { stream: true });
+	const comments = async (...args: string[]) => JSON.parse((await t.run("comments", "--json", ...args)).stdout) as { cursor: string; comments: { id: string; issue: { key: string; title: string }; author: { username: string } | null; markdown: string; agent: { name: string; provider: string } | null }[] };
+	await t.until(() => srv.requests.some((r) => r.path === "/sync/events"), { what: "the event stream" });
+	// From now: the comment Flux had isn't given.
+	const now = await comments();
+	expect(now.comments).toEqual([]);
+	// Bob comments in Flux and edits the old one; the stream says something changed.
+	put("c9", { type: "comment", issueId: "i2", authorId: "u2", body: "<p>Can you look, Ada?</p>" });
+	put("c1", { type: "comment", issueId: "i1", authorId: "u1", body: "<p>Seen on Safari and Firefox.</p>" });
+	stream.tell();
+	const came = await t.until(async () => {
+		const r = await comments("--since", now.cursor);
+		return r.comments.length ? r : null;
+	}, { what: "Bob's comment" });
+	expect(came.comments).toEqual([{ id: "c9", issue: { id: "i2", key: "ABC-2", title: "Write the docs", url: `${srv.url}/issue/ABC-2` }, author: { id: "u2", username: "bob", name: "Bob" }, markdown: "Can you look, Ada?", agent: null, createdAt: "2026-10-24T12:00:06.000Z" }]);
+	expect((await comments("--since", came.cursor)).comments).toEqual([]);
+	// One posted here comes at once, before it's pulled back, and once.
+	await t.run("comment", "ABC-1", "--body", "Looking now.");
+	const mine = await comments("--since", came.cursor);
+	expect(mine.comments.map((c) => [c.issue.key, c.author?.username, c.markdown])).toEqual([["ABC-1", "ada", "Looking now."]]);
+	expect((await comments("--since", mine.cursor)).comments).toEqual([]);
+	// Restarted, it still knows what came, and what came while it was away is new.
+	await t.idle();
+	put("c10", { type: "comment", issueId: "i2", authorId: "u2", body: "<p>Thanks!</p>" });
+	await t.reload();
+	await t.until(async () => (await t.run("status")).stdout.includes("Flux: ready"), { what: "Flux ready again" });
+	expect((await comments("--since", now.cursor)).comments.map((c) => c.markdown)).toEqual(["Can you look, Ada?", "Looking now.", "Thanks!"]);
+	expect((await comments("--since", mine.cursor)).comments.map((c) => c.id)).toEqual(["c10"]);
+	expect((await t.run("comments", "--since", "nonsense")).stderr).toContain("isn't a cursor comments gave");
 });
 
 test("an agent's comment puts a picture and a video in Flux, from the files its Markdown names", async (t) => {

@@ -158,6 +158,8 @@ Commands:
   swarm flux comment [ISSUE]    Comment on an issue in Markdown; @username notifies people
                                 (--edit ID --body MD to change one of yours, --delete ID to remove it;
                                 show prints each comment's ID)
+  swarm flux comments           The comments new since --since CURSOR, oldest first, and the cursor past
+                                them; without --since, a cursor for now
   swarm flux start ISSUE        Attach this thread to an issue and move it to In Progress
   swarm flux detach [ISSUE]     Detach this thread from an issue
   swarm flux projects           Flux projects and the Swarm projects they're linked to
@@ -533,6 +535,22 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 		const comment = await flux.addComment(issue.id, text.markdown, ctx.agent);
 		if (o.json) return json(io, comment);
 		io.print([...uploadedLine(text.uploaded), `Commented on ${issue.key} (${comment.markdown.length} characters). ${flux.issueUrl(issue)}`].join("\n"));
+	});
+
+	// What other plugins follow with rpc's comments (rpc.ts), for a script to.
+	guarded("comments", async (args, io) => {
+		const { values: o } = parse(args, { since: { type: "string" }, json: { type: "boolean" } });
+		const got = flux.newComments(str(o.since) || undefined);
+		if (o.json) return json(io, got);
+		const lines = got.comments.map((c) => {
+			const who = c.author ? `${c.author.name} (@${c.author.username})` : "Someone";
+			const text = c.markdown.replace(/\s+/g, " ").trim();
+			return `${pad(c.issue.key, 9)} ${c.agent ? `${c.agent.name} for ${who}` : who}: ${text.length > 100 ? `${text.slice(0, 99)}…` : text}`;
+		});
+		if (!str(o.since)) lines.push("No comments before now are given: pass this cursor as --since to read the ones that come after it.");
+		else if (!lines.length) lines.push("No new comments.");
+		lines.push(`Cursor: ${got.cursor}`);
+		io.print(lines.join("\n"));
 	});
 
 	guarded("start", async (args, io, ctx) => {

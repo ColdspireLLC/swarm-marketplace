@@ -4,11 +4,12 @@
 // attached to an issue is told to keep it current; each thread has a Flux
 // panel to attach one, see it and move it along; ::flux{key="ABC-12"} in
 // a reply shows an issue's card.
-import swarm, { call, hook, on, settings, tool, ui, type Child } from "swarm";
+import swarm, { call, hook, on, rpc, settings, tool, ui, type Child } from "swarm";
 import { imageFrom, imageOf } from "./src/pictures";
 import { Confirm, closeConfirm } from "./src/confirm";
 import { Palette, closePalette } from "./src/palette";
 import { registerCli } from "./src/cli";
+import { postComment, sinceOf, statusOf } from "./src/rpc";
 import type { Issue } from "./src/contract";
 import { CommentEditor, DescriptionEditor, StartAgentDialog, forgetStart, warmStart } from "./src/edit";
 import { CLOSED_STATUSES, PRIORITY_LEVEL, STATUS_LABELS, type Status } from "./src/flux";
@@ -177,6 +178,20 @@ export function activate() {
 		all: () => hub.connected(),
 		active: () => hub.active.id,
 	});
+
+	// Other plugins read the first Flux's new comments and answer them,
+	// through this connection and its token (src/rpc.ts), once granted.
+	try {
+		rpc.handle("status", () => statusOf(hub.main));
+		rpc.handle("comments", (input) => hub.main.newComments(sinceOf(input)));
+		rpc.handle("comment", (input, caller) => {
+			// Posted now, or refused: not queued for when Flux is back, as an offline edit is.
+			hub.main.requireReady();
+			return postComment(hub.main, input, caller.plugin);
+		});
+	} catch {
+		// Not granted rpc: the rest of Flux still runs.
+	}
 
 	// The issue's own Flux, which needn't be the active one: a thread's may be another's.
 	tool<{ issue: string; images?: number[]; videos?: number[] }>("issue_images", (params, ctx) => issueImages(hub.findIssue(params.issue)?.flux ?? hub.active, params, ctx));

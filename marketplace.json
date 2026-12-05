@@ -37,7 +37,8 @@
           "network:*"
         ],
         "api": [
-          "read"
+          "read",
+          "media"
         ],
         "storage": true,
         "network": [
@@ -45,7 +46,8 @@
         ],
         "localNetwork": true,
         "threads": true,
-        "mentions": true
+        "mentions": true,
+        "rpc": true
       }
     },
     {
