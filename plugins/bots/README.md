@@ -22,10 +22,19 @@ work, and keeps rules and notes on how it's done.
   beak, whiskers), cheeks (a blush, freckles), brows and lashes
   (`features.ts`, through one call added to bot-avatars' face); and it
   wears a beret, a beanie, a party hat or a crown, glasses, headphones, a
-  bow tie, in a colour. Customize has a tab each for its shape, body,
-  face and what it wears; a new bot gets one of its own from its name,
-  and Shuffle makes another. A bot kept before these is given the
-  nearest, its ears, antenna, nose and smile kept (`avatarOf`).
+  bow tie, in a colour. A new bot gets one of its own from its name.
+
+  It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
+  and the form that makes one both open: the character on a stage,
+  breathing at rest, beside its choices, so what a choice does shows as
+  it's made; the stage also shows it at work, needing you or asleep, as
+  Bots will. Shuffle makes a whole new look, each tab's dice its own part
+  of one (`shuffled`); Undo, Redo, and back to how it was. Its choices are
+  in five tabs (shape, colour, head, face, what it wears), each drawn as
+  the bot would look with it. While a new look is drawn the stage keeps
+  the last, or the same look at another size, never its outline. A bot
+  kept before these is given the nearest, its ears, antenna, nose and
+  smile kept (`avatarOf`).
 
   bot-avatars' own renderer draws them, unchanged
   (`vendor/bot-avatars`, its README says how to update it): its rig
@@ -62,7 +71,10 @@ work, and keeps rules and notes on how it's done.
   changing how they're drawn. Each picture is kept
   in the plugin's database (48 MB at most, the oldest used going first),
   so it's drawn once. Pictures go to the window as bytes, never data:
-  URLs, which would swell a surface's recording past its 1 MB.
+  URLs, which would swell a surface's recording past its 1 MB. The
+  window shows a grey box while it fetches one, so for a moment after
+  one's made (`isFresh`) an avatar larger than a mark keeps showing what
+  it did, the new one fetched unseen beside it, and swaps when it's there.
 
   It moves only while its bot works: a window draws every frame while
   anything animates, and a bot may sit in the sidebar for weeks. Needing

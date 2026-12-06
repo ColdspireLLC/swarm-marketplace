@@ -298,7 +298,18 @@ const queue: Job[] = [];
 const queued = new Set<string>();
 let pumping = false;
 
+/**
+ * The pictures just made, for a moment (FRESH ms): the window takes that
+ * long to fetch one, a grey box in its place meanwhile, so a picture
+ * larger than a mark shows what it did before, with the new one hidden
+ * beside it to be fetched, until it's there (BotAvatar).
+ */
+const fresh = ui.store(new Map<string, true>());
+const FRESH = 400;
+
 function keep(key: string, png: Uint8Array) {
+	fresh.set(key, true);
+	setTimeout(() => fresh.delete(key), FRESH);
 	const was = shown.get(key);
 	if (was) shownBytes -= was.length;
 	shown.set(key, png);
@@ -316,9 +327,9 @@ function keep(key: string, png: Uint8Array) {
  * A picture of a, css points a side, of kind: its PNG, or null while
  * it's made (asked for once; the render that reads it draws again when
  * it lands). A still that waits for its type's fur meanwhile shows the
- * smooth look, under the key's standIn.
+ * smooth look, under the key's standIn; exact, nothing but the picture.
  */
-export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | string | null {
+export function picture(a: Avatar, css: number, kind: Kind, exact = false): Uint8Array | string | null {
 	const key = keyOf(a, css, kind);
 	// One that ships drawn: a file of the plugin's, which the window reads.
 	const file = BUNDLED[key];
@@ -332,10 +343,30 @@ export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | string
 		for (const old of queue.splice(QUEUE_MAX)) queued.delete(old.key);
 		void pump();
 	}
-	if (kind === "loop") return null;
-	// Meanwhile its stand-in, or the same look in another state (one that just stopped working, say), rather than nothing.
-	return shown.get(key + "~") ?? (["default", "worried", "working", "sleeping"] as const).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
+	if (kind === "loop" || exact) return null;
+	return meanwhile(a, css, kind);
 }
+
+/** What shows while a's still is made: its stand-in, or the same look in another state (one that just stopped working, say); null for neither. */
+export function meanwhile(a: Avatar, css: number, kind: Exclude<Kind, "loop">): Uint8Array | null {
+	return shown.get(keyOf(a, css, kind) + "~") ?? (["default", "worried", "working", "sleeping"] as const).filter((k) => k !== kind).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
+}
+
+/** Whether a's picture was made a moment ago: the window is still fetching it (fresh). */
+export const isFresh = (a: Avatar, css: number, kind: Kind) => fresh.has(keyOf(a, css, kind));
+
+/** A picture of a in kind made at another size than not, the largest there is (one shipped or made), or null: shown larger while its own is made, it's the look, if softer. */
+export function nearPicture(a: Avatar, kind: Exclude<Kind, "loop">, not: number): Uint8Array | string | null {
+	for (const css of NEAR) {
+		if (css === not) continue;
+		const key = keyOf(a, css, kind);
+		const p = BUNDLED[key] ?? shown.get(key);
+		if (p) return p;
+	}
+	return null;
+}
+/** The sizes nearPicture looks at, largest first: the shown ones, and the studio's. */
+const NEAR = [...new Set([132, 84, ...Object.values(SIZES)])].sort((x, y) => y - x);
 
 /** The device pixels a job's frames are drawn at: what its material is baked for. */
 const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css) : DPR);

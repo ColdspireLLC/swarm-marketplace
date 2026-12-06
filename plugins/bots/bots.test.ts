@@ -143,6 +143,10 @@ test("who may do what, and the webhook", async (t) => {
 	// What isn't given stays; its type's own colour back.
 	const look = JSON.parse((await t.run("profile", "Helper", "--color", "own", "--bow-tie", "on", "--material", "plastic", "--json")).stdout).avatar;
 	expect(look).toMatchObject({ type: "ghost", color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
+	// One part made anew, the rest kept.
+	const moved = JSON.parse((await t.run("profile", "Helper", "--shuffle-part", "shape", "--json")).stdout).avatar;
+	expect(moved.type).not.toBe("ghost");
+	expect(moved).toMatchObject({ color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
 
 	expect((await t.run("delete", "Helper", "--yes")).stdout).toBe("Deleted Helper.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).archived).toBe(true);
@@ -161,24 +165,29 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	const w = await t.window();
 	await w.click("Bots");
 	await w.see("Meet your bots");
-	// The avatars are drawn in the background (their fur baked first, a few seconds a type): the pictures wait for them.
-	await w.screenshot("bots-empty", { delay: 15000 });
+	// The avatars are drawn in the background, a tenth of a second or so each: the pictures wait for them.
+	await w.screenshot("bots-empty", { delay: 3000 });
 	await w.click("Sweep");
 	await w.see("What it's for");
-	// Each choice waits for what it changes: the plugin draws avatars in the background, and a click lands a moment later.
+	// Its look is made in the studio, and handed back to the form on Done. Each choice waits for what it changes: the plugin draws avatars in the background, and a click lands a moment later.
+	await w.click("Customize");
+	await w.see("At rest, between jobs");
 	await w.click("Star");
 	await w.see("A plush star with a beanie");
-	await w.click("Body");
-	await w.see("Colour");
-	await w.scroll("Colour", 0, 160);
+	await w.click("Colour");
+	await w.see("Material");
 	await w.click("Pink");
+	await w.see("A plush pink star with a beanie");
+	await w.screenshot("bots-studio", { delay: 3000 });
+	await w.click("Done");
+	await t.until(async () => !(await w.texts()).includes("At rest, between jobs"), { what: "the studio closed" });
 	await w.see("A plush pink star with a beanie");
 	await w.screenshot("bots-form");
 	await w.click("Make Sweep");
 	await w.see("Ways in");
 	const b = await bot(t, "Sweep");
 	expect([b.rules.includes("Small pieces only"), (b as unknown as { role: string }).role, (b as unknown as { avatar: { type: string; color: string } }).avatar]).toMatchObject([true, "Janitor", { type: "star", color: "pink" }]);
-	await w.screenshot("bots-page", { delay: 5000 });
+	await w.screenshot("bots-page", { delay: 3000 });
 	await w.dark(true);
 	await w.screenshot("bots-page-dark");
 	await w.dark(false);
@@ -188,15 +197,20 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.click("Wear");
 	await w.see("Hat");
 	await w.click("Beret");
-	await w.see("with a beret");
+	await w.see("A plush pink star with a beret");
+	// Undone and done again.
+	await w.click("Undo");
+	await t.until(async () => !(await w.texts()).includes("A plush pink star with a beret"), { what: "the beret undone" });
+	await w.click("Redo");
+	await w.see("A plush pink star with a beret");
 	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
-	await w.click("Body");
-	await w.see("Colour");
+	await w.click("Colour");
+	await w.see("Material");
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.scroll("Saturation and brightness", 0, 200);
 	await w.drag("Hue", "Saturation and brightness");
-	await w.screenshot("bots-customize", { delay: 8000 });
+	await w.screenshot("bots-customize", { delay: 3000 });
 	await w.click("Save");
 	const saved = await t.until(async () => {
 		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { hat: string; color: string } }).avatar;

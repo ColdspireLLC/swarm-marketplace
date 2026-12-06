@@ -3,7 +3,7 @@
 // thread's row, and the projects' names.
 import { call, ui, type Child, type IconName, type Style } from "swarm";
 import type { Avatar } from "./avatar";
-import { drawing, LOOP_FRAMES, LOOP_MS, loopCols, OVERSCAN, picture, silhouette } from "./render";
+import { drawing, isFresh, LOOP_FRAMES, LOOP_MS, loopCols, meanwhile, nearPicture, OVERSCAN, picture, silhouette } from "./render";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
@@ -53,6 +53,9 @@ export function moodOf(b: Bot): Mood {
 
 const WOBBLE = { keyframes: { "0%": { transform: "rotate(0deg)" }, "15%": { transform: "rotate(-7deg)" }, "35%": { transform: "rotate(6deg)" }, "55%": { transform: "rotate(-4deg)" }, "75%": { transform: "rotate(2deg)" }, "100%": { transform: "rotate(0deg)" } }, duration: 900, iterationCount: 3, delay: 200, easing: "ease-in-out" } as const;
 
+/** The last picture each place that holds showed (BotAvatar's hold): a few places, one picture each. */
+const held = new Map<string, Uint8Array | string>();
+
 const steps = new Map<string, Style["animation"]>();
 /** The loop's sheet stepped through, a frame at a time, for frames cell points a side, from frame phase on: a row of bots doesn't hop in step. */
 function play(cell: number, phase: number): Style["animation"] {
@@ -88,14 +91,27 @@ const phaseOf = (a: Avatar) => {
  * nothing, drawn a little larger than its box so a hop isn't clipped. At
  * work it hops; idle it stands turned a little; its thread gone, it
  * sleeps (and dims); needing the user, it wobbles, with a dot on its
- * corner. Still keeps it from moving.
+ * corner. Still keeps it from moving; bare leaves off the dot and the
+ * dimming (a preview of how it looks in each mood). Hold names a place
+ * that shows one look after another (the studio's stage): there, while a
+ * new look is drawn, the same look drawn at another size shows larger, or
+ * else the last look stays, rather than its outline.
  */
-export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean }) {
+export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string }) {
 	const cell = Math.round(size * OVERSCAN);
 	const off = Math.round((size - cell) / 2);
 	const moving = !still && mood === "working";
-	const loop = moving ? picture(avatar, size, "loop") : "";
-	const src = loop ? "" : picture(avatar, size, mood === "gone" ? "sleeping" : mood === "working" ? "working" : mood === "needs" ? "worried" : "default");
+	const kind = mood === "gone" ? "sleeping" : mood === "working" ? "working" : mood === "needs" ? "worried" : "default";
+	// One just made, larger than a mark, is fetched hidden while what showed before stays: the window shows a grey box while it fetches one.
+	let warmLoop: Uint8Array | string | null = null;
+	let warmStill: Uint8Array | string | null = null;
+	let loop = moving ? picture(avatar, size, "loop") : null;
+	if (loop && size > 32 && isFresh(avatar, size, "loop")) [warmLoop, loop] = [loop, null];
+	let src = loop ? null : picture(avatar, size, kind, true);
+	if (src && size > 32 && isFresh(avatar, size, kind)) [warmStill, src] = [src, null];
+	if (!loop && !src) src = (hold ? (nearPicture(avatar, kind, size) ?? held.get(`${hold}/${size}`)) : null) ?? meanwhile(avatar, size, kind);
+	if (hold && src) held.set(`${hold}/${size}`, src);
+	const sheet = { width: cell * loopCols(), height: cell * Math.ceil(LOOP_FRAMES / loopCols()) };
 	const dot = Math.max(7, Math.round(size * 0.26));
 	const box: Style = { position: "absolute", left: off, top: off, width: cell, height: cell, overflow: "hidden" };
 	return (
@@ -103,12 +119,12 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar:
 			{loop ? (
 				<ui.box style={box}>
 					{/* The sheet in a box its size (an image is never wider than what holds it), moved a frame at a time under the clip. */}
-					<ui.box style={{ position: "absolute", left: 0, top: 0, width: cell * loopCols(), height: cell * Math.ceil(LOOP_FRAMES / loopCols()), animation: play(cell, phaseOf(avatar)) }}>
-						<ui.image src={loop} alt="" style={{ width: cell * loopCols(), height: cell * Math.ceil(LOOP_FRAMES / loopCols()) }} />
+					<ui.box style={{ position: "absolute", left: 0, top: 0, ...sheet, animation: play(cell, phaseOf(avatar)) }}>
+						<ui.image src={loop} alt="" style={sheet} />
 					</ui.box>
 				</ui.box>
 			) : src ? (
-				<ui.box style={{ ...box, transformOrigin: "50% 80%", animation: !still && mood === "needs" ? WOBBLE : undefined, opacity: mood === "gone" ? 0.7 : undefined }}>
+				<ui.box style={{ ...box, transformOrigin: "50% 80%", animation: !still && mood === "needs" ? WOBBLE : undefined, opacity: mood === "gone" && !bare ? 0.7 : undefined }}>
 					<ui.image src={src} alt="" style={{ width: cell, height: cell }} />
 				</ui.box>
 			) : (
@@ -117,7 +133,14 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar:
 					<ui.image src={silhouette(avatar)} alt="" style={{ width: cell, height: cell }} />
 				</ui.box>
 			)}
-			{mood === "needs" || mood === "gone" ? <ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} /> : null}
+			{warmLoop || warmStill ? (
+				// Fetched, unseen, at the size it'll show at.
+				<ui.box style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 }}>
+					{warmLoop ? <ui.image key="loop" src={warmLoop} alt="" style={sheet} /> : null}
+					{warmStill ? <ui.image key="still" src={warmStill} alt="" style={{ width: cell, height: cell }} /> : null}
+				</ui.box>
+			) : null}
+			{(mood === "needs" || mood === "gone") && !bare ? <ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} /> : null}
 		</ui.box>
 	);
 }

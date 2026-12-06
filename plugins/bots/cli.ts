@@ -9,7 +9,7 @@ import { driveText } from "./context";
 import { botOfThread, bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { introduce } from "./connectors";
-import { COLORS, describe, generate, INKS, type Avatar } from "./avatar";
+import { COLORS, describe, generate, INKS, shuffled, type Avatar, type Part } from "./avatar";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -101,13 +101,15 @@ const LOOK: { [k: string]: CliOption } = {
 	headphones: { type: "enum", values: ["on", "off"], description: "It wears headphones, or not" },
 	"bow-tie": { type: "enum", values: ["on", "off"], description: "It wears a bow tie, or not" },
 	shuffle: { type: "boolean", description: "A new avatar of its own, made at random" },
+	"shuffle-part": { type: "enum", values: ["shape", "colour", "head", "face", "wear"], description: "One part of its avatar made anew at random, the rest kept: its shape, colour and finish, ears and what's on its head, face, or what it wears" },
 };
 
 /** The avatar the flags make of was: was itself when they say nothing. */
 function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : undefined);
 	if (!Object.keys(LOOK).some((k) => o[k] !== undefined && !(k === "shuffle" && o[k] === false))) return was;
-	const a = { ...(o.shuffle ? generate(String(Math.random()), Date.now()) : was) } as unknown as { [k: string]: unknown };
+	const base = o.shuffle ? generate(String(Math.random()), Date.now()) : was;
+	const a = { ...(s("shuffle-part") ? shuffled(base, s("shuffle-part") as Part, Math.floor(Math.random() * 1e9)) : base) } as unknown as { [k: string]: unknown };
 	for (const [k] of AVATAR_CHOICES) if (s(k)) a[k] = s(k);
 	for (const k of ["color", "eyes", "accent"]) if (s(k) !== undefined) a[k] = s(k) === "own" ? "" : s(k);
 	for (const [flag, k] of [["lashes", "lashes"], ["headphones", "headphones"], ["bow-tie", "bowTie"]] as const) if (s(flag)) a[k] = s(flag) === "on";
@@ -231,7 +233,7 @@ export function registerCli() {
 				},
 			}),
 			profile: cliCommand({
-				summary: "Change a bot's name, role or avatar (the user's alone); --shuffle makes it a new avatar",
+				summary: "Change a bot's name, role or avatar (the user's alone); --shuffle makes it a new avatar, --shuffle-part one part of it",
 				positionals: [BOT],
 				options: { name: { type: "string", description: "A new name" }, role: { type: "string", description: "What it does, in a few words ('' for none)" }, ...LOOK, ...J },
 				run: async ({ positionals, options }, io) => {

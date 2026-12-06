@@ -4,9 +4,9 @@
 // Who it is and how it works it's told by itself; what it's for, it
 // writes into its rules.
 import { ui, type Child } from "swarm";
-import { generate, tint, type Avatar } from "./avatar";
+import { describe, generate, tint, type Avatar } from "./avatar";
 import { BotError, make, promote, USER } from "./bots";
-import { LookEditor } from "./look";
+import { openDraftLook } from "./look";
 import { SIZES } from "./render";
 import { BotAvatar, columnStyle, faint, line, NAV, phone, projectNames, soft, title, top, wash } from "./parts";
 import { TEMPLATES, template } from "./templates";
@@ -119,6 +119,35 @@ function persona(id: string, name: string, role: string, avatar: Avatar): Child 
 	);
 }
 
+/** Its look: the character, what it is, and the studio to change it in (or a shuffle). */
+function lookCard(): Child {
+	const d = draft;
+	const customize = () =>
+		openDraftLook({ name: d.name, role: d.role, avatar: d.avatar }, (o) => {
+			if (o.name !== d.name) d.name = o.name;
+			d.role = o.role;
+			d.avatar = o.avatar;
+			d.styled = true;
+		});
+	return (
+		<ui.box key="look" style={{ flexDirection: "row", gap: 14, alignItems: "center", padding: "10 14 10 10", borderRadius: 18, backgroundColor: wash(tint(d.avatar), 12), transition: { duration: 220, colors: true } }}>
+			<ui.pressable label="Customize its look" tooltip="Customize" onClick={customize} style={{ borderRadius: 14, padding: 4, hover: { opacity: 0.9 } }}>
+				<BotAvatar avatar={d.avatar} size={SIZES.card} hold="form" />
+			</ui.pressable>
+			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+				<ui.text style={{ fontWeight: 600, ...line }}>{d.name.trim() || "Your bot"}</ui.text>
+				<ui.text style={{ ...soft, whiteSpace: "normal" }}>{describe(d.avatar)}</ui.text>
+			</ui.box>
+			<ui.box style={{ flexDirection: phone.on ? "column" : "row", gap: 6, flexShrink: 0 }}>
+				<ui.iconButton icon="dice" label="Shuffle its look" onClick={() => ((d.avatar = generate(d.name || "bot", Math.floor(Math.random() * 1e9))), (d.styled = true))} />
+				<ui.button kind="secondary" size="sm" icon="wand" onClick={customize}>
+					Customize
+				</ui.button>
+			</ui.box>
+		</ui.box>
+	);
+}
+
 export function Form(): Child {
 	const d = draft;
 	const promoting = !!d.thread;
@@ -155,7 +184,7 @@ export function Form(): Child {
 							<ui.box style={phone.on ? {} : { flexGrow: 1, flexBasis: 0 }}>{labelled("Name", <ui.field key="name" value={d.name} placeholder="Atlas, Scout, Nova…" autoFocus onChange={rename} />)}</ui.box>
 							<ui.box style={phone.on ? {} : { flexGrow: 1.4, flexBasis: 0 }}>{labelled("Role", <ui.field key="role" value={d.role} placeholder="Keeps the apps healthy" onChange={(v) => (d.role = v)} />)}</ui.box>
 						</ui.box>,
-						<LookEditor key="look" value={d.avatar} name={d.name} onChange={(f) => ((d.avatar = f(d.avatar)), (d.styled = true))} />,
+						lookCard(),
 					)}
 					{section(
 						"Work",

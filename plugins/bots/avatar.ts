@@ -278,6 +278,66 @@ export function generate(name: string, seed = 0): Avatar {
 	return a;
 }
 
+/** A part of a look, as the editor's tabs split it. */
+export type Part = "shape" | "colour" | "head" | "face" | "wear";
+
+/**
+ * A with one part of it made anew from seed, the rest kept: its shape, its
+ * colour and finish, what's on its head, its face, or what it wears. Each
+ * comes out different from what it was, and fuller than generate's (a
+ * whole bot's), whose parts are mostly plain.
+ */
+export function shuffled(a: Avatar, part: Part, seed: number): Avatar {
+	let h = (hash(`${part}#${seed}`) ^ seed) >>> 0;
+	const r = (n: number) => {
+		h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+		h = (h ^ (h >>> 13)) >>> 0;
+		return h % n;
+	};
+	const one = <T>(xs: readonly { id: T }[], not?: T) => {
+		const left = xs.filter((x) => x.id !== not);
+		return left[r(left.length)]!.id;
+	};
+	const maybe = <T>(xs: readonly { id: T }[], odds: number) => (r(100) < odds ? one(xs.slice(1)) : xs[0]!.id);
+	const b = { ...a };
+	switch (part) {
+		case "shape":
+			b.type = one(TYPES, a.type);
+			if (presetOf(b.type).path !== undefined) b.ears = "none";
+			break;
+		case "colour":
+			b.color = one(COLORS, a.color);
+			b.tone = r(3) ? "normal" : one(TONES);
+			if (r(4) === 0) b.material = one(MATERIALS, a.material);
+			if (b.material === "fabric" && r(2) === 0) b.fur = one(FURS, a.fur);
+			break;
+		case "head":
+			for (let i = 0; i < 4 && b.ears === a.ears && b.topper === a.topper; i++) {
+				b.ears = presetOf(b.type).path === undefined ? maybe(EARS, 55) : "none";
+				b.topper = maybe(TOPPERS, 55);
+			}
+			break;
+		case "face":
+			b.face = r(2) ? "mouth" : "eyes";
+			b.eyes = r(4) === 0 ? one(INKS.slice(1)) : "";
+			b.nose = maybe(NOSES, 50);
+			b.cheeks = maybe(CHEEKS, 50);
+			b.brows = maybe(BROWS, 40);
+			b.lashes = r(3) === 0;
+			break;
+		case "wear":
+			for (let i = 0; i < 4 && b.hat === a.hat && b.glasses === a.glasses && b.headphones === a.headphones && b.bowTie === a.bowTie; i++) {
+				b.hat = maybe(HATS, 60);
+				b.glasses = maybe(GLASSES, 40);
+				b.headphones = r(5) === 0;
+				b.bowTie = r(5) === 0;
+			}
+			b.accent = r(2) ? "" : one(COLORS);
+			break;
+	}
+	return b;
+}
+
 const OLD_SHAPES: { [k: string]: BodyType } = { orb: "circle", bean: "pill", squircle: "square", blob: "blob", ghost: "ghost", flower: "flower", star: "star", hex: "hexagon", drop: "drop", cloud: "cloud", clover: "clover", pebble: "pebble", triangle: "triangle" };
 const OLD_COLORS: { [k: string]: string } = { violet: "lavender", indigo: "periwinkle", blue: "sky", cyan: "teal", green: "mint", yellow: "butter", amber: "apricot", tomato: "red", crimson: "pink", purple: "magenta", brown: "apricot", silver: "cloud" };
 const of = <T extends string>(xs: { id: T }[], v: unknown, d: T): T => (xs.some((x) => x.id === v) ? (v as T) : d);
