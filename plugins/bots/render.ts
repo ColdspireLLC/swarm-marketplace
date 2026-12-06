@@ -17,7 +17,7 @@ import { installCanvas, OffscreenCanvas, Path2D, type CanvasRenderingContext2D a
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
-import { bakesPending, hurry, stockLights, warmPlastic } from "./vendor/bot-avatars/plastic";
+import { bakesPending, hurry, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
 import { SHAPE_PARTS, SHAPE_PATHS } from "./vendor/bot-avatars/shapes";
 
 export { OVERSCAN };
@@ -110,21 +110,21 @@ function config(a: Avatar, standIn = false, dpr = DPR) {
 	};
 }
 
-/** The types' forms and fur baked, by size: asked for once each. */
+/** The types' forms and fur baked, by size. */
 const baked = new Set<string>();
-const asked = new Set<string>();
 const tierKey = (a: Avatar, device: number) => `${a.type}|${a.material}|${device <= 100 ? 64 : device <= 224 ? 96 : 128}`;
 
-/** Whether a's form and fur are baked for its size (bot-avatars bakes at 64, 96 or 128 texels); asks for them, on its idle time, if not. */
+/**
+ * Whether a's form and fur are baked for its size (bot-avatars bakes at
+ * 64, 96 or 128 texels); asks for them, on its idle time, if not. Asked
+ * each time: the fur is only asked for once the form is there.
+ */
 function ready(a: Avatar, device: number): boolean {
 	const key = tierKey(a, device);
 	if (baked.has(key)) return true;
-	if (!asked.has(key)) {
-		asked.add(key);
-		const light = LIGHT_DEFAULTS[a.material === "fabric" ? "fabric" : "other"].light;
-		const t = (light * Math.PI) / 180;
-		warmPlastic(a.type, config(a).path, device, 0.65, a.material === "fabric", FUR, light, stockLights(Math.sin(t), -Math.cos(t)));
-	}
+	const light = LIGHT_DEFAULTS[a.material === "fabric" ? "fabric" : "other"].light;
+	const t = (light * Math.PI) / 180;
+	warmPlastic(a.type, config(a).path, device, 0.65, a.material === "fabric", FUR, light, stockLights(Math.sin(t), -Math.cos(t)));
 	if (bakesPending()) return false;
 	baked.add(key);
 	return true;
@@ -152,12 +152,17 @@ function frame(g: Ctx, css: number, pose: unknown, cfg: { dpr: number }) {
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 
+/** Thrown for a picture drawn while its material was still baking: it's asked for again. */
+class NotBaked extends Error {}
+
 /** A still of a, css points a side, as a PNG. */
 async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): Promise<Uint8Array> {
 	const cell = cellOf(css);
 	const c = new OffscreenCanvas(cell, cell);
 	try {
+		takeMissed();
 		frame(c.getContext("2d")!, css, still(kind), config(a, standIn));
+		if (takeMissed() && !standIn) throw new NotBaked();
 		return c.png();
 	} finally {
 		c.close();
@@ -181,8 +186,10 @@ async function drawLoop(a: Avatar, css: number): Promise<Uint8Array> {
 		}
 		const g = c.getContext("2d")!, sg = sheet.getContext("2d")!;
 		const dt = LOOP_MS / 1000 / LOOP_FRAMES;
+		takeMissed();
 		for (let i = 0; i < LOOP_FRAMES; i++) {
 			frame(g, css, sim.pose, cfg);
+			if (takeMissed()) throw new NotBaked();
 			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
 			for (let k = 0; k < 4; k++) sim.update(dt / 4);
 			await tick();
@@ -257,6 +264,9 @@ export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | null {
 	return shown.get(key + "~") ?? (["default", "working", "sleeping"] as const).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
 }
 
+/** The device pixels a job's frames are drawn at: what its material is baked for. */
+const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css) : DPR);
+
 /** At most this many waiting to be made. */
 const QUEUE_MAX = 80;
 /** At most this many bytes of pictures kept on disk: the oldest used go past it. */
@@ -265,8 +275,8 @@ const KEPT_BYTES = 48 << 20;
 /** The next to do: a picture kept on disk, a stand-in for a still that has none, then one whose fur is baked (stills before loops); null to wait for a bake. */
 function next(): { job: Job; standIn: boolean } | null {
 	for (const job of queue) if (!job.checked) return { job, standIn: false };
-	for (const job of queue) if (job.kind !== "loop" && !ready(job.a, job.css * DPR) && !shown.has(job.key + "~")) return { job, standIn: true };
-	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && ready(job.a, job.css * DPR)) return { job, standIn: false };
+	for (const job of queue) if (job.kind !== "loop" && !ready(job.a, deviceOf(job)) && !shown.has(job.key + "~")) return { job, standIn: true };
+	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && ready(job.a, deviceOf(job))) return { job, standIn: false };
 	return null;
 }
 
@@ -292,8 +302,13 @@ async function pump() {
 					done(job);
 				}
 			} catch (err) {
-				console.error(`Bots: drawing ${job.key}: ${err instanceof Error ? err.message : err}`);
-				done(job);
+				if (err instanceof NotBaked) {
+					// Its material wasn't all there after all: it waits for it, and is drawn again.
+					baked.delete(tierKey(job.a, deviceOf(job)));
+				} else {
+					console.error(`Bots: drawing ${job.key}: ${err instanceof Error ? err.message : err}`);
+					done(job);
+				}
 			}
 			await tick();
 		}
@@ -336,12 +351,16 @@ export async function pictureBytes(a: Avatar, px: number, tile?: string): Promis
 	if (!(await loadDrawing())) return null;
 	// Small enough to draw at one device pixel a pixel: the character in the middle two thirds.
 	const css = Math.round(px / OVERSCAN / DPR) || 1;
-	await baking(a, css * DPR);
 	const cell = cellOf(css);
 	const c = new OffscreenCanvas(cell, cell);
 	try {
 		const g = c.getContext("2d")!;
-		frame(g, css, still("default"), config(a));
+		// Drawn again until its material is all there.
+		do {
+			await baking(a, css * DPR);
+			takeMissed();
+			frame(g, css, still("default"), config(a));
+		} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
 		if (tile) {
 			g.setTransform(1, 0, 0, 1, 0, 0);
 			g.globalCompositeOperation = "destination-over";

@@ -690,7 +690,8 @@ export class OffscreenCanvas {
 		this.w = Math.max(0, Math.floor(w));
 		this.h = Math.max(0, Math.floor(h));
 		this.id = x("surface", this.w, this.h);
-		live.register(this, this.id);
+		// Its own token, so that close() can take it back: else, collected after its id went to another canvas, it would free that one's.
+		live.register(this, this.id, this);
 	}
 	get width() {
 		return this.w;
@@ -729,7 +730,7 @@ export class OffscreenCanvas {
 }
 
 /** A canvas the renderer lets go of has its pixels let go too. */
-const live: { register(o: object, id: number): void; unregister(o: object): void } =
+const live: { register(o: object, id: number, token: object): void; unregister(token: object): void } =
 	typeof FinalizationRegistry === "function" ? new FinalizationRegistry<number>((id) => W && x("drop_surface", id)) : { register() {}, unregister() {} };
 
 /** Gives the plugin the canvas, on canvas.wasm loaded as m. */
