@@ -7,6 +7,7 @@ import { ui, type Child } from "swarm";
 import { generate, tint, type Avatar } from "./avatar";
 import { BotError, make, promote, USER } from "./bots";
 import { LookEditor } from "./look";
+import { SIZES } from "./render";
 import { BotAvatar, columnStyle, faint, line, NAV, phone, projectNames, soft, title, top, wash } from "./parts";
 import { TEMPLATES, template } from "./templates";
 
@@ -109,7 +110,7 @@ function persona(id: string, name: string, role: string, avatar: Avatar): Child 
 			checked={on}
 			onClick={() => pick(id)}
 			style={{ position: "relative", alignItems: "center", gap: 6, padding: "14 6 12 6", borderRadius: 14, flexBasis: "30%", flexGrow: 1, minWidth: 96, backgroundColor: on ? wash(tint(avatar), 26) : "field", hover: { backgroundColor: on ? wash(tint(avatar), 26) : wash(tint(avatar), 8) }, transition: { duration: 140, colors: true } }}>
-			<BotAvatar avatar={avatar} size={40} mood={on ? "working" : "idle"} />
+			<BotAvatar avatar={avatar} size={SIZES.pick} mood={on ? "working" : "idle"} />
 			<ui.box style={{ alignItems: "center", gap: 1, alignSelf: "stretch" }}>
 				<ui.text style={{ fontWeight: 500, ...line, textAlign: "center" }}>{name}</ui.text>
 				<ui.text style={{ ...faint, ...line, textAlign: "center" }}>{role}</ui.text>
@@ -179,7 +180,7 @@ export function Form(): Child {
 			<ui.box style={{ borderTop: "1px solid divider", flexShrink: 0 }}>
 				<ui.box style={{ ...columnStyle(), flexDirection: phone.on ? "column" : "row", gap: phone.on ? 10 : 12, alignItems: phone.on ? "stretch" : "center", paddingTop: 12, paddingBottom: 12 }}>
 					<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center", flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-						<BotAvatar avatar={d.avatar} size={28} />
+						<BotAvatar avatar={d.avatar} size={SIZES.chip} />
 						{d.error ? <ui.text style={{ fontSize: "small", color: "red", flexShrink: 1 }}>{d.error}</ui.text> : <ui.text style={{ ...soft, flexShrink: 1 }}>{sentence}</ui.text>}
 					</ui.box>
 					<ui.box style={{ flexDirection: "row", gap: 8 }}>

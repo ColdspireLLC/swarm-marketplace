@@ -22,9 +22,15 @@ swarm bots show [BOT]                   # one bot: its crew and its drive
 swarm bots templates                    # what to start from
 swarm bots create --name Mobile --role "Keeps the apps healthy" --template triage \
   --purpose "Own the iOS and Android apps: crash reports, fixes, releases." \
-  [--type clover|flower|triangle|square|blob|ghost|circle|drop|star|droid|mech|alien|hexagon|cat|cloud|pill|pebble|puddle] \
-  [--color own|sky|mint|lavender|coral|…|#rrggbb] [--face eyes|mouth] [--material fabric|plastic] \
-  [--hat none|beret|beanie|party|crown] [--glasses none|round|square|shades] [--headphones on|off] [--bow-tie on|off]
+  [--type clover|flower|…|bunny|bear|fox|owl|frog|mushroom|ufo|octopus|cactus|gem|… (36)] \
+  [--color own|sky|mint|lavender|…|#rrggbb] [--tone soft|normal|vivid] \
+  [--material fabric|plastic|smooth|crisp|flat] [--fur classic|short|shaggy|curly|sleek] \
+  [--ears none|pointy|round|bunny|mouse|floppy] [--topper none|antenna|antennae|horns|unicorn|sprout] \
+  [--face eyes|mouth] [--eyes own|ink|snow|cocoa|ocean|forest|berry|gold|#rrggbb] \
+  [--nose none|button|heart|snout|beak|whiskers] [--cheeks none|blush|freckles|both] \
+  [--brows none|soft|bold] [--lashes on|off] \
+  [--hat none|beret|beanie|party|crown] [--glasses none|round|square|shades] \
+  [--headphones on|off] [--bow-tie on|off] [--accent own|<colour>|#rrggbb] [--shuffle]
 swarm bots tell BOT "…"                 # hand it something; it answers your thread
 swarm bots crew [BOT]                   # the threads it runs
 swarm bots rules|crew-rules|notes [BOT] [--set "…" | --append "…" | --file F]

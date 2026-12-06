@@ -1,6 +1,6 @@
 Bots are agents you name and keep. Each one owns an area of a project: a feature, triage, releases, the codebase's health. It runs threads of its own, its crew, for the work, reviews what they did, and tells you what needs you.
 
-Each bot has an identity: a name, a role and an avatar of its own. The avatar is one of bot-avatars' eighteen animated 3D characters (a clover, a flower, a cat, a droid, a ghost and more), in plush fur or glossy plastic, in its own colour or yours, with a hat, glasses, headphones or a bow tie if you like. Customize it any time, or Shuffle for a new one. It hops while the bot works, frets when it needs you, and sleeps when its thread is gone.
+Each bot has an identity: a name, a role and an avatar of its own. The avatar is an animated 3D character drawn by bot-avatars: 36 bodies (a clover, a cat, a bunny, a fox, a mushroom, a UFO, a cactus and more), with ears or an antenna if you like, in plush fur of five styles, plastic, clay, toon or flat, any colour, a face with a nose, cheeks, brows and lashes, and a hat, glasses, headphones or a bow tie. Customize it any time, or Shuffle for a new one. It hops while the bot works, frets when it needs you, and sleeps when its thread is gone.
 
 The bots are listed in the sidebar over your threads, each with what it's up to and whether it needs you. A bot shows there once, as itself, not among the threads too.
 

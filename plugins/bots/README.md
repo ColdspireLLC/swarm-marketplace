@@ -6,18 +6,26 @@ owns an area of a project, runs threads of its own (its crew) for the
 work, and keeps rules and notes on how it's done.
 
 - **A bot has an identity**: a name, a role ("Feature lead"), and an
-  avatar (`avatar.ts`): one of the eighteen 3D characters of
-  [bot-avatars](https://libraries.dev/bots) (Jakub Antalik's, MIT): a
-  clover, a flower, a cat, a droid, a mech, a ghost…, in plush fur or
-  glossy plastic, in its type's own colour, one of the palette's or one of
-  its own (`colorpicker.tsx`: a saturation and brightness square and a
-  hue bar, each dragged through a box's press, UI format 31, and a hex
-  to type), with its eyes alone or a mouth too, and what it wears: a
-  beret, a beanie, a party hat or a crown, round, square or dark glasses,
-  headphones, a bow tie. A new bot gets one of its own from its name, and
-  Shuffle makes another; the templates are personas (Atlas, Scout, Sweep,
-  Hawk, Launch). A bot kept before these had a flat shape: it's given the
-  nearest when it's read (`avatarOf`).
+  avatar (`avatar.ts`): a 3D character drawn by
+  [bot-avatars](https://libraries.dev/bots) (Jakub Antalik's, MIT). Its
+  body is one of 36: bot-avatars' eighteen (a clover, a cat, a droid, a
+  ghost…) and eighteen of Bots' own (`shapes.ts`: a bunny, a bear, a
+  fox, an owl, a frog, a mushroom, a UFO, an octopus, a cactus, a gem…),
+  outlines bot-avatars inflates, lights and furs as its own. Any body
+  takes ears (pointy, round, bunny, mouse, floppy: joined to its outline,
+  so they're furred with it) and something on its head (an antenna, two,
+  horns, a unicorn's horn, a sprout: bot-avatars' thin parts). It's plush
+  fur in a style (classic, short, shaggy, curly, sleek), plastic, clay,
+  toon or flat; in its type's own colour, the palette's or one of its own
+  (`colorpicker.tsx`), soft, bright or vivid. Its face is its eyes alone
+  or a mouth too, in an ink, with a nose (a button, a heart, a snout, a
+  beak, whiskers), cheeks (a blush, freckles), brows and lashes
+  (`features.ts`, through one call added to bot-avatars' face); and it
+  wears a beret, a beanie, a party hat or a crown, glasses, headphones, a
+  bow tie, in a colour. Customize has a tab each for its shape, body,
+  face and what it wears; a new bot gets one of its own from its name,
+  and Shuffle makes another. A bot kept before these is given the
+  nearest, its ears, antenna, nose and smile kept (`avatarOf`).
 
   bot-avatars' own renderer draws them, unchanged
   (`vendor/bot-avatars`, its README says how to update it): its rig
@@ -35,11 +43,18 @@ work, and keeps rules and notes on how it's done.
   ```
 
   `render.ts` makes the pictures, in the background, one at a time: a
-  still per state (idle, turned a little; asleep), and for a bot at work
+  still per state (idle, turned a little; worried, its brows up, when it
+  needs the user; asleep), and for a bot at work
   its hop, three hops round (the third spins), thirty frames in a sheet
   the window steps through (`BotAvatar`, `parts.tsx`), as a sprite. A
   type's fur takes about five seconds to bake in QuickJS, once a session;
-  until then a still shows bot-avatars' smooth look. Each picture is kept
+  until then a still shows bot-avatars' smooth look, and before that its
+  outline in its colour (`silhouette`). Only the six asked for last bake:
+  a dialog of tiles can't hold back the bot just made; a loop being drawn
+  gives way to any still waiting. The shape tiles and the templates ship
+  drawn (`pictures/`, `bundled.ts`, by `tools/pictures.ts`, which says how
+  to run it): a first look at Bots draws nothing. Run it again after
+  changing how they're drawn. Each picture is kept
   in the plugin's database (48 MB at most, the oldest used going first),
   so it's drawn once. Pictures go to the window as bytes, never data:
   URLs, which would swell a surface's recording past its 1 MB.

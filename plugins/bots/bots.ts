@@ -13,7 +13,7 @@
 // makes no bots, so bots can't breed. A command line Swarm can't vouch for
 // only reads.
 import { call, threads, type ThreadInfo } from "swarm";
-import { avatarOf, COLORS, FACES, generate, GLASSES, HATS, isHex, MATERIALS, TYPES, type Avatar } from "./avatar";
+import { avatarOf, BROWS, CHEEKS, COLORS, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, TONES, TOPPERS, TYPES, type Avatar } from "./avatar";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
 import { openingPrompt, pending, reconsider } from "./context";
 import { botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newId, newKey, remove, save, type Bot, type DriveFile } from "./store";
@@ -134,10 +134,27 @@ function checkRole(role: string): string {
 	return r;
 }
 
+/** The avatar's choices and what each may be: what the CLI and checkAvatar tell an agent. */
+export const AVATAR_CHOICES: [keyof Avatar, { id: string }[]][] = [
+	["type", TYPES],
+	["face", FACES],
+	["material", MATERIALS],
+	["fur", FURS],
+	["tone", TONES],
+	["ears", EARS],
+	["topper", TOPPERS],
+	["nose", NOSES],
+	["cheeks", CHEEKS],
+	["brows", BROWS],
+	["hat", HATS],
+	["glasses", GLASSES],
+];
+
 function checkAvatar(a: Avatar): Avatar {
 	const o = a as unknown as { [k: string]: unknown };
-	const bad = !TYPES.some((t) => t.id === o.type) || (typeof o.color === "string" && o.color !== "" && !isHex(o.color) && !COLORS.some((c) => c.id === o.color)) || (o.face !== undefined && !FACES.some((f) => f.id === o.face)) || (o.hat !== undefined && !HATS.some((x) => x.id === o.hat)) || (o.glasses !== undefined && !GLASSES.some((x) => x.id === o.glasses)) || (o.material !== undefined && !MATERIALS.some((x) => x.id === o.material));
-	if (bad) throw new BotError("That avatar won't do.", "invalid", `Types: ${TYPES.map((t) => t.id).join(", ")}. Colours: its type's own (""), ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Faces: ${FACES.map((f) => f.id).join(", ")}. Hats: ${HATS.map((x) => x.id).join(", ")}. Glasses: ${GLASSES.map((x) => x.id).join(", ")}. Materials: ${MATERIALS.map((x) => x.id).join(", ")}.`);
+	const colourOk = (v: unknown, among: { id: string }[]) => v === undefined || v === "" || (typeof v === "string" && (isHex(v) || among.some((c) => c.id === v)));
+	const bad = AVATAR_CHOICES.some(([k, xs]) => (k === "type" || o[k] !== undefined) && !xs.some((x) => x.id === o[k])) || !colourOk(o.color, COLORS) || !colourOk(o.eyes, INKS) || !colourOk(o.accent, COLORS);
+	if (bad) throw new BotError("That avatar won't do.", "invalid", AVATAR_CHOICES.map(([k, xs]) => `${k}: ${xs.map((x) => x.id).join(", ")}`).join(". ") + `. Colours (color, accent): its own (""), ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Eyes: its own (""), ${INKS.map((c) => c.id).join(", ")}, or #rrggbb.`);
 	return avatarOf(a);
 }
 

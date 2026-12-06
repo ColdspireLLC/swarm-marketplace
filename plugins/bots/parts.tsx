@@ -2,8 +2,8 @@
 // cards (as Requests and Automations draw them), a bot's avatar, a crew
 // thread's row, and the projects' names.
 import { call, ui, type Child, type IconName, type Style } from "swarm";
-import { colour, type Avatar } from "./avatar";
-import { drawing, LOOP_FRAMES, LOOP_MS, loopCols, OVERSCAN, picture } from "./render";
+import type { Avatar } from "./avatar";
+import { drawing, LOOP_FRAMES, LOOP_MS, loopCols, OVERSCAN, picture, silhouette } from "./render";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
@@ -95,7 +95,7 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar:
 	const off = Math.round((size - cell) / 2);
 	const moving = !still && mood === "working";
 	const loop = moving ? picture(avatar, size, "loop") : "";
-	const src = loop ? "" : picture(avatar, size, mood === "gone" ? "sleeping" : mood === "working" ? "working" : "default");
+	const src = loop ? "" : picture(avatar, size, mood === "gone" ? "sleeping" : mood === "working" ? "working" : mood === "needs" ? "worried" : "default");
 	const dot = Math.max(7, Math.round(size * 0.26));
 	const box: Style = { position: "absolute", left: off, top: off, width: cell, height: cell, overflow: "hidden" };
 	return (
@@ -112,8 +112,10 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar:
 					<ui.image src={src} alt="" style={{ width: cell, height: cell }} />
 				</ui.box>
 			) : (
-				// While it's drawn (a moment, the first time), or if it can't be: a soft ball of its colour.
-				<ui.box style={{ position: "absolute", left: Math.round(size * 0.16), top: Math.round(size * 0.18), width: Math.round(size * 0.68), height: Math.round(size * 0.68), borderRadius: size, backgroundColor: colour(avatar).hex as Style["backgroundColor"], opacity: drawing.failed ? 1 : 0.3 }} />
+				// While it's drawn (a moment, the first time): its outline in its colour, with its eyes; if it can't be, that for good.
+				<ui.box style={{ ...box, opacity: drawing.failed ? 1 : 0.85 }}>
+					<ui.image src={silhouette(avatar)} alt="" style={{ width: cell, height: cell }} />
+				</ui.box>
 			)}
 			{mood === "needs" || mood === "gone" ? <ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} /> : null}
 		</ui.box>

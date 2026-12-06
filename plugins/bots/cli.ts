@@ -3,13 +3,13 @@
 // with --json. A bot's own commands (its drive, its crew) need no name
 // from its thread: the bot is the thread's, or the one whose crew it's on.
 import { cliCommand, defineCli, http, PluginCliError, type CliOption, type CliResult, type CommandIO } from "swarm";
-import { adopt, BotError, deleteBot, demote, FILE_NAMES, fresh, lookup, make, release, rotateKey, setProfile, tell, threadInfo, writeDrive, APPROVALS, type Spec, type Who } from "./bots";
+import { adopt, AVATAR_CHOICES, BotError, deleteBot, demote, FILE_NAMES, fresh, lookup, make, release, rotateKey, setProfile, tell, threadInfo, writeDrive, APPROVALS, type Spec, type Who } from "./bots";
 import { botIdOf, crew, hook, own, standing, type Member } from "./crew";
 import { driveText } from "./context";
 import { botOfThread, bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { introduce } from "./connectors";
-import { COLORS, describe, FACES, generate, GLASSES, HATS, MATERIALS, TYPES, type Avatar } from "./avatar";
+import { COLORS, describe, generate, INKS, type Avatar } from "./avatar";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -76,16 +76,30 @@ function detail(b: Bot): string {
 
 const J: { [k: string]: CliOption } = { json: { type: "boolean", description: "Print JSON" } };
 
+const LOOK_SAYS: { [k: string]: string } = {
+	type: "Its avatar's body: bot-avatars' eighteen and Bots' eighteen more",
+	face: "Its eyes alone, or a mouth too",
+	material: "Plush fur (fabric), plastic, clay (smooth), toon (crisp) or flat",
+	fur: "Its fur's style, plush",
+	tone: "How soft or vivid its colour is",
+	ears: "Ears on its head",
+	topper: "What stands on its head",
+	nose: "Its nose or beak",
+	cheeks: "A blush, freckles, both or neither",
+	brows: "Brows over its eyes",
+	hat: "What it wears on its head",
+	glasses: "What it wears over its eyes",
+};
+
 /** Its avatar's flags: what isn't given stays as it was. */
 const LOOK: { [k: string]: CliOption } = {
-	type: { type: "enum", values: TYPES.map((x) => x.id), description: "Its avatar's character: one of bot-avatars' eighteen" },
+	...Object.fromEntries(AVATAR_CHOICES.map(([k, xs]) => [k, { type: "enum", values: xs.map((x) => x.id), description: LOOK_SAYS[k] ?? `Its avatar's ${k}` } as CliOption])),
 	color: { type: "string", description: `Its avatar's colour: its type's own (own), ${COLORS.map((x) => x.id).join(", ")}, or one of its own as #rrggbb` },
-	face: { type: "enum", values: FACES.map((x) => x.id), description: "Its eyes alone, or a mouth too" },
-	hat: { type: "enum", values: HATS.map((x) => x.id), description: "What it wears on its head" },
-	glasses: { type: "enum", values: GLASSES.map((x) => x.id), description: "What it wears over its eyes" },
+	eyes: { type: "string", description: `Its eyes' ink: its own (own), ${INKS.map((x) => x.id).join(", ")}, or #rrggbb` },
+	accent: { type: "string", description: `What it wears' colour: a soft black (own), ${COLORS.map((x) => x.id).join(", ")}, or #rrggbb` },
+	lashes: { type: "enum", values: ["on", "off"], description: "Lashes, or not" },
 	headphones: { type: "enum", values: ["on", "off"], description: "It wears headphones, or not" },
 	"bow-tie": { type: "enum", values: ["on", "off"], description: "It wears a bow tie, or not" },
-	material: { type: "enum", values: MATERIALS.map((x) => x.id), description: "Plush fur (fabric) or glossy plastic" },
 	shuffle: { type: "boolean", description: "A new avatar of its own, made at random" },
 };
 
@@ -93,16 +107,11 @@ const LOOK: { [k: string]: CliOption } = {
 function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : undefined);
 	if (!Object.keys(LOOK).some((k) => o[k] !== undefined && !(k === "shuffle" && o[k] === false))) return was;
-	const a: Avatar = o.shuffle ? generate(String(Math.random()), Date.now()) : { ...was };
-	if (s("type")) a.type = s("type") as Avatar["type"];
-	if (s("color") !== undefined) a.color = s("color") === "own" ? "" : s("color")!;
-	if (s("face")) a.face = s("face") as Avatar["face"];
-	if (s("hat")) a.hat = s("hat") as Avatar["hat"];
-	if (s("glasses")) a.glasses = s("glasses") as Avatar["glasses"];
-	if (s("headphones")) a.headphones = s("headphones") === "on";
-	if (s("bow-tie")) a.bowTie = s("bow-tie") === "on";
-	if (s("material")) a.material = s("material") as Avatar["material"];
-	return a;
+	const a = { ...(o.shuffle ? generate(String(Math.random()), Date.now()) : was) } as unknown as { [k: string]: unknown };
+	for (const [k] of AVATAR_CHOICES) if (s(k)) a[k] = s(k);
+	for (const k of ["color", "eyes", "accent"]) if (s(k) !== undefined) a[k] = s(k) === "own" ? "" : s(k);
+	for (const [flag, k] of [["lashes", "lashes"], ["headphones", "headphones"], ["bow-tie", "bowTie"]] as const) if (s(flag)) a[k] = s(flag) === "on";
+	return a as unknown as Avatar;
 }
 const BOT = { name: "bot", description: "Its name or id (this thread's bot, or the only one, when left out)" };
 

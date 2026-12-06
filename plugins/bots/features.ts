@@ -1,0 +1,189 @@
+// What else a bot's face wears, beside bot-avatars' eyes and mouth: a nose
+// (a button, a heart, a snout, a beak, whiskers), cheeks (a blush,
+// freckles), brows, lashes. Drawn through draw.ts' one addition
+// (cfg.features), in the face's own space — its eyes at ±12.5 on its eye
+// line, its mouth below — each placed by bot-avatars' `at`, so it turns,
+// foreshortens and goes round the side with the head as the eyes do.
+// A bot that needs the user frets: its brows go up in the middle.
+
+export type Nose = "none" | "button" | "heart" | "snout" | "beak" | "whiskers";
+export type Cheeks = "none" | "blush" | "freckles" | "both";
+export type Brows = "none" | "soft" | "bold";
+
+export interface Features {
+	nose: Nose;
+	cheeks: Cheeks;
+	brows: Brows;
+	lashes: boolean;
+	/** Brows up in the middle, whatever its own: it needs the user. */
+	worried: boolean;
+}
+
+type Ctx = {
+	save(): void;
+	translate(x: number, y: number): void;
+	restore(): void;
+	beginPath(): void;
+	moveTo(x: number, y: number): void;
+	lineTo(x: number, y: number): void;
+	quadraticCurveTo(a: number, b: number, x: number, y: number): void;
+	bezierCurveTo(a: number, b: number, c: number, d: number, x: number, y: number): void;
+	ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number): void;
+	arc(x: number, y: number, r: number, a0: number, a1: number): void;
+	closePath(): void;
+	fill(): void;
+	stroke(): void;
+	createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): { addColorStop(o: number, c: string): void };
+	fillStyle: unknown;
+	strokeStyle: unknown;
+	lineWidth: number;
+	lineCap: string;
+	globalAlpha: number;
+};
+type At = (x: number, y: number, fn: () => void, alpha?: number) => void;
+
+/** The features' drawing, as draw.ts' cfg.features calls it; null for a face with none. */
+export function featuresOf(f: Features): ((ctx: Ctx, at: At, face: { ink: string; ey: number; half: number; pose: { laugh: number; w: number[] } }) => void) | null {
+	const brows: Brows = f.worried && f.brows === "none" ? "soft" : f.brows;
+	if (f.nose === "none" && f.cheeks === "none" && brows === "none" && !f.lashes) return null;
+	return (ctx, at, { ink, ey, half }) => {
+		const dot = (r: number, color: string) => {
+			ctx.fillStyle = color;
+			ctx.beginPath();
+			ctx.arc(0, 0, r, 0, Math.PI * 2);
+			ctx.fill();
+		};
+		if (f.cheeks === "blush" || f.cheeks === "both") {
+			for (const s of [-1, 1])
+				at(s * (half + 5.5), ey + 8.5, () => {
+					const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 6.5);
+					g.addColorStop(0, "rgba(255,105,140,0.55)");
+					g.addColorStop(1, "rgba(255,105,140,0)");
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.ellipse(0, 0, 6.5, 4.5, 0, 0, Math.PI * 2);
+					ctx.fill();
+				});
+		}
+		if (f.cheeks === "freckles" || f.cheeks === "both") {
+			for (const s of [-1, 1])
+				for (const [dx, dy] of [
+					[-2.6, -0.6],
+					[0.4, 1.4],
+					[2.8, -0.8],
+				] as const)
+					at(s * (half + 4) + dx, ey + 8 + dy, () => dot(0.75, "rgba(120,62,40,0.55)"));
+		}
+		if (brows !== "none") {
+			for (const s of [-1, 1])
+				at(s * half, ey - 9.5, () => {
+					ctx.strokeStyle = ink;
+					ctx.lineCap = "round";
+					ctx.lineWidth = brows === "bold" ? 2.6 : 1.7;
+					ctx.beginPath();
+					// Worried: the inner end raised; else a gentle arch.
+					if (f.worried) {
+						ctx.moveTo(-s * 4.5, -1.6);
+						ctx.lineTo(s * 4.5, 1.4);
+					} else {
+						ctx.moveTo(-4.5, 1);
+						ctx.quadraticCurveTo(0, -2.2, 4.5, 1);
+					}
+					ctx.stroke();
+				});
+		}
+		if (f.lashes) {
+			for (const s of [-1, 1])
+				at(s * (half + 3.4), ey - 3.2, () => {
+					ctx.strokeStyle = ink;
+					ctx.lineCap = "round";
+					ctx.lineWidth = 1.2;
+					ctx.beginPath();
+					ctx.moveTo(0, 0);
+					ctx.lineTo(s * 2.6, -2);
+					ctx.moveTo(-s * 0.4, -1.4);
+					ctx.lineTo(s * 1.2, -3.6);
+					ctx.stroke();
+				});
+		}
+		const ny = ey + 6.5;
+		switch (f.nose) {
+			case "button":
+				at(0, ny, () => {
+					ctx.fillStyle = ink;
+					ctx.beginPath();
+					ctx.ellipse(0, 0, 3.3, 2.4, 0, 0, Math.PI * 2);
+					ctx.fill();
+					ctx.globalAlpha = 0.6;
+					ctx.translate(0.9, -0.7);
+					dot(0.8, "#ffffff");
+				});
+				break;
+			case "heart":
+				at(0, ny, () => {
+					ctx.fillStyle = "#F06292";
+					ctx.beginPath();
+					ctx.moveTo(0, 2.4);
+					ctx.bezierCurveTo(-3.6, 0, -3, -2.8, 0, -1.2);
+					ctx.bezierCurveTo(3, -2.8, 3.6, 0, 0, 2.4);
+					ctx.fill();
+				});
+				break;
+			case "snout":
+				at(0, ny + 1, () => {
+					const g = ctx.createRadialGradient(-1.2, -1.2, 0, 0, 0, 6);
+					g.addColorStop(0, "#FFC6D6");
+					g.addColorStop(1, "#E78AA8");
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.ellipse(0, 0, 5.4, 3.8, 0, 0, Math.PI * 2);
+					ctx.fill();
+					ctx.fillStyle = "#8E3B57";
+					for (const s of [-1, 1]) {
+						ctx.beginPath();
+						ctx.ellipse(s * 1.9, 0, 0.9, 1.4, 0, 0, Math.PI * 2);
+						ctx.fill();
+					}
+				});
+				break;
+			case "beak":
+				at(0, ny, () => {
+					const g = ctx.createRadialGradient(-0.8, -1.4, 0, 0, 0, 5);
+					g.addColorStop(0, "#FFC15A");
+					g.addColorStop(1, "#E8811A");
+					ctx.fillStyle = g;
+					ctx.beginPath();
+					ctx.moveTo(-3.6, -1.6);
+					ctx.quadraticCurveTo(0, -3, 3.6, -1.6);
+					ctx.quadraticCurveTo(1.2, 3.8, 0, 4.2);
+					ctx.quadraticCurveTo(-1.2, 3.8, -3.6, -1.6);
+					ctx.fill();
+				});
+				break;
+			case "whiskers":
+				at(0, ny, () => {
+					ctx.fillStyle = "#F48FB1";
+					ctx.beginPath();
+					ctx.moveTo(-2, -1);
+					ctx.lineTo(2, -1);
+					ctx.lineTo(0, 1.4);
+					ctx.closePath();
+					ctx.fill();
+				});
+				for (const s of [-1, 1])
+					at(s * (half + 3), ny + 1.5, () => {
+						ctx.strokeStyle = ink;
+						ctx.globalAlpha = 0.6;
+						ctx.lineCap = "round";
+						ctx.lineWidth = 0.9;
+						ctx.beginPath();
+						ctx.moveTo(-s * 3, -1);
+						ctx.lineTo(s * 6, -3);
+						ctx.moveTo(-s * 3, 1);
+						ctx.lineTo(s * 6, 1.5);
+						ctx.stroke();
+					});
+				break;
+		}
+	};
+}

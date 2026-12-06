@@ -139,7 +139,7 @@ test("who may do what, and the webhook", async (t) => {
 
 	// Its look and role are the user's to change.
 	expect((await t.runIn(agent, "profile", "Helper", "--type", "ghost")).stderr).toContain("Only the user");
-	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades.\n");
+	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--ears", "none", "--topper", "none", "--material", "fabric", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades.\n");
 	// What isn't given stays; its type's own colour back.
 	const look = JSON.parse((await t.run("profile", "Helper", "--color", "own", "--bow-tie", "on", "--material", "plastic", "--json")).stdout).avatar;
 	expect(look).toMatchObject({ type: "ghost", color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
@@ -165,9 +165,14 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.screenshot("bots-empty", { delay: 15000 });
 	await w.click("Sweep");
 	await w.see("What it's for");
+	// Each choice waits for what it changes: the plugin draws avatars in the background, and a click lands a moment later.
 	await w.click("Star");
-	await w.scroll("Type", 0, 160);
+	await w.see("A plush star with a beanie");
+	await w.click("Body");
+	await w.see("Colour");
+	await w.scroll("Colour", 0, 160);
 	await w.click("Pink");
+	await w.see("A plush pink star with a beanie");
 	await w.screenshot("bots-form");
 	await w.click("Make Sweep");
 	await w.see("Ways in");
@@ -180,9 +185,13 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	await w.click("Customize");
 	await w.see("Role");
-	await w.scroll("Type", 0, 240);
+	await w.click("Wear");
+	await w.see("Hat");
 	await w.click("Beret");
+	await w.see("with a beret");
 	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
+	await w.click("Body");
+	await w.see("Colour");
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.scroll("Saturation and brightness", 0, 200);

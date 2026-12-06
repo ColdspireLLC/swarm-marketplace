@@ -78,7 +78,7 @@ async function webhook(req: { query: string; headers: { [k: string]: string }; b
 /** A bot's avatar small, for a mention's row: drawn once asked for (8 KB at most). */
 function markOf(b: Bot): string | undefined {
 	const png = picture(b.avatar, 16, "default");
-	return png && png.length <= 5800 ? "data:image/png;base64," + base64(png) : undefined;
+	return png instanceof Uint8Array && png.length <= 5800 ? "data:image/png;base64," + base64(png) : undefined;
 }
 
 export async function activate() {

@@ -436,7 +436,9 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   /* each piece rounds on its own: two antennae inflated as one shape
      would be scaled toward the middle between them, slice by slice */
   const parts = cfg.parts ? (Array.isArray(cfg.parts) ? cfg.parts : [cfg.parts]) : [];
-  for (let i = 0; i < parts.length; i++) drawSolid(parts[i], Array.isArray(cfg.parts) ? `${key}:parts${i}/${parts.length}` : `${key}:parts`, halfDepth * (cfg.partsDepth ?? 0.4), false);
+  /* Bots: parts keyed by their own key where given (an antenna changes, the body's fur stays) */
+  const pkey = cfg.partsKey ?? key;
+  for (let i = 0; i < parts.length; i++) drawSolid(parts[i], Array.isArray(cfg.parts) ? `${pkey}:parts${i}/${parts.length}` : `${pkey}:parts`, halfDepth * (cfg.partsDepth ?? 0.4), false);
   const plasticDone = drawSolid(cfg.path, key, halfDepth);
 
   /* the face: each feature sits on a sphere behind the front cap, so a
@@ -657,6 +659,10 @@ function drawFace(ctx: CanvasRenderingContext2D, pose: Pose, cfg: DrawConfig): [
       ctx.fill(mouthPath(m));
     });
   }
+
+  /* Bots' one addition: what else a face wears (a nose, cheeks, brows),
+     placed on the head as the eyes and the mouth are */
+  if (cfg.features) cfg.features(ctx, at, { ink, ey, half, pose });
 
   /* where the eyes sit on the face, for anything worn over them: the
      design spots on the sphere, without the look's drift */

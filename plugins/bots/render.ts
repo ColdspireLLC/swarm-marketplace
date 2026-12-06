@@ -11,19 +11,25 @@
 // idle time), and a picture waiting for it shows the library's smooth
 // look meanwhile.
 import { ui, wasm } from "swarm";
-import { colour, presetOf, type Avatar } from "./avatar";
+import { COLORS, colour, INKS, pickColour, presetOf, type Avatar, type Fur } from "./avatar";
+import { featuresOf } from "./features";
+import { ears as earsOf, topper as topperOf, type Head } from "./shapes";
 import { database } from "./store";
+import { BUNDLED } from "./bundled";
 import { installCanvas, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
-import { bakesPending, hurry, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
+import { bakesPending, hurry, rasterize, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
 import { SHAPE_PARTS, SHAPE_PATHS } from "./vendor/bot-avatars/shapes";
 
 export { OVERSCAN };
 
-/** What a picture is of: a still in a state, or the working loop's frames. */
-export type Kind = "default" | "sleeping" | "working" | "loop";
+/** The sizes the plugin shows avatars at, where pictures of them ship drawn (bundled.ts): a choice's tile, a template's card, its pick, its chip, the empty page's row. */
+export const SIZES = { tile: 32, card: 56, pick: 40, chip: 28, hero: 44 };
+
+/** What a picture is of: a still in a state (worried: it needs the user), or the working loop's frames. */
+export type Kind = "default" | "worried" | "sleeping" | "working" | "loop";
 
 /** Device pixels to a point: every picture is drawn for a sharp display. */
 const DPR = 2;
@@ -31,7 +37,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c1";
+const VERSION = "ba0.2.2-c2";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -65,54 +71,104 @@ export function loadDrawing(): Promise<boolean> {
 
 // ---- How bot-avatars draws an avatar (as its BotAvatar component sets it up) ----
 
-const FUR = { length: 1, density: 1.6, fuzz: 0.9, clumps: 0.4, curl: 0.7, gravity: 0.9 };
+/** The fur's styles, as bot-avatars' pile takes them (classic is its own). */
+const FURS: { [f in Fur]: { length: number; density: number; fuzz: number; clumps: number; curl: number; gravity: number } } = {
+	classic: { length: 1, density: 1.6, fuzz: 0.9, clumps: 0.4, curl: 0.7, gravity: 0.9 },
+	short: { length: 0.5, density: 2, fuzz: 0.5, clumps: 0.2, curl: 0.4, gravity: 0.6 },
+	shaggy: { length: 2, density: 1.4, fuzz: 1, clumps: 0.75, curl: 0.6, gravity: 1 },
+	curly: { length: 1.3, density: 1.6, fuzz: 0.8, clumps: 0.7, curl: 1, gravity: 0.5 },
+	sleek: { length: 0.8, density: 1.8, fuzz: 0.3, clumps: 0.15, curl: 0.15, gravity: 1 },
+};
 const paths = new Map<string, Path2D>();
 const pathOf = (d: string) => {
 	let p = paths.get(d);
 	if (!p) paths.set(d, (p = new Path2D(d)));
+	if (paths.size > 200) paths.delete(paths.keys().next().value!);
 	return p;
 };
 const partsOf = (d: string) => d.split(/(?=M)/).filter((s) => s.trim()).map(pathOf);
 
-function config(a: Avatar, standIn = false, dpr = DPR) {
+/** A body's own outline: bot-avatars' or one of Bots' (shapes.ts). */
+const outlineOf = (a: Pick<Avatar, "type">) => presetOf(a.type).path ?? (SHAPE_PATHS as { [k: string]: string })[a.type]!;
+
+/** Where a body's head is, read off its outline drawn small: what ears and toppers stand on. */
+const heads = new Map<string, Head>();
+function headOf(a: Pick<Avatar, "type">): Head {
+	let h = heads.get(a.type);
+	if (h) return h;
+	const N = 96, SPAN = 106, PAD = 3;
+	const cov = rasterize(new Path2D(outlineOf(a)) as never, N) as Uint8ClampedArray | null;
+	const unit = (i: number) => (i * SPAN) / N - PAD;
+	const at = (x: number, y: number) => (cov ? cov[y * N + x]! > 127 : false);
+	const row = (y: number) => {
+		let l = -1, r = -1;
+		for (let x = 0; x < N; x++) if (at(x, y)) ((l = l < 0 ? x : l), (r = x));
+		return [l, r] as const;
+	};
+	// Its top: the first row in its middle third that's filled.
+	let top = 0;
+	for (let y = 0; y < N && !top; y++) for (let x = Math.floor(N / 3); x < (2 * N) / 3; x++) if (at(x, y)) ((top = y), (x = N));
+	const below = Math.min(N - 1, top + Math.round((12 * N) / SPAN));
+	const [l, r] = row(below);
+	const mid = Math.round((((unit(top) + 50) / 2 + 50 / 2) * N) / SPAN);
+	const [ml, mr] = row(Math.min(N - 1, mid));
+	h = { top: unit(top), left: unit(l), right: unit(r + 1), sideL: unit(ml), sideR: unit(mr + 1), mid: unit(mid) };
+	heads.set(a.type, h);
+	return h;
+}
+
+/** What draws a's body: its outline with its ears, and the key bot-avatars keeps its form and fur by. */
+function bodyOf(a: Avatar): { d: string; key: string } {
+	const d = outlineOf(a) + (a.ears === "none" ? "" : earsOf(a.ears, headOf(a)));
+	return { d, key: a.type + (a.ears === "none" ? "" : `+${a.ears}`) };
+}
+
+const TONE = { soft: { b: 1.1, s: 1.05 }, normal: { b: 1, s: 1 }, vivid: { b: 0.96, s: 1.4 } };
+
+function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	const p = presetOf(a.type);
-	const brightness = p.brightness ?? 1, saturation = p.saturation ?? 1.5;
+	const t = TONE[a.tone] ?? TONE.normal;
+	const brightness = (p.brightness ?? 1) * t.b, saturation = Math.min(2.5, (p.saturation ?? 1.5) * t.s);
 	const vivid = Math.min(2.5, Math.max(1.5, saturation)) - 1.5;
 	const body = richer(shade(colour(a).hex, (Math.min(2, Math.max(0, brightness)) - 1) * 0.35, (Math.min(1.5, Math.max(0, saturation)) - 1) * 0.5), vivid);
 	const shading = standIn ? "smooth" : a.material;
 	const lit = LIGHT_DEFAULTS[shading === "fabric" ? "fabric" : "other"];
-	const parts = (SHAPE_PARTS as { [k: string]: string | undefined })[a.type];
+	const own = (SHAPE_PARTS as { [k: string]: string | undefined })[a.type];
+	const parts = [...(own && !p.path ? partsOf(own) : []), ...topperOf(a.topper, headOf(a)).map(pathOf)];
+	const b = bodyOf(a);
 	return {
-		path: pathOf((SHAPE_PATHS as { [k: string]: string })[a.type]!),
+		path: pathOf(b.d),
 		face: a.face,
 		faceX: p.faceX,
 		faceY: p.faceY,
 		faceScale: p.faceScale,
 		color: body,
-		ink: autoInk(body),
+		ink: pickColour(a.eyes, INKS) ?? autoInk(body),
 		shading,
 		shadow: lit.shadow,
 		highlight: lit.highlight,
 		depth: 0.65,
 		roundness: 1,
-		fur: FUR,
+		fur: FURS[a.fur] ?? FURS.classic,
 		vivid,
 		light: lit.light,
 		rim: lit.rim,
 		spread: lit.spread,
-		typeKey: a.type,
+		typeKey: b.key,
+		partsKey: `${b.key}~${a.topper}`,
 		still: false,
 		furOnIdle: true,
 		dpr,
 		whirl: { strength: 0, size: 1, width: 1, length: 1, tilt: 1 },
-		parts: parts ? partsOf(parts) : undefined,
-		wear: { hat: a.hat, glasses: a.glasses, headphones: a.headphones, bowTie: a.bowTie, color: "#27272b", fabric: a.material === "fabric" },
+		parts: parts.length ? parts : undefined,
+		features: featuresOf({ nose: a.nose, cheeks: a.cheeks, brows: a.brows, lashes: a.lashes, worried }),
+		wear: { hat: a.hat, glasses: a.glasses, headphones: a.headphones, bowTie: a.bowTie, color: pickColour(a.accent, COLORS) ?? "#27272b", fabric: a.material === "fabric" },
 	};
 }
 
 /** The types' forms and fur baked, by size. */
 const baked = new Set<string>();
-const tierKey = (a: Avatar, device: number) => `${a.type}|${a.material}|${device <= 100 ? 64 : device <= 224 ? 96 : 128}`;
+const tierKey = (a: Avatar, device: number) => `${bodyOf(a).key}|${a.material}|${a.material === "fabric" ? a.fur : ""}|${device <= 100 ? 64 : device <= 224 ? 96 : 128}`;
 
 /**
  * Whether a's form and fur are baked for its size (bot-avatars bakes at
@@ -122,9 +178,17 @@ const tierKey = (a: Avatar, device: number) => `${a.type}|${a.material}|${device
 function ready(a: Avatar, device: number): boolean {
 	const key = tierKey(a, device);
 	if (baked.has(key)) return true;
-	const light = LIGHT_DEFAULTS[a.material === "fabric" ? "fabric" : "other"].light;
-	const t = (light * Math.PI) / 180;
-	warmPlastic(a.type, config(a).path, device, 0.65, a.material === "fabric", FUR, light, stockLights(Math.sin(t), -Math.cos(t)));
+	// Clay, toon and flat bake nothing: they don't wait for others' bakes.
+	if (a.material !== "fabric" && a.material !== "plastic") {
+		baked.add(key);
+		return true;
+	}
+	{
+		const light = LIGHT_DEFAULTS[a.material === "fabric" ? "fabric" : "other"].light;
+		const t = (light * Math.PI) / 180;
+		const b = bodyOf(a);
+		warmPlastic(b.key, pathOf(b.d), device, 0.65, a.material === "fabric", FURS[a.fur] ?? FURS.classic, light, stockLights(Math.sin(t), -Math.cos(t)));
+	}
 	if (bakesPending()) return false;
 	baked.add(key);
 	return true;
@@ -161,7 +225,7 @@ async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): 
 	const c = new OffscreenCanvas(cell, cell);
 	try {
 		takeMissed();
-		frame(c.getContext("2d")!, css, still(kind), config(a, standIn));
+		frame(c.getContext("2d")!, css, still(kind), config(a, standIn, DPR, kind === "worried"));
 		if (takeMissed() && !standIn) throw new NotBaked();
 		return c.png();
 	} finally {
@@ -190,6 +254,7 @@ async function drawLoop(a: Avatar, css: number): Promise<Uint8Array> {
 		for (let i = 0; i < LOOP_FRAMES; i++) {
 			frame(g, css, sim.pose, cfg);
 			if (takeMissed()) throw new NotBaked();
+			if (urgent()) throw new GaveWay();
 			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
 			for (let k = 0; k < 4; k++) sim.update(dt / 4);
 			await tick();
@@ -213,8 +278,8 @@ const seedOf = (a: Avatar) => {
 // ---- The pictures: asked for by key, made in turn ----
 
 /** What changes a picture of a. */
-const lookKey = (a: Avatar) => [a.type, a.color, a.face, a.hat, a.glasses, a.headphones ? 1 : 0, a.bowTie ? 1 : 0, a.material].join("|");
-const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
+const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.hat, a.glasses, a.headphones ? 1 : 0, a.bowTie ? 1 : 0, a.accent].join("|");
+export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
 
 interface Job {
 	key: string;
@@ -248,8 +313,11 @@ function keep(key: string, png: Uint8Array) {
  * it lands). A still that waits for its type's fur meanwhile shows the
  * smooth look, under the key's standIn.
  */
-export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | null {
+export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | string | null {
 	const key = keyOf(a, css, kind);
+	// One that ships drawn: a file of the plugin's, which the window reads.
+	const file = BUNDLED[key];
+	if (file) return file;
 	const u = shown.get(key);
 	if (u) return u;
 	if (!ui.untracked(() => queued.has(key))) {
@@ -261,24 +329,37 @@ export function picture(a: Avatar, css: number, kind: Kind): Uint8Array | null {
 	}
 	if (kind === "loop") return null;
 	// Meanwhile its stand-in, or the same look in another state (one that just stopped working, say), rather than nothing.
-	return shown.get(key + "~") ?? (["default", "working", "sleeping"] as const).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
+	return shown.get(key + "~") ?? (["default", "worried", "working", "sleeping"] as const).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
 }
 
 /** The device pixels a job's frames are drawn at: what its material is baked for. */
 const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css) : DPR);
+
+/** How many pictures wait to be made: none once all asked for are drawn. */
+export const waiting = () => queue.length;
 
 /** At most this many waiting to be made. */
 const QUEUE_MAX = 80;
 /** At most this many bytes of pictures kept on disk: the oldest used go past it. */
 const KEPT_BYTES = 48 << 20;
 
-/** The next to do: a picture kept on disk, a stand-in for a still that has none, then one whose fur is baked (stills before loops); null to wait for a bake. */
+/** Only the newest this many ask for a bake: a dialog of tiles asking for every type's fur at once would hold back the one just made for minutes. */
+const BAKING = 6;
+
+/** The next to do: a picture kept on disk, a stand-in for a still that has none, then one whose material is baked (stills before loops); null to wait for a bake. */
 function next(): { job: Job; standIn: boolean } | null {
 	for (const job of queue) if (!job.checked) return { job, standIn: false };
-	for (const job of queue) if (job.kind !== "loop" && !ready(job.a, deviceOf(job)) && !shown.has(job.key + "~")) return { job, standIn: true };
-	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && ready(job.a, deviceOf(job))) return { job, standIn: false };
+	for (const job of queue) if (job.kind !== "loop" && !shown.has(job.key + "~") && !baked.has(tierKey(job.a, deviceOf(job)))) return { job, standIn: true };
+	const asking = queue.slice(0, BAKING);
+	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && (asking.includes(job) ? ready(job.a, deviceOf(job)) : baked.has(tierKey(job.a, deviceOf(job))))) return { job, standIn: false };
 	return null;
 }
+
+/** Whether a still waits: a loop being drawn gives way to it. */
+const urgent = () => queue.some((j) => j.kind !== "loop" && (!j.checked || !shown.has(j.key + "~") || baked.has(tierKey(j.a, deviceOf(j)))));
+
+/** Thrown by a loop that gave way: it's drawn again after. */
+class GaveWay extends Error {}
 
 async function pump() {
 	if (pumping || !drawing.ready) return;
@@ -302,7 +383,9 @@ async function pump() {
 					done(job);
 				}
 			} catch (err) {
-				if (err instanceof NotBaked) {
+				if (err instanceof GaveWay) {
+					// Back behind what was waiting.
+				} else if (err instanceof NotBaked) {
 					// Its material wasn't all there after all: it waits for it, and is drawn again.
 					baked.delete(tierKey(job.a, deviceOf(job)));
 				} else {
@@ -375,6 +458,29 @@ export async function pictureBytes(a: Avatar, px: number, tile?: string): Promis
 	}
 }
 
+const silhouettes = new Map<string, string>();
+/**
+ * A's outline in its colour, softly lit, with its eyes: an SVG's data: URL,
+ * drawn at once, which a picture still being made shows in its place.
+ */
+export function silhouette(a: Avatar): string {
+	const key = `${a.type}|${a.ears}|${a.topper}|${a.color}`;
+	let u = silhouettes.get(key);
+	if (u) return u;
+	const p = presetOf(a.type);
+	const hex = colour(a).hex;
+	const parts = [presetOf(a.type).path ? "" : ((SHAPE_PARTS as { [k: string]: string | undefined })[a.type] ?? ""), ...topperOf(a.topper, headOf(a))].filter(Boolean);
+	const ink = pickColour(a.eyes, INKS) ?? autoInk(hex);
+	const eye = (s: number) => `<ellipse cx="${(p.faceX + s * 12.5 * p.faceScale).toFixed(1)}" cy="${(p.faceY + (a.face === "mouth" ? -3.5 : 1) * p.faceScale).toFixed(1)}" rx="${(3.2 * p.faceScale).toFixed(1)}" ry="${(4.4 * p.faceScale).toFixed(1)}" fill="${ink}"/>`;
+	// The overscan box bot-avatars draws in: the body's 100 units in the middle, a tenth low (its RISE).
+	const pad = (100 * (OVERSCAN - 1)) / 2;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-pad} ${100 * OVERSCAN} ${100 * OVERSCAN}"><defs><radialGradient id="g" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="1" stop-color="#000000" stop-opacity="0.18"/></radialGradient></defs><g transform="translate(0 ${100 * 0.1})">${parts.map((d) => `<path d="${d}" fill="${hex}"/>`).join("")}<path d="${bodyOf(a).d}" fill="${hex}"/><path d="${bodyOf(a).d}" fill="url(#g)"/>${eye(-1)}${eye(1)}</g></svg>`;
+	u = "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+	if (silhouettes.size > 200) silhouettes.delete(silhouettes.keys().next().value!);
+	silhouettes.set(key, u);
+	return u;
+}
+
 /**
  * The avatar as a one-colour mark, for a place that draws a mark as a mask
  * in a tint (Flux's comment agents): its body's outline, its eyes cut out;
@@ -382,10 +488,10 @@ export async function pictureBytes(a: Avatar, px: number, tile?: string): Promis
  */
 export function mark(a: Avatar): { svg: string; tint: { light: string; dark: string } } {
 	const p = presetOf(a.type);
-	const parts = (SHAPE_PARTS as { [k: string]: string | undefined })[a.type] ?? "";
+	const parts = presetOf(a.type).path ? "" : ((SHAPE_PARTS as { [k: string]: string | undefined })[a.type] ?? "");
 	const ey = p.faceY + (a.face === "mouth" ? -3.5 : 1) * p.faceScale - 1.1 * p.faceScale;
 	const eye = (s: number) => `<ellipse cx="${(p.faceX + s * 12.5 * p.faceScale).toFixed(1)}" cy="${ey.toFixed(1)}" rx="${(5.6 * p.faceScale).toFixed(1)}" ry="${(7.6 * p.faceScale).toFixed(1)}" fill="#000"/>`;
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108"><mask id="f" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108"><rect x="-4" y="-4" width="108" height="108" fill="#fff"/>${eye(-1)}${eye(1)}</mask><g mask="url(#f)" fill="#000"><path d="${(SHAPE_PATHS as { [k: string]: string })[a.type]}"/>${parts ? `<path d="${parts}"/>` : ""}</g></svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -4 108 108"><mask id="f" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="108"><rect x="-4" y="-4" width="108" height="108" fill="#fff"/>${eye(-1)}${eye(1)}</mask><g mask="url(#f)" fill="#000"><path d="${bodyOf(a).d}"/>${parts ? `<path d="${parts}"/>` : ""}${topperOf(a.topper, headOf(a)).map((d) => `<path d="${d}"/>`).join("")}</g></svg>`;
 	const base = colour(a).hex;
 	const lum = (h: string) => {
 		const n = parseInt(h.slice(1), 16);
