@@ -686,10 +686,10 @@ export class OffscreenCanvas {
 	private w: number;
 	private h: number;
 	private ctx: CanvasRenderingContext2D | null = null;
-	constructor(w: number, h: number) {
+	constructor(w: number, h: number, id?: number) {
 		this.w = Math.max(0, Math.floor(w));
 		this.h = Math.max(0, Math.floor(h));
-		this.id = x("surface", this.w, this.h);
+		this.id = id ?? x("surface", this.w, this.h);
 		// Its own token, so that close() can take it back: else, collected after its id went to another canvas, it would free that one's.
 		live.register(this, this.id, this);
 	}
@@ -727,6 +727,46 @@ export class OffscreenCanvas {
 		x("drop_surface", this.id);
 		this.id = -1;
 	}
+}
+
+/**
+ * bot-avatars' plush pile, baked in canvas.wasm (canvas/src/fur.rs) rather
+ * than by its furJob in QuickJS: the same pile in milliseconds rather than
+ * seconds. For a form of n×n (its sd and h), at r pixels, its key at (lx,
+ * ly), the style and the lights: its eight canvases.
+ */
+export function bakeFur(
+	n: number,
+	sd: Float32Array,
+	h: Float32Array,
+	r: number,
+	lx: number,
+	ly: number,
+	style: { length: number; density: number; fuzz: number; clumps: number; curl: number; gravity: number },
+	lights: { bx: number; by: number; front: number },
+) {
+	const all = new Float32Array(13 + 2 * n * n);
+	all.set([n, r, lx, ly, style.length, style.density, style.fuzz, style.clumps, style.curl, style.gravity, lights.bx, lights.by, lights.front]);
+	all.set(sd.subarray(0, n * n), 13);
+	all.set(h.subarray(0, n * n), 13 + n * n);
+	input(all);
+	const len = x("bake_fur");
+	const ids = new Int32Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+	const rb = Math.round((r * 146) / 106);
+	const c = (i: number, w: number) => new OffscreenCanvas(w, w, ids[i]);
+	return { dark: c(0, rb), light: c(1, rb), glint: c(2, rb), back: c(3, rb), backSoft: c(4, rb), mask: c(5, r), haze: c(6, r), core: c(7, r) };
+}
+
+type V3 = number[];
+/** bot-avatars' matcap (buildMatcap, or buildFabricMatcap where fabric), made in canvas.wasm (canvas/src/matcap.rs) into out. */
+export function matcap(fabric: boolean, out: Float32Array, c: V3, f: { [k in "L" | "V" | "H" | "U" | "W" | "A" | "B" | "D" | "K"]?: V3 }, p: { shadow: number; highlight: number; spread: number; rim: number; vivid?: number; front?: number; backSoft?: number; sheen?: number }): boolean {
+	const z = [0, 0, 0];
+	const v = [...c, ...(f.L ?? z), ...(f.V ?? z), ...(f.H ?? z), ...(f.U ?? z), ...(f.W ?? z), ...(f.A ?? z), ...(f.B ?? z), ...(f.D ?? z), ...(f.K ?? z), p.shadow, p.highlight, p.spread, p.rim, p.vivid ?? 0, p.front ?? NaN, p.backSoft ?? NaN, p.sheen ?? 0];
+	input(new Uint8Array(new Float64Array(v).buffer));
+	const n = x("matcap", fabric ? 1 : 0);
+	const b = W!.memory!.read(x("out") >>> 0, n);
+	out.set(new Float32Array(b.buffer, b.byteOffset, n >> 2));
+	return true;
 }
 
 /** A canvas the renderer lets go of has its pixels let go too. */

@@ -10,12 +10,15 @@
 //! Colours are premultiplied in the surfaces, as tiny-skia and a browser
 //! keep them; read and written as ImageData has them, straight.
 
+mod fur;
+mod matcap;
+
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint, Path, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke, StrokeDash, Transform,
 };
 
-struct Canvas {
-    surfaces: Vec<Option<Pixmap>>,
+pub(crate) struct Canvas {
+    pub(crate) surfaces: Vec<Option<Pixmap>>,
     masks: Vec<Option<Mask>>,
     input: Vec<u8>,
     out: Vec<u8>,
@@ -34,7 +37,7 @@ enum Style {
 
 static mut CANVAS: Option<Canvas> = None;
 
-fn cv() -> &'static mut Canvas {
+pub(crate) fn cv() -> &'static mut Canvas {
     unsafe {
         let c = &mut *std::ptr::addr_of_mut!(CANVAS);
         c.get_or_insert_with(|| Canvas { surfaces: Vec::new(), masks: Vec::new(), input: Vec::new(), out: Vec::new(), paint: Style::Solid([0.0, 0.0, 0.0, 1.0]), layer: None })
@@ -45,6 +48,10 @@ fn floats(n: usize) -> &'static [f32] {
     let c = cv();
     let n = n.min(c.input.len() / 4);
     unsafe { std::slice::from_raw_parts(c.input.as_ptr() as *const f32, n) }
+}
+
+fn doubles(n: usize) -> Vec<f64> {
+    cv().input.chunks_exact(8).take(n).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect()
 }
 
 fn path_of(f: &[f32]) -> Option<Path> {
@@ -452,4 +459,53 @@ pub extern "C" fn png(id: u32) -> i32 {
     }
     c.out = out;
     c.out.len() as i32
+}
+
+/// A plush pile baked, as bot-avatars' furJob does (fur.rs): its form (n,
+/// then its sd and h, n×n each) after 13 numbers in the input — n, r, the
+/// key's lx and ly, the style's length, density, fuzz, clumps, curl and
+/// gravity, the back light's bx and by and the key's front — and its eight
+/// surfaces' ids at out(), as i32s: dark, light, glint, back, back_soft,
+/// mask, haze, core.
+#[no_mangle]
+pub extern "C" fn bake_fur() -> i32 {
+    let head = floats(13).to_vec();
+    let n = head[0] as usize;
+    let all = floats(13 + 2 * n * n).to_vec();
+    let sd = &all[13..13 + n * n];
+    let h = &all[13 + n * n..13 + 2 * n * n];
+    let style = fur::Style { length: head[4] as f64, density: head[5] as f64, fuzz: head[6] as f64, clumps: head[7] as f64, curl: head[8] as f64, gravity: head[9] as f64 };
+    let ids = fur::bake(n, sd, h, head[1] as usize, head[2] as f64, head[3] as f64, &style, head[10] as f64, head[11] as f64, head[12] as f64);
+    let c = cv();
+    c.out.clear();
+    for id in ids {
+        c.out.extend_from_slice(&id.to_le_bytes());
+    }
+    32
+}
+
+/// A matcap made, as bot-avatars' buildMatcap (fabric 0) or
+/// buildFabricMatcap (1) does (matcap.rs), from 38 f64s in the input:
+/// the colour (linear rgb), the frame's L, V, H, U, W, A, B, D and K, and
+/// the material's shadow, highlight, spread, rim, vivid, front, backSoft and
+/// sheen (NaN for one not given). Its 64 × 64 × rgb f32s at out(); their
+/// bytes' count.
+#[no_mangle]
+pub extern "C" fn matcap(fabric: u32) -> i32 {
+    let f = doubles(38);
+    let v3 = |i: usize| [f[i], f[i + 1], f[i + 2]];
+    let frame = matcap::Frame { l: v3(3), v: v3(6), h: v3(9), u: v3(12), w: v3(15), a: v3(18), b: v3(21), d: v3(24), k: v3(27) };
+    let m = matcap::Material { shadow: f[30], highlight: f[31], spread: f[32], rim: f[33], vivid: f[34], front: f[35], back_soft: f[36], sheen: f[37] };
+    let mut out = vec![0f32; matcap::SIZE];
+    if fabric != 0 {
+        matcap::fabric(&mut out, v3(0), &frame, &m);
+    } else {
+        matcap::plastic(&mut out, v3(0), &frame, &m);
+    }
+    let c = cv();
+    c.out.clear();
+    for v in out {
+        c.out.extend_from_slice(&v.to_le_bytes());
+    }
+    (matcap::SIZE * 4) as i32
 }

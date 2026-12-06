@@ -667,6 +667,7 @@ const soft = (w: number, s: number, x: number) => 1 - smooth(w - s, w + s, x);
 
 /** Fill `out` (M × M × rgb, sRGB 0–255) with the lit sphere for body colour `c` (linear). */
 export function buildMatcap(out: Float32Array, c: V3, f: Frame, p: Material) {
+  if (native.matcap?.(false, out, c, f, p)) return; /* Bots */
   const { L, V, H, U, W, A, B } = f;
   const vivid = p.vivid ?? 0, px: V3 = [0, 0, 0];
   const mx = Math.max(c[0], c[1], c[2], 0.05);
@@ -1241,6 +1242,18 @@ export function furFor(form: Form, key = 'custom', halfDepth = 9.75, capPx = 320
   return furs.get(id) ?? { R: 0, mask: null, haze: null, cut: null, core: null, dark: null, light: null, glint: null, back: null, backSoft: null };
 }
 
+/* Bots: the same work done natively where the host gives it (setNative):
+   the pile's bake (its canvases, or null to bake here) and the matcaps
+   (true when made) */
+interface Native {
+  fur?: (form: Form, R: number, lx: number, ly: number, style: FurStyle, lights: FurLights) => Omit<Fur, 'R' | 'cut'> | null;
+  matcap?: (fabric: boolean, out: Float32Array, c: V3, f: Frame, p: Material) => boolean;
+}
+let native: Native = {};
+export function setNative(n: Native) {
+  native = n;
+}
+
 /* the bake as a list of steps sharing one closure; the last one files the
    finished pile in the cache */
 function furJob(form: Form, id: string, R: number, lx: number, ly: number, style: FurStyle = FUR_STOCK, lights: FurLights = stockLights(lx, ly)): { steps: (() => void)[] } | null {
@@ -1252,6 +1265,11 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
     furPending.delete(id);
     land();
   };
+  /* Bots: the bake done natively where the host gives one (setNative) */
+  if (native.fur) {
+    const got = native.fur(form, R, lx, ly, { ...style, gravity: style.gravity ?? FUR_STOCK.gravity }, lights);
+    if (got) return { steps: [() => file({ R, cut: null, ...got } as Fur)] };
+  }
   const { N } = form;
   const px = R / SPAN; // pixels per design unit
   const at = (f: Float32Array, x: number, y: number) => bilerp(f, N, ((x + PAD) / SPAN) * N - 0.5, ((y + PAD) / SPAN) * N - 0.5);
@@ -2552,6 +2570,7 @@ function furCut(fur: Fur): AnyCanvas | null {
     reflections — fur has no clear coat; its own fibre highlights are in
     the pile's film (see furJob). */
 export function buildFabricMatcap(out: Float32Array, c: V3, f: Frame, p: Material) {
+  if (native.matcap?.(true, out, c, f, p)) return; /* Bots */
   const { V, U, D } = f;
   const vivid = p.vivid ?? 0, px: V3 = [0, 0, 0];
   const L = fabricKey(U, V, p.front);

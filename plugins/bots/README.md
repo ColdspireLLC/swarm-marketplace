@@ -34,7 +34,12 @@ work, and keeps rules and notes on how it's done.
   plugin's QuickJS hasn't: `canvas.ts` is one (OffscreenCanvas, its 2d
   context, Path2D, ImageData, as much as the renderer uses), its pixels
   `canvas.wasm`'s, built from `canvas/` on tiny-skia. Its pictures match
-  Chrome's. Rebuild it after changing `canvas/src/lib.rs`:
+  Chrome's. The renderer's heaviest work, too slow in QuickJS, is done
+  there in its place, ported to Rust: the fur's bake (`canvas/src/fur.rs`,
+  a hundred milliseconds where QuickJS took five seconds) and the lit
+  spheres it shades a body from (`matcap.rs`), the same pixels as the
+  library's own (`tools/nativecheck.ts` compares them). Rebuild it after
+  changing `canvas/src`:
 
   ```
   cd canvas && RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=$TMPDIR/canvas-target \
@@ -47,9 +52,9 @@ work, and keeps rules and notes on how it's done.
   needs the user; asleep), and for a bot at work
   its hop, three hops round (the third spins), thirty frames in a sheet
   the window steps through (`BotAvatar`, `parts.tsx`), as a sprite. A
-  type's fur takes about five seconds to bake in QuickJS, once a session;
-  until then a still shows bot-avatars' smooth look, and before that its
-  outline in its colour (`silhouette`). Only the six asked for last bake:
+  still takes about a tenth of a second, a loop a second or two; until a
+  still is there its outline in its colour shows (`silhouette`), and
+  until a loop is, its still. Only the six asked for last bake:
   a dialog of tiles can't hold back the bot just made; a loop being drawn
   gives way to any still waiting. The shape tiles and the templates ship
   drawn (`pictures/`, `bundled.ts`, by `tools/pictures.ts`, which says how

@@ -16,11 +16,11 @@ import { featuresOf } from "./features";
 import { ears as earsOf, topper as topperOf, type Head } from "./shapes";
 import { database } from "./store";
 import { BUNDLED } from "./bundled";
-import { installCanvas, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
+import { bakeFur, installCanvas, matcap, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
-import { bakesPending, hurry, rasterize, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
+import { bakesPending, hurry, rasterize, setNative, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
 import { SHAPE_PARTS, SHAPE_PATHS } from "./vendor/bot-avatars/shapes";
 
 export { OVERSCAN };
@@ -55,7 +55,12 @@ export function loadDrawing(): Promise<boolean> {
 		.load("canvas.wasm")
 		.then((m) => {
 			installCanvas(m as never);
-			// Its bakes in slices of 20 ms one after another, not 6 ms in 24 (a page's idle time, which a plugin hasn't): a type's fur in five seconds, not thirty.
+			// bot-avatars' heaviest work done in canvas.wasm rather than QuickJS: the plush pile (a hundred milliseconds, not five seconds) and the matcaps (made again every frame a body turns). The same pixels as the library's own: tools/nativecheck.ts holds them alike.
+			setNative({
+				fur: (form, R, lx, ly, style, lights) => bakeFur(form.N, form.sd, form.h, R, lx, ly, style as never, lights) as never,
+				matcap,
+			});
+			// What's left of its bakes (the forms) in slices of 20 ms one after another, not 6 ms in 24: a page's idle time, which a plugin hasn't.
 			hurry(true);
 			drawing.ready = true;
 			void pump();
@@ -423,6 +428,7 @@ async function make(job: Job) {
 	shown.delete(job.key + "~");
 	const d = await database().catch(() => null);
 	if (d) {
+		const q = Date.now();
 		const text = base64(png);
 		await d.exec("INSERT OR REPLACE INTO pictures (key, png, used, size) VALUES (?, ?, ?, ?)", [job.key, text, Date.now(), text.length]).catch(() => {});
 		await d.exec("DELETE FROM pictures WHERE key IN (SELECT key FROM (SELECT key, SUM(size) OVER (ORDER BY used DESC) AS total FROM pictures) WHERE total > ?)", [KEPT_BYTES]).catch(() => {});

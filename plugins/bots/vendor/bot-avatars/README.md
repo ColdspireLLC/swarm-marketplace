@@ -12,11 +12,19 @@ the browser's, which a plugin's don't include), and two lines of
 `at` (which places a feature on the turned head, as the eyes are), so
 Bots can draw a nose, cheeks and brows (`../../features.ts`); and
 `cfg.partsKey`, the key the thin parts' forms are kept by when it isn't
-the body's (an antenna changed, the body's fur kept).
+the body's (an antenna changed, the body's fur kept). And `plastic.ts`
+has a hook, its lines marked "Bots" too: `setNative`, through which
+Bots has canvas.wasm bake the plush pile (`furJob`) and make the matcaps
+(`buildMatcap`, `buildFabricMatcap`) in their place, ported to Rust in
+`../../canvas/src/fur.rs` and `matcap.rs`: the same pixels, in a
+fiftieth of the time QuickJS took.
 
 Its React component and its animation ticker are left out: Bots draws
 frames with `Sim` and `draw` on the canvas `../../canvas.ts` gives the
 plugin, and the window plays them (`../../render.ts`).
 
 To update it, copy those files from a newer release over these, add the
-line and those two back, and check the pictures (`bots.test.ts`' shots).
+line and those marked back, and check the pictures (`bots.test.ts`'
+shots). Where the release changed the pile or the matcaps, port the
+change to the Rust as well: `tools/nativecheck.ts` compares the two
+pixel for pixel, and fails while they differ.
