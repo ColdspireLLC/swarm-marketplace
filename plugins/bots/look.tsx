@@ -129,7 +129,7 @@ export function LookEditor({ value, name, onChange }: { value: Avatar; name: str
 			{row(
 				"Glasses",
 				null,
-				GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : `${x.name} glasses`, value.glasses === x.id, { ...value, glasses: x.id }, () => set({ glasses: x.id }))),
+				GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : x.name, value.glasses === x.id, { ...value, glasses: x.id }, () => set({ glasses: x.id }))),
 			)}
 			{row("Extras", null, [
 				choice("headphones", "Headphones", value.headphones, { ...value, headphones: true }, () => onChange((a) => ({ ...a, headphones: !a.headphones }))),

@@ -139,7 +139,7 @@ test("who may do what, and the webhook", async (t) => {
 
 	// Its look and role are the user's to change.
 	expect((await t.runIn(agent, "profile", "Helper", "--type", "ghost")).stderr).toContain("Only the user");
-	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades glasses.\n");
+	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades.\n");
 	// What isn't given stays; its type's own colour back.
 	const look = JSON.parse((await t.run("profile", "Helper", "--color", "own", "--bow-tie", "on", "--material", "plastic", "--json")).stdout).avatar;
 	expect(look).toMatchObject({ type: "ghost", color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });

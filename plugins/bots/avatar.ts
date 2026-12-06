@@ -39,8 +39,8 @@ export const HATS: { id: Hat; name: string }[] = [
 ];
 export const GLASSES: { id: Glasses; name: string }[] = [
 	{ id: "none", name: "None" },
-	{ id: "round", name: "Round" },
-	{ id: "square", name: "Square" },
+	{ id: "round", name: "Round glasses" },
+	{ id: "square", name: "Square glasses" },
 	{ id: "shades", name: "Shades" },
 ];
 export const MATERIALS: { id: Material; name: string }[] = [
@@ -132,7 +132,7 @@ export const tint = (a: Avatar) => colour(a).hex;
 /** In words: "A plush lavender circle with a beret and round glasses". */
 export function describe(a: Avatar): string {
 	const c = colour(a);
-	const wears = [a.hat !== "none" && `a ${HATS.find((h) => h.id === a.hat)!.name.toLowerCase()}`, a.glasses !== "none" && `${GLASSES.find((g) => g.id === a.glasses)!.name.toLowerCase()} glasses`, a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const wears = [a.hat !== "none" && `a ${HATS.find((h) => h.id === a.hat)!.name.toLowerCase()}`, a.glasses !== "none" && GLASSES.find((g) => g.id === a.glasses)!.name.toLowerCase(), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
 	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
 	return `A ${a.material === "plastic" ? "plastic" : "plush"} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;
 }
