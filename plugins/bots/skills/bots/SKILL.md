@@ -22,9 +22,9 @@ swarm bots show [BOT]                   # one bot: its crew and its drive
 swarm bots templates                    # what to start from
 swarm bots create --name Mobile --role "Keeps the apps healthy" --template triage \
   --purpose "Own the iOS and Android apps: crash reports, fixes, releases." \
-  [--shape orb|bean|squircle|blob|ghost|flower|star|hex|drop|cloud] \
+  [--shape orb|bean|squircle|blob|ghost|flower|star|hex|drop|cloud|clover|pebble|triangle] \
   [--color violet|blue|teal|amber|…] [--face calm|happy|visor|cyclops|…] [--icon NAME | --emoji E] \
-  [--accessory antenna|sprout|ears|roundEars|halo|horns|crown|spark] [--frame circle|rounded] \
+  [--accessory antenna|sprout|ears|roundEars|halo|horns|crown|spark] \
   [--animal penguin|fox|panda|owl|cat|bear|pig|chick|frog] [--marking tuxedo|belly|muzzle|patches|stripe|spots] \
   [--tone white|light|dark|black] [--nose beak|button|cat|snout]
 swarm bots tell BOT "…"                 # hand it something; it answers your thread

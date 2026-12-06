@@ -9,7 +9,7 @@ import { driveText } from "./context";
 import { botOfThread, bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { introduce } from "./connectors";
-import { ACCESSORIES, ANIMALS, COLORS, FACES, FRAMES, generate, MARKINGS, NOSES, SHAPES, TONES, type Avatar } from "./avatar";
+import { ACCESSORIES, ANIMALS, COLORS, FACES, generate, MARKINGS, NOSES, SHAPES, TONES, type Avatar } from "./avatar";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -84,7 +84,6 @@ const LOOK: { [k: string]: CliOption } = {
 	icon: { type: "string", description: "A symbol on its avatar: one of Swarm's icons (rocket, bug, …)" },
 	emoji: { type: "string", description: "An emoji on its avatar" },
 	accessory: { type: "enum", values: ACCESSORIES.map((x) => x.id), description: "What its avatar wears" },
-	frame: { type: "enum", values: FRAMES.map((x) => x.id), description: "Its avatar's tile: a circle or a rounded square" },
 	marking: { type: "enum", values: MARKINGS.map((x) => x.id), description: "Markings over its avatar's body: a penguin's tuxedo, a fox's muzzle" },
 	tone: { type: "enum", values: TONES.map((x) => x.id), description: "The markings' tone" },
 	nose: { type: "enum", values: NOSES.map((x) => x.id), description: "Its avatar's nose or beak" },
@@ -95,16 +94,15 @@ const LOOK: { [k: string]: CliOption } = {
 /** The avatar the flags make of was: was itself when they say nothing. */
 function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : undefined);
-	if (!["shape", "color", "face", "accessory", "frame", "marking", "tone", "nose", "animal", "icon", "emoji", "shuffle"].some((k) => o[k] !== undefined && o[k] !== false)) return was;
+	if (!["shape", "color", "face", "accessory", "marking", "tone", "nose", "animal", "icon", "emoji", "shuffle"].some((k) => o[k] !== undefined && o[k] !== false)) return was;
 	const animal = ANIMALS.find((x) => x.id === s("animal"));
-	const a: Avatar = animal ? { ...animal.avatar, frame: was.frame } : o.shuffle ? generate(String(Math.random()), Date.now()) : { ...was };
+	const a: Avatar = animal ? { ...animal.avatar } : o.shuffle ? generate(String(Math.random()), Date.now()) : { ...was };
 	if (s("marking")) a.marking = s("marking") as Avatar["marking"];
 	if (s("tone")) a.tone = s("tone") as Avatar["tone"];
 	if (s("nose")) a.nose = s("nose") as Avatar["nose"];
 	if (s("shape")) a.shape = s("shape") as Avatar["shape"];
 	if (s("color")) a.color = s("color")!;
 	if (s("accessory")) a.accessory = s("accessory") as Avatar["accessory"];
-	if (s("frame")) a.frame = s("frame") as Avatar["frame"];
 	if (s("face")) a.face = s("face") as Avatar["face"];
 	if (s("icon")) ((a.face = "icon"), (a.icon = s("icon")));
 	if (s("emoji")) ((a.face = "emoji"), (a.emoji = s("emoji")));

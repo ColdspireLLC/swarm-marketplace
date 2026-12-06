@@ -7,7 +7,7 @@
 // following their threads, crew.ts; the page page.tsx, the thread's
 // parts thread.tsx, the command line cli.ts.
 import { hook, http, mentions, on, ui } from "swarm";
-import { bytes } from "./avatar";
+import { loadPlush, markUrl } from "./plush";
 import { registerLook } from "./look";
 import { claim, registerSidebar } from "./sidebar";
 import { BotError, tell } from "./bots";
@@ -77,6 +77,8 @@ async function webhook(req: { query: string; headers: { [k: string]: string }; b
 
 export async function activate() {
 	ui.tracked();
+	// The avatars' drawing, in the background: they show a soft ball of their colour the moment before it's here.
+	void loadPlush();
 	registerCli();
 	registerPage();
 	registerThread();
@@ -102,7 +104,7 @@ export async function activate() {
 			return [...bots.values()]
 				.filter((b) => !q || b.name.toLowerCase().includes(q))
 				.slice(0, 8)
-				.map((b) => ({ id: b.id, title: b.name, subtitle: b.role || "Bot", mark: bytes(b.avatar) }));
+				.map((b) => ({ id: b.id, title: b.name, subtitle: b.role || "Bot", mark: markUrl(b.avatar) || undefined }));
 		},
 		resolve: (id, ctx) => {
 			const b = bots.get(id) ?? find(id);

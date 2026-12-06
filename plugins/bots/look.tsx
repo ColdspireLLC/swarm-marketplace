@@ -1,10 +1,10 @@
 // Making a bot's avatar: its preview, and a row each of shapes, faces and
 // accessories drawn as they'd look on it, its colours (or one of its own,
-// picked: colorpicker.tsx), a symbol or an emoji, its frame, and Shuffle. The form has it inline; a
+// picked: colorpicker.tsx), a symbol or an emoji, and Shuffle. The form has it inline; a
 // bot's page opens it in a dialog (Customize), with its name and role.
 import { ui, type Child, type Style } from "swarm";
 import { BotError, setProfile, USER } from "./bots";
-import { ACCESSORIES, ANIMALS, COLORS, colour, FACES, MARKINGS, NOSES, TONES, FRAMES, generate, isHex, SHAPES, type Avatar, type Expression } from "./avatar";
+import { ACCESSORIES, ANIMALS, COLORS, colour, FACES, MARKINGS, NOSES, TONES, generate, isHex, SHAPES, type Avatar, type Expression } from "./avatar";
 import { ColorPicker, RAINBOW } from "./colorpicker";
 import { BotAvatar, faint, line, phone, wash } from "./parts";
 
@@ -62,7 +62,10 @@ export function LookEditor({ value, name, onChange }: { value: Avatar; name: str
 	return (
 		<ui.box style={{ gap: 18 }}>
 			<ui.box style={{ flexDirection: "row", gap: 16, alignItems: "center" }}>
-				<BotAvatar avatar={shown} size={96} mood="working" />
+				{/* Its stage: the character at work on a wash of its colour, as it'll hop in the sidebar while it works. */}
+				<ui.box style={{ width: 112, height: 112, borderRadius: 28, alignItems: "center", justifyContent: "center", backgroundColor: wash(hex, 16), flexShrink: 0 }}>
+					<BotAvatar avatar={shown} size={92} mood="working" />
+				</ui.box>
 				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 8 }}>
 					<ui.text style={{ fontSize: 18, fontWeight: 600, ...line }}>{name.trim() || "Your bot"}</ui.text>
 					<ui.text style={{ ...faint, whiteSpace: "normal" }}>{[`A ${custom ? "" : colour(value.color).name.toLowerCase() + " "}${SHAPES.find((s) => s.id === value.shape)?.name.toLowerCase()}`, value.accessory !== "none" ? `with ${value.accessory === "ears" || value.accessory === "horns" ? "" : "a "}${ACCESSORIES.find((x) => x.id === value.accessory)?.name.toLowerCase()}` : ""].filter(Boolean).join(" ")}</ui.text>
@@ -70,7 +73,6 @@ export function LookEditor({ value, name, onChange }: { value: Avatar; name: str
 						<ui.button kind="secondary" size="sm" icon="dice" onClick={() => onChange(generate(name || "bot", Math.floor(Math.random() * 1e9)))}>
 							Shuffle
 						</ui.button>
-						<ui.segmented label="Frame" value={value.frame} options={FRAMES.map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => set({ frame: v as Avatar["frame"] })} style={{ alignSelf: "flex-start" }} />
 					</ui.box>
 				</ui.box>
 			</ui.box>
@@ -78,7 +80,7 @@ export function LookEditor({ value, name, onChange }: { value: Avatar; name: str
 				"Animals",
 				null,
 				ANIMALS.map((x) => {
-					const look: Avatar = { ...x.avatar, frame: value.frame };
+					const look: Avatar = { ...x.avatar };
 					const on = (Object.keys(x.avatar) as (keyof typeof x.avatar)[]).every((k) => value[k] === x.avatar[k]);
 					return (
 						<ui.pressable key={x.id} label={x.name} tooltip={x.name} checked={on} onClick={() => ((live.color = ""), onChange(look))} style={tile(on, t, colour(look.color).hex)}>

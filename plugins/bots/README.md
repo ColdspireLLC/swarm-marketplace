@@ -6,27 +6,45 @@ owns an area of a project, runs threads of its own (its crew) for the
 work, and keeps rules and notes on how it's done.
 
 - **A bot has an identity**: a name, a role ("Feature lead"), and an
-  avatar (`avatar.ts`). The avatar is a character on a tile, after Grok
-  Bot's shape-and-colour pictures. The tile is the bot's colour mixed
-  into the page's, drawn by the window, so it follows the theme. On it, a
-  shape in the colour rises from the foot as a bust, with a face (capsule
-  eyes, a visor, one big eye, cheeks where it smiles) and an accessory
-  (an antenna, a sprout, pointy or round ears, a halo, horns, a crown, a
-  spark), its markings in a second tone clipped to it (a tuxedo, a
-  belly, a muzzle, eye patches, a stripe, spots: white, a light or dark
-  shade, or black), and a nose (a beak, a button, whiskers, a snout).
-  Animals are those put together (`ANIMALS`): a penguin, a fox, a panda,
-  an owl, a cat, a bear, a pig, a chick, a frog. It's
-  flat: no gradients or outlines. Its colour is one of 18, or one of
-  its own (`colorpicker.tsx`). That's picked as conduish's theme
-  designer picks one: a saturation and brightness square and a hue bar,
-  each dragged through a box's press (UI format 31), and a hex to type. What's kept is the choice: shape,
-  colour, face, accessory, frame (circle or rounded), and a symbol or
-  emoji. The SVG is made from it and cached by key. A new bot gets
-  one of its own from its name, and Shuffle makes another. The
-  templates are personas: Atlas, Scout, Sweep, Hawk and Launch. An
-  avatar breathes while its bot works, and a dot on it says it waits on
-  the user.
+  avatar (`avatar.ts`). The avatar is a plush toy, whole, on nothing:
+  a soft dome of fur in the bot's colour, lit from the top left, with
+  fur standing off its edge and a fine nap over it, after libraries.dev's
+  bot avatars. Its shape is one of 13 (an orb, a bean, a block, a blob, a
+  ghost, a flower, a star, a hex, a drop, a cloud, a clover, a pebble, a
+  triangle); its markings are dyed into its fur in a second tone (a
+  tuxedo, a belly, a muzzle, eye patches, a stripe, spots: white, a light
+  or dark shade, or black); its ears are sewn on behind, and what it
+  wears (an antenna, a sprout, a halo, horns, a crown, a spark) is gold,
+  horn or cloth. Animals are those put together (`ANIMALS`): a penguin,
+  a fox, a panda, an owl, a cat, a bear, a pig, a chick, a frog. Its
+  colour is one of 18, or one of its own (`colorpicker.tsx`), picked as
+  conduish's theme designer picks one: a saturation and brightness
+  square and a hue bar, each dragged through a box's press (UI format
+  31), and a hex to type.
+
+  `plush.wasm` draws it, from `plush/` (Rust): every part a
+  distance field in a 64-unit box, its light from its shape's slope, at
+  twice the size it's shown. The plugin's QuickJS took 1.2 s for a large
+  one; the module takes milliseconds. Rebuild it after changing
+  `plush/src/lib.rs`:
+
+  ```
+  cd plush && CARGO_TARGET_DIR=$TMPDIR/plush-target cargo build --release --target wasm32-wasip1 --locked
+  cp $TMPDIR/plush-target/wasm32-wasip1/release/plush.wasm ../plush.wasm
+  ```
+
+  Its face is stitched on in the same module (`plush/src/face.rs`):
+  eyes (and a worried one's brows) apart from the rest (cheeks, a nose
+  or a beak), so that while it moves its eyes are a picture of their own
+  that blinks and glances; still, it's one picture (a window keeps the
+  last 64 pictures it decoded: the customize dialog's fifty-odd fit).
+  What's kept is the choice; the pictures are drawn from it and the last
+  few kept by key. A new bot gets one of
+  its own from its name, and Shuffle makes another. The templates are
+  personas: Atlas, Scout, Sweep, Hawk and Launch. While its bot works,
+  the avatar hops, glances round and blinks; idle, it keeps still (a
+  window draws every frame while anything moves); needing the user, it frets (brows, a few wobbles, an amber
+  dot); its thread gone, it sleeps.
 - **In the sidebar, over the threads** (`sidebar.tsx`), as Capy lists
   its Captains first. Bots fill the thread list's slot `top` with a row
   each, which opens the bot's chat. They claim their threads (the

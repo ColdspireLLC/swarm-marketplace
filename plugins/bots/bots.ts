@@ -13,7 +13,7 @@
 // makes no bots, so bots can't breed. A command line Swarm can't vouch for
 // only reads.
 import { call, threads, type ThreadInfo } from "swarm";
-import { ACCESSORIES, COLORS, FACES, FRAMES, generate, isHex, MARKINGS, NOSES, SHAPES, TONES, type Avatar } from "./avatar";
+import { ACCESSORIES, COLORS, FACES, generate, isHex, MARKINGS, NOSES, SHAPES, TONES, type Avatar } from "./avatar";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
 import { openingPrompt, pending, reconsider } from "./context";
 import { botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newId, newKey, remove, save, type Bot, type DriveFile } from "./store";
@@ -135,8 +135,8 @@ function checkRole(role: string): string {
 }
 
 function checkAvatar(a: Avatar): Avatar {
-	if (!SHAPES.some((s) => s.id === a.shape) || !(COLORS.some((c) => c.id === a.color) || isHex(a.color)) || !FACES.some((f) => f.id === a.face) || !ACCESSORIES.some((x) => x.id === (a.accessory ?? "none")) || !FRAMES.some((x) => x.id === (a.frame ?? "circle")) || !MARKINGS.some((x) => x.id === (a.marking ?? "none")) || !TONES.some((x) => x.id === (a.tone ?? "white")) || !NOSES.some((x) => x.id === (a.nose ?? "none"))) throw new BotError("That avatar won't do.", "invalid", `Shapes: ${SHAPES.map((s) => s.id).join(", ")}. Colours: ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Faces: ${FACES.map((f) => f.id).join(", ")}. Accessories: ${ACCESSORIES.map((x) => x.id).join(", ")}. Frames: circle, rounded. Markings: ${MARKINGS.map((x) => x.id).join(", ")}. Tones: white, light, dark, black. Noses: ${NOSES.map((x) => x.id).join(", ")}.`);
-	return { shape: a.shape, color: isHex(a.color) ? a.color.toUpperCase() : a.color, face: a.face, accessory: a.accessory ?? "none", frame: a.frame ?? "circle", marking: a.marking ?? "none", tone: a.tone ?? "white", nose: a.nose ?? "none", icon: a.face === "icon" ? a.icon || "robot" : undefined, emoji: a.face === "emoji" ? a.emoji || "🤖" : undefined };
+	if (!SHAPES.some((s) => s.id === a.shape) || !(COLORS.some((c) => c.id === a.color) || isHex(a.color)) || !FACES.some((f) => f.id === a.face) || !ACCESSORIES.some((x) => x.id === (a.accessory ?? "none")) || !MARKINGS.some((x) => x.id === (a.marking ?? "none")) || !TONES.some((x) => x.id === (a.tone ?? "white")) || !NOSES.some((x) => x.id === (a.nose ?? "none"))) throw new BotError("That avatar won't do.", "invalid", `Shapes: ${SHAPES.map((s) => s.id).join(", ")}. Colours: ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Faces: ${FACES.map((f) => f.id).join(", ")}. Accessories: ${ACCESSORIES.map((x) => x.id).join(", ")}. Markings: ${MARKINGS.map((x) => x.id).join(", ")}. Tones: white, light, dark, black. Noses: ${NOSES.map((x) => x.id).join(", ")}.`);
+	return { shape: a.shape, color: isHex(a.color) ? a.color.toUpperCase() : a.color, face: a.face, accessory: a.accessory ?? "none", marking: a.marking ?? "none", tone: a.tone ?? "white", nose: a.nose ?? "none", icon: a.face === "icon" ? a.icon || "robot" : undefined, emoji: a.face === "emoji" ? a.emoji || "🤖" : undefined };
 }
 
 /** Makes a bot: its thread starts at once, told who it is and what it's for. */

@@ -492,7 +492,7 @@ function detail(b: Bot | undefined): Child {
 					<ui.box style={{ gap: 0 }}>
 						<ui.box style={{ height: phone.on ? 76 : 96, borderRadius: 18, backgroundColor: wash(hue, 18) }} />
 						<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "flex-end", marginTop: -Math.round(size * 0.55), paddingLeft: 18, paddingRight: 4 }}>
-							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: b.avatar.frame === "rounded" ? Math.round(size * 0.3) + 4 : size, padding: 4, backgroundColor: "bg", hover: { opacity: 0.92 } }}>
+							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: 20, padding: 4, hover: { opacity: 0.92 } }}>
 								<BotAvatar avatar={b.avatar} size={size} mood={moodOf(b)} />
 							</ui.pressable>
 							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, paddingBottom: 8 }}>

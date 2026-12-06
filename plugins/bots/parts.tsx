@@ -2,7 +2,8 @@
 // cards (as Requests and Automations draw them), a bot's avatar, a crew
 // thread's row, and the projects' names.
 import { call, ui, type Child, type IconName, type Style } from "swarm";
-import { colour, darkColour, dataUrl, eyesOf, iconOf, type Avatar } from "./avatar";
+import { colour, iconOf, type Avatar } from "./avatar";
+import { ALL, avatarUrl, BODY, EYES, eyesAt, plush, REST, symbolAt, type Feeling } from "./plush";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
@@ -44,40 +45,84 @@ export function moodOf(b: Bot): Mood {
 	return "idle";
 }
 
-const BREATHE = { keyframes: { from: { transform: "translate(0px, 0px)" }, to: { transform: "translate(0px, -1.5px)" } }, duration: 900, iterationCount: "infinite", direction: "alternate", easing: "ease-in-out" } as const;
+// How it moves. Only while it works does it keep moving (hopping, glancing
+// round, blinking): a window draws every frame while anything animates,
+// and a bot may sit idle in the sidebar for weeks. One that needs the user
+// wobbles a few times for it as it's shown.
 
-const BLINK = { keyframes: { "0%": { opacity: 0 }, "93%": { opacity: 0 }, "94%": { opacity: 1 }, "97%": { opacity: 1 }, "98%": { opacity: 0 }, "100%": { opacity: 0 } }, duration: 3800, iterationCount: "infinite", easing: "linear" } as const;
+/** Keyframes of a transform, each "translate(x, y) scale(sx, sy)", as their functions must match from one to the next. */
+const tf = (x: number, y: number, sx = 1, sy = 1) => ({ transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})` });
 
-/** A bot's avatar: its tile, the bot's colour mixed into the page's, and on it its character (a symbol or an emoji in place of its face). The character bobs while the bot works; a dot on the corner says it waits on the user. */
-export function BotAvatar({ avatar, size = 28, mood = "idle" }: { avatar: Avatar; size?: number; mood?: Mood }) {
-	const hex = colour(avatar.color).hex;
+function hop(size: number) {
+	const h = Math.max(1, Math.round(size * 0.1));
+	return { keyframes: { "0%": tf(0, 0), "7%": tf(0, 0, 1.06, 0.93), "18%": tf(0, -h, 0.95, 1.06), "27%": tf(0, -h * 1.1), "38%": tf(0, 0, 1.07, 0.92), "47%": tf(0, 0, 0.98, 1.02), "55%": tf(0, 0), "100%": tf(0, 0) }, duration: 2200, iterationCount: "infinite", easing: "linear" } as const;
+}
+
+function look(size: number) {
+	const d = Math.max(0.5, Math.round(size * 0.035 * 2) / 2);
+	return { keyframes: { "0%": tf(0, 0), "8%": tf(-d, 0), "30%": tf(-d, 0), "37%": tf(d, 0), "62%": tf(d, 0), "70%": tf(0, 0), "100%": tf(0, 0) }, duration: 5200, iterationCount: "infinite", easing: "ease-in-out" } as const;
+}
+
+const blink = (delay: number) => ({ keyframes: { "0%": tf(0, 0), "88%": tf(0, 0), "92%": tf(0, 0, 1, 0.12), "96%": tf(0, 0), "100%": tf(0, 0) }, duration: 3400, iterationCount: "infinite", delay, easing: "linear" }) as const;
+
+const WOBBLE = { keyframes: { "0%": { transform: "rotate(0deg)" }, "15%": { transform: "rotate(-7deg)" }, "35%": { transform: "rotate(6deg)" }, "55%": { transform: "rotate(-4deg)" }, "75%": { transform: "rotate(2deg)" }, "100%": { transform: "rotate(0deg)" } }, duration: 900, iterationCount: 3, delay: 200, easing: "ease-in-out" } as const;
+
+/** A number of its own for a look: so that a row of bots doesn't blink in step. */
+const seed = (s: string) => {
+	let h = 7;
+	for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+	return Math.abs(h);
+};
+
+/**
+ * A bot's avatar: its plush character, whole, on nothing, drawn by
+ * plush.wasm at twice the size shown for a sharp display: one picture,
+ * or, while it moves, two (its eyes apart, to glance and blink). A symbol
+ * or an emoji takes its face's place. It hops while the bot works,
+ * sleeps while its thread is gone, and frets while it needs the user,
+ * with a dot on its corner. Still keeps it from moving.
+ */
+export function BotAvatar({ avatar, size = 28, mood = "idle", still }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean }) {
+	const px = Math.min(512, Math.ceil((size * 2) / 4) * 4);
 	const over = avatar.face === "icon" || avatar.face === "emoji";
+	const feeling: Feeling = mood === "needs" || mood === "gone" ? mood : "";
+	const moving = !still && mood === "working";
+	const apart = moving && !over && avatar.face !== "none";
+	const src = avatarUrl(avatar, px, apart ? BODY | REST : ALL, feeling);
 	const dot = Math.max(7, Math.round(size * 0.26));
-	const radius = avatar.frame === "rounded" ? Math.round(size * 0.3) : size / 2;
-	const eyes = mood === "working" ? eyesOf(avatar) : null;
+	const mark = mood === "needs" || mood === "gone" ? <ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} /> : null;
+	if (!src)
+		// Until plush.wasm is here (a moment as the plugin starts), or if it can't load: a soft ball of its colour.
+		return (
+			<ui.box label="" style={{ width: size, height: size, flexShrink: 0, position: "relative", alignItems: "center", justifyContent: "center" }}>
+				<ui.box style={{ width: Math.round(size * 0.72), height: Math.round(size * 0.68), borderRadius: size, backgroundColor: colour(avatar.color).hex as Style["backgroundColor"], opacity: plush.failed ? 1 : 0.35 }} />
+				{mark}
+			</ui.box>
+		);
+	const sym = over ? symbolAt(avatar) : null;
+	const full: Style = { position: "absolute", left: 0, top: 0, width: size, height: size };
 	return (
 		<ui.box label="" style={{ width: size, height: size, flexShrink: 0, position: "relative" }}>
-			<ui.box style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", backgroundColor: wash(hex, 24) }}>
-				<ui.box style={{ width: size, height: size, animation: mood === "working" ? BREATHE : undefined }}>
-					<ui.image src={dataUrl(avatar, mood === "needs" || mood === "gone" ? mood : "")} alt="" style={{ width: size, height: size }} />
-					{mood === "working" && eyes && size >= 24 ? (
-						// A blink now and then while it works: the eyes covered a moment by what they're on.
-						<ui.box style={{ position: "absolute", left: Math.round(eyes.left * size), top: Math.round(eyes.top * size), width: Math.round(eyes.width * size), height: Math.max(2, Math.round(eyes.height * size)), borderRadius: Math.round(eyes.height * size / 2), backgroundColor: eyes.under as Style["backgroundColor"], animation: BLINK }} />
-					) : null}
-					{over ? (
-						<ui.box style={{ position: "absolute", left: 0, right: 0, top: Math.round(size * 0.42), height: Math.round(size * 0.4), alignItems: "center", justifyContent: "center" }}>
-							{avatar.face === "emoji" ? (
-								<ui.text style={{ fontSize: Math.round(size * 0.36), lineHeight: 1 }}>{avatar.emoji || "🤖"}</ui.text>
-							) : (
-								<ui.icon icon={iconOf(avatar)} style={{ width: Math.round(size * 0.36), height: Math.round(size * 0.36), color: darkColour(avatar.color) ? "#ffffff" : "#1c1c1f" }} />
-							)}
+			<ui.box style={{ ...full, transformOrigin: "50% 92%", animation: moving ? hop(size) : !still && mood === "needs" ? WOBBLE : undefined, opacity: mood === "gone" ? 0.62 : undefined }}>
+				<ui.image src={src} alt="" style={full} />
+				{apart ? (
+					<ui.box style={{ ...full, animation: look(size) }}>
+						<ui.box style={{ ...full, transformOrigin: `50% ${Math.round(eyesAt(avatar) * 100)}%`, animation: blink(seed(avatar.color + avatar.shape + avatar.face) % 1700) }}>
+							<ui.image src={avatarUrl(avatar, px, EYES)} alt="" style={full} />
 						</ui.box>
-					) : null}
-				</ui.box>
+					</ui.box>
+				) : null}
+				{sym ? (
+					<ui.box style={{ position: "absolute", left: 0, right: 0, top: Math.round(size * (sym.y - 0.2)), height: Math.round(size * 0.4), alignItems: "center", justifyContent: "center" }}>
+						{avatar.face === "emoji" ? (
+							<ui.text style={{ fontSize: Math.round(size * 0.32), lineHeight: 1 }}>{avatar.emoji || "🤖"}</ui.text>
+						) : (
+							<ui.icon icon={iconOf(avatar)} style={{ width: Math.round(size * 0.32), height: Math.round(size * 0.32), color: sym.light ? "#F4F2EE" : "#1B1A2E" }} />
+						)}
+					</ui.box>
+				) : null}
 			</ui.box>
-			{mood === "needs" || mood === "gone" ? (
-				<ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} />
-			) : null}
+			{mark}
 		</ui.box>
 	);
 }

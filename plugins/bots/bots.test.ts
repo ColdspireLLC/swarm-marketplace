@@ -180,6 +180,7 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	await w.click("Customize");
 	await w.see("Role");
+	await w.scroll("Shape", 0, 240);
 	await w.click("Visor");
 	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
 	await w.click("A colour of its own");
