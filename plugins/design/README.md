@@ -5,25 +5,33 @@ Design and Claude Code's `/design` (docs/references.md): frames
 (artboards) of static HTML and CSS, which the user pans, zooms,
 selects, edits and comments on, and the agents read and revise.
 
-Swarm has no webview, so a design isn't drawn in the window: a headless
-Chromium on the machine the agents work on draws it, and the panel
-shows its picture.
+The canvas is a page in the user's window while one of Swarm's is open
+on a computer: the window's own web view (`swarm.webview`, placed with
+`ui.webview`), live and native in the panel, which takes the pointer and
+keys itself. With no window open (only a phone, or none), a headless
+Chromium on the machine the agents work on draws it instead, and the
+panel shows its picture. A frame drawn by itself (screenshots, exports,
+the lists' small pictures) is always Chromium's.
 
 - **Chromium** (`chromium.ts`, `cdp.ts`): the one the user names
   (`chromePath`), else the one Design downloaded (Chrome for Testing's
   headless shell, into `~/.cache/swarm-design`), else the Browser
   plugin's download, else a Chrome, Chromium, Edge or Brave installed
   there. Headless, with a profile of its own, driven over its DevTools
-  socket on the loopback. It starts as the first design opens and stops
-  a minute after the last canvas closes.
-- **The canvas** (`stage.txt`): the page Chromium draws for an open
-  design. JavaScript loaded as text and evaluated in that page, never
-  in the plugin's engine. Each frame is an iframe of its own document,
+  socket on the loopback. It starts as the first canvas or picture of a
+  frame needs it and stops a minute after the last canvas in it closes.
+- **The canvas** (`stage.txt`): the page that draws an open design, in
+  the window or in Chromium. JavaScript loaded as text and evaluated in
+  that page, never in the plugin's engine. Each frame is an iframe of its own document,
   so a 390-wide frame is a 390-wide viewport to its CSS; the frames sit
   on a world the camera pans and zooms, and the page draws the titles,
   the selection, the handles and the comments' pins over them. It keeps
   the selection, hit-tests the pointer, and tells the plugin what the
-  user did through a binding. On it the user drags a frame by its
+  user did: it queues what it tells, and the plugin keeps one call of
+  `window.__design.__next` in flight for each canvas, which answers as
+  soon as there's something (or with nothing after 20 s), then asks
+  again: as soon as a binding would, in either engine, and stopping as
+  the canvas closes. On it the user drags a frame by its
   title and sizes it by its handles; sizes an element by its handles,
   drags one that flows to another place among its siblings or into
   another box (a line shows where), and one placed by its own left and
@@ -39,8 +47,24 @@ shows its picture.
   document carries a Content-Security-Policy that loads nothing but
   Google Fonts. An exported page is cleaned a second time and keeps
   that policy.
-- **The picture** (`engine.ts`): the canvas page's screencast (JPEG
-  frames, each acknowledged once drawn), put in a `swarm.framebuffer`.
+- **In the window** (`engine.ts`): a page of the plugin's own
+  (`swarm.webview.open`, its session `design`), in the window the user
+  used last; the panel places it with `ui.webview`, and the tools and
+  zoom float over it as native parts. It's laid out at the element's
+  size at the display's own scale, which its `shown` event says, so the
+  stage's scale is 1 and the camera is fitted to that. A window that
+  doesn't hold the page (a phone's) shows the element's children
+  instead: a framebuffer fed with the page's captures, ten a second
+  while it's drawn, whose pointer and keys go to the page as the
+  user's (`page.input`). A window that closes takes its pages ("gone"):
+  each canvas opens again where it's next drawn or used, in Chromium
+  if no window is left, its undo kept; a window that opens takes
+  Chromium's canvases. The window's theme is the page's color scheme,
+  which the page tells, where a framebuffer's `theme` event tells
+  colors too.
+- **The picture, from Chromium** (`engine.ts`): the canvas page's
+  screencast (JPEG frames, each acknowledged once drawn), put in a
+  `swarm.framebuffer`.
   The window's pointer and keys there go to the page as input events
   (`keys.ts`). Chromium casts a page at one pixel a CSS pixel whatever
   scale it's told, so the page is laid out in the display's pixels and
@@ -48,10 +72,13 @@ shows its picture.
   says how large the place is, and the page is sized to it; a Swarm
   from before that event gets a picture of a fixed shape, which the
   element takes. One canvas a design, four pictures on screen at once.
-- **A frame drawn alone** (`capture`): a second page, scripts off, that
-  loads one frame's document for an agent's screenshot, the lists'
-  small pictures, and the PNG and PDF exports: nothing of the canvas
-  over it.
+- **A frame drawn alone** (`capture`): a second page of Chromium's,
+  scripts off, that loads one frame's document for an agent's
+  screenshot, the lists' small pictures, and the PNG and PDF exports:
+  nothing of the canvas over it, at the frame's own size, which a page
+  in the window can't be laid out at while nothing shows it. Where no
+  Chromium is there, those say so, and the lists show no picture; the
+  canvas and HTML exports need none while a window is open.
 - **Opening by itself**: as an agent starts a design, takes one, or
   first changes one in a turn, Design asks Swarm for its panel beside
   that thread (`ui.showPanel`): there at once where the thread is on
@@ -64,9 +91,10 @@ shows its picture.
   every frame and shows one page's, so an agent reads and changes any
   frame, and the canvas goes with it to the page it draws on.
 - **Its look**: the color behind the frames and the accent of what's
-  selected are the window's own (a framebuffer's `theme` event), so the
-  canvas turns dark with Swarm and takes a theme's accent; the Canvas
-  setting holds it light or dark instead.
+  selected are the window's own (a framebuffer's `theme` event; where
+  only a native page has drawn, its color scheme: Swarm's light or dark
+  look), so the canvas turns dark with Swarm and takes a theme's accent;
+  the Canvas setting holds it light or dark instead.
 - **What's kept** (`store.ts`): the plugin's SQLite database: designs,
   frames (their HTML, CSS, fonts and place), comments, pictures, which
   design each thread works on, and what each turn changed (each frame
@@ -108,14 +136,17 @@ shows its picture.
   agent at the skill.
 - **Undo**: every change, the user's or an agent's, is a step on the
   open canvas's stack (forty steps, 8 MB), which goes when the canvas
-  closes. A turn's snapshot outlives it.
+  closes, and is kept as it moves between the window and Chromium. A
+  turn's snapshot outlives it.
 
 ## What it needs of the machine
 
-A Chromium (above). On Linux, Chromium needs its libraries (`libnss3`,
-`libatk-bridge2.0-0`, `libgbm1` and the rest) and, for its sandbox,
-unprivileged user namespaces: where they're restricted (a container,
-Ubuntu 23.10 and later), turn Sandbox off in the plugin's settings.
+A Chromium (above), for a canvas where no window of Swarm is open on a
+computer, and for a frame drawn by itself. On Linux, Chromium needs its
+libraries (`libnss3`, `libatk-bridge2.0-0`, `libgbm1` and the rest) and,
+for its sandbox, unprivileged user namespaces: where they're restricted
+(a container, Ubuntu 23.10 and later), turn Sandbox off in the plugin's
+settings.
 
 Anything on the computer can reach Chromium's DevTools port while it
 runs, as with any browser started for automation: it listens on the
@@ -127,8 +158,10 @@ both; removing the plugin doesn't.
 
 ## Tests
 
-`swarm plugin test examples/plugins/design`. The tests that draw skip
-where no Chromium is on the computer; on a machine with Playwright's:
+`swarm plugin test examples/plugins/design`. The test harness has no
+window of its own pages, so its canvases are Chromium's; the tests that
+draw skip where no Chromium is on the computer; on a machine with
+Playwright's:
 
 ```
 PATH="$PATH:$HOME/.cache/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-linux64" \

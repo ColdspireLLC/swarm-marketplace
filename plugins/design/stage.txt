@@ -1,22 +1,46 @@
-// The canvas: the page Design's Chromium draws, whose picture the window
-// shows. This file is JavaScript, loaded as text (main's `import STAGE
-// from "./stage.txt"`) and evaluated in that page, never in the plugin's
-// own engine. Each frame of a design is an iframe of its own document,
+// The canvas: the page that draws a design, in the user's window (its
+// own web view) or in Design's Chromium, whose picture the window shows.
+// This file is JavaScript, loaded as text (main's `import STAGE from
+// "./stage.txt"`) and evaluated in that page, never in the plugin's own
+// engine. Each frame of a design is an iframe of its own document,
 // sandboxed without scripts, laid out on a world the camera pans and
 // zooms; what's drawn over them (titles, the selection, handles, pins)
-// is this page's. The plugin calls window.__design, and is told what the
-// user does through the binding __designTell.
+// is this page's. The plugin calls window.__design, and hears what the
+// user does here by asking window.__design.__next, which answers as soon
+// as there's something to tell.
 (() => {
 	"use strict";
 	if (window.__design) return;
 
+	/** What's told and not yet asked for, and the plugin's ask waiting on it. A plugin that stops asking finds the latest. */
+	const told = [];
+	let asking = null;
 	const tell = (o) => {
-		try {
-			window.__designTell(JSON.stringify(o));
-		} catch {
-			// no plugin listening: a page opened by hand
-		}
+		told.push(o);
+		if (told.length > 200) told.splice(0, told.length - 200);
+		if (asking) asking();
 	};
+	/** What's told since the last ask, as soon as there's any; [] after ms with nothing. */
+	const next = (ms) => {
+		if (asking) asking();
+		if (told.length) return Promise.resolve(told.splice(0));
+		return new Promise((done) => {
+			const t = setTimeout(() => {
+				asking = null;
+				done(told.splice(0));
+			}, Math.max(0, Number(ms) || 20000));
+			asking = () => {
+				clearTimeout(t);
+				asking = null;
+				done(told.splice(0));
+			};
+		});
+	};
+
+	// Whether the window this page is in is dark: a page in the user's window has its theme's color scheme.
+	const scheme = matchMedia("(prefers-color-scheme: dark)");
+	const tellScheme = () => tell({ t: "scheme", dark: scheme.matches });
+	if (scheme.addEventListener) scheme.addEventListener("change", tellScheme);
 
 	// ---- what a design may hold ----
 
@@ -340,7 +364,10 @@
 		f.el = document.createElement("div");
 		f.el.className = "frame";
 		f.iframe = document.createElement("iframe");
-		f.iframe.setAttribute("sandbox", "allow-same-origin");
+		// Scripts allowed for the stage's own listeners on what's edited: WebKit (the window's web view on macOS
+		// and Linux) runs none in a frame without them. The frame's own run none all the same: its CSP has no
+		// script-src (default-src 'none'), and its HTML is cleaned of scripts and their attributes.
+		f.iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
 		f.iframe.setAttribute("tabindex", "-1");
 		f.el.appendChild(f.iframe);
 		place(f);
@@ -774,11 +801,20 @@
 			e.stopPropagation();
 		};
 		const onBlur = () => endText(true);
+		// A paste is the clipboard's text, as one in Chromium is (Input.insertText): what's styled is styled here.
+		const onPaste = (e) => {
+			const text = e.clipboardData && e.clipboardData.getData("text/plain");
+			if (typeof text !== "string") return;
+			e.preventDefault();
+			docOf(f).execCommand("insertText", false, text);
+		};
 		el.addEventListener("keydown", onKey);
 		el.addEventListener("blur", onBlur);
+		el.addEventListener("paste", onPaste);
 		state.editing.off = () => {
 			el.removeEventListener("keydown", onKey);
 			el.removeEventListener("blur", onBlur);
+			el.removeEventListener("paste", onPaste);
 		};
 		f.iframe.contentWindow.focus();
 		el.focus();
@@ -1812,5 +1848,7 @@
 			return true;
 		},
 	};
+	window.__design.__next = next;
+	tellScheme();
 	tell({ t: "ready" });
 })();

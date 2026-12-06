@@ -3,7 +3,7 @@
 	"id": "browser",
 	"name": "Browser",
 	"version": "0.2.0",
-	"description": "A browser beside each thread: pages live in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. A headless Chromium on the machine the agents work on, so localhost is their dev server.",
+	"description": "A browser beside each thread: real pages in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. Pages are your window's own web view, the agent sharing them with you; with no window open, a headless Chromium on the machine the agents work on. localhost is their dev server either way.",
 	"adds": [
 		"Side panel",
 		"Settings page",
@@ -14,12 +14,14 @@
 	],
 	"icon": "icon.svg",
 	"main": "main.tsx",
+	"engines": { "swarm": ">=0.7.0" },
 	"permissions": {
 		"api": [
 			"read",
 			"media"
 		],
 		"storage": true,
+		"webview": true,
 		"process": [
 			"*"
 		],
@@ -37,6 +39,7 @@
 			"process:*",
 			"network:localhost",
 			"storage",
+			"webview",
 			"fs+write:~/.cache/swarm-browser"
 		],
 		"machines": true

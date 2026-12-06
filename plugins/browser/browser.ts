@@ -1,13 +1,20 @@
-// The browser itself: one headless Chromium, started as the first tab
-// needs it and stopped a minute after the last sleeps, and each thread's
-// tabs in it. A tab is kept as its address and title; its page lives in
-// Chromium while the thread's panel shows it or its agent uses it, and
-// sleeps after a quarter of an hour of neither, to wake where it was.
-// The panel's picture is the active tab's screencast, put in a
-// framebuffer the size of the place the window draws it in, and the
-// window's pointer and keys there go to the page.
-import { framebuffer, process, settings, storage, ui, type FramebufferInput, type OpenFramebuffer } from "swarm";
+// The browser itself: each thread's tabs, and the engines their pages
+// live in. A tab is kept as its address and title; its page lives while
+// the thread's panel shows it or its agent uses it, and sleeps after a
+// quarter of an hour of neither, to wake where it was.
+//
+// A page wakes in the user's window while one of Swarm's is open on a
+// computer: the window's own web view (swarm.webview), live and native
+// in the panel, which the user and the agent share (the agent reads it
+// with scripts, dom.ts, and drives it with input the page takes as the
+// user's). With no window open, it wakes in a headless Chromium instead,
+// started as the first tab needs it and stopped a minute after the last
+// sleeps, whose screencast the panel draws in a framebuffer, the
+// window's pointer and keys there going to the page. A window that
+// doesn't hold a native page (a phone's) draws its pictures the same way.
+import swarm, { framebuffer, process, settings, storage, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput, type WebviewState } from "swarm";
 import { Cdp } from "./cdp";
+import { CONSOLE_PRELOAD } from "./dom";
 import { baseDir, ChromiumError, launch, type Running } from "./chromium";
 import { keyEvent } from "./keys";
 import type { Server } from "./servers";
@@ -29,15 +36,24 @@ export class PageError extends Error {
 export type Log = { level: "log" | "info" | "warn" | "error"; text: string; at: number };
 
 /** What a page waits on the user or the agent for: a script's dialog, a file to choose, or its server's sign-in (the user's alone). */
-export type Dialog = { kind: "alert" | "confirm" | "prompt" | "file" | "auth"; message: string; value: string; node?: number; multiple?: boolean };
+export type Dialog = { kind: "alert" | "confirm" | "prompt" | "file" | "auth"; message: string; value: string; node?: number; multiple?: boolean; id?: number; host?: string };
 
 export type Tab = {
 	id: string;
 	thread: string;
 	url: string;
 	title: string;
-	/** Its page in Chromium, "" while it sleeps. */
+	/** Its page, "" while it sleeps: Chromium's target, or NATIVE for a page in the window. */
 	target: string;
+	/** Its page in the user's window, while it's there: then it has no session. */
+	native: OpenWebview | null;
+	/** What stops listening to the native page's events. */
+	unlisten: (() => void) | null;
+	/** Whether a window shows its native page, and how much larger than life the page draws. */
+	shown: boolean;
+	zoom: number;
+	/** The size the window lays its native page out at, as it last said. */
+	laid: { width: number; height: number } | null;
 	session: string;
 	/** Its main frame. */
 	frame: string;
@@ -100,6 +116,8 @@ export type ThreadView = {
 	rotated: boolean;
 	/** Find on page: open, what's looked for, and how many places have it. */
 	find: { open: boolean; text: string; count: number };
+	/** The fallback picture of a native page is being taken. */
+	capturing: boolean;
 	/** The user took the page from the agent, and when they last used it since: the agent waits until they hand it back. */
 	control: boolean;
 	controlAt: number;
@@ -228,6 +246,10 @@ async function moved(tv: ThreadView, before: string) {
 	for (const t of tv.tabs) {
 		const target = t.target;
 		if (!target) continue;
+		if (t.native) {
+			await sleep(t);
+			continue;
+		}
 		if (tv.cast === t.session) tv.cast = "";
 		slept(t);
 		await old?.cdp.send("Target.closeTarget", { targetId: target }).catch(() => {});
@@ -263,11 +285,11 @@ function flush() {
 }
 
 function newTab(thread: string, id: string, url: string, title: string): Tab {
-	return { id, thread, url, title, target: "", session: "", frame: "", loading: false, canBack: false, canForward: false, dialog: null, failed: "", logs: [], refs: new Map(), used: Date.now(), agentAt: 0, loaded: [], waking: null, auth: null };
+	return { id, thread, url, title, target: "", native: null, unlisten: null, shown: false, zoom: 1, laid: null, session: "", frame: "", loading: false, canBack: false, canForward: false, dialog: null, failed: "", logs: [], refs: new Map(), used: Date.now(), agentAt: 0, loaded: [], waking: null, auth: null };
 }
 
 function newView(thread: string): ThreadView {
-	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, find: { open: false, text: "", count: 0 }, control: false, controlAt: 0, servers: [], serversAt: 0, film: null, paste: null, clipping: null, picking: false, picked: null };
+	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, find: { open: false, text: "", count: 0 }, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, film: null, paste: null, clipping: null, picking: false, picked: null };
 }
 
 /** Brings back the tabs kept, asleep, but those of threads that are no more. */
@@ -298,6 +320,8 @@ export function threadView(thread: string): ThreadView {
 }
 
 export const allViews = () => [...threads.values()];
+/** Whether a window shows a thread's current page: its picture, or the page itself in the window. */
+export const inSight = (tv: ThreadView) => tv.shown || !!activeTab(tv)?.shown;
 export const activeTab = (tv: ThreadView) => tv.tabs.find((t) => t.id === tv.active) ?? null;
 const tabOfSession = (session: string) => allTabs().find((t) => t.session === session && session !== "") ?? null;
 const tabOfTarget = (target: string) => allTabs().find((t) => t.target === target && target !== "") ?? null;
@@ -390,11 +414,15 @@ function asleep(profile: string) {
 	for (const tv of threads.values()) {
 		if (profileOf(tv).id !== profile) continue;
 		tv.cast = "";
-		for (const t of tv.tabs) slept(t);
+		for (const t of tv.tabs) if (!t.native) slept(t);
 	}
 }
 
 function slept(t: Tab) {
+	t.unlisten?.();
+	t.unlisten = null;
+	t.native = null;
+	t.shown = false;
 	t.target = t.session = t.frame = "";
 	t.loading = false;
 	t.dialog = null;
@@ -768,6 +796,7 @@ export function wake(t: Tab): Promise<void> {
 	return (t.waking ??= (async () => {
 		const tv = threadView(t.thread);
 		try {
+			if (inWindow() && (await wakeNative(t, tv))) return;
 			const profile = profileOf(tv).id;
 			const { cdp } = await browser(profile);
 			tv.error = "";
@@ -802,6 +831,13 @@ export async function sleep(t: Tab) {
 	const target = t.target;
 	if (!target) return;
 	const tv = threadView(t.thread);
+	if (t.native) {
+		const page = t.native;
+		slept(t);
+		bump();
+		await page.close().catch(() => {});
+		return;
+	}
 	if (tv.cast === t.session) tv.cast = "";
 	slept(t);
 	engine(profileOf(tv).id).lastAwake = Date.now();
@@ -885,7 +921,6 @@ export async function navigate(t: Tab, url: string): Promise<string> {
 		await wake(t);
 		return t.failed;
 	}
-	const { cdp } = await browserOf(t);
 	try {
 		url = await reaching.url(t.thread, url);
 	} catch (e) {
@@ -896,6 +931,12 @@ export async function navigate(t: Tab, url: string): Promise<string> {
 	t.loading = true;
 	t.failed = "";
 	bump();
+	if (t.native) {
+		// Its state events say how the load goes, and whether it failed.
+		await t.native.load(url);
+		return t.failed;
+	}
+	const { cdp } = await browserOf(t);
 	const r = await cdp.send<{ errorText?: string; loaderId?: string }>("Page.navigate", { url }, t.session);
 	if (r.errorText === CHALLENGED) {
 		t.url = url;
@@ -913,6 +954,12 @@ export async function navigate(t: Tab, url: string): Promise<string> {
 export async function travel(t: Tab, how: "back" | "forward" | "reload") {
 	t.used = Date.now();
 	if (!t.target) return wake(t);
+	if (t.native) {
+		if (how === "reload") return t.native.reload();
+		if (!(how === "back" ? t.canBack : t.canForward)) throw new PageError(`There's no page to go ${how} to.`);
+		t.loading = true;
+		return how === "back" ? t.native.back() : t.native.forward();
+	}
 	const { cdp } = await browserOf(t);
 	if (how === "reload") {
 		await cdp.send("Page.reload", {}, t.session);
@@ -951,7 +998,8 @@ export function loaded(t: Tab, ms: number): Promise<boolean> {
 /** Answers a tab's dialog: a script's, accepted or not, or a file chooser's, with the paths chosen (none cancels it). */
 export async function answer(t: Tab, accept: boolean, text?: string) {
 	const d = t.dialog;
-	if (!d || !t.session) throw new PageError("No dialog is open.");
+	if (!d || (!t.session && !t.native)) throw new PageError("No dialog is open.");
+	if (t.native) return answerNative(t, t.native, d, accept, text);
 	const { cdp } = await browserOf(t);
 	if (d.kind === "auth") {
 		t.dialog = null;
@@ -990,8 +1038,380 @@ export async function answer(t: Tab, accept: boolean, text?: string) {
 /** A command to a tab's page, awake. */
 export async function send<T = any>(t: Tab, method: string, params: object = {}, timeout?: number): Promise<T> {
 	await wake(t);
+	if (t.native) throw new PageError(`${method} is Chromium's, and this tab's page is in the window.`);
 	const { cdp } = await browserOf(t);
 	return cdp.send<T>(method, params, t.session, timeout);
+}
+
+// ---- pages in the window ----
+
+/** A tab's target while its page is in the user's window. */
+export const NATIVE = "window";
+
+/**
+ * What a page in the window runs before its own scripts, besides its
+ * console kept (dom.ts): a file chooser the agent's click or key opens
+ * is held, not shown on the user's screen, and marked for the agent to
+ * answer (browser_dialog), as Chromium's is when it's driven. The
+ * user's own clicks open the system's as ever.
+ */
+const CHOOSER_PRELOAD = `(() => {
+	const k = Symbol.for("swarm.browser.chooser");
+	if (window[k]) return;
+	const s = (window[k] = { acting: 0, opened: null });
+	const take = (input) => {
+		if (Date.now() > s.acting) return false;
+		for (const o of document.querySelectorAll("[data-swarm-chooser]")) o.removeAttribute("data-swarm-chooser");
+		input.setAttribute("data-swarm-chooser", "");
+		s.opened = { multiple: !!input.multiple };
+		return true;
+	};
+	const proto = HTMLInputElement.prototype;
+	for (const name of ["click", "showPicker"]) {
+		const fn = proto[name];
+		if (typeof fn === "function") proto[name] = function () { if (this.type === "file" && take(this)) return; return fn.apply(this, arguments); };
+	}
+	addEventListener("click", (e) => {
+		const t = e.composedPath ? e.composedPath()[0] : e.target;
+		const input = t instanceof HTMLInputElement ? t : t && t.closest && t.closest("label") ? t.closest("label").control : null;
+		if (input instanceof HTMLInputElement && input.type === "file" && take(input)) e.preventDefault();
+	}, true);
+})();`;
+
+/** The agent is about to press or type on a page in the window: a file chooser it opens is held for it. */
+export const ARM_CHOOSER = `(() => { const s = window[Symbol.for("swarm.browser.chooser")]; if (s) { s.acting = Date.now() + 1500; s.opened = null; } })()`;
+/** The file chooser the agent's press opened, if it did: whether it takes several. */
+export const CHOOSER_OPENED = `(() => { const s = window[Symbol.for("swarm.browser.chooser")]; if (!s) return null; s.acting = 0; const o = s.opened; s.opened = null; return o; })()`;
+/** The input whose chooser was held, for a selector. */
+export const CHOSEN = "[data-swarm-chooser]";
+
+/** Gives a held file chooser's input its files (native.ts). */
+export const choosing: { give: (t: Tab, paths: string[]) => Promise<void> } = { give: async () => {} };
+
+/** The window's pages: undefined on a Swarm from before them, which runs every page in Chromium. */
+export const webview = (swarm as { webview?: typeof swarm.webview }).webview!;
+
+/** Whether this Swarm opens a plugin's pages in its windows, and lets this one. */
+let refused = typeof webview?.open !== "function";
+
+/** Whether a page wakes in the user's window now: one of Swarm's is open on a computer. */
+export const inWindow = () => !refused && webview.available;
+
+/** The modifiers' bits of a page's input: 1 Shift, 2 Ctrl, 4 Alt, 8 Meta. */
+export const pageMods = (e: { shift?: boolean; ctrl?: boolean; alt?: boolean; meta?: boolean }) => (e.shift ? 1 : 0) | (e.ctrl ? 2 : 0) | (e.alt ? 4 : 0) | (e.meta ? 8 : 0);
+
+/**
+ * Wakes a tab in the user's window: whether it did. It didn't when the
+ * window went meanwhile, or the user didn't grant the plugin pages of
+ * its own there: Chromium has it then.
+ */
+async function wakeNative(t: Tab, tv: ThreadView): Promise<boolean> {
+	let url = "about:blank";
+	if (t.url && t.url !== "about:blank") {
+		try {
+			url = await reaching.url(t.thread, t.url);
+		} catch (e) {
+			t.failed = message(e);
+			return true;
+		}
+	}
+	let page: OpenWebview;
+	try {
+		page = await webview.open({ url, session: profileOf(tv).id, reach: true, preload: `${CONSOLE_PRELOAD};\n${CHOOSER_PRELOAD}` });
+	} catch (e) {
+		const m = message(e);
+		if (/permission/.test(m)) refused = true;
+		if (/permission|no window/.test(m)) return false;
+		throw e;
+	}
+	if (t.native || t.target) {
+		// Woken meanwhile, another way.
+		void page.close().catch(() => {});
+		return true;
+	}
+	t.native = page;
+	t.target = NATIVE;
+	t.failed = "";
+	t.loading = url !== "about:blank";
+	const offs = [
+		page.on("state", (s) => nativeState(t, page, s)),
+		page.on("dialog", (d) => {
+			if (t.native !== page) return;
+			if (d.kind === "beforeunload") {
+				void page.answerDialog(d.id, true).catch(() => {});
+				return;
+			}
+			t.dialog = { kind: d.kind, message: d.message, value: d.defaultText ?? "", id: d.id };
+			bump();
+		}),
+		page.on("auth", (a) => {
+			if (t.native !== page) return;
+			const tried = t.auth !== null;
+			t.auth = null;
+			challenge(t, tried);
+			if (t.dialog) t.dialog.host = a.host;
+		}),
+		page.on("newwindow", (w) => {
+			if (t.native !== page || !w.url) return;
+			// The page's new window: a tab of the thread's, the one it shows.
+			const opened = openTab(t.thread, w.url);
+			void wake(opened).catch(() => {});
+		}),
+		page.on("download", (d) => {
+			if (!d.done) return;
+			ui.toast(d.error ? `Couldn't download ${d.name ?? "the file"}: ${d.error}` : `Downloaded ${d.name ?? "a file"} to your Downloads folder.`);
+		}),
+		page.on("shown", (z) => {
+			if (t.native !== page) return;
+			t.shown = z.shown;
+			if (z.width && z.height) t.laid = { width: Math.round(z.width), height: Math.round(z.height) };
+			if (tv.viewport === "fill" && t.laid && activeTab(tv) === t) tv.size = { ...t.laid, dpr: tv.size.dpr };
+			bump();
+		}),
+		page.on("gone", (g) => {
+			if (t.native !== page) return;
+			slept(t);
+			// Its window closed: it wakes again where the thread's next used. A crash is said.
+			if (!/window/.test(g.reason)) t.failed = "This page crashed. Reload it to start it again.";
+			bump();
+		}),
+	];
+	t.unlisten = () => offs.forEach((off) => off());
+	if (tv.viewport === "fill" && tv.zoom !== 1) await page.zoom(tv.zoom).catch(() => {});
+	// What the thread's servers answer on besides the page's own port: an API's, a socket's.
+	const ports = tv.servers.map((sv) => sv.port);
+	if (ports.length) void page.forwardPorts(ports).catch(() => {});
+	bump();
+	return true;
+}
+
+/**
+ * A color scheme the thread chose for a page in the window, which takes
+ * the window's otherwise: its stylesheets' prefers-color-scheme queries
+ * answered as that scheme's (those it can read: its own site's), and its
+ * scripts' matchMedia too, the stylesheets added later as well, and the
+ * browser's own controls drawn in it (color-scheme). "" gives the page
+ * back its own.
+ */
+const schemeScript = (want: "" | "light" | "dark") => `(() => {
+	const k = Symbol.for("swarm.browser.scheme");
+	let s = window[k];
+	if (!s) {
+		if (!${JSON.stringify(want)}) return;
+		s = window[k] = { want: "", media: new WeakMap(), mm: window.matchMedia, due: false };
+		const fix = (q) => !s.want ? q : String(q).replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, v) => (v.toLowerCase() === s.want ? "(min-width: 0px)" : "(max-width: 0px) and (min-width: 1px)"));
+		const walk = (rules) => {
+			for (const r of rules) {
+				if (r.media && typeof r.media.mediaText === "string" && r.type === 4) {
+					if (!s.media.has(r)) s.media.set(r, r.media.mediaText);
+					const t = fix(s.media.get(r));
+					if (r.media.mediaText !== t) r.media.mediaText = t;
+				}
+				if (r.cssRules) walk(r.cssRules);
+			}
+		};
+		s.all = () => {
+			s.due = false;
+			for (const sheet of document.styleSheets) { try { walk(sheet.cssRules); } catch {} }
+			document.documentElement.style.colorScheme = s.want;
+		};
+		const soon = () => { if (!s.due) { s.due = true; requestAnimationFrame(s.all); } };
+		window.matchMedia = function (q) { return s.mm.call(window, fix(q)); };
+		new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.nodeName === "STYLE" || n.nodeName === "LINK") return soon(); }).observe(document.documentElement, { childList: true, subtree: true });
+		document.addEventListener("load", (e) => { if (e.target && e.target.nodeName === "LINK") soon(); }, true);
+	}
+	s.want = ${JSON.stringify(want)};
+	s.all();
+})()`;
+
+/** A page in the window takes its thread's color scheme: the window's own, or the one chosen. */
+const applyNativeScheme = (t: Tab, scheme: Scheme) => t.native?.eval(schemeScript(scheme === "system" ? "" : scheme)).catch(() => {});
+
+/** Where a native page is, as it tells. */
+function nativeState(t: Tab, page: OpenWebview, s: WebviewState) {
+	if (t.native !== page) return;
+	const url = String(s.url ?? "");
+	if (url && url !== t.url) {
+		t.url = url;
+		t.refs = new Map();
+		t.title = "";
+	}
+	const title = String(s.title ?? "");
+	if (!untitled(title, t.url)) t.title = title.slice(0, 300);
+	t.failed = s.error ? failure(t.url, s.error) : "";
+	t.canBack = !!s.canBack;
+	t.canForward = !!s.canForward;
+	t.zoom = s.zoom || 1;
+	const was = t.loading;
+	t.loading = !!s.loading;
+	if (!t.loading) {
+		// A new document takes the thread's scheme as it loads.
+		const tv = threadView(t.thread);
+		if (was && tv.scheme !== "system") void applyNativeScheme(t, tv.scheme);
+		t.auth = null;
+		for (const fn of t.loaded.splice(0)) fn();
+	}
+	persist();
+	bump();
+}
+
+async function answerNative(t: Tab, page: OpenWebview, d: Dialog, accept: boolean, text?: string) {
+	t.dialog = null;
+	bump();
+	if (d.kind === "auth") {
+		if (!accept || !d.host) return;
+		const [user = "", password = ""] = (text ?? "").split("\n");
+		t.auth = { user, password, given: new Set() };
+		await page.signIn(d.host, user, password);
+		t.loading = true;
+		await page.load(t.url);
+		return;
+	}
+	if (d.kind === "file") {
+		const files = accept ? (text ?? "").split("\n").map((p) => p.trim()).filter(Boolean) : [];
+		if (files.length) await choosing.give(t, d.multiple ? files : files.slice(0, 1));
+		else await page.eval(`(() => { for (const o of document.querySelectorAll(${JSON.stringify(CHOSEN)})) o.removeAttribute("data-swarm-chooser"); })()`).catch(() => {});
+		return;
+	}
+	if (d.id === undefined) return;
+	await page.answerDialog(d.id, accept, d.kind === "prompt" && accept ? (text ?? d.value) : undefined);
+}
+
+/** Runs a script in a tab's page, either engine's: its value. */
+export async function evalIn<T = unknown>(t: Tab, expression: string, timeout = 10_000): Promise<T> {
+	await wake(t);
+	if (t.native) return t.native.eval<T>(expression);
+	const r = await send<{ result: { value?: T } }>(t, "Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, timeout);
+	return r.result.value as T;
+}
+
+/** A picture of what a tab's page shows: PNG from the window, else JPEG from Chromium. */
+export async function capture(t: Tab): Promise<{ bytes: Uint8Array; format: "png" | "jpeg" }> {
+	await wake(t);
+	if (t.native) return { bytes: await t.native.capture(), format: "png" };
+	const r = await send<{ data: string }>(t, "Page.captureScreenshot", { format: "jpeg", quality: 80 }, 20_000);
+	return { bytes: fromBase64(r.data), format: "jpeg" };
+}
+
+/** A PNG's width and height, from its header. */
+export function pngSize(b: Uint8Array): { width: number; height: number } | null {
+	if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50) return null;
+	const at = (i: number) => ((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0;
+	return { width: at(16), height: at(20) };
+}
+
+/**
+ * Deletes what a profile's pages in the window kept (cookies, storage,
+ * caches), as its folder of Chromium's is: now while a window holds
+ * pages, else as the next does, the profiles still to clear kept.
+ */
+export async function clearWindowData(profile: string) {
+	if (refused) return;
+	const due = new Set((storage.get("clearWindow") as string[] | undefined) ?? []);
+	due.add(profile);
+	storage.set("clearWindow", [...due]);
+	if (inWindow()) await clearDue();
+}
+
+async function clearDue() {
+	for (const profile of (storage.get("clearWindow") as string[] | undefined) ?? []) {
+		// A page of the profile's session, a moment, which clears it.
+		const page = await webview.open({ session: profile });
+		try {
+			await page.clearData();
+		} finally {
+			await page.close().catch(() => {});
+		}
+		const left = ((storage.get("clearWindow") as string[] | undefined) ?? []).filter((p) => p !== profile);
+		storage.set("clearWindow", left);
+	}
+}
+
+/** The window held the pages, and holds them no more, or the other way: each tab awake wakes again where it now goes. */
+if (!refused)
+	webview.onAvailable((on) => {
+		if (on) void clearDue().catch((e) => console.warn(`clearing a profile's pages' data: ${message(e)}`));
+		for (const tv of allViews()) {
+			for (const t of tv.tabs) {
+				// A window gone took its pages already ("gone"); a window come takes Chromium's.
+				if (!on || !t.target || t.native) continue;
+				const shown = tv.active === t.id && (inSight(tv) || driving(t));
+				void sleep(t).then(() => (shown ? wake(t) : undefined)).catch(() => {});
+			}
+		}
+		bump();
+	});
+
+/**
+ * Draws a thread's native page in its picture while a window draws that
+ * (one that doesn't hold the page: a phone's), or it's recorded: as
+ * often as the window gives a picture, ten times a second at most.
+ */
+async function castNative(tv: ThreadView) {
+	if (tv.capturing) return;
+	tv.capturing = true;
+	try {
+		for (;;) {
+			const t = activeTab(tv);
+			if (!t?.native || !((tv.shown && tv.fb) || filming.on(tv))) return;
+			const began = Date.now();
+			let png: Uint8Array | null = null;
+			try {
+				png = await t.native.capture();
+			} catch {
+				// Between two documents, or hidden: the next try.
+			}
+			const z = png && pngSize(png);
+			if (png && z) {
+				filming.frame(tv, t, png);
+				if (tv.fb) {
+					if (z.width !== tv.fbW || z.height !== tv.fbH) {
+						tv.fb.resize(z.width, z.height);
+						tv.fbW = z.width;
+						tv.fbH = z.height;
+					}
+					tv.fb.put(0, 0, z.width, z.height, png, "png");
+				}
+			}
+			await new Promise((r) => setTimeout(r, Math.max(png ? 100 - (Date.now() - began) : 500, 16)));
+		}
+	} finally {
+		tv.capturing = false;
+	}
+}
+
+/** The window's pointer and keys on a native page's picture (a phone's), given the page as the user's. */
+function nativeInput(tv: ThreadView, t: Tab, page: OpenWebview, e: FramebufferInput) {
+	if (t.dialog) return;
+	t.used = Date.now();
+	const out: WebviewInput[] = [];
+	if (e.type === "key") {
+		const mods = pageMods(e);
+		if ((e.ctrl || e.meta) && !e.alt && e.key.toLowerCase() === "v" && tv.paste !== null) {
+			if (e.down) out.push({ type: "text", text: tv.paste });
+			else tv.paste = null;
+		} else out.push({ type: e.down ? "keyDown" : "keyUp", key: e.key, code: e.code || undefined, text: e.down ? e.text : undefined, mods });
+	} else if (e.type === "pointer") {
+		// The picture's pixels to the page's own, then to the window's points, as the page's input counts.
+		const k = tv.fbW > 0 ? ((t.laid?.width ?? tv.size.width) * t.zoom) / (e.width > 0 ? e.width : tv.fbW) : 1;
+		const at = { x: Math.round(e.x * k * 100) / 100, y: Math.round(e.y * k * 100) / 100, mods: pageMods(e) };
+		if (e.wheel) out.push({ type: "wheel", ...at, deltaX: e.wheel.dx * NOTCH, deltaY: e.wheel.dy * NOTCH });
+		else {
+			const changed = tv.buttons ^ e.buttons;
+			tv.buttons = e.buttons;
+			if (!changed) out.push({ type: "mouseMove", ...at, buttons: e.buttons });
+			for (const [bit, button] of [[1, "left"], [2, "right"], [4, "middle"]] as const) {
+				if (!(changed & bit)) continue;
+				if (e.buttons & bit) {
+					const now = Date.now();
+					const again = bit === 1 && now - tv.click.at < 400 && Math.abs(at.x - tv.click.x) < 5 && Math.abs(at.y - tv.click.y) < 5;
+					tv.click = { at: now, x: at.x, y: at.y, count: again ? Math.min(3, tv.click.count + 1) : 1 };
+					out.push({ type: "mouseDown", ...at, button, clickCount: tv.click.count, buttons: e.buttons });
+				} else out.push({ type: "mouseUp", ...at, button, clickCount: tv.click.count || 1, buttons: e.buttons });
+			}
+		}
+	}
+	if (out.length) void page.input(out).catch(() => {});
 }
 
 // ---- the page's size ----
@@ -1052,13 +1472,21 @@ export function emulate(tv: ThreadView, o: { viewport?: string; scheme?: Scheme;
 	return serial(tv, async () => {
 		const cdp = live(tv);
 		if (cdp) for (const t of tv.tabs) if (t.session) await applyScheme(cdp, t, tv.scheme).catch(() => {});
+		// A page in the window is laid out at the viewport's size where it's shown (pageWidth): its zoom is its own.
+		for (const t of tv.tabs) {
+			if (!t.native) continue;
+			await t.native.zoom(tv.viewport === "fill" ? tv.zoom : 1).catch(() => {});
+			await applyNativeScheme(t, tv.scheme);
+		}
 		await resize(tv);
 	});
 }
 
 /** The page's size brought to what the thread's is now, and the picture's with it. */
 async function resize(tv: ThreadView) {
-	const z = sizeOf(tv);
+	const t = activeTab(tv);
+	// A page in the window that fills the panel is the size the window says.
+	const z = t?.native && tv.viewport === "fill" && t.laid ? { ...t.laid, dpr: tv.size.dpr } : sizeOf(tv);
 	const same = z.width === tv.size.width && z.height === tv.size.height && z.dpr === tv.size.dpr;
 	tv.size = z;
 	const cdp = live(tv);
@@ -1185,6 +1613,13 @@ export async function recast(tv: ThreadView) {
 	const watched = (tv.shown && tv.fb !== null) || filming.on(tv);
 	if (watched && t && !t.target && !t.failed) await wake(t);
 	const cdp = live(tv);
+	if (t?.native) {
+		// The window has the page: a picture of it is taken for a window that doesn't, while one draws it.
+		if (tv.cast) await cdp?.send("Page.stopScreencast", {}, tv.cast).catch(() => {});
+		tv.cast = "";
+		if (watched) void castNative(tv);
+		return;
+	}
 	const want = watched && t?.session ? t.session : "";
 	if (tv.cast && tv.cast !== want) {
 		await cdp?.send("Page.stopScreencast", {}, tv.cast).catch(() => {});
@@ -1288,6 +1723,7 @@ function input(tv: ThreadView, e: FramebufferInput) {
 		return;
 	}
 	const t = activeTab(tv);
+	if (t?.native) return nativeInput(tv, t, t.native, e);
 	const cdp = live(tv);
 	if (!t?.session || !cdp || t.dialog) return;
 	t.used = Date.now();
@@ -1355,12 +1791,12 @@ export async function sweep(now = Date.now()) {
 	for (const tv of allViews()) {
 		if (tv.fb && !tv.shown && now - tv.hiddenAt > timing.hidden) closeFb(tv);
 		for (const t of tv.tabs) {
-			const watched = (tv.shown || filming.on(tv)) && tv.active === t.id;
+			const watched = (tv.shown || t.shown || filming.on(tv)) && tv.active === t.id;
 			if (t.target && !watched && now - t.used > timing.idle) await sleep(t);
 		}
 	}
 	for (const e of engines.values()) {
-		const awake = allViews().some((tv) => profileOf(tv).id === e.profile && tv.tabs.some((t) => t.target || t.waking));
+		const awake = allViews().some((tv) => profileOf(tv).id === e.profile && tv.tabs.some((t) => (t.target && !t.native) || t.waking));
 		if (awake) e.lastAwake = now;
 		else if (e.running && !e.starting && now - e.lastAwake > timing.linger) void stopBrowser(e.profile);
 	}

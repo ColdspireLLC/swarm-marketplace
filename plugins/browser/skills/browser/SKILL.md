@@ -1,14 +1,15 @@
 ---
 name: browser
-description: "Open, read, drive and screenshot web pages in this thread's browser: a dev server on localhost or any site, in a headless Chromium the user watches live in the Browser panel. Use when a task needs a page looked at or tested in a browser: checking a UI change, clicking through a flow, reading the console, or showing the user how a page looks."
+description: "Open, read, drive and screenshot web pages in this thread's browser: a dev server on localhost or any site, the same page the user sees live in the Browser panel. Use when a task needs a page looked at or tested in a browser: checking a UI change, clicking through a flow, reading the console, or showing the user how a page looks."
 ---
 
 # Browser
 
-Each thread has its own tabs in a browser Swarm runs on the computer
-you work on, so `localhost:3000` there is your dev server. The user
-sees the current tab live in the thread's Browser panel and can click
-and type in it too. The tools are `browser_*`; `swarm browser …` does
+Each thread has its own tabs, real pages in the user's Swarm window
+(or a headless Chromium on your computer while no window is open), and
+`localhost:3000` in them is your computer's dev server either way. You
+and the user share the current tab: they see it live in the thread's
+Browser panel and can click and type in it too. The tools are `browser_*`; `swarm browser …` does
 the same from your shell.
 
 Use it when the request asks for browser work, checking an edit in the

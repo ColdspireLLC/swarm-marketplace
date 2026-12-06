@@ -5,7 +5,7 @@
 // (store.ts's turns), so the turn's card in the timeline can put it back.
 import { call, fs, ui } from "swarm";
 import { ChromiumError } from "./chromium";
-import { bump, capture, message, peek, record, redo, repin, restore, serial, session, showPage, stage, StageError, state, toBase64, undo, type Selection, type Session } from "./engine";
+import { bump, cantDraw, capture, message, peek, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
 
@@ -225,7 +225,7 @@ export async function status(thread: string, all = false, design?: string): Prom
 		lines.push("", all ? "The library:" : "Lately in the library (design_open takes one):");
 		for (const w of others.slice(0, all ? 100 : 6)) lines.push(`- ${w.id} "${w.title}", ${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}`);
 	}
-	if (state.error) lines.push("", `The canvas can't draw now: ${state.error}`);
+	if (cantDraw()) lines.push("", `The canvas can't draw now: ${cantDraw()}`);
 	return { text: lines.join("\n") };
 }
 

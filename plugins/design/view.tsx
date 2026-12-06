@@ -5,7 +5,7 @@
 // row above the composer that says what's selected.
 import { ui, type Child, type Style } from "swarm";
 import { download, isDownloading } from "./chromium";
-import { forget, look, peek, picture, redo, retry, shape, short, shutdown, stage, state, thumb, undo, type Selection, type Session } from "./engine";
+import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, watched, type Selection, type Session } from "./engine";
 import { inspector, outline, type Place } from "./inspector";
 import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, viewOf, type View } from "./kit";
 import * as ops from "./ops";
@@ -123,17 +123,28 @@ export function canvas(w: Work, o: Place): Child {
 	const s = peek(w.id);
 	let body: Child;
 	let live = false;
-	if (state.missing) {
+	const fill = { flex: 1, minHeight: 0, minWidth: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 } as const;
+	if (s?.native) {
+		// The canvas's page, live in the window, which takes the pointer and keys itself. A window that doesn't
+		// hold it (a phone's) draws its picture instead, its pointer and keys going to the page.
+		const fb = picture(w.id, o.wide);
+		live = true;
+		body = (
+			<ui.webview webview={s.native.id} label="The canvas" style={fill}>
+				{fb ? <ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={s.editing} style={fill} /> : notice("layers", "Four designs are on screen", "Design draws four canvases at once: close another one's panel to see this one.")}
+			</ui.webview>
+		);
+	} else if (needsChromium()) {
 		body = notice(
 			"download",
 			"Design needs a Chromium",
-			downloadError || "Designs are drawn by a headless Chromium on this computer. Download one (about 120 MB), or install Chrome, Chromium or Edge.",
+			downloadError || "Where no window of Swarm on a computer has the canvas, a headless Chromium on the agents' computer draws it. Download one (about 120 MB), or install Chrome, Chromium or Edge.",
 			<ui.box style={{ marginTop: 10 }}>
 				<ui.button label={isDownloading() ? "Downloading…" : "Download Chromium"} kind="primary" disabled={isDownloading()} onClick={getChromium} />
 			</ui.box>,
 		);
-	} else if (state.error) {
-		body = notice("alert", "The canvas can't draw", state.error, <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
+	} else if (cantDraw()) {
+		body = notice("alert", "The canvas can't draw", cantDraw(), <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
 	} else {
 		const fb = picture(w.id, o.wide);
 		// A Swarm that says where it draws the picture gets one that fills the place; an older one, the picture's own shape.
@@ -149,7 +160,7 @@ export function canvas(w: Work, o: Place): Child {
 					</ui.box>
 				</ui.box>
 			) : (
-				<ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={!!s?.editing} style={{ flex: 1, minHeight: 0, minWidth: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 }} />
+				<ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={!!s?.editing} style={fill} />
 			)
 		) : s ? (
 			notice("layers", "Four designs are on screen", "Design draws four canvases at once: close another one's panel to see this one.")
@@ -254,7 +265,7 @@ function unwatched(thread: string): Work | null {
 	const w = ops.drawingNow(thread);
 	if (!w) return null;
 	const s = peek(w.id);
-	return !s || !s.fb || Date.now() - s.seenAt > 3000 ? w : null;
+	return !s || !watched(s) ? w : null;
 }
 
 export function contextSummary(thread: string): Child {

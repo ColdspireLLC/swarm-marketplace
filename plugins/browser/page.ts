@@ -3,9 +3,10 @@
 // from, scrolled, dragged, given files; a script run in it; a condition
 // waited for; a picture of it taken.
 import { process } from "swarm";
-import { filming, fromBase64, PageError, send as sendPage, threadView, type Tab } from "./browser";
+import { filming, fromBase64, PageError, send as sendPage, threadView, wake, type Tab } from "./browser";
 import { CdpError } from "./cdp";
 import { keyEvent, parseKey } from "./keys";
+import * as native from "./native";
 import { outline, type AXNode } from "./snapshot";
 
 /** A dialog opened on the page while a command was under way: the page holds until it's answered, and so would the command. */
@@ -32,6 +33,12 @@ async function send<T = any>(tab: Tab, method: string, params: object = {}, time
 	}
 }
 
+/** Whether the tab's page, woken, is in the user's window: the native engine acts on it then. */
+async function inWindow(tab: Tab): Promise<boolean> {
+	await wake(tab);
+	return tab.native !== null;
+}
+
 /** What to act on: an element by its ref of the last snapshot or a CSS selector, or a point of the page's viewport. */
 export type Target = { ref?: string; selector?: string; x?: number; y?: number };
 
@@ -56,6 +63,7 @@ function frames(tree: FrameTree, out: { id: string; url: string }[] = []): { id:
  * is only named.
  */
 export async function snapshot(tab: Tab, only?: Target): Promise<{ text: string; cut: boolean }> {
+	if (await inWindow(tab)) return native.snapshot(tab, only);
 	const { nodes } = await send<{ nodes: AXNode[] }>(tab, "Accessibility.getFullAXTree", {});
 	let at: number | undefined;
 	if (only?.ref || only?.selector) {
@@ -137,6 +145,7 @@ async function point(tab: Tab, t: Target): Promise<{ x: number; y: number }> {
 const mouse = (tab: Tab, type: string, p: { x: number; y: number }, more: object = {}) => send(tab, "Input.dispatchMouseEvent", { type, x: p.x, y: p.y, ...more });
 
 export async function click(tab: Tab, t: Target, o: { button?: "left" | "right" | "middle"; count?: number } = {}) {
+	if (await inWindow(tab)) return native.click(tab, t, o);
 	const p = await point(tab, t);
 	filming.press(threadView(tab.thread), tab, p.x, p.y);
 	const button = o.button ?? "left";
@@ -150,6 +159,7 @@ export async function click(tab: Tab, t: Target, o: { button?: "left" | "right" 
 }
 
 export async function hover(tab: Tab, t: Target) {
+	if (await inWindow(tab)) return native.hover(tab, t);
 	const p = await point(tab, t);
 	await mouse(tab, "mouseMoved", p);
 	return p;
@@ -157,6 +167,7 @@ export async function hover(tab: Tab, t: Target) {
 
 /** Types text where the focus is, or into the element named, in place of what it had with clear. */
 export async function type(tab: Tab, t: Target | null, text: string, clear = false) {
+	if (await inWindow(tab)) return native.type(tab, t, text, clear);
 	if (t) {
 		const objectId = await resolve(tab, t);
 		await send(tab, "DOM.scrollIntoViewIfNeeded", { objectId }).catch(() => {});
@@ -177,6 +188,7 @@ export async function type(tab: Tab, t: Target | null, text: string, clear = fal
 
 /** Presses a key, with its modifiers: "Enter", "Control+A". */
 export async function key(tab: Tab, combo: string) {
+	if (await inWindow(tab)) return native.key(tab, combo);
 	const k = parseKey(combo);
 	if (!k) throw new PageError(`No key ${combo}: a character, or Enter, Tab, Escape, Backspace, Delete, Space, the arrows, Home, End, PageUp, PageDown, F1 to F12, with Control+, Shift+, Alt+ or Meta+ before it.`);
 	const e = { ...k, code: "", shift: !!k.shift, ctrl: !!k.ctrl, alt: !!k.alt, meta: !!k.meta };
@@ -186,6 +198,7 @@ export async function key(tab: Tab, combo: string) {
 
 /** Chooses options of a select by their value or label: what's chosen now. */
 export async function select(tab: Tab, t: Target, values: string[]): Promise<string[]> {
+	if (await inWindow(tab)) return native.select(tab, t, values);
 	const objectId = await resolve(tab, t);
 	const r = await send<{ result: { value?: { error?: string; chosen?: string[] } } }>(tab, "Runtime.callFunctionOn", {
 		objectId,
@@ -210,12 +223,14 @@ export async function select(tab: Tab, t: Target, values: string[]): Promise<str
 
 /** Turns the wheel over the element, or the middle of the page: positive dy scrolls down. */
 export async function scroll(tab: Tab, t: Target | null, dx: number, dy: number) {
+	if (await inWindow(tab)) return native.scroll(tab, t, dx, dy);
 	const z = threadView(tab.thread).size;
 	const p = t ? await point(tab, t) : { x: Math.round(z.width / 2), y: Math.round(z.height / 2) };
 	await mouse(tab, "mouseWheel", p, { deltaX: dx, deltaY: dy });
 }
 
 export async function drag(tab: Tab, from: Target, to: Target) {
+	if (await inWindow(tab)) return native.drag(tab, from, to);
 	const a = await point(tab, from);
 	await mouse(tab, "mouseMoved", a);
 	await mouse(tab, "mousePressed", a, { button: "left", buttons: 1, clickCount: 1 });
@@ -226,6 +241,7 @@ export async function drag(tab: Tab, from: Target, to: Target) {
 
 /** Gives a file input its files, by their paths on this computer. */
 export async function upload(tab: Tab, t: Target, paths: string[]) {
+	if (await inWindow(tab)) return native.upload(tab, t, paths);
 	const objectId = await resolve(tab, t);
 	try {
 		await send(tab, "DOM.setFileInputFiles", { objectId, files: paths });
@@ -237,6 +253,7 @@ export async function upload(tab: Tab, t: Target, paths: string[]) {
 
 /** Runs a script in the page: what it gives, as JSON, 64 KB at most. */
 export async function evaluate(tab: Tab, expression: string): Promise<string> {
+	if (await inWindow(tab)) return native.evaluate(tab, expression);
 	const r = await send<{ result: { value?: unknown; type: string; description?: string }; exceptionDetails?: { text?: string; exception?: { description?: string } } }>(
 		tab,
 		"Runtime.evaluate",
@@ -255,6 +272,7 @@ export type Wait = { text?: string; selector?: string; url?: string; gone?: bool
 /** Waits until the page says text, has what a selector matches and is at an address containing url, all that are given; or, with gone, until it doesn't. */
 export async function waitFor(tab: Tab, w: Wait): Promise<number> {
 	if (!w.text && !w.selector && !w.url) throw new PageError("Say what to wait for: text, selector or url.");
+	if (await inWindow(tab)) return native.waitFor(tab, w);
 	const test = `(() => {
 		const w = ${JSON.stringify({ text: w.text ?? "", selector: w.selector ?? "", url: w.url ?? "" })};
 		const ok = (!w.text || (document.body?.innerText ?? "").includes(w.text)) && (!w.selector || !!document.querySelector(w.selector)) && (!w.url || location.href.includes(w.url));
@@ -273,6 +291,7 @@ export async function waitFor(tab: Tab, w: Wait): Promise<number> {
 
 /** A PNG of what the page shows, or of all of it, a pixel to each of the page's (the ones x and y count in). */
 export async function screenshot(tab: Tab, full = false): Promise<Uint8Array> {
+	if (await inWindow(tab)) return native.screenshot(tab, full);
 	const z = threadView(tab.thread).size;
 	let clip = { x: 0, y: 0, width: z.width, height: z.height, scale: 1 / z.dpr };
 	if (full) {
@@ -285,6 +304,7 @@ export async function screenshot(tab: Tab, full = false): Promise<Uint8Array> {
 
 /** Finds text on the page, as a browser's find does: the next place it's at (or the one before) selected and brought into view, and how many places have it. */
 export async function find(tab: Tab, text: string, back = false): Promise<number> {
+	if (await inWindow(tab)) return native.find(tab, text, back);
 	if (!text) return 0;
 	const r = await send<{ result: { value?: number } }>(tab, "Runtime.evaluate", {
 		expression: `(() => {

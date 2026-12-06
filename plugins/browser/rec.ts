@@ -1,9 +1,10 @@
-// Recording a page: the frames Chromium casts of it, one every tenth of
+// Recording a page: the frames Chromium casts of it, or the window's
+// pictures of a page it holds, one every tenth of
 // a second whether or not it changed, piped to ffmpeg as it runs, which
 // makes an MP4 a thread shows in a reply and the user saves. A click
 // made while it records is ringed in the page, so the film says where.
 import { fs, process, ui, type RunningProgram } from "swarm";
-import { activeTab, bump, filming, fromBase64, jpegSize, loaded, message, PageError, recastNow, send, wake, type Tab, type ThreadView } from "./browser";
+import { activeTab, bump, capture, evalIn, filming, jpegSize, loaded, message, PageError, pngSize, recastNow, wake, type Tab, type ThreadView } from "./browser";
 import { BASE, baseDir } from "./chromium";
 
 /** A recording under way. */
@@ -18,6 +19,8 @@ export type Recording = {
 	file: string;
 	exited: Promise<number>;
 	errors: string;
+	/** Whether its frames are PNG (a page in the window), else JPEG. */
+	png: boolean;
 	/** Who started it: the one who stops it gets the film. */
 	by: "user" | "agent";
 };
@@ -58,17 +61,18 @@ export async function startRecording(tv: ThreadView, by: "user" | "agent"): Prom
 	// The page as it is now is the film's first frame, and says its size: once it has loaded, since
 	// a page between two documents gives no picture.
 	await loaded(t, 5000);
-	let shot: { data: string } | null = null;
+	let shot: { bytes: Uint8Array; format: "png" | "jpeg" } | null = null;
 	for (let tries = 0; !shot; tries++) {
 		try {
-			shot = await send<{ data: string }>(t, "Page.captureScreenshot", { format: "jpeg", quality: 80 }, 20_000);
+			shot = await capture(t);
 		} catch (e) {
 			if (tries >= 5) throw new PageError(`Couldn't take the page's picture to record: ${message(e)}`);
 			await new Promise((r) => setTimeout(r, 200));
 		}
 	}
-	const first = fromBase64(shot.data);
-	const z = jpegSize(first);
+	// Chromium casts JPEG frames; the window gives PNG pictures of a page it holds.
+	const first = shot.bytes;
+	const z = shot.format === "png" ? pngSize(first) : jpegSize(first);
 	if (!z) throw new PageError("Couldn't take the page's picture to record.");
 	if (recordings.has(tv)) throw new PageError("This thread's page is being recorded already: stop that first.");
 	const dir = await baseDir();
@@ -77,12 +81,12 @@ export async function startRecording(tv: ThreadView, by: "user" | "agent"): Prom
 	const slash = process.platform === "windows" ? "\\" : "/";
 	let exit = (_code: number) => {};
 	const exited = new Promise<number>((r) => (exit = r));
-	const rec: Recording = { tab: t.id, began: Date.now(), latest: first, frames: 0, proc: null as unknown as RunningProgram, tick: null as unknown as ReturnType<typeof setInterval>, file, exited, errors: "", by };
+	const rec: Recording = { tab: t.id, began: Date.now(), latest: first, frames: 0, proc: null as unknown as RunningProgram, tick: null as unknown as ReturnType<typeof setInterval>, file, exited, errors: "", by, png: shot.format === "png" };
 	// H.264 takes even sides: every frame is scaled to the first one's, evened.
 	const even = (n: number) => n - (n % 2);
 	rec.proc = process.stream(
 		"ffmpeg",
-		["-loglevel", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", String(FPS), "-i", "-", "-vf", `scale=${even(z.width)}:${even(z.height)}`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${dir}${slash}${file.replace("/", slash)}`],
+		["-loglevel", "error", "-y", "-f", "image2pipe", "-c:v", shot.format === "png" ? "png" : "mjpeg", "-framerate", String(FPS), "-i", "-", "-vf", `scale=${even(z.width)}:${even(z.height)}`, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p", "-movflags", "+faststart", `${dir}${slash}${file.replace("/", slash)}`],
 		{
 			stdin: true,
 			onStderr: (text) => {
@@ -137,14 +141,16 @@ export async function stopRecording(tv: ThreadView): Promise<Film> {
 /** A frame cast of a thread's page: the recording's next. */
 export function recordFrame(tv: ThreadView, t: Tab | null, bytes: Uint8Array) {
 	const rec = recordings.get(tv);
-	if (rec && t?.id === rec.tab) rec.latest = bytes;
+	// Of the format it began with: a page that moved between the window and Chromium meanwhile films on as it was.
+	if (rec && t?.id === rec.tab && (bytes[0] === 0x89) === rec.png) rec.latest = bytes;
 }
 
 /** Rings a click in the page while it's recorded, a moment: where the film's pointer pressed. */
 export function ring(tv: ThreadView, t: Tab, x: number, y: number) {
 	if (!recordings.has(tv)) return;
-	void send(t, "Runtime.evaluate", {
-		expression: `(() => {
+	void evalIn(
+		t,
+		`(() => {
 			const o = document.createElement("div");
 			o.setAttribute("aria-hidden", "true");
 			o.style.cssText = "position:fixed;z-index:2147483647;pointer-events:none;left:${Math.round(x) - 14}px;top:${Math.round(y) - 14}px;width:28px;height:28px;border-radius:50%;border:3px solid rgba(234,67,53,0.9);background:rgba(234,67,53,0.25);box-sizing:border-box";
@@ -152,7 +158,7 @@ export function ring(tv: ThreadView, t: Tab, x: number, y: number) {
 			o.animate([{ transform: "scale(0.4)", opacity: 1 }, { transform: "scale(1.3)", opacity: 0 }], { duration: 500, easing: "ease-out" }).onfinish = () => o.remove();
 			setTimeout(() => o.remove(), 700);
 		})()`,
-	}).catch(() => {});
+	).catch(() => {});
 }
 
 /** What a recording cut short by the plugin stopping, or by a crash, left on disk. */

@@ -1,5 +1,5 @@
 // Bytes as Chromium's DevTools sends and takes them, and a picture's size
-// read from them.
+// read from them: a JPEG of Chromium's, a PNG of the window's.
 
 export function fromBase64(text: string): Uint8Array {
 	const bin = atob(text);
@@ -30,4 +30,11 @@ export function jpegSize(b: Uint8Array): { width: number; height: number } | nul
 		i += 2 + len;
 	}
 	return null;
+}
+
+/** A PNG's size, from its header (a page's capture in the window); null for what isn't one. */
+export function pngSize(b: Uint8Array): { width: number; height: number } | null {
+	if (b.length < 24 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4e || b[3] !== 0x47) return null;
+	const at = (i: number) => ((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0;
+	return { width: at(16), height: at(20) };
 }

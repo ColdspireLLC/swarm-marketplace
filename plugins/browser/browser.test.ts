@@ -4,6 +4,7 @@ import { chromiumCookies, COLUMN, deriveKey, firefoxCookies } from "./cookies";
 import { cftPlatformOf } from "./platform";
 import { keyEvent, parseKey } from "./keys";
 import { outline, type AXNode } from "./snapshot";
+import { SNAPSHOT } from "./dom";
 import { parseLsof, parseSs, within } from "./listening";
 
 // ---- what needs no Chromium ----
@@ -224,6 +225,11 @@ test("an agent opens a page, reads it and acts on it", async (t) => {
 	// A frame's elements follow the page's, with refs of their own.
 	expect(read).toMatch(/- iframe http:\S+\/next:\n  - paragraph \[ref=e\d+\]: Second page/);
 	const ref = (re: RegExp) => re.exec(read)![1]!;
+	// A web view of the window has no accessibility tree to read: dom.ts's script makes one in the
+	// page, which outlines as Chromium's does, the frame's elements under its own.
+	const tree = await t.runIn(thread, "eval", `JSON.stringify(${SNAPSHOT()})`);
+	const outlined = (s: string) => s.split("\n").filter((l) => /^ *- /.test(l) && !l.startsWith("- iframe ")).map((l) => l.replace(/ \[ref=e\d+\]/, ""));
+	expect(outlined(outline(JSON.parse(JSON.parse(tree.stdout.split("\n")[0]!)).nodes).text)).toEqual(outlined((await t.runIn(thread, "snapshot")).stdout));
 
 	// Typed into a field by its ref, a button clicked by a selector: the page did both.
 	expect(await tool(thread, "act", { action: "type", ref: ref(/textbox "Name" \[(?:focused\] \[)?ref=(e\d+)\]/), text: "Ada" })).toContain("Typed 3 characters.");
