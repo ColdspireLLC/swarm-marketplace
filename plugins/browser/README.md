@@ -21,12 +21,14 @@ A page lives in one of two engines:
   file chooser the agent's press opens is held in the page and answered
   as Chromium's is. A thread's color scheme other than the window's is a
   script's, which answers the page's own stylesheets' and matchMedia's
-  `prefers-color-scheme`. A window that doesn't hold the page (a phone's)
-  draws `ui.webview`'s children: a framebuffer of the window's pictures
+  `prefers-color-scheme`. A window that shows a page another holds
+  (a phone that came to the front) takes it: the page closes there
+  ("gone", `moved`) and opens again here, at its address. Until then it
+  draws `ui.webview`'s children: a framebuffer of the holder's pictures
   of it, ten a second while it's drawn, whose pointer and keys go to the
-  page as input. The window going closes its pages ("gone"); they wake
-  again where the thread's next used, and a window coming takes the
-  tabs Chromium had.
+  page as input. The window going, or a phone's app going to the
+  background, closes its pages ("gone"); they wake again where the
+  thread's next used, and a window coming takes the tabs Chromium had.
 - **Chromium**, while no window holds pages: a headless Chromium on the
   machine the agents work on, whose picture the panel shows. What
   follows is that engine's.

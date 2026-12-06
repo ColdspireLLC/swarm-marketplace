@@ -1171,8 +1171,8 @@ async function wakeNative(t: Tab, tv: ThreadView): Promise<boolean> {
 		page.on("gone", (g) => {
 			if (t.native !== page) return;
 			slept(t);
-			// Its window closed: it wakes again where the thread's next used. A crash is said.
-			if (!/window/.test(g.reason)) t.failed = "This page crashed. Reload it to start it again.";
+			// Its window closed or slept, or one the user uses now took it (moved): it wakes again where the thread's next used, there. A crash is said.
+			if (!g.moved && !/window/.test(g.reason)) t.failed = "This page crashed. Reload it to start it again.";
 			bump();
 		}),
 	];

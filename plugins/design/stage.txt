@@ -194,6 +194,12 @@
 		touched: false,
 	};
 
+	// A phone's engine lays out a page without a viewport as wide as what it shows, the frames out on the world too, and
+	// draws it larger: the canvas is as wide as its place, unscaled, as a computer's engine has it.
+	const vp = document.createElement("meta");
+	vp.name = "viewport";
+	vp.content = "width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no";
+	document.head.appendChild(vp);
 	document.documentElement.style.cssText = "height:100%;overflow:hidden";
 	document.body.style.cssText = "margin:0;height:100%;overflow:hidden;font:12px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;user-select:none;-webkit-user-select:none";
 	const style = document.createElement("style");

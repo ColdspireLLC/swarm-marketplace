@@ -53,10 +53,12 @@ the lists' small pictures) is always Chromium's.
   zoom float over it as native parts. It's laid out at the element's
   size at the display's own scale, which its `shown` event says, so the
   stage's scale is 1 and the camera is fitted to that. A window that
-  doesn't hold the page (a phone's) shows the element's children
-  instead: a framebuffer fed with the page's captures, ten a second
-  while it's drawn, whose pointer and keys go to the page as the
-  user's (`page.input`). A window that closes takes its pages ("gone"):
+  shows the canvas while another holds it (a phone that came to the
+  front) takes it, the canvas opening again there; until then it shows
+  the element's children: a framebuffer fed with the page's captures,
+  ten a second while it's drawn, whose pointer and keys go to the page
+  as the user's (`page.input`). A window that closes, or a phone's app
+  going to the background, takes its pages ("gone"):
   each canvas opens again where it's next drawn or used, in Chromium
   if no window is left, its undo kept; a window that opens takes
   Chromium's canvases. The window's theme is the page's color scheme,
