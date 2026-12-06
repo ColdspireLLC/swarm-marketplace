@@ -42,7 +42,10 @@ async function pick(thread: string, id?: string, acts = false): Promise<Tab> {
 	t.used = Date.now();
 	if (!inSight(tv)) tv.unseen = true;
 	if (acts) acting(t);
+	const woke = !t.target;
 	await wake(t);
+	// A page the window opens just now has no document yet, where Chromium's navigation gives one: what's asked waits for it a while.
+	if (woke && t.native) await loaded(t, 10_000);
 	bump();
 	return t;
 }
