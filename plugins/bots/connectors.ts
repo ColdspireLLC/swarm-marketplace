@@ -23,7 +23,7 @@
 // them).
 import { http, rpc, settings, storage, ui, type HTTPRequest } from "swarm";
 import { colour, mix } from "./avatar";
-import { base64, loadPlush, mark, plushPng } from "./plush";
+import { base64, mark, pictureBytes } from "./render";
 import { tell, USER } from "./bots";
 import { bots, find, type Bot } from "./store";
 
@@ -137,7 +137,7 @@ async function ember(req: HTTPRequest) {
 const pngs = new Map<string, string>();
 const PNGS_MAX = 32;
 // The drawing's own version in it too: a new way of drawing is fetched anew.
-const lookKey = (b: Bot) => "plush1" + JSON.stringify(b.avatar);
+const lookKey = (b: Bot) => "ba1" + JSON.stringify(b.avatar);
 
 function hashOf(s: string): string {
 	let h = 5381;
@@ -152,10 +152,9 @@ async function avatarRoute(req: HTTPRequest) {
 	const key = lookKey(b);
 	let png = pngs.get(key);
 	if (!png) {
-		await loadPlush();
 		// On a circle of its colour's light tint, as Ember shows it in a round frame.
-		const art = plushPng(b.avatar, 256, { scale: 0.8, tile: mix(colour(b.avatar.color).hex, "#FFFFFF", 0.78) });
-		if (!art) return { status: 503, body: "avatars aren't drawn yet" };
+		const art = await pictureBytes(b.avatar, 256, mix(colour(b.avatar).hex, "#FFFFFF", 0.78));
+		if (!art) return { status: 503, body: "avatars can't be drawn" };
 		png = base64(art);
 		if (pngs.size >= PNGS_MAX) pngs.delete(pngs.keys().next().value!);
 		pngs.set(key, png);
@@ -303,7 +302,6 @@ export function refreshFlux() {
 
 /** A comment on a Flux issue as bot b: the user's account writes it, shown as b's. */
 async function fluxPost(b: Bot | undefined, issue: string, markdown: string) {
-	if (b) await loadPlush();
 	const m = b ? mark(b.avatar) : null;
 	const agent = b && m ? { name: b.name, icon: "data:image/svg+xml;base64," + base64(new TextEncoder().encode(m.svg)), tint: m.tint, threadId: b.thread } : undefined;
 	await rpc.call("flux", "comment", { issue, markdown: markdown.slice(0, 60_000), agent });

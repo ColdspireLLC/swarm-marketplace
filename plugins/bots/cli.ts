@@ -9,7 +9,7 @@ import { driveText } from "./context";
 import { botOfThread, bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { introduce } from "./connectors";
-import { ACCESSORIES, ANIMALS, COLORS, FACES, generate, MARKINGS, NOSES, SHAPES, TONES, type Avatar } from "./avatar";
+import { COLORS, describe, FACES, generate, GLASSES, HATS, MATERIALS, TYPES, type Avatar } from "./avatar";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -78,34 +78,30 @@ const J: { [k: string]: CliOption } = { json: { type: "boolean", description: "P
 
 /** Its avatar's flags: what isn't given stays as it was. */
 const LOOK: { [k: string]: CliOption } = {
-	shape: { type: "enum", values: SHAPES.map((x) => x.id), description: "Its avatar's shape" },
-	color: { type: "string", description: `Its avatar's colour: ${COLORS.map((x) => x.id).join(", ")}, or one of its own as #rrggbb` },
-	face: { type: "enum", values: FACES.map((x) => x.id), description: "Its avatar's face (icon and emoji take --icon, --emoji)" },
-	icon: { type: "string", description: "A symbol on its avatar: one of Swarm's icons (rocket, bug, …)" },
-	emoji: { type: "string", description: "An emoji on its avatar" },
-	accessory: { type: "enum", values: ACCESSORIES.map((x) => x.id), description: "What its avatar wears" },
-	marking: { type: "enum", values: MARKINGS.map((x) => x.id), description: "Markings over its avatar's body: a penguin's tuxedo, a fox's muzzle" },
-	tone: { type: "enum", values: TONES.map((x) => x.id), description: "The markings' tone" },
-	nose: { type: "enum", values: NOSES.map((x) => x.id), description: "Its avatar's nose or beak" },
-	animal: { type: "enum", values: ANIMALS.map((x) => x.id), description: "Start its avatar from an animal (the other flags change it from there)" },
+	type: { type: "enum", values: TYPES.map((x) => x.id), description: "Its avatar's character: one of bot-avatars' eighteen" },
+	color: { type: "string", description: `Its avatar's colour: its type's own (own), ${COLORS.map((x) => x.id).join(", ")}, or one of its own as #rrggbb` },
+	face: { type: "enum", values: FACES.map((x) => x.id), description: "Its eyes alone, or a mouth too" },
+	hat: { type: "enum", values: HATS.map((x) => x.id), description: "What it wears on its head" },
+	glasses: { type: "enum", values: GLASSES.map((x) => x.id), description: "What it wears over its eyes" },
+	headphones: { type: "enum", values: ["on", "off"], description: "It wears headphones, or not" },
+	"bow-tie": { type: "enum", values: ["on", "off"], description: "It wears a bow tie, or not" },
+	material: { type: "enum", values: MATERIALS.map((x) => x.id), description: "Plush fur (fabric) or glossy plastic" },
 	shuffle: { type: "boolean", description: "A new avatar of its own, made at random" },
 };
 
 /** The avatar the flags make of was: was itself when they say nothing. */
 function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : undefined);
-	if (!["shape", "color", "face", "accessory", "marking", "tone", "nose", "animal", "icon", "emoji", "shuffle"].some((k) => o[k] !== undefined && o[k] !== false)) return was;
-	const animal = ANIMALS.find((x) => x.id === s("animal"));
-	const a: Avatar = animal ? { ...animal.avatar } : o.shuffle ? generate(String(Math.random()), Date.now()) : { ...was };
-	if (s("marking")) a.marking = s("marking") as Avatar["marking"];
-	if (s("tone")) a.tone = s("tone") as Avatar["tone"];
-	if (s("nose")) a.nose = s("nose") as Avatar["nose"];
-	if (s("shape")) a.shape = s("shape") as Avatar["shape"];
-	if (s("color")) a.color = s("color")!;
-	if (s("accessory")) a.accessory = s("accessory") as Avatar["accessory"];
+	if (!Object.keys(LOOK).some((k) => o[k] !== undefined && !(k === "shuffle" && o[k] === false))) return was;
+	const a: Avatar = o.shuffle ? generate(String(Math.random()), Date.now()) : { ...was };
+	if (s("type")) a.type = s("type") as Avatar["type"];
+	if (s("color") !== undefined) a.color = s("color") === "own" ? "" : s("color")!;
 	if (s("face")) a.face = s("face") as Avatar["face"];
-	if (s("icon")) ((a.face = "icon"), (a.icon = s("icon")));
-	if (s("emoji")) ((a.face = "emoji"), (a.emoji = s("emoji")));
+	if (s("hat")) a.hat = s("hat") as Avatar["hat"];
+	if (s("glasses")) a.glasses = s("glasses") as Avatar["glasses"];
+	if (s("headphones")) a.headphones = s("headphones") === "on";
+	if (s("bow-tie")) a.bowTie = s("bow-tie") === "on";
+	if (s("material")) a.material = s("material") as Avatar["material"];
 	return a;
 }
 const BOT = { name: "bot", description: "Its name or id (this thread's bot, or the only one, when left out)" };
@@ -234,8 +230,7 @@ export function registerCli() {
 					const avatar = look(options, b.avatar);
 					const nb = await setProfile(b, { name: typeof options.name === "string" ? options.name : undefined, role: typeof options.role === "string" ? options.role : undefined, avatar: avatar === b.avatar ? undefined : avatar }, who(io)).catch(fail);
 					if (options.json) return { stdout: JSON.stringify(json(nb, false), null, 2) + "\n" };
-					const a = nb.avatar;
-					return { stdout: `${nb.name}${nb.role ? `, ${nb.role}` : ""}: a ${a.color} ${a.shape}${a.face === "icon" ? ` with ${a.icon}` : a.face === "emoji" ? ` with ${a.emoji}` : a.face === "none" ? "" : `, ${a.face}`}.\n` };
+					return { stdout: `${nb.name}${nb.role ? `, ${nb.role}` : ""}: ${describe(nb.avatar).replace(/^A/, "a")}.\n` };
 				},
 			}),
 			introduce: cliCommand({

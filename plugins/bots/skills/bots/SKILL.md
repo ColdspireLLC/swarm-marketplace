@@ -22,11 +22,9 @@ swarm bots show [BOT]                   # one bot: its crew and its drive
 swarm bots templates                    # what to start from
 swarm bots create --name Mobile --role "Keeps the apps healthy" --template triage \
   --purpose "Own the iOS and Android apps: crash reports, fixes, releases." \
-  [--shape orb|bean|squircle|blob|ghost|flower|star|hex|drop|cloud|clover|pebble|triangle] \
-  [--color violet|blue|teal|amber|…] [--face calm|happy|visor|cyclops|…] [--icon NAME | --emoji E] \
-  [--accessory antenna|sprout|ears|roundEars|halo|horns|crown|spark] \
-  [--animal penguin|fox|panda|owl|cat|bear|pig|chick|frog] [--marking tuxedo|belly|muzzle|patches|stripe|spots] \
-  [--tone white|light|dark|black] [--nose beak|button|cat|snout]
+  [--type clover|flower|triangle|square|blob|ghost|circle|drop|star|droid|mech|alien|hexagon|cat|cloud|pill|pebble|puddle] \
+  [--color own|sky|mint|lavender|coral|…|#rrggbb] [--face eyes|mouth] [--material fabric|plastic] \
+  [--hat none|beret|beanie|party|crown] [--glasses none|round|square|shades] [--headphones on|off] [--bow-tie on|off]
 swarm bots tell BOT "…"                 # hand it something; it answers your thread
 swarm bots crew [BOT]                   # the threads it runs
 swarm bots rules|crew-rules|notes [BOT] [--set "…" | --append "…" | --file F]

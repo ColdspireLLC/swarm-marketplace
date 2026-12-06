@@ -138,12 +138,11 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.http("POST", path, { body: "old" })).status).toBe(404);
 
 	// Its look and role are the user's to change.
-	expect((await t.runIn(agent, "profile", "Helper", "--shape", "ghost")).stderr).toContain("Only the user");
-	expect((await t.run("profile", "Helper", "--shape", "ghost", "--color", "black", "--emoji", "👻", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a black ghost with 👻.\n");
-
-	// An animal to start from, changed from there.
-	const penguin = JSON.parse((await t.run("profile", "Helper", "--animal", "penguin", "--tone", "light", "--json")).stdout).avatar;
-	expect(penguin).toMatchObject({ shape: "bean", color: "black", marking: "tuxedo", tone: "light", nose: "beak" });
+	expect((await t.runIn(agent, "profile", "Helper", "--type", "ghost")).stderr).toContain("Only the user");
+	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades glasses.\n");
+	// What isn't given stays; its type's own colour back.
+	const look = JSON.parse((await t.run("profile", "Helper", "--color", "own", "--bow-tie", "on", "--material", "plastic", "--json")).stdout).avatar;
+	expect(look).toMatchObject({ type: "ghost", color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
 
 	expect((await t.run("delete", "Helper", "--yes")).stdout).toBe("Deleted Helper.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).archived).toBe(true);
@@ -162,37 +161,38 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	const w = await t.window();
 	await w.click("Bots");
 	await w.see("Meet your bots");
-	await w.screenshot("bots-empty");
+	// The avatars are drawn in the background (their fur baked first, a few seconds a type): the pictures wait for them.
+	await w.screenshot("bots-empty", { delay: 15000 });
 	await w.click("Sweep");
 	await w.see("What it's for");
 	await w.click("Star");
-	await w.scroll("Shape", 0, 160);
+	await w.scroll("Type", 0, 160);
 	await w.click("Pink");
 	await w.screenshot("bots-form");
 	await w.click("Make Sweep");
 	await w.see("Ways in");
 	const b = await bot(t, "Sweep");
-	expect([b.rules.includes("Small pieces only"), (b as unknown as { role: string }).role, (b as unknown as { avatar: { shape: string; color: string } }).avatar]).toMatchObject([true, "Janitor", { shape: "star", color: "pink" }]);
-	await w.screenshot("bots-page");
+	expect([b.rules.includes("Small pieces only"), (b as unknown as { role: string }).role, (b as unknown as { avatar: { type: string; color: string } }).avatar]).toMatchObject([true, "Janitor", { type: "star", color: "pink" }]);
+	await w.screenshot("bots-page", { delay: 5000 });
 	await w.dark(true);
 	await w.screenshot("bots-page-dark");
 	await w.dark(false);
 
 	await w.click("Customize");
 	await w.see("Role");
-	await w.scroll("Shape", 0, 240);
-	await w.click("Visor");
+	await w.scroll("Type", 0, 240);
+	await w.click("Beret");
 	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.scroll("Saturation and brightness", 0, 200);
 	await w.drag("Hue", "Saturation and brightness");
-	await w.screenshot("bots-customize");
+	await w.screenshot("bots-customize", { delay: 8000 });
 	await w.click("Save");
 	const saved = await t.until(async () => {
-		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { face: string; color: string } }).avatar;
-		return a.face === "visor" && /^#[0-9A-F]{6}$/.test(a.color) && a.color !== "#D6409F" ? a : null;
-	}, { what: "the visor and a colour of its own saved" });
+		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { hat: string; color: string } }).avatar;
+		return a.hat === "beret" && /^#[0-9A-F]{6}$/.test(a.color) && a.color !== "#EE8BDB" ? a : null;
+	}, { what: "the beret and a colour of its own saved" });
 	expect(saved!.color).not.toBe("pink");
 
 	// In the sidebar, over the threads: once, as itself.

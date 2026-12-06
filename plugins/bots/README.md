@@ -6,45 +6,48 @@ owns an area of a project, runs threads of its own (its crew) for the
 work, and keeps rules and notes on how it's done.
 
 - **A bot has an identity**: a name, a role ("Feature lead"), and an
-  avatar (`avatar.ts`). The avatar is a plush toy, whole, on nothing:
-  a soft dome of fur in the bot's colour, lit from the top left, with
-  fur standing off its edge and a fine nap over it, after libraries.dev's
-  bot avatars. Its shape is one of 13 (an orb, a bean, a block, a blob, a
-  ghost, a flower, a star, a hex, a drop, a cloud, a clover, a pebble, a
-  triangle); its markings are dyed into its fur in a second tone (a
-  tuxedo, a belly, a muzzle, eye patches, a stripe, spots: white, a light
-  or dark shade, or black); its ears are sewn on behind, and what it
-  wears (an antenna, a sprout, a halo, horns, a crown, a spark) is gold,
-  horn or cloth. Animals are those put together (`ANIMALS`): a penguin,
-  a fox, a panda, an owl, a cat, a bear, a pig, a chick, a frog. Its
-  colour is one of 18, or one of its own (`colorpicker.tsx`), picked as
-  conduish's theme designer picks one: a saturation and brightness
-  square and a hue bar, each dragged through a box's press (UI format
-  31), and a hex to type.
+  avatar (`avatar.ts`): one of the eighteen 3D characters of
+  [bot-avatars](https://libraries.dev/bots) (Jakub Antalik's, MIT): a
+  clover, a flower, a cat, a droid, a mech, a ghost…, in plush fur or
+  glossy plastic, in its type's own colour, one of the palette's or one of
+  its own (`colorpicker.tsx`: a saturation and brightness square and a
+  hue bar, each dragged through a box's press, UI format 31, and a hex
+  to type), with its eyes alone or a mouth too, and what it wears: a
+  beret, a beanie, a party hat or a crown, round, square or dark glasses,
+  headphones, a bow tie. A new bot gets one of its own from its name, and
+  Shuffle makes another; the templates are personas (Atlas, Scout, Sweep,
+  Hawk, Launch). A bot kept before these had a flat shape: it's given the
+  nearest when it's read (`avatarOf`).
 
-  `plush.wasm` draws it, from `plush/` (Rust): every part a
-  distance field in a 64-unit box, its light from its shape's slope, at
-  twice the size it's shown. The plugin's QuickJS took 1.2 s for a large
-  one; the module takes milliseconds. Rebuild it after changing
-  `plush/src/lib.rs`:
+  bot-avatars' own renderer draws them, unchanged
+  (`vendor/bot-avatars`, its README says how to update it): its rig
+  turns, hops and spins a body inflated from its outline, lit, its fur a
+  pile of strands baked once per type. It draws on a 2D canvas, which a
+  plugin's QuickJS hasn't: `canvas.ts` is one (OffscreenCanvas, its 2d
+  context, Path2D, ImageData, as much as the renderer uses), its pixels
+  `canvas.wasm`'s, built from `canvas/` on tiny-skia. Its pictures match
+  Chrome's. Rebuild it after changing `canvas/src/lib.rs`:
 
   ```
-  cd plush && CARGO_TARGET_DIR=$TMPDIR/plush-target cargo build --release --target wasm32-wasip1 --locked
-  cp $TMPDIR/plush-target/wasm32-wasip1/release/plush.wasm ../plush.wasm
+  cd canvas && RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=$TMPDIR/canvas-target \
+    cargo build --release --target wasm32-wasip1 --locked
+  cp $TMPDIR/canvas-target/wasm32-wasip1/release/canvas.wasm ../canvas.wasm
   ```
 
-  Its face is stitched on in the same module (`plush/src/face.rs`):
-  eyes (and a worried one's brows) apart from the rest (cheeks, a nose
-  or a beak), so that while it moves its eyes are a picture of their own
-  that blinks and glances; still, it's one picture (a window keeps the
-  last 64 pictures it decoded: the customize dialog's fifty-odd fit).
-  What's kept is the choice; the pictures are drawn from it and the last
-  few kept by key. A new bot gets one of
-  its own from its name, and Shuffle makes another. The templates are
-  personas: Atlas, Scout, Sweep, Hawk and Launch. While its bot works,
-  the avatar hops, glances round and blinks; idle, it keeps still (a
-  window draws every frame while anything moves); needing the user, it frets (brows, a few wobbles, an amber
-  dot); its thread gone, it sleeps.
+  `render.ts` makes the pictures, in the background, one at a time: a
+  still per state (idle, turned a little; asleep), and for a bot at work
+  its hop, three hops round (the third spins), thirty frames in a sheet
+  the window steps through (`BotAvatar`, `parts.tsx`), as a sprite. A
+  type's fur takes about five seconds to bake in QuickJS, once a session;
+  until then a still shows bot-avatars' smooth look. Each picture is kept
+  in the plugin's database (48 MB at most, the oldest used going first),
+  so it's drawn once. Pictures go to the window as bytes, never data:
+  URLs, which would swell a surface's recording past its 1 MB.
+
+  It moves only while its bot works: a window draws every frame while
+  anything animates, and a bot may sit in the sidebar for weeks. Needing
+  the user, it wobbles a few times as it's shown, with an amber dot; its
+  thread gone, it sleeps, dimmed, with a red one.
 - **In the sidebar, over the threads** (`sidebar.tsx`), as Capy lists
   its Captains first. Bots fill the thread list's slot `top` with a row
   each, which opens the bot's chat. They claim their threads (the

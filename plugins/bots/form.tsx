@@ -154,7 +154,7 @@ export function Form(): Child {
 							<ui.box style={phone.on ? {} : { flexGrow: 1, flexBasis: 0 }}>{labelled("Name", <ui.field key="name" value={d.name} placeholder="Atlas, Scout, Nova…" autoFocus onChange={rename} />)}</ui.box>
 							<ui.box style={phone.on ? {} : { flexGrow: 1.4, flexBasis: 0 }}>{labelled("Role", <ui.field key="role" value={d.role} placeholder="Keeps the apps healthy" onChange={(v) => (d.role = v)} />)}</ui.box>
 						</ui.box>,
-						<LookEditor key="look" value={d.avatar} name={d.name} onChange={(a) => ((d.avatar = a), (d.styled = true))} />,
+						<LookEditor key="look" value={d.avatar} name={d.name} onChange={(f) => ((d.avatar = f(d.avatar)), (d.styled = true))} />,
 					)}
 					{section(
 						"Work",

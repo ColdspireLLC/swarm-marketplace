@@ -1,30 +1,52 @@
-// A bot's avatar: a little plush character in its colour, of its shape,
-// with its face (eyes that blink and glance, or a symbol or an emoji),
-// markings dyed into its fur, a nose or a beak, and what it wears. This is
-// the choice; plush.ts draws its body (plush.wasm), face.ts its face.
-import type { IconName } from "swarm";
+// A bot's avatar: one of bot-avatars' eighteen 3D characters
+// (vendor/bot-avatars), in plush fur or glossy plastic, in its type's own
+// colour or one of the user's, with its eyes alone or a mouth too, and
+// what it wears (a hat, glasses, headphones, a bow tie). This is the
+// choice; render.ts draws it.
+import { botAvatarPresets } from "./vendor/bot-avatars/presets";
 
-export type Shape = "orb" | "bean" | "squircle" | "blob" | "ghost" | "flower" | "star" | "hex" | "drop" | "cloud" | "clover" | "pebble" | "triangle";
-export type Expression = "calm" | "dots" | "happy" | "smile" | "wink" | "sleepy" | "wide" | "cyclops" | "visor" | "none" | "icon" | "emoji";
-export type Accessory = "none" | "antenna" | "sprout" | "ears" | "roundEars" | "halo" | "horns" | "crown" | "spark";
-export type Marking = "none" | "tuxedo" | "belly" | "muzzle" | "patches" | "stripe" | "spots";
-export type Tone = "white" | "light" | "dark" | "black";
-export type Nose = "none" | "beak" | "button" | "cat" | "snout";
+export type BodyType = "clover" | "flower" | "triangle" | "square" | "blob" | "ghost" | "circle" | "drop" | "star" | "droid" | "mech" | "alien" | "hexagon" | "cat" | "cloud" | "pill" | "pebble" | "puddle";
+export type Face = "eyes" | "mouth";
+export type Hat = "none" | "beret" | "beanie" | "party" | "crown";
+export type Glasses = "none" | "round" | "square" | "shades";
+export type Material = "fabric" | "plastic";
 
 export interface Avatar {
-	shape: Shape;
-	/** A colour's id (COLORS). */
+	type: BodyType;
+	/** A colour's id (COLORS), a colour of its own as #rrggbb, or "" for its type's own. */
 	color: string;
-	face: Expression;
-	accessory: Accessory;
-	/** Markings in a second tone over the body (a penguin's tuxedo, a fox's muzzle), and its nose or beak. */
-	marking: Marking;
-	tone: Tone;
-	nose: Nose;
-	/** With face "icon", one of Swarm's icons drawn on it; with "emoji", an emoji. */
-	icon?: string;
-	emoji?: string;
+	face: Face;
+	hat: Hat;
+	glasses: Glasses;
+	headphones: boolean;
+	bowTie: boolean;
+	material: Material;
 }
+
+const presets = botAvatarPresets as { [t in BodyType]: { label: string; color: string; faceX: number; faceY: number; faceScale: number; brightness?: number; saturation?: number } };
+
+export const TYPES: { id: BodyType; name: string }[] = (Object.keys(presets) as BodyType[]).map((id) => ({ id, name: presets[id].label }));
+export const FACES: { id: Face; name: string }[] = [
+	{ id: "eyes", name: "Eyes" },
+	{ id: "mouth", name: "Eyes and mouth" },
+];
+export const HATS: { id: Hat; name: string }[] = [
+	{ id: "none", name: "None" },
+	{ id: "beret", name: "Beret" },
+	{ id: "beanie", name: "Beanie" },
+	{ id: "party", name: "Party hat" },
+	{ id: "crown", name: "Crown" },
+];
+export const GLASSES: { id: Glasses; name: string }[] = [
+	{ id: "none", name: "None" },
+	{ id: "round", name: "Round" },
+	{ id: "square", name: "Square" },
+	{ id: "shades", name: "Shades" },
+];
+export const MATERIALS: { id: Material; name: string }[] = [
+	{ id: "fabric", name: "Plush" },
+	{ id: "plastic", name: "Plastic" },
+];
 
 export interface Colour {
 	id: string;
@@ -32,101 +54,39 @@ export interface Colour {
 	hex: string;
 }
 
-/** The colours, solid, as Radix's ninth steps have them. */
+/** The colours to pick from, beside each type's own: bot-avatars' palette, then a few deeper ones. */
 export const COLORS: Colour[] = [
-	{ id: "violet", name: "Violet", hex: "#6E56CF" },
-	{ id: "indigo", name: "Indigo", hex: "#3E63DD" },
-	{ id: "blue", name: "Blue", hex: "#0090FF" },
-	{ id: "cyan", name: "Cyan", hex: "#00A2C7" },
-	{ id: "teal", name: "Teal", hex: "#12A594" },
-	{ id: "green", name: "Green", hex: "#30A46C" },
-	{ id: "lime", name: "Lime", hex: "#99D52A" },
-	{ id: "yellow", name: "Yellow", hex: "#FFE629" },
-	{ id: "amber", name: "Amber", hex: "#FFC53D" },
+	{ id: "sky", name: "Sky", hex: "#41C4FF" },
+	{ id: "mint", name: "Mint", hex: "#2FCB7A" },
+	{ id: "magenta", name: "Magenta", hex: "#DC48FF" },
+	{ id: "lavender", name: "Lavender", hex: "#9A62FF" },
+	{ id: "teal", name: "Teal", hex: "#1ED3C6" },
+	{ id: "butter", name: "Butter", hex: "#EFDB8E" },
+	{ id: "lime", name: "Lime", hex: "#9CD66A" },
+	{ id: "coral", name: "Coral", hex: "#EB7575" },
+	{ id: "apricot", name: "Apricot", hex: "#EAA06F" },
+	{ id: "periwinkle", name: "Periwinkle", hex: "#ACAAF3" },
+	{ id: "pink", name: "Pink", hex: "#EE8BDB" },
+	{ id: "sage", name: "Sage", hex: "#ABC793" },
+	{ id: "slate", name: "Slate", hex: "#95A6C4" },
+	{ id: "cloud", name: "Cloud", hex: "#D5DBEA" },
+	{ id: "white", name: "White", hex: "#F4F2FA" },
+	{ id: "red", name: "Red", hex: "#E5484D" },
 	{ id: "orange", name: "Orange", hex: "#F76B15" },
-	{ id: "tomato", name: "Tomato", hex: "#E54D2E" },
-	{ id: "crimson", name: "Crimson", hex: "#E93D82" },
-	{ id: "pink", name: "Pink", hex: "#D6409F" },
-	{ id: "purple", name: "Purple", hex: "#8E4EC6" },
-	{ id: "brown", name: "Brown", hex: "#AD7F58" },
-	{ id: "slate", name: "Slate", hex: "#8B8D98" },
 	{ id: "black", name: "Black", hex: "#2B2B31" },
-	{ id: "silver", name: "Silver", hex: "#CDCED6" },
-];
-
-export const SHAPES: { id: Shape; name: string }[] = [
-	{ id: "orb", name: "Orb" },
-	{ id: "bean", name: "Bean" },
-	{ id: "squircle", name: "Block" },
-	{ id: "blob", name: "Blob" },
-	{ id: "ghost", name: "Ghost" },
-	{ id: "flower", name: "Flower" },
-	{ id: "star", name: "Star" },
-	{ id: "hex", name: "Hex" },
-	{ id: "drop", name: "Drop" },
-	{ id: "cloud", name: "Cloud" },
-	{ id: "clover", name: "Clover" },
-	{ id: "pebble", name: "Pebble" },
-	{ id: "triangle", name: "Triangle" },
-];
-
-export const FACES: { id: Expression; name: string }[] = [
-	{ id: "calm", name: "Calm" },
-	{ id: "dots", name: "Dots" },
-	{ id: "happy", name: "Happy" },
-	{ id: "smile", name: "Smile" },
-	{ id: "wink", name: "Wink" },
-	{ id: "sleepy", name: "Sleepy" },
-	{ id: "wide", name: "Wide eyes" },
-	{ id: "cyclops", name: "One eye" },
-	{ id: "visor", name: "Visor" },
-	{ id: "none", name: "None" },
-	{ id: "icon", name: "Symbol" },
-	{ id: "emoji", name: "Emoji" },
-];
-
-export const ACCESSORIES: { id: Accessory; name: string }[] = [
-	{ id: "none", name: "None" },
-	{ id: "antenna", name: "Antenna" },
-	{ id: "sprout", name: "Sprout" },
-	{ id: "ears", name: "Pointy ears" },
-	{ id: "roundEars", name: "Round ears" },
-	{ id: "halo", name: "Halo" },
-	{ id: "horns", name: "Horns" },
-	{ id: "crown", name: "Crown" },
-	{ id: "spark", name: "Spark" },
-];
-
-export const MARKINGS: { id: Marking; name: string }[] = [
-	{ id: "none", name: "None" },
-	{ id: "tuxedo", name: "Tuxedo" },
-	{ id: "belly", name: "Belly" },
-	{ id: "muzzle", name: "Muzzle" },
-	{ id: "patches", name: "Eye patches" },
-	{ id: "stripe", name: "Stripe" },
-	{ id: "spots", name: "Spots" },
-];
-
-export const TONES: { id: Tone; name: string }[] = [
-	{ id: "white", name: "White" },
-	{ id: "light", name: "Light" },
-	{ id: "dark", name: "Dark" },
-	{ id: "black", name: "Black" },
-];
-
-export const NOSES: { id: Nose; name: string }[] = [
-	{ id: "none", name: "None" },
-	{ id: "beak", name: "Beak" },
-	{ id: "button", name: "Button" },
-	{ id: "cat", name: "Whiskers" },
-	{ id: "snout", name: "Snout" },
 ];
 
 /** A colour of its own, as #rrggbb, rather than one of COLORS's. */
 export const isHex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
 
-/** A colour by its id, or a colour of its own by its #rrggbb. */
-export const colour = (id: string): Colour => (isHex(id) ? { id, name: "Custom", hex: id.toUpperCase() } : (COLORS.find((c) => c.id === id) ?? COLORS[0]!));
+/** A type's preset: its colour, where its face sits, its light. */
+export const presetOf = (t: BodyType) => presets[t] ?? presets.clover;
+
+/** The colour an avatar is drawn in: its type's own for "", one of COLORS by id, or its own #rrggbb. */
+export function colour(a: Pick<Avatar, "type" | "color">): Colour {
+	if (isHex(a.color)) return { id: a.color, name: "Custom", hex: a.color.toUpperCase() };
+	return COLORS.find((c) => c.id === a.color) ?? { id: "", name: "Its own", hex: presetOf(a.type).color };
+}
 
 export interface Hsv {
 	/** 0 to 360. */
@@ -150,8 +110,6 @@ export function hsvToHex({ h, s, v }: Hsv): string {
 	return "#" + [r, g, b].map((n) => Math.round((n + m) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
-// Colours worked out of a colour: its shades, how light it is.
-
 function rgb(hex: string): [number, number, number] {
 	const n = parseInt(hex.slice(1), 16);
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
@@ -168,30 +126,15 @@ export function luminance(hex: string): number {
 	return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
 
-/** Animals to start from: each a whole look, to change from there. */
-export const ANIMALS: { id: string; name: string; avatar: Avatar }[] = [
-	{ id: "penguin", name: "Penguin", avatar: { shape: "bean", color: "black", face: "dots", accessory: "none", marking: "tuxedo", tone: "white", nose: "beak" } },
-	{ id: "fox", name: "Fox", avatar: { shape: "orb", color: "orange", face: "calm", accessory: "ears", marking: "muzzle", tone: "white", nose: "button" } },
-	{ id: "panda", name: "Panda", avatar: { shape: "orb", color: "silver", face: "dots", accessory: "roundEars", marking: "patches", tone: "black", nose: "button" } },
-	{ id: "owl", name: "Owl", avatar: { shape: "squircle", color: "brown", face: "wide", accessory: "ears", marking: "patches", tone: "light", nose: "beak" } },
-	{ id: "cat", name: "Cat", avatar: { shape: "orb", color: "slate", face: "calm", accessory: "ears", marking: "none", tone: "white", nose: "cat" } },
-	{ id: "bear", name: "Bear", avatar: { shape: "blob", color: "brown", face: "dots", accessory: "roundEars", marking: "muzzle", tone: "light", nose: "button" } },
-	{ id: "pig", name: "Pig", avatar: { shape: "orb", color: "pink", face: "happy", accessory: "ears", marking: "none", tone: "white", nose: "snout" } },
-	{ id: "chick", name: "Chick", avatar: { shape: "drop", color: "yellow", face: "dots", accessory: "none", marking: "belly", tone: "light", nose: "beak" } },
-	{ id: "frog", name: "Frog", avatar: { shape: "blob", color: "green", face: "wide", accessory: "none", marking: "belly", tone: "light", nose: "none" } },
-];
+/** The avatar's colour: for what's tinted after the bot (its page's band, its row's wash). */
+export const tint = (a: Avatar) => colour(a).hex;
 
-const pick = <T>(xs: readonly T[], n: number): T => xs[Math.abs(n) % xs.length]!;
-
-/** An avatar of its own for a name: the same name, the same avatar, until shuffled (seed). */
-export function generate(name: string, seed = 0): Avatar {
-	const h = hash(`${name.trim().toLowerCase()}#${seed}`);
-	const faces: Expression[] = ["calm", "calm", "happy", "smile", "wink", "wide", "cyclops", "visor", "dots"];
-	const accessories: Accessory[] = ["none", "none", "antenna", "sprout", "ears", "halo", "horns", "crown", "spark"];
-	const colors = COLORS.filter((c) => c.id !== "silver" && c.id !== "slate" && c.id !== "black");
-	// One in four is an animal.
-	if ((h >>> 20) % 4 === 0) return { ...pick(ANIMALS, h >> 22).avatar };
-	return { shape: pick(SHAPES, h).id, color: pick(colors, h >> 4).id, face: pick(faces, h >> 9), accessory: pick(accessories, h >> 13), marking: "none", tone: "white", nose: "none" };
+/** In words: "A plush lavender circle with a beret and round glasses". */
+export function describe(a: Avatar): string {
+	const c = colour(a);
+	const wears = [a.hat !== "none" && `a ${HATS.find((h) => h.id === a.hat)!.name.toLowerCase()}`, a.glasses !== "none" && `${GLASSES.find((g) => g.id === a.glasses)!.name.toLowerCase()} glasses`, a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
+	return `A ${a.material === "plastic" ? "plastic" : "plush"} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;
 }
 
 function hash(s: string): number {
@@ -200,8 +143,55 @@ function hash(s: string): number {
 	return h;
 }
 
-/** The avatar's colour: for what's tinted after the bot (its page's band, its row's wash). */
-export const tint = (a: Avatar) => colour(a.color).hex;
+const pick = <T>(xs: readonly T[], n: number): T => xs[Math.abs(n) % xs.length]!;
 
-/** An icon to draw on an avatar whose face is a symbol. */
-export const iconOf = (a: Avatar) => (a.icon || "robot") as IconName;
+/** An avatar of its own for a name: the same name, the same avatar, until shuffled (seed). Mostly its type's own colour, now and then something to wear. */
+export function generate(name: string, seed = 0): Avatar {
+	const h = hash(`${name.trim().toLowerCase()}#${seed}`);
+	const u = (shift: number, n: number) => ((h >>> shift) & 0xff) % n;
+	return {
+		type: pick(TYPES, h).id,
+		color: u(5, 4) === 0 ? pick(COLORS, h >> 9).id : "",
+		face: u(13, 3) === 0 ? "mouth" : "eyes",
+		hat: u(16, 4) === 0 ? pick(HATS.slice(1), h >> 18).id : "none",
+		glasses: u(20, 5) === 0 ? pick(GLASSES.slice(1), h >> 22).id : "none",
+		headphones: u(24, 9) === 0,
+		bowTie: u(26, 9) === 0,
+		material: "fabric",
+	};
+}
+
+const OLD_SHAPES: { [k: string]: BodyType } = { orb: "circle", bean: "pill", squircle: "square", blob: "blob", ghost: "ghost", flower: "flower", star: "star", hex: "hexagon", drop: "drop", cloud: "cloud", clover: "clover", pebble: "pebble", triangle: "triangle" };
+const OLD_COLORS: { [k: string]: string } = { violet: "lavender", indigo: "periwinkle", blue: "sky", cyan: "teal", green: "mint", yellow: "butter", amber: "apricot", tomato: "red", crimson: "pink", purple: "magenta", brown: "apricot", silver: "cloud" };
+
+/** An avatar as it was kept, made one of these: a bot made before the 3D characters (a shape, a face, an accessory, markings) is given the nearest. */
+export function avatarOf(raw: unknown): Avatar {
+	const o = (raw && typeof raw === "object" ? raw : {}) as { [k: string]: unknown };
+	const str = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+	if (TYPES.some((t) => t.id === o.type)) {
+		const c = str("color");
+		return {
+			type: o.type as BodyType,
+			color: isHex(c) ? c.toUpperCase() : COLORS.some((x) => x.id === c) ? c : "",
+			face: o.face === "mouth" ? "mouth" : "eyes",
+			hat: HATS.some((x) => x.id === o.hat) ? (o.hat as Hat) : "none",
+			glasses: GLASSES.some((x) => x.id === o.glasses) ? (o.glasses as Glasses) : "none",
+			headphones: o.headphones === true,
+			bowTie: o.bowTie === true,
+			material: o.material === "plastic" ? "plastic" : "fabric",
+		};
+	}
+	// Before: ears made a cat, an antenna a droid, a crown stays one, a smile shows the mouth.
+	const acc = str("accessory");
+	const c = str("color");
+	return {
+		type: acc === "ears" || acc === "roundEars" ? "cat" : acc === "antenna" ? "droid" : (OLD_SHAPES[str("shape")] ?? "clover"),
+		color: isHex(c) ? c.toUpperCase() : (OLD_COLORS[c] ?? (COLORS.some((x) => x.id === c) ? c : "")),
+		face: ["smile", "happy", "wink"].includes(str("face")) ? "mouth" : "eyes",
+		hat: acc === "crown" ? "crown" : "none",
+		glasses: str("face") === "visor" ? "shades" : "none",
+		headphones: false,
+		bowTie: false,
+		material: "fabric",
+	};
+}
