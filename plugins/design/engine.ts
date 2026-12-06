@@ -437,7 +437,7 @@ async function openNative(work: string): Promise<Session | null> {
 	return s;
 }
 
-/** A canvas whose page runs the stage: what it tells heard, what it could undo before it moved given back, its design loaded. */
+/** A canvas whose page runs the stage: what it tells heard, what it could undo before it moved given back, its design loaded, what was selected selected again. */
 async function started(s: Session) {
 	const c = carried.get(s.work);
 	if (c) {
@@ -448,21 +448,24 @@ async function started(s: Session) {
 	}
 	void hear(s);
 	await load(s);
+	// A frame or element gone meanwhile is no longer selected.
+	if (c?.sel) await stage(s, "select", c.sel.frame, c.sel.kind === "element" ? c.sel.ids : []).catch(() => {});
 	// Only now is it anyone's to call: a call made while its frames load would draw what the load then clears.
 	s.opened = true;
 }
 
 /**
- * What a canvas could undo, kept as its page moves to the other engine
- * (into a window that opened, out of one that closed) until it opens
- * there: a canvas that doesn't open again lets it go as it would idle.
+ * What a canvas could undo and what was selected in it, kept as its page
+ * moves to the other engine or window (into a window that opened or the
+ * user turned to, out of one that closed) until it opens there: a canvas
+ * that doesn't open again lets it go as it would idle.
  */
-const carried = new Map<string, { undo: Step[]; redo: Step[]; tool: Session["tool"]; at: number }>();
+const carried = new Map<string, { undo: Step[]; redo: Step[]; tool: Session["tool"]; sel: Selection | null; at: number }>();
 
 /** Closes a canvas whose page is moving to the other engine: it opens again there as it's next drawn or used. */
 function moved(s: Session) {
 	if (s.closed) return;
-	if (s.undo.length || s.redo.length) carried.set(s.work, { undo: s.undo, redo: s.redo, tool: s.tool, at: Date.now() });
+	if (s.undo.length || s.redo.length || s.sel) carried.set(s.work, { undo: s.undo, redo: s.redo, tool: s.tool, sel: s.sel, at: Date.now() });
 	drop(s);
 }
 
