@@ -2,7 +2,7 @@
 	"$schema": "./plugin.schema.json",
 	"id": "simulators",
 	"name": "Simulators",
-	"version": "0.4.1",
+	"version": "0.4.2",
 	"engines": {
 		"swarm": ">=0.4.0"
 	},
