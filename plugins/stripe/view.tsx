@@ -13,7 +13,7 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A phone's card: a shade off the page, rounded, no border and no clip (a clip under Android's stretch costs a mask pass a frame). */
-export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: 10 };
+export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 
 export const faint: Style = { fontSize: "small", color: "text3", whiteSpace: "nowrap" };
 export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" };
@@ -47,9 +47,7 @@ export const dot = (tone: api.Tone | "accent", label: string, live = false): Chi
 export function empty(icon: IconName, title: string, sub = "", action?: Child): Child {
 	return (
 		<ui.box style={{ marginTop: "auto", marginBottom: "auto", alignSelf: "center", maxWidth: 340, padding: 16, gap: 6, alignItems: "center" }}>
-			<ui.box style={{ width: 40, height: 40, borderRadius: "card", backgroundColor: "color-mix(in srgb, text 6%, transparent)", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
-				<ui.icon icon={icon} style={{ width: 18, height: 18, color: "text2" }} />
-			</ui.box>
+			<ui.icon icon={icon} style={{ width: 22, height: 22, color: "text3", marginBottom: 4 }} />
 			<ui.text style={{ fontWeight: 500, textAlign: "center" }}>{title}</ui.text>
 			{sub ? <ui.text style={{ fontSize: "small", color: "text2", textAlign: "center" }}>{sub}</ui.text> : null}
 			{action ? <ui.box style={{ marginTop: 8 }}>{action}</ui.box> : null}
@@ -103,8 +101,8 @@ export function problem(text: string): Child {
 /** Swarm's own search field: Escape and × clear it. */
 export const searchField = (key: string, value: string, placeholder: string, set: (v: string) => void): Child => <ui.search key={key} value={value} placeholder={placeholder} onChange={set} />;
 
-/** A phone's section heading: caption, uppercase, semibold, faint. */
-const phoneHeading: Style = { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", paddingLeft: 4 };
+/** A phone's section heading, as Swarm's: small, medium, faint, sentence case. */
+const phoneHeading: Style = { fontSize: "small", fontWeight: 500, color: "text3", paddingLeft: 4 };
 
 /** A section's heading, with what acts on it at its end. */
 export const sectionHead = (title: string, ...end: Child[]): Child => (
@@ -495,7 +493,7 @@ export function shares(key: string, title: string, rows: { key: string; name: st
 
 /** An id as Stripe's dashboard shows one: monospace, faint, copied on a click. */
 export const idChip = (id: string): Child => (
-	<ui.pressable key={`id-${id}`} label={`Copy ${id}`} tooltip="Copy" onClick={() => { ui.copy(id); ui.toast(`Copied ${id}.`); }} style={{ flexDirection: "row", gap: 4, alignItems: "center", padding: "1 6", borderRadius: "control", backgroundColor: "color-mix(in srgb, text 5%, transparent)", hover: { backgroundColor: "hover" }, flexShrink: 1, minWidth: 0 }}>
+	<ui.pressable key={`id-${id}`} label={`Copy ${id}`} tooltip="Copy" onClick={() => { ui.copy(id); ui.toast(`Copied ${id}.`); }} style={{ flexDirection: "row", gap: 4, alignItems: "center", padding: "1 6", borderRadius: 4, backgroundColor: "color-mix(in srgb, text 5%, transparent)", hover: { backgroundColor: "hover" }, flexShrink: 1, minWidth: 0 }}>
 		<ui.text style={{ fontFamily: "mono", fontSize: 11.5, color: "text2", ...line }}>{id}</ui.text>
 		<ui.icon icon="copy" style={{ width: 11, height: 11, color: "text3", flexShrink: 0 }} />
 	</ui.pressable>
@@ -511,7 +509,7 @@ export function jsonBox(key: string, obj: unknown, height = 420): Child {
 	return (
 		<ui.box key={key} style={{ position: "relative", minWidth: 0 }}>
 			<ui.source key="src" text={text} language="json" style={{ maxHeight: height, minHeight: 80 }} />
-			<ui.box style={{ position: "absolute", top: 6, right: 6, flexDirection: "row", gap: 2, padding: 2, borderRadius: "control", backgroundColor: "raised", boxShadow: "inset 0 0 0 1px divider" }}>
+			<ui.box style={{ position: "absolute", top: 6, right: 6, flexDirection: "row", gap: 2, padding: 2, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)" }}>
 				<ui.iconButton icon="copy" label="Copy the JSON" onClick={() => { ui.copy(text); ui.toast("Copied the JSON."); }} style={{ width: 24, height: 24 }} />
 			</ui.box>
 		</ui.box>

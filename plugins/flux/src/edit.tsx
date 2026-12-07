@@ -101,7 +101,7 @@ export function DescriptionEditor({ flux, issue, markdown, html = "", image }: {
 	if (has) {
 		return (
 			<ui.box style={{ gap: 14, minHeight: phone ? 0 : "50vh" }}>
-				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", padding: "s3 s4", borderRadius: "control", backgroundColor: "hover" }}>
+				<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", padding: "s3 s4", borderRadius: "card", backgroundColor: "hover" }}>
 					<ui.icon icon="info" style={{ width: 14, height: 14, color: "text2", flexShrink: 0, marginTop: 1 }} />
 					<ui.text style={{ flex: 1, minWidth: 0, fontSize: "small", color: "text2" }}>{`This description has ${has}, which Swarm can't edit without changing. Edit it in Flux.`}</ui.text>
 					<ui.link label="Edit in Flux" href={flux.issueUrl(issue)} style={{ fontSize: "small" }} />
@@ -148,7 +148,7 @@ export function CommentEditor({ flux, issue, image }: { flux: Flux; issue: Issue
 			<ui.box style={{ marginTop: 8, flexShrink: 0 }}>
 				<Avatar member={me} size={20} />
 			</ui.box>
-			<ui.box style={{ flex: 1, minWidth: 0, gap: 0, borderRadius: "control", border: "1px solid border", backgroundColor: "raised" }}>
+			<ui.box style={{ flex: 1, minWidth: 0, gap: 0, borderRadius: "card", border: "1px solid border", backgroundColor: "raised" }}>
 				<ui.box style={{ padding: 8 }}>
 					<ui.editor
 						key={key}

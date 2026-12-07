@@ -157,7 +157,7 @@ function agentsCard(): Child {
 	return (
 		<ui.card padding="s5 s6" gap="s4">
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-				<ui.icon icon="bot" style={{ width: 16, height: 16, color: "text2", alignSelf: "flex-start", marginTop: 1, flexShrink: 0 }} />
+				<ui.icon icon="bot" style={{ width: 14, height: 14, color: "text2", alignSelf: "flex-start", marginTop: 2, flexShrink: 0 }} />
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 					<ui.text style={{ fontWeight: 500 }}>Let agents set things up</ui.text>
 					<ui.text style={{ fontSize: "small", color: "text2" }}>{detail}</ui.text>
@@ -207,7 +207,7 @@ function tokenCard(): Child {
 	return (
 		<ui.card padding="s0" gap="s0">
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6" }}>
-				<ui.icon icon="key" style={{ width: 16, height: 16, color: "text2" }} />
+				<ui.icon icon="key" style={{ width: 14, height: 14, color: "text2" }} />
 				<ui.text style={{ fontWeight: 500, flex: 1 }}>What the token may do</ui.text>
 				<ui.iconButton icon="refresh" label="Ask again" busy={token.checking} onClick={() => void checkToken()} />
 			</ui.box>

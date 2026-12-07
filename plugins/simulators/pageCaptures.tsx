@@ -44,7 +44,7 @@ function tile(c: Capture, compact: boolean): Child {
 	const width = Math.round(h * (size ? size.w / size.h : 0.46));
 	const said = `${c.kind === "mp4" ? "Recording" : "Screenshot"} of ${c.name}, ${ago(c.at, Date.now())}${c.thread ? `, by ${title(c.thread)}` : ""}`;
 	return (
-		<ui.pressable key={c.id} label={said} role={strip.selecting ? "checkbox" : "button"} checked={strip.selecting ? picked : undefined} onClick={() => openCapture(c)} style={{ position: "relative", height: h, width, flexShrink: 0, borderRadius: 8, overflow: "hidden", backgroundColor: "black", border: picked ? "2px solid accent" : "1px solid border", hover: { borderColor: picked ? "accent" : "borderStrong" } }}>
+		<ui.pressable key={c.id} label={said} role={strip.selecting ? "checkbox" : "button"} checked={strip.selecting ? picked : undefined} onClick={() => openCapture(c)} style={{ position: "relative", height: h, width, flexShrink: 0, borderRadius: "control", overflow: "hidden", backgroundColor: "black", border: picked ? "2px solid accent" : "1px solid border", hover: { borderColor: picked ? "accent" : "borderStrong" } }}>
 			{t ? <ui.image src={t} alt={said} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <ui.box style={{ height: "100%", width: "100%", backgroundColor: "hover", animation: c.size ? { name: "shimmer" } : undefined }} />}
 			{c.kind === "mp4" ? (
 				<ui.box style={{ position: "absolute", left: 4, bottom: 4, flexDirection: "row", alignItems: "center", gap: 3, padding: "1px 5px", borderRadius: 4, backgroundColor: "rgba(0,0,0,0.65)" }}>
@@ -142,7 +142,7 @@ export function viewerBody(): Child {
 				<ui.text style={{ fontWeight: 500 }}>{`${c.kind === "mp4" ? "Recording" : "Screenshot"} of ${c.name}`}</ui.text>
 				<ui.text style={{ fontSize: "small", color: "text2" }}>{[ago(c.at, Date.now()), c.secs ? clock(c.secs) : "", c.thread ? `taken by ${title(c.thread)}` : "", c.title ?? ""].filter(Boolean).join(" · ")}</ui.text>
 			</ui.box>
-			<ui.box style={{ position: "relative", height: 520, borderRadius: 10, backgroundColor: "black", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+			<ui.box style={{ position: "relative", height: 520, borderRadius: "card", backgroundColor: "black", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
 				{video ?? (pic || t ? <ui.image src={(pic ?? t)!} alt={c.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <ui.spinner />)}
 				{c.kind === "mp4" && !video ? (
 					<ui.box style={{ position: "absolute", bottom: 12, padding: "4px 10px", borderRadius: 6, backgroundColor: "rgba(0,0,0,0.65)" }}>

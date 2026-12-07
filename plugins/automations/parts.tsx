@@ -19,9 +19,10 @@ export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis
 export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
-const desktopCard: Style = { borderRadius: "card", boxShadow: "inset 0 0 0 1px divider", overflow: "hidden" };
+/** A card, as Swarm's: tonal (the text a little into the page's), no outline, panel-rounded. */
+const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" };
 /** A phone's card: a shade off the page, rounded, no border, and no clip (a clip under Android's stretch costs a mask pass a frame). */
-const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: 10 };
+const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 export const card: Style = desktopCard;
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 const desktopColumn: Style = { maxWidth: 760, width: "100%", alignSelf: "center", paddingLeft: 32, paddingRight: 32 };
@@ -33,7 +34,7 @@ export const divide = (divided: boolean): Style => (!divided ? {} : phone.on ? {
 /** On a phone, the inset line above a row of a card. */
 export const insetLine = (divided: boolean, inset = 14): Child => (divided && phone.on ? <ui.box style={{ height: 1, marginLeft: inset, backgroundColor: "divider" }} /> : null);
 export const top: Style = { flexDirection: "row", height: 44, flexShrink: 0, alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 8 };
-export const title: Style = { fontSize: 20, fontWeight: 500, whiteSpace: "nowrap" };
+export const title: Style = { fontSize: 20, fontWeight: 600, whiteSpace: "nowrap" };
 
 /** The projects' names, as Projects last said. */
 export const projectNames = ui.store(new Map<string, string>());
@@ -137,9 +138,7 @@ export function strip(list: Run[], n = 8, height = 14): Child {
 export function empty(icon: IconName, heading: string, sub = "", action?: Child): Child {
 	return (
 		<ui.box style={{ alignSelf: "center", maxWidth: 340, padding: "s8 s4", gap: 6, alignItems: "center" }}>
-			<ui.box style={{ width: 40, height: 40, borderRadius: "card", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
-				<ui.icon icon={icon} style={{ width: 18, height: 18, color: "text2" }} />
-			</ui.box>
+			<ui.icon icon={icon} style={{ width: 22, height: 22, color: "text3", marginBottom: 4 }} />
 			<ui.text style={{ fontWeight: 500, textAlign: "center" }}>{heading}</ui.text>
 			{sub ? <ui.text style={{ ...soft, textAlign: "center" }}>{sub}</ui.text> : null}
 			{action ? <ui.box style={{ marginTop: 8 }}>{action}</ui.box> : null}
@@ -172,7 +171,7 @@ export function fact(label: string, divided: boolean, ...value: Child[]): Child 
 export function heading(text: string, extra?: Child): Child {
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", minHeight: phone.on ? 28 : 24 }}>
-			<ui.text style={phone.on ? { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", whiteSpace: "nowrap", paddingLeft: 4 } : { fontSize: "small", fontWeight: 600, color: "text2", whiteSpace: "nowrap" }}>{text}</ui.text>
+			<ui.text style={phone.on ? { fontSize: "small", fontWeight: 500, color: "text3", whiteSpace: "nowrap", paddingLeft: 4 } : { fontSize: "small", fontWeight: 600, color: "text2", whiteSpace: "nowrap" }}>{text}</ui.text>
 			{extra}
 		</ui.box>
 	);

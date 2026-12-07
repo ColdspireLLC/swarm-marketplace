@@ -7,7 +7,7 @@ import { ui, type Child, type Style } from "swarm";
 import { download, isDownloading } from "./chromium";
 import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, watched, type Selection, type Session } from "./engine";
 import { inspector, outline, type Place } from "./inspector";
-import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, viewOf, type View } from "./kit";
+import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, tile as emptyTile, viewOf, type View } from "./kit";
 import * as ops from "./ops";
 import * as store from "./store";
 import type { Work } from "./store";
@@ -69,7 +69,7 @@ function title(w: Work, v: View, o: Place): Child {
 		.filter((x) => x.id !== w.id)
 		.slice(0, 12);
 	return (
-		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "full", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 			<ui.icon icon="brush" style={{ width: 14, height: 14, color: "text2", flexShrink: 0 }} />
 			<ui.text style={{ fontSize: 13, fontWeight: 600, ...line }}>{w.title}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
@@ -105,7 +105,7 @@ function floaters(s: Session): Child[] {
 		<ui.box key="zoom" style={{ position: "absolute", right: 12, top: 12, pointerEvents: "none" }}>
 			<ui.box style={{ ...floating, padding: 3, gap: 0 }}>
 				{iconPress("icons/minus.svg", "Zoom out", () => act(() => zoom(s, "out")), { size: 26 })}
-				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "control", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", fontVariantNumeric: "tabular-nums" }}>{`${Math.round(s.zoom * 100)}%`}</ui.text>
 					<ui.item label="Fit the design" shortcut="1" onClick={() => act(() => zoom(s, "fit"))} />
 					<ui.item label="Fit the selection's frame" shortcut="2" onClick={() => act(() => zoom(s, "selection"))} />
@@ -225,14 +225,16 @@ export function canvas(w: Work, o: Place): Child {
 	// a phone, the canvas with the inspector under it, as beside a thread.
 	return (
 		<ui.box style={{ flex: 1, minHeight: 0, minWidth: 0, alignSelf: "stretch" }}>
-			<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
-				{title(w, v, o)}
-				<ui.box style={{ flex: 1 }} />
-				<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>
-			</ui.box>
+			{o.headed ? null : (
+				<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
+					{title(w, v, o)}
+					<ui.box style={{ flex: 1 }} />
+					<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>
+				</ui.box>
+			)}
 			<ui.box style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
 				<ui.box key="layers" style={{ width: 240, flexShrink: 0, minHeight: 0, borderRight: "1px solid divider", display: "none", media: [{ minWidth: LAYERS_FROM, style: { display: "flex" } }] }}>
-					{outline(w, s, v, true, <ui.box style={{ flexDirection: "row", alignItems: "center", height: 44, padding: "0 6px", flexShrink: 0 }}>{title(w, v, o)}</ui.box>)}
+					{outline(w, s, v, true, o.headed ? undefined : <ui.box style={{ flexDirection: "row", alignItems: "center", height: 44, padding: "0 6px", flexShrink: 0 }}>{title(w, v, o)}</ui.box>)}
 				</ui.box>
 				<ui.box key="middle" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
 					{board}
@@ -255,9 +257,7 @@ export function panel(thread: string): Child {
 		<ui.scroll style={{ flex: 1 }}>
 			<ui.box style={{ padding: "40px 20px 24px", gap: 20, alignItems: "center" }}>
 				<ui.box style={{ alignItems: "center", gap: 6 }}>
-					<ui.box style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "accentSoft", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
-						<ui.icon icon="brush" tone="accent" />
-					</ui.box>
+					{emptyTile("brush")}
 					<ui.text style={{ fontWeight: 600 }}>No design in this thread yet</ui.text>
 					<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 340, fontSize: 13 }}>Ask the agent for one: type /design and what to draw. It draws frames here, which you select, comment on and edit.</ui.text>
 				</ui.box>
@@ -327,7 +327,7 @@ export function turnCard(m: { thread: string; turn: number; work: string; create
 	const did = [drew.length ? `Drew ${few(drew)}` : "", changed.length ? `${drew.length ? "changed" : "Changed"} ${few(changed)}` : "", gone && !drew.length && !changed.length ? "Its frames were deleted since" : ""].filter(Boolean).join(" · ");
 	const shown = [...m.created, ...m.updated].filter((id) => name(id)).slice(0, 3);
 	const more = m.created.length + m.updated.length - gone - shown.length;
-	const tile = { width: 176, height: 110, borderRadius: 8, overflow: "hidden", backgroundColor: "field", boxShadow: "0 0 0 1px border", flexShrink: 0 } as const;
+	const tile = { width: 176, height: 110, borderRadius: "control", overflow: "hidden", backgroundColor: "field", boxShadow: "0 0 0 1px border", flexShrink: 0 } as const;
 	return (
 		<ui.card title={w.title} icon="brush">
 			<ui.box style={{ gap: 10 }}>
@@ -378,7 +378,7 @@ function workCard(w: Work): Child {
 	const cover = w.frames[0];
 	const bytes = cover ? thumb(w.id, cover.id) : null;
 	return (
-		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: 10, backgroundColor: "bg", boxShadow: "0 0 0 1px border", overflow: "hidden", hover: { boxShadow: "0 0 0 1px borderStrong, 0 6px 18px rgba(0,0,0,0.08)" }, transition: { duration: 140, colors: true } }}>
+		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", overflow: "hidden", hover: { boxShadow: "0 0 0 1px borderStrong, 0 6px 18px rgba(0,0,0,0.08)" }, transition: { duration: 140, colors: true } }}>
 			<ui.pressable label={`Open ${w.title}`} href={`swarm://plugin/design/w/${w.id}`} style={{ height: 158, alignItems: "stretch", justifyContent: "flex-start", backgroundColor: "field", borderBottom: "1px solid divider" }}>
 				{bytes ? <ui.image src={bytes} alt={w.title} style={{ width: "100%", height: 158, objectFit: "cover" }} /> : <ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ui.icon icon="brush" tone="muted" /></ui.box>}
 			</ui.pressable>
@@ -387,7 +387,7 @@ function workCard(w: Work): Child {
 					<ui.text style={{ fontSize: 13, fontWeight: 500, ...line }}>{w.title}</ui.text>
 					<ui.text style={{ ...small, ...line }}>{`${w.frames.length} frame${w.frames.length === 1 ? "" : "s"} · ${ago(w.updated)}${w.open ? ` · ${w.open} open comment${w.open === 1 ? "" : "s"}` : ""}`}</ui.text>
 				</ui.box>
-				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" size="sm" />
 					<ui.item label="Open" icon="maximize" href={`swarm://plugin/design/w/${w.id}`} />
 					<ui.item label="Duplicate" icon="copy" onClick={() => act(() => store.duplicate(w.id))} />
@@ -414,17 +414,50 @@ function startDesign() {
 	act(() => saved);
 }
 
-/** Design's page: the library, or one design full size. */
-export function page(path: string, slot: string): Child {
+/**
+ * The page's title bar on a desktop, the whole of it (the page is bare): the library's name and New design, or
+ * a design's place in it, Design / its name, whose menu renames it, and the inspector's toggle where it isn't beside the canvas.
+ */
+function pageHead(w: Work | undefined): Child {
+	const bar = { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 16, paddingRight: 16 } as const;
+	if (!w) {
+		return (
+			<ui.box style={bar}>
+				<ui.text style={{ fontSize: 14, fontWeight: 600, ...line }}>Design</ui.text>
+				<ui.box style={{ flex: 1 }} />
+				{iconPress("plus", "New design", startDesign)}
+			</ui.box>
+		);
+	}
+	const v = viewOf(w.id);
+	const s = peek(w.id);
+	return (
+		<ui.box style={{ ...bar, paddingLeft: 10, paddingRight: 10 }}>
+			<ui.pressable label="Library" href="swarm://plugin/design/" style={{ height: 28, paddingLeft: 6, paddingRight: 6, borderRadius: "full", flexShrink: 0, hover: { backgroundColor: "hover" } }}>
+				<ui.text style={{ fontSize: 14, fontWeight: 600, color: "text2", groupHover: { color: "text" } }}>Design</ui.text>
+			</ui.pressable>
+			<ui.text style={{ fontSize: 14, color: "text3", flexShrink: 0 }}>/</ui.text>
+			{title(w, v, { thread: "", wide: true })}
+			<ui.box style={{ flex: 1 }} />
+			<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>
+				{iconPress("sliders", v.inspector ? "Hide the inspector" : "Show the inspector", () => void (v.inspector = !v.inspector), { on: v.inspector && !s?.sel })}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/** Design's page: the library, or one design full size; compact, on a phone, whose bar names the page itself. */
+export function page(path: string, slot: string, compact = false): Child {
 	const m = /^w\/([\w-]+)/.exec(path);
 	const w = m ? store.get(m[1]!) : undefined;
 	if (slot === "head") {
+		if (!compact) return pageHead(w);
 		if (w) return <ui.button label="Library" icon="layers" kind="ghost" size="sm" href="swarm://plugin/design/" />;
 		// An icon's button: a phone's bar has room for little beside the page's name, and the library's first card says it in words.
 		return iconPress("plus", "New design", startDesign);
 	}
 	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
-	if (w) return canvas(w, { thread: "", wide: true });
+	if (w) return canvas(w, { thread: "", wide: true, headed: !compact });
 	const list = store.list({ archived, query });
 	const any = store.list().length + store.list({ archived: true }).length > 0;
 	return (
@@ -448,7 +481,7 @@ export function page(path: string, slot: string): Child {
 				{list.length || (!query && !archived) ? (
 					<ui.box style={{ flexDirection: "row", flexWrap: "wrap", gap: 20 }}>
 						{query || archived ? null : (
-							<ui.pressable key="new" label="New design" onClick={startDesign} style={{ ...cardWidth, height: 96, media: [{ minWidth: WIDE_LIST, style: { width: CARD, height: 158 + 56 } }], borderRadius: 10, border: "1px dashed borderStrong", gap: 8, flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+							<ui.pressable key="new" label="New design" onClick={startDesign} style={{ ...cardWidth, height: 96, media: [{ minWidth: WIDE_LIST, style: { width: CARD, height: 158 + 56 } }], borderRadius: "card", border: "1px dashed borderStrong", gap: 8, flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 								<ui.icon icon="plus" style={{ color: "currentColor" }} />
 								<ui.text style={{ fontSize: 13, fontWeight: 500, color: "currentColor" }}>New design</ui.text>
 								{any ? null : <ui.text style={{ ...small, textAlign: "center", maxWidth: 190, flexShrink: 1 }}>Or type /design in a thread, and the agent draws it</ui.text>}

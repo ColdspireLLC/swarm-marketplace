@@ -41,7 +41,7 @@ export function rowBones(widths: number[], end: { meters?: boolean; badge?: bool
 							</ui.box>
 						))
 					: null}
-				{end.badge ? bone(54, 18, { borderRadius: 5 }) : null}
+				{end.badge ? bone(54, 18, { borderRadius: 4 }) : null}
 				{end.chevron ? bone(10, 10) : null}
 			</ui.box>
 		)),
@@ -137,7 +137,7 @@ export function graphBones(key: string, place: GraphPlace = "column"): Child {
 
 /** A row of tabs or choices, as the segmented control draws them. */
 export const tabBones = (count: number): Child => (
-	<ui.box style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: "control", backgroundColor: "field", alignSelf: phone.on ? "stretch" : "flex-start" }}>
+	<ui.box style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: "full", backgroundColor: "field", alignSelf: phone.on ? "stretch" : "flex-start" }}>
 		{Array.from({ length: count }, (_, i) => (
 			<ui.box key={i} style={{ flex: phone.on ? 1 : undefined, padding: "6 10", alignItems: "center" }}>{bone(phone.on ? "70%" : [52, 58, 64, 48, 44][i % 5]!, 8)}</ui.box>
 		))}
@@ -147,7 +147,7 @@ export const tabBones = (count: number): Child => (
 /** A log while it's read: monospace lines of their lengths. */
 export function logBones(lines = 6): Child {
 	return (
-		<ui.box style={{ gap: 8, padding: "s4 s5", borderRadius: "control", backgroundColor: "field", minHeight: 80 }}>
+		<ui.box style={{ gap: 8, padding: "s4 s5", borderRadius: "card", backgroundColor: "field", minHeight: 80 }}>
 			{Array.from({ length: lines }, (_, i) => (
 				<ui.box key={i} style={{ flexDirection: "row", gap: 12 }}>
 					{bone(12, 8)}
@@ -159,7 +159,7 @@ export function logBones(lines = 6): Child {
 }
 
 /** The search over a view. */
-const searchBones = (): Child => bone("100%", phone.on ? 36 : 28, { borderRadius: 6 });
+const searchBones = (): Child => bone("100%", phone.on ? 36 : 28, { borderRadius: "full" });
 
 /** A view's whole shape, in the page's column, for what's read before it shows. */
 function column(children: Child, search = true): Child {
@@ -194,10 +194,10 @@ export const nodeBones = (): Child =>
 	column(
 		[
 			<ui.box key="head" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-				{bone(50, 18, { borderRadius: 5 })}
+				{bone(50, 18, { borderRadius: 4 })}
 				{bone(150, 9)}
 				<ui.spacer />
-				{bone(72, 26, { borderRadius: 6 })}
+				{bone(72, 26, { borderRadius: "full" })}
 			</ui.box>,
 			tabBones(4),
 			usageBones(phone.on ? 2 : 4),
@@ -217,14 +217,14 @@ export function guestBones(): Child {
 					{bone(36, 20)}
 				</ui.box>
 				<ui.box style={{ flexDirection: "row", gap: 8 }}>
-					{bone(56, 18, { borderRadius: 5 })}
+					{bone(56, 18, { borderRadius: 4 })}
 					{bone(150, 9, { alignSelf: "center" })}
 				</ui.box>
 			</ui.box>
 			<ui.box style={{ flexDirection: "row", gap: 8 }}>
 				{[86, 96, 82].map((w, i) => (
 					<ui.box key={i} style={phone.on ? { flex: 1 } : undefined}>
-						{bone(phone.on ? "100%" : w, phone.on ? 36 : 28, { borderRadius: 6 })}
+						{bone(phone.on ? "100%" : w, phone.on ? 36 : 28, { borderRadius: "full" })}
 					</ui.box>
 				))}
 			</ui.box>

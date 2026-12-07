@@ -2,7 +2,7 @@
 // starts with, kept by name. Default is what it opens with; the others
 // are picked in its menu. Flux's page of Settings lists and edits them.
 import { storage, ui } from "swarm";
-import { CARD, phone, SectionHead, TAP } from "./phone";
+import { CARD, phone, SectionHead, TAP, TONAL } from "./phone";
 
 export interface SpawnConfig {
 	id: string;
@@ -114,7 +114,7 @@ export function SpawnConfigs() {
 					</ui.button>
 				}
 			/>
-			<ui.box style={phone ? { ...CARD, overflow: "hidden" } : { borderRadius: "card", border: "1px solid border", backgroundColor: "raised", overflow: "hidden" }}>
+			<ui.box style={{ ...(phone ? CARD : { borderRadius: "panel", backgroundColor: TONAL }), overflow: "hidden" }}>
 				{list.map((config, i) => {
 					const name = st.renaming === config.id ? (
 						<ui.field
@@ -135,7 +135,7 @@ export function SpawnConfigs() {
 					) : st.renaming === config.id ? (
 						<ui.iconButton icon="check" label={`Save the name of ${config.name}`} style={{ width: side, height: side }} onClick={() => finishRename(config.id)} />
 					) : (
-						<ui.menu label={`Actions for ${config.name}`} tooltip="Configuration actions" style={{ width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+						<ui.menu label={`Actions for ${config.name}`} tooltip="Configuration actions" style={{ width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 							<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 							<ui.item icon="pencil" onClick={() => { st.renaming = config.id; st.name = config.name; }}>Rename</ui.item>
 							<ui.separator />
@@ -160,7 +160,7 @@ export function SpawnConfigs() {
 						);
 					}
 					return (
-						<ui.box key={config.id} label={`Configuration ${config.name}`} style={{ flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 12, paddingRight: 8, height: 44, borderTop: i === 0 ? "none" : "1px solid divider" }}>
+						<ui.box key={config.id} label={`Configuration ${config.name}`} style={{ flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 16, paddingRight: 12, height: 44, borderTop: i === 0 ? "none" : "1px solid divider" }}>
 							{name}
 							{agent}
 							{mode}

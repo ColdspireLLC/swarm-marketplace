@@ -109,7 +109,7 @@ export function unusedPhones(phone = false): Child {
 	const names = unused.map((f) => f.model);
 	const said = names.length === 1 ? `${names[0]} is plugged in` : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} are plugged in`;
 	return (
-		<ui.box style={phone ? { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: `12px ${SIDE}px`, borderRadius: 10, backgroundColor: CARD } : { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "raised", border: "1px solid border" }}>
+		<ui.box style={phone ? { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: `12px ${SIDE}px`, borderRadius: "panel", backgroundColor: CARD } : { flexDirection: "row", gap: 10, alignItems: "flex-start", padding: "s4 s6", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
 			<ui.icon icon="mobile" style={{ width: 16, height: 16, marginTop: 2, color: "text2", flexShrink: 0 }} />
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<ui.text style={{ fontWeight: 500 }}>{`${said}, not in use`}</ui.text>

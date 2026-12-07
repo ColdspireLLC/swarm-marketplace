@@ -649,7 +649,7 @@ function tempGraph(node: string): Child {
 function tempTile(r: TempRow): Child {
 	const tone = tempTone(r.c, r.crit);
 	return (
-		<ui.box key={r.key} style={{ ...(phone.on ? phoneCard : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "control" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "100%" : 200, flexGrow: 1 }}>
+		<ui.box key={r.key} style={{ ...(phone.on ? phoneCard : { backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "card" }), padding: "10 12", gap: 2, minWidth: 0, flexBasis: phone.on ? "100%" : 200, flexGrow: 1 }}>
 			<ui.text style={{ fontWeight: 500, ...line }} tooltip={r.title}>{r.title}</ui.text>
 			<ui.text style={{ ...faint, ...line }}>{r.sub}</ui.text>
 			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: 4 }}>
@@ -675,7 +675,7 @@ function tempsSection(node: string, o: OpenedNode): Child {
 	const graph = t ? tempGraph(node) : null;
 	const hot = graph ? nearCritical(rows) : [];
 	const tileBones = (i: number) => (
-		<ui.box key={i} style={{ flexBasis: phone.on ? "100%" : 200, flexGrow: 1, padding: "10 12", gap: 7, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
+		<ui.box key={i} style={{ flexBasis: phone.on ? "100%" : 200, flexGrow: 1, padding: "10 12", gap: 7, borderRadius: "card", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
 			{[bone(120, 9), bone(70, 8), bone(50, 16, { marginTop: 4 })]}
 		</ui.box>
 	);

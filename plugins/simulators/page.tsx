@@ -303,7 +303,7 @@ function recordingPill(): Child {
 	if (!r) return null;
 	const secs = (ui.now(1000) - r.at) / 1000;
 	return (
-		<ui.pressable label={`Stop recording ${r.device.name}`} role="button" onClick={() => void stopNow()} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: 999, backgroundColor: "color-mix(in srgb, red 14%, transparent)", hover: { backgroundColor: "color-mix(in srgb, red 22%, transparent)" } }}>
+		<ui.pressable label={`Stop recording ${r.device.name}`} role="button" onClick={() => void stopNow()} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: "full", backgroundColor: "color-mix(in srgb, red 14%, transparent)", hover: { backgroundColor: "color-mix(in srgb, red 22%, transparent)" } }}>
 			<ui.box style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "red", animation: r.stopping ? undefined : { name: "pulse" } }} />
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "red", fontVariantNumeric: "tabular-nums" }}>{r.stopping ? "Saving…" : `${clock(secs)} / ${clock(RECORD_MAX_MS / 1000)}`}</ui.text>
 			{r.stopping ? null : <ui.icon icon="stop" style={{ width: 12, height: 12, color: "red" }} />}
@@ -350,7 +350,7 @@ function tool(icon: IconName, label: string, onClick: () => unknown, o: { disabl
 				minWidth: o.compact ? 0 : undefined,
 				minHeight: o.compact ? 52 : 30,
 				padding: o.compact ? "6px 0 5px" : "0 10px",
-				borderRadius: o.compact ? 10 : 999,
+				borderRadius: o.compact ? "control" : "full",
 				backgroundColor: o.active ? "hover" : "transparent",
 				hover: o.disabled ? undefined : { backgroundColor: "hover" },
 			}}
@@ -395,7 +395,7 @@ function controls(d: Device, compact: boolean): Child {
 	if (!compact || !hw.keysFor(d).length || d.agent) items.push(tool("images", compact ? "Captures" : `Captures${caps.list.length ? ` ${caps.list.length}` : ""}`, () => setStrip(compact, !shown), { compact, active: shown, tip: shown ? "Hide the captures" : "Show the captures" }));
 	return (
 		<ui.box style={{ alignItems: compact ? "stretch" : "center", alignSelf: "stretch", paddingTop: compact ? 10 : 12 }}>
-			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: 16, backgroundColor: "color-mix(in srgb, text 5%, bg)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: 18, backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
+			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 5%, transparent)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: "full", backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
 		</ui.box>
 	);
 }

@@ -5,13 +5,14 @@
 // the design itself).
 import { call, ui, type Child } from "swarm";
 import { layers, message, palette, repin, showPage, stage, type Kind, type Layer, type Picked, type Selection, type Session } from "./engine";
-import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, textPress, type View } from "./kit";
+import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, type View } from "./kit";
 import * as ops from "./ops";
 import * as store from "./store";
 import type { Comment, Work } from "./store";
 import { shown, typed } from "./values";
 
-export type Place = { thread: string; wide: boolean };
+/** Where a canvas is: beside a thread, or its page, wide; headed, the page's title bar has its name and the inspector's toggle (a desktop's, not a phone's). */
+export type Place = { thread: string; wide: boolean; headed?: boolean };
 
 const KIND_ICON: Record<Kind, string> = { text: "icons/text.svg", picture: "icons/picture.svg", vector: "icons/vector.svg", control: "icons/control.svg", row: "icons/row.svg", column: "icons/column.svg", grid: "icons/grid.svg", box: "icons/box.svg" };
 const KIND_NAME: Record<Kind, string> = { text: "Text", picture: "Picture", vector: "Drawing", control: "Control", row: "Row", column: "Column", grid: "Grid", box: "Box" };
@@ -33,7 +34,7 @@ function commentsOf(w: Work, v: View): Comment[] {
 
 /** A small mark at a layer row's end: its eye, its lock. */
 const mark = (icon: string, label: string, tip: string, right: number, onClick: () => void): Child => (
-	<ui.pressable key={label} label={label} tooltip={tip} onClick={onClick} style={{ position: "absolute", right, top: 2, width: 22, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 4, hover: { backgroundColor: "hover" } }}>
+	<ui.pressable key={label} label={label} tooltip={tip} onClick={onClick} style={{ position: "absolute", right, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "full", hover: { backgroundColor: "hover" } }}>
 		<ui.icon icon={icon as never} style={{ width: 13, height: 13, color: "text3" }} />
 	</ui.pressable>
 );
@@ -67,7 +68,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					role="option"
 					checked={on}
 					onClick={() => act(() => s && stage(s, "select", at, [r.id]))}
-					style={{ alignSelf: "stretch", height: 26, marginTop: 1, flexDirection: "row", gap: 7, paddingLeft: indent + 22, paddingRight: on ? 54 : r.hidden && r.locked ? 54 : r.hidden || r.locked ? 30 : 6, borderRadius: 6, justifyContent: "flex-start", color: "text2", opacity: r.hidden ? 0.45 : 1, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "accentSoft", color: "text" } }}>
+					style={{ alignSelf: "stretch", height: 26, marginTop: 1, flexDirection: "row", gap: 7, paddingLeft: indent + 22, paddingRight: on ? 54 : r.hidden && r.locked ? 54 : r.hidden || r.locked ? 30 : 6, borderRadius: "control", justifyContent: "flex-start", color: "text2", opacity: r.hidden ? 0.45 : 1, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "accentSoft", color: "text" } }}>
 					<ui.icon icon={KIND_ICON[r.kind] as never} style={{ width: 14, height: 14, color: on ? "accent" : "text3", flexShrink: 0 }} />
 					<ui.text style={{ fontSize: 12, color: on ? "text" : "text2", fontWeight: on ? 500 : 400, flex: 1, ...line }}>{r.label}</ui.text>
 				</ui.pressable>
@@ -117,13 +118,13 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 								role="option"
 								checked={on}
 								onClick={() => act(() => s && showPage(s, p.id))}
-								style={{ alignSelf: "stretch", flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: on ? 30 : 8, borderRadius: 6, justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
+								style={{ alignSelf: "stretch", flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: on ? 30 : 8, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
 								<ui.icon icon="file" style={{ width: 14, height: 14, color: on ? "text" : "text3", flexShrink: 0 }} />
 								<ui.text style={{ fontSize: 12, flex: 1, color: on ? "text" : "text2", fontWeight: on ? 500 : 400, ...line }}>{p.title}</ui.text>
 								{on ? null : <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{String(count)}</ui.text>}
 							</ui.pressable>
 							{on ? (
-								<ui.menu label={`More for the page ${p.title}`} style={{ position: "absolute", right: 3, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: 4, color: "text3", hover: { backgroundColor: "press", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
+								<ui.menu label={`More for the page ${p.title}`} style={{ position: "absolute", right: 3, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { backgroundColor: "press", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
 									<ui.icon icon="more" style={{ width: 13, height: 13, color: "currentColor" }} />
 									<ui.item label="Rename…" icon="pencil" onClick={() => void (v.renamingPage = p.id)} />
 									<ui.item
@@ -150,7 +151,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 						role="option"
 						checked={at === f.id}
 						onClick={() => act(async () => s && (await stage(s, "select", f.id, []), await stage(s, "reveal", f.id)))}
-						style={{ flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: 6, justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
+						style={{ flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
 						<ui.icon icon="icons/frame.svg" style={{ width: 14, height: 14, color: at === f.id ? "text" : "text3", flexShrink: 0 }} />
 						<ui.text style={{ fontSize: 12, flex: 1, color: at === f.id ? "text" : "text2", fontWeight: at === f.id ? 500 : 400, ...line }}>{f.title}</ui.text>
 						<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{`${Math.round(f.w)} × ${Math.round(f.h)}`}</ui.text>
@@ -287,7 +288,7 @@ function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
 									await stage(s, "reveal", c.frame).catch(() => {});
 								})
 							}
-							style={{ flexDirection: "row", gap: 8, padding: "6px 6px", marginLeft: -6, marginRight: -6, borderRadius: 6, justifyContent: "flex-start", alignItems: "flex-start", opacity: c.resolved ? 0.55 : 1, hover: { backgroundColor: "hover" } }}>
+							style={{ flexDirection: "row", gap: 8, padding: "6px 6px", marginLeft: -6, marginRight: -6, borderRadius: "control", justifyContent: "flex-start", alignItems: "flex-start", opacity: c.resolved ? 0.55 : 1, hover: { backgroundColor: "hover" } }}>
 							{chip(c)}
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 1 }}>
 								<ui.text style={{ fontSize: 12, lineClamp: 2 }}>{c.text}</ui.text>
@@ -320,7 +321,7 @@ function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
 
 /** A comment's number, as its pin has it. */
 const chip = (c: Comment): Child => (
-	<ui.box style={{ minWidth: 18, height: 18, paddingLeft: 5, paddingRight: 5, borderRadius: 9, backgroundColor: c.resolved ? "text3" : "amber", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>
+	<ui.box style={{ minWidth: 18, height: 18, paddingLeft: 5, paddingRight: 5, borderRadius: "full", backgroundColor: c.resolved ? "text3" : "amber", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 }}>
 		<ui.text style={{ fontSize: 10.5, fontWeight: 600, color: "#ffffff", fontVariantNumeric: "tabular-nums" }}>{String(c.n)}</ui.text>
 	</ui.box>
 );
@@ -371,7 +372,7 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 						<ui.select style={pick} label="The page it's on" value={store.pageIn(w, s.pageId)} options={w.pages.map((p) => ({ value: p.id, label: `On ${p.title}` }))} onChange={(to) => set({ page: w.pages.find((p) => p.id === to)?.title })} />
 					) : null}
 					<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-						{textPress("icons/fit.svg", "Fit its content", () => set({ height: "fit" }))}
+						<ui.button key="Fit its content" label="Fit its content" icon="icons/fit.svg" kind="secondary" size="sm" onClick={() => set({ height: "fit" })} />
 						{over ? <ui.text style={{ ...small, color: "amber", flexShrink: 1 }}>{`${Math.round(sel.contentHeight - sel.h)} of its content is cut off`}</ui.text> : null}
 					</ui.box>
 				</ui.box>,
@@ -615,7 +616,7 @@ const formats = [
 /** While a text is edited on the canvas: styles for the part of it that's selected there. */
 function formatting(s: Session, v: View): Child {
 	return (
-		<ui.box key="formatting" style={{ gap: 8, padding: 10, borderRadius: 8, backgroundColor: "accentSoft" }}>
+		<ui.box key="formatting" style={{ gap: 8, padding: 10, borderRadius: "card", backgroundColor: "accentSoft" }}>
 			<ui.text style={{ fontSize: 12, color: "text2" }}>Editing its text. Select a part of it on the canvas to style it.</ui.text>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
 				{formats.map(([name, command, icon]) => iconPress(icon, name, () => act(() => stage(s, "format", command)), { size: 28 }))}

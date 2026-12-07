@@ -16,16 +16,16 @@ import { claim, plainTitle, shots, turnsOf } from "./state";
 import { USER } from "./turns";
 
 /** A card's fill on a phone: the background, 5% toward the text. */
-export const CARD = "color-mix(in srgb, text 5%, bg)";
+export const CARD = "color-mix(in srgb, text 5%, transparent)";
 /** The phone's side margins. */
 export const SIDE = 16;
 
-/** A section's heading on a phone: uppercase, small, quiet; what follows it at its end. */
+/** A section's heading on a phone: small, quiet, in its own case, as Swarm's; what follows it at its end. */
 export function heading(title: string, count?: number, end?: Child): Child {
 	return (
 		<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4, minHeight: end ? 36 : undefined }}>
-			<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase" }}>{title}</ui.text>
-			{count !== undefined ? <ui.text style={{ fontSize: "caption", fontWeight: 600, color: "text3" }}>{String(count)}</ui.text> : null}
+			<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3" }}>{title}</ui.text>
+			{count !== undefined ? <ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3" }}>{String(count)}</ui.text> : null}
 			{end ? <ui.spacer /> : null}
 			{end}
 		</ui.box>
@@ -35,7 +35,7 @@ export function heading(title: string, count?: number, end?: Child): Child {
 /** A card of rows, with dividers inset to the rows' text. inset is where the text starts. */
 export function card(rows: Child[], inset = SIDE): Child {
 	return (
-		<ui.box style={{ borderRadius: 10, backgroundColor: CARD }}>
+		<ui.box style={{ borderRadius: "panel", backgroundColor: CARD }}>
 			{rows.map((r, i) => (
 				<ui.box key={i}>
 					{i ? <ui.box style={{ height: 1, marginLeft: inset, backgroundColor: "divider" }} /> : null}
@@ -133,7 +133,7 @@ function bigScreen(m: Machine, thread: string): Child {
 	const props = screenProps(m);
 	if (carried(m.id)) {
 		return (
-			<ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: 10, backgroundColor: CARD, alignItems: "center", justifyContent: "center", padding: SIDE }}>
+			<ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: "card", backgroundColor: CARD, alignItems: "center", justifyContent: "center", padding: SIDE }}>
 				<ui.text style={{ fontSize: "small", color: "text3", textAlign: "center" }}>Not shown: the phone you carry</ui.text>
 			</ui.box>
 		);
@@ -144,11 +144,11 @@ function bigScreen(m: Machine, thread: string): Child {
 	}
 	lookIfStale(m);
 	const k = shots.get(m.id);
-	if (!k) return <ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: 10, backgroundColor: "hover", animation: { name: "shimmer" } }} />;
+	if (!k) return <ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: "card", backgroundColor: "hover", animation: { name: "shimmer" } }} />;
 	// The box holds the shape, the picture fills it: a picture's own height isn't its shown width's.
 	return (
-		<ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: 10, backgroundColor: "black" }}>
-			<ui.image src={k.data} alt={`Screenshot of ${m.name}`} viewer style={{ width: "100%", height: "100%", borderRadius: 10, objectFit: "contain" }} />
+		<ui.box style={{ ...box, aspectRatio: aspect(m), borderRadius: "card", backgroundColor: "black" }}>
+			<ui.image src={k.data} alt={`Screenshot of ${m.name}`} viewer style={{ width: "100%", height: "100%", borderRadius: "card", objectFit: "contain" }} />
 		</ui.box>
 	);
 }

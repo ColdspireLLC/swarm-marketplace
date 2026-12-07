@@ -25,7 +25,7 @@ const text = (key: string) => String(settings.get(key) ?? "");
 /** Whether the page is drawn on a phone (args.compact): its cards a phone's, a wide control under its row's words. */
 let compact = false;
 /** A card's fill on a phone: the background, 5% toward the text. */
-const CARD = "color-mix(in srgb, text 5%, bg)";
+const CARD = "color-mix(in srgb, text 5%, transparent)";
 
 function save(key: string) {
 	if (!draft.has(key)) return;
@@ -40,7 +40,7 @@ function row(title: string, about: Child, control: Child, below?: Child, wide = 
 		control = null;
 	}
 	return (
-		<ui.box label={title} style={{ gap: compact ? 10 : 8, padding: compact ? "12px 16px" : "s5 s6" }}>
+		<ui.box label={title} style={{ gap: compact ? 10 : 8, padding: compact ? "12px 16px" : "s4 s6", minHeight: compact ? undefined : 52, justifyContent: "center" }}>
 			<ui.box style={{ flexDirection: "row", gap: compact ? 12 : 16, alignItems: "center" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 					<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
@@ -57,8 +57,8 @@ function section(title: string, ...rows: Child[]): Child {
 	if (compact) {
 		return (
 			<ui.box style={{ gap: 8 }}>
-				<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", paddingLeft: 4 }}>{title}</ui.text>
-				<ui.box style={{ borderRadius: 10, backgroundColor: CARD }}>
+				<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3", paddingLeft: 4 }}>{title}</ui.text>
+				<ui.box style={{ borderRadius: "panel", backgroundColor: CARD }}>
 					{rows.map((r, i) => (
 						<ui.box key={i}>
 							{i ? <ui.box style={{ height: 1, marginLeft: 16, backgroundColor: "divider" }} /> : null}
@@ -72,7 +72,7 @@ function section(title: string, ...rows: Child[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2", paddingLeft: 4 }}>{title}</ui.text>
-			<ui.box style={{ borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
+			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" }}>
 				{rows.map((r, i) => (
 					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
 						{r}

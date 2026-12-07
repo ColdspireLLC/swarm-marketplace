@@ -15,7 +15,7 @@ import { recordingOf, said as recSaid, startRecording, stopRecording } from "./r
 const line = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 /** A menu's button in the toolbar, as an icon button is. */
-const menuButton = { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" } } as const;
+const menuButton = { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" } } as const;
 
 /** What the user is typing where the address goes, by thread, until it's gone to. */
 const drafts = new Map<string, string>();
@@ -85,8 +85,8 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 				<ui.field key="address" selectOnFocus value={shown} placeholder="Search or enter an address" onChange={(v) => void drafts.set(tv.thread, v)} onSubmit={(v) => goTo(tv, v)} />
 			</ui.box>
 			{rec ? (
-				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 6, paddingRight: 2, height: 28, borderRadius: "control", backgroundColor: "color-mix(in srgb, red 12%, transparent)", flexShrink: 0 }}>
-					<ui.box style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "red", animation: { name: "pulse" } }} />
+				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 8, paddingRight: 2, height: 28, borderRadius: "full", backgroundColor: "color-mix(in srgb, red 12%, transparent)", flexShrink: 0 }}>
+					<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: "red", animation: { name: "pulse" } }} />
 					<ui.text style={{ fontSize: "small", color: "red", fontWeight: 500 }}>{clock(Date.now() - rec.began)}</ui.text>
 					{rec.by === "user" ? <ui.iconButton icon="stop" label="Stop recording" onClick={() => void endRecording(tv)} /> : <ui.text style={{ fontSize: "small", color: "red", paddingRight: 6 }}>the agent's</ui.text>}
 				</ui.box>
@@ -145,8 +145,10 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 	);
 }
 
+/** What floats over the page, solid as Swarm's popovers: an edge, a soft shadow. */
+const surface = { backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)" } as const;
 /** Over the page: floats, so the page keeps its size under it. */
-const floating = { position: "absolute", top: 8, left: 8, right: 8, zIndex: 1, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px divider, 0 8px 24px rgba(0,0,0,0.18)" } as const;
+const floating = { position: "absolute", top: 8, left: 8, right: 8, zIndex: 1, borderRadius: "panel", ...surface } as const;
 
 const megabytes = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
@@ -194,7 +196,7 @@ function findBar(tv: ThreadView, t: Tab): Child {
 		bump();
 	};
 	return (
-		<ui.box style={{ position: "absolute", top: 8, right: 8, zIndex: 1, width: 300, maxWidth: "90%", flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px divider, 0 8px 24px rgba(0,0,0,0.18)" }}>
+		<ui.box style={{ position: "absolute", top: 8, right: 8, zIndex: 1, width: 300, maxWidth: "90%", flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: "panel", ...surface }}>
 			<ui.box style={{ flex: 1, minWidth: 0 }}>
 				<ui.field key={`find-${t.id}`} autoFocus selectOnFocus value={f.text} placeholder="Find on page" onChange={(v) => { f.text = v; f.count = 0; }} onSubmit={() => look(false)} />
 			</ui.box>
@@ -212,8 +214,8 @@ function control(tv: ThreadView, t: Tab): Child {
 	if (!held && !driving(t)) return null;
 	return (
 		<ui.box style={{ position: "absolute", bottom: 12, left: 0, right: 0, zIndex: 1, alignItems: "center" }}>
-			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "4px 4px 4px 12px", borderRadius: "full", backgroundColor: "raised", boxShadow: "0 0 0 1px divider, 0 4px 12px rgba(0,0,0,0.16)" }}>
-				<ui.box style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: held ? "green" : "accent", animation: held ? undefined : { name: "pulse" } }} />
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "4px 4px 4px 12px", borderRadius: "full", ...surface }}>
+				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: held ? "green" : "accent", animation: held ? undefined : { name: "pulse" } }} />
 				<ui.text style={{ fontSize: "small", color: "text2" }}>{held ? "You have the page: the agent waits" : "The agent is using this page"}</ui.text>
 				<ui.button label={held ? "Hand it back" : "Take control"} kind="soft" size="sm" onClick={() => setControl(tv, !held)} />
 			</ui.box>
@@ -233,7 +235,7 @@ function picked(tv: ThreadView, t: Tab | null): Child {
 		<ui.box style={{ ...floating, padding: 10, gap: 10 }}>
 			<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
 				{p.image ? (
-					<ui.box style={{ width: 56, height: 40, borderRadius: 6, overflow: "hidden", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", flexShrink: 0 }}>
+					<ui.box style={{ width: 56, height: 40, borderRadius: "control", overflow: "hidden", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", flexShrink: 0 }}>
 						<ui.image src={p.image} alt="What was picked" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
 					</ui.box>
 				) : null}
@@ -257,7 +259,7 @@ function tabs(tv: ThreadView): Child {
 			{tv.tabs.map((t) => {
 				const on = t.id === tv.active;
 				return (
-					<ui.box key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1, minWidth: 0, maxWidth: 200, borderRadius: "control", backgroundColor: on ? "field" : "transparent", boxShadow: on ? "inset 0 0 0 1px divider" : undefined, paddingLeft: 8, paddingRight: 2, height: 26 }}>
+					<ui.box key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1, minWidth: 0, maxWidth: 200, borderRadius: "control", backgroundColor: on ? "selected" : "transparent", paddingLeft: 8, paddingRight: 2, height: 26 }}>
 						<ui.pressable label={`Show ${t.title || t.url || "the new tab"}`} role="tab" onClick={() => activate(tv, t.id)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: "100%" }}>
 							{t.loading ? <ui.spinner style={{ width: 10, height: 10, flexShrink: 0 }} /> : null}
 							<ui.text style={{ fontSize: "small", color: on ? "text" : "text2", ...line }}>{t.title || t.url.replace(/^https?:\/\//, "") || "New tab"}</ui.text>
@@ -407,7 +409,7 @@ export function registerPanel() {
 						{t?.target ? control(tv, t) : null}
 						{t?.dialog ? dialog(tv, t) : tv.film ? film(tv) : tv.picked ? picked(tv, t) : tv.find.open && t?.target ? findBar(tv, t) : tv.picking ? (
 							<ui.box style={{ position: "absolute", top: 8, left: 0, right: 0, zIndex: 1, alignItems: "center" }}>
-								<ui.box style={{ padding: "4px 10px", borderRadius: "full", backgroundColor: "raised", boxShadow: "0 0 0 1px divider, 0 4px 12px rgba(0,0,0,0.16)" }}>
+								<ui.box style={{ padding: "4px 10px", borderRadius: "full", ...surface }}>
 									<ui.text style={{ fontSize: "small", color: "text2" }}>Click an element, or drag over an area. Esc stops.</ui.text>
 								</ui.box>
 							</ui.box>
@@ -448,7 +450,7 @@ export function registerPanel() {
 			if (!LIVE || !tv.unseen || !activeTab(tv)) return null;
 			// The page's own shape, as high as a preview is: no bars beside it.
 			const z = tv.size;
-			const style = { width: Math.round((PREVIEW * z.width) / z.height), maxWidth: "100%", aspectRatio: z.width / z.height, borderRadius: 8, boxShadow: "0 0 0 1px divider" } as const;
+			const style = { width: Math.round((PREVIEW * z.width) / z.height), maxWidth: "100%", aspectRatio: z.width / z.height, borderRadius: "card", boxShadow: "0 0 0 1px divider" } as const;
 			const t = activeTab(tv)!;
 			if (t.native) {
 				// Laid out at its size, and drawn small: the page as the agent has it.

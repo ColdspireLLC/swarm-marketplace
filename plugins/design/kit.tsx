@@ -73,13 +73,14 @@ export function ago(at: number): string {
 export const line = { flexShrink: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 export const small = { fontSize: 11, color: "text3", flexShrink: 0 } as const;
 export const heading = { fontSize: 12, fontWeight: 600, color: "text" } as const;
-/** What floats over the canvas: a toolbar, the zoom. */
-export const floating = { flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: 10, backgroundColor: "bg", boxShadow: "0 0 0 1px border, 0 6px 20px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.08)", pointerEvents: "auto" } as const;
+/** What floats over the canvas: a toolbar, the zoom. Solid, as Swarm's popovers: an edge, a soft shadow. */
+export const floating = { flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)", pointerEvents: "auto" } as const;
 
-const press = { alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
+/** An icon's button: its hover a circle, as Swarm's icon buttons. */
+const press = { alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
 const lit = { backgroundColor: "accent", color: "accentText", hover: { backgroundColor: "accent", color: "accentText" } } as const;
 
-/** A square button of an icon: a tool, an act. On, it's filled with the accent, as the tool in hand. */
+/** A round button of an icon: a tool, an act. On, it's filled with the accent, as the tool in hand. */
 export function iconPress(icon: string, name: string, onClick: () => void, o: { on?: boolean; disabled?: boolean; size?: number; role?: "radio" | "button"; danger?: boolean } = {}): Child {
 	const size = o.size ?? 28;
 	return (
@@ -123,16 +124,6 @@ export function propField(f: Field): Child {
 /** A select, as the fields beside it. */
 export const pick = { height: 28, minWidth: 0, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", fontSize: 12, justifyContent: "space-between", alignSelf: "stretch", hover: { boxShadow: "inset 0 0 0 1px border" } } as const;
 
-/** A small button of an icon of the plugin's own and a word, as Swarm's secondary one. */
-export function textPress(icon: string, label: string, onClick: () => void): Child {
-	return (
-		<ui.pressable key={label} label={label} onClick={onClick} style={{ flexDirection: "row", gap: 6, height: 26, paddingLeft: 8, paddingRight: 10, borderRadius: "control", backgroundColor: "bg", boxShadow: "0 0 0 1px border", color: "text", flexShrink: 0, hover: { backgroundColor: "hover" } }}>
-			<ui.icon icon={icon as never} style={{ width: 14, height: 14, color: "text2" }} />
-			<ui.text style={{ fontSize: 12, fontWeight: 500 }}>{label}</ui.text>
-		</ui.pressable>
-	);
-}
-
 /** Two fields side by side, or one across. */
 export const pair = (key: string, ...children: Child[]): Child => (
 	<ui.box key={key} style={{ display: "grid", gridTemplateColumns: children.length > 1 ? "1fr 1fr" : "1fr", gap: 8 }}>
@@ -153,12 +144,15 @@ export function section(title: string, rows: Child, action?: Child): Child {
 	);
 }
 
-/** A choice of a few, each an icon: the one chosen raised, as Swarm's segmented control. */
+/** The one chosen of a choice: raised over its track, as Swarm's thumb (in the dark theme, the selected fill). Set by what's chosen, not the checked state, which takes no dark variant. */
+const thumb = { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", hover: { color: "text" }, dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } as const;
+
+/** A choice of a few, each an icon: the one chosen raised, as Swarm's segmented control, its track and thumb capsules. */
 export function choice(name: string, value: string, options: readonly (readonly [value: string, icon: string, name: string])[], onChange: (value: string) => void): Child {
 	return (
-		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "control", backgroundColor: "field", minWidth: 0 }}>
+		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "full", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
 			{options.map(([val, icon, label]) => (
-				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 4, color: "text3", hover: { color: "text" }, checked: { backgroundColor: "bg", color: "text", boxShadow: "0 0 0 1px border, 0 1px 2px rgba(0,0,0,0.06)" } }}>
+				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { color: "text" }, ...(value === val ? thumb : {}) }}>
 					<ui.icon icon={icon as never} style={{ width: 14, height: 14, color: "currentColor" }} />
 				</ui.pressable>
 			))}
@@ -179,13 +173,18 @@ export function swatch(color: string, o: { size?: number; name?: string; onClick
 	);
 }
 
+/** An empty place's icon in a tile, as Swarm's own empty states. */
+export const tile = (icon: string): Child => (
+	<ui.box style={{ width: 40, height: 40, borderRadius: "card", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
+		<ui.icon icon={icon as never} style={{ width: 18, height: 18, color: "text2" }} />
+	</ui.box>
+);
+
 /** A place that has nothing yet, or can't show what it has: what it is, why, and what to do. */
 export function notice(icon: string, title: string, text: string, more?: Child): Child {
 	return (
 		<ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 6 }}>
-			<ui.box style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: "field", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
-				<ui.icon icon={icon as never} tone="muted" />
-			</ui.box>
+			{tile(icon)}
 			<ui.text style={{ fontWeight: 600, textAlign: "center" }}>{title}</ui.text>
 			<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 360, fontSize: 13 }}>{text}</ui.text>
 			{more}

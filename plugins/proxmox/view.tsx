@@ -12,7 +12,7 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A phone's card: a shade off the page, rounded, no border and no clip (a clip under Android's stretch costs a mask pass a frame). */
-export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: 10 };
+export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 
 export const faint: Style = { fontSize: "small", color: "text3", whiteSpace: "nowrap" };
 export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" };
@@ -131,8 +131,8 @@ export function problem(text: string): Child {
 /** Swarm's own search field: Escape and × clear it. */
 export const searchField = (key: string, value: string, placeholder: string, set: (v: string) => void): Child => <ui.search key={key} value={value} placeholder={placeholder} onChange={set} />;
 
-/** A phone's section heading: caption, uppercase, semibold, faint. */
-const phoneHeading: Style = { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", paddingLeft: 4 };
+/** A phone's section heading, as Swarm's: small, medium, faint, in its own case. */
+const phoneHeading: Style = { fontSize: "small", fontWeight: 500, color: "text3", paddingLeft: 4 };
 
 /** A section's heading, with what acts on it at its end. */
 export const sectionHead = (title: string, ...end: Child[]): Child => (
@@ -175,7 +175,7 @@ export function logBox(key: string, text: string, height = 420, larger?: { title
 		<ui.box key={key} style={{ position: "relative", minWidth: 0 }}>
 			<ui.source key="src" text={text || " "} style={{ maxHeight: height, minHeight: Math.min(height, 120) }} />
 			{/* Copy and Larger in the corner, over the log, as Swarm's code blocks keep their copy. */}
-			<ui.box style={{ position: "absolute", top: 6, right: 6, flexDirection: "row", gap: 2, padding: 2, borderRadius: "control", backgroundColor: "raised", boxShadow: "inset 0 0 0 1px divider" }}>
+			<ui.box style={{ position: "absolute", top: 6, right: 6, flexDirection: "row", gap: 2, padding: 2, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 4px 12px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)" }}>
 				<ui.iconButton icon="copy" label="Copy the log" onClick={() => { ui.copy(text); ui.toast("Copied the log."); }} style={{ width: 24, height: 24 }} />
 				{larger ? <ui.iconButton icon="maximize" label="Open the log larger" onClick={() => openBigLog(larger.title, text)} style={{ width: 24, height: 24 }} /> : null}
 			</ui.box>
