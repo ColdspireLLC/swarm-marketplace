@@ -106,7 +106,12 @@ work, and keeps rules and notes on how it's done.
   the order it shows them. Pictures made are shown together on a beat
   (`land`), on which those of the beat before stop being held back for
   the window to fetch: each draw of a studio is a hundred tiles, and one
-  for every picture made left no time to make them. A bot
+  for every picture made left no time to make them. A beat is as long as
+  keeps those draws to a quarter of the time (`held`): on a phone they
+  took all but one picture's worth of it, and a studio's tiles came one
+  at a time, for most of a minute. On a phone the studio's Shuffle, Undo,
+  Redo and back to how it was are a row under its stage, the screen's
+  width. A bot
   kept before these is given the nearest, its ears, antenna, nose and
   smile kept (`avatarOf`).
 

@@ -601,6 +601,9 @@ const LAND = 120;
 /** While more than BUSY wait to be made, a beat is this long. */
 const BUSY = 8;
 const BEAT_BUSY = 450;
+const BEAT_MAX = 1600;
+/** The longest the pictures' making was kept waiting since the last beat (pump): by the draws that beat set off. */
+let held = 0;
 
 function keep(key: string, png: Uint8Array, now = false) {
 	landing.set(key, png);
@@ -628,10 +631,12 @@ function land() {
 		landed.set(key, now);
 	}
 	landing.clear();
-	// The next beat, when the last of these stops being fresh: what's made until then lands with it. Later while many wait (a studio just opened, a colour just changed): each beat draws the studio again, a hundred tiles, which is time its pictures aren't made in.
+	// The next beat, when the last of these stops being fresh: what's made until then lands with it. Later while many wait (a studio just opened, a colour just changed): each beat draws the studio again, a hundred tiles, which is time its pictures aren't made in. As much later as keeps those draws to a quarter of the time (held: how long the last beat's kept the next picture waiting): on a phone, or a busy computer, they took all but one picture's worth of a beat, and a studio's tiles came one at a time, for most of a minute.
 	let last = 0;
 	for (const at of landed.values()) last = Math.max(last, at);
-	if (landed.size) beat = setTimeout(land, Math.max(20, last + (queue.length > BUSY ? BEAT_BUSY : FRESH) - now));
+	const wait = queue.length > BUSY ? Math.max(BEAT_BUSY, Math.min(BEAT_MAX, 4 * held)) : FRESH;
+	held = 0;
+	if (landed.size) beat = setTimeout(land, Math.max(20, last + wait - now));
 	// The oldest go first past the budget (a Map keeps the order they were set in).
 	for (const [k, v] of shown) {
 		if (shownBytes <= SHOWN_BYTES) break;
@@ -772,7 +777,9 @@ async function pump() {
 					done(job);
 				}
 			}
+			const from = Date.now();
 			await tick();
+			held = Math.max(held, Date.now() - from);
 		}
 	} finally {
 		pumping = false;

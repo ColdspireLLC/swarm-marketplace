@@ -447,8 +447,8 @@ function Studio(): Child {
 		</ui.box>
 	);
 	const list = (
-		<ui.scroll key="choices" style={{ flexGrow: 1, flexShrink: 1, minHeight: 0, maxHeight: small ? "46vh" : "62vh" }}>
-			<ui.box style={{ gap: 18, paddingRight: 8, paddingTop: 4, paddingBottom: 8 }}>{choices(a)}</ui.box>
+		<ui.scroll key="choices" style={{ flexGrow: 1, flexShrink: 1, minHeight: 0, maxHeight: small ? "38vh" : "62vh" }}>
+			<ui.box style={{ gap: 18, paddingRight: small ? 0 : 8, paddingTop: 4, paddingBottom: 8 }}>{choices(a)}</ui.box>
 		</ui.scroll>
 	);
 	const footer = (
@@ -472,9 +472,10 @@ function Studio(): Child {
 					<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 10 }}>
 						{moodButtons()}
 						{moods}
-						{tools}
 					</ui.box>
 				</ui.box>
+				{/* Under them, the screen's width: beside the stage its last button (back to how it was) was past the screen's edge. */}
+				{tools}
 				{list}
 				{draft ? null : who}
 				{footer}
