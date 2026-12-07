@@ -8,7 +8,7 @@ import { adopt, BotError, threadInfo, USER } from "./bots";
 import { botIdOf, crew, needsYou, own, standing } from "./crew";
 import { fillThread, openForm } from "./form";
 import { needCount } from "./page";
-import { BotAvatar, cardStyle, crewLine, empty, faint, heading, line, memberRow, moodOf, NAV, setPhone, soft } from "./parts";
+import { BotAvatar, cardStyle, crewLine, empty, faint, heading, line, memberRow, moodOf, NAV, phone, setPhone, soft } from "./parts";
 import { botOfThread, bots, type Bot } from "./store";
 
 /** The bot whose crew a thread is on, as we follow it. */
@@ -43,7 +43,7 @@ function crewPanel(b: Bot): Child {
 		<ui.scroll style={{ flexGrow: 1 }}>
 			<ui.box style={{ padding: 12, gap: 14 }}>
 				<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-					<BotAvatar avatar={b.avatar} size={40} mood={moodOf(b)} />
+					<BotAvatar avatar={b.avatar} size={40} mood={moodOf(b)} hold={"b:" + b.id} />
 					<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 						<ui.text style={{ fontWeight: 600, ...line }}>{b.name}</ui.text>
 						{b.role ? <ui.text style={{ ...faint, ...line, color: "text2" }}>{b.role}</ui.text> : null}
@@ -128,9 +128,10 @@ export function registerThread() {
 				</ui.box>
 			);
 		},
-		badge: ({ thread }) => {
+		badge: ({ thread, args }) => {
+			setPhone(args);
 			const b = botOfThread(thread);
-			return b && (crew.get(b.id) ?? []).some((m) => standing(m).tone === "accent") ? <ui.box label="Crew at work" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "accent", animation: { name: "pulse" } }} /> : null;
+			return b && (crew.get(b.id) ?? []).some((m) => standing(m).tone === "accent") ? <ui.box label="Crew at work" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "accent", animation: phone.on ? undefined : { name: "pulse" } }} /> : null;
 		},
 		action: ({ thread }) => {
 			const b = botOfThread(thread) ?? bossOf(thread);

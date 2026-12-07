@@ -194,6 +194,9 @@ const DL = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
  * their nearest inside texel so upscaling never bleeds transparent black.
  */
 export function buildForm(cov: Uint8Array | Uint8ClampedArray, N: number, halfDepth: number): Form {
+  /* Bots: made natively where the host gives it (setNative) */
+  const made = native.form?.(cov, N, halfDepth);
+  if (made) return made;
   const u = SPAN / N, NN = N * N;
   const mask = new Uint8Array(NN);
   for (let i = 0; i < NN; i++) mask[i] = cov[i] >= 128 ? 1 : 0;
@@ -382,6 +385,15 @@ export function hurry(on: boolean) {
 export function bakesPending(): boolean {
   return pending.size > 0 || furPending.size > 0;
 }
+/* Bots: what waits for idle time done now, for ms at most: a picture
+   wanted in the call that asks for it (a studio's stage, at a click).
+   Whether nothing is left to make. */
+export function bakeNow(ms: number): boolean {
+  const t0 = clock();
+  let fn: (() => void) | undefined;
+  while (clock() - t0 < ms && (fn = queue.shift())) fn();
+  return !bakesPending();
+}
 function idle(fn: () => void) {
   queue.push(fn);
   schedule();
@@ -507,37 +519,55 @@ export function reliefFor(form: Form, K: number, round: number): Relief {
   const z = new Float32Array(K);
   const scale = new Float32Array(K), cx = new Float32Array(K), cy = new Float32Array(K), inset = new Float32Array(K);
   inset[0] = 1.2;
-  /* a level's area and centre, in texels */
-  const measure = (inside: (i: number) => boolean): [number, number, number] => {
-    let n = 0, sx = 0, sy = 0;
-    for (let j = 0, i = 0; j < N; j++) for (let x = 0; x < N; x++, i++) if (inside(i)) (n += 1), (sx += x), (sy += j);
-    return n ? [n, ((sx / n + 0.5) * u) - PAD, ((sy / n + 0.5) * u) - PAD] : [0, 50, 50];
-  };
-  const [a0, x0, y0] = measure((i) => sd[i] >= 0);
+  /* Bots: every level measured in one pass over the texels, not a pass a
+     level and another for its edge (fifty passes for a large avatar's
+     twenty-six levels, a hundred milliseconds of the first picture of a
+     body): the same sums, in the same order.
+     Level k holds every point that stands at depth top·s or more, inside
+     the outline only (the height is blurred a little past it); its edge,
+     the texels within half a level's height of it. */
+  const tau = new Float64Array(K);
+  tau[0] = -Infinity;
+  for (let k = 1; k < K; k++) tau[k] = top * Math.pow(k / K, 1 / q);
+  const band = top / (2 * K);
+  const count = new Float64Array(K), sumX = new Float64Array(K), sumY = new Float64Array(K), edgeN = new Float64Array(K), edgeSum = new Float64Array(K);
+  for (let j = 0, i = 0; j < N; j++) {
+    for (let x = 0; x < N; x++, i++) {
+      const d = sd[i];
+      if (!(d >= 0)) continue;
+      const v = h[i];
+      /* the deepest level it stands at */
+      let lo = 0, hi = K - 1;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (v >= tau[m]) lo = m;
+        else hi = m - 1;
+      }
+      count[lo]++;
+      sumX[lo] += x;
+      sumY[lo] += j;
+      if (d > 0) {
+        for (let k = lo; k >= 1 && Math.abs(v - tau[k]) < band; k--) (edgeN[k]++), (edgeSum[k] += d);
+        for (let k = lo + 1; k < K && Math.abs(v - tau[k]) < band; k++) (edgeN[k]++), (edgeSum[k] += d);
+      }
+    }
+  }
+  /* a level's area and centre: its own texels' and every deeper level's */
+  for (let k = K - 2; k >= 0; k--) (count[k] += count[k + 1]), (sumX[k] += sumX[k + 1]), (sumY[k] += sumY[k + 1]);
+  const measured = (k: number): [number, number, number] => (count[k] ? [count[k], ((sumX[k] / count[k] + 0.5) * u) - PAD, ((sumY[k] / count[k] + 0.5) * u) - PAD] : [0, 50, 50]);
+  const [a0, x0, y0] = measured(0);
   scale[0] = 1;
   cx[0] = x0;
   cy[0] = y0;
   for (let k = 1; k < K; k++) {
-    const s = k / K;
-    z[k] = top * s;
-    /* level k holds every point that stands at depth top·s or more */
-    const tau = top * Math.pow(s, 1 / q);
-    /* inside the outline only (the height is blurred a little past it),
-       and never larger than the level before */
-    const [ak, xk, yk] = measure((i) => sd[i] >= 0 && h[i] >= tau);
+    z[k] = top * (k / K);
+    /* never larger than the level before */
+    const [ak, xk, yk] = measured(k);
     scale[k] = Math.min(scale[k - 1], a0 ? Math.sqrt(ak / a0) : 1);
     cx[k] = xk;
     cy[k] = yk;
     /* the mean distance in from the outline of the texels on the level's edge */
-    const band = top / (2 * K);
-    let n = 0, sum = 0;
-    for (let i = 0; i < N * N; i++) {
-      if (sd[i] > 0 && Math.abs(h[i] - tau) < band) {
-        sum += sd[i];
-        n++;
-      }
-    }
-    inset[k] = Math.max(inset[k - 1], n ? sum / n : inset[k - 1]);
+    inset[k] = Math.max(inset[k - 1], edgeN[k] ? edgeSum[k] / edgeN[k] : inset[k - 1]);
   }
   const r: Relief = { top, z, q, scale, cx, cy, inset };
   if (byKey.size > 6) byKey.clear();
@@ -545,6 +575,8 @@ export function reliefFor(form: Form, K: number, round: number): Relief {
   return r;
 }
 
+/* Bots: each form's highest point, found once (surfaceAt) */
+const tops = new WeakMap<Form, number>();
 /** How high the surface stands at a design point: its depth from the
     centre plane, in design units, on whichever form of the outline is
     kept (null before one is built). */
@@ -558,8 +590,14 @@ export function surfaceAt(key: string, halfDepth: number, x: number, y: number, 
   const fx = Math.min(N - 1, Math.max(0, (x + PAD) / u - 0.5)), fy = Math.min(N - 1, Math.max(0, (y + PAD) / u - 0.5));
   const x0 = Math.min(N - 2, fx | 0), y0 = Math.min(N - 2, fy | 0), tx = fx - x0, ty = fy - y0, i = y0 * N + x0;
   const v = (h[i] * (1 - tx) + h[i + 1] * tx) * (1 - ty) + (h[i + N] * (1 - tx) + h[i + N + 1] * tx) * ty;
-  let top = 0;
-  for (let k = 0; k < N * N; k++) if (h[k] > top) top = h[k];
+  /* Bots: a form's top found once, not at each point asked for (a tie
+     asks for dozens, each a pass over every texel) */
+  let top = tops.get(form);
+  if (top === undefined) {
+    top = 0;
+    for (let k = 0; k < N * N; k++) if (h[k] > top) top = h[k];
+    tops.set(form, top);
+  }
   if (top <= 0) return 0;
   const q = Math.max(0.05, Math.min(1, round));
   return top * Math.pow(Math.max(0, v) / top, q);
@@ -777,6 +815,8 @@ export function edgeLift(form: Form): Lift {
    shade — the front blends into them instead of ending at a line */
 const FRONT_FADE = 5;
 export function shadeTexels(form: Form, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: Lift) {
+  /* Bots: shaded natively where the host does (setNative) */
+  if (native.shade?.(form, mc, px, aoMul, lift)) return;
   const { N, i00, wx, wy, ao, sd } = form;
   const R = M * 3;
   for (let i = 0, k = 0; i < N * N; i++, k += 4) {
@@ -808,10 +848,18 @@ export function shadeTexels(form: Form, mc: Float32Array, px: Uint8ClampedArray,
 /* the body's outline with a plain soft edge, no fringe, at a pile's
    resolution: fabric's inner slices */
 const softs = new WeakMap<Form, Map<number, AnyCanvas | null>>();
+/* Bots: for tools/nativecheck.ts */
+export const softMaskOf = (form: Form, R: number) => softMask(form, R);
 function softMask(form: Form, R: number): AnyCanvas | null {
   let byR = softs.get(form);
   if (!byR) softs.set(form, (byR = new Map()));
   if (byR.has(R)) return byR.get(R)!;
+  /* Bots: made natively where the host gives it (setNative) */
+  const made = native.soft?.(form, R);
+  if (made) {
+    byR.set(R, made);
+    return made;
+  }
   const c = makeCanvas(R), g = c && ctx2d(c, false);
   if (!c || !g) {
     byR.set(R, null);
@@ -1153,7 +1201,12 @@ function furReady(form: Form, key: string, halfDepth: number, capPx: number, syn
     furPending.add(id);
     dropped.delete(id);
     const shape = `${key}|${Math.round(halfDepth)}|${R}|${bin}`;
-    const line = queuedFor.get(shape) ?? [];
+    /* Bots: only those still waiting, and never this one itself: a pile
+       made, let go from the cache and asked for again stayed in its line,
+       and the third time round it was dropped as the oldest there, as it
+       was queued — never made again, and its avatar drawn as a stand-in,
+       then asked for again, for ever */
+    const line = (queuedFor.get(shape) ?? []).filter((x) => x !== id && furPending.has(x));
     line.push(id);
     while (line.length > 2) {
       const old = line.shift()!;
@@ -1251,11 +1304,15 @@ export function furFor(form: Form, key = 'custom', halfDepth = 9.75, capPx = 320
 }
 
 /* Bots: the same work done natively where the host gives it (setNative):
-   the pile's bake (its canvases, or null to bake here) and the matcaps
-   (true when made) */
+   the pile's bake (its canvases, or null to bake here), the matcaps (true
+   when made), an outline's form (or null to build it here), its soft mask
+   (or null) and its texels' shading (true when shaded) */
 interface Native {
   fur?: (form: Form, R: number, lx: number, ly: number, style: FurStyle, lights: FurLights) => Omit<Fur, 'R' | 'cut'> | null;
   matcap?: (fabric: boolean, out: Float32Array, c: V3, f: Frame, p: Material) => boolean;
+  form?: (cov: Uint8Array | Uint8ClampedArray, N: number, halfDepth: number) => Form | null;
+  soft?: (form: Form, R: number) => AnyCanvas | null;
+  shade?: (form: Form, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: Lift) => boolean;
 }
 let native: Native = {};
 export function setNative(n: Native) {
@@ -3404,6 +3461,17 @@ export function drawPlasticCap(
      over the whole stack after the front), black for the far half's shade,
      the side's light at the equator without the fringe, and the halo's
      band — at the avatar's device size */
+  /* Bots: the front's rays read once for the texels as they stand, by the
+     sprites and by the slices' light, which each read them (ten or twenty
+     milliseconds a time, at each change of a body's colour) */
+  const raysNow = (): Rays => {
+    if (!st.rays || st.raysAt !== st.imgVersion || st.raysForm !== form) {
+      st.rays = raysOf(st.img!, form, [rel.cx[0], rel.cy[0]]);
+      st.raysAt = st.imgVersion;
+      st.raysForm = form;
+    }
+    return st.rays;
+  };
   const spx = Math.ceil((SPAN * rig.dev) / 100);
   if (st.spritePx !== spx) {
     st.sprites = [null, null, null, null, null];
@@ -3417,7 +3485,7 @@ export function drawPlasticCap(
        whole stack after the front, so a side view is not combed with
        fringes */
     const soft = fur ? softMask(form, fur.R) : null;
-    const rays = raysOf(st.img!, form, [rel.cx[0], rel.cy[0]]);
+    const rays = raysNow();
     for (let i = 0; i < 4; i++) {
       if (i === 2) continue;
       let spr = st.sprites[i];
@@ -3557,7 +3625,7 @@ export function drawPlasticCap(
   const c0: [number, number] = [rel.cx[0], rel.cy[0]];
   const sliceKey = `${st.version}|${K}|${rel.q}`;
   if (st.sliceKey !== sliceKey) {
-    const rays = raysOf(st.img!, form, c0);
+    const rays = raysNow();
     st.sliceG = [];
     /* fabric's from past the front's outermost units, whose light is the
        pile's rim — lit where the fibres at the silhouette catch it, which

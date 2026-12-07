@@ -769,6 +769,48 @@ export function matcap(fabric: boolean, out: Float32Array, c: V3, f: { [k in "L"
 	return true;
 }
 
+/** bot-avatars' form of an outline (buildForm), made in canvas.wasm (canvas/src/form.rs) from its coverage, n × n: half a second of QuickJS in a few milliseconds. */
+export function buildForm(cov: Uint8Array | Uint8ClampedArray, n: number, halfDepth: number) {
+	const nn = n * n;
+	input(new Uint8Array(cov.buffer, cov.byteOffset, nn));
+	const len = x("build_form", n, halfDepth);
+	if (len !== 13 * nn) return null;
+	const b = W!.memory!.read(x("out") >>> 0, len);
+	// Each in a buffer of its own, as the library makes them.
+	const cut = (from: number, to: number) => b.slice(from, to).buffer;
+	return { N: n, i00: new Uint16Array(cut(0, 2 * nn)), wx: new Uint8Array(cut(2 * nn, 3 * nn)), wy: new Uint8Array(cut(3 * nn, 4 * nn)), ao: new Uint8Array(cut(4 * nn, 5 * nn)), sd: new Float32Array(cut(5 * nn, 9 * nn)), h: new Float32Array(cut(9 * nn, 13 * nn)) };
+}
+
+/** A form's outline as a soft mask r pixels a side (bot-avatars' softMask), made in canvas.wasm. */
+export function softMask(n: number, sd: Float32Array, r: number): OffscreenCanvas | null {
+	input(sd.subarray(0, n * n));
+	const id = x("soft_mask", n, r);
+	return id < 0 ? null : new OffscreenCanvas(r, r, id);
+}
+
+const bytesOf = (a: ArrayBufferView, n: number) => new Uint8Array(a.buffer, a.byteOffset, n);
+/** A form's texels shaded from a matcap into px (bot-avatars' shadeTexels), in canvas.wasm: thirty milliseconds of QuickJS at each change of a body's colour. */
+export function shadeTexels(form: { N: number; i00: Uint16Array; wx: Uint8Array; wy: Uint8Array; ao: Uint8Array; sd: Float32Array }, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: { ao: Uint8Array; k: Float32Array }): boolean {
+	const nn = form.N * form.N;
+	const head = 5 * nn + (lift ? nn : 0);
+	const all = new Uint8Array(head + 4 * (nn + mc.length + 256 + (lift ? nn : 0)));
+	all.set(bytesOf(form.i00, 2 * nn), 0);
+	all.set(form.wx.subarray(0, nn), 2 * nn);
+	all.set(form.wy.subarray(0, nn), 3 * nn);
+	all.set(form.ao.subarray(0, nn), 4 * nn);
+	if (lift) all.set(lift.ao.subarray(0, nn), 5 * nn);
+	let at = head;
+	for (const f of [form.sd.subarray(0, nn), mc, aoMul.subarray(0, 256), ...(lift ? [lift.k.subarray(0, nn)] : [])]) {
+		all.set(bytesOf(f, f.length * 4), at);
+		at += f.length * 4;
+	}
+	input(all);
+	const len = x("shade_texels", form.N, lift ? 1 : 0);
+	if (len !== nn * 4) return false;
+	px.set(W!.memory!.read(x("out") >>> 0, len));
+	return true;
+}
+
 /** A canvas the renderer lets go of has its pixels let go too. */
 const live: { register(o: object, id: number, token: object): void; unregister(token: object): void } =
 	typeof FinalizationRegistry === "function" ? new FinalizationRegistry<number>((id) => W && x("drop_surface", id)) : { register() {}, unregister() {} };

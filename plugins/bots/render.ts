@@ -16,13 +16,13 @@ import { featuresOf } from "./features";
 import { boundsOf, circle, ears as earsOf, markingOf, onPatch, STOCK_HATS, topper as topperOf, type Head, type Patch } from "./shapes";
 import { database } from "./store";
 import { BUNDLED } from "./bundled";
-import { bakeFur, installCanvas, matcap, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
+import { bakeFur, buildForm, installCanvas, matcap, OffscreenCanvas, Path2D, shadeTexels, softMask, type CanvasRenderingContext2D as Ctx } from "./canvas";
 import { coatContext, dropCoat, layCoat, type Coat, type Front } from "./coat";
 import { moreWear } from "./wearmore";
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
-import { bakesPending, hurry, rasterize, setNative, stockLights, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
+import { bakeNow, bakesPending, hurry, rasterize, setNative, stockLights, surfaceAt, takeMissed, warmPlastic } from "./vendor/bot-avatars/plastic";
 import { SHAPE_PARTS, SHAPE_PATHS } from "./vendor/bot-avatars/shapes";
 
 export { OVERSCAN };
@@ -57,10 +57,13 @@ export function loadDrawing(): Promise<boolean> {
 		.load("canvas.wasm")
 		.then((m) => {
 			installCanvas(m as never);
-			// bot-avatars' heaviest work done in canvas.wasm rather than QuickJS: the plush pile (a hundred milliseconds, not five seconds) and the matcaps (made again every frame a body turns). The same pixels as the library's own: tools/nativecheck.ts holds them alike.
+			// bot-avatars' heaviest work done in canvas.wasm rather than QuickJS: the plush pile (a hundred milliseconds, not five seconds), the matcaps (made again every frame a body turns), a body's form (half a second, the first time a body is drawn), its soft mask and its texels' shading (at each change of its colour). The same pixels as the library's own: tools/nativecheck.ts holds them alike.
 			setNative({
 				fur: (form, R, lx, ly, style, lights) => bakeFur(form.N, form.sd, form.h, R, lx, ly, style as never, lights) as never,
 				matcap,
+				form: buildForm,
+				soft: (form, R) => softMask(form.N, form.sd, R) as never,
+				shade: shadeTexels,
 			});
 			// What's left of its bakes (the forms) in slices of 20 ms one after another, not 6 ms in 24: a page's idle time, which a plugin hasn't.
 			hurry(true);
@@ -431,25 +434,25 @@ const LOOP_HEAD = 0.3;
 
 type Config = ReturnType<typeof config>;
 
-function frame(g: Ctx, css: number, pose: unknown, cfg: Config, head = 0) {
-	const paint = (g: Ctx, cfg: { dpr: number }) => {
+/** Draws a frame of cfg on g; reports whether its body was its material's cushion (what a kept body is laid with). */
+function frame(g: Ctx, css: number, pose: unknown, cfg: Config, head = 0): boolean {
+	const paint = (g: Ctx, cfg: { dpr: number }): boolean => {
 		if (head) {
 			// Drawn lower, by the context's transform (draw takes its base from it without cfg.dpr), the room above cleared too.
 			g.setTransform(1, 0, 0, 1, 0, 0);
 			g.clearRect(0, 0, g.canvas.width, g.canvas.height);
 			g.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, head * cfg.dpr);
-			(draw as (...a: unknown[]) => void)(g, css, pose, { ...cfg, dpr: undefined });
-			return;
+			return (draw as (...a: unknown[]) => boolean)(g, css, pose, { ...cfg, dpr: undefined });
 		}
 		g.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, 0);
-		(draw as (...a: unknown[]) => void)(g, css, pose, cfg);
+		return (draw as (...a: unknown[]) => boolean)(g, css, pose, cfg);
 	};
 	const m = cfg.marks;
 	if (!m) return paint(g, cfg);
 	// Its markings: the body alone drawn again in their colour (no face, nothing on it or worn), which the picture's own drawing cuts to their patches and lays on its body (coat.ts).
 	paint(coatContext(g), { ...cfg, color: m.color, ink: "rgba(0,0,0,0)", mouthInk: "rgba(0,0,0,0)", marks: undefined, parts: undefined, features: null, wear: undefined } as never);
 	const coat: Coat = { patches: m.patches, path: cfg.path as never, faceX: cfg.faceX, faceY: cfg.faceY, faceScale: cfg.faceScale, eyeY: m.eyeY };
-	paint(g, { ...cfg, coat: (ctx: Ctx, at: Front) => layCoat(ctx, coat, at) } as never);
+	return paint(g, { ...cfg, coat: (ctx: Ctx, at: Front) => layCoat(ctx, coat, at) } as never);
 }
 
 const tick = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -457,11 +460,67 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 /** Thrown for a picture drawn while its material was still baking: it's asked for again. */
 class NotBaked extends Error {}
 
-/** A still of a, css points a side, as a PNG. */
-async function drawStill(a: Avatar, css: number, kind: Kind): Promise<Uint8Array> {
-	const c = stillCanvas(cellOf(css));
+// A large still's body (its parts, itself and its markings: all of it but
+// its face and what it wears) is kept as it was drawn, a few of them. Most
+// of a picture's drawing is its body's (its slices, its fur's film), and
+// most of what a studio changes isn't: with another hat the body is laid
+// as it was, and the hat alone is drawn, in a fifth of the time.
+interface Layer {
+	canvas: OffscreenCanvas;
+	cushion: boolean;
+}
+const layers = new Map<string, Layer>();
+/** As many kept: a studio's look in its states, and the few before it (Undo). */
+const LAYERS = 8;
+/** Stills this many device pixels a side and more keep their body: a stage's, not a row's mark, which is drawn in a moment whole. */
+const LAYER_MIN = 150;
+const CLEAR = "rgba(0,0,0,0)";
+/** What a's body's layer is kept by: everything its body is drawn from, as it stands (still), in a frame of cell pixels. */
+function layerKey(a: Avatar, cfg: Config, kind: Kind, cell: number): string {
+	const m = cfg.marks;
+	return [cell, kind === "sleeping" ? "asleep" : kind === "working" ? "at work" : "", cfg.typeKey, cfg.partsKey, cfg.color, a.material, a.material === "fabric" ? a.fur : "", m ? `${m.color}|${m.eyeY}|${JSON.stringify(m.patches)}` : ""].join("|");
+}
+/** A's body's layer where it's kept and still stands on its form (bot-avatars keeps so many forms; what's worn is seated on one): the most lately used last. */
+function layerOf(key: string, cfg: Config): Layer | null {
+	const l = layers.get(key);
+	if (!l) return null;
+	layers.delete(key);
+	if (l.cushion && surfaceAt(cfg.typeKey, 15 * cfg.depth, 50, 50) === null) {
+		l.canvas.close();
+		return null;
+	}
+	layers.set(key, l);
+	return l;
+}
+
+/** A still of a, css points a side at dpr, as a PNG: drawn in the call. Thrown NotBaked where its material isn't all made. */
+function stillNow(a: Avatar, css: number, kind: Kind, dpr = DPR): Uint8Array {
+	const cell = cellOf(css, dpr);
+	const c = stillCanvas(cell);
+	const g = c.getContext("2d")!;
+	const cfg = config(a, dpr, kind === "worried");
+	const pose = still(kind);
 	takeMissed();
-	frame(c.getContext("2d")!, css, still(kind), config(a, DPR, kind === "worried"));
+	if (css * dpr < LAYER_MIN) frame(g, css, pose, cfg);
+	else {
+		const key = layerKey(a, cfg, kind, cell);
+		let layer = layerOf(key, cfg);
+		if (!layer) {
+			// Its body alone: no face, nothing on it or worn.
+			const cushion = frame(g, css, pose, { ...cfg, ink: CLEAR, mouthInk: CLEAR, features: null, wear: undefined } as never);
+			if (takeMissed()) throw new NotBaked();
+			while (layers.size >= LAYERS) {
+				const [old, gone] = layers.entries().next().value!;
+				layers.delete(old);
+				gone.canvas.close();
+			}
+			const canvas = new OffscreenCanvas(cell, cell);
+			canvas.getContext("2d")!.drawImage(c, 0, 0);
+			layers.set(key, (layer = { canvas, cushion }));
+		}
+		// The whole of it, its body laid from its layer (draw.ts' cfg.body).
+		frame(g, css, pose, { ...cfg, marks: undefined, body: layer } as never);
+	}
 	if (takeMissed()) throw new NotBaked();
 	return c.png();
 }
@@ -498,7 +557,7 @@ function stillCanvas(cell: number): OffscreenCanvas {
 const shimmy = <P extends { yaw: number }>(p: P): P => ({ ...p, yaw: 0.45 * Math.sin(p.yaw) });
 
 /** The working loop's frames, in a sheet of rows of cols, as a PNG. */
-async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Array> {
+async function drawLoop(a: Avatar, css: number): Promise<Uint8Array> {
 	const dpr = loopDpr(css), cols = loopCols(), f = loopFrame(css);
 	const [w, h] = [Math.round(f.w * dpr), Math.round(f.h * dpr)];
 	const sheet = new OffscreenCanvas(w * cols, h * Math.ceil(LOOP_FRAMES / cols));
@@ -519,8 +578,8 @@ async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Arr
 		for (let i = 0; i < LOOP_FRAMES; i++) {
 			frame(g, css, shimmy(sim.pose as { yaw: number }), cfg, f.head);
 			if (takeMissed()) throw new NotBaked();
-			// A loop gives way to a still waiting, unless it goes first.
-			if (!first && urgent()) throw new GaveWay();
+			// A loop gives way to a still waiting.
+			if (urgent()) throw new GaveWay();
 			sg.drawImage(c, (i % cols) * w, Math.floor(i / cols) * h);
 			for (let k = 0; k < 4; k++) sim.update(dt / 4);
 			await tick();
@@ -546,32 +605,35 @@ const seedOf = (a: Avatar) => {
 
 /** What changes a picture of a. */
 const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.marking === "none" ? "" : `${a.marking}:${a.mark}`, a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.mouth, a.hat, a.glasses, a.headphones ? 1 : 0, a.neck, a.accent].join("|");
-export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
+/** A picture's key: its look, its state and its size; and the pixels to a point it's drawn at, where that isn't DPR. */
+export const keyOf = (a: Avatar, css: number, kind: Kind, dpr = DPR) => `${VERSION}|${lookKey(a)}|${kind}|${css}${dpr === DPR ? "" : `@${dpr}`}`;
 
 interface Job {
 	key: string;
 	a: Avatar;
 	css: number;
 	kind: Kind;
+	dpr: number;
 	/** Looked for on disk already. */
 	checked?: boolean;
-	/** Before the rest (picture's first): the studio's stage. */
-	first?: boolean;
-	/** After those, before the rest (picture's soon): the part of the studio being chosen from. */
-	soon?: boolean;
 }
 const queue: Job[] = [];
-/** Where the next asked for goes in the queue: after those that go first, those asked for soon before the rest, and each after what the render going on asked for before it. */
-function place(soon: boolean): number {
-	if (!asks.soon && !asks.rest) setTimeout(() => (asks.soon = asks.rest = 0), 0);
-	const start = queue.findIndex((j) => !j.first && (soon || !j.soon));
-	const at = (start === -1 ? queue.length : start) + (soon ? asks.soon++ : asks.rest++);
-	return Math.min(at, queue.length);
+/** Where the next asked for goes in the queue: ahead of what was asked before this draw, after what this draw asked for before it (a draw's asks in the order it shows them). */
+function place(): number {
+	if (!asks) setTimeout(() => (asks = 0), 0);
+	return Math.min(asks++, queue.length);
 }
-const asks = { soon: 0, rest: 0 };
+let asks = 0;
 
 const queued = new Set<string>();
 let pumping = false;
+
+/** Until when the pictures' making stands back (quiet): a draw is due, and comes first. */
+let quietUntil = 0;
+/** Has the pictures' making stand back for ms: after a click, whose draw then comes before the next picture, not after it. */
+export function quiet(ms = 250) {
+	quietUntil = Date.now() + ms;
+}
 
 /**
  * The pictures just made, for a moment (FRESH ms): the window takes that
@@ -584,15 +646,11 @@ const FRESH = 280;
 
 // Pictures made and not shown yet. They're shown together, a few times a
 // second (land), not each as it's made: every one shown draws every surface
-// that shows avatars again, and again as it stops being fresh, and a studio's
-// seventy tiles spent more on that than on being drawn. One that goes first
-// (the stage's) is shown at once.
+// that shows avatars again, and again as it stops being fresh. One made in
+// the call that wants it (pictureNow) is shown at once.
 //
 // One beat does both: those of the beat before stop being fresh as the next
-// land, FRESH ms on, in one draw. Each on a timer of its own, a picture made
-// two draws of a studio; where a draw takes as long as a picture (a phone's
-// window, a busy computer) each then landed alone, and the tiles took four
-// times as long, drawn between draws of the studio.
+// land, FRESH ms on, in one draw.
 const landing = new Map<string, Uint8Array>();
 /** When each fresh one landed. */
 const landed = new Map<string, number>();
@@ -620,6 +678,7 @@ function land() {
 		if (now - at < FRESH - 20) continue;
 		landed.delete(key);
 		fresh.delete(key);
+		inlined.delete(key);
 	}
 	const keys = [...landing.keys()];
 	for (const [key, png] of landing) {
@@ -631,7 +690,7 @@ function land() {
 		landed.set(key, now);
 	}
 	landing.clear();
-	// The next beat, when the last of these stops being fresh: what's made until then lands with it. Later while many wait (a studio just opened, a colour just changed): each beat draws the studio again, a hundred tiles, which is time its pictures aren't made in. As much later as keeps those draws to a quarter of the time (held: how long the last beat's kept the next picture waiting): on a phone, or a busy computer, they took all but one picture's worth of a beat, and a studio's tiles came one at a time, for most of a minute.
+	// The next beat, when the last of these stops being fresh: what's made until then lands with it. Later while many wait (a page of bots just shown): each beat draws every surface again, which is time its pictures aren't made in. As much later as keeps those draws to a quarter of the time (held: how long the last beat's kept the next picture waiting).
 	let last = 0;
 	for (const at of landed.values()) last = Math.max(last, at);
 	const wait = queue.length > BUSY ? Math.max(BEAT_BUSY, Math.min(BEAT_MAX, 4 * held)) : FRESH;
@@ -652,8 +711,8 @@ function land() {
  * it lands). Meanwhile a still shows the same look in another state
  * where there is one (meanwhile); exact, nothing but the picture.
  */
-export function picture(a: Avatar, css: number, kind: Kind, exact = false, first = false, soon = false): Uint8Array | string | null {
-	const key = keyOf(a, css, kind);
+export function picture(a: Avatar, css: number, kind: Kind, exact = false, dpr = DPR): Uint8Array | string | null {
+	const key = keyOf(a, css, kind, dpr);
 	// One that ships drawn: a file of the plugin's, which the window reads.
 	const file = BUNDLED[key];
 	if (file) return file;
@@ -663,33 +722,111 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 	if (landing.has(key)) return kind === "loop" || exact ? null : meanwhile(a, css, kind);
 	if (!ui.untracked(() => queued.has(key))) {
 		queued.add(key);
-		// The latest asked first: what was just shown. Those asked for long ago and not made yet (a dialog's tiles in a colour since changed) go.
-		// Behind those that go first, ahead of the rest, and after what the same render asked for before it: a render's asks in the order it shows them, the top of a dialog first.
-		// And those asked for soon (the part of a studio being chosen from) between the two, in their order too.
-		queue.splice(first ? 0 : place(soon), 0, { key, a: { ...a }, css, kind, first, soon });
-		if (first) {
-			// Of those that go first, the last few asked for: a colour dragged asks for a stage's picture at each step, and each was drawn, long after it was passed.
-			let n = 0;
-			for (let i = 0; i < queue.length && queue[i]!.first; ) {
-				if (++n > FIRSTS) queued.delete(queue.splice(i, 1)[0]!.key);
-				else i++;
-			}
-		}
+		// The latest asked first: what was just shown. Those asked for long ago and not made yet go.
+		queue.splice(place(), 0, { key, a: { ...a }, css, kind, dpr });
 		for (const old of queue.splice(QUEUE_MAX)) queued.delete(old.key);
 		void pump();
-	} else if (first || soon)
-		ui.untracked(() => {
-			// Asked for before as one of the rest: first, or soon, now.
-			const i = queue.findIndex((j) => j.key === key);
-			const j = queue[i];
-			if (!j || j.first || (j.soon && !first)) return;
-			queue.splice(i, 1);
-			if (first) queue.unshift({ ...j, first: true });
-			else queue.splice(place(true), 0, { ...j, soon: true });
-		});
+	}
 	if (kind === "loop" || exact) return null;
 	return meanwhile(a, css, kind);
 }
+
+/** As long as a picture made in the call that wants it may wait for its material (pictureNow): under the time a plugin's call may take. */
+const BAKE_NOW = 2500;
+
+/**
+ * Whether a's still would be made in a moment (pictureNow): it's there,
+ * or its body's layer is (what it wears, or its face, changed: not its
+ * body). A click's handler then makes it before the draw its change sets
+ * off, which shows it; one that takes longer is made after that draw,
+ * which shows the choice made first.
+ */
+export function quick(a: Avatar, css: number, kind: Exclude<Kind, "loop">, dpr = DPR): boolean {
+	const key = keyOf(a, css, kind, dpr);
+	if (BUNDLED[key] || landing.has(key) || ui.untracked(() => shown.has(key))) return true;
+	if (!drawing.ready || css * dpr < LAYER_MIN || !baked.has(tierKey(a, css * dpr))) return false;
+	return layers.has(layerKey(a, config(a, dpr, kind === "worried"), kind, cellOf(css, dpr)));
+}
+
+/**
+ * Makes a's still in the call, its material too where that isn't made
+ * yet (a new body's form, its fur), and shows it: for the one picture a
+ * surface is about (a studio's stage), which then never waits its turn
+ * behind others. Kept on disk too, unless it's of a look passed through
+ * (unkept: a colour being dragged). Reports whether the picture is there.
+ */
+export function pictureNow(a: Avatar, css: number, kind: Exclude<Kind, "loop">, o: { dpr?: number; unkept?: boolean } = {}): boolean {
+	const dpr = o.dpr ?? DPR;
+	const key = keyOf(a, css, kind, dpr);
+	if (BUNDLED[key] || ui.untracked(() => shown.has(key))) return true;
+	if (!drawing.ready) return false;
+	if (landing.has(key)) {
+		land();
+		return true;
+	}
+	const until = Date.now() + BAKE_NOW;
+	let png: Uint8Array | null = null;
+	for (let tries = 0; tries < 4 && !png; tries++) {
+		while (!ready(a, css * dpr)) {
+			if (Date.now() >= until) return false;
+			bakeNow(until - Date.now());
+		}
+		try {
+			png = stillNow(a, css, kind, dpr);
+		} catch (err) {
+			if (!(err instanceof NotBaked)) {
+				console.error(`Bots: drawing ${key}: ${err instanceof Error ? err.message : err}`);
+				return false;
+			}
+			// Its material wasn't all there after all: made, and drawn again.
+			baked.delete(tierKey(a, css * dpr));
+		}
+	}
+	if (!png) return false;
+	const i = queue.findIndex((j) => j.key === key);
+	if (i >= 0) queue.splice(i, 1);
+	queued.delete(key);
+	keep(key, png, true);
+	if (!o.unkept) save(key, png);
+	return true;
+}
+
+/** Keeps a's body drawn for stills of css points (its layer), where its material is made and it isn't kept yet: what's then changed on it is drawn in a moment (quick). */
+export function warmBody(a: Avatar, css: number, kind: Exclude<Kind, "loop">, dpr = DPR) {
+	if (!drawing.ready || css * dpr < LAYER_MIN || !baked.has(tierKey(a, css * dpr))) return;
+	const cfg = config(a, dpr, kind === "worried");
+	if (layerOf(layerKey(a, cfg, kind, cellOf(css, dpr)), cfg)) return;
+	try {
+		stillNow(a, css, kind, dpr);
+	} catch {
+		// Its material went meanwhile: it's made with its next picture.
+	}
+}
+
+/**
+ * A's still as a surface's one picture shows it (a studio's stage): its
+ * bytes, or while it's fresh a data: URL of them, which a window shows
+ * without fetching it (the others wait out the fetch behind what they
+ * showed), with the bytes beside it for the window to fetch meanwhile
+ * (warm). Null where it isn't made: it's never asked for here, which
+ * pictureNow does.
+ */
+export function staged(a: Avatar, css: number, kind: Exclude<Kind, "loop">, dpr = DPR): { src: Uint8Array | string; warm?: Uint8Array } | null {
+	const key = keyOf(a, css, kind, dpr);
+	const file = BUNDLED[key];
+	if (file) return { src: file };
+	const png = shown.get(key);
+	if (!png) return null;
+	if (!fresh.has(key)) return { src: png };
+	let url = inlined.get(key);
+	if (!url) {
+		// Only while it's fresh: the picture by reference takes its place once the window has that, or every draw of the surface would carry it.
+		if (inlined.size >= 4) inlined.delete(inlined.keys().next().value!);
+		inlined.set(key, (url = "data:image/png;base64," + base64(png)));
+	}
+	return { src: url, warm: png };
+}
+const inlined = new Map<string, string>();
 
 /** What shows while a's still is made: the same look in another state (one that just stopped working, say); null where there's none. */
 export function meanwhile(a: Avatar, css: number, kind: Exclude<Kind, "loop">): Uint8Array | null {
@@ -699,42 +836,22 @@ export function meanwhile(a: Avatar, css: number, kind: Exclude<Kind, "loop">): 
 /** Whether a's picture was made a moment ago: the window is still fetching it (fresh). */
 export const isFresh = (a: Avatar, css: number, kind: Kind) => fresh.has(keyOf(a, css, kind));
 
-/** A picture of a in kind made at another size than not, the largest there is (one shipped or made), or null: shown larger while its own is made, it's the look, if softer. */
-export function nearPicture(a: Avatar, kind: Exclude<Kind, "loop">, not: number): Uint8Array | string | null {
-	for (const css of NEAR) {
-		if (css === not) continue;
-		const key = keyOf(a, css, kind);
-		const p = BUNDLED[key] ?? shown.get(key);
-		if (p) return p;
-	}
-	return null;
-}
-/** The sizes nearPicture looks at, largest first: the shown ones, and the studio's. */
-const NEAR = [...new Set([132, 84, ...Object.values(SIZES)])].sort((x, y) => y - x);
-
 /** The device pixels a job's frames are drawn at: what its material is baked for. */
-const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css) : DPR);
+const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css) : job.dpr);
 
 /** How many pictures wait to be made: none once all asked for are drawn. */
 export const waiting = () => queue.length;
 
-/** At most this many of those that go first: a stage's picture and its half-sized one, of the look shown and the one before. */
-const FIRSTS = 4;
-/** At most this many waiting to be made: more than a studio asks for at once (some hundred tiles), or those past it were let go and asked for again at each draw of it, each time looked for on disk first, and its tiles took four times as long. */
+/** At most this many waiting to be made: the oldest asked for go past it. */
 const QUEUE_MAX = 200;
 /** At most this many bytes of pictures kept on disk: the oldest used go past it. */
 const KEPT_BYTES = 48 << 20;
 
-/** Only the newest this many ask for a bake: a dialog of tiles asking for every type's fur at once would hold back the one just made for minutes. */
+/** Only the newest this many ask for a bake: a page of bots asking for every type's fur at once would hold back the one just made for minutes. */
 const BAKING = 6;
 
-/** The next to do, of those looked for on disk already: what goes first; then one whose material is baked (the newest few ask for theirs), stills before loops; null to wait for a bake. */
+/** The next to do, of those looked for on disk already: one whose material is baked (the newest few ask for theirs), stills before loops; null to wait for a bake. */
 function next(): Job | null {
-	// Those that go first before the rest is looked at: a stage over its dozens of tiles.
-	for (const job of queue) {
-		if (!job.first) break;
-		if (ready(job.a, deviceOf(job))) return job;
-	}
 	const asking = queue.slice(0, BAKING);
 	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && (asking.includes(job) ? ready(job.a, deviceOf(job)) : baked.has(tierKey(job.a, deviceOf(job))))) return job;
 	return null;
@@ -755,6 +872,10 @@ async function pump() {
 			const asked = queue.filter((j) => !j.checked);
 			if (asked.length) {
 				await fromDisk(asked);
+				continue;
+			}
+			if (Date.now() < quietUntil) {
+				await new Promise((r) => setTimeout(r, 20));
 				continue;
 			}
 			const job = next();
@@ -810,7 +931,7 @@ async function fromDisk(jobs: Job[]) {
 		for (const row of rows) {
 			const job = some.find((j) => j.key === row.key);
 			if (!job || typeof row.png !== "string") continue;
-			keep(job.key, unbase64(row.png), job.first);
+			keep(job.key, unbase64(row.png));
 			done(job);
 			found.push(job.key);
 		}
@@ -819,8 +940,8 @@ async function fromDisk(jobs: Job[]) {
 }
 
 async function make(job: Job) {
-	const png = job.kind === "loop" ? await drawLoop(job.a, job.css, job.first) : await drawStill(job.a, job.css, job.kind);
-	keep(job.key, png, job.first);
+	const png = job.kind === "loop" ? await drawLoop(job.a, job.css) : stillNow(job.a, job.css, job.kind, job.dpr);
+	keep(job.key, png);
 	save(job.key, png);
 }
 
@@ -847,9 +968,10 @@ function save(key: string, png: Uint8Array) {
  * window, which keeps only so many. And tools/review.ts draws every body
  * in every outfit with it, to look over.
  */
-export async function drawSheet(list: (Avatar | [Avatar, Exclude<Kind, "loop">])[], css: number, cols: number, o: { ground?: string } = {}): Promise<Uint8Array | null> {
+export async function drawSheet(list: (Avatar | [Avatar, Exclude<Kind, "loop">])[], css: number, cols: number, o: { ground?: string; dpr?: number } = {}): Promise<Uint8Array | null> {
 	if (!(await loadDrawing())) return null;
-	const cell = cellOf(css);
+	const dpr = o.dpr ?? DPR;
+	const cell = cellOf(css, dpr);
 	const sheet = new OffscreenCanvas(cell * cols, cell * Math.ceil(list.length / cols));
 	try {
 		const sg = sheet.getContext("2d")!;
@@ -859,19 +981,58 @@ export async function drawSheet(list: (Avatar | [Avatar, Exclude<Kind, "loop">])
 		}
 		for (const [i, item] of list.entries()) {
 			const [a, kind] = Array.isArray(item) ? item : [item, "default" as const];
-			// Drawn again until its material is all there; on the stills' canvas, taken anew after each wait (another picture may have been drawn meanwhile).
-			let c: OffscreenCanvas;
-			do {
-				await baking(a, css * DPR);
-				c = stillCanvas(cell);
-				takeMissed();
-				frame(c.getContext("2d")!, css, still(kind), config(a, DPR, kind === "worried"));
-			} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
-			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
+			sg.drawImage(await stillOf(a, css, kind, dpr), (i % cols) * cell, Math.floor(i / cols) * cell);
 		}
 		return sheet.png();
 	} finally {
 		sheet.close();
+	}
+}
+
+/**
+ * A studio's choices' tiles (choices.ts) in one picture, at dpr: rows of
+ * cols cells of cell points, each a tile's middle. A plain one's avatar
+ * stands in the middle of its cell; a close-up's is drawn zoom times its
+ * tile's side and placed as its face fills the tile, cut to the tile.
+ */
+export async function drawTiles(list: { look: Avatar; size: number; zoom?: boolean }[], o: { cell: number; cols: number; inTile: (size: number) => number; zoom: number; dpr?: number }): Promise<Uint8Array | null> {
+	if (!(await loadDrawing())) return null;
+	const dpr = o.dpr ?? DPR;
+	const side = Math.round(o.cell * dpr);
+	const sheet = new OffscreenCanvas(side * o.cols, side * Math.ceil(list.length / o.cols));
+	try {
+		const sg = sheet.getContext("2d")!;
+		for (const [i, t] of list.entries()) {
+			const css = t.zoom ? Math.round(t.size * o.zoom) : o.inTile(t.size);
+			const c = await stillOf(t.look, css, "default", dpr);
+			// Its avatar's box in its tile (a close-up's a little high: its face in the middle), and the frame round that box.
+			const box = t.zoom ? [(t.size - css) / 2, (t.size - css) / 2 - css * 0.06] : [(t.size - css) / 2, (t.size - css) / 2];
+			const over = (Math.round(css * OVERSCAN) - css) / 2;
+			const [x0, y0] = [(i % o.cols) * side, Math.floor(i / o.cols) * side];
+			const inset = ((o.cell - t.size) / 2) * dpr;
+			sg.save();
+			sg.beginPath();
+			sg.rect(x0 + inset, y0 + inset, t.size * dpr, t.size * dpr);
+			sg.clip();
+			sg.drawImage(c, Math.round(x0 + inset + (box[0]! - over) * dpr), Math.round(y0 + inset + (box[1]! - over) * dpr));
+			sg.restore();
+		}
+		return sheet.png();
+	} finally {
+		sheet.close();
+	}
+}
+
+/** A still of a drawn on the stills' canvas for its size, once its material is all there: the canvas, to be read before the next is drawn. */
+async function stillOf(a: Avatar, css: number, kind: Exclude<Kind, "loop">, dpr = DPR): Promise<OffscreenCanvas> {
+	for (;;) {
+		await baking(a, css * dpr);
+		// Taken anew after each wait: another picture may have been drawn meanwhile.
+		const c = stillCanvas(cellOf(css, dpr));
+		takeMissed();
+		frame(c.getContext("2d")!, css, still(kind), config(a, dpr, kind === "worried"));
+		if (!takeMissed()) return c;
+		baked.delete(tierKey(a, css * dpr));
 	}
 }
 
@@ -950,8 +1111,10 @@ export function mark(a: Avatar): { svg: string; tint: { light: string; dark: str
 	return { svg, tint: { light: lum(base) > 0.5 ? mixHex(base, 0, 0.3) : base, dark: lum(base) < 0.08 ? mixHex(base, 255, 0.7) : mixHex(base, 255, 0.2) } };
 }
 
-/** Base64 as bytes. */
+/** Base64 as bytes: the host's own decoding where it has it, a hundred times this loop's speed. */
 function unbase64(s: string): Uint8Array {
+	const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+	if (native) return native(s);
 	const bin = atob(s);
 	const b = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
@@ -959,8 +1122,10 @@ function unbase64(s: string): Uint8Array {
 }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-/** Bytes as base64. */
+/** Bytes as base64: the host's own encoding where it has it (a stage's picture took 60 ms of this loop, at every click). */
 export function base64(b: Uint8Array): string {
+	const native = (b as { toBase64?: () => string }).toBase64;
+	if (native) return native.call(b);
 	const out: string[] = [];
 	for (let i = 0; i < b.length; i += 3) {
 		const n = (b[i]! << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0);

@@ -10,6 +10,7 @@
 //! Colours are premultiplied in the surfaces, as tiny-skia and a browser
 //! keep them; read and written as ImageData has them, straight.
 
+mod form;
 mod fur;
 mod matcap;
 
@@ -508,4 +509,76 @@ pub extern "C" fn matcap(fabric: u32) -> i32 {
         c.out.extend_from_slice(&v.to_le_bytes());
     }
     (matcap::SIZE * 4) as i32
+}
+
+/// A form made, as bot-avatars' buildForm does (form.rs), from an outline's
+/// coverage in the input (n × n bytes) at a depth: at out(), its i00 (u16s),
+/// its wx, wy and ao (bytes), its sd and its h (f32s), one after another;
+/// their bytes' count.
+#[no_mangle]
+pub extern "C" fn build_form(n: u32, half_depth: f64) -> i32 {
+    let n = n as usize;
+    let c = cv();
+    if n < 4 || c.input.len() < n * n {
+        return 0;
+    }
+    let f = form::build(&c.input[..n * n], n, half_depth);
+    c.out.clear();
+    for v in &f.i00 {
+        c.out.extend_from_slice(&v.to_le_bytes());
+    }
+    c.out.extend_from_slice(&f.wx);
+    c.out.extend_from_slice(&f.wy);
+    c.out.extend_from_slice(&f.ao);
+    for v in f.sd.iter().chain(f.h.iter()) {
+        c.out.extend_from_slice(&v.to_le_bytes());
+    }
+    c.out.len() as i32
+}
+
+/// A form's outline as a soft mask r pixels a side, as bot-avatars' softMask
+/// makes it, from its sd in the input (n × n f32s): a new surface's id.
+#[no_mangle]
+pub extern "C" fn soft_mask(n: u32, r: u32) -> i32 {
+    let (n, r) = (n as usize, r as usize);
+    if n < 2 || r == 0 {
+        return -1;
+    }
+    let sd = floats(n * n).to_vec();
+    if sd.len() < n * n {
+        return -1;
+    }
+    let px = form::soft_mask(&sd, n, r);
+    let id = surface(r as u32, r as u32);
+    if let Some(Some(s)) = cv().surfaces.get_mut(id as usize) {
+        s.data_mut().copy_from_slice(&px);
+    }
+    id
+}
+
+/// A form's texels shaded from a matcap, as bot-avatars' shadeTexels does:
+/// in the input its i00 (n × n u16s), its wx, wy and ao (bytes), the
+/// lift's ao (bytes) where lift is 1, then f32s: its sd, the matcap (64 ×
+/// 64 × 3), ao_mul (256) and the lift's gain where lift is 1. Straight
+/// RGBA at out(), n × n; their bytes' count.
+#[no_mangle]
+pub extern "C" fn shade_texels(n: u32, lift: u32) -> i32 {
+    let n = n as usize;
+    let nn = n * n;
+    let lifted = lift != 0;
+    let c = cv();
+    let bytes = 5 * nn + if lifted { nn } else { 0 };
+    let nf = nn + 64 * 64 * 3 + 256 + if lifted { nn } else { 0 };
+    if c.input.len() < bytes + 4 * nf {
+        return 0;
+    }
+    let i00: Vec<u16> = c.input[..2 * nn].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect();
+    let (wx, wy, ao) = (&c.input[2 * nn..3 * nn], &c.input[3 * nn..4 * nn], &c.input[4 * nn..5 * nn]);
+    let fs: Vec<f32> = c.input[bytes..bytes + 4 * nf].chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let (sd, rest) = fs.split_at(nn);
+    let (mc, rest) = rest.split_at(64 * 64 * 3);
+    let (ao_mul, gain) = rest.split_at(256);
+    let px = form::shade(n, &i00, wx, wy, ao, sd, mc, ao_mul, if lifted { Some((&c.input[5 * nn..6 * nn], gain)) } else { None });
+    c.out = px;
+    c.out.len() as i32
 }

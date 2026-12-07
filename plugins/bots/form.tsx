@@ -6,7 +6,7 @@
 import { ui, type Child } from "swarm";
 import { describe, generate, tint, type Avatar } from "./avatar";
 import { BotError, make, promote, USER } from "./bots";
-import { openDraftLook } from "./look";
+import { openDraftLook, readyLook } from "./look";
 import { SIZES } from "./render";
 import { BotAvatar, columnStyle, faint, line, NAV, phone, projectNames, soft, title, top, wash } from "./parts";
 import { TEMPLATES, template } from "./templates";
@@ -110,7 +110,7 @@ function persona(id: string, name: string, role: string, avatar: Avatar): Child 
 			checked={on}
 			onClick={() => pick(id)}
 			style={{ position: "relative", alignItems: "center", gap: 6, padding: "14 6 12 6", borderRadius: 14, flexBasis: "30%", flexGrow: 1, minWidth: 96, backgroundColor: on ? wash(tint(avatar), 26) : "field", hover: { backgroundColor: on ? wash(tint(avatar), 26) : wash(tint(avatar), 8) }, transition: { duration: 140, colors: true } }}>
-			<BotAvatar avatar={avatar} size={SIZES.pick} mood={on ? "working" : "idle"} />
+			<BotAvatar avatar={avatar} size={SIZES.pick} />
 			<ui.box style={{ alignItems: "center", gap: 1, alignSelf: "stretch" }}>
 				<ui.text style={{ fontWeight: 500, ...line, textAlign: "center" }}>{name}</ui.text>
 				<ui.text style={{ ...faint, ...line, textAlign: "center" }}>{role}</ui.text>
@@ -129,6 +129,8 @@ function lookCard(): Child {
 			d.avatar = o.avatar;
 			d.styled = true;
 		});
+	// Its studio opens from here: its picture there made ahead.
+	readyLook(d.avatar);
 	return (
 		<ui.box key="look" style={{ flexDirection: "row", gap: 14, alignItems: "center", padding: "10 14 10 10", borderRadius: 18, backgroundColor: wash(tint(d.avatar), 12), transition: { duration: 220, colors: true } }}>
 			<ui.pressable label="Customize its look" tooltip="Customize" onClick={customize} style={{ borderRadius: 14, padding: 4, hover: { opacity: 0.9 } }}>

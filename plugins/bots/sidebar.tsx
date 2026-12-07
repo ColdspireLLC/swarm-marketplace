@@ -10,7 +10,7 @@ import { rpc, ui, type Child } from "swarm";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import { openForm } from "./form";
 import { needCount } from "./page";
-import { BotAvatar, crewLine, line, moodOf, NAV } from "./parts";
+import { BotAvatar, crewLine, line, moodOf, NAV, setPhone } from "./parts";
 import { bots, type Bot } from "./store";
 
 /** How often the claim on the bots' threads is made again: well within the list's CLAIM_FOR. */
@@ -63,7 +63,7 @@ function row(b: Bot, selected: string, compact: boolean): Child {
 				checked: { backgroundColor: "selected" },
 				transition: { duration: 110, colors: true },
 			}}>
-			<BotAvatar avatar={b.avatar} size={compact ? 36 : 30} mood={moodOf(b)} />
+			<BotAvatar avatar={b.avatar} size={compact ? 36 : 30} mood={moodOf(b)} hold={"b:" + b.id} />
 			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 }}>
 				<ui.text style={{ fontWeight: 500, ...line }}>{b.name}</ui.text>
 				<ui.text style={{ fontSize: "small", color: d.color, ...line }}>{d.text}</ui.text>
@@ -161,7 +161,10 @@ export async function claim(force = false) {
 
 export function registerSidebar() {
 	ui.fill("thread-list.top", {
-		render: ({ args }) => section(String(args.selected ?? ""), args.compact === "1"),
+		render: ({ args }) => {
+			setPhone(args);
+			return section(String(args.selected ?? ""), args.compact === "1");
+		},
 	});
 	if (timer === undefined) timer = setInterval(() => void claim(true), CLAIM_EVERY);
 }

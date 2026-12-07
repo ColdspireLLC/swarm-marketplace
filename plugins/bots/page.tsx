@@ -15,7 +15,7 @@ import { agentName, APPROVAL_NAMES, BotAvatar, Pill, Stat, wash, cardStyle, colu
 import { bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { tint } from "./avatar";
-import { openLook } from "./look";
+import { openLook, readyLook } from "./look";
 import { moodOf } from "./parts";
 
 const view = ui.store({ editing: "" as "" | DriveFile, text: "", bot: "", error: "", showDone: false });
@@ -115,7 +115,7 @@ function row(b: Bot, chosen: boolean, divided: boolean): Child {
 				checked={chosen}
 				onClick={() => ui.navTo(NAV, chosen ? "" : "b/" + b.id, { title: b.name })}
 				style={{ minHeight: phone.on ? 68 : 64, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: phone.on ? "10 12 10 14" : "10 10 10 12", borderRadius: 14, backgroundColor: chosen ? wash(tint(b.avatar), 16) : "field", hover: { backgroundColor: chosen ? wash(tint(b.avatar), 16) : wash(tint(b.avatar), 7) }, active: { backgroundColor: wash(tint(b.avatar), 12) }, transition: { duration: 140, colors: true } }}>
-				<BotAvatar avatar={b.avatar} size={38} mood={moodOf(b)} />
+				<BotAvatar avatar={b.avatar} size={38} mood={moodOf(b)} hold={"b:" + b.id} />
 				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }}>
 					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
 						<ui.text style={{ fontWeight: 500, flexShrink: 0 }}>{b.name}</ui.text>
@@ -190,7 +190,7 @@ function list(open: string): Child {
 				<ui.box style={{ flexDirection: "row", gap: 0 }}>
 					{TEMPLATES.map((t, i) => (
 						<ui.box key={t.id} style={{ marginLeft: i ? 6 : 0, marginTop: i % 2 ? 8 : 0 }}>
-							<BotAvatar avatar={t.avatar} size={SIZES.hero} mood="working" />
+							<BotAvatar avatar={t.avatar} size={SIZES.hero} />
 						</ui.box>
 					))}
 				</ui.box>
@@ -480,6 +480,8 @@ function detail(b: Bot | undefined): Child {
 	const s = o ? standing(o) : null;
 	const hue = tint(b.avatar);
 	const size = phone.on ? 64 : 80;
+	// Its studio opens from here: its picture there made ahead.
+	readyLook(b.avatar);
 	const open = (crew.get(b.id) ?? []).filter((m) => !m.archived);
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
@@ -494,7 +496,7 @@ function detail(b: Bot | undefined): Child {
 						<ui.box style={{ height: phone.on ? 76 : 96, borderRadius: 18, backgroundColor: wash(hue, 18) }} />
 						<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "flex-end", marginTop: -Math.round(size * 0.55), paddingLeft: 18, paddingRight: 4 }}>
 							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: 20, padding: 4, hover: { opacity: 0.92 } }}>
-								<BotAvatar avatar={b.avatar} size={size} mood={moodOf(b)} />
+								<BotAvatar avatar={b.avatar} size={size} mood={moodOf(b)} hold={"b:" + b.id} />
 							</ui.pressable>
 							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, paddingBottom: 8 }}>
 								<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
