@@ -101,8 +101,11 @@ function seat(m: Marks, frac: number): number {
    just over its eyes): a hat seated by the outline's width alone came
    down over the eyes of a body whose face is high on it */
 let seatCap = Infinity;
+/* the cap for a hat on this head: higher for a wide one, whose brim comes
+   round lower in front than at its sides */
+const capFor = (m: Marks) => seatCap - 0.07 * (m.right - m.left);
 function seated(m: Marks, frac: number, below: number): number {
-  return Math.min(seat(m, frac) + below, seatCap);
+  return Math.min(seat(m, frac) + below, capFor(m));
 }
 const marks = new WeakMap<Path2D, Marks>();
 function marksFor(path: Path2D): Marks | null {
@@ -475,7 +478,7 @@ function yarnBall(ctx: CanvasRenderingContext2D, view: View, c: V3, rad: number,
 function drawBeret(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: string, bodyClip: Path2D | null) {
   const W = m.right - m.left;
   const R = 0.46 * W, Hh = 0.21 * W, Rb = 0.33 * W, lift = 0.05 * W;
-  const C: V3 = [50 - 0.07 * W, Math.min(seatCap, Math.max(m.top + 0.22 * W, seat(m, 0.5) + 0.1 * W)), 0]; /* Bots: capped */
+  const C: V3 = [50 - 0.07 * W, Math.min(capFor(m), Math.max(m.top + 0.22 * W, seat(m, 0.5) + 0.1 * W)), 0]; /* Bots: capped */
   /* a negative lean tips the top toward the viewer, so the crown of the
      beret shows and its underside stays hidden */
   const roll = -0.24, lean = -0.2;
