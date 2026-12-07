@@ -102,7 +102,7 @@ function ideaCard(i: Idea): Child {
 			key={i.id}
 			label={`${i.title}: ${i.blurb}`}
 			onClick={() => openForm({ idea: i })}
-			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: "hover" }, transition: { duration: 110, colors: true } }}>
+			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: "color-mix(in srgb, text 8%, bg)" }, transition: { duration: 110, colors: true } }}>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 				<ui.icon icon={i.icon} style={{ width: 16, height: 16, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 				<ui.text style={{ fontWeight: 500, ...line }}>{i.title}</ui.text>
@@ -134,7 +134,7 @@ function newMenu(): Child {
 	const items = newItems();
 	if (phone.on) {
 		return (
-			<ui.menu wide label="New automation" tooltip="New automation" style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "control", color: "text" }}>
+			<ui.menu wide label="New automation" tooltip="New automation" style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text" }}>
 				<ui.icon icon="plus" style={{ width: 22, height: 22, color: "currentColor" }} />
 				{items}
 			</ui.menu>
@@ -186,7 +186,7 @@ function list(open: string): Child {
 							onClick={() => void (view.folded[g.name] = !folded)}
 							style={{ flexDirection: "row", height: phone.on ? 36 : 28, gap: 4, alignItems: "center", paddingLeft: 4, paddingRight: phone.on ? 8 : 4, borderRadius: "control", alignSelf: "flex-start", marginTop: gi > first ? (phone.on ? 12 : 16) : 0, hover: { backgroundColor: "hover" } }}>
 							<ui.icon icon={folded ? "chevron-right" : "chevron-down"} style={{ width: 12, height: 12, color: "text3" }} />
-							<ui.text style={phone.on ? { fontSize: "caption", fontWeight: 600, textTransform: "uppercase", color: g.name === "Needs a look" ? "red" : "text3", whiteSpace: "nowrap" } : { fontSize: "small", fontWeight: 600, color: g.name === "Needs a look" ? "red" : "text2", whiteSpace: "nowrap" }}>{g.name}</ui.text>
+							<ui.text style={phone.on ? { fontSize: "small", fontWeight: 500, color: g.name === "Needs a look" ? "red" : "text3", whiteSpace: "nowrap" } : { fontSize: "small", fontWeight: 600, color: g.name === "Needs a look" ? "red" : "text2", whiteSpace: "nowrap" }}>{g.name}</ui.text>
 							<ui.text style={faint}>{String(g.items.length)}</ui.text>
 						</ui.pressable>,
 						folded ? null : (
@@ -307,7 +307,7 @@ function phoneRunRow(r: Run, divided: boolean): Child {
 			</ui.pressable>
 			{opened && more ? (
 				<ui.box style={{ padding: "0 14 12 14" }}>
-					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "bg", borderRadius: "control", padding: 10, whiteSpace: "pre-wrap" }}>
+					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "bg", borderRadius: "card", padding: 10, whiteSpace: "pre-wrap" }}>
 						{out}
 					</ui.text>
 				</ui.box>
@@ -340,7 +340,7 @@ function runRow(r: Run, divided: boolean): Child {
 			</ui.pressable>
 			{opened && more ? (
 				<ui.box style={{ padding: "0 12 12 36" }}>
-					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "field", borderRadius: "control", padding: 10 }}>
+					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "bg", borderRadius: "card", padding: 10 }}>
 						{out}
 					</ui.text>
 				</ui.box>

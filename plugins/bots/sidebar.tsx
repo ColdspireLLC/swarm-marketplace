@@ -57,7 +57,7 @@ function row(b: Bot, selected: string, compact: boolean): Child {
 				alignItems: "center",
 				minHeight: compact ? 60 : 48,
 				padding: compact ? "8 12" : "6 8",
-				borderRadius: compact ? 12 : "control",
+				borderRadius: "control",
 				hover: { backgroundColor: "hover" },
 				active: { backgroundColor: "hover" },
 				checked: { backgroundColor: "selected" },
@@ -69,9 +69,7 @@ function row(b: Bot, selected: string, compact: boolean): Child {
 				<ui.text style={{ fontSize: "small", color: d.color, ...line }}>{d.text}</ui.text>
 			</ui.box>
 			{n > 1 ? (
-				<ui.box style={{ minWidth: 18, height: 18, borderRadius: 9, paddingLeft: 5, paddingRight: 5, backgroundColor: "amber", alignItems: "center", justifyContent: "center" }}>
-					<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "#1a1206" }}>{String(n)}</ui.text>
-				</ui.box>
+				<ui.tag tone="amber" text={String(n)} />
 			) : null}
 		</ui.pressable>
 	);
@@ -92,7 +90,7 @@ function crewRow(m: Member, selected: string, compact: boolean): Child {
 			label={`${m.title}: ${s.label}`}
 			checked={selected === m.id}
 			onClick={() => ui.openThread(m.id)}
-			style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: compact ? 44 : 28, paddingLeft: compact ? 60 : 48, paddingRight: 8, borderRadius: compact ? 10 : "control", hover: { backgroundColor: "hover" }, active: { backgroundColor: "hover" }, checked: { backgroundColor: "selected" }, transition: { duration: 110, colors: true } }}>
+			style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: compact ? 44 : 28, paddingLeft: compact ? 60 : 48, paddingRight: 8, borderRadius: "control", hover: { backgroundColor: "hover" }, active: { backgroundColor: "hover" }, checked: { backgroundColor: "selected" }, transition: { duration: 110, colors: true } }}>
 			<ui.box style={{ width: 12, alignItems: "center", flexShrink: 0 }}>
 				{s.tone === "accent" ? <ui.spinner tone="accent" /> : <ui.box style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} />}
 			</ui.box>
@@ -127,7 +125,7 @@ function section(selected: string, compact: boolean): Child {
 		<ui.box style={{ gap: 1, flexGrow: 1, alignSelf: "stretch", paddingBottom: 8, marginBottom: 6, borderBottom: "1px solid divider" }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 2, height: compact ? 36 : 28, paddingLeft: compact ? 12 : 8 }}>
 				<ui.pressable label={view.folded ? "Show the bots" : "Fold the bots"} checked={!view.folded} onClick={() => void (view.folded = !view.folded)} style={{ flexDirection: "row", gap: 4, alignItems: "center", flexGrow: 1, height: "100%" }}>
-					<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", letterSpacing: 0.4 }}>Bots</ui.text>
+					<ui.text style={{ fontSize: "small", fontWeight: compact ? 500 : 600, color: "text3" }}>Bots</ui.text>
 					{view.folded && need ? <ui.box style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "amber", marginLeft: 4 }} /> : null}
 					<ui.icon icon={view.folded ? "chevron-right" : "chevron-down"} style={{ width: 10, height: 10, color: "text3" }} />
 				</ui.pressable>

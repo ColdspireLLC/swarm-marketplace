@@ -102,7 +102,7 @@ export function registerDirective() {
 						setMode(mo);
 						ui.navTo(PAGE, `${mo}/r/${id}`);
 					}}
-					style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s4 s5", borderRadius: "card", backgroundColor: "color-mix(in srgb, text 5%, transparent)", hover: { backgroundColor: "hover" }, transition: { duration: 120, colors: true }, maxWidth: 520 }}
+					style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: "s4 s5", borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", hover: { backgroundColor: "color-mix(in srgb, text 4%, raised)" }, transition: { duration: 120, colors: true }, maxWidth: 520 }}
 				>
 					<ui.icon icon="stripe:logo" style={{ width: 16, height: 16, color: "#635bff", flexShrink: 0 }} />
 					{body}

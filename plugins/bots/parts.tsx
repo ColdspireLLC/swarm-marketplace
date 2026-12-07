@@ -15,16 +15,16 @@ export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis
 export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
-/** A card: a solid block of the page's field, no outline. */
-const desktopCard: Style = { borderRadius: 14, backgroundColor: "field", overflow: "hidden" };
-const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: 10 };
+/** A card, as Swarm's: tonal (the text a little into the page's), no outline, panel-rounded. */
+const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" };
+const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: "panel", overflow: "hidden" };
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 /** The page's column: centred on a desktop; the screen's width less 16 each side on a phone. */
 export const columnStyle = (): Style => (phone.on ? { width: "100%", paddingLeft: 16, paddingRight: 16 } : { maxWidth: 760, width: "100%", alignSelf: "center", paddingLeft: 32, paddingRight: 32 });
 /** On a phone, the inset line above a row of a card. */
 export const insetLine = (divided: boolean, inset = 14): Child => (divided && phone.on ? <ui.box style={{ height: 1, marginLeft: inset, backgroundColor: "divider" }} /> : null);
 export const top: Style = { flexDirection: "row", height: 44, flexShrink: 0, alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 8 };
-export const title: Style = { fontSize: 20, fontWeight: 500, whiteSpace: "nowrap" };
+export const title: Style = { fontSize: 20, fontWeight: 600, whiteSpace: "nowrap" };
 
 /** The projects' names, as Projects last said. */
 export const projectNames = ui.store(new Map<string, string>());
@@ -76,7 +76,7 @@ export function BotAvatar({ avatar, size = 28, mood = "idle" }: { avatar: Avatar
 				</ui.box>
 			</ui.box>
 			{mood === "needs" || mood === "gone" ? (
-				<ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} />
+				<ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber" }} />
 			) : null}
 		</ui.box>
 	);
@@ -86,30 +86,22 @@ export function BotAvatar({ avatar, size = 28, mood = "idle" }: { avatar: Avatar
 export const wash = (hex: string, pct = 14) => `color-mix(in srgb, ${hex} ${pct}%, bg)` as Style["backgroundColor"];
 
 export type PillTone = "accent" | "amber" | "red" | "green" | "muted";
-const PILL: { [t in PillTone]: { bg: Style["backgroundColor"]; fg: Style["color"] } } = {
-	accent: { bg: "accent", fg: "accentText" },
-	amber: { bg: "amber", fg: "#1c1404" },
-	red: { bg: "red", fg: "#ffffff" },
-	green: { bg: "green", fg: "#ffffff" },
-	// A shade darker than the cards it sits on (theirs is the field), opaque.
-	muted: { bg: "color-mix(in srgb, text 10%, bg)" as Style["backgroundColor"], fg: "text2" },
-};
 
-/** A badge, solid: its tone's colour filled, its words on it. */
+/** A badge, Swarm's tag: its tone's soft colour, its words in the tone. One that's live (at work) has a pulsing dot before its words. */
 export function Pill({ tone, text, live }: { tone: PillTone; text: string; live?: boolean }) {
-	const p = PILL[tone];
+	if (!live) return <ui.tag tone={tone} text={text} />;
 	return (
-		<ui.box label={text} style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 20, paddingLeft: live ? 7 : 8, paddingRight: 8, borderRadius: 10, backgroundColor: p.bg, flexShrink: 0 }}>
-			{live ? <ui.box style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.fg as Style["backgroundColor"], animation: { name: "pulse" } }} /> : null}
-			<ui.text style={{ fontSize: "caption", fontWeight: 600, color: p.fg, whiteSpace: "nowrap" }}>{text}</ui.text>
+		<ui.box label={text} style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 20, paddingLeft: 7, paddingRight: 8, borderRadius: 4, backgroundColor: "accentSoft", flexShrink: 0 }}>
+			<ui.box style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "accent", animation: { name: "pulse" } }} />
+			<ui.text style={{ fontSize: "caption", fontWeight: 500, color: "accent", whiteSpace: "nowrap" }}>{text}</ui.text>
 		</ui.box>
 	);
 }
 
-/** A number and what it counts, on a solid block of the page's field. */
+/** A number and what it counts, on a small tonal card. */
 export function Stat({ value, label, tone }: { value: number; label: string; tone?: "accent" | "amber" | "green" }) {
 	return (
-		<ui.box key={label} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2, padding: "10 12", borderRadius: 12, backgroundColor: "field" }}>
+		<ui.box key={label} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2, padding: "10 12", borderRadius: "card", backgroundColor: "color-mix(in srgb, text 4%, bg)" }}>
 			<ui.text style={{ fontSize: 20, fontWeight: 600, color: value && tone ? tone : "text" }}>{String(value)}</ui.text>
 			<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{label}</ui.text>
 		</ui.box>
@@ -178,7 +170,7 @@ export function fact(label: string, divided: boolean, ...value: Child[]): Child 
 export function heading(text: string, extra?: Child, end?: Child): Child {
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", minHeight: phone.on ? 28 : 24 }}>
-			<ui.text style={phone.on ? { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase", whiteSpace: "nowrap", paddingLeft: 4 } : { fontSize: "small", fontWeight: 600, color: "text2", whiteSpace: "nowrap" }}>{text}</ui.text>
+			<ui.text style={phone.on ? { fontSize: "small", fontWeight: 500, color: "text3", whiteSpace: "nowrap", paddingLeft: 4 } : { fontSize: "small", fontWeight: 600, color: "text2", whiteSpace: "nowrap" }}>{text}</ui.text>
 			{extra}
 			{end ? <ui.spacer /> : null}
 			{end}

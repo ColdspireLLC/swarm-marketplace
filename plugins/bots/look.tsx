@@ -16,7 +16,7 @@ import { bots } from "./store";
 const tile = (on: boolean, size: number, hex: string): Style => ({
 	width: size,
 	height: size,
-	borderRadius: 12,
+	borderRadius: "control",
 	alignItems: "center",
 	justifyContent: "center",
 	backgroundColor: on ? wash(hex, 30) : undefined,

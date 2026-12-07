@@ -108,7 +108,7 @@ function persona(id: string, name: string, role: string, avatar: Avatar): Child 
 			label={`${name}, ${role}`}
 			checked={on}
 			onClick={() => pick(id)}
-			style={{ position: "relative", alignItems: "center", gap: 6, padding: "14 6 12 6", borderRadius: 14, flexBasis: "30%", flexGrow: 1, minWidth: 96, backgroundColor: on ? wash(tint(avatar), 26) : "field", hover: { backgroundColor: on ? wash(tint(avatar), 26) : wash(tint(avatar), 8) }, transition: { duration: 140, colors: true } }}>
+			style={{ position: "relative", alignItems: "center", gap: 6, padding: "14 6 12 6", borderRadius: "card", flexBasis: "30%", flexGrow: 1, minWidth: 96, backgroundColor: on ? wash(tint(avatar), 26) : "color-mix(in srgb, text 4%, bg)", hover: { backgroundColor: on ? wash(tint(avatar), 26) : wash(tint(avatar), 8) }, transition: { duration: 140, colors: true } }}>
 			<BotAvatar avatar={avatar} size={40} mood={on ? "working" : "idle"} />
 			<ui.box style={{ alignItems: "center", gap: 1, alignSelf: "stretch" }}>
 				<ui.text style={{ fontWeight: 500, ...line, textAlign: "center" }}>{name}</ui.text>
