@@ -152,6 +152,9 @@ test("who may do what, and the webhook", async (t) => {
 	expect(penguin).toMatchObject({ type: "penguin", marking: "own", nose: "none", hat: "party" });
 	expect(JSON.parse((await t.run("profile", "Helper", "--marking", "stripes", "--mark", "sky", "--mouth", "fangs", "--json")).stdout).avatar).toMatchObject({ type: "penguin", marking: "stripes", mark: "sky", mouth: "fangs" });
 	expect((await t.run("profile", "Helper", "--mark", "chartreuse")).stderr).toContain("won't do");
+	// What stands on its head is kept under a hat, and not said: the hat hides it.
+	expect((await t.run("profile", "Helper", "--topper", "antenna")).stdout).not.toContain("antenna");
+	expect((await t.run("profile", "Helper", "--hat", "none")).stdout).toContain("an antenna");
 
 	expect((await t.run("delete", "Helper", "--yes")).stdout).toBe("Deleted Helper.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).archived).toBe(true);

@@ -8,10 +8,11 @@
 //     --alias:swarm=./tools/swarm-stub.mjs --outfile=tools/review.mjs
 //   node tools/review.mjs OUT.png SET [TYPE[+EARS]…]   (every body without any)
 //
-// SET is one of the keys of SETS below. A dozen bodies make a sheet that
+// SET is one of the keys of SETS below, or shuffle (what Shuffle gives). A dozen bodies make a sheet that
 // reads well; all of them, a very tall one.
 import { writeFileSync } from "node:fs";
-import { EARS, plain, TOPPERS, TYPES, type Avatar, type Kind } from "../avatar";
+import { EARS, generate, plain, TOPPERS, TYPES, type Avatar } from "../avatar";
+import type { Kind } from "../render";
 import { drawSheet } from "../render";
 
 type Look = Partial<Avatar> & { kind?: Exclude<Kind, "loop"> };
@@ -38,9 +39,18 @@ const SETS: { [set: string]: Look[] } = {
 };
 
 const [out, set, ...types] = process.argv.slice(2);
+if (out && set === "shuffle") {
+	// What Shuffle gives, and a new bot by its name: generate's own, 64 of them (or as many as asked), eight a row.
+	const n = Number(types[0]) || 64;
+	const png = await drawSheet(Array.from({ length: n }, (_, i) => generate("bot", i + 1)), 72, 8, { ground: "#FAFAF8" });
+	if (!png) throw new Error("the sheet wasn't drawn");
+	writeFileSync(out, png);
+	console.log(`${n} shuffles: ${out}`);
+	process.exit(0);
+}
 const looks = SETS[set ?? ""];
 if (!out || !looks) {
-	console.error(`usage: review.mjs OUT.png SET [TYPE[+EARS]…]\nSET: ${Object.keys(SETS).join(", ")}`);
+	console.error(`usage: review.mjs OUT.png SET [TYPE[+EARS]…]\nSET: ${Object.keys(SETS).join(", ")}, or shuffle [COUNT]`);
 	process.exit(2);
 }
 const bodies = (types.length ? types : TYPES.map((t) => t.id)).map((spec) => {

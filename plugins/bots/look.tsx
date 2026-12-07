@@ -147,8 +147,8 @@ function Stage({ a, side, size }: { a: Avatar; side: number; size: number }) {
 	const resting = editing.mood === "idle";
 	return (
 		<ui.box style={{ width: side, height: side, borderRadius: Math.round(side * 0.16), backgroundColor: wash(hex, 18), alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0, position: "relative", transition: { duration: 220, colors: true } }}>
-			{/* A pool of light behind it, and the floor it stands on. */}
-			<ui.box style={{ position: "absolute", left: Math.round(side * 0.14), top: Math.round(side * 0.08), width: Math.round(side * 0.72), height: Math.round(side * 0.72), borderRadius: side, backgroundColor: wash(hex, 8) }} />
+			{/* A pool of light behind it (lighter than its stage in either theme), and the floor it stands on. */}
+			<ui.box style={{ position: "absolute", left: Math.round(side * 0.14), top: Math.round(side * 0.08), width: Math.round(side * 0.72), height: Math.round(side * 0.72), borderRadius: side, backgroundColor: wash(hex, 8), dark: { backgroundColor: wash(hex, 30) } }} />
 			<ui.box style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Math.round(side * 0.27), backgroundColor: wash(hex, 26) }} />
 			<ui.box style={{ position: "absolute", left: Math.round((side - size * 0.7) / 2), top: Math.round(side / 2 - side * 0.04 + size * 0.42), width: Math.round(size * 0.7), height: Math.max(6, Math.round(size * 0.1)), borderRadius: size, backgroundColor: "rgba(0,0,0,0.13)", animation: resting ? SHADOW : undefined }} />
 			{/* Placed as the floor and the light are, after them: drawn over them. */}
@@ -337,8 +337,9 @@ function choices(a: Avatar): Child[] {
 				: null,
 			row(
 				"On top",
-				nameOf(TOPPERS, a.topper),
-				TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...a, topper: x.id }, () => set({ topper: x.id }))),
+				// Under a hat it's hidden: said, and shown here without the hat.
+				nameOf(TOPPERS, a.topper) + (a.topper !== "none" && a.hat !== "none" ? ", under its hat" : ""),
+				TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...a, topper: x.id, hat: "none" }, () => set({ topper: x.id }))),
 			),
 		]),
 		section("face", [

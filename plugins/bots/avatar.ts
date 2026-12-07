@@ -140,7 +140,7 @@ export const MARKINGS: { id: Marking; name: string }[] = [
 	{ id: "none", name: "No markings" },
 	{ id: "own", name: "Its own" },
 	{ id: "belly", name: "Belly" },
-	{ id: "front", name: "Face and belly" },
+	{ id: "front", name: "Front" },
 	{ id: "muzzle", name: "Muzzle" },
 	{ id: "mask", name: "Mask" },
 	{ id: "patches", name: "Eye patches" },
@@ -275,13 +275,13 @@ export function pickColour(id: string, among: Colour[]): string | undefined {
 /** The avatar's colour: for what's tinted after the bot (its page's band, its row's wash). */
 export const tint = (a: Avatar) => colour(a).hex;
 
-/** In words: "A plush lavender bunny with round ears, a beret and round glasses". */
+/** In words: "A plush lavender bunny with round ears, a beret and round glasses". What stands on its head isn't said under a hat, which hides it. */
 export function describe(a: Avatar): string {
 	const c = colour(a);
 	const name = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)!.name.toLowerCase();
 	const marked = { belly: "a pale belly", front: "a pale front", muzzle: "a muzzle", mask: "a mask", patches: "eye patches", stripes: "stripes", spots: "spots", dipped: "a dipped coat" } as { [m: string]: string };
 	const mouthed = { fangs: "fangs", teeth: "buck teeth", tongue: "its tongue out", mustache: "a mustache" } as { [m: string]: string };
-	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && a.hat === "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
 	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
 	const material = { fabric: "plush", plastic: "plastic", smooth: "clay", crisp: "toon", flat: "flat" }[a.material];
 	return `A ${material} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;
@@ -335,7 +335,8 @@ export function generate(name: string, seed = 0): Avatar {
 	if (r(6) === 0) a.topper = one(TOPPERS.slice(1));
 	if (a.marking === "none" && r(7) === 0) a.marking = one(MARKINGS.slice(2));
 	if (r(12) === 0) ((a.mouth = one(MOUTHS.slice(1))), (a.face = a.mouth === "mustache" ? a.face : "mouth"));
-	if (r(4) === 0) a.hat = one(HATS.slice(1));
+	// A hat hides what stands on its head: one or the other.
+	if (a.topper === "none" && r(4) === 0) a.hat = one(HATS.slice(1));
 	if (r(5) === 0) a.glasses = one(GLASSES.slice(1));
 	a.headphones = r(10) === 0;
 	a.bowTie = r(9) === 0;

@@ -47,14 +47,17 @@ work, and keeps rules and notes on how it's done.
   crown, glasses, headphones, a
   bow tie, in a colour. A new bot gets one of its own from its name.
 
-  One look for all of them: what a body wears is fitted to its head (its
-  outline's first piece, without its ears, flippers or arms: `headOutline`);
-  its headphones' cups are beside its eyes, the band over its top and
-  over its ears where they're short (`earLevel`), where bot-avatars puts them at an outline's widest (a
-  fox's top corners, a penguin's belly); and a hat never sits lower than
-  just over its eyes, where bot-avatars
-  seats and sizes one by the whole outline's width (a beanie came down
-  over a penguin's eyes, as wide as its flippers). A head as wide at
+  One look for all of them. What a body wears is fitted to its head (its
+  outline's first piece, without its ears, flippers or arms:
+  `headOutline`), where bot-avatars seats and sizes it by the whole
+  outline (a beanie came down over a penguin's eyes, as wide as its
+  flippers). Its headphones' cups are beside its eyes, the band over its
+  top, and over its ears where they're short (`earLevel`): bot-avatars
+  puts them at an outline's widest, a fox's top corners, a penguin's
+  belly. A hat never sits lower than just over its eyes, or its glasses,
+  and hides what stands on its head, which would stick out of it. A bow
+  tie sits on its body under its face, not in the gap between a tooth's
+  roots. A head as wide at
   its top as anywhere (a fox's between its ears, a square's flat top)
   wears a smaller hat, on its crown, where that width would make it a
   lid (a body's `hat`, `STOCK_HATS`). Its eyes stay on its

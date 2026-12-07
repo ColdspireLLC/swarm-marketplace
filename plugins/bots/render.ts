@@ -38,7 +38,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c7";
+const VERSION = "ba0.2.2-c8";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -157,13 +157,15 @@ interface Fit {
 	dy: number;
 }
 const WHOLE: Fit = { k: 1, dx: 0, dy: 0 };
+/** What stands on a's head as it's drawn: nothing under a hat, which it would stick out of. */
+const toppedOf = (a: Pick<Avatar, "topper" | "hat">) => (a.hat === "none" ? a.topper : "none");
 const fits = new Map<string, Fit>();
-function fitOf(a: Pick<Avatar, "type" | "ears" | "topper">): Fit {
-	if (a.ears === "none" && a.topper === "none") return WHOLE;
-	const key = `${a.type}+${a.ears}+${a.topper}`;
+function fitOf(a: Pick<Avatar, "type" | "ears" | "topper" | "hat">): Fit {
+	if (a.ears === "none" && toppedOf(a) === "none") return WHOLE;
+	const key = `${a.type}+${a.ears}+${toppedOf(a)}`;
 	let f = fits.get(key);
 	if (f) return f;
-	const h = headOf(a), e = boundsOf((a.ears === "none" ? "" : earsOf(a.ears, h)) + topperOf(a.topper, h).join(""));
+	const h = headOf(a), e = boundsOf((a.ears === "none" ? "" : earsOf(a.ears, h)) + topperOf(toppedOf(a), h).join(""));
 	// To a hundredth: a form a fit, and no more of them than there are fits to tell apart.
 	const k = Math.floor(Math.min(1, (h.bottom + 1.5) / (h.bottom - e.y0), 51.5 / (50 - e.x0), 51.5 / (e.x1 - 50)) * 100) / 100;
 	f = k >= 0.99 ? WHOLE : { k, dx: 50 * (1 - k), dy: h.bottom * (1 - k) };
@@ -240,8 +242,12 @@ function earLevel(head: string, faceY: number, whole: string): string {
 				while (t < top && !filled(t)) t++;
 				if (unit(top) - unit(t) <= 0.36 * (x1 - x0)) over = unit(t);
 			}
+			// Its bottom under its face: where its middle ends, not its outline (a tooth's roots, with a gap between them where a bow tie hung).
+			const cx = Math.round((l + r) / 2);
+			let under = at;
+			while (under < bottom && (cov[(under + 1) * N + cx]! > 127 || cov[(under + 1) * N + cx - 1]! > 127)) under++;
 			// Two halves of an ellipse: over its top, and under to its bottom.
-			d = `M${n(x0)} ${n(y)}A${n(rx)} ${n(y - over)} 0 1 1 ${n(x1)} ${n(y)}A${n(rx)} ${n(unit(bottom + 1) - y)} 0 1 1 ${n(x0)} ${n(y)}Z`;
+			d = `M${n(x0)} ${n(y)}A${n(rx)} ${n(y - over)} 0 1 1 ${n(x1)} ${n(y)}A${n(rx)} ${n(unit(under + 1) - y)} 0 1 1 ${n(x0)} ${n(y)}Z`;
 		}
 	}
 	if (domes.size > 200) domes.delete(domes.keys().next().value!);
@@ -322,7 +328,8 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	const shading = standIn ? "smooth" : a.material;
 	const lit = LIGHT_DEFAULTS[shading === "fabric" ? "fabric" : "other"];
 	const own = (SHAPE_PARTS as { [k: string]: string | undefined })[a.type];
-	const parts = [...(own && !p.path ? piecesOf(own) : []), ...topperOf(a.topper, headOf(a))].map((d) => fitPath(d, fit));
+	// Its own parts (a mech's antennae), but a droid's under a hat: its one antenna stands where the hat sits, and stuck out beside it.
+	const parts = [...(own && !p.path && !(a.type === "droid" && a.hat !== "none") ? piecesOf(own) : []), ...topperOf(toppedOf(a), headOf(a))].map((d) => fitPath(d, fit));
 	const b = bodyOf(a);
 	return {
 		path: fitPath(b.d, fit),
@@ -350,7 +357,7 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 		rim: lit.rim,
 		spread: lit.spread,
 		typeKey: b.key,
-		partsKey: `${b.key}~${a.topper}`,
+		partsKey: `${b.key}~${toppedOf(a)}${a.type === "droid" && a.hat !== "none" ? "~hat" : ""}`,
 		still: false,
 		furOnIdle: true,
 		dpr,
