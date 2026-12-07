@@ -19,7 +19,7 @@ const TITLES: `${number}%`[] = ["78%", "56%", "88%", "64%", "72%", "48%"];
 /** A card's shape, as tall as the card it stands for: its key, its status and title, its fields, the day it was made. */
 export function CardBones({ n = 0 }: { n?: number }) {
 	return (
-		<ui.box style={{ width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: "card", backgroundColor: "overlay" }}>
+		<ui.box style={{ width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: "card", backgroundColor: "overlay", border: "1px solid edge" }}>
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 0 }}>
 				<ui.box style={{ flexDirection: "row", alignItems: "center", height: 16 }}>
 					<Bone width={52} height={8} />

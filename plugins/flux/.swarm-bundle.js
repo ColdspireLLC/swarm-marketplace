@@ -82143,7 +82143,7 @@ function Bone({ width, height = 10, round: round2 = false, style }) {
 }
 var TITLES2 = ["78%", "56%", "88%", "64%", "72%", "48%"];
 function CardBones({ n = 0 }) {
-  return /* @__PURE__ */ jsxs7(ui12.box, { style: { width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: "card", backgroundColor: "overlay" }, children: [
+  return /* @__PURE__ */ jsxs7(ui12.box, { style: { width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: "card", backgroundColor: "overlay", border: "1px solid edge" }, children: [
     /* @__PURE__ */ jsxs7(ui12.box, { style: { flex: 1, minWidth: 0, gap: 0 }, children: [
       /* @__PURE__ */ jsx8(ui12.box, { style: { flexDirection: "row", alignItems: "center", height: 16 }, children: /* @__PURE__ */ jsx8(Bone, { width: 52, height: 8 }) }),
       /* @__PURE__ */ jsxs7(ui12.box, { style: { flexDirection: "row", gap: 6, alignItems: "center", height: 20, marginTop: 4 }, children: [
@@ -83361,7 +83361,7 @@ function Toolbar({ flux: flux2, project, scope, options }) {
       }, style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "search", style: { width: 14, height: 14, color: "currentColor" } }) }),
       /* @__PURE__ */ jsxs10(ui16.pressable, { label: "Display", role: "button", tooltip: "Display options (⇧V)", checked: st6.displayOpen, onClick: () => {
         st6.displayOpen = !st6.displayOpen;
-      }, style: { position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: st6.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }, children: [
+      }, style: { position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: "1px solid border", color: "text2", backgroundColor: st6.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "sliders", style: { width: 14, height: 14, color: "currentColor" } }),
         customized(options) ? /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", top: 0, right: 0, width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" } }) : null
       ] }),
@@ -83481,10 +83481,11 @@ var CARD2 = {
   paddingBottom: 10,
   borderRadius: "card",
   backgroundColor: "overlay",
+  border: "1px solid edge",
   transition: { duration: 100, colors: true },
-  hover: { backgroundColor: "color-mix(in srgb, text 4%, overlay)" }
+  hover: { backgroundColor: "color-mix(in srgb, text 4%, overlay)", borderColor: "color-mix(in srgb, text 20%, overlay)" }
 };
-var CARD_ON = { backgroundColor: "color-mix(in srgb, text 3%, overlay)", boxShadow: "inset 0 0 0 1px accent", hover: { backgroundColor: "color-mix(in srgb, text 3%, overlay)" } };
+var CARD_ON = { backgroundColor: "color-mix(in srgb, text 3%, overlay)", border: "1px solid accent", hover: { backgroundColor: "color-mix(in srgb, text 3%, overlay)", borderColor: "accent" } };
 var COLUMN_PHONE = { width: 232, media: Array.from({ length: 12 }, (_2, n) => ({ minWidth: 280 + n * 20, style: { width: 280 + n * 20 - 52 } })) };
 var COLUMN_BG = "color-mix(in srgb, text 4%, transparent)";
 function Card({ flux: flux2, issue: issue2, group, index, options, showProject }) {
@@ -83500,7 +83501,7 @@ function Card({ flux: flux2, issue: issue2, group, index, options, showProject }
       label: issue2.title,
       drag: { id: issue2.id, index },
       onClick: (event) => clickIssue(issue2, event),
-      style: { ...CARD2, ...on3 ? CARD_ON : null, ...st6.keyed && st6.cursor === issue2.id ? { boxShadow: "inset 0 0 0 1px accent" } : null },
+      style: { ...CARD2, ...on3 ? CARD_ON : null, ...st6.keyed && st6.cursor === issue2.id ? { border: "1px solid accent" } : null },
       children: [
         /* @__PURE__ */ jsx11(IssueContextMenu, { flux: flux2, issue: issue2 }),
         /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, gap: 0 }, children: [
