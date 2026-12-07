@@ -55,7 +55,7 @@ function endButton(u: Use, thread: string): Child {
 		<ui.iconButton
 			icon={waiting ? "x" : "stop"}
 			label={waiting ? `Take this thread out of ${u.m.name}'s line` : `End this thread's turn on ${u.m.name}: the next in line gets it`}
-			onClick={() => void turnsOf(u.m).release(thread)}
+			onClick={() => void turnsOf(u.m).endTurn(thread)}
 		/>
 	);
 }
@@ -88,7 +88,7 @@ function detail(u: Use, thread: string): Child {
 					)}
 					{!k ? <ui.button size="sm" kind="ghost" icon="eye" onClick={() => void look(u.m)}>Look now</ui.button> : null}
 					{u.state !== "looking" ? (
-						<ui.button size="sm" kind="ghost" onClick={() => void turnsOf(u.m).release(thread)}>{u.state === "waiting" ? "Leave the line" : "End turn"}</ui.button>
+						<ui.button size="sm" kind="ghost" onClick={() => void turnsOf(u.m).endTurn(thread)}>{u.state === "waiting" ? "Leave the line" : "End turn"}</ui.button>
 					) : null}
 				</ui.box>
 			</ui.box>

@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "test-machines",
   "name": "Test machines",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "engines": {
     "swarm": ">=0.4.0"
   },
@@ -142,6 +142,14 @@
       "type": "toggle",
       "default": false,
       "description": "A machine of the plugin's own, a screen in memory, for trying the tools.",
+      "hidden": true
+    },
+    {
+      "key": "workLimitSeconds",
+      "title": "How long a call's work may run",
+      "type": "number",
+      "default": 900,
+      "description": "Seconds one try of a call's work on a machine may take, past every command's own limit, before the call fails as stuck and the thread's turn goes on without it.",
       "hidden": true
     },
     {

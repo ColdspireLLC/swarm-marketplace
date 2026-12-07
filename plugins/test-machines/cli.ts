@@ -116,7 +116,7 @@ export function registerCli() {
 						const h = t.holder;
 						if (!h) return { stdout: `${m.name} is free.\n` };
 						if (h.thread === USER) claim(m, false);
-						else t.release(h.thread);
+						else t.endTurn(h.thread);
 						return { stdout: `Took ${m.name} back from ${title(h.thread)}.\n` };
 					}
 					return act(io, (thread) => ops.release(thread, id));

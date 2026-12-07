@@ -15,7 +15,7 @@ export const USER = "user";
 
 export class TurnError extends Error {
 	constructor(
-		readonly code: "busy" | "timeout" | "cut-off" | "gone",
+		readonly code: "busy" | "timeout" | "cut-off" | "gone" | "stuck",
 		message: string,
 	) {
 		super(message);
@@ -64,7 +64,7 @@ export class Turns {
 	}
 	readonly waiting = ui.store<Waiter[]>([], { shallow: true });
 	/** What runs now, by thread: commands, captures… */
-	running = new Map<string, number>();
+	private running = new Map<string, Set<object>>();
 	private reserved: { thread: string; timer: number } | null = null;
 	/** The threads the user took the machine from, and when. */
 	private cut = new Map<string, number>();
@@ -179,17 +179,20 @@ export class Turns {
 	/** Runs work in thread's turn, which must hold the machine. */
 	async run<T>(thread: string, work: () => Promise<T>): Promise<T> {
 		if (this.holder?.thread !== thread) throw new TurnError("cut-off", `${this.name} isn't your turn any more.${this.userNote()}`);
-		this.running.set(thread, (this.running.get(thread) ?? 0) + 1);
+		const w = {};
+		let set = this.running.get(thread);
+		if (!set) this.running.set(thread, (set = new Set()));
+		set.add(w);
 		this.holder.lastUsed = this.now();
 		try {
 			return await work();
 		} finally {
-			const n = (this.running.get(thread) ?? 1) - 1;
-			if (n > 0) this.running.set(thread, n);
-			else this.running.delete(thread);
+			// Gone from it already where the user ended the turn.
+			set.delete(w);
+			if (!set.size && this.running.get(thread) === set) this.running.delete(thread);
 			if (this.holder?.thread === thread) {
 				this.holder.lastUsed = this.now();
-				if (this.holder.over && n <= 0) this.letGo();
+				if (this.holder.over && !this.running.has(thread)) this.letGo();
 			}
 		}
 	}
@@ -213,6 +216,19 @@ export class Turns {
 			return "left-line";
 		}
 		return "not-held";
+	}
+
+	/**
+	 * The user ends thread's turn: it gives the machine back now, even
+	 * with work running there, which goes on to its end but no longer in
+	 * its turn (as when the user takes the machine). Waiting, it leaves
+	 * the line.
+	 */
+	endTurn(thread: string): "released" | "left-line" | "not-held" {
+		if (this.holder?.thread !== thread) return this.release(thread) as "left-line" | "not-held";
+		this.running.delete(thread);
+		this.letGo();
+		return "released";
 	}
 
 	/** A thread's turn ended: its kept places go, and the machine, once its work ends. */

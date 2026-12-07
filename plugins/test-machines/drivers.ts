@@ -13,7 +13,7 @@
 import { fs, process, settings } from "swarm";
 import { MAX_ELEMENTS, parseUiAutomator, type Element } from "./elements";
 import { parseTeams } from "./teams";
-import { Screen } from "./png";
+import { Screen, unbase64 } from "./png";
 import { runAt, screenIdOf, screenLink, whereOf } from "./where";
 
 export { elementLines, type Element } from "./elements";
@@ -755,13 +755,6 @@ const WAKE_SH = [
 	// The panel on, then past the wake's fade in.
 	'if [ -n "$w" ]; then for i in 1 2 3 4 5 6 7 8 9 10; do dumpsys SurfaceFlinger 2>/dev/null | grep -m1 -q powerMode=On && break; sleep 0.2; done; sleep 0.8; fi',
 ].join("; ");
-
-function unbase64(text: string): Uint8Array {
-	const bin = atob(text.replace(/\s+/g, ""));
-	const data = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
-	return data;
-}
 
 // ---- WebDriverAgent ----
 
