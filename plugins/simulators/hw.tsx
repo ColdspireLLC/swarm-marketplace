@@ -7,7 +7,7 @@ import * as swarm from "swarm";
 import { call, settings, ui, type Child, type IconName } from "swarm";
 import type { Device } from "./picker";
 import { pngSize } from "./devices";
-import { screenId, screenKeys } from "./where";
+import { screenIdNow, screenKeys } from "./where";
 import type { Element } from "./elements";
 
 /** Swarm's API, as its default export has it (machines is there, not a named export). */
@@ -53,13 +53,18 @@ export interface DeviceScreen {
 	describe?(): Promise<unknown[]>;
 }
 
-/** The device's screen, through Swarm, or null on a Swarm that can't. machine: the id ui.screen takes ("server" for its own). */
-export function screenOf(machine: string, serial: string | undefined): DeviceScreen | null {
+/**
+ * The device's screen, through Swarm, or null on a Swarm that can't.
+ * machine: the id ui.screen takes ("server" for its own). By the id Swarm
+ * lists it by, asked for afresh when it isn't known yet: a thread's first
+ * step mustn't find none and be told to update Swarm.
+ */
+export async function screenOf(machine: string, serial: string | undefined): Promise<DeviceScreen | null> {
 	const m = api.machines as undefined | { screen?: (machine: string, screen: { screen: string }) => DeviceScreen };
 	if (typeof m?.screen !== "function" || !serial) return null;
-	// The device's screen by the id Swarm lists it by, as ui.screen takes it: none until it's listed.
-	const id = screenId(machine, serial);
-	return id ? m.screen(machine === "server" ? "" : machine, { screen: id }) : null;
+	const id = await screenIdNow(machine, serial);
+	if (!id) throw new Error(`Swarm lists no screen for ${serial} on ${machine === "server" ? "its own computer" : machine} yet: is it booted?`);
+	return m.screen(machine === "server" ? "" : machine, { screen: id });
 }
 
 /** Whether this Swarm reads a device's screen as elements. */
@@ -74,14 +79,21 @@ export const canDescribe = (scr: DeviceScreen) => typeof scr.describe === "funct
 export async function describe(scr: DeviceScreen, shot: () => Promise<Uint8Array>): Promise<Element[]> {
 	const raw = (await scr.describe!()) as any[];
 	let size: { width: number; height: number } | null = null;
+	// Swarm's frames are in its own screenshot's pixels, which needn't be the
+	// agent's (a simulator's: Swarm's is smaller than simctl's): scaled by them.
+	let theirs: { width: number; height: number } | null = null;
 	const out: Element[] = [];
 	for (const e of raw) {
 		const f = e.frame ?? e.rect ?? e;
 		let x = Number(f.x), y = Number(f.y), w = Number(f.width ?? f.w), h = Number(f.height ?? f.h);
 		if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue;
+		size ??= pngSize(await shot());
 		if (x <= 1 && y <= 1 && w <= 1 && h <= 1) {
-			size ??= pngSize(await shot());
 			[x, y, w, h] = [x * size.width, y * size.height, w * size.width, h * size.height];
+		} else {
+			theirs ??= pngSize(await scr.screenshot());
+			const sx = size.width / theirs.width, sy = size.height / theirs.height;
+			[x, y, w, h] = [x * sx, y * sy, w * sx, h * sy];
 		}
 		// Swarm's: its label, else its value (a field's text), else its id.
 		const label = String(e.label || e.title || e.value || e.id || "").trim();
@@ -111,9 +123,9 @@ export function keysFor(d: Device): Key[] {
 
 /** Presses one of its keys; why not, or null. */
 export async function press(d: Device, name: string): Promise<string | null> {
-	const s = screenOf(await machineOf(d), d.platform === "ios" ? d.id : d.serial);
-	if (!s) return "This Swarm can't press a simulator's keys from here: update it.";
 	try {
+		const s = await screenOf(await machineOf(d), d.platform === "ios" ? d.id : d.serial);
+		if (!s) return "This Swarm can't press a simulator's keys from here: update it.";
 		await s.key(name);
 		return null;
 	} catch (e) {

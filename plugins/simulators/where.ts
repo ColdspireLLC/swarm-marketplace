@@ -112,6 +112,20 @@ export function screenId(machine: string, serial: string): string {
 	return id ?? "";
 }
 
+/**
+ * The id of a device's screen, as screenId, for driving it now
+ * (swarm.machines.screen): asks Swarm afresh when it isn't known, or not
+ * lately (a rebooted simulator's screen gets a new id). "" where Swarm
+ * lists no such screen.
+ */
+export async function screenIdNow(machine: string, serial: string): Promise<string> {
+	const k = screenKey(machine, serial);
+	if (screenIds.get(k) && Date.now() - screensListed.at < 30_000) return screenIds.get(k)!;
+	for (let i = 0; screensListed.busy && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
+	await listScreens();
+	return screenIds.get(k) ?? "";
+}
+
 /** The keys Swarm presses on a device's screen by name, as it lists them: none until it does. */
 export function screenKeys(machine: string, serial: string): string[] {
 	return screenId(machine, serial) ? (screenKeysOf.get(screenKey(machine, serial)) ?? []) : [];
