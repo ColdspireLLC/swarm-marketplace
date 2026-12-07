@@ -207,13 +207,15 @@ function heading(text: string, end?: Child): Child {
  */
 function compactPanel(thread: string, mine: Slot[], others: Slot[], waiting: typeof pool.waiting): Child {
 	const again = <ui.iconButton icon="refresh" label="Look at them again" onClick={() => ops.look()} />;
+	// None of the user's to show, no heading over an empty card.
+	const yours = loans.now?.thread === thread || !mine.length ? yoursCard(thread, true) : null;
 	return (
 		<ui.scroll style={{ flex: 1 }}>
 			<ui.box style={{ padding: "12px 16px 24px", gap: 20 }}>
-				{loans.now?.thread === thread || !mine.length ? (
+				{yours ? (
 					<ui.box style={{ gap: 8 }}>
 						{heading("Yours")}
-						<ui.box style={{ borderRadius: "panel", backgroundColor: CARD, padding: 16 }}>{yoursCard(thread, true)}</ui.box>
+						<ui.box style={{ borderRadius: "panel", backgroundColor: CARD, padding: 16 }}>{yours}</ui.box>
 					</ui.box>
 				) : null}
 				{mine.length ? (
