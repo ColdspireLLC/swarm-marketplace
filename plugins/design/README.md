@@ -89,9 +89,26 @@ the lists' small pictures) is always Chromium's.
   Swarm from before the call leaves it to the turn's card and the row
   above the composer.
 - **Pages**: a design's frames are on pages, each its own canvas with a
-  camera of its own; the first is always there. The canvas's page loads
-  every frame and shows one page's, so an agent reads and changes any
-  frame, and the canvas goes with it to the page it draws on.
+  camera of its own; the first is always there. The canvas goes with an
+  agent to the page it draws on. `swarm design copy --from` brings
+  another design's pages (or frames) in, onto pages of the same titles,
+  with the pictures they name.
+- **Frames loaded, and asleep**: the canvas's page holds every frame's
+  data but loads (an iframe, its document laid out) only the page it
+  shows, and the frames of others an agent lately read, changed or
+  measured, up to 1.5 MB of their HTML (`AWAKE` in `stage.txt`); the
+  rest wait as data. Whatever reads a frame's layout (an outline, an
+  element's styles, a `height: "fit"`, an edit) loads it first, unseen
+  where it isn't on the page shown; a screenshot or an export draws its
+  document alone and loads nothing. A page asked for is loaded unseen,
+  then shown whole. A frame's document costs the page about 70 times its
+  size in memory, so a design of a hundred frames costs what its page
+  shown does (`swarm design doctor` lists what each canvas has loaded).
+- **How much a design holds**: no fixed number of frames (a sanity cap
+  of 1000), but a weight: its frames' HTML and CSS, 40 MB at most. Past
+  24 MB what adds says how near the end it is, and the canvas shows a
+  note; a page past 6 MB is said to be heavy to show. What would pass 40
+  MB is refused; what makes a design lighter never is.
 - **Its look**: the color behind the frames and the accent of what's
   selected are the window's own (a framebuffer's `theme` event; where
   only a native page has drawn, its color scheme: Swarm's light or dark
@@ -99,9 +116,11 @@ the lists' small pictures) is always Chromium's.
   the Canvas setting holds it light or dark instead.
 - **What's kept** (`store.ts`): the plugin's SQLite database: designs,
   frames (their HTML, CSS, fonts and place), comments, pictures, which
-  design each thread works on, and what each turn changed (each frame
-  as it was before, for Restore previous version; a thread's last
-  forty). The lists the window draws are mirrored in memory; a frame's
+  design each thread works on, and what each turn changed: each frame it
+  touched as it was before, a row a frame written once as the turn first
+  touches it (`turn_frames`), for Restore previous version. A thread
+  keeps its last forty turns, and 96 MB of their snapshots, the oldest
+  going first. The lists the window draws are mirrored in memory; a frame's
   document is read when a canvas opens it.
 - **Agents** (`ops.ts`, `tools.ts`, `cli.ts`): `design_status`,
   `design_create`, `design_open`, `design_frame`, `design_read`,
@@ -138,7 +157,7 @@ the lists' small pictures) is always Chromium's.
   canvas up. `/design BRIEF` sends the brief with a line pointing the
   agent at the skill.
 - **Undo**: every change, the user's or an agent's, is a step on the
-  open canvas's stack (forty steps, 8 MB), which goes when the canvas
+  open canvas's stack (forty steps, 24 MB), which goes when the canvas
   closes, and is kept as it moves between the window and Chromium. A
   turn's snapshot outlives it.
 
@@ -170,6 +189,8 @@ Playwright's:
 PATH="$PATH:$HOME/.cache/ms-playwright/chromium_headless_shell-1254/chrome-headless-shell-linux64" \
   swarm plugin test examples/plugins/design
 ```
+
+or with the one Design downloaded, under `~/.cache/swarm-design/chromium/`.
 
 ## Not there yet
 
