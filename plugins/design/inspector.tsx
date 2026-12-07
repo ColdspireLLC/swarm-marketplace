@@ -11,7 +11,8 @@ import * as store from "./store";
 import type { Comment, Work } from "./store";
 import { shown, typed } from "./values";
 
-export type Place = { thread: string; wide: boolean };
+/** Where a canvas is: beside a thread, or its page, wide; headed, the page's title bar has its name and the inspector's toggle (a desktop's, not a phone's). */
+export type Place = { thread: string; wide: boolean; headed?: boolean };
 
 const KIND_ICON: Record<Kind, string> = { text: "icons/text.svg", picture: "icons/picture.svg", vector: "icons/vector.svg", control: "icons/control.svg", row: "icons/row.svg", column: "icons/column.svg", grid: "icons/grid.svg", box: "icons/box.svg" };
 const KIND_NAME: Record<Kind, string> = { text: "Text", picture: "Picture", vector: "Drawing", control: "Control", row: "Row", column: "Column", grid: "Grid", box: "Box" };

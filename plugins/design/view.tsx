@@ -202,14 +202,16 @@ export function canvas(w: Work, o: Place): Child {
 	// a phone, the canvas with the inspector under it, as beside a thread.
 	return (
 		<ui.box style={{ flex: 1, minHeight: 0, minWidth: 0, alignSelf: "stretch" }}>
-			<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
-				{title(w, v, o)}
-				<ui.box style={{ flex: 1 }} />
-				<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>
-			</ui.box>
+			{o.headed ? null : (
+				<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
+					{title(w, v, o)}
+					<ui.box style={{ flex: 1 }} />
+					<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>
+				</ui.box>
+			)}
 			<ui.box style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
 				<ui.box key="layers" style={{ width: 240, flexShrink: 0, minHeight: 0, borderRight: "1px solid divider", display: "none", media: [{ minWidth: LAYERS_FROM, style: { display: "flex" } }] }}>
-					{outline(w, s, v, true, <ui.box style={{ flexDirection: "row", alignItems: "center", height: 44, padding: "0 6px", flexShrink: 0 }}>{title(w, v, o)}</ui.box>)}
+					{outline(w, s, v, true, o.headed ? undefined : <ui.box style={{ flexDirection: "row", alignItems: "center", height: 44, padding: "0 6px", flexShrink: 0 }}>{title(w, v, o)}</ui.box>)}
 				</ui.box>
 				<ui.box key="middle" style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
 					{board}
@@ -387,17 +389,50 @@ function startDesign() {
 	act(() => saved);
 }
 
-/** Design's page: the library, or one design full size. */
-export function page(path: string, slot: string): Child {
+/**
+ * The page's title bar on a desktop, the whole of it (the page is bare): the library's name and New design, or
+ * a design's place in it, Design / its name, whose menu renames it, and the inspector's toggle where it isn't beside the canvas.
+ */
+function pageHead(w: Work | undefined): Child {
+	const bar = { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 16, paddingRight: 16 } as const;
+	if (!w) {
+		return (
+			<ui.box style={bar}>
+				<ui.text style={{ fontSize: 14, fontWeight: 600, ...line }}>Design</ui.text>
+				<ui.box style={{ flex: 1 }} />
+				{iconPress("plus", "New design", startDesign)}
+			</ui.box>
+		);
+	}
+	const v = viewOf(w.id);
+	const s = peek(w.id);
+	return (
+		<ui.box style={{ ...bar, paddingLeft: 10, paddingRight: 10 }}>
+			<ui.pressable label="Library" href="swarm://plugin/design/" style={{ height: 28, paddingLeft: 6, paddingRight: 6, borderRadius: "full", flexShrink: 0, hover: { backgroundColor: "hover" } }}>
+				<ui.text style={{ fontSize: 14, fontWeight: 600, color: "text2", groupHover: { color: "text" } }}>Design</ui.text>
+			</ui.pressable>
+			<ui.text style={{ fontSize: 14, color: "text3", flexShrink: 0 }}>/</ui.text>
+			{title(w, v, { thread: "", wide: true })}
+			<ui.box style={{ flex: 1 }} />
+			<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>
+				{iconPress("sliders", v.inspector ? "Hide the inspector" : "Show the inspector", () => void (v.inspector = !v.inspector), { on: v.inspector && !s?.sel })}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/** Design's page: the library, or one design full size; compact, on a phone, whose bar names the page itself. */
+export function page(path: string, slot: string, compact = false): Child {
 	const m = /^w\/([\w-]+)/.exec(path);
 	const w = m ? store.get(m[1]!) : undefined;
 	if (slot === "head") {
+		if (!compact) return pageHead(w);
 		if (w) return <ui.button label="Library" icon="layers" kind="ghost" size="sm" href="swarm://plugin/design/" />;
 		// An icon's button: a phone's bar has room for little beside the page's name, and the library's first card says it in words.
 		return iconPress("plus", "New design", startDesign);
 	}
 	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
-	if (w) return canvas(w, { thread: "", wide: true });
+	if (w) return canvas(w, { thread: "", wide: true, headed: !compact });
 	const list = store.list({ archived, query });
 	const any = store.list().length + store.list({ archived: true }).length > 0;
 	return (

@@ -25,7 +25,7 @@ export async function activate() {
 	ops.drawing.card = turnCard;
 
 	ui.panel({ id: "design", title: "Design", icon: "brush", render: (ctx) => panel(ctx.thread) });
-	ui.nav({ id: "design", title: "Design", icon: "brush", fill: true, head: true, render: (ctx) => page(ctx.args.path ?? "", ctx.args.slot ?? "") });
+	ui.nav({ id: "design", title: "Design", icon: "brush", fill: true, bare: true, head: true, render: (ctx) => page(ctx.args.path ?? "", ctx.args.slot ?? "", ctx.args.compact === "1") });
 	ui.context({ id: "selection", title: "Design", icon: "brush", summary: (ctx) => contextSummary(ctx.thread), action: (ctx) => contextAction(ctx.thread) });
 	ui.command({
 		id: "design",
