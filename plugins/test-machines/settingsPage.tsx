@@ -169,7 +169,7 @@ function section(title: string, ...rows: Child[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2", paddingLeft: 4 }}>{title}</ui.text>
-			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" }}>
+			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" }}>
 				{rows.map((r, i) => (
 					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
 						{r}

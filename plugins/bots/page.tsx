@@ -113,7 +113,7 @@ function row(b: Bot, chosen: boolean, divided: boolean): Child {
 				label={b.name}
 				checked={chosen}
 				onClick={() => ui.navTo(NAV, chosen ? "" : "b/" + b.id, { title: b.name })}
-				style={{ minHeight: phone.on ? 68 : 64, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: phone.on ? "10 12 10 14" : "10 10 10 12", borderRadius: "card", backgroundColor: chosen ? wash(tint(b.avatar), 16) : "color-mix(in srgb, text 4%, bg)", hover: { backgroundColor: chosen ? wash(tint(b.avatar), 16) : wash(tint(b.avatar), 7) }, active: { backgroundColor: wash(tint(b.avatar), 12) }, transition: { duration: 140, colors: true } }}>
+				style={{ minHeight: phone.on ? 68 : 64, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: phone.on ? "10 12 10 14" : "10 10 10 12", borderRadius: "card", backgroundColor: chosen ? wash(tint(b.avatar), 16) : "color-mix(in srgb, text 4%, transparent)", hover: { backgroundColor: chosen ? wash(tint(b.avatar), 16) : wash(tint(b.avatar), 7) }, active: { backgroundColor: wash(tint(b.avatar), 12) }, transition: { duration: 140, colors: true } }}>
 				<BotAvatar avatar={b.avatar} size={38} mood={moodOf(b)} />
 				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }}>
 					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
@@ -137,7 +137,7 @@ function templateCard(t: (typeof TEMPLATES)[number]): Child {
 			key={t.id}
 			label={`${t.name}, ${t.role}: ${t.blurb}`}
 			onClick={() => openForm({ template: t.id })}
-			style={{ flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : "30%", minWidth: 200, gap: 0, borderRadius: "panel", overflow: "hidden", backgroundColor: "color-mix(in srgb, text 4%, bg)", hover: { backgroundColor: wash(hue, 7) }, transition: { duration: 140, colors: true } }}>
+			style={{ flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : "30%", minWidth: 200, gap: 0, borderRadius: "panel", overflow: "hidden", backgroundColor: "color-mix(in srgb, text 4%, transparent)", hover: { backgroundColor: wash(hue, 7) }, transition: { duration: 140, colors: true } }}>
 			<ui.box style={{ paddingTop: 18, alignItems: "center", justifyContent: "center" }}>
 				<BotAvatar avatar={t.avatar} size={56} />
 			</ui.box>

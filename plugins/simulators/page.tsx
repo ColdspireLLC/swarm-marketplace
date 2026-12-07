@@ -395,7 +395,7 @@ function controls(d: Device, compact: boolean): Child {
 	if (!compact || !hw.keysFor(d).length || d.agent) items.push(tool("images", compact ? "Captures" : `Captures${caps.list.length ? ` ${caps.list.length}` : ""}`, () => setStrip(compact, !shown), { compact, active: shown, tip: shown ? "Hide the captures" : "Show the captures" }));
 	return (
 		<ui.box style={{ alignItems: compact ? "stretch" : "center", alignSelf: "stretch", paddingTop: compact ? 10 : 12 }}>
-			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 5%, bg)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: "full", backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
+			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 5%, transparent)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: "full", backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
 		</ui.box>
 	);
 }

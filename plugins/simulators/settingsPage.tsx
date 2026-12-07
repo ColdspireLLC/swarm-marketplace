@@ -25,7 +25,7 @@ const text = (key: string) => String(settings.get(key) ?? "");
 /** Whether the page is drawn on a phone (args.compact): its cards a phone's, a wide control under its row's words. */
 let compact = false;
 /** A card's fill on a phone: the background, 5% toward the text. */
-const CARD = "color-mix(in srgb, text 5%, bg)";
+const CARD = "color-mix(in srgb, text 5%, transparent)";
 
 function save(key: string) {
 	if (!draft.has(key)) return;
@@ -72,7 +72,7 @@ function section(title: string, ...rows: Child[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2", paddingLeft: 4 }}>{title}</ui.text>
-			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" }}>
+			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" }}>
 				{rows.map((r, i) => (
 					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
 						{r}

@@ -102,7 +102,7 @@ function ideaCard(i: Idea): Child {
 			key={i.id}
 			label={`${i.title}: ${i.blurb}`}
 			onClick={() => openForm({ idea: i })}
-			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: "color-mix(in srgb, text 8%, bg)" }, transition: { duration: 110, colors: true } }}>
+			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: "color-mix(in srgb, text 8%, transparent)" }, transition: { duration: 110, colors: true } }}>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 				<ui.icon icon={i.icon} style={{ width: 16, height: 16, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 				<ui.text style={{ fontWeight: 500, ...line }}>{i.title}</ui.text>

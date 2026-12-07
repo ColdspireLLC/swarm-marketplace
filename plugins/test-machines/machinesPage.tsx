@@ -164,7 +164,7 @@ export function section(title: string, count: number, children: Child): Child {
 export function unusedPhones(unused: Found[]): Child {
 	if (!unused.length) return null;
 	return (
-		<ui.box style={{ padding: "s5 s6", gap: 14, borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", maxWidth: 720 }}>
+		<ui.box style={{ padding: "s5 s6", gap: 14, borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", maxWidth: 720 }}>
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2" }}>Plugged in, not in use</ui.text>
 			{unused.map((f) => phoneRow(f, false))}
 		</ui.box>

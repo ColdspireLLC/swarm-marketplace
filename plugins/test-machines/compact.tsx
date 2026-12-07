@@ -16,7 +16,7 @@ import { claim, plainTitle, shots, turnsOf } from "./state";
 import { USER } from "./turns";
 
 /** A card's fill on a phone: the background, 5% toward the text. */
-export const CARD = "color-mix(in srgb, text 5%, bg)";
+export const CARD = "color-mix(in srgb, text 5%, transparent)";
 /** The phone's side margins. */
 export const SIDE = 16;
 

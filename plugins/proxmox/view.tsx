@@ -12,7 +12,7 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A phone's card: a shade off the page, rounded, no border and no clip (a clip under Android's stretch costs a mask pass a frame). */
-export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: "panel" };
+export const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 
 export const faint: Style = { fontSize: "small", color: "text3", whiteSpace: "nowrap" };
 export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" };

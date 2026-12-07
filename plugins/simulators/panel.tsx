@@ -187,7 +187,7 @@ function compactRow(s: Slot, thread: string): Child {
 }
 
 /** A card's fill on a phone: the background, 5% toward the text. */
-const CARD = "color-mix(in srgb, text 5%, bg)";
+const CARD = "color-mix(in srgb, text 5%, transparent)";
 
 /** A section's heading on a phone: small, quiet, in its own case, as Swarm's; what follows it at its end. */
 function heading(text: string, end?: Child): Child {

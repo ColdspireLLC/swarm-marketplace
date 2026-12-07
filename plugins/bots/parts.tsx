@@ -16,8 +16,8 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A card, as Swarm's: tonal (the text a little into the page's), no outline, panel-rounded. */
-const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" };
-const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: "panel", overflow: "hidden" };
+const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" };
+const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel", overflow: "hidden" };
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 /** The page's column: centred on a desktop; the screen's width less 16 each side on a phone. */
 export const columnStyle = (): Style => (phone.on ? { width: "100%", paddingLeft: 16, paddingRight: 16 } : { maxWidth: 760, width: "100%", alignSelf: "center", paddingLeft: 32, paddingRight: 32 });
@@ -83,7 +83,7 @@ export function BotAvatar({ avatar, size = 28, mood = "idle" }: { avatar: Avatar
 }
 
 /** A colour mixed into the page's, opaque: a stage or a band tinted after a bot, never see-through. */
-export const wash = (hex: string, pct = 14) => `color-mix(in srgb, ${hex} ${pct}%, bg)` as Style["backgroundColor"];
+export const wash = (hex: string, pct = 14) => `color-mix(in srgb, ${hex} ${pct}%, transparent)` as Style["backgroundColor"];
 
 export type PillTone = "accent" | "amber" | "red" | "green" | "muted";
 
@@ -101,7 +101,7 @@ export function Pill({ tone, text, live }: { tone: PillTone; text: string; live?
 /** A number and what it counts, on a small tonal card. */
 export function Stat({ value, label, tone }: { value: number; label: string; tone?: "accent" | "amber" | "green" }) {
 	return (
-		<ui.box key={label} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2, padding: "10 12", borderRadius: "card", backgroundColor: "color-mix(in srgb, text 4%, bg)" }}>
+		<ui.box key={label} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2, padding: "10 12", borderRadius: "card", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
 			<ui.text style={{ fontSize: 20, fontWeight: 600, color: value && tone ? tone : "text" }}>{String(value)}</ui.text>
 			<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{label}</ui.text>
 		</ui.box>

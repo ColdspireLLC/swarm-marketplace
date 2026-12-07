@@ -20,9 +20,9 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A card, as Swarm's: tonal (the text a little into the page's), no outline, panel-rounded. */
-const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" };
+const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" };
 /** A phone's card: a shade off the page, rounded, no border, and no clip (a clip under Android's stretch costs a mask pass a frame). */
-const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: "panel" };
+const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 export const card: Style = desktopCard;
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 const desktopColumn: Style = { maxWidth: 760, width: "100%", alignSelf: "center", paddingLeft: 32, paddingRight: 32 };
