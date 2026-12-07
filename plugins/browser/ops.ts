@@ -2,8 +2,9 @@
 // tools (tools.ts) and its shell (cli.ts): each an action on the
 // thread's own tabs, answered in words it reads.
 import { call, settings } from "swarm";
-import { activate, activeTab, answer, bump, closeTab, DRIVING, emulate, loaded, navigate, openTab, PageError, PRESETS, profileOf, profiles, refresh, threadView, userHolds, travel, viewportLabel, wake, type Scheme, type Tab, type ThreadView } from "./browser";
+import { pngSize, activate, activeTab, inSight, answer, bump, closeTab, DRIVING, emulate, loaded, navigate, openTab, PageError, PRESETS, profileOf, profiles, refresh, threadView, userHolds, travel, viewportLabel, wake, type Scheme, type Tab, type ThreadView } from "./browser";
 import { address } from "./address";
+import { readLogs } from "./native";
 import * as page from "./page";
 import { placeOf, reachNote } from "./reach";
 import { recordingOf, startRecording, stopRecording } from "./rec";
@@ -39,9 +40,12 @@ async function pick(thread: string, id?: string, acts = false): Promise<Tab> {
 	if (!t) throw new PageError(id ? `This thread has no tab ${id}: browser_status lists its tabs.` : "This thread has no browser tab yet: open a page with browser_open.");
 	if (tv.active !== t.id) activate(tv, t.id);
 	t.used = Date.now();
-	if (!tv.shown) tv.unseen = true;
+	if (!inSight(tv)) tv.unseen = true;
 	if (acts) acting(t);
+	const woke = !t.target;
 	await wake(t);
+	// A page the window opens just now has no document yet, where Chromium's navigation gives one: what's asked waits for it a while.
+	if (woke && t.native) await loaded(t, 10_000);
 	bump();
 	return t;
 }
@@ -95,7 +99,7 @@ export async function status(thread: string): Promise<Out> {
 			listening,
 			reachNote(thread),
 			profiles().length > 1 ? `Profile (its cookies and logins): ${profileOf(tv).name}. The user chooses it, in their panel.` : "",
-			userHolds(tv) ? "The user has taken control of the browser: don't act on it until they hand it back." : tv.shown ? "The user's Browser panel shows the current tab." : "",
+			userHolds(tv) ? "The user has taken control of the browser: don't act on it until they hand it back." : inSight(tv) ? "The user's Browser panel shows the current tab." : "",
 		),
 	};
 }
@@ -108,7 +112,7 @@ export async function open(thread: string, url: string, o: { newTab?: boolean } 
 	if (!t) {
 		t = openTab(thread, to);
 		acting(t);
-		if (!tv.shown) tv.unseen = true;
+		if (!inSight(tv)) tv.unseen = true;
 		await wake(t);
 	} else {
 		t = await ready(thread);
@@ -149,12 +153,17 @@ export async function snapshot(thread: string, o: SnapshotOptions = {}): Promise
 	if (o.outline !== false && !(t.dialog && t.dialog.kind !== "file" && t.dialog.kind !== "auth")) {
 		const s = await page.snapshot(t, o.ref || o.selector ? o : undefined);
 		parts.push(s.text || "(the page shows nothing named)", s.cut && "… cut to fit: snapshot one part of it by its ref, or read more with browser_evaluate.");
+		await readLogs(t);
 		parts.push(complaints(t));
 	}
 	let image: Uint8Array | undefined;
 	if (o.screenshot || o.show) {
 		image = await page.screenshot(t, !!o.full);
-		parts.push(`Screenshot: ${o.full ? "the whole page" : `${tv.size.width}×${tv.size.height}`}, a pixel to each of the page's, which x and y count in.`);
+		// The window's picture is at its display's pixels, which may be more than the page's.
+		const z = t.native ? pngSize(image) : null;
+		const k = z ? z.width / Math.max(1, tv.size.width) : 1;
+		if (z && Math.abs(k - 1) > 0.05) parts.push(`Screenshot: ${o.full ? "the whole page" : `${tv.size.width}×${tv.size.height} of the page`}, at ${z.width}×${z.height} pixels: ${Math.round(k * 100) / 100} of them to each of the page's. x and y count in the page's: divide the picture's by ${Math.round(k * 100) / 100}.`);
+		else parts.push(`Screenshot: ${o.full ? "the whole page" : `${tv.size.width}×${tv.size.height}`}, a pixel to each of the page's, which x and y count in.`);
 		if (o.show) parts.push(`Put this line in your reply, on a line of its own, to show it:\n${await showLine(thread, image, `Screenshot of ${t.title || t.url}`)}`);
 	}
 	return { text: join(...parts), image: o.screenshot ? image : undefined };
@@ -273,6 +282,7 @@ export async function waitFor(thread: string, w: page.Wait & { tab?: string }): 
 
 export async function consoleLogs(thread: string, o: { tab?: string; level?: string; clear?: boolean } = {}): Promise<Out> {
 	const t = await pick(thread, o.tab);
+	await readLogs(t);
 	const order = ["log", "info", "warn", "error"];
 	const from = Math.max(0, order.indexOf(o.level ?? "log"));
 	const lines = t.logs.filter((l) => order.indexOf(l.level) >= from);

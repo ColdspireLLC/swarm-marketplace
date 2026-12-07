@@ -3,8 +3,8 @@
 // scroll and type in), the row above the composer while the agent uses
 // a page nobody watches, and a page of Settings for what the browser
 // keeps on this computer.
-import { settings, ui, type Child, type IconName } from "swarm";
-import { activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
+import { settings, ui, type Child, type IconName, type Style } from "swarm";
+import { inWindow, sizeOf, wake, activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
 import { ChromiumError, download, isDownloading } from "./chromium";
 import { address } from "./address";
 import { lookForServers } from "./ops";
@@ -50,6 +50,16 @@ async function getChromium() {
 		downloadError = said(e);
 	}
 	bump();
+}
+
+/** A picture of the page, added to the thread's message: the window's own of a page it holds, else the frame last drawn. */
+async function attachShot(tv: ThreadView, t: Tab | null) {
+	try {
+		if (t?.native) ui.attach(tv.thread, { name: "page.png", data: await t.native.capture() });
+		else if (tv.lastFrame) ui.attach(tv.thread, { name: "page.jpg", data: tv.lastFrame });
+	} catch (e) {
+		ui.toast(`Couldn't take the page's picture: ${message(e)}`);
+	}
 }
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
@@ -119,7 +129,7 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 				))}
 				<ui.separator />
 				<ui.item icon="video" label={rec ? "Recording…" : "Record the page"} disabled={!t?.target || !!rec} onClick={() => void startRecording(tv, "user").catch((e) => ui.toast(recSaid(e)))} />
-				<ui.item icon="camera" label="Add a screenshot to your message" disabled={!tv.lastFrame} onClick={() => tv.lastFrame && ui.attach(tv.thread, { name: "page.jpg", data: tv.lastFrame })} />
+				<ui.item icon="camera" label="Add a screenshot to your message" disabled={!t?.native && !tv.lastFrame} onClick={() => void attachShot(tv, t)} />
 				<ui.item icon="copy" label="Copy the address" disabled={!t?.url} onClick={() => t && ui.copy(t.url)} />
 				<ui.item icon="external" label="Open in your own browser" disabled={!t || !/^https?:/.test(t.url)} href={t && /^https?:/.test(t.url) ? t.url : undefined} />
 				{profiles().length > 1 ? <ui.separator /> : null}
@@ -179,6 +189,8 @@ function findBar(tv: ThreadView, t: Tab): Child {
 	};
 	const close = () => {
 		f.open = false;
+		f.count = 0;
+		void page.find(t, "").catch(() => {}); // the page's highlight goes with the bar
 		bump();
 	};
 	return (
@@ -309,7 +321,8 @@ const LIVE = (ui.format ?? 0) >= 27;
 
 function body(tv: ThreadView, t: Tab | null): Child {
 	if (!LIVE) return notice("globe", "Update Swarm to see pages here", "This Swarm can't yet fit a plugin's picture to its panel. The agents' browser tools work meanwhile, and their screenshots show in the thread.");
-	if (state.missing) {
+	// No Chromium matters only where pages can't be in the window.
+	if (state.missing && !t?.native && !inWindow()) {
 		return notice(
 			"globe",
 			"Browser needs a Chromium",
@@ -340,9 +353,30 @@ function body(tv: ThreadView, t: Tab | null): Child {
 	if (t.failed && !t.target) {
 		return notice("alert", "This page stopped", t.failed, <ui.box style={{ marginTop: 8 }}><ui.button label="Reload" icon="refresh" kind="secondary" onClick={() => void travel(t, "reload").catch((e) => fail(tv, e))} /></ui.box>);
 	}
+	const style = { flex: 1, minHeight: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 } as const;
+	// A page asleep wakes as a window shows it: in that window, where it can.
+	if (!t.target && !t.waking && inWindow()) queueMicrotask(() => void wake(t).catch((e) => fail(tv, e)));
+	if (t.native) return livePage(tv, t, "The page", style);
 	const fb = picture(tv);
 	if (!fb) return notice("globe", "Four pages are on screen", "Browser draws four pages at once: close the Browser panel of another thread's window to see this one.");
-	return <ui.framebuffer framebuffer={fb} label="The page" style={{ flex: 1, minHeight: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 }} />;
+	return <ui.framebuffer framebuffer={fb} label="The page" style={style} />;
+}
+
+/**
+ * A tab's page in the window, live: the window's own web view, laid out
+ * at the viewport's size when it has one, and fitted into the place.
+ * A window that doesn't hold it (a phone's) draws its picture instead,
+ * and its pointer and keys reach the page through it.
+ */
+function livePage(tv: ThreadView, t: Tab, label: string, style: Style): Child {
+	const sized = tv.viewport !== "fill";
+	const z = sizeOf(tv);
+	const fb = picture(tv);
+	return (
+		<ui.webview webview={t.native!.id} label={label} pageWidth={sized ? z.width : undefined} pageHeight={sized ? z.height : undefined} style={style}>
+			{fb ? <ui.framebuffer framebuffer={fb} label={label} style={{ flex: 1, minHeight: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 }} /> : notice("globe", "Four pages are on screen", "Browser draws four pages at once: close the Browser panel of another thread's window to see this one.")}
+		</ui.webview>
+	);
 }
 
 function seen(tv: ThreadView) {
@@ -412,11 +446,21 @@ export function registerPanel() {
 			void view.v;
 			const tv = threadView(thread);
 			if (!LIVE || !tv.unseen || !activeTab(tv)) return null;
-			const fb = picture(tv);
-			if (!fb) return null;
 			// The page's own shape, as high as a preview is: no bars beside it.
 			const z = tv.size;
-			return <ui.framebuffer framebuffer={fb} label="The agent's page" style={{ width: Math.round((PREVIEW * z.width) / z.height), maxWidth: "100%", aspectRatio: z.width / z.height, borderRadius: 8, boxShadow: "0 0 0 1px divider" }} />;
+			const style = { width: Math.round((PREVIEW * z.width) / z.height), maxWidth: "100%", aspectRatio: z.width / z.height, borderRadius: 8, boxShadow: "0 0 0 1px divider" } as const;
+			const t = activeTab(tv)!;
+			if (t.native) {
+				// Laid out at its size, and drawn small: the page as the agent has it.
+				return (
+					<ui.webview webview={t.native.id} label="The agent's page" pageWidth={z.width} pageHeight={z.height} style={style}>
+						{picture(tv) ? <ui.framebuffer framebuffer={picture(tv)} label="The agent's page" style={{ flex: 1, alignSelf: "stretch" }} /> : null}
+					</ui.webview>
+				);
+			}
+			const fb = picture(tv);
+			if (!fb) return null;
+			return <ui.framebuffer framebuffer={fb} label="The agent's page" style={style} />;
 		},
 	});
 }

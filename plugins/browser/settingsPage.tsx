@@ -3,7 +3,7 @@
 // and how pages open. The settings are plugin.json's, hidden from the
 // plain list, which this page lays out beside what they're about.
 import { settings, ui, type Child, type IconName } from "swarm";
-import { addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
+import { clearWindowData, addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
 import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded } from "./chromium";
 import { importFrom, ImportError, sources, type Source } from "./import";
 
@@ -180,7 +180,7 @@ function profileRow(p: Profile, chosen: string): Child {
 						disabled={!!disk.busy}
 						onClick={async () => {
 							if (!(await ui.confirm({ title: `Clear ${p.name}'s data?`, text: "Its cookies, logins, history and site data go: its pages are signed out. The tabs stay.", action: "Clear", danger: true }))) return;
-							void run("clear", async () => { await stopBrowser(p.id); await clearProfile(profileFolder(p.id)); });
+							void run("clear", async () => { await stopBrowser(p.id); await clearProfile(profileFolder(p.id)); await clearWindowData(p.id); });
 						}}
 					/>
 					{p.id !== DEFAULT.id ? (
@@ -191,7 +191,7 @@ function profileRow(p: Profile, chosen: string): Child {
 							disabled={!!disk.busy}
 							onClick={async () => {
 								if (!(await ui.confirm({ title: `Remove the profile ${p.name}?`, text: "Its cookies, logins and site data go with it. The threads that used it use the default one.", action: "Remove", danger: true }))) return;
-								void run("remove", async () => { await removeProfile(p.id); await clearProfile(profileFolder(p.id)); });
+								void run("remove", async () => { await removeProfile(p.id); await clearProfile(profileFolder(p.id)); await clearWindowData(p.id); });
 							}}
 						/>
 					) : null}

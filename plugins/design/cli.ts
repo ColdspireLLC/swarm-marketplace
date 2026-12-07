@@ -4,7 +4,7 @@
 import { cliCommand, defineCli, fs, PluginCliError, type CliResult, type CommandIO } from "swarm";
 import { CdpError } from "./cdp";
 import { candidates, ChromiumError, clearKept, download, kept } from "./chromium";
-import { isRunning, message, retry, shutdown, StageError, state } from "./engine";
+import { inWindow, isRunning, message, retry, shutdown, StageError, state } from "./engine";
 import * as ops from "./ops";
 import * as store from "./store";
 import { DesignError } from "./store";
@@ -272,7 +272,8 @@ export function registerCli() {
 				run: async () => {
 					const lines: string[] = [];
 					const found = await candidates();
-					lines.push(isRunning() ? "Chromium is running." : "Chromium isn't running: it starts as a design opens.");
+					lines.push(inWindow() ? "A window of Swarm is open on a computer: canvases open in it, and Chromium draws only a frame by itself (screenshots, PNG and PDF exports, the lists' small pictures)." : "No window of Swarm is open on a computer: canvases open in Chromium.");
+					lines.push(isRunning() ? "Chromium is running." : "Chromium isn't running: it starts as it's needed.");
 					lines.push("Design tries, in order:", ...found.map((c) => `- ${c.label}: ${c.program}`));
 					if (state.error) lines.push(`Last error: ${state.error}`);
 					const k = await kept();

@@ -4,9 +4,34 @@ A browser beside each thread, after t3code's built-in one: pages live in
 a side panel, to click and type in, and tools for the agents to open,
 read, drive and screenshot them.
 
-Swarm has no webview, so the page isn't drawn in the window: it runs in
-a headless Chromium on the machine the agents work on, and the panel
-shows its picture.
+A page lives in one of two engines:
+
+- **The window** (`swarm.webview`, the `webview` grant), while one of
+  Swarm's windows is open on a computer: the window's own web view
+  (WebView2, WKWebView, WebKitGTK), which the panel places with
+  `ui.webview`. It's live and native: the user's pointer and keys go to
+  it as to any page. It opens with `reach`, so its localhost is the
+  host's (and a thread on another machine has that machine's, through
+  `reach.ts` first); the thread's servers' other ports are forwarded as
+  it wakes. The agent drives the same page (`native.ts`): its snapshot
+  is a script's outline of the DOM in the accessibility tree's shape
+  (`dom.ts`), its refs ids of a registry the script keeps in the page,
+  its clicks and keys the window's input, which the page takes as the
+  user's own; its console is kept by a preload, and read as asked. A
+  file chooser the agent's press opens is held in the page and answered
+  as Chromium's is. A thread's color scheme other than the window's is a
+  script's, which answers the page's own stylesheets' and matchMedia's
+  `prefers-color-scheme`. A window that shows a page another holds
+  (a phone that came to the front) takes it: the page closes there
+  ("gone", `moved`) and opens again here, at its address. Until then it
+  draws `ui.webview`'s children: a framebuffer of the holder's pictures
+  of it, ten a second while it's drawn, whose pointer and keys go to the
+  page as input. The window going, or a phone's app going to the
+  background, closes its pages ("gone"); they wake again where the
+  thread's next used, and a window coming takes the tabs Chromium had.
+- **Chromium**, while no window holds pages: a headless Chromium on the
+  machine the agents work on, whose picture the panel shows. What
+  follows is that engine's.
 
 - **Chromium** (`chromium.ts`): the one the user names (`chromePath`),
   else the one downloaded (Chrome for Testing's headless shell, the

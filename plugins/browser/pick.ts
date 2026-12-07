@@ -6,7 +6,7 @@
 // Svelte say in development) and a picture of it, which the panel adds
 // to the thread's message.
 import { ui, type FramebufferInput } from "swarm";
-import { bump, fromBase64, message, send, taking, type Picked, type Tab, type ThreadView } from "./browser";
+import { bump, evalIn, fromBase64, message, send, taking, type Picked, type Tab, type ThreadView } from "./browser";
 
 type Point = { x: number; y: number };
 type Rect = { x: number; y: number; width: number; height: number };
@@ -44,7 +44,82 @@ const AREA = (r: Rect) => `(() => { const o = ${MARK}; const r = ${JSON.stringif
 const SHOW = (on: boolean) => `(() => { const o = document.getElementById("__swarm_browser_pick"); if (o) o.style.display = "${on ? "block" : "none"}"; })()`;
 const CLEAR = `(() => { const o = document.getElementById("__swarm_browser_pick"); if (o) o.remove(); })()`;
 
-const run = <T = unknown>(t: Tab, expression: string) => send<{ result: { value?: T } }>(t, "Runtime.evaluate", { expression, returnByValue: true }, 10_000).then((r) => r.result.value);
+const run = <T = unknown>(t: Tab, expression: string) => evalIn<T>(t, expression, 10_000);
+
+/**
+ * The picker in a page in the window, where the pointer goes to the page
+ * itself: it takes the pointer and Esc before the page's own handlers,
+ * marks what's under it as the panel's picker does, and keeps what was
+ * picked (a point, an area, or nothing as Esc stops) for the plugin,
+ * which asks for it a few times a second (TAKE).
+ */
+const PICKER = `(() => {
+	const k = Symbol.for("swarm.browser.pick");
+	if (window[k]) return true;
+	const s = (window[k] = { result: null, down: null, off: null });
+	const mark = () => ${MARK};
+	const at = ${AT};
+	const draw = (x, y) => {
+		const o = mark();
+		if (s.down && (Math.abs(x - s.down.x) > 6 || Math.abs(y - s.down.y) > 6)) {
+			const r = { x: Math.min(x, s.down.x), y: Math.min(y, s.down.y), width: Math.abs(x - s.down.x), height: Math.abs(y - s.down.y) };
+			${place("r", "rgb(234,67,53)", "rgba(234,67,53,0.06)")};
+			return;
+		}
+		const el = at(x, y);
+		if (!el || el === document.documentElement || el === o) { o.style.display = "none"; return; }
+		const r = el.getBoundingClientRect();
+		${place("r", "rgb(66,133,244)", "rgba(66,133,244,0.16)")};
+	};
+	const stop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+	const on = {
+		pointermove: (e) => { stop(e); draw(e.clientX, e.clientY); },
+		pointerdown: (e) => { stop(e); if (e.button === 0) s.down = { x: e.clientX, y: e.clientY }; },
+		pointerup: (e) => {
+			stop(e);
+			if (e.button !== 0 || !s.down) return;
+			const a = s.down;
+			s.down = null;
+			const r = { x: Math.round(Math.min(a.x, e.clientX)), y: Math.round(Math.min(a.y, e.clientY)), width: Math.round(Math.abs(a.x - e.clientX)), height: Math.round(Math.abs(a.y - e.clientY)) };
+			s.result = r.width > 6 || r.height > 6 ? { area: r, at: { x: e.clientX, y: e.clientY } } : { at: { x: e.clientX, y: e.clientY } };
+		},
+		mousedown: stop, mouseup: stop, click: stop, dblclick: stop, contextmenu: stop, auxclick: stop,
+		keydown: (e) => { if (e.key === "Escape") { stop(e); s.result = { cancel: true }; } },
+	};
+	for (const [name, fn] of Object.entries(on)) addEventListener(name, fn, true);
+	const cursor = document.createElement("style");
+	cursor.textContent = "* { cursor: crosshair !important; }";
+	document.documentElement.appendChild(cursor);
+	s.off = () => { for (const [name, fn] of Object.entries(on)) removeEventListener(name, fn, true); cursor.remove(); };
+	return true;
+})()`;
+/** What the page's picker picked since it was last asked: null for nothing yet, false for no picker there (a new document). */
+const TAKE = `(() => { const s = window[Symbol.for("swarm.browser.pick")]; if (!s) return false; const r = s.result; s.result = null; return r; })()`;
+const UNPICK = `(() => { const k = Symbol.for("swarm.browser.pick"); const s = window[k]; if (s) { s.off(); delete window[k]; } })()`;
+
+type Taken = { at: Point; area?: Rect; cancel?: boolean } | { cancel: true; at?: undefined; area?: undefined };
+
+/** Picks in a page in the window: its picker put in, and asked what it picked until picking stops. */
+async function pickInPage(tv: ThreadView, t: Tab) {
+	while (tv.picking && t.native) {
+		try {
+			const r = await run<Taken | null | false>(t, TAKE);
+			if (r === false) await run(t, PICKER);
+			else if (r?.cancel) {
+				await setPicking(tv, t, false);
+				return;
+			} else if (r?.at) {
+				await run(t, UNPICK).catch(() => {});
+				await finish(tv, t, r.area ?? null, r.at);
+				if (tv.picking) await run(t, PICKER).catch(() => {});
+			}
+		} catch {
+			// Between two documents: the next document gets it.
+		}
+		await new Promise((r) => setTimeout(r, 120));
+	}
+	await run(t, UNPICK).catch(() => {});
+}
 
 /** The pointer while picking: where it went down, where it is, and whether the page is being asked. */
 const state = new WeakMap<ThreadView, { down: Point | null; at: Point; busy: boolean; again: boolean }>();
@@ -61,14 +136,15 @@ export async function setPicking(tv: ThreadView, t: Tab | null, on: boolean) {
 	tv.picking = on;
 	state.delete(tv);
 	bump();
-	if (!on && !tv.picked && t?.session) await run(t, CLEAR).catch(() => {});
+	if (on && t?.native) void pickInPage(tv, t);
+	if (!on && !tv.picked && (t?.session || t?.native)) await run(t, CLEAR).catch(() => {});
 }
 
 /** Lets go of what was picked, and its mark. */
 export async function dropPicked(tv: ThreadView, t: Tab | null) {
 	tv.picked = null;
 	bump();
-	if (t?.session) await run(t, CLEAR).catch(() => {});
+	if (t?.session || t?.native) await run(t, CLEAR).catch(() => {});
 }
 
 const rectOf = (a: Point, b: Point): Rect => ({ x: Math.round(Math.min(a.x, b.x)), y: Math.round(Math.min(a.y, b.y)), width: Math.round(Math.abs(a.x - b.x)), height: Math.round(Math.abs(a.y - b.y)) });
@@ -223,6 +299,8 @@ export function elementMarkdown(d: Described): string {
 async function shot(t: Tab, clip: { x: number; y: number; width: number; height: number }): Promise<Uint8Array | null> {
 	if (clip.width < 1 || clip.height < 1) return null;
 	try {
+		// The window pictures all the page shows: the mark says where.
+		if (t.native) return await t.native.capture();
 		const r = await send<{ data: string }>(t, "Page.captureScreenshot", { format: "png", clip: { ...clip, scale: 1 } }, 20_000);
 		return fromBase64(r.data);
 	} catch {
@@ -258,8 +336,9 @@ async function finish(tv: ThreadView, t: Tab, area: Rect | null, at: Point) {
 		} else {
 			const d = await describe(t, at);
 			if (!d) return;
-			// Its picture without the mark, a little of what's around it.
-			await run(t, SHOW(false));
+			// Its picture without the mark, a little of what's around it; in the window, all of it with the mark.
+			if (!t.native) await run(t, SHOW(false));
+			else await run(t, HOVER(at));
 			const pad = 8;
 			const x = Math.max(0, d.rect.x - pad);
 			const y = Math.max(0, d.rect.y - pad);

@@ -240,7 +240,7 @@
     {
       "id": "browser",
       "displayName": "Browser",
-      "description": "A browser beside each thread, for you and its agent: pages live in a side panel to click, type and point in, and tools for the agent to open, read, drive, screenshot and film them. A headless Chromium where the agents work, so localhost is their dev server.",
+      "description": "A browser beside each thread: real pages in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. Pages are your window's own web view, the agent sharing them with you; with no window open, a headless Chromium on the machine the agents work on. localhost is their dev server either way.",
       "icon": "plugins/browser/icon.svg",
       "tags": [
         "browser",
@@ -292,7 +292,7 @@
     {
       "id": "design",
       "displayName": "Design",
-      "description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. A headless Chromium on the machine the agents work on draws them.",
+      "description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots and exports.",
       "icon": "plugins/design/icon.svg",
       "tags": [
         "design",

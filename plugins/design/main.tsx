@@ -1,9 +1,10 @@
 // Design: designs drawn by the agents on a canvas beside each thread, as
 // Synara Design and Claude Code's /design have them. A design is frames
-// (artboards) of static HTML and CSS; a headless Chromium on the machine
-// the agents work on draws them (chromium.ts, engine.ts), and its
-// picture of the canvas (stage.txt) is put in a framebuffer the window
-// shows, so the user pans, zooms, selects, edits and comments there. The
+// (artboards) of static HTML and CSS; the canvas (stage.txt) is a page
+// in the user's window, its own web view, live in the panel (engine.ts),
+// or, with no window open, in a headless Chromium on the machine the
+// agents work on (chromium.ts), whose picture the window draws in a
+// framebuffer. The user pans, zooms, selects, edits and comments there. The
 // agents draw and revise through tools (tools.ts) and the command line
 // (cli.ts), both the same actions (ops.ts); what's kept is the plugin's
 // own database (store.ts).
@@ -81,5 +82,5 @@ export async function activate() {
 
 export function deactivate() {
 	if (sweeping) clearInterval(sweeping);
-	return shutdown();
+	return shutdown(true);
 }

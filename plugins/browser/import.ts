@@ -3,7 +3,7 @@
 // are signed in where the user is. Only the user starts it (Settings,
 // or swarm browser import from their terminal): never an agent.
 import { process } from "swarm";
-import { devtools, message } from "./browser";
+import { chosenProfile, devtools, inWindow, message, webview } from "./browser";
 import { CHROMIUM_QUERY, CHROMIUM_VERSION, chromiumCookies, COLUMN, deriveKey, FIREFOX_QUERY, firefoxCookies, type Cookie, type Keys } from "./cookies";
 
 /** What couldn't be imported, in words for the user. */
@@ -86,7 +86,16 @@ export async function read(src: Pick<Source, "kind" | "dir" | "keyring">): Promi
 export async function importFrom(src: Pick<Source, "kind" | "dir" | "keyring">, replace = false, profile?: string): Promise<{ imported: number; refused: number; locked: number }> {
 	const { cookies, locked } = await read(src);
 	if (!cookies.length) throw new ImportError(locked ? `None of its ${locked} cookies opened with this computer's keyring: sign in to the keyring the browser uses, and try again.` : "It has no cookies to import.");
-	const cdp = await devtools(profile);
+	// Into the session of the profile's pages in the window, while there's one; and Chromium's, which has them while there isn't.
+	let window: { imported: number; refused: number } | null = null;
+	if (inWindow()) window = await intoWindow(cookies, replace, profile ?? chosenProfile().id).catch(() => null);
+	let cdp: Awaited<ReturnType<typeof devtools>>;
+	try {
+		cdp = await devtools(profile);
+	} catch (e) {
+		if (window) return { ...window, locked };
+		throw e;
+	}
 	// In place of the ones Browser had, where asked: only once there are others to have.
 	if (replace) await cdp.send("Storage.clearCookies", {});
 	let imported = 0;
@@ -108,7 +117,24 @@ export async function importFrom(src: Pick<Source, "kind" | "dir" | "keyring">, 
 			}
 		}
 	}
-	return { imported, refused, locked };
+	return window ? { ...window, locked } : { imported, refused, locked };
+}
+
+/** Sets cookies in a profile's session of the window's pages: a page of it opened a moment to do it. */
+async function intoWindow(cookies: Cookie[], replace: boolean, profile: string): Promise<{ imported: number; refused: number }> {
+	const page = await webview.open({ session: profile });
+	try {
+		let imported = 0;
+		let refused = 0;
+		for (let i = 0; i < cookies.length; i += 500) {
+			const r = await page.setCookies(cookies.slice(i, i + 500), { clear: replace && i === 0 });
+			imported += r.set;
+			refused += r.refused;
+		}
+		return { imported, refused };
+	} finally {
+		await page.close().catch(() => {});
+	}
 }
 
 export const said = (e: unknown) => (e instanceof ImportError ? e.message : `Couldn't import: ${message(e)}`);
