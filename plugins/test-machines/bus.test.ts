@@ -9,6 +9,13 @@ const call = (name: string, args: object) => `tool test-machines_${name} ${JSON.
 test("the Linux helper finds the user's session bus", async (t) => {
 	await t.set("bb", false);
 	await t.set("thisComputer", true);
+	// The helper's python3: where it isn't, there's nothing of it to check (Go's image has it only through mercurial).
+	const has = await t.thread(call("machine_run", { machine: "this-computer", command: "command -v python3 >/dev/null && echo python-here || echo python-missing" }));
+	await has.see("python-");
+	if ((await has.text()).includes("\npython-missing")) {
+		console.log("skipped: no python3 here");
+		return;
+	}
 	const py = `import os\n${LINUX_BUS}\nprint("bus" + "=" + os.environ["DBUS_SESSION_BUS_ADDRESS"])`;
 	const bus = async (env: string) => {
 		const th = await t.thread(call("machine_run", { machine: "this-computer", command: `env ${env} python3 -c '${py}'` }));
