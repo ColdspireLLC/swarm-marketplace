@@ -1,0 +1,24 @@
+[package]
+name = "canvas"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# A 2D canvas for the plugin's QuickJS, on tiny-skia: the avatars' renderer
+# (vendor/bot-avatars) draws on it. Built to ../canvas.wasm (README.md),
+# which the plugin loads with swarm.wasm.
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[dependencies]
+png = { version = "0.17", default-features = false }
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }

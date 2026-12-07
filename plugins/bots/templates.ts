@@ -2,7 +2,7 @@
 // for, and the rules it and its crew begin with. The bot rewrites its
 // rules as the user tells it how to work; these are only a first draft.
 import type { IconName } from "swarm";
-import type { Avatar } from "./avatar";
+import { plain, type Avatar } from "./avatar";
 
 export interface Template {
 	id: string;
@@ -28,7 +28,7 @@ export const TEMPLATES: Template[] = [
 		name: "Atlas",
 		role: "Feature lead",
 		icon: "rocket",
-		avatar: { shape: "squircle", color: "violet", face: "visor", accessory: "antenna", frame: "rounded", marking: "none", tone: "white", nose: "none" },
+		avatar: { ...plain("mech"), headphones: true, brows: "soft" },
 		blurb: "Takes a feature from a plan to merged pull requests, a thread for each piece.",
 		purpose: "You lead one feature from plan to merge. Ask me what it is, write the plan into your notes as pieces small enough for one pull request each, and start a crew thread for each piece once I agree to the plan.",
 		rules: `- Plan first: pieces of one pull request each, in your notes, with which can run side by side.
@@ -42,7 +42,7 @@ export const TEMPLATES: Template[] = [
 		name: "Scout",
 		role: "Triage",
 		icon: "inbox",
-		avatar: { shape: "bean", color: "tomato", face: "wide", accessory: "ears", frame: "circle", marking: "muzzle", tone: "white", nose: "button" },
+		avatar: { ...plain("fox"), nose: "button", cheeks: "blush", face: "mouth" },
 		blurb: "Takes in bug reports and requests, reproduces them, and hands each to a crew thread or to you.",
 		purpose: "You triage what comes in: bug reports, requests, failing checks. For each, find out whether it's real and how bad, then start a crew thread to fix what's clear, and bring me what needs my call.",
 		rules: `- For each report: reproduce it, or say why you couldn't. Note it in your notes with its state.
@@ -55,7 +55,7 @@ export const TEMPLATES: Template[] = [
 		name: "Sweep",
 		role: "Janitor",
 		icon: "broom",
-		avatar: { shape: "blob", color: "teal", face: "happy", accessory: "sprout", frame: "circle", marking: "belly", tone: "light", nose: "none" },
+		avatar: { ...plain("flower"), face: "mouth", hat: "beanie", cheeks: "freckles" },
 		blurb: "Keeps the codebase tidy: dependency bumps, flaky tests, warnings, dead code, small refactors.",
 		purpose: "You keep this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors. Look around, list what's worth doing in your notes, and ask me which to start.",
 		rules: `- Small pieces only: each crew thread's change should be quick to review.
@@ -68,7 +68,7 @@ export const TEMPLATES: Template[] = [
 		name: "Hawk",
 		role: "Reviewer",
 		icon: "eye",
-		avatar: { shape: "orb", color: "blue", face: "cyclops", accessory: "horns", frame: "rounded", marking: "none", tone: "white", nose: "none" },
+		avatar: { ...plain("owl"), nose: "beak", glasses: "round", neck: "bow", brows: "bold" },
 		blurb: "Reviews pull requests and the crew's work, and sends threads back with what to fix.",
 		purpose: "You review changes: pull requests I point you at, and threads I add to your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
 		rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
@@ -81,7 +81,7 @@ export const TEMPLATES: Template[] = [
 		name: "Launch",
 		role: "Release",
 		icon: "flag",
-		avatar: { shape: "ghost", color: "amber", face: "smile", accessory: "crown", frame: "circle", marking: "none", tone: "white", nose: "none" },
+		avatar: { ...plain("star"), face: "mouth", hat: "party", cheeks: "blush", lashes: true },
 		blurb: "Gets a release out: what's in it, the changelog, the checks, and what's blocking.",
 		purpose: "You get releases out. Ask me how this project releases, write the steps into your rules, and track what's going into the next one in your notes.",
 		rules: `- Keep the next release's contents in your notes: merged, in review, blocked.

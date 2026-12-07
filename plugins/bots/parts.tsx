@@ -2,7 +2,8 @@
 // cards (as Requests and Automations draw them), a bot's avatar, a crew
 // thread's row, and the projects' names.
 import { call, ui, type Child, type IconName, type Style } from "swarm";
-import { colour, darkColour, dataUrl, eyesOf, iconOf, type Avatar } from "./avatar";
+import type { Avatar } from "./avatar";
+import { drawing, isFresh, LOOP_FRAMES, LOOP_MS, loopCols, loopFrame, meanwhile, nearPicture, OVERSCAN, picture, silhouette } from "./render";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
@@ -44,40 +45,125 @@ export function moodOf(b: Bot): Mood {
 	return "idle";
 }
 
-const BREATHE = { keyframes: { from: { transform: "translate(0px, 0px)" }, to: { transform: "translate(0px, -1.5px)" } }, duration: 900, iterationCount: "infinite", direction: "alternate", easing: "ease-in-out" } as const;
+// How it moves: while its bot works, the hop bot-avatars gives it, three
+// hops round (the third with a shimmy), as frames the window steps through. Only
+// then does it keep moving: a window draws every frame while anything
+// animates, and a bot may sit idle in the sidebar for weeks. One that
+// needs the user wobbles a few times as it's shown.
 
-const BLINK = { keyframes: { "0%": { opacity: 0 }, "93%": { opacity: 0 }, "94%": { opacity: 1 }, "97%": { opacity: 1 }, "98%": { opacity: 0 }, "100%": { opacity: 0 } }, duration: 3800, iterationCount: "infinite", easing: "linear" } as const;
+const WOBBLE = { keyframes: { "0%": { transform: "rotate(0deg)" }, "15%": { transform: "rotate(-7deg)" }, "35%": { transform: "rotate(6deg)" }, "55%": { transform: "rotate(-4deg)" }, "75%": { transform: "rotate(2deg)" }, "100%": { transform: "rotate(0deg)" } }, duration: 900, iterationCount: 3, delay: 200, easing: "ease-in-out" } as const;
 
-/** A bot's avatar: its tile, the bot's colour mixed into the page's, and on it its character (a symbol or an emoji in place of its face). The character bobs while the bot works; a dot on the corner says it waits on the user. */
-export function BotAvatar({ avatar, size = 28, mood = "idle" }: { avatar: Avatar; size?: number; mood?: Mood }) {
-	const hex = colour(avatar.color).hex;
-	const over = avatar.face === "icon" || avatar.face === "emoji";
+/** The last picture each place that holds showed (BotAvatar's hold): a few places, one picture each. */
+const held = new Map<string, Uint8Array | string>();
+
+const steps = new Map<string, Style["animation"]>();
+/** The loop's sheet stepped through, a frame at a time, for frames w by h points, from frame phase on: a row of bots doesn't hop in step. */
+function play(w: number, h: number, phase: number): Style["animation"] {
+	let a = steps.get(`${w}x${h}/${phase}`);
+	if (!a) {
+		const cols = loopCols();
+		const keyframes: { [at: string]: { transform: string } } = {};
+		const at = (j: number) => {
+			const i = (j + phase) % LOOP_FRAMES;
+			return { transform: `translate(${-(i % cols) * w}px, ${-Math.floor(i / cols) * h}px)` };
+		};
+		for (let i = 0; i < LOOP_FRAMES; i++) {
+			// Held for its share, then the next at once.
+			keyframes[`${((i / LOOP_FRAMES) * 100).toFixed(3)}%`] = at(i);
+			keyframes[`${(((i + 1) / LOOP_FRAMES) * 100 - 0.01).toFixed(3)}%`] = at(i);
+		}
+		keyframes["100%"] = at(LOOP_FRAMES - 1);
+		a = { keyframes, duration: LOOP_MS, iterationCount: "infinite", easing: "linear" } as Style["animation"];
+		steps.set(`${w}x${h}/${phase}`, a);
+	}
+	return a;
+}
+
+/** Where in its loop a look starts: its own, the same each time. */
+const phaseOf = (a: Avatar) => {
+	let h = 7;
+	for (const ch of a.type + a.color + a.hat + a.glasses) h = (h * 31 + ch.charCodeAt(0)) | 0;
+	return Math.abs(h) % LOOP_FRAMES;
+};
+
+/** How a tile fades as its picture is on its way, and back. */
+const PASS = { duration: 140 };
+
+/**
+ * A bot's avatar: its 3D character, bot-avatars' (render.ts), whole, on
+ * nothing, drawn a little larger than its box so a hop isn't clipped. At
+ * work it hops; idle it stands turned a little; its thread gone, it
+ * sleeps (and dims); needing the user, it wobbles, with a dot on its
+ * corner. Still keeps it from moving; bare leaves off the dot and the
+ * dimming (a preview of how it looks in each mood). Hold names a place
+ * that shows one look after another (the studio's stage): there, while a
+ * new look is drawn, the same look drawn at another size shows larger, or
+ * else the last look stays, rather than its outline. First puts its
+ * pictures before any others waiting (the stage's, over its tiles'), and
+ * a large one is shown at half its sharpness first, sooner; soon puts
+ * them before the rest, after those. Res draws its still smaller than
+ * it's shown.
+ */
+export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold, first, soon, res = 1 }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string; first?: boolean; soon?: boolean; res?: number }) {
+	const cell = Math.round(size * OVERSCAN);
+	const off = Math.round((size - cell) / 2);
+	const moving = !still && mood === "working";
+	const kind = mood === "gone" ? "sleeping" : mood === "working" ? "working" : mood === "needs" ? "worried" : "default";
+	// The size its still is drawn at: its own, or less of it (res) where it's shown larger than it's looked at (a face's close-up).
+	const at = Math.max(16, Math.round(size * res));
+	// One just made, larger than a mark, is fetched hidden while what showed before stays: the window shows a grey box while it fetches one.
+	let warmLoop: Uint8Array | string | null = null;
+	let warmStill: Uint8Array | string | null = null;
+	let loop = moving ? picture(avatar, size, "loop", false, first) : null;
+	if (loop && size > 32 && isFresh(avatar, size, "loop")) [warmLoop, loop] = [loop, null];
+	let src = loop ? null : picture(avatar, at, kind, true, first, soon);
+	if (src && size > 32 && isFresh(avatar, at, kind)) [warmStill, src] = [src, null];
+	if (!loop && !src && first && size >= 100) {
+		// A large one that goes first is drawn at half its size before it, a few times sooner, and shown until its own is there.
+		const half = Math.round(size / 2);
+		const quick = picture(avatar, half, kind, true, true);
+		if (quick && isFresh(avatar, half, kind)) warmStill ??= quick;
+		else src = quick;
+	}
+	// A tile showing its last look while its new one is drawn is faint: on its way, not wrong.
+	let passing = false;
+	if (!loop && !src) {
+		const was = hold ? held.get(`${hold}/${size}`) : undefined;
+		src = (hold ? (nearPicture(avatar, kind, at) ?? was) : null) ?? meanwhile(avatar, at, kind);
+		passing = !!hold && !first && !!src && src === was;
+	}
+	if (hold && src) held.set(`${hold}/${size}`, src);
+	const lf = loopFrame(size);
+	const sheet = { width: lf.w * loopCols(), height: lf.h * Math.ceil(LOOP_FRAMES / loopCols()) };
 	const dot = Math.max(7, Math.round(size * 0.26));
-	const radius = avatar.frame === "rounded" ? Math.round(size * 0.3) : size / 2;
-	const eyes = mood === "working" ? eyesOf(avatar) : null;
+	const box: Style = { position: "absolute", left: off, top: off, width: cell, height: cell, overflow: "hidden" };
 	return (
 		<ui.box label="" style={{ width: size, height: size, flexShrink: 0, position: "relative" }}>
-			<ui.box style={{ width: size, height: size, borderRadius: radius, overflow: "hidden", backgroundColor: wash(hex, 24) }}>
-				<ui.box style={{ width: size, height: size, animation: mood === "working" ? BREATHE : undefined }}>
-					<ui.image src={dataUrl(avatar, mood === "needs" || mood === "gone" ? mood : "")} alt="" style={{ width: size, height: size }} />
-					{mood === "working" && eyes && size >= 24 ? (
-						// A blink now and then while it works: the eyes covered a moment by what they're on.
-						<ui.box style={{ position: "absolute", left: Math.round(eyes.left * size), top: Math.round(eyes.top * size), width: Math.round(eyes.width * size), height: Math.max(2, Math.round(eyes.height * size)), borderRadius: Math.round(eyes.height * size / 2), backgroundColor: eyes.under as Style["backgroundColor"], animation: BLINK }} />
-					) : null}
-					{over ? (
-						<ui.box style={{ position: "absolute", left: 0, right: 0, top: Math.round(size * 0.42), height: Math.round(size * 0.4), alignItems: "center", justifyContent: "center" }}>
-							{avatar.face === "emoji" ? (
-								<ui.text style={{ fontSize: Math.round(size * 0.36), lineHeight: 1 }}>{avatar.emoji || "🤖"}</ui.text>
-							) : (
-								<ui.icon icon={iconOf(avatar)} style={{ width: Math.round(size * 0.36), height: Math.round(size * 0.36), color: darkColour(avatar.color) ? "#ffffff" : "#1c1c1f" }} />
-							)}
-						</ui.box>
-					) : null}
+			{loop ? (
+				<ui.box style={{ ...box, top: off - lf.head, width: lf.w, height: lf.h }}>
+					{/* The sheet in a box its size (an image is never wider than what holds it), moved a frame at a time under the clip; its frames have room above for the hop. */}
+					<ui.box style={{ position: "absolute", left: 0, top: 0, ...sheet, animation: play(lf.w, lf.h, phaseOf(avatar)) }}>
+						<ui.image src={loop} alt="" style={sheet} />
+					</ui.box>
 				</ui.box>
-			</ui.box>
-			{mood === "needs" || mood === "gone" ? (
-				<ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} />
+			) : src ? (
+				<ui.box style={{ ...box, transformOrigin: "50% 80%", animation: !still && mood === "needs" ? WOBBLE : undefined, opacity: passing ? 0.5 : mood === "gone" && !bare ? 0.7 : undefined, transition: hold ? PASS : undefined }}>
+					<ui.image src={src} alt="" style={{ width: cell, height: cell }} />
+				</ui.box>
+			) : (
+				// While it's drawn (a moment, the first time): its outline in its colour, with its eyes; if it can't be, that for good.
+				<ui.box style={{ ...box, opacity: drawing.failed ? 1 : 0.85 }}>
+					<ui.image src={silhouette(avatar)} alt="" style={{ width: cell, height: cell }} />
+				</ui.box>
+			)}
+			{warmLoop || warmStill ? (
+				// Fetched, unseen, at the size it'll show at.
+				<ui.box style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "hidden", opacity: 0 }}>
+					{warmLoop ? <ui.image key="loop" src={warmLoop} alt="" style={sheet} /> : null}
+					{warmStill ? <ui.image key="still" src={warmStill} alt="" style={{ width: cell, height: cell }} /> : null}
+				</ui.box>
 			) : null}
+			{(mood === "needs" || mood === "gone") && !bare ? <ui.box style={{ position: "absolute", right: -1, bottom: -1, width: dot, height: dot, borderRadius: dot / 2, backgroundColor: mood === "gone" ? "red" : "amber", boxShadow: "0 0 0 2px bg" }} /> : null}
 		</ui.box>
 	);
 }

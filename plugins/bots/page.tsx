@@ -4,6 +4,7 @@
 // user first, then its drive (rules, crew rules, notes, each edited in
 // place), then the ways to reach it. Chatting with it is its thread.
 // Paths: "" the list, "b/ID" a bot, "new" the form.
+import { SIZES } from "./render";
 import { call, rpc, ui, type Child, type IconName, type ThreadInfo } from "swarm";
 import { configured, emberAddress, flux, introduce, refreshFlux, SERVICE_NAMES, SERVICES, type Service } from "./connectors";
 import { adopt, BotError, deleteBot, demote, FILE_NAMES, release, rotateKey, tell, USER, writeDrive } from "./bots";
@@ -139,7 +140,7 @@ function templateCard(t: (typeof TEMPLATES)[number]): Child {
 			onClick={() => openForm({ template: t.id })}
 			style={{ flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : "30%", minWidth: 200, gap: 0, borderRadius: 16, overflow: "hidden", backgroundColor: "field", hover: { backgroundColor: wash(hue, 7) }, transition: { duration: 140, colors: true } }}>
 			<ui.box style={{ paddingTop: 18, alignItems: "center", justifyContent: "center" }}>
-				<BotAvatar avatar={t.avatar} size={56} />
+				<BotAvatar avatar={t.avatar} size={SIZES.card} />
 			</ui.box>
 			<ui.box style={{ padding: "10 14 14 14", gap: 4 }}>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
@@ -189,7 +190,7 @@ function list(open: string): Child {
 				<ui.box style={{ flexDirection: "row", gap: 0 }}>
 					{TEMPLATES.map((t, i) => (
 						<ui.box key={t.id} style={{ marginLeft: i ? 6 : 0, marginTop: i % 2 ? 8 : 0 }}>
-							<BotAvatar avatar={t.avatar} size={44} mood="working" />
+							<BotAvatar avatar={t.avatar} size={SIZES.hero} mood="working" />
 						</ui.box>
 					))}
 				</ui.box>
@@ -492,7 +493,7 @@ function detail(b: Bot | undefined): Child {
 					<ui.box style={{ gap: 0 }}>
 						<ui.box style={{ height: phone.on ? 76 : 96, borderRadius: 18, backgroundColor: wash(hue, 18) }} />
 						<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "flex-end", marginTop: -Math.round(size * 0.55), paddingLeft: 18, paddingRight: 4 }}>
-							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: b.avatar.frame === "rounded" ? Math.round(size * 0.3) + 4 : size, padding: 4, backgroundColor: "bg", hover: { opacity: 0.92 } }}>
+							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: 20, padding: 4, hover: { opacity: 0.92 } }}>
 								<BotAvatar avatar={b.avatar} size={size} mood={moodOf(b)} />
 							</ui.pressable>
 							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, paddingBottom: 8 }}>
