@@ -5,8 +5,8 @@ import { cliCommand, defineCli, PluginCliError, type CliResult, type CommandIO }
 import { address } from "./address";
 import { addProfile, allViews, chooseProfile, chosenProfile, devtools, drawn, isRunning, PageError, profileFolder, profiles, removeProfile, state, stopBrowser } from "./browser";
 import { CdpError } from "./cdp";
-import { candidates, ChromiumError, clearProfile, download, kept, removeDownloaded } from "./chromium";
-import { importFrom, said as importSaid, sources } from "./import";
+import { candidates, ChromiumError, clearProfile, download, kept, removeDownloaded, sweepDownloaded } from "./chromium";
+import { type From, importFrom, importSaid, placeNamed, said as importErr, sources } from "./import";
 import * as ops from "./ops";
 import { said } from "./tools";
 
@@ -133,35 +133,51 @@ export function registerCli() {
 				},
 			}),
 			download: cliCommand({
-				summary: "Download Chrome for Testing's headless Chromium (about 120 MB), in place of one downloaded before",
+				summary: "Download Chrome for Testing's headless Chromium (about 120 MB), or update the one downloaded before to the newest",
 				run: async () => {
 					try {
-						const what = await download();
+						const got = await download();
+						if (!got.updated) return { stdout: `${got.label} is the newest: there's nothing to update.\n` };
 						await stopBrowser();
-						return { stdout: `Downloaded ${what}.\n` };
+						await sweepDownloaded();
+						return { stdout: `Downloaded ${got.label}.\n` };
 					} catch (e) {
 						throw new PluginCliError(said(e), { code: "download" });
 					}
 				},
 			}),
 			import: cliCommand({
-				summary: "Copy your own browser's cookies into Browser, once, so its pages are signed in where you are: with no source, lists the browsers found",
-				positionals: [{ name: "source", description: "A source's id, as the list gives it: chrome:Default" }],
-				options: { from: { type: "string", description: "A profile's folder instead, with --kind", placeholder: "DIR" }, kind: { type: "enum", values: ["chromium", "firefox"], description: "What --from is a profile of (chromium when left out)" }, replace: { type: "boolean", description: "In place of the cookies Browser has, not beside them" }, into: { type: "string", description: "The profile to copy them into, by name or id: the default one when left out" } },
+				summary: "Copy your own browser's cookies into Browser, once, so its pages are signed in where you are: with no source, lists the browsers found, on this computer and the machines joined to Swarm",
+				positionals: [{ name: "source", description: "A source's id, as the list gives it: chrome:Default, or laptop/edge:Default on a machine" }],
+				options: {
+					from: { type: "string", description: "A profile's folder instead, with --kind", placeholder: "DIR" },
+					kind: { type: "enum", values: ["chromium", "firefox"], description: "What --from is a profile of (chromium when left out)" },
+					machine: { type: "string", description: "The machine --from is on, by name or id: this computer when left out", placeholder: "NAME" },
+					replace: { type: "boolean", description: "In place of the cookies Browser has, not beside them" },
+					into: { type: "string", description: "The profile to copy them into, by name or id: the default one when left out" },
+				},
 				run: async ({ positionals, options }, io) => {
 					if (!io.user) throw new PluginCliError("Only the user imports their browser's cookies, from a terminal of Swarm's.", { code: "user_only" });
 					try {
-						const found = options.from ? [] : await sources();
-						const src = options.from ? { kind: (options.kind as "chromium" | "firefox" | undefined) ?? "chromium", dir: String(options.from), keyring: "" } : found.find((s) => s.id === positionals.source);
-						if (!src) {
-							if (positionals.source) throw new PluginCliError(`No source ${String(positionals.source)}.`, { code: "not_found", hint: "swarm browser import lists them." });
-							return { stdout: found.length ? found.map((s) => `${s.id.padEnd(28)} ${s.label}`).join("\n") + "\n" : "No browser with cookies was found here: give a profile's folder with --from.\n" };
+						let src: From | undefined;
+						if (options.from) {
+							src = { kind: (options.kind as "chromium" | "firefox" | undefined) ?? "chromium", dir: String(options.from), keyring: "", place: await placeNamed(options.machine as string | undefined) };
+						} else {
+							const { found, looked, failed } = await sources();
+							src = found.find((s) => s.id === positionals.source);
+							if (!src) {
+								if (positionals.source) throw new PluginCliError(`No source ${String(positionals.source)}.`, { code: "not_found", hint: "swarm browser import lists them." });
+								const lines = found.map((s) => `${s.id.padEnd(36)} ${s.label}${s.place.machine ? `, on ${s.place.name}` : ""}`);
+								const missed = failed.map((f) => `Couldn't look on ${f.place.name}: ${f.why}`);
+								const none = `No browser with cookies was found on ${looked.map((p) => p.name).join(", ")}: give a profile's folder with --from (and --machine).`;
+								return { stdout: [...(found.length ? lines : [none]), ...missed].join("\n") + "\n" };
+							}
 						}
 						const r = await importFrom(src, !!options.replace, profileNamed(options.into as string | undefined).id);
-						return { stdout: `Imported ${r.imported} ${r.imported === 1 ? "cookie" : "cookies"}${r.locked ? `; ${r.locked} didn't open with this computer's keyring` : ""}${r.refused ? `; Chromium refused ${r.refused}` : ""}.\n` };
+						return { stdout: importSaid(r, src) + "\n" };
 					} catch (e) {
 						if (e instanceof PluginCliError) throw e;
-						throw new PluginCliError(importSaid(e), { code: "import" });
+						throw new PluginCliError(importErr(e), { code: "import" });
 					}
 				},
 			}),
