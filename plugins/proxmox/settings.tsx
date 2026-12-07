@@ -69,7 +69,12 @@ async function connect(f: Form, trust = "") {
 		const v = await api.version(c);
 		// /version answers anyone signed in: the resources say it may see the cluster.
 		await api.resources(c);
-		saveServer(s, c);
+		try {
+			saveServer(s, c);
+		} catch (e) {
+			// As the keychain refuses its secret: said, not lost.
+			throw new Error(`Connected to ${s.name}, but Swarm couldn't keep it: ${message(e)}`);
+		}
 		if (!f.id || servers().length === 1) setCurrent(s.id);
 		if (form === f) form = undefined;
 		if (pageForm === f) {
@@ -146,7 +151,8 @@ export function codeCard(): Child {
 	);
 }
 
-function certCard(fp: string, changed: boolean, onTrust: () => void, onCancel?: () => void): Child {
+/** Asks to trust a certificate; busy and error are the form's, as trusting it connects. */
+function certCard(fp: string, changed: boolean, onTrust: () => void, onCancel?: () => void, f?: { busy: boolean; error: string }): Child {
 	return (
 		<ui.card padding="s5 s6" gap="s4" tone={changed ? "red" : undefined}>
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
@@ -163,16 +169,17 @@ function certCard(fp: string, changed: boolean, onTrust: () => void, onCancel?: 
 			<ui.box style={{ padding: "s3 s4", borderRadius: "control", backgroundColor: "field" }}>
 				<ui.text selectable style={{ fontFamily: "mono", fontSize: 12, color: "text2", whiteSpace: "normal" }}>{shownFingerprint(fp)}</ui.text>
 			</ui.box>
+			{f?.error ? problem(f.error) : null}
 			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
 				{onCancel ? <ui.button kind="ghost" onClick={onCancel} style={phone.on ? { flex: 1 } : undefined}>Cancel</ui.button> : null}
-				<ui.button kind={changed ? "danger" : "primary"} onClick={onTrust} style={phone.on ? { flex: 1 } : undefined}>{changed ? "Trust the new one" : "Trust and connect"}</ui.button>
+				<ui.button kind={changed ? "danger" : "primary"} disabled={f?.busy} onClick={onTrust} style={phone.on ? { flex: 1 } : undefined}>{f?.busy ? "Connecting…" : changed ? "Trust the new one" : "Trust and connect"}</ui.button>
 			</ui.box>
 		</ui.card>
 	);
 }
 
 function formView(f: Form, onCancel?: () => void, onPage = false): Child {
-	if (f.certificate) return <ui.box style={{ gap: 14, maxWidth: onPage ? undefined : 560 }}>{certCard(f.certificate, f.changed, () => void connect(f, f.certificate), () => void (f.certificate = ""))}</ui.box>;
+	if (f.certificate) return <ui.box style={{ gap: 14, maxWidth: onPage ? undefined : 560 }}>{certCard(f.certificate, f.changed, () => void connect(f, f.certificate), () => { f.certificate = ""; f.error = ""; }, f)}</ui.box>;
 	const field = (title: string, children: Child, hint?: string) => (
 		<ui.box key={title} style={{ gap: 6 }}>
 			<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
