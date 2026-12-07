@@ -106,12 +106,20 @@ A page lives in one of two engines:
   page is opened at is forwarded here (`swarm.machines.forward`), at
   the same number where it's free; the port it got instead is kept, to
   be asked for again after a restart.
-- **Importing sign-ins** (`import.ts`, `cookies.ts`): another browser's
-  cookie file read with `sqlite3`, Chrome's and its kin's values
-  decrypted with the key their keyring keeps (`secret-tool`, macOS's
-  `security`, or the one Chromium uses where there's no keyring), and
-  given to Chromium (`Storage.setCookies`). Only the user starts it.
-  Not on Windows, where Chrome binds its key to itself.
+- **Importing sign-ins** (`import.ts`, `cookies.ts`, `windows.ts`):
+  browsers are looked for on Swarm's computer and on each machine
+  joined to it that's on (`process.run`'s `machine`), so the browser
+  the user signs in with on their laptop counts. On Linux and macOS the
+  cookie file is read there with `sqlite3`, Chrome's and its kin's
+  values decrypted with the key their keyring keeps (`secret-tool`,
+  macOS's `security`, which asks on that Mac's screen, or the one
+  Chromium uses where there's no keyring). On Windows, PowerShell sends
+  the file here gzipped, with the key of a Chromium's Local State that
+  DPAPI opens, and it's read here and removed (AES-GCM). Chrome's own
+  app-bound cookies there (v20, since mid-2024) only Chrome opens: they
+  are counted and the user told to sign in to those in the panel; Edge,
+  Brave and Firefox import whole. The cookies are given to Chromium
+  (`Storage.setCookies`). Only the user starts it.
 
 ## What it needs of the machine
 

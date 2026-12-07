@@ -4,14 +4,14 @@
 // plain list, which this page lays out beside what they're about.
 import { settings, ui, type Child, type IconName } from "swarm";
 import { clearWindowData, addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
-import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded } from "./chromium";
-import { importFrom, ImportError, sources, type Source } from "./import";
+import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded, sweepDownloaded } from "./chromium";
+import { importFrom, ImportError, importSaid, sources, type Place, type Source } from "./import";
 
 const said = (e: unknown) => (e instanceof ChromiumError || e instanceof PageError || e instanceof ImportError ? e.message : `Couldn't: ${message(e)}`);
 const mb = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n < 1 << 20 ? (n ? "Under 1 MB" : "Nothing kept yet") : `${Math.round(n / (1 << 20))} MB`);
 
 /** What the page shows that's read off the disk, and what it's doing: looked up as it first shows, and after each thing done. */
-const disk = ui.store({ looked: false, chromium: 0, version: "", busy: "", sources: [] as Source[], sizes: {} as Record<string, number>, into: "", naming: "" });
+const disk = ui.store({ looked: false, chromium: 0, version: "", busy: "", sources: [] as Source[], places: [] as Place[], failed: [] as { place: Place; why: string }[], looking: false, sizes: {} as Record<string, number>, into: "", naming: "" });
 /** Text settings being edited, saved with Enter or Save. */
 const draft = ui.store(new Map<string, string>(), { shallow: true });
 
@@ -19,10 +19,24 @@ async function measure() {
 	const k = await kept();
 	disk.chromium = k.chromium;
 	disk.version = k.version;
-	disk.sources = await sources().catch(() => []);
 	const sizes: Record<string, number> = {};
 	for (const p of profiles()) sizes[p.id] = await profileSize(profileFolder(p.id));
 	disk.sizes = sizes;
+}
+
+/** Looks for browsers on this computer and each machine joined to Swarm: apart from measure, as a far machine may take a while. */
+async function look() {
+	if (disk.looking) return;
+	disk.looking = true;
+	try {
+		const r = await sources();
+		disk.sources = r.found;
+		disk.places = r.looked;
+		disk.failed = r.failed;
+	} catch (e) {
+		ui.toast(said(e));
+	}
+	disk.looking = false;
 }
 
 /** Does one thing at a time, its button saying so, then looks at the disk again. */
@@ -87,21 +101,42 @@ function row(o: { key?: string; icon?: IconName; mark?: Child; title: Child; abo
 
 /** A section: its name, what it's for in a line, and its rows in a card. */
 function section(title: string, about: string, ...rows: Child[]): Child {
-	const shown = rows.filter(Boolean);
+	return groups(title, about, [{ rows }]);
+}
+
+/** A section of several cards, each under a name of its own where it has one: a computer's browsers. */
+function groups(title: string, about: string, cards: { key?: string; label?: Child; rows: Child[] }[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.box style={{ gap: 2, paddingLeft: 4 }}>
 				<ui.text style={compact ? { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase" } : { fontSize: "small", fontWeight: 600, color: "text2" }}>{title}</ui.text>
 				{about ? <ui.text style={{ fontSize: "small", color: "text3" }}>{about}</ui.text> : null}
 			</ui.box>
-			<ui.box style={compact ? { borderRadius: 10, backgroundColor: CARD } : { borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
-				{shown.map((r, i) => (
-					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
-						{r}
+			{cards.map((c, n) => (
+				<ui.box key={c.key ?? n} style={{ gap: 6 }}>
+					{c.label ? <ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4, paddingTop: n ? 6 : 0 }}>{c.label}</ui.box> : null}
+					<ui.box style={compact ? { borderRadius: 10, backgroundColor: CARD } : { borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
+						{c.rows.filter(Boolean).map((r, i) => (
+							<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
+								{r}
+							</ui.box>
+						))}
 					</ui.box>
-				))}
-			</ui.box>
+				</ui.box>
+			))}
 		</ui.box>
+	);
+}
+
+/** What a computer is called above its browsers: its name, and what it runs. */
+function placeLabel(p: Place): Child {
+	const os = p.os === "darwin" ? "macOS" : p.os === "windows" ? "Windows" : "Linux";
+	return (
+		<>
+			<ui.icon icon={p.machine ? "computer" : "server"} style={{ width: 13, height: 13, color: "text3" }} />
+			<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text2" }}>{p.name}</ui.text>
+			<ui.text style={{ fontSize: "small", color: "text3" }}>{p.machine ? os : `${os}, Swarm's computer`}</ui.text>
+		</>
 	);
 }
 
@@ -143,12 +178,21 @@ function chromium(): Child {
 		about: says,
 		control: (
 			<ui.button
-				label={disk.busy === "download" ? "Downloading…" : disk.version ? "Update" : "Download"}
+				label={disk.busy === "download" ? (disk.version ? "Updating…" : "Downloading…") : disk.version ? "Update" : "Download"}
 				icon="download"
 				kind={state.missing ? "primary" : "secondary"}
 				size="sm"
 				disabled={!!disk.busy}
-				onClick={() => void run("download", async () => { await download(); await stopBrowser(); })}
+				onClick={() =>
+					void run("download", async () => {
+						const got = await download();
+						if (!got.updated) return ui.toast(`${got.label} is the newest: there's nothing to update.`);
+						// The next tab runs the new one.
+						await stopBrowser();
+						await sweepDownloaded();
+						ui.toast(`${disk.version ? "Updated to" : "Downloaded"} ${got.label}.`);
+					})
+				}
 			/>
 		),
 	});
@@ -201,13 +245,15 @@ function profileRow(p: Profile, chosen: string): Child {
 	});
 }
 
-/** A browser on this computer to copy sign-ins from. */
+/** A browser to copy sign-ins from, on this computer or a machine. */
 function sourceRow(src: Source, into: Profile, several: boolean): Child {
+	const where = src.place.machine ? ` on ${src.place.name}` : "";
+	const keyring = src.place.os === "darwin" ? `allow the keychain${src.place.machine ? ` on ${src.place.name}'s screen` : ""} when it asks` : src.place.os === "windows" ? "" : "allow the keyring if it asks";
 	return row({
 		key: src.id,
 		mark: browserMark(src.label),
 		title: src.label,
-		about: src.dir,
+		about: src.appBound ? `${src.dir}. Chrome keeps the cookies it set since mid-2024 to itself: only older ones import. Sign in to the rest in the panel.` : src.dir,
 		control: (
 			<ui.button
 				label={disk.busy === src.id ? "Importing…" : "Import…"}
@@ -215,10 +261,9 @@ function sourceRow(src: Source, into: Profile, several: boolean): Child {
 				size="sm"
 				disabled={!!disk.busy}
 				onClick={async () => {
-					if (!(await ui.confirm({ title: `Import ${src.label}'s sign-ins${several ? ` into ${into.name}` : ""}?`, text: "Its cookies are copied into Browser: the agents' pages open signed in as you. Close that browser first, and allow the keyring if it asks.", action: "Import" }))) return;
+					if (!(await ui.confirm({ title: `Import ${src.label}'s sign-ins${where}${several ? ` into ${into.name}` : ""}?`, text: `Its cookies are copied into Browser: the agents' pages open signed in as you. Close ${src.label}${where} first${keyring ? `, and ${keyring}` : ""}.`, action: "Import" }))) return;
 					void run(src.id, async () => {
-						const r = await importFrom(src, false, into.id);
-						ui.toast(`Imported ${r.imported} ${r.imported === 1 ? "cookie" : "cookies"} from ${src.label}${r.locked ? `; ${r.locked} didn't open with this computer's keyring` : ""}.`);
+						ui.toast(importSaid(await importFrom(src, false, into.id), src));
 					});
 				}}
 			/>
@@ -232,6 +277,7 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 	if (!disk.looked) {
 		disk.looked = true;
 		void measure();
+		void look();
 	}
 	const all = profiles();
 	const chosen = chosenProfile().id;
@@ -272,12 +318,30 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 					),
 				}),
 			)}
-			{section(
+			{groups(
 				"Sign-ins from your browser",
 				"Copy a browser's cookies into a profile, once, so its pages are signed in where you are: the agents' too. What you sign in to later stays apart.",
-				all.length > 1 && disk.sources.length ? row({ icon: "user", title: "Import into", about: "The profile the cookies are copied to.", control: <ui.select value={into.id} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => void (disk.into = v)} /> }) : null,
-				...disk.sources.map((src) => sourceRow(src, into, all.length > 1)),
-				disk.sources.length ? null : row({ icon: "globe", title: "No browser found here", about: "Chrome, Chromium, Brave, Edge and Firefox are looked for on this computer, on Linux and macOS. From a terminal, swarm browser import --from takes a profile's folder." }),
+				[
+					...(all.length > 1 && disk.sources.length ? [{ key: "into", rows: [row({ icon: "user", title: "Import into", about: "The profile the cookies are copied to.", control: <ui.select value={into.id} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => void (disk.into = v)} /> })] }] : []),
+					...disk.places
+						.map((p) => ({ p, found: disk.sources.filter((src) => src.place.machine === p.machine) }))
+						.filter((g) => g.found.length)
+						.map((g) => ({ key: g.p.machine || "here", label: placeLabel(g.p), rows: g.found.map((src) => sourceRow(src, into, all.length > 1)) })),
+					{
+						key: "more",
+						rows: [
+							...disk.failed.map((f) => row({ key: f.place.machine, icon: "alert", title: `Couldn't look on ${f.place.name}`, about: f.why })),
+							disk.looking
+								? row({ icon: "hourglass", title: "Looking for browsers…", about: disk.places.length > 1 ? `On ${disk.places.map((p) => p.name).join(", ")}.` : "On this computer and the machines joined to Swarm." })
+								: row({
+										icon: "globe",
+										title: disk.sources.length ? `Looked on ${disk.places.length} ${disk.places.length === 1 ? "computer" : "computers"}` : "No browser found",
+										about: `Chrome, Chromium, Brave, Edge and Firefox, on ${disk.places.map((p) => p.name).join(", ") || "this computer"}: Swarm's computer and the machines joined to it that are on. From a terminal, swarm browser import --from takes a profile's folder.`,
+										control: <ui.button label="Look again" icon="refresh" kind="ghost" size="sm" disabled={disk.looking} onClick={() => void look()} />,
+									}),
+						],
+					},
+				],
 			)}
 			{section(
 				"Pages",
