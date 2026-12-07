@@ -406,9 +406,20 @@
 	const camera = () => ({ x: state.cam.x / state.k, y: state.cam.y / state.k, z: state.cam.z / state.k });
 
 	let camTimer = 0;
+	// While the camera moves, the world is a layer of its own, whose picture the engine moves and scales as it is:
+	// drawn again at every step, all of a design's frames together cost more than a frame's time zoomed out
+	// (Safari: 55 ms a step for a site's seven long pages). Once the camera rests, the layer goes and the
+	// frames are drawn again, sharp, at the zoom it came to; kept, a layer zoomed in stays blurred.
+	let moving = 0;
 	function setCam(x, y, z, quiet) {
 		state.cam = { x, y, z: clampZoom(z) };
 		world.style.transform = `translate(${state.cam.x}px,${state.cam.y}px) scale(${state.cam.z})`;
+		if (!moving) world.style.willChange = "transform";
+		clearTimeout(moving);
+		moving = setTimeout(() => {
+			moving = 0;
+			world.style.willChange = "";
+		}, 200);
 		draw();
 		if (quiet) return;
 		clearTimeout(camTimer);
