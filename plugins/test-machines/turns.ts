@@ -10,18 +10,12 @@ export const IDLE_BUMP_MS = 10 * 60_000;
 export const KEEP_PLACE_MS = 3 * 60_000;
 /** How long a machine is held for a thread whose kept place came up. */
 export const RESERVE_MS = 90_000;
-/**
- * Work running this long is stuck (a call's answer that never came):
- * past every command's time limit (process.run's is 10 min), it no
- * longer keeps the thread's turn going.
- */
-export const STUCK_MS = 30 * 60_000;
 /** Who holds a machine the user took: theirs until they give it back. */
 export const USER = "user";
 
 export class TurnError extends Error {
 	constructor(
-		readonly code: "busy" | "timeout" | "cut-off" | "gone",
+		readonly code: "busy" | "timeout" | "cut-off" | "gone" | "stuck",
 		message: string,
 	) {
 		super(message);
@@ -69,8 +63,8 @@ export class Turns {
 		this.s.holder = h;
 	}
 	readonly waiting = ui.store<Waiter[]>([], { shallow: true });
-	/** What runs now, by thread (commands, captures…), each as when it began. */
-	private running = new Map<string, Set<{ since: number }>>();
+	/** What runs now, by thread: commands, captures… */
+	private running = new Map<string, Set<object>>();
 	private reserved: { thread: string; timer: number } | null = null;
 	/** The threads the user took the machine from, and when. */
 	private cut = new Map<string, number>();
@@ -185,7 +179,7 @@ export class Turns {
 	/** Runs work in thread's turn, which must hold the machine. */
 	async run<T>(thread: string, work: () => Promise<T>): Promise<T> {
 		if (this.holder?.thread !== thread) throw new TurnError("cut-off", `${this.name} isn't your turn any more.${this.userNote()}`);
-		const w = { since: this.now() };
+		const w = {};
 		let set = this.running.get(thread);
 		if (!set) this.running.set(thread, (set = new Set()));
 		set.add(w);
@@ -198,22 +192,15 @@ export class Turns {
 			if (!set.size && this.running.get(thread) === set) this.running.delete(thread);
 			if (this.holder?.thread === thread) {
 				this.holder.lastUsed = this.now();
-				if (this.holder.over && !this.working(thread)) this.letGo();
+				if (this.holder.over && !this.running.has(thread)) this.letGo();
 			}
 		}
-	}
-
-	/** Whether thread has work running in its turn: work stuck past STUCK_MS doesn't count. */
-	private working(thread: string): boolean {
-		const now = this.now();
-		for (const w of this.running.get(thread) ?? []) if (now - w.since < STUCK_MS) return true;
-		return false;
 	}
 
 	/** Gives the machine back, now or once the thread's work ends. */
 	release(thread: string): "released" | "after" | "left-line" | "not-held" {
 		if (this.holder?.thread === thread) {
-			if (this.working(thread)) {
+			if (this.running.has(thread)) {
 				this.holder.over = true;
 				return "after";
 			}
@@ -299,14 +286,12 @@ export class Turns {
 		this.serve();
 	}
 
-	/**
-	 * A holder idle 10 minutes with someone waiting gives way, and one
-	 * whose turn is over goes once only stuck work keeps it.
-	 */
+	/** A holder idle 10 minutes with someone waiting gives way. */
 	bumpIdle() {
 		const h = this.holder;
-		if (!h || h.thread === USER || this.working(h.thread)) return;
-		if (h.over || (this.waiting.some((w) => !w.kept) && this.now() - h.lastUsed >= IDLE_BUMP_MS)) this.letGo();
+		if (h && h.thread !== USER && !this.running.has(h.thread) && this.waiting.some((w) => !w.kept) && this.now() - h.lastUsed >= IDLE_BUMP_MS) {
+			this.letGo();
+		}
 	}
 
 	/** Whose turn it is, as "the user's" or "thread X's". */

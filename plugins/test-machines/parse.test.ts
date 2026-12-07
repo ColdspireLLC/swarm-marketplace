@@ -1,6 +1,7 @@
 import { expect, test } from "swarm/test";
 import { parseTeams } from "./teams";
 import { elementLines, parseUiAutomator } from "./elements";
+import { base64, unbase64 } from "./png";
 
 // uiautomator's dump: a tappable row named by its children's text, which aren't listed again; text
 // outside a tappable row listed as text; a list by its id; what has no name and takes no tap left out.
@@ -26,4 +27,16 @@ test("Android's screen as elements", async () => {
 test("the developer teams of the Mac's certificates", async () => {
 	const out = ["subject=UID=BD26ZD66Y3, CN=Apple Development: Anthony Tucker (N9Z4MAD7FR), OU=T2M38DJP8W, O=Coldspire LLC, C=US", "subject= /UID=X/CN=Apple Development: A (B)/OU=ABCDE12345/O=Other Co/C=GB", "subject=UID=Z, CN=Apple Development: again, OU=T2M38DJP8W, O=Coldspire LLC, C=US"].join("\n");
 	expect(parseTeams(out)).toEqual([{ id: "T2M38DJP8W", name: "Coldspire LLC" }, { id: "ABCDE12345", name: "Other Co" }]);
+});
+
+// A recording's tens of MB, natively: in a loop of the script's, they took past the 5 s a call into
+// it may run. adb prints base64 in lines, which decoding passes over.
+test("a recording through base64, as adb prints it", () => {
+	const data = new Uint8Array(40 << 20).fill(0xa7);
+	data.set([0, 1, 2, 250, 251, 252, 253, 254, 255], 1 << 20);
+	const text = base64(data);
+	const back = unbase64(text);
+	expect(back.length).toBe(data.length);
+	expect(base64(back) === text).toBe(true);
+	expect([...unbase64("AAEC\r\n+vv8\n/f7/\n")]).toEqual([0, 1, 2, 250, 251, 252, 253, 254, 255]);
 });

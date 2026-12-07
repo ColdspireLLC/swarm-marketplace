@@ -145,6 +145,14 @@
       "hidden": true
     },
     {
+      "key": "workLimitSeconds",
+      "title": "How long a call's work may run",
+      "type": "number",
+      "default": 900,
+      "description": "Seconds one try of a call's work on a machine may take, past every command's own limit, before the call fails as stuck and the thread's turn goes on without it.",
+      "hidden": true
+    },
+    {
       "key": "carried",
       "title": "Phones you carry",
       "type": "text",

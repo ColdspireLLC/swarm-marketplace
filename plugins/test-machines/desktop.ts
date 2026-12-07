@@ -16,6 +16,7 @@
 import { call, process, settings } from "swarm";
 import { DriverError, type App, type Check, type Element, type Driver, type Kind, type Machine, type Ran, type Recording, type Shot } from "./drivers";
 import { LINUX_PY, MAC_AX, MAC_JXA, MAC_RECORDER, windowsScript } from "./desktop-scripts";
+import { unbase64 } from "./png";
 import { screenLink } from "./where";
 
 export const DESKTOP_STEPS = "steps in screenshot pixels: click X Y, dclick X Y, rclick X Y, move X Y, drag X1 Y1 X2 Y2, scroll N (down; -N up), type TEXT, key CHORD (cmd+s, ctrl+shift+t, enter, esc, tab, up…), wait MS";
@@ -30,13 +31,6 @@ interface Place {
 	machine: string;
 	os: string;
 }
-
-const unbase64 = (text: string) => {
-	const bin = atob(text.replace(/\s+/g, ""));
-	const data = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
-	return data;
-};
 
 const out = (r: { stdout: string; stderr: string }) => (r.stdout + (r.stderr ? (r.stdout ? "\n" : "") + r.stderr : "")).trim();
 

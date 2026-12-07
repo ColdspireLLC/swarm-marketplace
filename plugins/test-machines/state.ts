@@ -226,6 +226,26 @@ export function usesOf(thread: string): Use[] {
 	return out;
 }
 
+/**
+ * p, or an error once it's run past the workLimitSeconds setting (15 min):
+ * past every command's own time limit (process.run's is 10 min) and a
+ * recording's save, work waits on an answer that won't come. The call
+ * fails, and the thread's turn goes on without it.
+ */
+async function answered<T>(m: Machine, p: Promise<T>): Promise<T> {
+	const s = Number(settings.get("workLimitSeconds")) || 900;
+	const took = s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`;
+	let timer = 0;
+	const stuck = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => reject(new TurnError("stuck", `${m.name} didn't answer in ${took}: what ran there may be stuck. Look at its screen before you go on.`)), s * 1000);
+	});
+	try {
+		return await Promise.race([p, stuck]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 export async function withMachine<T>(thread: string | null, m: Machine, o: { exclusive: boolean; wait?: number; label?: string; by?: string }, work: () => Promise<T>): Promise<T> {
 	const who = thread ?? o.by;
 	if (o.label && who) {
@@ -246,7 +266,7 @@ export async function withMachine<T>(thread: string | null, m: Machine, o: { exc
 	const attempt = async (): Promise<T> => {
 		for (;;) {
 			try {
-				return await work();
+				return await answered(m, work());
 			} catch (e) {
 				if (!(e instanceof DriverError) || !e.busy || Date.now() > deadline) throw e;
 				await sleep(3000);

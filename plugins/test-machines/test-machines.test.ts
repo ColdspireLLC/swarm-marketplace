@@ -83,6 +83,18 @@ test("the user ends a turn with work still running there: the next in line gets 
 	await a.see("done");
 });
 
+test("work on a machine that never answers fails the call, and the turn goes on without it", async (t) => {
+	await demo(t);
+	await t.set("workLimitSeconds", 1);
+	// A's command runs until the test opens its gate, as one whose answer never comes.
+	const gate = `${t.project}/gate`;
+	const a = await t.thread(call("machine_run", { machine: "demo", command: `while [ ! -e '${gate}' ]; do sleep 0.05; done; echo done`, exclusive: true }));
+	await a.see("Demo machine didn't answer in 1 s: what ran there may be stuck.");
+	await a.idle();
+	await t.until(async () => (await t.run("status")).stdout.includes("demo — Demo machine: free."), { what: "A's turn to end" });
+	await t.run("run", "demo", "--", `touch '${gate}'`);
+});
+
 test("the Machines panel shows a screen, and the user takes the machine", async (t) => {
 	await demo(t);
 	const th = await t.thread("say Hello.");
