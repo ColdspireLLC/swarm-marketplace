@@ -27,8 +27,8 @@ export const FIREFOX_QUERY = "select hex(host), hex(name), hex(value), hex(path)
  * The keys a Chromium's cookies are encrypted with: on Linux and macOS
  * v10's, and v11's where the keyring gave its passphrase (AES-CBC); on
  * Windows v10's alone, the key of its Local State that DPAPI opened
- * (AES-GCM, gcm). Windows' v20 is Chrome's app-bound encryption, which
- * only Chrome opens: counted apart, never tried.
+ * (AES-GCM, gcm). Windows' v20 is app-bound encryption (Chrome's and
+ * Edge's), which only the browser itself opens: counted apart, never tried.
  */
 export type Keys = { v10?: CryptoKey; v11?: CryptoKey; gcm?: boolean };
 
@@ -65,7 +65,7 @@ const SAME: Record<string, Cookie["sameSite"]> = { "0": "None", "1": "Lax", "2":
 /** Chrome's time, microseconds since 1601, as the seconds since 1970 a cookie expires at; undefined for a session's. */
 const chromeTime = (t: string) => (t === "0" || t === "" ? undefined : Math.floor(Number(t) / 1_000_000 - 11_644_473_600));
 
-/** Chrome's cookies of sqlite3's rows: those it could read, how many it couldn't open, and how many of those are Chrome's alone (app-bound, v20). */
+/** Chrome's cookies of sqlite3's rows: those it could read, how many it couldn't open, and how many of those are the browser's alone (app-bound, v20). */
 export async function chromiumCookies(rows: string, keys: Keys, version: number, now = Date.now() / 1000): Promise<{ cookies: Cookie[]; locked: number; appBound: number }> {
 	const cookies: Cookie[] = [];
 	let locked = 0;

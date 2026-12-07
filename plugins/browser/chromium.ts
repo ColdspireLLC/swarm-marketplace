@@ -190,7 +190,25 @@ export function download(): Promise<Got> {
 	return (downloading ??= fetchChromium().finally(() => (downloading = null)));
 }
 
-async function fetchChromium(): Promise<Got> {
+/** The stable Chrome for Testing's headless shell for this computer: its version, and where to download it. */
+type Stable = { version: string; url: string; plat: string };
+
+let known: { at: number; stable: Promise<Stable> } | null = null;
+
+/** The stable headless shell, asked of Chrome for Testing at most hourly, or now when fresh. */
+export function stable(fresh = false): Promise<Stable> {
+	if (!known || fresh || Date.now() - known.at > 3_600_000) {
+		const p = askStable();
+		known = { at: Date.now(), stable: p };
+		// A failure is asked again next time, not kept for the hour.
+		p.catch(() => {
+			if (known?.stable === p) known = null;
+		});
+	}
+	return known.stable;
+}
+
+async function askStable(): Promise<Stable> {
 	const plat = cftPlatformOf(process.platform, navigator.userAgent);
 	if (!plat) throw new ChromiumError("Chrome for Testing has no build for this computer: install Chromium yourself, and Browser finds it (or set its path in Settings).");
 	const res = await fetch(VERSIONS, { timeout: 30_000 } as RequestInit);
@@ -199,6 +217,19 @@ async function fetchChromium(): Promise<Got> {
 	const version = String(stable?.version ?? "");
 	const url = (stable?.downloads?.["chrome-headless-shell"] as { platform: string; url: string }[] | undefined)?.find((d) => d.platform === plat)?.url;
 	if (!version || !url || !/^https:\/\/[^\s'"]+\.zip$/.test(url) || !/^[\d.]+$/.test(version)) throw new ChromiumError("Chrome for Testing lists no headless shell for this computer.");
+	return { version, url, plat };
+}
+
+/** Whether version a is newer than b, as Chromium numbers them (158.0.8127.107). */
+export function newer(a: string, b: string): boolean {
+	const x = a.split(".").map(Number);
+	const y = b.split(".").map(Number);
+	for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+	return false;
+}
+
+async function fetchChromium(): Promise<Got> {
+	const { version, url, plat } = await stable(true);
 
 	const exe = process.platform === "windows" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
 	const into = `chromium/${version}`;

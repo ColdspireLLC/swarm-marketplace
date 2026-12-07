@@ -115,10 +115,11 @@ A page lives in one of two engines:
   macOS's `security`, which asks on that Mac's screen, or the one
   Chromium uses where there's no keyring). On Windows, PowerShell sends
   the file here gzipped, with the key of a Chromium's Local State that
-  DPAPI opens, and it's read here and removed (AES-GCM). Chrome's own
-  app-bound cookies there (v20, since mid-2024) only Chrome opens: they
-  are counted and the user told to sign in to those in the panel; Edge,
-  Brave and Firefox import whole. The cookies are given to Chromium
+  DPAPI opens, and it's read here and removed (AES-GCM). App-bound
+  cookies there (v20: Chrome's since mid-2024, Edge's too) only the
+  browser itself opens: they're counted, the row says so up front, and
+  the user is told to sign in to those in the panel; Brave and Firefox
+  import whole. The cookies are given to Chromium
   (`Storage.setCookies`). Only the user starts it.
 
 ## What it needs of the machine

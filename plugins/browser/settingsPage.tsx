@@ -4,14 +4,14 @@
 // plain list, which this page lays out beside what they're about.
 import { settings, ui, type Child, type IconName, type Style } from "swarm";
 import { clearWindowData, addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
-import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded, sweepDownloaded } from "./chromium";
+import { ChromiumError, clearProfile, download, kept, newer, profileSize, removeDownloaded, stable, sweepDownloaded } from "./chromium";
 import { importFrom, ImportError, importSaid, sources, type Place, type Source } from "./import";
 
 const said = (e: unknown) => (e instanceof ChromiumError || e instanceof PageError || e instanceof ImportError ? e.message : `Couldn't: ${message(e)}`);
 const mb = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n < 1 << 20 ? (n ? "Under 1 MB" : "Nothing kept yet") : `${Math.round(n / (1 << 20))} MB`);
 
 /** What the page shows that's read off the disk, and what it's doing: looked up as it first shows, and after each thing done. */
-const disk = ui.store({ looked: false, chromium: 0, version: "", busy: "", sources: [] as Source[], places: [] as Place[], failed: [] as { place: Place; why: string }[], looking: false, sizes: {} as Record<string, number>, into: "", naming: "" });
+const disk = ui.store({ looked: false, chromium: 0, version: "", latest: "", busy: "", sources: [] as Source[], places: [] as Place[], failed: [] as { place: Place; why: string }[], looking: false, sizes: {} as Record<string, number>, into: "", naming: "" });
 /** Text settings being edited, saved with Enter or Save. */
 const draft = ui.store(new Map<string, string>(), { shallow: true });
 
@@ -19,6 +19,8 @@ async function measure() {
 	const k = await kept();
 	disk.chromium = k.chromium;
 	disk.version = k.version;
+	// The newest there is, to offer an update only where there's one: "" while it isn't known.
+	if (k.version) void stable().then((s) => void (disk.latest = s.version), () => void (disk.latest = ""));
 	const sizes: Record<string, number> = {};
 	for (const p of profiles()) sizes[p.id] = await profileSize(profileFolder(p.id));
 	disk.sizes = sizes;
@@ -174,26 +176,35 @@ function chromium(): Child {
 		mark: browserMark(running ? state.label : "Chromium", color),
 		title: "Chromium",
 		about: says,
-		control: (
-			<ui.button
-				label={disk.busy === "download" ? (disk.version ? "Updating…" : "Downloading…") : disk.version ? "Update" : "Download"}
-				icon="download"
-				kind={state.missing ? "primary" : "secondary"}
-				size="sm"
-				disabled={!!disk.busy}
-				onClick={() =>
-					void run("download", async () => {
-						const got = await download();
-						if (!got.updated) return ui.toast(`${got.label} is the newest: there's nothing to update.`);
-						// The next tab runs the new one.
-						await stopBrowser();
-						await sweepDownloaded();
-						ui.toast(`${disk.version ? "Updated to" : "Downloaded"} ${got.label}.`);
-					})
-				}
-			/>
-		),
+		control: chromiumControl(),
 	});
+}
+
+/** The Chromium's download: Download with none, Update to a newer one where there is one, else that it's the newest. */
+function chromiumControl(): Child {
+	const has = !!disk.version;
+	if (has && disk.latest && !newer(disk.latest, disk.version) && disk.busy !== "download") return <ui.text style={{ fontSize: "small", color: "text3" }}>Up to date</ui.text>;
+	const update = has && !!disk.latest;
+	return (
+		<ui.button
+			label={disk.busy === "download" ? (has ? "Updating…" : "Downloading…") : update ? `Update to ${disk.latest}` : has ? "Check for update" : "Download"}
+			icon={has && !update ? "refresh" : "download"}
+			kind={state.missing || update ? "primary" : "secondary"}
+			size="sm"
+			disabled={!!disk.busy}
+			onClick={() =>
+				void run("download", async () => {
+					const got = await download();
+					disk.latest = got.version;
+					if (!got.updated) return ui.toast(`${got.label} is the newest: there's nothing to update.`);
+					// The next tab runs the new one.
+					await stopBrowser();
+					await sweepDownloaded();
+					ui.toast(`${has ? "Updated to" : "Downloaded"} ${got.label}.`);
+				})
+			}
+		/>
+	);
 }
 
 /** A profile's row: what it holds, who uses it, and what's done with it. */
@@ -251,7 +262,7 @@ function sourceRow(src: Source, into: Profile, several: boolean): Child {
 		key: src.id,
 		mark: browserMark(src.label),
 		title: src.label,
-		about: src.appBound ? `${src.dir}. Chrome keeps the cookies it set since mid-2024 to itself: only older ones import. Sign in to the rest in the panel.` : src.dir,
+		about: src.appBound ? `${src.dir}. ${src.label} locks its newer cookies to itself (app-bound encryption): only older ones import. Sign in to the rest in the panel.` : src.dir,
 		control: (
 			<ui.button
 				label={disk.busy === src.id ? "Importing…" : "Import…"}
@@ -348,7 +359,7 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 					icon: "search",
 					title: "Search with",
 					about: "Where words typed in the address bar are searched for.",
-					control: <ui.select value={String(settings.get("searchEngine") ?? "google")} options={[{ value: "google", label: "Google" }, { value: "duckduckgo", label: "DuckDuckGo" }, { value: "bing", label: "Bing" }]} onChange={(v) => void settings.set({ searchEngine: v })} />,
+					control: <ui.select value={String(settings.get("searchEngine") ?? "google")} options={[{ value: "google", label: "Google", icon: "icons/google.svg" }, { value: "duckduckgo", label: "DuckDuckGo", icon: "icons/duckduckgo.svg" }, { value: "bing", label: "Bing", icon: "icons/bing.svg" }]} onChange={(v) => void settings.set({ searchEngine: v })} />,
 				}),
 			)}
 		</ui.box>
