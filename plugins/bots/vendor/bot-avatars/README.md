@@ -7,12 +7,15 @@ drawing (`draw.ts`, `mesh.ts`, `plastic.ts`, `wear.ts`) and its shapes,
 presets and colours, unchanged, from commit
 `a1b5bde2fb00fcecc4143f0f1d516f3bb5e5759a` (2026-12-03), version 0.2.2.
 Each file has a `// @ts-nocheck` line added at its top (its types are
-the browser's, which a plugin's don't include), and two lines of
+the browser's, which a plugin's don't include), and four additions to
 `draw.ts`, each marked "Bots": a call of `cfg.features`, given the face's
 `at` (which places a feature on the turned head, as the eyes are), so
 Bots can draw a nose, cheeks and brows (`../../features.ts`); and
 `cfg.partsKey`, the key the thin parts' forms are kept by when it isn't
-the body's (an antenna changed, the body's fur kept). And `plastic.ts`
+the body's (an antenna changed, the body's fur kept); a call of
+`cfg.coat` before the face, given the body's transform and its front's,
+so Bots can lay markings in a second colour on it (`../../coat.ts`); and
+`cfg.mouthInk`, the mouth's ink where it isn't the eyes'. And `plastic.ts`
 has a hook, its lines marked "Bots" too: `setNative`, through which
 Bots has canvas.wasm bake the plush pile (`furJob`) and make the matcaps
 (`buildMatcap`, `buildFabricMatcap`) in their place, ported to Rust in

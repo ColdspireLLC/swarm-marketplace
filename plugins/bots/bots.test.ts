@@ -139,7 +139,7 @@ test("who may do what, and the webhook", async (t) => {
 
 	// Its look and role are the user's to change.
 	expect((await t.runIn(agent, "profile", "Helper", "--type", "ghost")).stderr).toContain("Only the user");
-	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--ears", "none", "--topper", "none", "--material", "fabric", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades.\n");
+	expect((await t.run("profile", "Helper", "--type", "ghost", "--color", "black", "--hat", "party", "--glasses", "shades", "--headphones", "off", "--bow-tie", "off", "--ears", "none", "--topper", "none", "--material", "fabric", "--marking", "none", "--mouth", "none", "--role", "Spooky")).stdout).toBe("Helper, Spooky: a plush black ghost with a party hat and shades.\n");
 	// What isn't given stays; its type's own colour back.
 	const look = JSON.parse((await t.run("profile", "Helper", "--color", "own", "--bow-tie", "on", "--material", "plastic", "--json")).stdout).avatar;
 	expect(look).toMatchObject({ type: "ghost", color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
@@ -147,6 +147,11 @@ test("who may do what, and the webhook", async (t) => {
 	const moved = JSON.parse((await t.run("profile", "Helper", "--shuffle-part", "shape", "--json")).stdout).avatar;
 	expect(moved.type).not.toBe("ghost");
 	expect(moved).toMatchObject({ color: "", hat: "party", glasses: "shades", bowTie: true, material: "plastic" });
+	// Another body takes its own look with it (a penguin's front, its beak); markings of a kind, in a colour, are any body's.
+	const penguin = JSON.parse((await t.run("profile", "Helper", "--type", "penguin", "--nose", "none", "--json")).stdout).avatar;
+	expect(penguin).toMatchObject({ type: "penguin", marking: "own", nose: "none", hat: "party" });
+	expect(JSON.parse((await t.run("profile", "Helper", "--marking", "stripes", "--mark", "sky", "--mouth", "fangs", "--json")).stdout).avatar).toMatchObject({ type: "penguin", marking: "stripes", mark: "sky", mouth: "fangs" });
+	expect((await t.run("profile", "Helper", "--mark", "chartreuse")).stderr).toContain("won't do");
 
 	expect((await t.run("delete", "Helper", "--yes")).stdout).toBe("Deleted Helper.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).archived).toBe(true);
@@ -192,23 +197,23 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	await w.click("Customize");
 	await w.see("Role");
-	// Every choice in one scroll: what it wears at its end.
-	await w.scroll("Shape", 0, 1600);
-	await w.click("Beret");
-	await w.see("A plush pink star with a beret");
-	// Undone and done again.
-	await w.click("Undo");
-	await t.until(async () => !(await w.texts()).includes("A plush pink star with a beret"), { what: "the beret undone" });
-	await w.click("Redo");
-	await w.see("A plush pink star with a beret");
-	await w.screenshot("bots-studio-wear", { delay: 3000 });
-	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
-	await w.scroll("Hat", 0, -1600);
+	// Every choice in one scroll. A colour of its own: the hue dragged along its bar, chosen as it lets go.
+	await w.scroll("Shape", 0, 240);
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.scroll("Saturation and brightness", 0, 200);
 	await w.drag("Hue", "Saturation and brightness");
 	await w.screenshot("bots-customize", { delay: 3000 });
+	// What it wears, at the scroll's end.
+	await w.scroll("Tone", 0, 4000);
+	await w.click("Beret");
+	await w.see("A plush star with a beret");
+	// Undone and done again.
+	await w.click("Undo");
+	await t.until(async () => !(await w.texts()).includes("A plush star with a beret"), { what: "the beret undone" });
+	await w.click("Redo");
+	await w.see("A plush star with a beret");
+	await w.screenshot("bots-studio-wear", { delay: 3000 });
 	await w.click("Save");
 	const saved = await t.until(async () => {
 		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { hat: string; color: string } }).avatar;

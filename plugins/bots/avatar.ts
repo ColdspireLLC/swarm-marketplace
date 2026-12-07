@@ -1,18 +1,22 @@
 // A bot's avatar: a 3D character drawn by bot-avatars (vendor/bot-avatars)
-// — one of its eighteen bodies or Bots' eighteen more (shapes.ts: a bunny,
-// a fox, a mushroom, a UFO…) — with ears and something on its head if it
-// likes, in plush fur of a style, plastic, clay, toon or flat, in a
-// colour and a tone; its eyes alone or a mouth too, in an ink, and a nose,
-// cheeks, brows and lashes (features.ts); and what it wears: a hat,
-// glasses, headphones, a bow tie, in a colour. This is the choice;
-// render.ts draws it.
-import type { Brows, Cheeks, Nose } from "./features";
-import { EXTRA_BODIES, type Ears, type Topper } from "./shapes";
+// — one of its eighteen bodies or Bots' forty more (shapes.ts: a bunny,
+// a penguin, a panda, a mushroom, a UFO…) — with ears and something on
+// its head if it likes, in plush fur of a style, plastic, clay, toon or
+// flat, in a colour and a tone, with markings in a second colour (its
+// own: a penguin's front; or a belly, a mask, stripes, spots…); its eyes
+// alone or a mouth too, in an ink, and a nose, cheeks, brows, lashes,
+// fangs or a mustache (features.ts); and what it wears: a hat, glasses,
+// headphones, a bow tie, in a colour. This is the choice; render.ts
+// draws it.
+import type { Brows, Cheeks, Mouth, Nose } from "./features";
+import { EXTRA_BODIES, type Ears, type Marking, type Patch, type Topper } from "./shapes";
 import { botAvatarPresets } from "./vendor/bot-avatars/presets";
 
-export type { Brows, Cheeks, Ears, Nose, Topper };
+export type { Brows, Cheeks, Ears, Marking, Mouth, Nose, Patch, Topper };
 export type StockType = "clover" | "flower" | "triangle" | "square" | "blob" | "ghost" | "circle" | "drop" | "star" | "droid" | "mech" | "alien" | "hexagon" | "cat" | "cloud" | "pill" | "pebble" | "puddle";
-export type ExtraType = "bunny" | "bear" | "mouse" | "pig" | "fox" | "owl" | "frog" | "chick" | "heart" | "mushroom" | "egg" | "ufo" | "octopus" | "tooth" | "pumpkin" | "bat" | "cactus" | "gem";
+export type ExtraType =
+	| ("bunny" | "bear" | "mouse" | "pig" | "fox" | "owl" | "frog" | "chick" | "heart" | "mushroom" | "egg" | "ufo" | "octopus" | "tooth" | "pumpkin" | "bat" | "cactus" | "gem")
+	| ("penguin" | "dog" | "panda" | "koala" | "lion" | "tiger" | "monkey" | "elephant" | "cow" | "sheep" | "deer" | "hedgehog" | "whale" | "shark" | "bee" | "dino" | "crab" | "raccoon" | "axolotl" | "ladybug" | "fish" | "giraffe");
 export type BodyType = StockType | ExtraType;
 export type Face = "eyes" | "mouth";
 export type Hat = "none" | "beret" | "beanie" | "party" | "crown";
@@ -29,6 +33,10 @@ export interface Avatar {
 	material: Material;
 	/** Its fur's style, plush. */
 	fur: Fur;
+	/** Its markings, in a second colour: its type's own (a penguin's front; nothing, for a type with none), or a kind any body takes. */
+	marking: Marking;
+	/** Their colour: "" for its type's own, or one that shows on its colour (pale on a dark one, dark on a pale), a colour's id, or #rrggbb. */
+	mark: string;
 	ears: Ears;
 	topper: Topper;
 	face: Face;
@@ -38,6 +46,8 @@ export interface Avatar {
 	cheeks: Cheeks;
 	brows: Brows;
 	lashes: boolean;
+	/** What its mouth has besides: fangs, buck teeth, its tongue out, a mustache. */
+	mouth: Mouth;
 	hat: Hat;
 	glasses: Glasses;
 	headphones: boolean;
@@ -56,6 +66,10 @@ export interface Preset {
 	brightness?: number;
 	saturation?: number;
 	path?: string;
+	/** Its own markings and their colour, and what a plain one has besides (a beak, curly fur): Bots' bodies'. */
+	marks?: Patch[];
+	mark?: string;
+	look?: { [field: string]: string | boolean };
 }
 
 const presets = { ...(botAvatarPresets as { [t in StockType]: Preset }), ...(EXTRA_BODIES as { [t in ExtraType]: Preset }) } as { [t in BodyType]: Preset };
@@ -104,6 +118,8 @@ export const EARS: { id: Ears; name: string }[] = [
 	{ id: "bunny", name: "Bunny ears" },
 	{ id: "mouse", name: "Mouse ears" },
 	{ id: "floppy", name: "Floppy ears" },
+	{ id: "antlers", name: "Antlers" },
+	{ id: "wings", name: "Wings" },
 ];
 export const TOPPERS: { id: Topper; name: string }[] = [
 	{ id: "none", name: "Nothing on top" },
@@ -112,6 +128,30 @@ export const TOPPERS: { id: Topper; name: string }[] = [
 	{ id: "horns", name: "Horns" },
 	{ id: "unicorn", name: "Unicorn horn" },
 	{ id: "sprout", name: "Sprout" },
+	{ id: "flower", name: "Flower" },
+	{ id: "bow", name: "Bow" },
+	{ id: "mohawk", name: "Mohawk" },
+	{ id: "tuft", name: "Tuft" },
+	{ id: "heart", name: "Heart bobble" },
+];
+export const MARKINGS: { id: Marking; name: string }[] = [
+	{ id: "none", name: "No markings" },
+	{ id: "own", name: "Its own" },
+	{ id: "belly", name: "Belly" },
+	{ id: "front", name: "Face and belly" },
+	{ id: "muzzle", name: "Muzzle" },
+	{ id: "mask", name: "Mask" },
+	{ id: "patches", name: "Eye patches" },
+	{ id: "stripes", name: "Stripes" },
+	{ id: "spots", name: "Spots" },
+	{ id: "dipped", name: "Dipped" },
+];
+export const MOUTHS: { id: Mouth; name: string }[] = [
+	{ id: "none", name: "Nothing more" },
+	{ id: "fangs", name: "Fangs" },
+	{ id: "teeth", name: "Buck teeth" },
+	{ id: "tongue", name: "Tongue out" },
+	{ id: "mustache", name: "Mustache" },
 ];
 export const NOSES: { id: Nose; name: string }[] = [
 	{ id: "none", name: "No nose" },
@@ -120,6 +160,8 @@ export const NOSES: { id: Nose; name: string }[] = [
 	{ id: "snout", name: "Snout" },
 	{ id: "beak", name: "Beak" },
 	{ id: "whiskers", name: "Whiskers" },
+	{ id: "big", name: "Big nose" },
+	{ id: "clown", name: "Clown nose" },
 ];
 export const CHEEKS: { id: Cheeks; name: string }[] = [
 	{ id: "none", name: "Plain cheeks" },
@@ -235,7 +277,9 @@ export const tint = (a: Avatar) => colour(a).hex;
 export function describe(a: Avatar): string {
 	const c = colour(a);
 	const name = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)!.name.toLowerCase();
-	const wears = [a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : "a "}${name(TOPPERS, a.topper)}`, a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const marked = { belly: "a pale belly", front: "a pale front", muzzle: "a muzzle", mask: "a mask", patches: "eye patches", stripes: "stripes", spots: "spots", dipped: "a dipped coat" } as { [m: string]: string };
+	const mouthed = { fangs: "fangs", teeth: "buck teeth", tongue: "its tongue out", mustache: "a mustache" } as { [m: string]: string };
+	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
 	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
 	const material = { fabric: "plush", plastic: "plastic", smooth: "clay", crisp: "toon", flat: "flat" }[a.material];
 	return `A ${material} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;
@@ -247,8 +291,24 @@ function hash(s: string): number {
 	return h;
 }
 
-/** A plain look of a type: its own colour, plush, its eyes, nothing worn. */
-export const plain = (type: BodyType): Avatar => ({ type, color: "", tone: "normal", material: "fabric", fur: "classic", ears: "none", topper: "none", face: "eyes", eyes: "", nose: "none", cheeks: "none", brows: "none", lashes: false, hat: "none", glasses: "none", headphones: false, bowTie: false, accent: "" });
+const BARE = { color: "", tone: "normal", material: "fabric", fur: "classic", marking: "none", mark: "", ears: "none", topper: "none", face: "eyes", eyes: "", nose: "none", cheeks: "none", brows: "none", lashes: false, mouth: "none", hat: "none", glasses: "none", headphones: false, bowTie: false, accent: "" } as const;
+/** What a type's plain look has that others' haven't: its own markings where it has any, and its look (a penguin's beak). */
+const ownOf = (type: BodyType): { [field: string]: string | boolean } => ({ ...(presetOf(type).marks ? { marking: "own" } : {}), ...presetOf(type).look });
+
+/** A plain look of a type: its own colour and markings, plush, its eyes, nothing worn. */
+export const plain = (type: BodyType): Avatar => ({ type, ...BARE, ...ownOf(type) }) as Avatar;
+
+/** A as another type: what it had of its old type's own (its markings, its beak) becomes the new one's; what was chosen for it stays. Ears only where a body takes them. */
+export function retyped(a: Avatar, type: BodyType): Avatar {
+	const was = ownOf(a.type), now = ownOf(type);
+	const b = { ...a, type } as unknown as { [field: string]: string | boolean };
+	for (const f of new Set([...Object.keys(was), ...Object.keys(now)])) {
+		const bare = (BARE as { [field: string]: string | boolean })[f]!;
+		if (b[f] === (was[f] ?? bare) || (f === "marking" && b[f] === "own")) b[f] = now[f] ?? bare;
+	}
+	if (presetOf(type).path !== undefined) b.ears = "none";
+	return b as unknown as Avatar;
+}
 
 /** An avatar of its own for a name: the same name, the same avatar, until shuffled (seed). Mostly its type's own colour and plush, now and then something more. */
 export function generate(name: string, seed = 0): Avatar {
@@ -271,6 +331,8 @@ export function generate(name: string, seed = 0): Avatar {
 	a.lashes = r(7) === 0;
 	if (r(6) === 0 && presetOf(a.type).path === undefined) a.ears = one(EARS.slice(1));
 	if (r(6) === 0) a.topper = one(TOPPERS.slice(1));
+	if (a.marking === "none" && r(7) === 0) a.marking = one(MARKINGS.slice(2));
+	if (r(12) === 0) ((a.mouth = one(MOUTHS.slice(1))), (a.face = a.mouth === "mustache" ? a.face : "mouth"));
 	if (r(4) === 0) a.hat = one(HATS.slice(1));
 	if (r(5) === 0) a.glasses = one(GLASSES.slice(1));
 	a.headphones = r(10) === 0;
@@ -278,7 +340,7 @@ export function generate(name: string, seed = 0): Avatar {
 	return a;
 }
 
-/** A part of a look, as the editor's tabs split it. */
+/** A part of a look, as the editor splits it. */
 export type Part = "shape" | "colour" | "head" | "face" | "wear";
 
 /**
@@ -302,14 +364,15 @@ export function shuffled(a: Avatar, part: Part, seed: number): Avatar {
 	const b = { ...a };
 	switch (part) {
 		case "shape":
-			b.type = one(TYPES, a.type);
-			if (presetOf(b.type).path !== undefined) b.ears = "none";
-			break;
+			return retyped(a, one(TYPES, a.type));
 		case "colour":
 			b.color = one(COLORS, a.color);
 			b.tone = r(3) ? "normal" : one(TONES);
 			if (r(4) === 0) b.material = one(MATERIALS, a.material);
 			if (b.material === "fabric" && r(2) === 0) b.fur = one(FURS, a.fur);
+			// Its markings: its own most of the time where it has any, else one of the kinds half the time.
+			b.marking = presetOf(b.type).marks && r(3) ? "own" : r(2) ? one(MARKINGS.slice(2), a.marking) : "none";
+			b.mark = r(3) ? "" : one(COLORS);
 			break;
 		case "head":
 			for (let i = 0; i < 4 && b.ears === a.ears && b.topper === a.topper; i++) {
@@ -324,6 +387,8 @@ export function shuffled(a: Avatar, part: Part, seed: number): Avatar {
 			b.cheeks = maybe(CHEEKS, 50);
 			b.brows = maybe(BROWS, 40);
 			b.lashes = r(3) === 0;
+			b.mouth = maybe(MOUTHS, 30);
+			if (b.mouth !== "none" && b.mouth !== "mustache") b.face = "mouth";
 			break;
 		case "wear":
 			for (let i = 0; i < 4 && b.hat === a.hat && b.glasses === a.glasses && b.headphones === a.headphones && b.bowTie === a.bowTie; i++) {
@@ -353,6 +418,9 @@ export function avatarOf(raw: unknown): Avatar {
 			tone: of(TONES, o.tone, "normal"),
 			material: of(MATERIALS, o.material, "fabric"),
 			fur: of(FURS, o.fur, "classic"),
+			// One kept before markings has none: it stays as it was drawn.
+			marking: of(MARKINGS, o.marking, "none"),
+			mark: colourOr(o.mark, COLORS),
 			ears: of(EARS, o.ears, "none"),
 			topper: of(TOPPERS, o.topper, "none"),
 			face: o.face === "mouth" ? "mouth" : "eyes",
@@ -361,6 +429,7 @@ export function avatarOf(raw: unknown): Avatar {
 			cheeks: of(CHEEKS, o.cheeks, "none"),
 			brows: of(BROWS, o.brows, "none"),
 			lashes: o.lashes === true,
+			mouth: of(MOUTHS, o.mouth, "none"),
 			hat: of(HATS, o.hat, "none"),
 			glasses: of(GLASSES, o.glasses, "none"),
 			headphones: o.headphones === true,
@@ -371,7 +440,7 @@ export function avatarOf(raw: unknown): Avatar {
 	// Before: its shape the nearest body, its ears, antenna, horns and sprout kept, its nose and its smile too.
 	const str = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
 	const acc = str("accessory"), face = str("face"), c = str("color");
-	const a = plain(OLD_SHAPES[str("shape")] ?? "clover");
+	const a: Avatar = { type: OLD_SHAPES[str("shape")] ?? "clover", ...BARE };
 	a.color = isHex(c) ? c.toUpperCase() : (OLD_COLORS[c] ?? (COLORS.some((x) => x.id === c) ? c : ""));
 	a.ears = acc === "ears" ? "pointy" : acc === "roundEars" ? "round" : "none";
 	a.topper = acc === "antenna" ? "antenna" : acc === "horns" ? "horns" : acc === "sprout" ? "sprout" : "none";

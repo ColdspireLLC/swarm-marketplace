@@ -22,13 +22,15 @@ swarm bots show [BOT]                   # one bot: its crew and its drive
 swarm bots templates                    # what to start from
 swarm bots create --name Mobile --role "Keeps the apps healthy" --template triage \
   --purpose "Own the iOS and Android apps: crash reports, fixes, releases." \
-  [--type clover|flower|…|bunny|bear|fox|owl|frog|mushroom|ufo|octopus|cactus|gem|… (36)] \
+  [--type clover|flower|…|bunny|fox|owl|penguin|panda|dog|lion|tiger|shark|bee|axolotl|… (58)] \
   [--color own|sky|mint|lavender|…|#rrggbb] [--tone soft|normal|vivid] \
   [--material fabric|plastic|smooth|crisp|flat] [--fur classic|short|shaggy|curly|sleek] \
-  [--ears none|pointy|round|bunny|mouse|floppy] [--topper none|antenna|antennae|horns|unicorn|sprout] \
+  [--marking none|own|belly|front|muzzle|mask|patches|stripes|spots|dipped] [--mark own|<colour>|#rrggbb] \
+  [--ears none|pointy|round|bunny|mouse|floppy|antlers|wings] \
+  [--topper none|antenna|antennae|horns|unicorn|sprout|flower|bow|mohawk|tuft|heart] \
   [--face eyes|mouth] [--eyes own|ink|snow|cocoa|ocean|forest|berry|gold|#rrggbb] \
-  [--nose none|button|heart|snout|beak|whiskers] [--cheeks none|blush|freckles|both] \
-  [--brows none|soft|bold] [--lashes on|off] \
+  [--nose none|button|heart|snout|beak|whiskers|big|clown] [--cheeks none|blush|freckles|both] \
+  [--brows none|soft|bold] [--lashes on|off] [--mouth none|fangs|teeth|tongue|mustache] \
   [--hat none|beret|beanie|party|crown] [--glasses none|round|square|shades] \
   [--headphones on|off] [--bow-tie on|off] [--accent own|<colour>|#rrggbb] \
   [--shuffle] [--shuffle-part shape|colour|head|face|wear]

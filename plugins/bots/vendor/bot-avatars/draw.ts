@@ -463,6 +463,13 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
     frontClip.addPath(cfg.path, { a: fm0, b: fm1, c: 0, d: fm3, e: fe, f: ffo });
   }
 
+  /* Bots: a second colour laid on the body's front, under its face (its
+     markings): given the body's transform and its front's, the face's clip */
+  if (cfg.coat && facing > -0.2) {
+    const [ca, cb, cc, cd, ce, cf] = body;
+    cfg.coat(ctx, { body, front: [ca * fm0 + cc * fm1, cb * fm0 + cd * fm1, cc * fm3, cd * fm3, ca * fe + cc * ffo + ce, cb * fe + cd * ffo + cf], pose });
+  }
+
   if (facing > -0.2) {
     ctx.save();
     /* The face is printed on the front of the body, so it cannot leave
@@ -655,7 +662,8 @@ function drawFace(ctx: CanvasRenderingContext2D, pose: Pose, cfg: DrawConfig): [
       yb: b(3.53 * kd, 17.3 * kw, (4 * r) / 3),
     };
     at(mx, b(12.5, 11.6, 15.5), () => {
-      ctx.fillStyle = ink;
+      /* Bots: the mouth's own ink where given (a marking under it, not under the eyes) */
+      ctx.fillStyle = cfg.mouthInk ?? ink;
       ctx.fill(mouthPath(m));
     });
   }

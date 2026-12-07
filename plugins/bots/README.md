@@ -8,20 +8,39 @@ work, and keeps rules and notes on how it's done.
 - **A bot has an identity**: a name, a role ("Feature lead"), and an
   avatar (`avatar.ts`): a 3D character drawn by
   [bot-avatars](https://libraries.dev/bots) (Jakub Antalik's, MIT). Its
-  body is one of 36: bot-avatars' eighteen (a clover, a cat, a droid, a
-  ghost…) and eighteen of Bots' own (`shapes.ts`: a bunny, a bear, a
-  fox, an owl, a frog, a mushroom, a UFO, an octopus, a cactus, a gem…),
-  outlines bot-avatars inflates, lights and furs as its own. Any body
-  takes ears (pointy, round, bunny, mouse, floppy: joined to its outline,
-  so they're furred with it) and something on its head (an antenna, two,
-  horns, a unicorn's horn, a sprout: bot-avatars' thin parts). It's plush
-  fur in a style (classic, short, shaggy, curly, sleek), plastic, clay,
-  toon or flat; in its type's own colour, the palette's or one of its own
-  (`colorpicker.tsx`), soft, bright or vivid. Its face is its eyes alone
-  or a mouth too, in an ink, with a nose (a button, a heart, a snout, a
-  beak, whiskers), cheeks (a blush, freckles), brows and lashes
-  (`features.ts`, through one call added to bot-avatars' face); and it
-  wears a beret, a beanie, a party hat or a crown, glasses, headphones, a
+  body is one of 58: bot-avatars' eighteen (a clover, a cat, a droid, a
+  ghost…) and forty of Bots' own (`shapes.ts`: a bunny, a fox, an owl, a
+  penguin, a panda, a dog, a lion, a tiger, an elephant, a shark, a bee,
+  an axolotl, a mushroom, a UFO, a cactus…), outlines bot-avatars
+  inflates, lights and furs as its own; `tools/boxes.ts` measures a new
+  one's box. A stock body takes ears (pointy, round, bunny, mouse,
+  floppy, antlers, wings: joined to its outline, so they're furred with
+  it), and any body something on its head (an antenna, two, horns, a
+  unicorn's horn, a sprout, a flower, a bow, a mohawk, a tuft, a heart on
+  a stem: bot-avatars' thin parts, plump ones, since a thin piece loses
+  its colour to its own edge's shade). It's plush fur in a style
+  (classic, short, shaggy, curly, sleek), plastic, clay, toon or flat; in
+  its type's own colour, the palette's or one of its own
+  (`colorpicker.tsx`), soft, bright or vivid.
+
+  It has markings, in a second colour: its type's own (a penguin's white
+  front, a panda's ears and eye patches, a tiger's stripes, a bee's
+  bands), or a kind any body takes (a belly, face and belly, a muzzle, a
+  mask, eye patches, stripes, spots, dipped), in its own colour or one
+  chosen. They aren't painted on: the body is drawn a second time in the
+  marking's colour, its fur and light with it, and cut to the marking's
+  patches (`coat.ts`, through a call added to bot-avatars' drawing),
+  those of its face going round the head as its eyes do. What's drawn on
+  a marking is inked for it: a panda's eyes pale on its black patches.
+  Another body takes its own look with it (`retyped`): its markings, a
+  penguin's beak, a sheep's curly fur; what was chosen stays.
+
+  Its face is its eyes alone or a mouth too, in an ink, with a nose (a
+  button, a heart, a snout, a beak, whiskers, a big one, a clown's),
+  cheeks (a blush, freckles), brows, lashes, and at its mouth fangs, buck
+  teeth, its tongue or a mustache (`features.ts`, through one call added
+  to bot-avatars' face); and it wears a beret, a beanie, a party hat or a
+  crown, glasses, headphones, a
   bow tie, in a colour. A new bot gets one of its own from its name.
 
   It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
@@ -72,9 +91,11 @@ work, and keeps rules and notes on how it's done.
   still is there its outline in its colour shows (`silhouette`), and
   until a loop is, its still. Only the six asked for last bake:
   a dialog of tiles can't hold back the bot just made; a loop being drawn
-  gives way to any still waiting. The shape tiles and the templates ship
-  drawn (`pictures/`, `bundled.ts`, by `tools/pictures.ts`, which says how
-  to run it): a first look at Bots draws nothing. Run it again after
+  gives way to any still waiting. The shape tiles (one picture
+  of all of them: the studio shows every shape at once, and a window
+  keeps only so many pictures) and the templates ship drawn (`pictures/`,
+  `bundled.ts`, by `tools/pictures.ts`, which says how to run it): a
+  first look at Bots draws nothing. Run it again after
   changing how they're drawn. Each picture is kept
   in the plugin's database (48 MB at most, the oldest used going first),
   so it's drawn once. Pictures go to the window as bytes, never data:

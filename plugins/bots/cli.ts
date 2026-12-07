@@ -9,7 +9,7 @@ import { driveText } from "./context";
 import { botOfThread, bots, DRIVE_MAX, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { introduce } from "./connectors";
-import { COLORS, describe, generate, INKS, shuffled, type Avatar, type Part } from "./avatar";
+import { COLORS, describe, generate, INKS, retyped, shuffled, TYPES, type Avatar, type Part } from "./avatar";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -77,11 +77,13 @@ function detail(b: Bot): string {
 const J: { [k: string]: CliOption } = { json: { type: "boolean", description: "Print JSON" } };
 
 const LOOK_SAYS: { [k: string]: string } = {
-	type: "Its avatar's body: bot-avatars' eighteen and Bots' eighteen more",
+	type: "Its avatar's body: bot-avatars' eighteen and Bots' forty more; what it had of its old one's own (a penguin's front, its beak) becomes the new one's",
 	face: "Its eyes alone, or a mouth too",
 	material: "Plush fur (fabric), plastic, clay (smooth), toon (crisp) or flat",
 	fur: "Its fur's style, plush",
 	tone: "How soft or vivid its colour is",
+	marking: "Its markings, in a second colour: its type's own (a panda's patches), or a kind any body takes",
+	mouth: "What its mouth has besides",
 	ears: "Ears on its head",
 	topper: "What stands on its head",
 	nose: "Its nose or beak",
@@ -97,6 +99,7 @@ const LOOK: { [k: string]: CliOption } = {
 	color: { type: "string", description: `Its avatar's colour: its type's own (own), ${COLORS.map((x) => x.id).join(", ")}, or one of its own as #rrggbb` },
 	eyes: { type: "string", description: `Its eyes' ink: its own (own), ${INKS.map((x) => x.id).join(", ")}, or #rrggbb` },
 	accent: { type: "string", description: `What it wears' colour: a soft black (own), ${COLORS.map((x) => x.id).join(", ")}, or #rrggbb` },
+	mark: { type: "string", description: `Its markings' colour: its type's own, or one that shows on its colour (own), ${COLORS.map((x) => x.id).join(", ")}, or #rrggbb` },
 	lashes: { type: "enum", values: ["on", "off"], description: "Lashes, or not" },
 	headphones: { type: "enum", values: ["on", "off"], description: "It wears headphones, or not" },
 	"bow-tie": { type: "enum", values: ["on", "off"], description: "It wears a bow tie, or not" },
@@ -108,10 +111,12 @@ const LOOK: { [k: string]: CliOption } = {
 function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const s = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : undefined);
 	if (!Object.keys(LOOK).some((k) => o[k] !== undefined && !(k === "shuffle" && o[k] === false))) return was;
-	const base = o.shuffle ? generate(String(Math.random()), Date.now()) : was;
+	const made = o.shuffle ? generate(String(Math.random()), Date.now()) : was;
+	// Another body takes its own look with it, as in the studio; what's said besides is set after.
+	const base = s("type") && s("type") !== made.type && TYPES.some((t) => t.id === s("type")) ? retyped(made, s("type") as Avatar["type"]) : made;
 	const a = { ...(s("shuffle-part") ? shuffled(base, s("shuffle-part") as Part, Math.floor(Math.random() * 1e9)) : base) } as unknown as { [k: string]: unknown };
 	for (const [k] of AVATAR_CHOICES) if (s(k)) a[k] = s(k);
-	for (const k of ["color", "eyes", "accent"]) if (s(k) !== undefined) a[k] = s(k) === "own" ? "" : s(k);
+	for (const k of ["color", "eyes", "accent", "mark"]) if (s(k) !== undefined) a[k] = s(k) === "own" ? "" : s(k);
 	for (const [flag, k] of [["lashes", "lashes"], ["headphones", "headphones"], ["bow-tie", "bowTie"]] as const) if (s(flag)) a[k] = s(flag) === "on";
 	return a as unknown as Avatar;
 }

@@ -4,20 +4,22 @@
 // as Bots will show it, chosen on its floor), with Shuffle, Undo, Redo and
 // Reset under it. Beside it, one scroll of every choice, each drawn as the
 // bot would look with it, in five parts, each with its own dice: Shape
-// (its body, of 36), Colour and finish (its colour, tone, material, fur),
-// Head (ears, what's on top), Face (its expression, eyes' ink, a nose,
-// cheeks, brows, lashes) and Wear (a hat, glasses, headphones, a bow tie,
-// their colour). No pills of words: a choice is its picture.
+// (its body, of 58), Colour and finish (its colour, tone, material, fur,
+// its markings and their colour), Head (ears, what's on top), Face (its
+// expression, eyes' ink, a nose, cheeks, brows, lashes, fangs or a
+// mustache) and Wear (a hat, glasses, headphones, a bow tie, their
+// colour). No pills of words: a choice is its picture.
 //
 // A bot's page opens it on the bot (Customize: saved together with its
 // name and role); the form that makes one opens it on its draft (Done
 // hands the look back).
 import { ui, type Child, type Style } from "swarm";
 import { BotError, setProfile, USER } from "./bots";
-import { BROWS, CHEEKS, COLORS, colour, describe, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, plain, presetOf, shuffled, TONES, TOPPERS, TYPES, type Avatar, type Colour, type Part } from "./avatar";
+import { BROWS, CHEEKS, COLORS, colour, describe, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MARKINGS, MATERIALS, MOUTHS, NOSES, plain, presetOf, retyped, shuffled, TONES, TOPPERS, TYPES, type Avatar, type BodyType, type Colour, type Part } from "./avatar";
+import { SHAPES } from "./bundled";
 import { ColorPicker, RAINBOW } from "./colorpicker";
 import { BotAvatar, faint, line, phone, wash, type Mood } from "./parts";
-import { SIZES } from "./render";
+import { markColour, OVERSCAN, SIZES } from "./render";
 import { bots } from "./store";
 
 /** What the studio is open on: a bot (saved), or the form's draft (handed back); its name, role and look, the look it opened with, and its undo and redo. */
@@ -203,6 +205,24 @@ function swatchOf(key: string, name: string, hex: string, on: boolean, pick: () 
 }
 
 const nameOf = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)?.name ?? "";
+
+/** A shape's tile: its plain look, a cell of the shapes' one picture (bundled.ts' SHAPES); drawn as any avatar where the picture hasn't it. */
+function shapeTile(type: BodyType, size: number): Child {
+	const i = SHAPES.at[type];
+	if (i === undefined || !SHAPES.src) return <BotAvatar avatar={plain(type)} size={size} still />;
+	const cell = Math.round(size * OVERSCAN), off = Math.round((size - cell) / 2);
+	const rows = Math.ceil(Object.keys(SHAPES.at).length / SHAPES.cols);
+	return (
+		<ui.box label="" style={{ width: size, height: size, flexShrink: 0, position: "relative" }}>
+			<ui.box style={{ position: "absolute", left: off, top: off, width: cell, height: cell, overflow: "hidden" }}>
+				{/* The picture in a box its size, moved to this one's cell under the clip. */}
+				<ui.box style={{ position: "absolute", left: -(i % SHAPES.cols) * cell, top: -Math.floor(i / SHAPES.cols) * cell, width: cell * SHAPES.cols, height: cell * rows }}>
+					<ui.image src={SHAPES.src} alt="" style={{ width: cell * SHAPES.cols, height: cell * rows }} />
+				</ui.box>
+			</ui.box>
+		</ui.box>
+	);
+}
 const PARTS: { id: Part; name: string; says: string }[] = [
 	{ id: "shape", name: "Shape", says: "its shape" },
 	{ id: "colour", name: "Colour and finish", says: "its colour and finish" },
@@ -233,10 +253,12 @@ function choices(a: Avatar): Child[] {
 	const hex = colour(a).hex;
 	const custom = isHex(a.color);
 	/** A tile of a choice: the avatar as it would be with it; close on its face, for a face's (zoom); named under it, where it says what a picture can't (caption). Each keeps its last picture while it's drawn again in a new colour. */
-	const choice = (key: string, label: string, on: boolean, look: Avatar, pick: () => void, o: { size?: number; zoom?: boolean; caption?: boolean } = {}) => {
+	const choice = (key: string, label: string, on: boolean, look: Avatar, pick: () => void, o: { size?: number; zoom?: boolean; caption?: boolean; art?: Child } = {}) => {
 		const size = o.size ?? t;
 		const big = Math.round(size * 1.7);
-		const art = o.zoom ? (
+		const art = o.art ? (
+			o.art
+		) : o.zoom ? (
 			// Its face in the middle: the body's middle sits a tenth below the box's.
 			[
 				<ui.box key="face" style={{ position: "absolute", left: Math.round((size - big) / 2), top: Math.round((size - big) / 2 - big * 0.06), width: big, height: big }}>
@@ -271,8 +293,8 @@ function choices(a: Avatar): Child[] {
 			row(
 				`${presetOf(a.type).label}`,
 				`${TYPES.length} to choose from`,
-				// Each in its own look (its colour, nothing worn), the same whatever this one's is: drawn once, kept.
-				TYPES.map((x) => choice(x.id, x.name, a.type === x.id, { ...plain(x.id), material: a.material }, () => set({ type: x.id }))),
+				// Each in its own look (its colour and markings, nothing worn), the same whatever this one's is: cells of one picture that ships drawn. Another body takes its own look with it (a penguin's front, its beak).
+				TYPES.map((x) => choice(x.id, x.name, a.type === x.id, plain(x.id), () => change((b) => retyped(b, x.id)), { art: shapeTile(x.id, t - 12) })),
 			),
 		]),
 		section("colour", [
@@ -294,6 +316,15 @@ function choices(a: Avatar): Child[] {
 			row("Tone", nameOf(TONES, a.tone), TONES.map((x) => choice("tone-" + x.id, x.name, a.tone === x.id, { ...a, tone: x.id }, () => set({ tone: x.id }), named))),
 			row("Material", nameOf(MATERIALS, a.material), MATERIALS.map((x) => choice("mat-" + x.id, x.name, a.material === x.id, { ...a, material: x.id }, () => set({ material: x.id }), named))),
 			a.material === "fabric" ? row("Fur", nameOf(FURS, a.fur), FURS.map((x) => choice("fur-" + x.id, x.name, a.fur === x.id, { ...a, fur: x.id }, () => set({ fur: x.id }), named))) : null,
+			// Its markings, in a second colour: its type's own where it has any, and the kinds any body takes.
+			row(
+				"Markings",
+				a.marking === "own" && !presetOf(a.type).marks ? "No markings" : nameOf(MARKINGS, a.marking),
+				MARKINGS.filter((x) => x.id !== "own" || presetOf(a.type).marks).map((x) => choice("mark-" + x.id, x.id === "none" ? "None" : x.name, a.marking === x.id || (x.id === "none" && a.marking === "own" && !presetOf(a.type).marks), { ...a, marking: x.id }, () => set({ marking: x.id }), named)),
+			),
+			a.marking !== "none" && (a.marking !== "own" || presetOf(a.type).marks)
+				? swatches("Markings' colour", a.mark, { hex: markColour({ ...a, mark: "" }), name: a.marking === "own" ? "Its own" : "To suit its colour" }, COLORS, (id) => set({ mark: id }))
+				: null,
 		]),
 		section("head", [
 			// Ears make a body of their own, whose fur would bake: shown in clay, which draws at once. A body drawn from a path of its own has none.
@@ -327,6 +358,12 @@ function choices(a: Avatar): Child[] {
 				...BROWS.map((x) => choice("brows-" + x.id, x.name, a.brows === x.id, { ...a, brows: x.id }, () => set({ brows: x.id }), { size: t + 8, zoom: true })),
 				choice("lashes", "Lashes", a.lashes, { ...a, lashes: true }, () => change((b) => ({ ...b, lashes: !b.lashes })), { size: t + 8, zoom: true }),
 			]),
+			row(
+				"At its mouth",
+				nameOf(MOUTHS, a.mouth),
+				// Fangs, teeth and a tongue want a mouth: choosing one gives it its smile.
+				MOUTHS.map((x) => choice("mouth-" + x.id, x.name, a.mouth === x.id, { ...a, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? a.face : "mouth" }, () => change((b) => ({ ...b, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? b.face : "mouth" })), { size: t + 8, zoom: true })),
+			),
 		]),
 		section("wear", [
 			row(
@@ -343,7 +380,7 @@ function choices(a: Avatar): Child[] {
 				choice("headphones", "Headphones", a.headphones, { ...a, headphones: true }, () => change((b) => ({ ...b, headphones: !b.headphones }))),
 				choice("bowtie", "Bow tie", a.bowTie, { ...a, bowTie: true }, () => change((b) => ({ ...b, bowTie: !b.bowTie }))),
 			]),
-			swatches("Their colour", a.accent, { hex: "#27272b", name: "Soft black" }, COLORS, (id) => set({ accent: id })),
+			swatches("What it wears' colour", a.accent, { hex: "#27272b", name: "Soft black" }, COLORS, (id) => set({ accent: id })),
 		]),
 	];
 }

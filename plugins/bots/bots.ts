@@ -13,7 +13,7 @@
 // makes no bots, so bots can't breed. A command line Swarm can't vouch for
 // only reads.
 import { call, threads, type ThreadInfo } from "swarm";
-import { avatarOf, BROWS, CHEEKS, COLORS, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, TONES, TOPPERS, TYPES, type Avatar } from "./avatar";
+import { avatarOf, BROWS, CHEEKS, COLORS, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, TONES, TOPPERS, TYPES, type Avatar, MARKINGS, MOUTHS } from "./avatar";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
 import { openingPrompt, pending, reconsider } from "./context";
 import { botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newId, newKey, remove, save, type Bot, type DriveFile } from "./store";
@@ -141,11 +141,13 @@ export const AVATAR_CHOICES: [keyof Avatar, { id: string }[]][] = [
 	["material", MATERIALS],
 	["fur", FURS],
 	["tone", TONES],
+	["marking", MARKINGS],
 	["ears", EARS],
 	["topper", TOPPERS],
 	["nose", NOSES],
 	["cheeks", CHEEKS],
 	["brows", BROWS],
+	["mouth", MOUTHS],
 	["hat", HATS],
 	["glasses", GLASSES],
 ];
@@ -153,8 +155,8 @@ export const AVATAR_CHOICES: [keyof Avatar, { id: string }[]][] = [
 function checkAvatar(a: Avatar): Avatar {
 	const o = a as unknown as { [k: string]: unknown };
 	const colourOk = (v: unknown, among: { id: string }[]) => v === undefined || v === "" || (typeof v === "string" && (isHex(v) || among.some((c) => c.id === v)));
-	const bad = AVATAR_CHOICES.some(([k, xs]) => (k === "type" || o[k] !== undefined) && !xs.some((x) => x.id === o[k])) || !colourOk(o.color, COLORS) || !colourOk(o.eyes, INKS) || !colourOk(o.accent, COLORS);
-	if (bad) throw new BotError("That avatar won't do.", "invalid", AVATAR_CHOICES.map(([k, xs]) => `${k}: ${xs.map((x) => x.id).join(", ")}`).join(". ") + `. Colours (color, accent): its own (""), ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Eyes: its own (""), ${INKS.map((c) => c.id).join(", ")}, or #rrggbb.`);
+	const bad = AVATAR_CHOICES.some(([k, xs]) => (k === "type" || o[k] !== undefined) && !xs.some((x) => x.id === o[k])) || !colourOk(o.color, COLORS) || !colourOk(o.eyes, INKS) || !colourOk(o.accent, COLORS) || !colourOk(o.mark, COLORS);
+	if (bad) throw new BotError("That avatar won't do.", "invalid", AVATAR_CHOICES.map(([k, xs]) => `${k}: ${xs.map((x) => x.id).join(", ")}`).join(". ") + `. Colours (color, accent, mark): its own (""), ${COLORS.map((c) => c.id).join(", ")}, or #rrggbb. Eyes: its own (""), ${INKS.map((c) => c.id).join(", ")}, or #rrggbb.`);
 	return avatarOf(a);
 }
 
