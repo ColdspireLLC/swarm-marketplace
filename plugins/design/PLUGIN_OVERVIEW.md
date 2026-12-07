@@ -2,7 +2,7 @@ Designs the agents draw, on a canvas beside the thread.
 
 Type `/design` and what to draw (`/design a settings screen for a mobile banking app`), and the thread's agent draws it as frames on a canvas: one screen, page or poster each, in real HTML and CSS, so it looks the way a browser draws it. The **Design** panel opens beside the thread by itself as the agent begins, and the canvas is full size on Design's page.
 
-**It's yours to work on.** Pan and zoom, select any element on the canvas or in the layers, and change its text, type, color, spacing and size in the inspector. Drag an element to another place, pull its handles to size it, double-click a text to edit it in place and make a part of it bold or colored, copy and paste. Move and resize frames, duplicate one as the next state, undo and redo. What you select goes with your next message, so "make this bigger" means that.
+**It's yours to work on.** Pan and zoom, select any element on the canvas or in the layers, and change its text, type, color, spacing and size in the inspector. Drag an element to another place, pull its handles to size it, double-click a text to edit it in place (on a phone: drag to pan, pinch to zoom, tap to select, double-tap a text) and make a part of it bold or colored, copy and paste. Move and resize frames, duplicate one as the next state, undo and redo. What you select goes with your next message, so "make this bigger" means that.
 
 **Comment where it's about.** Pick the comment tool and click an element: the comment pins there. The agent reads the open comments, changes the design, replies, and resolves them. Ask the agent sends one to the thread.
 
