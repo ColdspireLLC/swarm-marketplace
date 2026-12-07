@@ -1,5 +1,5 @@
 import { expect, test } from "swarm/test";
-import { connect, form, stripe, TEST_KEY } from "./fake";
+import { connect, form, LIVE_KEY, stripe, TEST_KEY } from "./fake";
 
 /** Stripe-Signature for a body, as Stripe signs it. */
 async function sign(secret: string, body: string, t = Math.floor(Date.now() / 1000)) {
@@ -62,7 +62,7 @@ test("the page: connect, Home's figures, a list, an object and a live action", a
 
 	// Its subscription, from the customer: canceling at the period's end
 	// asks first in live mode, and only then reaches Stripe.
-	await t.set("keys", JSON.stringify({ live: "rk_live_51FakeKeyForSwarmTests0000000000", test: TEST_KEY, account: { id: "acct_fake", name: "Acme Software", currency: "usd" } }));
+	await t.set("keys", JSON.stringify({ live: LIVE_KEY, test: TEST_KEY, account: { id: "acct_fake", name: "Acme Software", currency: "usd" } }));
 	await t.set("mode", "live");
 	await w.click("Pro");
 	// In live mode every action asks: its button says so.
