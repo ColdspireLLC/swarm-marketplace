@@ -2,7 +2,7 @@
 	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
 	"id": "design",
 	"name": "Design",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots and exports.",
 	"adds": [
 		"Side panel",
