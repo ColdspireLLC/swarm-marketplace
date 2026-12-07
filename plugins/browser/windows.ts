@@ -1,8 +1,8 @@
 // A Windows computer's browsers, through PowerShell, which every Windows
 // has (sqlite3 it hasn't): their profiles listed, and one's cookie file
 // sent back whole, gzipped, to be read here, with the key of a Chromium's
-// Local State that DPAPI opens for the user it runs as. Chrome's own
-// app-bound key (v20) is Chrome's alone, and isn't asked for. No "swarm"
+// Local State that DPAPI opens for the user it runs as. An app-bound key
+// (v20, Chrome's and Edge's) is the browser's alone, and isn't asked for. No "swarm"
 // here: tested as it is.
 
 /** Where each browser keeps its profiles on Windows, and the cookie file a profile has. */

@@ -25,7 +25,7 @@ export type Source = {
 	dir: string;
 	keyring: string;
 	place: Place;
-	/** Its newer cookies are Chrome's alone (app-bound encryption, on Windows): only those from before it import. */
+	/** Its newer cookies are its own alone (app-bound encryption, Chrome's and Edge's on Windows): only those from before it import. */
 	appBound?: boolean;
 };
 
@@ -173,7 +173,7 @@ async function keysOf(p: Place, keyring: string): Promise<Keys> {
 /** A profile folder as sqlite3 is given it: from the home folder, where it runs. */
 const fromHome = (dir: string) => dir.replace(/^~\//, "");
 
-/** What a profile's cookies came to: those it could open, how many it couldn't, and how many of those are Chrome's alone. */
+/** What a profile's cookies came to: those it could open, how many it couldn't, and how many of those are the browser's alone (app-bound). */
 type Read = { cookies: Cookie[]; locked: number; appBound: number };
 
 /** Reads a profile's cookies, on whichever computer it's on. */
@@ -218,7 +218,7 @@ export async function fromWindows(a: WindowsAnswer, src: From, p: Place): Promis
 /** Removes what an import cut short left of a cookie file sent here: at start, and around each. */
 export const sweepImport = () => fs.remove(TEMP).catch(() => {});
 
-/** Copies a profile's cookies into Browser's own, beside the ones it has or in their place: how many went in, were refused, and couldn't be opened (Chrome's own of those apart). */
+/** Copies a profile's cookies into Browser's own, beside the ones it has or in their place: how many went in, were refused, and couldn't be opened (the browser's own of those apart). */
 export async function importFrom(src: From, replace = false, profile?: string): Promise<{ imported: number; refused: number; locked: number; appBound: number }> {
 	const { cookies, locked, appBound } = await read(src);
 	if (!cookies.length) throw new ImportError(nothingSaid(src, locked, appBound));
@@ -259,7 +259,7 @@ export async function importFrom(src: From, replace = false, profile?: string): 
 /** Why a profile gave no cookies to import, in words. */
 function nothingSaid(src: From, locked: number, appBound: number): string {
 	const p = src.place ?? here();
-	if (appBound) return `${src.label ?? "Chrome"}${onPlace(p)} locks its cookies to itself (Chrome's app-bound encryption on Windows), so no other program can read them. Sign in to those sites in the Browser panel instead: the profile keeps them.`;
+	if (appBound) return `${src.label ?? "The browser"}${onPlace(p)} locks its cookies to itself (app-bound encryption, as Chrome and Edge do on Windows), so no other program can read them. Sign in to those sites in the Browser panel instead: the profile keeps them.`;
 	if (locked) return `None of its ${locked} cookies opened with ${p.machine ? `${p.name}'s` : "this computer's"} keyring: sign in to the keyring the browser uses, and try again.`;
 	return "It has no cookies to import.";
 }
@@ -271,7 +271,7 @@ export function importSaid(r: { imported: number; refused: number; locked: numbe
 	return [
 		`Imported ${r.imported} ${r.imported === 1 ? "cookie" : "cookies"}${src.label ? ` from ${src.label}${onPlace(p)}` : ""}`,
 		notOpened > 0 ? `${notOpened} didn't open with ${p.machine ? `${p.name}'s` : "this computer's"} keyring` : "",
-		r.appBound ? `${r.appBound} are locked to Chrome itself (sign in to those in the panel)` : "",
+		r.appBound ? `${r.appBound} are locked to ${src.label ?? "the browser"} itself (sign in to those in the panel)` : "",
 		r.refused ? `Chromium refused ${r.refused}` : "",
 	]
 		.filter(Boolean)
