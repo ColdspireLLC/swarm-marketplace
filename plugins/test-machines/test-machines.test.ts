@@ -66,6 +66,23 @@ test("one thread at a time on the screen; its turn ends with its turn", async (t
 	await b.see("Done on Demo machine.\nclicked 40,60\ntyped hello");
 });
 
+test("the user ends a turn with work still running there: the next in line gets the machine at once", async (t) => {
+	await demo(t);
+	// A's command runs until the test opens its gate, as one whose answer never comes.
+	const gate = `${t.project}/gate`;
+	const a = await t.thread(call("machine_run", { machine: "demo", command: `while [ ! -e '${gate}' ]; do sleep 0.05; done; echo done`, exclusive: true }));
+	await t.until(async () => (await t.run("status")).stdout.includes("'s turn"), { what: "A's turn" });
+	const b = await t.thread(call("machine_drive", { machine: "demo", steps: ["click 10 10"], wait: 5 }));
+	await t.until(async () => (await t.run("status")).stdout.includes("1 waiting"), { what: "B in line" });
+	const w = await t.window();
+	await w.show(a);
+	await w.click("End this thread's turn on Demo machine: the next in line gets it");
+	await b.see("Done on Demo machine.\nclicked 10,10");
+	// A's command goes on to its end, outside its turn.
+	await t.run("run", "demo", "--", `touch '${gate}'`);
+	await a.see("done");
+});
+
 test("the Machines panel shows a screen, and the user takes the machine", async (t) => {
 	await demo(t);
 	const th = await t.thread("say Hello.");
