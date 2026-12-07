@@ -326,7 +326,7 @@ function contentsView(node: string, storage: string, open: string, openIn: (id: 
 	return (
 		<ui.box style={{ gap: 18 }}>
 			{phone.on ? null : <ui.link label="All storage" size="sm" onClick={() => go("storage")} style={{ alignSelf: "flex-start" }} />}
-			<ui.box style={phone.on ? { ...phoneCard, padding: "12 14" } : { padding: "s5 s6", borderRadius: "card", boxShadow: "inset 0 0 0 1px divider" }}>
+			<ui.box style={phone.on ? { ...phoneCard, padding: "12 14" } : { padding: "s5 s6", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)" }}>
 				{usage(res.status === "available" ? "Used" : "Not available", f, [`${api.bytes(res.disk)} of ${api.bytes(res.maxdisk)}`, res.plugintype, res.shared ? `shared, read through ${node}` : `on ${node}`].filter(Boolean).join(" · "))}
 			</ui.box>
 			{takes.length ? (

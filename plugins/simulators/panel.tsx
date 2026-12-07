@@ -189,11 +189,11 @@ function compactRow(s: Slot, thread: string): Child {
 /** A card's fill on a phone: the background, 5% toward the text. */
 const CARD = "color-mix(in srgb, text 5%, bg)";
 
-/** A section's heading on a phone: uppercase, small, quiet; what follows it at its end. */
+/** A section's heading on a phone: small, quiet, in its own case, as Swarm's; what follows it at its end. */
 function heading(text: string, end?: Child): Child {
 	return (
 		<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4, minHeight: end ? 36 : undefined }}>
-			<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase" }}>{text}</ui.text>
+			<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3" }}>{text}</ui.text>
 			{end ? <ui.spacer /> : null}
 			{end}
 		</ui.box>
@@ -213,14 +213,14 @@ function compactPanel(thread: string, mine: Slot[], others: Slot[], waiting: typ
 				{loans.now?.thread === thread || !mine.length ? (
 					<ui.box style={{ gap: 8 }}>
 						{heading("Yours")}
-						<ui.box style={{ borderRadius: 10, backgroundColor: CARD, padding: 16 }}>{yoursCard(thread, true)}</ui.box>
+						<ui.box style={{ borderRadius: "panel", backgroundColor: CARD, padding: 16 }}>{yoursCard(thread, true)}</ui.box>
 					</ui.box>
 				) : null}
 				{mine.length ? (
 					<ui.box style={{ gap: 8 }}>
 						{heading("This thread's", again)}
 						{mine.map((s) => (
-							<ui.box key={key(s)} style={{ borderRadius: 10, backgroundColor: CARD, padding: 16 }}>
+							<ui.box key={key(s)} style={{ borderRadius: "panel", backgroundColor: CARD, padding: 16 }}>
 								{mineCard(s, thread, true)}
 							</ui.box>
 						))}
@@ -229,7 +229,7 @@ function compactPanel(thread: string, mine: Slot[], others: Slot[], waiting: typ
 				{others.length ? (
 					<ui.box style={{ gap: 8 }}>
 						{heading("Agents' simulators", mine.length ? undefined : again)}
-						<ui.box style={{ borderRadius: 10, backgroundColor: CARD }}>
+						<ui.box style={{ borderRadius: "panel", backgroundColor: CARD }}>
 							{others.map((s, i) => (
 								<ui.box key={key(s)}>
 									{i ? <ui.box style={{ height: 1, marginLeft: 16 + 26 + 12, backgroundColor: "divider" }} /> : null}

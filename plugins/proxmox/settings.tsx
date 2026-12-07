@@ -166,7 +166,7 @@ function certCard(fp: string, changed: boolean, onTrust: () => void, onCancel?: 
 					</ui.text>
 				</ui.box>
 			</ui.box>
-			<ui.box style={{ padding: "s3 s4", borderRadius: "control", backgroundColor: "field" }}>
+			<ui.box style={{ padding: "s3 s4", borderRadius: "card", backgroundColor: "field" }}>
 				<ui.text selectable style={{ fontFamily: "mono", fontSize: 12, color: "text2", whiteSpace: "normal" }}>{shownFingerprint(fp)}</ui.text>
 			</ui.box>
 			{f?.error ? problem(f.error) : null}

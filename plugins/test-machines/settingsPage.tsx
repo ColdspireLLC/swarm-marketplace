@@ -89,7 +89,7 @@ function save(key: string) {
 /** A setting's row: its title and what it does, and its control. */
 function row(title: string, about: Child, control: Child, below?: Child): Child {
 	return (
-		<ui.box label={title} style={{ gap: 8, padding: compact ? `12px ${SIDE}px` : "s5 s6" }}>
+		<ui.box label={title} style={{ gap: 8, padding: compact ? `12px ${SIDE}px` : "s4 s6", minHeight: compact ? undefined : 52, justifyContent: "center" }}>
 			<ui.box style={{ flexDirection: "row", gap: compact ? 12 : 16, alignItems: "center" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 					<ui.text style={{ fontWeight: 500 }}>{title}</ui.text>
@@ -155,7 +155,7 @@ function section(title: string, ...rows: Child[]): Child {
 		return (
 			<ui.box style={{ gap: 8 }}>
 				{heading(title)}
-				<ui.box style={{ borderRadius: 10, backgroundColor: CARD }}>
+				<ui.box style={{ borderRadius: "panel", backgroundColor: CARD }}>
 					{rows.map((r, i) => (
 						<ui.box key={i}>
 							{i ? <ui.box style={{ height: 1, marginLeft: SIDE, backgroundColor: "divider" }} /> : null}
@@ -169,7 +169,7 @@ function section(title: string, ...rows: Child[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2", paddingLeft: 4 }}>{title}</ui.text>
-			<ui.box style={{ borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
+			<ui.box style={{ borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, bg)", overflow: "hidden" }}>
 				{rows.map((r, i) => (
 					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
 						{r}
