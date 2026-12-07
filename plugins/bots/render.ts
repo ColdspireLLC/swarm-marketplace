@@ -568,7 +568,7 @@ let pumping = false;
  * beside it to be fetched, until it's there (BotAvatar).
  */
 const fresh = ui.store(new Map<string, true>());
-const FRESH = 180;
+const FRESH = 280;
 
 // Pictures made and not shown yet. They're shown together, a few times a
 // second (land), not each as it's made: every one shown draws every surface
