@@ -38,7 +38,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c6";
+const VERSION = "ba0.2.2-c7";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -206,8 +206,8 @@ function headOutline(a: Pick<Avatar, "type">, eyeTop: number): string {
  * they're beside its eyes on every body, the band over its top.
  */
 const domes = new Map<string, string>();
-function earLevel(head: string, faceY: number): string {
-	const key = `${faceY}|${head}`;
+function earLevel(head: string, faceY: number, whole: string): string {
+	const key = `${faceY}|${head}|${whole === head ? "" : whole}`;
 	let d = domes.get(key);
 	if (d !== undefined) return d;
 	const N = 128, SPAN = 106, PAD = 3;
@@ -228,8 +228,20 @@ function earLevel(head: string, faceY: number): string {
 		if (l >= 0 && r - l > 8) {
 			const n = (v: number) => (Math.round(v * 100) / 100).toString();
 			const [x0, x1, y, rx] = [unit(l), unit(r + 1), unit(at), (unit(r + 1) - unit(l)) / 2];
+			// Over its ears too where they're short (a fox's, a bear's): the band arches over them, as over a cat's, where across their roots it's a sweatband. Long ones (a bunny's, antlers) it passes in front of.
+			let over = unit(top);
+			const all = whole === head ? null : (rasterize(new Path2D(whole) as never, N) as Uint8ClampedArray | null);
+			if (all) {
+				let t = 0;
+				const filled = (yy: number) => {
+					for (let x = l; x <= r; x++) if (all[yy * N + x]! > 127) return true;
+					return false;
+				};
+				while (t < top && !filled(t)) t++;
+				if (unit(top) - unit(t) <= 0.36 * (x1 - x0)) over = unit(t);
+			}
 			// Two halves of an ellipse: over its top, and under to its bottom.
-			d = `M${n(x0)} ${n(y)}A${n(rx)} ${n(y - unit(top))} 0 1 1 ${n(x1)} ${n(y)}A${n(rx)} ${n(unit(bottom + 1) - y)} 0 1 1 ${n(x0)} ${n(y)}Z`;
+			d = `M${n(x0)} ${n(y)}A${n(rx)} ${n(y - over)} 0 1 1 ${n(x1)} ${n(y)}A${n(rx)} ${n(unit(bottom + 1) - y)} 0 1 1 ${n(x0)} ${n(y)}Z`;
 		}
 	}
 	if (domes.size > 200) domes.delete(domes.keys().next().value!);
@@ -315,7 +327,7 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	return {
 		path: fitPath(b.d, fit),
 		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
-		wearPath: fitPath(earLevel(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), p.faceY), fit),
+		wearPath: fitPath(earLevel(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), p.faceY, b.d), fit),
 		hatPath: hatPath(a, headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
 		// Over its eyes' top, or its glasses' where it wears them: their frames stand higher.
 		wearCap: faceY + (eyeY - (a.glasses === "none" ? 10.5 : 13.5)) * faceScale,

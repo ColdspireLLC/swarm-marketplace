@@ -49,8 +49,8 @@ work, and keeps rules and notes on how it's done.
 
   One look for all of them: what a body wears is fitted to its head (its
   outline's first piece, without its ears, flippers or arms: `headOutline`);
-  its headphones' cups are beside its eyes, the band over its top
-  (`earLevel`), where bot-avatars puts them at an outline's widest (a
+  its headphones' cups are beside its eyes, the band over its top and
+  over its ears where they're short (`earLevel`), where bot-avatars puts them at an outline's widest (a
   fox's top corners, a penguin's belly); and a hat never sits lower than
   just over its eyes, where bot-avatars
   seats and sizes one by the whole outline's width (a beanie came down
