@@ -13,7 +13,7 @@
 import { ui, wasm } from "swarm";
 import { COLORS, colour, INKS, luminance, mix, pickColour, presetOf, type Avatar, type Fur } from "./avatar";
 import { featuresOf } from "./features";
-import { boundsOf, ears as earsOf, markingOf, onPatch, topper as topperOf, type Head, type Patch } from "./shapes";
+import { boundsOf, circle, ears as earsOf, markingOf, onPatch, STOCK_HATS, topper as topperOf, type Head, type Patch } from "./shapes";
 import { database } from "./store";
 import { BUNDLED } from "./bundled";
 import { bakeFur, installCanvas, matcap, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
@@ -188,6 +188,35 @@ function headOutline(a: Pick<Avatar, "type">, eyeTop: number): string {
 	return eyeTop < boundsOf(head).y0 + 2 ? p.path : head;
 }
 
+/**
+ * The outline a's hat is seated and sized by, where a hat its head's
+ * width would give it is a lid: its head's, drawn smaller toward the
+ * middle of its top by its body's hat (shapes.ts), or for one of
+ * bot-avatars' own a round crown (STOCK_HATS); none where it's its
+ * head's own.
+ */
+function hatPath(a: Pick<Avatar, "type">, head: string, f: Fit): Path2D | undefined {
+	const p0 = presetOf(a.type);
+	if (!p0.path) {
+		// One of bot-avatars' own: a round crown at the top of its head, as wide as its hat's share of it.
+		const share = STOCK_HATS[a.type];
+		if (!share) return undefined;
+		const h = headOf(a), r = ((h.sideR - h.sideL) / 2) * share;
+		return fitPath(circle(50, h.crown + r, r), f);
+	}
+	const s = p0.hat ?? 1;
+	if (s === 1) return undefined;
+	const key = `hat|${s}|${f.k}|${f.dy}|${head}`;
+	let p = paths.get(key);
+	if (!p) {
+		const top = boundsOf(head).y0;
+		p = new Path2D();
+		p.addPath(pathOf(head), { a: f.k * s, b: 0, c: 0, d: f.k * s, e: f.k * 50 * (1 - s) + f.dx, f: f.k * top * (1 - s) + f.dy });
+		paths.set(key, p);
+	}
+	return p;
+}
+
 /** A's markings as patches: its type's own, or the kind it takes, placed for its face and its body's bottom; none for none. */
 function patchesOf(a: Avatar): Patch[] {
 	const p = presetOf(a.type);
@@ -228,6 +257,7 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 		path: fitPath(b.d, fit),
 		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
 		wearPath: fitPath(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
+		hatPath: hatPath(a, headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
 		// Over its eyes' top, or its glasses' where it wears them: their frames stand higher.
 		wearCap: faceY + (eyeY - (a.glasses === "none" ? 8.6 : 12.5)) * faceScale,
 		face: a.face,

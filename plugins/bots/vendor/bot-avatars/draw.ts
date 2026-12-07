@@ -503,7 +503,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
       ctx.restore();
     }
   }
-  if (worn) drawWearFront(ctx, cfg.wearPath ?? cfg.path, wr, wear!, frontClip, surface, { y: cfg.faceY, scale: cfg.faceScale, cap: cfg.wearCap }); /* Bots: wearPath, cap */
+  if (worn) drawWearFront(ctx, cfg.wearPath ?? cfg.path, wr, wear!, frontClip, surface, { y: cfg.faceY, scale: cfg.faceScale, cap: cfg.wearCap, hat: cfg.hatPath }); /* Bots: wearPath, cap, hatPath */
   /* the near half of the whirl passes in front of the face */
   drawWhirl(ctx, pose, cfg.color, lx, ly, true, cfg.whirl);
   ctx.restore();

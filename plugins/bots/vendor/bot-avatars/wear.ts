@@ -1303,7 +1303,7 @@ export function drawWearFront(
   wear: Wear,
   bodyClip: Path2D | null,
   bodyZ: (x: number, y: number) => number,
-  face: { y: number; scale: number; cap?: number }
+  face: { y: number; scale: number; cap?: number; hat?: Path2D }
 ) {
   const m = marksFor(path);
   if (!m) return;
@@ -1312,18 +1312,22 @@ export function drawWearFront(
   const view = viewOf(r, pxOf(ctx));
   if (wear.bowTie) drawBowTie(ctx, view, r, m, wear.color, bodyZ, bodyClip, face, wear.fabric);
   if (wear.headphones) drawPhones(ctx, view, m, wear.color, 'front', bodyClip);
+  /* Bots: a hat is seated and sized by an outline of its own where given
+     (face.hat: the crown of a head that's as wide at its top as anywhere) */
+  const mh = (face.hat && marksFor(face.hat)) || m;
+  owner = mh;
   switch (wear.hat) {
     case 'beret':
-      drawBeret(ctx, view, m, wear.color, bodyClip);
+      drawBeret(ctx, view, mh, wear.color, bodyClip);
       break;
     case 'beanie':
-      drawBeanie(ctx, view, m, wear.color, bodyClip);
+      drawBeanie(ctx, view, mh, wear.color, bodyClip);
       break;
     case 'party':
-      drawParty(ctx, view, m, wear.color, bodyClip);
+      drawParty(ctx, view, mh, wear.color, bodyClip);
       break;
     case 'crown':
-      drawCrown(ctx, view, m, bodyClip);
+      drawCrown(ctx, view, mh, bodyClip);
       break;
   }
 }

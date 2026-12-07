@@ -19,7 +19,8 @@ so Bots can lay markings in a second colour on it (`../../coat.ts`); and
 `cfg.wearPath` and `cfg.wearCap`, the outline what's worn is fitted to
 where it isn't the whole body's (its head, without its flippers), and
 how low a hat may sit (just over its eyes), which `wear.ts` keeps to
-(`seated`, `seatCap`, marked "Bots" too). And `plastic.ts`
+(`seated`, `seatCap`, marked "Bots" too); and `cfg.hatPath`, an outline
+of its own for a hat where its head's would make it a lid. And `plastic.ts`
 has a hook, its lines marked "Bots" too: `setNative`, through which
 Bots has canvas.wasm bake the plush pile (`furJob`) and make the matcaps
 (`buildMatcap`, `buildFabricMatcap`) in their place, ported to Rust in

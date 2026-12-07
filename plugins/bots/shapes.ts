@@ -79,6 +79,8 @@ export interface Extra {
 	marks?: Patch[];
 	mark?: string;
 	look?: { [field: string]: string | boolean };
+	/** How large a hat it wears, of what its head's width would give it (1): less for a head as wide at its top as anywhere (a fox's, between its ears), whose hat would be a lid. */
+	hat?: number;
 }
 
 /** Both sides of a patch: itself and its mirror. */
@@ -102,20 +104,20 @@ export const DRAWN: { [id: string]: Extra } = {
 	bear: { label: "Bear", color: "#B98A64", faceX: 50, faceY: 60, faceScale: 1, mark: "#EBD3B0", marks: [["face", 0, 11, 11.5, 8.5], ...both("body", 27, 33, 5.5, 5.5)], look: { nose: "button" }, path: circle(50, 58, 29) + circle(27, 33, 10) + circle(73, 33, 10) },
 	mouse: { label: "Mouse", color: "#C5C3D2", faceX: 50, faceY: 64, faceScale: 0.95, mark: "#F2B4C4", marks: both("body", 25, 33, 9.5, 9.5), path: circle(50, 62, 26) + circle(25, 33, 15) + circle(75, 33, 15) },
 	pig: { label: "Pig", color: "#F4A6C1", faceX: 50, faceY: 58, faceScale: 1, path: ellipse(50, 58, 33, 27) + rounded([[22, 40], [20, 18], [40, 33]], 5) + rounded(mirror([[22, 40], [20, 18], [40, 33]]), 5) },
-	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 46, faceScale: 0.8, look: { nose: "button" }, path: rounded([[16, 34], [84, 34], [50, 86]], 16) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
+	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 46, faceScale: 0.8, hat: 0.7, look: { nose: "button" }, path: rounded([[16, 34], [84, 34], [50, 86]], 16) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
 	owl: { label: "Owl", color: "#A88563", faceX: 50, faceY: 50, faceScale: 1.1, mark: "#F1E0C5", marks: [...both("eyes", 10.5, 0, 10.5, 10.5), ["body", 50, 76, 15, 13]], look: { nose: "beak" }, path: ellipse(50, 56, 31, 31) + rounded([[20, 40], [22, 16], [38, 30]], 5) + rounded(mirror([[20, 40], [22, 16], [38, 30]]), 5) },
-	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 42, faceScale: 1.05, mark: "#DFF4C8", marks: [["body", 50, 77, 24, 10]], path: ellipse(50, 62, 36, 24) + circle(33, 41, 16) + circle(67, 41, 16) },
+	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 42, faceScale: 1.05, hat: 0.7, mark: "#DFF4C8", marks: [["body", 50, 77, 24, 10]], path: ellipse(50, 62, 36, 24) + circle(33, 41, 16) + circle(67, 41, 16) },
 	chick: { label: "Chick", color: "#FFD95A", faceX: 50, faceY: 58, faceScale: 1, path: circle(50, 58, 28) + ellipse(50, 28, 5, 9, 0) + ellipse(44, 30, 4, 7, -0.6) },
-	heart: { label: "Heart", color: "#FF6B8E", faceX: 50, faceY: 47, faceScale: 0.95, path: "M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z" },
+	heart: { label: "Heart", color: "#FF6B8E", faceX: 50, faceY: 47, faceScale: 0.95, hat: 0.66, path: "M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z" },
 	mushroom: { label: "Mushroom", color: "#E5534B", faceX: 50, faceY: 36, faceScale: 0.9, path: "M12 48C12 26 30 13 50 13C70 13 88 26 88 48C88 52 85 54 80 54L20 54C15 54 12 52 12 48Z" + rounded([[33, 46], [67, 46], [65, 88], [35, 88]], 10) },
 	egg: { label: "Egg", color: "#F6EBD9", faceX: 50, faceY: 58, faceScale: 0.95, path: "M50 12C67 12 80 38 80 60C80 77 67 88 50 88C33 88 20 77 20 60C20 38 33 12 50 12Z" },
 	ufo: { label: "UFO", color: "#9FE3D8", faceX: 50, faceY: 40, faceScale: 0.72, path: circle(50, 42, 20) + ellipse(50, 60, 41, 13) },
 	octopus: { label: "Octopus", color: "#B07CF0", faceX: 50, faceY: 46, faceScale: 0.9, path: circle(50, 44, 28) + capsule(33, 58, 20, 84, 6) + capsule(45, 62, 41, 89, 6) + capsule(55, 62, 59, 89, 6) + capsule(67, 58, 80, 84, 6) },
-	tooth: { label: "Tooth", color: "#F5F5F0", faceX: 50, faceY: 44, faceScale: 0.9, path: "M24 16C33 13 42 18 50 18C58 18 67 13 76 16C86 20 87 36 82 50C79 60 76 70 72 82C70 88 63 88 61 82L56 66C54 61 46 61 44 66L39 82C37 88 30 88 28 82C24 70 21 60 18 50C13 36 14 20 24 16Z" },
+	tooth: { label: "Tooth", color: "#F5F5F0", faceX: 50, faceY: 44, faceScale: 0.9, hat: 0.68, path: "M24 16C33 13 42 18 50 18C58 18 67 13 76 16C86 20 87 36 82 50C79 60 76 70 72 82C70 88 63 88 61 82L56 66C54 61 46 61 44 66L39 82C37 88 30 88 28 82C24 70 21 60 18 50C13 36 14 20 24 16Z" },
 	pumpkin: { label: "Pumpkin", color: "#F59B3C", faceX: 50, faceY: 60, faceScale: 0.95, path: ellipse(50, 59, 22, 27) + ellipse(34, 60, 20, 25) + ellipse(66, 60, 20, 25) + capsule(50, 36, 55, 20, 4) },
 	bat: { label: "Bat", color: "#6E6A86", faceX: 50, faceY: 56, faceScale: 0.85, path: circle(50, 56, 22) + rounded([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]], 3) + rounded(mirror([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]]), 3) + rounded([[36, 42], [36, 24], [46, 36]], 3) + rounded(mirror([[36, 42], [36, 24], [46, 36]]), 3) },
 	cactus: { label: "Cactus", color: "#5DBB63", faceX: 50, faceY: 46, faceScale: 0.6, path: capsule(50, 86, 50, 24, 16) + capsule(36, 62, 22, 62, 6.5) + capsule(22, 62, 22, 42, 6.5) + capsule(64, 54, 78, 54, 6.5) + capsule(78, 54, 78, 36, 6.5) },
-	gem: { label: "Gem", color: "#6FB8FF", faceX: 50, faceY: 46, faceScale: 0.95, path: rounded([[30, 22], [70, 22], [88, 42], [50, 86], [12, 42]], 7) },
+	gem: { label: "Gem", color: "#6FB8FF", faceX: 50, faceY: 46, faceScale: 0.95, hat: 0.7, path: rounded([[30, 22], [70, 22], [88, 42], [50, 86], [12, 42]], 7) },
 	penguin: {
 		label: "Penguin", color: "#32353D", faceX: 50, faceY: 40, faceScale: 0.85, mark: "#FFFFFF", look: { nose: "beak" },
 		path: "M50 13C67 13 78 36 78 60C78 78 66 88 50 88C34 88 22 78 22 60C22 36 33 13 50 13Z" + ellipse(20, 60, 6, 15, 0.38) + ellipse(80, 60, 6, 15, -0.38),
@@ -387,6 +389,14 @@ export function onPatch(patches: Patch[], x: number, y: number, eyeY: number, fx
 		return u * u + v * v <= 1;
 	});
 }
+
+/**
+ * How large a hat each of bot-avatars' own bodies wears, of its head's
+ * width, where the hat that width would give it is a lid (a square's flat
+ * top) or perches on its ears (a cat's): seated on a round crown that
+ * wide at the top of its head. The rest wear what their outline gives.
+ */
+export const STOCK_HATS: { [type: string]: number } = { square: 0.72, mech: 0.7, droid: 0.8, cat: 0.72, pill: 0.62 };
 
 export type Ears = "none" | "pointy" | "round" | "bunny" | "mouse" | "floppy" | "antlers" | "wings";
 export type Topper = "none" | "antenna" | "antennae" | "horns" | "unicorn" | "sprout" | "flower" | "bow" | "mohawk" | "tuft" | "heart";

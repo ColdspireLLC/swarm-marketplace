@@ -47,7 +47,10 @@ work, and keeps rules and notes on how it's done.
   outline's first piece, without its ears, flippers or arms: `headOutline`),
   and a hat never sits lower than just over its eyes, where bot-avatars
   seats and sizes one by the whole outline's width (a beanie came down
-  over a penguin's eyes, as wide as its flippers). Its eyes stay on its
+  over a penguin's eyes, as wide as its flippers). A head as wide at
+  its top as anywhere (a fox's between its ears, a square's flat top)
+  wears a smaller hat, on its crown, where that width would make it a
+  lid (a body's `hat`, `STOCK_HATS`). Its eyes stay on its
   body when it's turned (`tools/eyes.ts` checks every body, after a new
   one is drawn or a face moved). A character whose ears would leave
   bot-avatars' box is shrunk to fit it (`fitOf`).

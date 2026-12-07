@@ -70,6 +70,7 @@ export interface Preset {
 	marks?: Patch[];
 	mark?: string;
 	look?: { [field: string]: string | boolean };
+	hat?: number;
 }
 
 const presets = { ...(botAvatarPresets as { [t in StockType]: Preset }), ...(EXTRA_BODIES as { [t in ExtraType]: Preset }) } as { [t in BodyType]: Preset };
