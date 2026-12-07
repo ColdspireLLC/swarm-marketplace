@@ -4,7 +4,7 @@
 import { cliCommand, defineCli, fs, PluginCliError, type CliResult, type CommandIO } from "swarm";
 import { CdpError } from "./cdp";
 import { candidates, ChromiumError, clearKept, download, kept } from "./chromium";
-import { inWindow, isRunning, message, retry, shutdown, StageError, state } from "./engine";
+import { canvases, inWindow, isRunning, message, retry, shutdown, StageError, state } from "./engine";
 import * as ops from "./ops";
 import * as store from "./store";
 import { DesignError } from "./store";
@@ -186,6 +186,17 @@ export function registerCli() {
 				options: design,
 				run: ({ positionals, options }, io) => act(() => ops.pages(io.thread, { show: words(positionals.page), design: text(options.design) })),
 			}),
+			copy: cliCommand({
+				summary: "Copy another design's pages or frames into this one, onto pages of the same titles: the other design stays as it is",
+				options: {
+					from: { type: "string", required: true, placeholder: "DESIGN", description: "The design they come from, by its id" },
+					page: { type: "string", repeatable: true, placeholder: "TITLE", description: "Only this page of it (repeatable); all of it when left out" },
+					frame: { type: "string", repeatable: true, placeholder: "FRAME", description: "Only this frame of it, by id or title (repeatable)" },
+					to: { type: "string", placeholder: "TITLE", description: "Onto this page, made if there's none, instead of pages named as theirs" },
+					...design,
+				},
+				run: ({ options }, io) => act(() => ops.copyFrames(io.thread, { from: String(options.from), pages: options.page as string[] | undefined, frames: options.frame as string[] | undefined, to: text(options.to), design: text(options.design) }, io.user ? "user" : "agent")),
+			}),
 			rename: cliCommand({
 				summary: "Name the design",
 				positionals: [{ name: "title", required: true, variadic: true }],
@@ -276,6 +287,14 @@ export function registerCli() {
 					lines.push(isRunning() ? "Chromium is running." : "Chromium isn't running: it starts as it's needed.");
 					lines.push("Design tries, in order:", ...found.map((c) => `- ${c.label}: ${c.program}`));
 					if (state.error) lines.push(`Last error: ${state.error}`);
+					// Each canvas loads its page shown's frames, and keeps those of the pages lately shown: the rest wait as data.
+					for (const c of await canvases()) {
+						const w = store.get(c.work);
+						if (!w) continue;
+						const on = new Set(c.loaded);
+						const bytes = w.frames.filter((f) => on.has(f.id)).reduce((n, f) => n + f.bytes, 0);
+						lines.push(`Canvas of ${w.id} "${w.title}", showing "${w.pages.find((p) => p.id === c.page)?.title ?? ""}": ${c.loaded.length} of ${w.frames.length} frames loaded (${store.mb(bytes)} of ${store.mb(store.weightOf(w))})${c.loaded.length ? `: ${c.loaded.join(", ")}` : ""}.`);
+					}
 					const k = await kept();
 					lines.push(`In ~/.cache/swarm-design: ${k.version ? `Chromium ${k.version}, ${mb(k.chromium)}` : "no downloaded Chromium"}; its profile (the fonts it fetched), ${mb(k.profile)}. swarm design clear removes both.`);
 					lines.push("swarm design download fetches Chrome for Testing's headless shell (about 120 MB) where none of these is there.");

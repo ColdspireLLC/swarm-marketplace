@@ -295,6 +295,8 @@ export async function shutdown(all = false) {
 		for (const t of thumbTimers.values()) clearTimeout(t);
 		thumbTimers.clear();
 		carried.clear();
+		if (purging) clearTimeout(purging);
+		purging = null;
 	}
 	for (const s of [...sessions.values()]) if (all || !s.native) drop(s);
 	const r = running;
@@ -538,6 +540,23 @@ export async function repin(work: string) {
 	await stage(s, "comments", pins(await store.comments(work)), s.pin).catch(() => {});
 }
 
+let purging: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Frames put to sleep as a page is left give their memory back to
+ * Chromium's allocator, which holds it until it's told memory is wanted:
+ * told, a moment after the last page shown, as a system short of memory
+ * would. Half a page's weight again, else.
+ */
+function purgeSoon(s: Session) {
+	if (purging) clearTimeout(purging);
+	purging = setTimeout(() => {
+		purging = null;
+		// Chromium's own: the window's web view keeps its memory as it sees fit.
+		if (running && !s.closed && !s.native && s.sid) void running.cdp.send("Memory.simulatePressureNotification", { level: "moderate" }, s.sid).catch(() => {});
+	}, 5000);
+}
+
 /** Shows another page of a design on its canvas, the camera where it was there. */
 export async function showPage(s: Session, page: string): Promise<void> {
 	const w = store.need(s.work);
@@ -545,11 +564,20 @@ export async function showPage(s: Session, page: string): Promise<void> {
 	if (to === s.pageId) return;
 	const cam = await stage<{ z: number }>(s, "page", to, w.cams[to] ?? null);
 	s.pageId = to;
-	void store.setShown(s.work, to).catch(() => {});
+	// Kept before it's said to be shown: a canvas opened again opens there.
+	await store.setShown(s.work, to).catch(() => {});
 	s.zoom = cam.z;
 	s.draft = null;
 	s.layers = null;
+	purgeSoon(s);
 	bump();
+}
+
+/** The canvases open, and the frames each has loaded: the page it shows, and those of others lately used. */
+export async function canvases(): Promise<{ work: string; page: string; loaded: string[] }[]> {
+	const out: { work: string; page: string; loaded: string[] }[] = [];
+	for (const s of sessions.values()) if (s.opened) out.push({ work: s.work, page: s.pageId, loaded: await stage<string[]>(s, "loaded").catch(() => []) });
+	return out;
 }
 
 /** Closes a design's canvas: its page, its picture, what it could undo. */
@@ -738,7 +766,8 @@ function told(s: Session, m: Told) {
 // ---- changes, kept and undone ----
 
 const weight = (f: FrameDoc | null) => (f ? f.html.length + f.css.length : 0);
-const UNDO = { steps: 40, bytes: 8 << 20 };
+// Forty steps, whatever a design weighs: a step holds only the frames it changed, before and after.
+const UNDO = { steps: 40, bytes: 24 << 20 };
 
 /** Keeps the frames a change made, and remembers how they were, to undo it. */
 export async function record(s: Session, label: string, frames: FrameDoc[], removed: string[] = []): Promise<Change[]> {

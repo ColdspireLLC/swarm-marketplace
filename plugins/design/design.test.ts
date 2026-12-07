@@ -160,8 +160,8 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	const id = /^(\S+)/.exec((await t.run("list")).stdout)![1]!;
 	expect(await tool(thread, "frame", { title: "Welcome", device: "phone", page: "Onboarding", html: "<h2>Welcome</h2>" })).toContain('Drew frame f3 "Welcome" 390×844 in "Launch page", on its page "Onboarding"');
 	const listed = await tool(thread, "status");
-	expect(listed).toContain('Page "Page 1":');
-	expect(listed).toContain('Page "Onboarding" (the one the canvas shows):');
+	expect(listed).toMatch(/Page "Page 1", \d+ KB:/);
+	expect(listed).toMatch(/Page "Onboarding" \(the one the canvas shows\), \d+ KB:/);
 	expect(await tool(thread, "edit", { frame: "f1", operations: [{ op: "set_text", id: "e2", text: "On the page not shown" }] })).toContain("1 operation applied");
 	expect(await tool(thread, "read", { frame: "f1" })).toContain('"On the page not shown"');
 	expect(await tool(thread, "layout", { frame: "f2", page: "Onboarding" })).toContain('Frame f2 "Home / signed in" is');
@@ -266,3 +266,153 @@ test("a turn's card restores the design to before it, and is there after a resta
 	expect((await t.run("undo", "--design", id)).stdout).toContain("Undid: Restore previous version");
 	expect(await tool(o.thread, "read", { format: "html" })).toContain("Changed by the other thread");
 });
+
+// ---- a whole product in one design ----
+
+/** A frame's HTML of about n KB: a heading, and a long paragraph. */
+const weighing = (title: string, kb: number) => `<h1>${title}</h1><p>${"Lorem ipsum dolor sit amet. ".repeat(Math.ceil((kb * 1000) / 28))}</p>`;
+
+/** Sends each call as a line of one turn of the thread's agent, and gives what the turn said. */
+async function turn(thread: Thread, calls: [string, object][], timeout = 180_000): Promise<string> {
+	const before = (await thread.text()).length;
+	await thread.send(calls.map(([name, args]) => `tool design_${name} ${JSON.stringify(args)}`).join("\n"));
+	await thread.idle({ timeout });
+	return (await thread.text()).slice(before);
+}
+
+const designId = async (t: T, title: string) => new RegExp(`^(\\S+)\\s+\\d+ frames?\\s+${title}$`, "m").exec((await t.run("list")).stdout)![1]!;
+
+test(
+	"a design holds a whole product: frames past 48, weighed rather than counted, refused only near 40 MB",
+	async (t) => {
+		await t.set("sandbox", false);
+		const o = await drawn(t);
+		if (!o) return;
+		const { thread } = o;
+		const id = await designId(t, "Launch page");
+
+		// Sixty more on three pages, in one turn: past the 48 a design once held.
+		const calls: [string, object][] = [];
+		for (let i = 1; i <= 60; i++) calls.push(["frame", { title: `Screen ${i}`, device: "phone", page: `Flow ${Math.ceil(i / 20)}`, html: `<h1>Screen ${i}</h1><p>Step ${i} of the flow.</p>` }]);
+		const drew = await turn(thread, calls);
+		expect(drew).toContain('Drew frame f61 "Screen 60" 390×844 in "Launch page", on its page "Flow 3"');
+		expect(drew).not.toContain("at most");
+		// Kept, and every one of them back as the plugin starts again: none past a cap is lost.
+		await t.reload();
+		const status = await tool(thread, "status");
+		expect(status).toMatch(/61 frames, \d+ KB of the 40 MB a design holds/);
+		expect(status).toContain('- f61 "Screen 60" 390×844');
+		expect((await t.run("list")).stdout).toContain("61 frames");
+		expect(await tool(thread, "read", { frame: "f21" })).toContain('"Screen 20"');
+
+		// Heavy frames, ten of 390 KB (3.7 MB), in a design of their own, copied in until the design is near full.
+		const other = await t.thread("say Hi.");
+		await other.idle();
+		await tool(other, "create", { title: "Heavy" });
+		const heavy: [string, object][] = [];
+		for (let i = 1; i <= 10; i++) heavy.push(["frame", { title: `Big ${i}`, page: `Big ${i}`, html: weighing(`Big ${i}`, 390) }]);
+		expect(await turn(other, heavy)).toContain('Drew frame f10 "Big 10"');
+		const from = await designId(t, "Heavy");
+		for (let n = 1; n <= 6; n++) {
+			const r = await t.run("copy", "--from", from, "--design", id, "--to", `Copy ${n}`);
+			expect(r.stdout).toContain(`Copied 10 frames of "Heavy" into "Launch page", onto "Copy ${n}" (10)`);
+			expect(r.stdout).not.toContain("of the 40 MB");
+		}
+		// Past 24 MB, what adds says how near the end it is.
+		const seventh = await t.run("copy", "--from", from, "--design", id, "--to", "Copy 7");
+		expect(seventh.stdout).toMatch(/"Launch page" weighs 2\d(\.\d)? MB of the 40 MB a design holds/);
+		for (let n = 8; n <= 10; n++) expect((await t.run("copy", "--from", from, "--design", id, "--to", `Copy ${n}`)).stdout).toContain("Copied 10 frames");
+		expect((await t.run("copy", "--from", from, "--design", id, "--to", "Copy 11")).stderr).toContain("a design holds 40 MB of frames' HTML and CSS at most");
+		expect((await t.run("copy", "--from", from, "--design", id, "--to", "Copy 11", ...["f1", "f2", "f3", "f4", "f5", "f6", "f7"].flatMap((f) => ["--frame", f]))).stdout).toContain("Copied 7 frames");
+		expect(await tool(thread, "status")).toMatch(/168 frames, 39\.\d MB of the 40 MB/);
+
+		// Full: a frame that would pass 40 MB is refused, and so is a copy of one; what makes it lighter never is.
+		expect(await tool(thread, "frame", { title: "One too many", page: "Copy 11", html: weighing("One too many", 390) })).toContain("a design holds 40 MB of frames' HTML and CSS at most");
+		expect(await tool(thread, "layout", { frame: "f62", duplicate: true })).toContain("a design holds 40 MB");
+		expect(await tool(thread, "edit", { frame: "f62", operations: [{ op: "delete", id: "e2" }] })).toContain("1 operation applied");
+		expect(await tool(thread, "frame", { title: "Fits now", page: "Copy 11", html: weighing("Fits now", 300) })).toContain('Drew frame f');
+
+		// Only the page shown, and the latest used of the others, are loaded on the canvas: frames read on
+		// eleven pages leave a handful loaded, not all of them.
+		for (const f of ["f62", "f72", "f82", "f92", "f102", "f112", "f122", "f132", "f142", "f152"]) expect(await tool(thread, "read", { frame: f, depth: 1 })).toContain("#e1 h1");
+		const doctor = (await t.run("doctor")).stdout;
+		const loaded = Number(new RegExp(`Canvas of ${id} "Launch page", showing "[^"]+": (\\d+) of 169 frames loaded`).exec(doctor)?.[1]);
+		expect(loaded).toBeGreaterThan(0);
+		expect(loaded).toBeLessThan(15);
+	},
+	{ timeout: 600_000 },
+);
+
+test("frames on pages not shown wait unloaded, and are read, changed, measured, exported and commented all the same", async (t) => {
+	await t.set("sandbox", false);
+	const o = await drawn(t);
+	if (!o) return;
+	const { thread } = o;
+	const id = await designId(t, "Launch page");
+	expect(await tool(thread, "frame", { title: "Welcome", device: "phone", page: "Onboarding", html: "<h2>Welcome</h2>" })).toContain('on its page "Onboarding"');
+	// Started again, the canvas opens on Onboarding: Home, on Page 1, isn't loaded until something needs it.
+	await t.reload();
+	expect(await tool(thread, "read", { frame: "f2" })).toContain('"Welcome"');
+	expect((await t.run("doctor")).stdout).toContain(`Canvas of ${id} "Launch page", showing "Onboarding": 1 of 2 frames loaded`);
+
+	// Read as it's drawn: its elements' boxes and styles measured, as on the page shown.
+	expect(await tool(thread, "read", { frame: "f1" })).toContain('#e2 h1 1280×60 at 80,72 "Ship twice as fast"');
+	expect(await tool(thread, "read", { frame: "f1", styles: ["e2"] })).toContain("font-size: 56px");
+	expect(await tool(thread, "read", { frame: "f1", element: "e2", format: "html" })).toContain('<h1 data-d="e2">Ship twice as fast</h1>');
+	expect(await tool(thread, "edit", { frame: "f1", operations: [{ op: "set_text", id: "e2", text: "Changed off the page" }, { op: "set_style", id: "e2", style: { fontSize: "40px" } }] })).toContain("2 operations applied");
+	expect(await tool(thread, "read", { frame: "f1", styles: ["e2"] })).toContain("font-size: 40px");
+	expect(await tool(thread, "layout", { frame: "f1", height: "fit" })).toMatch(/Frame f1 "Home" is 1440×\d{3} at 0,0/);
+	expect(await tool(thread, "screenshot", { frame: "f1", element: "e2" })).toContain('A picture of #e2 of frame f1 "Home"');
+	expect(await tool(thread, "export", { frame: "f1", path: "home.png" })).toContain("home.png");
+	expect(await tool(thread, "export", { frame: "f1", path: "home.html" })).toContain("one self-contained page");
+	expect(await tool(thread, "comments", { frame: "f1", element: "e2", text: "Is this headline final?" })).toContain("Added comment 1 on frame f1");
+	// The canvas stayed on Onboarding all along; kept, the change is there after a restart too.
+	expect(await tool(thread, "status")).toContain('Page "Onboarding" (the one the canvas shows)');
+	await t.reload();
+	expect(await tool(thread, "read", { frame: "f1", format: "html" })).toContain(">Changed off the page</h1>");
+	// Pointing at it takes the canvas to its page, which loads it.
+	expect(await tool(thread, "status")).toContain('Page "Onboarding" (the one the canvas shows)');
+	await t.run("select", "f1", "--design", id);
+	expect((await t.run("doctor")).stdout).toMatch(new RegExp(`Canvas of ${id} "Launch page", showing "Page 1": 2 of 2 frames loaded`));
+});
+
+test(
+	"a turn that changes every frame of a large design keeps each as it was, and restores them all",
+	async (t) => {
+		await t.set("sandbox", false);
+		const o = await drawn(t);
+		if (!o) return;
+		const id = await designId(t, "Launch page");
+		// Thirty frames of 230 KB, 7 MB in all (past the 6 MB a turn's snapshot once held), on three pages,
+		// drawn in another design and copied in by the user: no turn of this thread's made them.
+		const other = await t.thread("say Hi.");
+		await other.idle();
+		await tool(other, "create", { title: "Pages" });
+		const calls: [string, object][] = [];
+		for (let i = 1; i <= 30; i++) calls.push(["frame", { title: `Page ${i}`, page: `Part ${Math.ceil(i / 10)}`, html: weighing(`Page ${i}`, 230) }]);
+		await turn(other, calls);
+		expect((await t.run("copy", "--from", await designId(t, "Pages"), "--design", id)).stdout).toContain('Copied 30 frames of "Pages" into "Launch page", onto "Part 1" (10), "Part 2" (10), "Part 3" (10)');
+
+		// One turn of this thread's agent changes every one of them.
+		const edits: [string, object][] = [];
+		for (let i = 2; i <= 31; i++) edits.push(["edit", { frame: `f${i}`, operations: [{ op: "set_text", id: "e1", text: `Changed ${i}` }] }]);
+		const said = await turn(o.thread, edits);
+		expect(said).toContain('Edited frame f31 "Page 30": 1 operation applied');
+		expect(said).not.toContain("refused");
+		expect(await tool(o.thread, "read", { frame: "f31", depth: 1 })).toContain('"Changed 31"');
+
+		// Its card puts every frame back.
+		const w = await t.window();
+		await w.resize(1400, 1800);
+		await w.panel(o.thread, "design");
+		// The card is where the turn began, above its thirty calls.
+		const card = "Changed Page 1, Page 2, Page 3 and 27 more";
+		for (let i = 0; i < 20 && !(await w.has(card)); i++) await w.scroll("Timeline", 0, -1200);
+		await w.see(card);
+		await w.click("Restore previous version");
+		await w.click("Restore");
+		await w.see("restored to before this turn");
+		for (const [f, title] of [["f2", "Page 1"], ["f16", "Page 15"], ["f31", "Page 30"]]) expect(await tool(o.thread, "read", { frame: f, depth: 1 })).toContain(`"${title}"`);
+	},
+	{ timeout: 600_000 },
+);

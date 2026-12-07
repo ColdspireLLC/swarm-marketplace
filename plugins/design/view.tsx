@@ -117,6 +117,28 @@ function floaters(s: Session): Child[] {
 	];
 }
 
+/**
+ * Where a design nears what it holds, or the page shown is heavy to show,
+ * a note at the canvas's top corner says so, as a design tool warns of
+ * its memory: nothing while it's neither.
+ */
+function heavy(w: Work, page: string): Child {
+	const total = store.weightOf(w);
+	const here = store.weightOf(w, page);
+	let text = "";
+	if (total >= store.LIMITS.designWarn) text = `This design is ${store.mb(total)} of the ${store.mb(store.LIMITS.designBytes)} it can hold. Move some pages to a design of their own.`;
+	else if (here >= store.LIMITS.pageWarn) text = `This page is heavy (${store.mb(here)}): it's slow to show. Move some frames to another page.`;
+	if (!text) return null;
+	return (
+		<ui.box key="heavy" style={{ position: "absolute", left: 12, top: 12, maxWidth: "60%", pointerEvents: "none" }}>
+			<ui.box tooltip={text} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 8, backgroundColor: "amberSoft", boxShadow: "0 0 0 1px border" }}>
+				<ui.icon icon="alert" tone="amber" style={{ width: 14, height: 14, flexShrink: 0 }} />
+				<ui.text style={{ fontSize: 12, ...line }}>{text}</ui.text>
+			</ui.box>
+		</ui.box>
+	);
+}
+
 /** A design's canvas: its tools over it, its layers and its inspector beside it where there's room, the inspector under it in a panel. */
 export function canvas(w: Work, o: Place): Child {
 	const v = viewOf(w.id);
@@ -179,6 +201,7 @@ export function canvas(w: Work, o: Place): Child {
 		<ui.box key="board" style={{ flex: 1, minHeight: 120, minWidth: 0, position: "relative", ...(ground ? { backgroundColor: canvasColor() } : {}) }}>
 			{body}
 			{live && s && !short(s) ? floaters(s) : null}
+			{live && s && !short(s) ? heavy(w, s.pageId) : null}
 		</ui.box>
 	);
 	const open = v.inspector || !!s?.sel || !!s?.draft || !!s?.pin || !!v.ready || !!v.exporting;
@@ -299,7 +322,9 @@ export function turnCard(m: { thread: string; turn: number; work: string; create
 	const drew = m.created.map(name).filter(Boolean) as string[];
 	const changed = m.updated.map(name).filter(Boolean) as string[];
 	const gone = m.created.length + m.updated.length - drew.length - changed.length;
-	const did = [drew.length ? `Drew ${drew.join(", ")}` : "", changed.length ? `${drew.length ? "changed" : "Changed"} ${changed.join(", ")}` : "", gone && !drew.length && !changed.length ? "Its frames were deleted since" : ""].filter(Boolean).join(" · ");
+	// A turn over many frames names the first few.
+	const few = (names: string[]) => (names.length > 4 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.join(", "));
+	const did = [drew.length ? `Drew ${few(drew)}` : "", changed.length ? `${drew.length ? "changed" : "Changed"} ${few(changed)}` : "", gone && !drew.length && !changed.length ? "Its frames were deleted since" : ""].filter(Boolean).join(" · ");
 	const shown = [...m.created, ...m.updated].filter((id) => name(id)).slice(0, 3);
 	const more = m.created.length + m.updated.length - gone - shown.length;
 	const tile = { width: 176, height: 110, borderRadius: 8, overflow: "hidden", backgroundColor: "field", boxShadow: "0 0 0 1px border", flexShrink: 0 } as const;

@@ -24,8 +24,8 @@ export type FrameDoc = {
 	page: string;
 };
 
-/** A frame as the lists show it. */
-export type FrameMeta = { id: string; title: string; w: number; h: number; rev: number; page: string };
+/** A frame as the lists show it; bytes is its document's weight, its HTML and CSS. */
+export type FrameMeta = { id: string; title: string; w: number; h: number; rev: number; page: string; bytes: number };
 
 /** A page of a design: frames kept apart, as a flow from another, a draft from what's settled. The first one's id is "". */
 export type Page = { id: string; title: string };
@@ -73,7 +73,11 @@ export type Comment = {
 	replies: Reply[];
 };
 
-/** What one of an agent's turns did to a design: the frames it touched, and each as it was before. */
+/**
+ * What one of an agent's turns did to a design: the frames it touched.
+ * How each was before is kept apart, a row a frame (turn_frames), noted
+ * as the turn first touches it: snapshot reads them.
+ */
 export type Turn = {
 	thread: string;
 	turn: number;
@@ -82,13 +86,33 @@ export type Turn = {
 	item: number;
 	created: string[];
 	updated: string[];
-	/** Each touched frame before the turn; null for one the turn made. */
-	before: Record<string, FrameDoc | null>;
+	/** The frames whose before is noted. */
+	noted: string[];
 	at: number;
 	restored: boolean;
 };
 
-export const LIMITS = { frames: 48, pages: 16, works: 500, comments: 200, assets: 64, assetBytes: 2 << 20, title: 80, turnsKept: 40, snapshotBytes: 6 << 20 };
+/**
+ * A design has no fixed number of frames: what it holds is weighed, as
+ * its frames' HTML and CSS (designBytes), which is what it costs to keep,
+ * to send to its canvas and to hold there. The canvas loads only the page
+ * it shows (and the pages lately shown), so what a design weighs costs
+ * the computer little until a page of it is shown: a page past pageWarn
+ * is said to be heavy. Past designWarn every change that adds says how
+ * near the end it is; past designBytes what adds is refused. frames is a
+ * sanity cap, far past any design's.
+ *
+ * A turn's snapshot is each frame it touched as it was before, a frame a
+ * row: what a thread keeps of them all is snapshotBytes, the oldest
+ * turns' going first.
+ */
+export const LIMITS = { frames: 1000, designBytes: 40 << 20, designWarn: 24 << 20, pageWarn: 6 << 20, pages: 32, works: 500, comments: 500, assets: 64, assetBytes: 2 << 20, title: 80, turnsKept: 40, snapshotBytes: 96 << 20 };
+
+/** How much a design weighs: its frames' HTML and CSS; a page's alone, given one. */
+export const weightOf = (w: Work, page?: string) => w.frames.reduce((n, f) => (page === undefined || f.page === page ? n + f.bytes : n), 0);
+
+/** A weight in words: KB under a megabyte, MB past it. */
+export const mb = (n: number) => (n < 1 << 20 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1 << 20)).toFixed(1).replace(/\.0$/, "")} MB`);
 
 /** What the user is told when a limit or a missing design stops something. */
 export class DesignError extends Error {
@@ -143,6 +167,8 @@ export async function open() {
 		`ALTER TABLE frames ADD COLUMN page TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE works ADD COLUMN pages TEXT NOT NULL DEFAULT '[]'`,
 		`ALTER TABLE works ADD COLUMN shown TEXT NOT NULL DEFAULT ''`,
+		// A turn's frames as they were before it, a row each, written once as the turn first touches each.
+		`CREATE TABLE turn_frames (thread TEXT NOT NULL, turn INTEGER NOT NULL, frame TEXT NOT NULL, doc TEXT, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (thread, turn, frame))`,
 	]);
 	works.clear();
 	links.clear();
@@ -154,10 +180,10 @@ export async function open() {
 		from = str(rows[rows.length - 1]!.id);
 	}
 	for (let off = 0; ; off += 500) {
-		const rows = await db.all(`SELECT work, id, title, w, h, rev, page FROM frames ORDER BY work, ord LIMIT 500 OFFSET ?`, [off]);
+		const rows = await db.all(`SELECT work, id, title, w, h, rev, page, length(html) + length(css) AS bytes FROM frames ORDER BY work, ord LIMIT 500 OFFSET ?`, [off]);
 		for (const r of rows) {
 			const w = works.get(str(r.work));
-			w?.frames.push({ id: str(r.id), title: str(r.title), w: num(r.w), h: num(r.h), rev: num(r.rev), page: pageIn(w, str(r.page)) });
+			w?.frames.push({ id: str(r.id), title: str(r.title), w: num(r.w), h: num(r.h), rev: num(r.rev), page: pageIn(w, str(r.page)), bytes: num(r.bytes) });
 		}
 		if (rows.length < 500) break;
 	}
@@ -296,6 +322,7 @@ export async function removePage(id: string, pageId: string) {
 export async function remove(id: string) {
 	works.delete(id);
 	for (const [t, w] of links) if (w === id) links.delete(t);
+	await db.exec(`DELETE FROM turn_frames WHERE EXISTS (SELECT 1 FROM turns t WHERE t.thread = turn_frames.thread AND t.turn = turn_frames.turn AND t.work = ?)`, [id]);
 	for (const table of ["frames", "comments", "assets", "turns", "links"]) await db.exec(`DELETE FROM ${table} WHERE work = ?`, [id]);
 	await db.exec(`DELETE FROM works WHERE id = ?`, [id]);
 }
@@ -324,6 +351,7 @@ const frameOf = (w: Work | undefined, r: Record<string, SQLValue>): FrameDoc => 
 /** A design's frames' documents, in their order. */
 export async function frames(work: string): Promise<FrameDoc[]> {
 	const w = works.get(work);
+	// As many as a design may hold: one past the cap would be kept and never shown.
 	return (await db.all(`SELECT * FROM frames WHERE work = ? ORDER BY ord LIMIT ${LIMITS.frames}`, [work])).map((r) => frameOf(w, r));
 }
 
@@ -335,26 +363,49 @@ export async function frame(work: string, id: string): Promise<FrameDoc | null> 
 /** The id a design's next frame takes. */
 export async function nextFrameId(work: string): Promise<string> {
 	const w = need(work);
-	if (w.frames.length >= LIMITS.frames) throw new DesignError(`A design holds ${LIMITS.frames} frames at most: delete one, or start another design.`);
+	if (w.frames.length >= LIMITS.frames) throw new DesignError(`A design holds ${LIMITS.frames} frames at most: delete some, or move pages of it to a design of their own.`);
+	if (weightOf(w) >= LIMITS.designBytes) throw new DesignError(full(w, weightOf(w)));
 	await db.exec(`UPDATE works SET fseq = fseq + 1 WHERE id = ?`, [work]);
 	return `f${num((await db.get(`SELECT fseq FROM works WHERE id = ?`, [work]))?.fseq)}`;
 }
+
+/** What's said where a design is full. */
+const full = (w: Work, bytes: number) => `"${w.title}" would weigh ${mb(bytes)}: a design holds ${mb(LIMITS.designBytes)} of frames' HTML and CSS at most. Move some of its pages to a design of their own (swarm design copy, then delete them here), or delete frames it doesn't need.`;
 
 /** Keeps a frame as it is now: a new one goes last. Its picture in the lists is stale from here. */
 export async function putFrame(work: string, f: FrameDoc) {
 	const w = need(work);
 	const have = w.frames.find((m) => m.id === f.id);
 	const on = pageIn(w, f.page ?? "");
+	const bytes = f.html.length + f.css.length;
+	// What makes a design heavier past what it holds is refused; what makes it lighter, or no heavier, never is.
+	const total = weightOf(w) - (have?.bytes ?? 0) + bytes;
+	if (total > LIMITS.designBytes && bytes > (have?.bytes ?? 0)) throw new DesignError(full(w, total));
 	if (have) {
 		await db.exec(`UPDATE frames SET title = ?, x = ?, y = ?, w = ?, h = ?, html = ?, css = ?, fonts = ?, attrs = ?, next = ?, page = ?, rev = rev + 1, thumb = NULL WHERE work = ? AND id = ?`, [f.title, f.x, f.y, f.w, f.h, f.html, f.css, JSON.stringify(f.fonts), JSON.stringify(f.attrs), f.next, on, work, f.id]);
-		Object.assign(have, { title: f.title, w: f.w, h: f.h, rev: have.rev + 1, page: on });
+		Object.assign(have, { title: f.title, w: f.w, h: f.h, rev: have.rev + 1, page: on, bytes });
 	} else {
-		if (w.frames.length >= LIMITS.frames) throw new DesignError(`A design holds ${LIMITS.frames} frames at most: delete one, or start another design.`);
+		if (w.frames.length >= LIMITS.frames) throw new DesignError(`A design holds ${LIMITS.frames} frames at most: delete some, or move pages of it to a design of their own.`);
 		const ord = num((await db.get(`SELECT COALESCE(MAX(ord), 0) + 1 AS o FROM frames WHERE work = ?`, [work]))?.o);
 		await db.exec(`INSERT INTO frames (work, id, ord, title, x, y, w, h, html, css, fonts, attrs, next, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [work, f.id, ord, f.title, f.x, f.y, f.w, f.h, f.html, f.css, JSON.stringify(f.fonts), JSON.stringify(f.attrs), f.next, on]);
-		w.frames.push({ id: f.id, title: f.title, w: f.w, h: f.h, rev: 1, page: on });
+		w.frames.push({ id: f.id, title: f.title, w: f.w, h: f.h, rev: 1, page: on, bytes });
 	}
 	await touch(w);
+}
+
+/**
+ * How heavy a design is, in words, once it's near what it holds or the
+ * page given is heavy to show: "" while it's neither.
+ */
+export function weightNote(w: Work, page?: string): string {
+	const total = weightOf(w);
+	const notes: string[] = [];
+	if (total >= LIMITS.designWarn) notes.push(`"${w.title}" weighs ${mb(total)} of the ${mb(LIMITS.designBytes)} a design holds (its frames' HTML and CSS): past that, new frames and edits that add are refused. Move whole pages to a design of their own (swarm design copy), or delete frames it doesn't need.`);
+	if (page !== undefined) {
+		const here = weightOf(w, page);
+		if (here >= LIMITS.pageWarn) notes.push(`Its page "${w.pages.find((p) => p.id === page)?.title ?? ""}" weighs ${mb(here)}: the canvas loads every frame of the page it shows, so a page this heavy is slow to show and costs the computer memory. Move some of its frames to another page (design_layout page).`);
+	}
+	return notes.join("\n");
 }
 
 export async function removeFrame(work: string, id: string) {
@@ -407,6 +458,7 @@ export async function forgetThread(thread: string) {
 	links.delete(thread);
 	await db.exec(`DELETE FROM links WHERE thread = ?`, [thread]);
 	await db.exec(`DELETE FROM turns WHERE thread = ?`, [thread]);
+	await db.exec(`DELETE FROM turn_frames WHERE thread = ?`, [thread]);
 }
 
 // ---- comments ----
@@ -495,35 +547,66 @@ export async function addAsset(work: string, name: string, data: string): Promis
 
 // ---- what a turn did ----
 
-const turnOf = (r: Record<string, SQLValue>): Turn => ({ thread: str(r.thread), turn: num(r.turn), work: str(r.work), item: num(r.item), created: json<string[]>(r.created, []), updated: json<string[]>(r.updated, []), before: json<Record<string, FrameDoc | null>>(r.before, {}), at: num(r.at), restored: num(r.restored) === 1 });
+const turnOf = (r: Record<string, SQLValue>, noted: string[]): Turn => ({ thread: str(r.thread), turn: num(r.turn), work: str(r.work), item: num(r.item), created: json<string[]>(r.created, []), updated: json<string[]>(r.updated, []), noted, at: num(r.at), restored: num(r.restored) === 1 });
 
 /** A new turn of a thread's on a design, after the timeline's item. */
 export async function beginTurn(thread: string, work: string, item: number): Promise<Turn> {
 	const turn = num((await db.get(`SELECT COALESCE(MAX(turn), 0) + 1 AS t FROM turns WHERE thread = ?`, [thread]))?.t);
-	const t: Turn = { thread, turn, work, item, created: [], updated: [], before: {}, at: Date.now(), restored: false };
+	const t: Turn = { thread, turn, work, item, created: [], updated: [], noted: [], at: Date.now(), restored: false };
 	await db.exec(`INSERT INTO turns (thread, turn, work, item, at) VALUES (?, ?, ?, ?, ?)`, [thread, turn, work, item, t.at]);
-	// The oldest turns' snapshots go: a thread keeps its last forty.
+	// The oldest turns go: a thread keeps its last forty.
 	await db.exec(`DELETE FROM turns WHERE thread = ? AND turn <= ?`, [thread, turn - LIMITS.turnsKept]);
+	await db.exec(`DELETE FROM turn_frames WHERE thread = ? AND turn <= ?`, [thread, turn - LIMITS.turnsKept]);
+	// And past what a thread keeps of snapshots, the oldest turns' snapshots: their cards can't restore.
+	let kept = 0;
+	for (const r of await db.all(`SELECT turn, SUM(bytes) AS b FROM turn_frames WHERE thread = ? GROUP BY turn ORDER BY turn DESC LIMIT ${LIMITS.turnsKept}`, [thread])) {
+		kept += num(r.b);
+		if (kept <= LIMITS.snapshotBytes) continue;
+		await db.exec(`DELETE FROM turn_frames WHERE thread = ? AND turn <= ?`, [thread, num(r.turn)]);
+		break;
+	}
 	return t;
 }
 
-export async function saveTurn(t: Turn) {
-	let before = JSON.stringify(t.before);
-	// A turn that rewrote more than is kept can't be put back, and its card says so.
-	if (before.length > LIMITS.snapshotBytes) before = "{}";
-	await db.exec(`UPDATE turns SET created = ?, updated = ?, before = ?, restored = ? WHERE thread = ? AND turn = ?`, [JSON.stringify(t.created), JSON.stringify(t.updated), before, t.restored ? 1 : 0, t.thread, t.turn]);
+/**
+ * Notes a frame as it was before a turn first touched it (null: the turn
+ * made it), once: later changes in the turn leave it as it was. Only
+ * what the turn touches is kept, a row a frame, so a turn on a large
+ * design keeps no more than the frames it changed.
+ */
+export async function noteBefore(t: Turn, frame: string, doc: FrameDoc | null) {
+	if (t.noted.includes(frame)) return;
+	const text = doc ? JSON.stringify(doc) : null;
+	await db.exec(`INSERT INTO turn_frames (thread, turn, frame, doc, bytes) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, [t.thread, t.turn, frame, text, text?.length ?? 0]);
+	t.noted.push(frame);
 }
 
+export async function saveTurn(t: Turn) {
+	await db.exec(`UPDATE turns SET created = ?, updated = ?, restored = ? WHERE thread = ? AND turn = ?`, [JSON.stringify(t.created), JSON.stringify(t.updated), t.restored ? 1 : 0, t.thread, t.turn]);
+}
+
+/** A turn as kept, without its snapshot. */
 export async function turn(thread: string, n: number): Promise<Turn | null> {
-	const r = await db.get(`SELECT * FROM turns WHERE thread = ? AND turn = ?`, [thread, n]);
-	return r ? turnOf(r) : null;
+	const r = await db.get(`SELECT thread, turn, work, item, created, updated, at, restored FROM turns WHERE thread = ? AND turn = ?`, [thread, n]);
+	if (!r) return null;
+	const noted = (await db.all(`SELECT frame FROM turn_frames WHERE thread = ? AND turn = ? LIMIT ${LIMITS.frames}`, [thread, n])).map((x) => str(x.frame));
+	return turnOf(r, noted);
+}
+
+/** Each frame a turn touched as it was before it (null for one it made): {} where that's no longer kept. */
+export async function snapshot(thread: string, n: number): Promise<Record<string, FrameDoc | null>> {
+	const out: Record<string, FrameDoc | null> = {};
+	for (const r of await db.all(`SELECT frame, doc FROM turn_frames WHERE thread = ? AND turn = ? LIMIT ${LIMITS.frames}`, [thread, n])) out[str(r.frame)] = r.doc ? json<FrameDoc | null>(r.doc, null) : null;
+	if (Object.keys(out).length) return out;
+	// A turn kept before snapshots were a row a frame: its own, whole.
+	return json<Record<string, FrameDoc | null>>((await db.get(`SELECT before FROM turns WHERE thread = ? AND turn = ?`, [thread, n]))?.before, {});
 }
 
 /** The turns that have cards, without their snapshots: every thread's, the newest first. */
-export async function turnCards(): Promise<Omit<Turn, "before">[]> {
-	const out: Omit<Turn, "before">[] = [];
+export async function turnCards(): Promise<Turn[]> {
+	const out: Turn[] = [];
 	for (const r of await db.all(`SELECT thread, turn, work, item, created, updated, at, restored FROM turns ORDER BY at DESC LIMIT 500`)) {
-		const { before: _before, ...t } = turnOf({ ...r, before: "{}" });
+		const t = turnOf(r, []);
 		if (works.has(t.work) && t.created.length + t.updated.length > 0) out.push(t);
 	}
 	return out;
