@@ -27,31 +27,30 @@ export interface Front {
 	pose: { yaw: number; pitch: number };
 }
 
-// The second body and the patches' mask, a pair for each size drawn at:
-// kept, so that bot-avatars' own state for a canvas (its light, its
-// texture) is too. The last few sizes: a still's, a loop's, a tile's.
-const pairs = new Map<string, { coat: OffscreenCanvas; mask: OffscreenCanvas }>();
-const PAIRS = 6;
-function pairOf(w: number, h: number) {
-	const key = `${w}x${h}`;
-	let p = pairs.get(key);
-	if (p) pairs.delete(key);
-	else {
-		p = { coat: new OffscreenCanvas(w, h), mask: new OffscreenCanvas(w, h) };
-		if (pairs.size >= PAIRS) {
-			const [old, gone] = pairs.entries().next().value!;
-			pairs.delete(old);
-			gone.coat.close();
-			gone.mask.close();
-		}
-	}
-	pairs.set(key, p);
+// The second body and the patches' mask: a pair of canvases for each
+// picture's own, made with its first frame and let go with it (dropCoat).
+// Never shared between pictures: bot-avatars keeps its light and colour
+// by canvas and eases a change of them in over a few frames, so a canvas
+// that drew one look's markings drew the next's in the last one's colour.
+const pairs = new WeakMap<object, { coat: OffscreenCanvas; mask: OffscreenCanvas }>();
+function pairOf(of: OffscreenCanvas) {
+	let p = pairs.get(of);
+	if (!p) pairs.set(of, (p = { coat: new OffscreenCanvas(of.width, of.height), mask: new OffscreenCanvas(of.width, of.height) }));
 	return p;
 }
 
-/** Where the second body is drawn for a picture on g: a canvas of its size, clear. */
+/** Lets a picture's pair go, with the picture's canvas. */
+export function dropCoat(of: OffscreenCanvas) {
+	const p = pairs.get(of);
+	if (!p) return;
+	pairs.delete(of);
+	p.coat.close();
+	p.mask.close();
+}
+
+/** Where the second body is drawn for a picture on g: its own canvas of that size, clear. */
 export function coatContext(g: Ctx): Ctx {
-	const b = pairOf(g.canvas.width, g.canvas.height).coat.getContext("2d")!;
+	const b = pairOf(g.canvas).coat.getContext("2d")!;
 	b.setTransform(1, 0, 0, 1, 0, 0);
 	b.globalCompositeOperation = "source-over";
 	b.globalAlpha = 1;
@@ -79,7 +78,7 @@ const FEATHER: [grow: number, alpha: number][] = [
 /** Cuts the second body (coatContext's) to the marking's patches and lays it on ctx, the picture: called as draw.ts' cfg.coat, once the body's drawn. */
 export function layCoat(ctx: Ctx, c: Coat, at: Front) {
 	const w = ctx.canvas.width, h = ctx.canvas.height;
-	const { coat, mask } = pairOf(w, h);
+	const { coat, mask } = pairOf(ctx.canvas);
 	const m = mask.getContext("2d")!;
 	m.setTransform(1, 0, 0, 1, 0, 0);
 	m.globalCompositeOperation = "source-over";

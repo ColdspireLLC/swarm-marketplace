@@ -17,7 +17,7 @@ import { boundsOf, circle, ears as earsOf, markingOf, onPatch, STOCK_HATS, toppe
 import { database } from "./store";
 import { BUNDLED } from "./bundled";
 import { bakeFur, installCanvas, matcap, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
-import { coatContext, layCoat, type Coat, type Front } from "./coat";
+import { coatContext, dropCoat, layCoat, type Coat, type Front } from "./coat";
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
@@ -38,7 +38,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c5";
+const VERSION = "ba0.2.2-c6";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -124,7 +124,13 @@ function headOf(a: Pick<Avatar, "type">): Head {
 	// Its bottom: the last row filled, where a belly ends.
 	let bottom = N - 1;
 	while (bottom > top && row(bottom)[0] < 0) bottom--;
-	h = { top: unit(top), crown: unit(crown), bottom: unit(bottom + 1), left: unit(l), right: unit(r + 1), sideL: unit(ml), sideR: unit(mr + 1), mid: unit(mid) };
+	// Where its ears stand: twelve below its top on a round head, lower on one that comes to a point (a drop, a star), where it's first near half as wide as it gets: ears on a tip are a growth, not ears.
+	let widest = 0;
+	for (let y = top; y <= bottom; y++) widest = Math.max(widest, row(y)[1] - row(y)[0]);
+	let ear = below;
+	while (ear < bottom && row(ear)[1] - row(ear)[0] < 0.45 * widest) ear++;
+	const [el, er] = row(ear);
+	h = { top: unit(top), crown: unit(crown), bottom: unit(bottom + 1), left: unit(l), right: unit(r + 1), sideL: unit(ml), sideR: unit(mr + 1), mid: unit(mid), earTop: unit(ear) - 12, earL: unit(el), earR: unit(er + 1) };
 	heads.set(a.type, h);
 	return h;
 }
@@ -132,15 +138,18 @@ function headOf(a: Pick<Avatar, "type">): Head {
 /** What draws a's body: its outline with its ears, and the key bot-avatars keeps its form and fur by. */
 function bodyOf(a: Avatar): { d: string; key: string } {
 	const d = outlineOf(a) + (a.ears === "none" ? "" : earsOf(a.ears, headOf(a)));
-	return { d, key: a.type + (a.ears === "none" ? "" : `+${a.ears}`) };
+	// Its fit in its key: bot-avatars keeps a form by key, and one shrunk for an antenna isn't the same form.
+	const f = fitOf(a);
+	return { d, key: a.type + (a.ears === "none" ? "" : `+${a.ears}`) + (f === WHOLE ? "" : `@${Math.round(f.k * 100)}`) };
 }
 
 /**
- * How a's whole character is fitted where its ears would leave the box:
- * bot-avatars shapes a body within its 100 units and three round them, so
- * antlers on a tall body were cut flat. Shrunk toward its bottom's middle
- * until they're in: scaled by k, then moved by (dx, dy). Its face, what's
- * on its head and its markings go with it.
+ * How a's whole character is fitted where its ears, or what stands on its
+ * head, would leave the box: bot-avatars shapes a body and its parts
+ * within its 100 units and three round them, so antlers on a tall body
+ * were cut flat, and an antenna on one came out black. Shrunk toward its
+ * bottom's middle until they're in: scaled by k, then moved by (dx, dy).
+ * Its face, what's on its head and its markings go with it.
  */
 interface Fit {
 	k: number;
@@ -149,14 +158,15 @@ interface Fit {
 }
 const WHOLE: Fit = { k: 1, dx: 0, dy: 0 };
 const fits = new Map<string, Fit>();
-function fitOf(a: Pick<Avatar, "type" | "ears">): Fit {
-	if (a.ears === "none") return WHOLE;
-	const key = `${a.type}+${a.ears}`;
+function fitOf(a: Pick<Avatar, "type" | "ears" | "topper">): Fit {
+	if (a.ears === "none" && a.topper === "none") return WHOLE;
+	const key = `${a.type}+${a.ears}+${a.topper}`;
 	let f = fits.get(key);
 	if (f) return f;
-	const h = headOf(a), e = boundsOf(earsOf(a.ears, h));
-	const k = Math.min(1, (h.bottom + 1.5) / (h.bottom - e.y0), 51.5 / (50 - e.x0), 51.5 / (e.x1 - 50));
-	f = k > 0.995 ? WHOLE : { k, dx: 50 * (1 - k), dy: h.bottom * (1 - k) };
+	const h = headOf(a), e = boundsOf((a.ears === "none" ? "" : earsOf(a.ears, h)) + topperOf(a.topper, h).join(""));
+	// To a hundredth: a form a fit, and no more of them than there are fits to tell apart.
+	const k = Math.floor(Math.min(1, (h.bottom + 1.5) / (h.bottom - e.y0), 51.5 / (50 - e.x0), 51.5 / (e.x1 - 50)) * 100) / 100;
+	f = k >= 0.99 ? WHOLE : { k, dx: 50 * (1 - k), dy: h.bottom * (1 - k) };
 	fits.set(key, f);
 	return f;
 }
@@ -189,23 +199,62 @@ function headOutline(a: Pick<Avatar, "type">, eyeTop: number): string {
 }
 
 /**
+ * A head as its headphones and its bow tie take it: a dome as wide as the
+ * head is at its face's level, from its top to its bottom. bot-avatars
+ * puts the cups where an outline is widest, which is a fox's top corners
+ * (its band then lay across its brow) and a penguin's belly; on the dome
+ * they're beside its eyes on every body, the band over its top.
+ */
+const domes = new Map<string, string>();
+function earLevel(head: string, faceY: number): string {
+	const key = `${faceY}|${head}`;
+	let d = domes.get(key);
+	if (d !== undefined) return d;
+	const N = 128, SPAN = 106, PAD = 3;
+	const cov = rasterize(new Path2D(head) as never, N) as Uint8ClampedArray | null;
+	const unit = (i: number) => (i * SPAN) / N - PAD;
+	const row = (y: number) => {
+		let l = -1, r = -1;
+		for (let x = 0; x < N; x++) if (cov![y * N + x]! > 127) ((l = l < 0 ? x : l), (r = x));
+		return [l, r] as const;
+	};
+	d = head;
+	if (cov) {
+		let top = 0, bottom = N - 1;
+		while (top < N - 1 && row(top)[0] < 0) top++;
+		while (bottom > top && row(bottom)[0] < 0) bottom--;
+		const at = Math.min(bottom - 2, Math.max(top + 2, Math.round(((faceY + PAD) * N) / SPAN)));
+		const [l, r] = row(at);
+		if (l >= 0 && r - l > 8) {
+			const n = (v: number) => (Math.round(v * 100) / 100).toString();
+			const [x0, x1, y, rx] = [unit(l), unit(r + 1), unit(at), (unit(r + 1) - unit(l)) / 2];
+			// Two halves of an ellipse: over its top, and under to its bottom.
+			d = `M${n(x0)} ${n(y)}A${n(rx)} ${n(y - unit(top))} 0 1 1 ${n(x1)} ${n(y)}A${n(rx)} ${n(unit(bottom + 1) - y)} 0 1 1 ${n(x0)} ${n(y)}Z`;
+		}
+	}
+	if (domes.size > 200) domes.delete(domes.keys().next().value!);
+	domes.set(key, d);
+	return d;
+}
+
+/**
  * The outline a's hat is seated and sized by, where a hat its head's
  * width would give it is a lid: its head's, drawn smaller toward the
  * middle of its top by its body's hat (shapes.ts), or for one of
  * bot-avatars' own a round crown (STOCK_HATS); none where it's its
  * head's own.
  */
-function hatPath(a: Pick<Avatar, "type">, head: string, f: Fit): Path2D | undefined {
+function hatPath(a: Pick<Avatar, "type">, head: string, f: Fit): Path2D {
 	const p0 = presetOf(a.type);
 	if (!p0.path) {
 		// One of bot-avatars' own: a round crown at the top of its head, as wide as its hat's share of it.
 		const share = STOCK_HATS[a.type];
-		if (!share) return undefined;
+		if (!share) return fitPath(head, f);
 		const h = headOf(a), r = ((h.sideR - h.sideL) / 2) * share;
 		return fitPath(circle(50, h.crown + r, r), f);
 	}
 	const s = p0.hat ?? 1;
-	if (s === 1) return undefined;
+	if (s === 1) return fitPath(head, f);
 	const key = `hat|${s}|${f.k}|${f.dy}|${head}`;
 	let p = paths.get(key);
 	if (!p) {
@@ -225,10 +274,20 @@ function patchesOf(a: Avatar): Patch[] {
 	return markingOf(a.marking, p.faceX, p.faceY, p.faceScale, headOf(a).bottom);
 }
 
-/** The colour a's markings are in: the one chosen, its type's own for its own, or one that shows on its colour (pale on a dark or strong one, dark on a pale). */
+/**
+ * The colour a's markings are in: the one chosen, its type's own for its
+ * own, or one that suits what they are and shows on its colour. A mask,
+ * eye patches and stripes are dark (a raccoon's, a tiger's), pale only on
+ * a body too dark to show them; a belly, a front and a muzzle are pale,
+ * and on a pale body a soft shade of it, not a dark patch (which on a
+ * white one read as an open mouth); spots and a dipped coat are whichever
+ * shows.
+ */
 export function markColour(a: Avatar): string {
-	const body = colour(a).hex;
-	return pickColour(a.mark, COLORS) ?? (a.marking === "own" ? presetOf(a.type).mark : undefined) ?? (luminance(body) > 0.55 ? mix(body, "#1E1A33", 0.72) : mix(body, "#FFFFFF", 0.86));
+	const body = colour(a).hex, lum = luminance(body);
+	const dark = mix(body, "#1E1A33", 0.74), pale = mix(body, "#FFFFFF", 0.86);
+	const auto = ["mask", "patches", "stripes"].includes(a.marking) ? (lum < 0.1 ? pale : dark) : lum <= 0.55 ? pale : ["belly", "front", "muzzle"].includes(a.marking) ? mix(body, "#3B3554", 0.26) : dark;
+	return pickColour(a.mark, COLORS) ?? (a.marking === "own" ? presetOf(a.type).mark : undefined) ?? auto;
 }
 
 function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
@@ -256,10 +315,10 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	return {
 		path: fitPath(b.d, fit),
 		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
-		wearPath: fitPath(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
+		wearPath: fitPath(earLevel(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), p.faceY), fit),
 		hatPath: hatPath(a, headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
 		// Over its eyes' top, or its glasses' where it wears them: their frames stand higher.
-		wearCap: faceY + (eyeY - (a.glasses === "none" ? 8.6 : 12.5)) * faceScale,
+		wearCap: faceY + (eyeY - (a.glasses === "none" ? 10.5 : 13.5)) * faceScale,
 		face: a.face,
 		faceX,
 		faceY,
@@ -384,6 +443,7 @@ async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): 
 		if (takeMissed() && !standIn) throw new NotBaked();
 		return c.png();
 	} finally {
+		dropCoat(c);
 		c.close();
 	}
 }
@@ -426,6 +486,7 @@ async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Arr
 		}
 		return sheet.png();
 	} finally {
+		dropCoat(c);
 		c.close();
 		sheet.close();
 	}
@@ -659,29 +720,42 @@ async function make(job: Job) {
 
 /**
  * Stills of many, css points a side, in one picture: rows of cols cells,
- * each a still's size (cellOf). The shapes' tiles ship as one (bundled.ts'
- * SHAPES, by tools/pictures.ts): fifty-eight tiles are then one picture
- * to the window, which keeps only so many.
+ * each a still's size (cellOf), in its state where it comes with one,
+ * on a ground where given. The shapes' tiles ship as one (bundled.ts' SHAPES, by
+ * tools/pictures.ts): fifty-eight tiles are then one picture to the
+ * window, which keeps only so many. And tools/review.ts draws every body
+ * in every outfit with it, to look over.
  */
-export async function drawSheet(list: Avatar[], css: number, cols: number): Promise<Uint8Array | null> {
+export async function drawSheet(list: (Avatar | [Avatar, Exclude<Kind, "loop">])[], css: number, cols: number, o: { ground?: string } = {}): Promise<Uint8Array | null> {
 	if (!(await loadDrawing())) return null;
 	const cell = cellOf(css);
 	const sheet = new OffscreenCanvas(cell * cols, cell * Math.ceil(list.length / cols));
-	const c = new OffscreenCanvas(cell, cell);
 	try {
-		const g = c.getContext("2d")!, sg = sheet.getContext("2d")!;
-		for (const [i, a] of list.entries()) {
-			// Drawn again until its material is all there.
-			do {
-				await baking(a, css * DPR);
-				takeMissed();
-				frame(g, css, still("default"), config(a));
-			} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
-			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
+		const sg = sheet.getContext("2d")!;
+		if (o.ground) {
+			sg.fillStyle = o.ground;
+			sg.fillRect(0, 0, sheet.width, sheet.height);
+		}
+		for (const [i, item] of list.entries()) {
+			const [a, kind] = Array.isArray(item) ? item : [item, "default" as const];
+			// A canvas each, as a still has: bot-avatars eases a canvas's colour in from the last it drew there.
+			const c = new OffscreenCanvas(cell, cell);
+			try {
+				const g = c.getContext("2d")!;
+				// Drawn again until its material is all there.
+				do {
+					await baking(a, css * DPR);
+					takeMissed();
+					frame(g, css, still(kind), config(a, false, DPR, kind === "worried"));
+				} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
+				sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
+			} finally {
+				dropCoat(c);
+				c.close();
+			}
 		}
 		return sheet.png();
 	} finally {
-		c.close();
 		sheet.close();
 	}
 }
@@ -711,6 +785,7 @@ export async function pictureBytes(a: Avatar, px: number, tile?: string): Promis
 		}
 		return c.png();
 	} finally {
+		dropCoat(c);
 		c.close();
 	}
 }

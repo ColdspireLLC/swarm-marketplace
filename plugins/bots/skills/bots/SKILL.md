@@ -27,7 +27,7 @@ swarm bots create --name Mobile --role "Keeps the apps healthy" --template triag
   [--material fabric|plastic|smooth|crisp|flat] [--fur classic|short|shaggy|curly|sleek] \
   [--marking none|own|belly|front|muzzle|mask|patches|stripes|spots|dipped] [--mark own|<colour>|#rrggbb] \
   [--ears none|pointy|round|bunny|mouse|floppy|antlers|wings] \
-  [--topper none|antenna|antennae|horns|unicorn|sprout|flower|bow|mohawk|tuft|heart] \
+  [--topper none|antenna|antennae|horns|unicorn|sprout|flower|bow|mohawk|tuft|heart|star] \
   [--face eyes|mouth] [--eyes own|ink|snow|cocoa|ocean|forest|berry|gold|#rrggbb] \
   [--nose none|button|heart|snout|beak|whiskers|big|clown] [--cheeks none|blush|freckles|both] \
   [--brows none|soft|bold] [--lashes on|off] [--mouth none|fangs|teeth|tongue|mustache] \

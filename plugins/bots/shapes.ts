@@ -96,6 +96,9 @@ const around = (n: number, a0: number, a1: number, piece: (x: number, y: number,
 		return piece(cx + r * Math.cos(t), cy + r * Math.sin(t), t);
 	}).join("");
 
+/** A mask: a band across its eyes, wider than them, joined over its nose. A raccoon's own, and any body's. */
+const MASK: Patch[] = [...both("eyes", 13, 0.5, 14.5, 10, -0.22), ["eyes", 0, 1, 8, 6.5]];
+
 /** Stripes: three down the brow, three across each cheek, thin and tapering. */
 const STRIPES: Patch[] = [["face", 0, -20, 2.1, 6.5], ...both("face", 8.5, -19, 1.9, 5.5, -0.3), ...both("face", 27, 3, 5.5, 1.9, 0.1), ...both("face", 26, 10, 5, 1.8, -0.1), ...both("face", 23.5, 16.5, 4.4, 1.6, -0.3)];
 
@@ -104,7 +107,7 @@ export const DRAWN: { [id: string]: Extra } = {
 	bear: { label: "Bear", color: "#B98A64", faceX: 50, faceY: 60, faceScale: 1, mark: "#EBD3B0", marks: [["face", 0, 11, 11.5, 8.5], ...both("body", 27, 33, 5.5, 5.5)], look: { nose: "button" }, path: circle(50, 58, 29) + circle(27, 33, 10) + circle(73, 33, 10) },
 	mouse: { label: "Mouse", color: "#C5C3D2", faceX: 50, faceY: 64, faceScale: 0.95, mark: "#F2B4C4", marks: both("body", 25, 33, 9.5, 9.5), path: circle(50, 62, 26) + circle(25, 33, 15) + circle(75, 33, 15) },
 	pig: { label: "Pig", color: "#F4A6C1", faceX: 50, faceY: 58, faceScale: 1, path: ellipse(50, 58, 33, 27) + rounded([[22, 40], [20, 18], [40, 33]], 5) + rounded(mirror([[22, 40], [20, 18], [40, 33]]), 5) },
-	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 46, faceScale: 0.8, hat: 0.7, look: { nose: "button" }, path: rounded([[16, 34], [84, 34], [50, 86]], 16) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
+	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 53, faceScale: 0.92, hat: 0.74, look: { nose: "button" }, path: rounded([[17, 33], [83, 33], [86, 54], [50, 88], [14, 54]], 13) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
 	owl: { label: "Owl", color: "#A88563", faceX: 50, faceY: 50, faceScale: 1.1, mark: "#F1E0C5", marks: [...both("eyes", 10.5, 0, 10.5, 10.5), ["body", 50, 76, 15, 13]], look: { nose: "beak" }, path: ellipse(50, 56, 31, 31) + rounded([[20, 40], [22, 16], [38, 30]], 5) + rounded(mirror([[20, 40], [22, 16], [38, 30]]), 5) },
 	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 42, faceScale: 1.05, hat: 0.7, mark: "#DFF4C8", marks: [["body", 50, 77, 24, 10]], path: ellipse(50, 62, 36, 24) + circle(33, 41, 16) + circle(67, 41, 16) },
 	chick: { label: "Chick", color: "#FFD95A", faceX: 50, faceY: 58, faceScale: 1, path: circle(50, 58, 28) + ellipse(50, 28, 5, 9, 0) + ellipse(44, 30, 4, 7, -0.6) },
@@ -116,7 +119,7 @@ export const DRAWN: { [id: string]: Extra } = {
 	tooth: { label: "Tooth", color: "#F5F5F0", faceX: 50, faceY: 44, faceScale: 0.9, hat: 0.68, path: "M24 16C33 13 42 18 50 18C58 18 67 13 76 16C86 20 87 36 82 50C79 60 76 70 72 82C70 88 63 88 61 82L56 66C54 61 46 61 44 66L39 82C37 88 30 88 28 82C24 70 21 60 18 50C13 36 14 20 24 16Z" },
 	pumpkin: { label: "Pumpkin", color: "#F59B3C", faceX: 50, faceY: 60, faceScale: 0.95, path: ellipse(50, 59, 22, 27) + ellipse(34, 60, 20, 25) + ellipse(66, 60, 20, 25) + capsule(50, 36, 55, 20, 4) },
 	bat: { label: "Bat", color: "#6E6A86", faceX: 50, faceY: 56, faceScale: 0.85, path: circle(50, 56, 22) + rounded([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]], 3) + rounded(mirror([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]]), 3) + rounded([[36, 42], [36, 24], [46, 36]], 3) + rounded(mirror([[36, 42], [36, 24], [46, 36]]), 3) },
-	cactus: { label: "Cactus", color: "#5DBB63", faceX: 50, faceY: 46, faceScale: 0.6, path: capsule(50, 86, 50, 24, 16) + capsule(36, 62, 22, 62, 6.5) + capsule(22, 62, 22, 42, 6.5) + capsule(64, 54, 78, 54, 6.5) + capsule(78, 54, 78, 36, 6.5) },
+	cactus: { label: "Cactus", color: "#5DBB63", faceX: 50, faceY: 44, faceScale: 0.76, path: capsule(50, 82, 50, 28, 20) + capsule(32, 62, 16, 62, 6.5) + capsule(16, 62, 16, 42, 6.5) + capsule(68, 54, 84, 54, 6.5) + capsule(84, 54, 84, 36, 6.5) },
 	gem: { label: "Gem", color: "#6FB8FF", faceX: 50, faceY: 46, faceScale: 0.95, hat: 0.7, path: rounded([[30, 22], [70, 22], [88, 42], [50, 86], [12, 42]], 7) },
 	penguin: {
 		label: "Penguin", color: "#32353D", faceX: 50, faceY: 40, faceScale: 0.85, mark: "#FFFFFF", look: { nose: "beak" },
@@ -179,7 +182,7 @@ export const DRAWN: { [id: string]: Extra } = {
 		marks: [["body", 50, 68, 23, 19]],
 	},
 	whale: {
-		label: "Whale", color: "#4E8FD9", faceX: 43, faceY: 56, faceScale: 0.95, mark: "#DDEBFA", look: { face: "mouth" },
+		label: "Whale", color: "#4E8FD9", faceX: 43, faceY: 56, faceScale: 0.95, hat: 0.76, mark: "#DDEBFA", look: { face: "mouth" },
 		path: ellipse(46, 58, 35, 24) + capsule(74, 50, 86, 36, 5.5) + ellipse(82, 30, 9, 5, -0.8) + ellipse(92, 37, 9, 5, 0.25),
 		marks: [["body", 44, 75, 30, 11]],
 	},
@@ -199,13 +202,13 @@ export const DRAWN: { [id: string]: Extra } = {
 		marks: [["body", 50, 77, 19, 10]],
 	},
 	crab: {
-		label: "Crab", color: "#F0623E", faceX: 50, faceY: 60, faceScale: 0.9, look: { face: "mouth" },
+		label: "Crab", color: "#F0623E", faceX: 50, faceY: 60, faceScale: 0.9, hat: 0.72, look: { face: "mouth" },
 		path: ellipse(50, 62, 30, 20) + capsule(25, 54, 15, 40, 4.5) + circle(13, 33, 9.5) + capsule(75, 54, 85, 40, 4.5) + circle(87, 33, 9.5) + capsule(30, 77, 22, 87, 3.5) + capsule(70, 77, 78, 87, 3.5),
 	},
 	raccoon: {
 		label: "Raccoon", color: "#9C9EA6", faceX: 50, faceY: 57, faceScale: 1, mark: "#3A3A40", look: { nose: "button" },
 		path: ellipse(50, 57, 32, 26) + tri([[20, 42], [19, 17], [40, 31]], 6),
-		marks: [...both("eyes", 13.5, 0.5, 11.5, 7.5, -0.3), ...both("body", 23, 27, 5, 6)],
+		marks: [...MASK, ...both("body", 23, 27, 5, 6)],
 	},
 	axolotl: {
 		label: "Axolotl", color: "#F6A6C9", faceX: 50, faceY: 56, faceScale: 1, look: { face: "mouth", cheeks: "blush" },
@@ -217,7 +220,7 @@ export const DRAWN: { [id: string]: Extra } = {
 		marks: [...both("body", 33, 37, 6, 6), ...both("body", 25, 60, 5, 5), ["body", 50, 81, 5.5, 5], ...both("body", 36, 76, 4, 4)],
 	},
 	fish: {
-		label: "Fish", color: "#F58A2C", faceX: 41, faceY: 56, faceScale: 0.85, mark: "#FFFFFF", look: { face: "mouth" },
+		label: "Fish", color: "#F58A2C", faceX: 41, faceY: 56, faceScale: 0.85, hat: 0.76, mark: "#FFFFFF", look: { face: "mouth" },
 		path: ellipse(44, 56, 30, 22) + rounded([[68, 56], [93, 37], [86, 56], [93, 75]], 4) + rounded([[30, 38], [45, 23], [58, 37]], 4),
 		marks: [["body", 61, 56, 4.5, 24]],
 	},
@@ -234,7 +237,7 @@ const BOXES: { [id: string]: [number, number, number, number] } = {
 	bear: [17, 23, 82, 86],
 	mouse: [10, 18, 89, 87],
 	pig: [17, 20, 82, 84],
-	fox: [18, 13, 81, 78],
+	fox: [15, 13, 85, 84],
 	owl: [19, 18, 80, 86],
 	frog: [14, 25, 86, 86],
 	chick: [22, 19, 77, 85],
@@ -246,7 +249,7 @@ const BOXES: { [id: string]: [number, number, number, number] } = {
 	tooth: [15, 15, 84, 86],
 	pumpkin: [14, 16, 85, 85],
 	bat: [6, 26, 93, 77],
-	cactus: [15, 8, 84, 101],
+	cactus: [10, 8, 91, 102],
 	gem: [14, 22, 85, 82],
 	penguin: [12, 13, 88, 88],
 	dog: [13, 26, 87, 82],
@@ -365,9 +368,9 @@ export function markingOf(m: Marking, fx: number, fy: number, fs: number, bottom
 		case "muzzle":
 			return [["face", 0, 11.5, 12, 9]];
 		case "mask":
-			return both("eyes", 13.5, 0.5, 11.5, 7.5, -0.3);
+			return MASK;
 		case "patches":
-			return both("eyes", 13, 1.5, 8, 10.5, -0.4);
+			return both("eyes", 13.5, 2, 10.5, 12.5, -0.4);
 		case "stripes":
 			return STRIPES;
 		case "spots":
@@ -399,7 +402,7 @@ export function onPatch(patches: Patch[], x: number, y: number, eyeY: number, fx
 export const STOCK_HATS: { [type: string]: number } = { square: 0.72, mech: 0.7, droid: 0.8, cat: 0.72, pill: 0.62 };
 
 export type Ears = "none" | "pointy" | "round" | "bunny" | "mouse" | "floppy" | "antlers" | "wings";
-export type Topper = "none" | "antenna" | "antennae" | "horns" | "unicorn" | "sprout" | "flower" | "bow" | "mohawk" | "tuft" | "heart";
+export type Topper = "none" | "antenna" | "antennae" | "horns" | "unicorn" | "sprout" | "flower" | "bow" | "mohawk" | "tuft" | "heart" | "star";
 
 /** Where a body's head is: its top's y, and its left and right a little below it. */
 export interface Head {
@@ -414,12 +417,16 @@ export interface Head {
 	sideL: number;
 	sideR: number;
 	mid: number;
+	/** Where its ears stand: the top they're measured from, and the head's left and right there. A round head's own; lower on one that comes to a point. */
+	earTop: number;
+	earL: number;
+	earR: number;
 }
 
 /** Ears for a head, joined to its outline. */
 export function ears(e: Ears, h: Head): string {
-	const w = h.right - h.left, cx = 50;
-	const xl = h.left + w * 0.22, xr = h.right - w * 0.22, y = h.top + 5;
+	const w = h.earR - h.earL, cx = 50;
+	const xl = h.earL + w * 0.22, xr = h.earR - w * 0.22, y = h.earTop + 5;
 	switch (e) {
 		case "pointy":
 			return rounded([[xl - 11, y + 7], [xl - 7, y - 20], [xl + 10, y - 1]], 4) + rounded([[xr - 10, y - 1], [xr + 7, y - 20], [xr + 11, y + 7]], 4);
@@ -441,31 +448,36 @@ export function ears(e: Ears, h: Head): string {
 	}
 }
 
+/** A stem's half-width: as wide as bot-avatars' own antennae (five units). A thinner one is all edge, and its edge's shade: near black in plush. */
+const STEM = 2.5;
+
 /** What stands on its head: bot-avatars' thin parts, one path a piece. */
 export function topper(t: Topper, h: Head): string[] {
 	const y = h.crown;
 	switch (t) {
 		case "antenna":
-			return [capsule(50, y + 6, 50, y - 11, 1.7), circle(50, y - 15, 4.5)];
+			return [capsule(50, y + 6, 50, y - 11, STEM), circle(50, y - 15, 4.8)];
 		case "antennae":
-			return [capsule(43, y + 6, 36, y - 10, 1.6), circle(35, y - 13, 3.8), capsule(57, y + 6, 64, y - 10, 1.6), circle(65, y - 13, 3.8)];
+			return [capsule(43, y + 6, 36, y - 10, STEM - 0.2), circle(35, y - 13, 4.2), capsule(57, y + 6, 64, y - 10, STEM - 0.2), circle(65, y - 13, 4.2)];
 		case "horns":
 			return [rounded([[34, y + 8], [30, y - 12], [42, y + 3]], 2.5), rounded([[58, y + 3], [70, y - 12], [66, y + 8]], 2.5)];
 		case "unicorn":
 			return [rounded([[45, y + 6], [50, y - 22], [55, y + 6]], 2)];
 		case "sprout":
-			return [capsule(50, y + 5, 50, y - 8, 1.5), ellipse(43, y - 11, 7, 3.5, -0.5), ellipse(57, y - 12, 7, 3.5, 0.5)];
+			return [capsule(50, y + 5, 50, y - 8, STEM - 0.2), ellipse(43, y - 11, 7.5, 4, -0.5), ellipse(57, y - 12, 7.5, 4, 0.5)];
 		case "flower":
 			// Five plump petals round a middle, one piece: a thin piece loses its colour to its own edge's shade.
-			return [capsule(50, y + 6, 50, y - 8, 2.4), circle(50, y - 16, 4.5) + around(5, -90, 198, (px, py) => circle(px, py, 4.6), 50, y - 16, 5.6)];
+			return [capsule(50, y + 6, 50, y - 8, STEM), circle(50, y - 16, 4.5) + around(5, -90, 198, (px, py) => circle(px, py, 4.6), 50, y - 16, 5.6)];
 		case "bow":
 			return [rounded([[50, y - 3], [35, y - 12], [35, y + 5]], 2.5), rounded([[50, y - 3], [65, y - 12], [65, y + 5]], 2.5), circle(50, y - 3, 3.6)];
 		case "mohawk":
 			return [rounded([[36, y + 7], [38, y - 9], [45, y + 3]], 2), rounded([[42, y + 4], [46, y - 14], [52, y + 3]], 2), rounded([[49, y + 3], [55, y - 14], [58, y + 4]], 2), rounded([[55, y + 3], [63, y - 9], [64, y + 7]], 2)];
 		case "tuft":
-			return [capsule(50, y + 5, 50, y - 13, 1.9), capsule(48, y + 5, 41, y - 9, 1.7), capsule(52, y + 5, 59, y - 9, 1.7)];
+			return [capsule(50, y + 5, 50, y - 13, STEM), capsule(47, y + 5, 39, y - 9, STEM - 0.2), capsule(53, y + 5, 61, y - 9, STEM - 0.2)];
 		case "heart":
-			return [capsule(50, y + 6, 50, y - 8, 2.4), moved("M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z", 0.2, 50 - 50 * 0.2, y - 16 - 50 * 0.2)];
+			return [capsule(50, y + 6, 50, y - 8, STEM), moved("M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z", 0.2, 50 - 50 * 0.2, y - 16 - 50 * 0.2)];
+		case "star":
+			return [capsule(50, y + 6, 50, y - 8, STEM), rounded(Array.from({ length: 10 }, (_, i) => [50 + (i % 2 ? 4.6 : 9) * Math.sin((i * Math.PI) / 5), y - 16 - (i % 2 ? 4.6 : 9) * Math.cos((i * Math.PI) / 5)] as [number, number]), 1.6)];
 		default:
 			return [];
 	}

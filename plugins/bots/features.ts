@@ -275,19 +275,22 @@ export function featuresOf(f: Features): ((ctx: Ctx, at: At, face: { ink: string
 					ctx.stroke();
 				});
 				break;
-			case "mustache":
-				at(0, my - 3.4, () => {
-					ctx.fillStyle = inkAt(0, my - 3.4);
+			case "mustache": {
+				// Under its nose, clear of its smile: on its lip it read as a second mouth.
+				const y = ey + 10.4;
+				at(0, y, () => {
+					ctx.fillStyle = inkAt(0, y);
 					for (const s of [-1, 1]) {
 						ctx.beginPath();
-						ctx.moveTo(0, 0.2);
-						ctx.bezierCurveTo(s * 3, -2.6, s * 8, -1.4, s * 10.5, -3.4);
-						ctx.bezierCurveTo(s * 9.6, 1, s * 4.6, 3.2, 0, 1.8);
+						ctx.moveTo(0, 0);
+						ctx.bezierCurveTo(s * 3, -2.8, s * 8, -1.8, s * 10.5, -4);
+						ctx.bezierCurveTo(s * 9.8, 0, s * 4.6, 2, 0, 1.2);
 						ctx.closePath();
 						ctx.fill();
 					}
 				});
 				break;
+			}
 		}
 	};
 }

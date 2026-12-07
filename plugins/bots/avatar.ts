@@ -134,6 +134,7 @@ export const TOPPERS: { id: Topper; name: string }[] = [
 	{ id: "mohawk", name: "Mohawk" },
 	{ id: "tuft", name: "Tuft" },
 	{ id: "heart", name: "Heart bobble" },
+	{ id: "star", name: "Star bobble" },
 ];
 export const MARKINGS: { id: Marking; name: string }[] = [
 	{ id: "none", name: "No markings" },

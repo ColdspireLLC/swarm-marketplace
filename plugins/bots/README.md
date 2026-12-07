@@ -16,9 +16,11 @@ work, and keeps rules and notes on how it's done.
   one's box. A stock body takes ears (pointy, round, bunny, mouse,
   floppy, antlers, wings: joined to its outline, so they're furred with
   it), and any body something on its head (an antenna, two, horns, a
-  unicorn's horn, a sprout, a flower, a bow, a mohawk, a tuft, a heart on
-  a stem: bot-avatars' thin parts, plump ones, since a thin piece loses
-  its colour to its own edge's shade). It's plush fur in a style
+  unicorn's horn, a sprout, a flower, a bow, a mohawk, a tuft, a heart or
+  a star on a stem: bot-avatars' thin parts, their stems as wide as its
+  own antennae, since a thinner piece is all edge and its edge's shade).
+  Ears stand where a head is wide enough for them: on a drop's shoulders,
+  not its tip. It's plush fur in a style
   (classic, short, shaggy, curly, sleek), plastic, clay, toon or flat; in
   its type's own colour, the palette's or one of its own
   (`colorpicker.tsx`), soft, bright or vivid.
@@ -27,7 +29,9 @@ work, and keeps rules and notes on how it's done.
   front, a panda's ears and eye patches, a tiger's stripes, a bee's
   bands), or a kind any body takes (a belly, face and belly, a muzzle, a
   mask, eye patches, stripes, spots, dipped), in its own colour or one
-  chosen. They aren't painted on: the body is drawn a second time in the
+  chosen; left to itself the colour suits the kind (a mask and stripes
+  dark, a belly pale, and on a pale body a soft shade of it). They aren't
+  painted on: the body is drawn a second time in the
   marking's colour, its fur and light with it, and cut to the marking's
   patches (`coat.ts`, through a call added to bot-avatars' drawing),
   those of its face going round the head as its eyes do. What's drawn on
@@ -44,16 +48,26 @@ work, and keeps rules and notes on how it's done.
   bow tie, in a colour. A new bot gets one of its own from its name.
 
   One look for all of them: what a body wears is fitted to its head (its
-  outline's first piece, without its ears, flippers or arms: `headOutline`),
-  and a hat never sits lower than just over its eyes, where bot-avatars
+  outline's first piece, without its ears, flippers or arms: `headOutline`);
+  its headphones' cups are beside its eyes, the band over its top
+  (`earLevel`), where bot-avatars puts them at an outline's widest (a
+  fox's top corners, a penguin's belly); and a hat never sits lower than
+  just over its eyes, where bot-avatars
   seats and sizes one by the whole outline's width (a beanie came down
   over a penguin's eyes, as wide as its flippers). A head as wide at
   its top as anywhere (a fox's between its ears, a square's flat top)
   wears a smaller hat, on its crown, where that width would make it a
   lid (a body's `hat`, `STOCK_HATS`). Its eyes stay on its
   body when it's turned (`tools/eyes.ts` checks every body, after a new
-  one is drawn or a face moved). A character whose ears would leave
-  bot-avatars' box is shrunk to fit it (`fitOf`).
+  one is drawn or a face moved). A character whose ears, or what stands
+  on its head, would leave bot-avatars' box is shrunk to fit it
+  (`fitOf`): cut off at its edge, an antenna came out black.
+
+  `tools/review.ts` draws any bodies in a set of looks side by side
+  (what's worn, headphones, glasses, toppers, ears, markings, materials,
+  noses, mouths, moods; or every body in one look): look a sheet over
+  after changing how anything is worn, placed or drawn. That's how the
+  above was found.
 
   It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
   and the form that makes one both open: the character on a stage,
