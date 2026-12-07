@@ -123,6 +123,9 @@ export function canvas(w: Work, o: Place): Child {
 	const s = peek(w.id);
 	let body: Child;
 	let live = false;
+	// What can't be drawn says so on the window's own colors: the canvas's ground follows the Canvas setting, or
+	// a light one until a page tells the window's theme, and a notice on it reads as a bright slab, or not at all.
+	let ground = true;
 	const fill = { flex: 1, minHeight: 0, minWidth: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 } as const;
 	if (s?.native) {
 		// The canvas's page, live in the window, which takes the pointer and keys itself. A window that doesn't
@@ -135,6 +138,7 @@ export function canvas(w: Work, o: Place): Child {
 			</ui.webview>
 		);
 	} else if (needsChromium()) {
+		ground = false;
 		body = notice(
 			"download",
 			"Design needs a Chromium",
@@ -144,6 +148,7 @@ export function canvas(w: Work, o: Place): Child {
 			</ui.box>,
 		);
 	} else if (cantDraw()) {
+		ground = false;
 		body = notice("alert", "The canvas can't draw", cantDraw(), <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
 	} else {
 		const fb = picture(w.id, o.wide);
@@ -171,7 +176,7 @@ export function canvas(w: Work, o: Place): Child {
 		);
 	}
 	const board = (
-		<ui.box key="board" style={{ flex: 1, minHeight: 120, minWidth: 0, position: "relative", backgroundColor: canvasColor() }}>
+		<ui.box key="board" style={{ flex: 1, minHeight: 120, minWidth: 0, position: "relative", ...(ground ? { backgroundColor: canvasColor() } : {}) }}>
 			{body}
 			{live && s && !short(s) ? floaters(s) : null}
 		</ui.box>
