@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "stripe",
   "name": "Stripe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Your Stripe in Swarm: a dashboard of revenue, MRR, subscribers and payments; every customer, subscription, invoice, payment, payout and dispute; webhooks forwarded to each thread's dev server, with events triggered and replayed; and agents that do the same, asking you before they touch live money.",
   "adds": [
     "App page",

@@ -2,7 +2,7 @@
 	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
 	"id": "browser",
 	"name": "Browser",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "A browser beside each thread: real pages in a side panel, to click, type and point in, and tools for the agents to open, read, drive, screenshot and film them. Pages are your window's own web view, the agent sharing them with you; with no window open, a headless Chromium on the machine the agents work on. localhost is their dev server either way.",
 	"adds": [
 		"Side panel",
