@@ -123,9 +123,10 @@ the lists' small pictures) is always Chromium's.
   its eye hides, its lock has the canvas pick what's behind it)
   and the inspector at its right; on a narrow window, a phone or beside
   a thread, the inspector is under the canvas, with the pages and layers
-  in it while nothing is selected. On a phone a finger drags as the
-  pointer does (selects, moves, pans), a pinch zooms, and the keyboard
-  comes up only to edit a text in place. The inspector goes group
+  in it while nothing is selected. On a phone a finger pans the canvas
+  (and drags what's selected, when it starts on it), a tap selects, a
+  double tap edits a text in place, which is the only time the keyboard
+  comes up, and two fingers pinch to zoom and pan together. The inspector goes group
   by group: Layout (size, how what it holds is laid out, gap, padding),
   Type, Fill, Stroke, Effects, and any CSS. A field shows a style as a
   designer reads it and takes it as one types it (`values.ts`: lengths
