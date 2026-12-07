@@ -112,9 +112,9 @@ function issueCard(flux: Flux, issue: Issue): Child {
 	const project = flux.projects().find((p) => p.id === issue.projectId);
 	const parent = issue.parentId ? flux.issue(issue.parentId) : undefined;
 	const labels = flux.labels().filter((label) => issue.labelIds.includes(label.id));
-	const chip = { flexDirection: "row", gap: 4, alignItems: "center", height: 22, paddingLeft: 6, paddingRight: 6, borderRadius: "control", border: "1px solid border" } as const;
+	const chip = { flexDirection: "row", gap: 4, alignItems: "center", height: 22, paddingLeft: 6, paddingRight: 6, borderRadius: 4, border: "1px solid border" } as const;
 	return (
-		<ui.box key={issue.id} label={`${issue.key} ${issue.title}`} onClick={() => ui.navTo("flux", `issues/${encodeURIComponent(issue.key)}`, { title: issue.key })} style={{ padding: "10px 12px", gap: 4, borderRadius: "card", backgroundColor: "raised", border: "1px solid border", maxWidth: 512, userSelect: "none", transition: { duration: 120, colors: true }, hover: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" } }}>
+		<ui.box key={issue.id} label={`${issue.key} ${issue.title}`} onClick={() => ui.navTo("flux", `issues/${encodeURIComponent(issue.key)}`, { title: issue.key })} style={{ padding: "11px 13px", gap: 4, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", maxWidth: 512, userSelect: "none", transition: { duration: 120, colors: true }, hover: { backgroundColor: RAISED_HOVER, boxShadow: "0 0 0 1px borderStrong" } }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 				<ProjectMark project={project} size={13} />
 				{parent ? <ui.text style={{ fontSize: 11, color: "text3" }}>{`${parent.key} ›`}</ui.text> : null}
@@ -269,7 +269,7 @@ export function activate() {
 			const issue = thread ? hub.issuesOfThread(thread)[0]?.issue : undefined;
 			if (!issue) return null;
 			return (
-				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 8, paddingRight: 8, borderRadius: "control", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
+				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
 					<StatusIcon status={issue.status} size={12} />
 					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
 					<ui.text style={{ fontSize: 12, color: "text2", maxWidth: 144, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
@@ -400,7 +400,7 @@ export function activate() {
 				<ui.scroll style={{ flex: 1 }}>
 					<ui.box style={phone ? { paddingLeft: SIDE, paddingRight: SIDE, paddingTop: 12, paddingBottom: 32, gap: 16 } : { padding: "s6 s6 s8 s6", gap: 16 }}>
 						{c.state !== "ready" && (
-							<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", padding: "s3 s4", borderRadius: "control", backgroundColor: "amberSoft" }}>
+							<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", padding: "s3 s4", borderRadius: "card", backgroundColor: "amberSoft" }}>
 								<ui.icon icon="alert" style={{ color: "amber", width: 13, height: 13, flexShrink: 0, marginTop: 2 }} />
 								<ui.box style={{ flex: 1, minWidth: 0, gap: 8 }}>
 									<ui.text style={{ fontSize: "small" }}>{c.message || `Flux is ${c.state}: what shows is as it was.`}</ui.text>
@@ -425,7 +425,7 @@ export function activate() {
 									<ui.text style={{ fontSize: 13, fontWeight: 500 }}>Attach a Flux issue</ui.text>
 									<ui.text style={{ fontSize: 12, color: "text2" }}>The agent in this thread will report progress to it.</ui.text>
 								</ui.box>
-								<ui.field key="search" value={search.value} placeholder="Search issues" onChange={(v) => void (search.value = v)} />
+								<ui.search key="search" value={search.value} placeholder="Search issues" onChange={(v) => void (search.value = v)} />
 								{phone ? (
 									// On a phone, the 30 at most as a card of rows a finger can pick, in the page's one scroll.
 									<ui.box style={{ ...CARD, overflow: "hidden" }}>

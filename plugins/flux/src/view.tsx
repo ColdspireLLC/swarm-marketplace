@@ -237,7 +237,7 @@ export function ProjectMark({ project, size = 14 }: { project: Project | undefin
 export const RAISED_HOVER = "color-mix(in srgb, text 8%, raised)";
 
 const CHIP: Style = {
-	height: 28, paddingLeft: 9, paddingRight: 10, gap: 6, borderRadius: "control", flexDirection: "row", alignItems: "center",
+	height: 28, paddingLeft: 10, paddingRight: 11, gap: 6, borderRadius: "full", flexDirection: "row", alignItems: "center",
 	border: "1px solid border", backgroundColor: "raised", color: "text",
 	hover: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" }, checked: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" },
 	// No ring of its own: Swarm's shows as the keys reach it, not as a
@@ -245,7 +245,7 @@ const CHIP: Style = {
 	transition: { duration: 120, colors: true },
 };
 const SQUARE: Style = { ...CHIP, width: 28, paddingLeft: 0, paddingRight: 0, justifyContent: "center" };
-const CHIP_PHONE: Style = { ...CHIP, height: 34, paddingLeft: 11, paddingRight: 12 };
+const CHIP_PHONE: Style = { ...CHIP, height: 34, paddingLeft: 12, paddingRight: 13 };
 const SQUARE_PHONE: Style = { ...SQUARE, width: 34, height: 34 };
 
 /** What the panel changes an issue with. */
@@ -393,7 +393,7 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 				</ui.box>
 			);
 			blocks.push(
-				<ui.box key={"table" + i} style={{ borderRadius: "control", border: "1px solid border", overflow: "hidden" }}>
+				<ui.box key={"table" + i} style={{ borderRadius: "card", border: "1px solid border", overflow: "hidden" }}>
 					{row(head, 0, true)}
 					{body.map((r, n) => row(r, n + 1, false))}
 				</ui.box>,
@@ -410,7 +410,7 @@ export function Markdown({ md, onTask, image, mention }: { md: string; onTask?: 
 			for (i++; i < lines.length && !lines[i]!.startsWith("```"); i++) code.push(lines[i]!);
 			i++;
 			blocks.push(
-				<ui.scroll key={"code" + i} style={{ maxHeight: 320, overflowX: "auto", padding: "s4 s5", borderRadius: "control", backgroundColor: "field", border: "1px solid border" }}>
+				<ui.scroll key={"code" + i} style={{ maxHeight: 320, overflowX: "auto", padding: "s4 s5", borderRadius: "card", backgroundColor: "field", border: "1px solid border" }}>
 					<ui.text style={{ fontFamily: "mono", fontSize: "small", whiteSpace: "pre", userSelect: "text" }}>{code.join("\n")}</ui.text>
 				</ui.scroll>,
 			);

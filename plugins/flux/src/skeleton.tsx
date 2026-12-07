@@ -19,7 +19,7 @@ const TITLES: `${number}%`[] = ["78%", "56%", "88%", "64%", "72%", "48%"];
 /** A card's shape, as tall as the card it stands for: its key, its status and title, its fields, the day it was made. */
 export function CardBones({ n = 0 }: { n?: number }) {
 	return (
-		<ui.box style={{ width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: 8, backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.05)" }}>
+		<ui.box style={{ width: "100%", flexDirection: "row", gap: 8, paddingLeft: 12, paddingRight: 12, paddingTop: 10, paddingBottom: 10, borderRadius: "card", backgroundColor: "overlay", border: "1px solid edge" }}>
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 0 }}>
 				<ui.box style={{ flexDirection: "row", alignItems: "center", height: 16 }}>
 					<Bone width={52} height={8} />
@@ -65,7 +65,7 @@ export function BoardBones({ edge }: { edge: number }) {
 	return (
 		<ui.box label="Loading Flux…" style={{ flex: 1, minHeight: 0, flexDirection: "row", gap: 20, overflow: "hidden", alignItems: "stretch", paddingLeft: edge, paddingRight: edge, paddingTop: 16, paddingBottom: 32, media: [{ minWidth: 768, style: { paddingLeft: 20, paddingRight: 20 } }] }}>
 			{[5, 3, 4, 2].map((cards, column) => (
-				<ui.box key={"col" + column} style={{ width: 346, flexShrink: 0, height: "100%", overflow: "hidden", gap: 6, padding: 8, borderRadius: 14, backgroundColor: "color-mix(in srgb, text 4%, bg)" }}>
+				<ui.box key={"col" + column} style={{ width: 346, flexShrink: 0, height: "100%", overflow: "hidden", gap: 6, padding: 8, borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)" }}>
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", height: 32, flexShrink: 0, paddingLeft: 8, paddingRight: 8 }}>
 						<Bone width={16} height={16} round />
 						<Bone width={[72, 88, 64, 96][column]!} height={12} />
@@ -98,7 +98,7 @@ export function IssueBones() {
 		<ui.box label="Loading the issue…" style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
 			<ui.box style={{ flexDirection: "row", gap: 40, width: "100%", maxWidth: 928, alignSelf: "center", paddingLeft: 16, paddingRight: 16, paddingTop: 24, media: [{ minWidth: 700, style: { paddingLeft: 32, paddingRight: 32, paddingTop: 40 } }] }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 14 }}>
-					<Bone width="66%" height={28} style={{ borderRadius: 6 }} />
+					<Bone width="66%" height={28} style={{ borderRadius: "control" }} />
 					<Bone width="34%" height={12} />
 					<ui.box style={{ gap: 10, marginTop: 24 }}>
 						<Bone width="100%" height={10} />
