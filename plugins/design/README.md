@@ -2,8 +2,9 @@
 
 Designs the agents draw on a canvas beside each thread, after Synara
 Design and Claude Code's `/design` (docs/references.md): frames
-(artboards) of static HTML and CSS, which the user pans, zooms,
-selects, edits and comments on, and the agents read and revise.
+(artboards) of HTML and CSS, which the user pans, zooms, selects, edits,
+comments on and plays (their scripts, animations and links to other
+frames running), and the agents read, revise and play too.
 
 The canvas is a page in the user's window while one of Swarm's is open
 on a computer: the window's own web view (`swarm.webview`, placed with
@@ -39,14 +40,57 @@ the lists' small pictures) is always Chromium's.
   (bold, italic, underline, a color) as a span; copies, cuts, pastes,
   duplicates and reorders elements from the keys.
 - **What a frame may hold**: the canvas cleans what an agent writes
-  with the browser's own parser (`sanitize`): scripts, event handlers,
-  iframes, media, links to stylesheets other than Google Fonts and
-  every address that isn't a `data:` picture or one of the design's
-  own (`asset:NAME`) are taken out, and listed in the tool's result.
-  Then two more walls: the iframe is sandboxed without scripts, and its
-  document carries a Content-Security-Policy that loads nothing but
-  Google Fonts. An exported page is cleaned a second time and keeps
-  that policy.
+  with the browser's own parser (`sanitize`): iframes, media, links to
+  stylesheets other than Google Fonts, scripts from anywhere but the
+  package CDNs (jsDelivr, unpkg, cdnjs, esm.sh), SVG animations of an
+  address, a handler or a script, and every address that isn't a
+  `data:` picture or one of the design's own (`asset:NAME`) are taken
+  out, and listed in the tool's result. Scripts and handlers are kept
+  inert while the frame is edited, two walls apart: a script's type is
+  one no engine runs (`text/x-design-script`, its own beside it as
+  `data-type`), a handler is `data-js-onclick`; and the document's
+  Content-Security-Policy runs no script and loads nothing but Google
+  Fonts (the edited iframe has `allow-same-origin allow-scripts` for the
+  stage's own listeners, which WebKit needs: so these walls are what
+  keeps a frame's script from the canvas). A script's element can't
+  have its text or attributes set, only be replaced (and cleaned again).
+  A still picture or export is cleaned a second time and keeps that
+  policy; its finite CSS animations are finished before it's taken, the
+  endless ones paused.
+- **Played** (`play` in `stage.txt`): a second iframe over the frame,
+  of its document with the scripts' types and the handlers back, under
+  a policy that runs inline scripts and the CDNs' and loads nothing
+  else (`connect-src` data and blob only, `form-action 'none'`), and
+  sandboxed `allow-scripts allow-forms` without `allow-same-origin`: a
+  frame of no origin, which reaches nothing of the canvas's and has no
+  storage. A runtime runs first in it: `data-goto` and `design.goto()`
+  post a message the canvas acts on (another frame played, the camera
+  following; one on another page through the plugin, `goto`), its
+  errors and `console.error`s are posted to the canvas, which tells the
+  plugin (`playlog`; the agent hears them once in `design_status`, the
+  inspector shows the last), and the tweaks come to it as messages. The
+  canvas takes messages from the played frame's window alone. Esc, the
+  frame's ▶ (■ while played), the tools' Play and the inspector stop
+  and start it; an agent's change to the frame plays it again from the
+  start.
+- **Tweaks**: a frame's controls, kept in its document as `<script
+  type="application/json" data-tweaks>` (data, which no engine runs):
+  each sets a CSS variable `--id` in a `<style id="design-tweaks">` and,
+  for a choice or a toggle, an attribute on `<html>` (a name the canvas
+  reads is refused). Values are cleaned for CSS (colors by pattern,
+  numbers clamped, text quoted). The inspector's change is shown at
+  once and kept as one edit 400 ms after the last.
+- **An agent's play** (`playRun`, `design_play`): Chromium's page of its
+  own, scripts on, the frame's played document loaded at its size;
+  `Fetch` intercepts every request and fails what isn't a font, a CDN's
+  library or `data:`/`blob:` (a navigation too). Steps go in as real
+  input (`Input.dispatchMouseEvent`, `insertText`, keys), each found by
+  id, CSS selector or text; a followed link loads that frame's played
+  document. What the runtime logged, pictures where asked and at the
+  end, and with `keep` the document as it ended (scripts taken out) as
+  a new frame. 40 steps, 8 pictures, 90 s at most.
+- **Prototype export**: every frame's played document in one page, each
+  shown in turn in a sandboxed iframe as its links go, scaled to fit.
 - **In the window** (`engine.ts`): a page of the plugin's own
   (`swarm.webview.open`, its session `design`), in the window the user
   used last; the panel places it with `ui.webview`, and the tools and
@@ -124,7 +168,7 @@ the lists' small pictures) is always Chromium's.
   document is read when a canvas opens it.
 - **Agents** (`ops.ts`, `tools.ts`, `cli.ts`): `design_status`,
   `design_create`, `design_open`, `design_frame`, `design_read`,
-  `design_edit`, `design_layout`, `design_screenshot`,
+  `design_edit`, `design_layout`, `design_screenshot`, `design_play`,
   `design_comments`, `design_asset`, `design_export`; `swarm design …`
   the same from a shell, with `select`, `undo`, `redo`, `doctor`,
   `download` and `clear`. Elements have ids (`data-d="e12"`) that reads

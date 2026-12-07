@@ -5,11 +5,11 @@
 // (store.ts's turns), so the turn's card in the timeline can put it back.
 import { call, fs, ui } from "swarm";
 import { ChromiumError } from "./chromium";
-import { bump, cantDraw, capture, message, peek, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Selection, type Session } from "./engine";
+import { bump, cantDraw, capture, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type PlayDoc, type PlayStep, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
 
-export type Out = { text: string; image?: Uint8Array };
+export type Out = { text: string; image?: Uint8Array; images?: Uint8Array[] };
 
 const DEVICES: Record<string, [number, number]> = { desktop: [1440, 900], laptop: [1280, 800], tablet: [768, 1024], phone: [390, 844] };
 
@@ -219,8 +219,17 @@ export async function status(thread: string, all = false, design?: string): Prom
 	if (own) {
 		lines.push(...summary(own, !design));
 		const sel = selectionLine(own);
-		if (sel) lines.push(`The user has selected ${sel}.`);
+		const s = peek(own.id);
+		const playing = s?.playing ? own.frames.find((f) => f.id === s.playing) : undefined;
+		if (playing) lines.push(`The user is playing frame ${playing.id} "${playing.title}" on the canvas.`);
+		else if (sel) lines.push(`The user has selected ${sel}.`);
 		if (own.open) lines.push(`${own.open} open comment${own.open === 1 ? "" : "s"} (design_comments reads them).`);
+		const fresh = s ? s.playLog.filter((l) => l.n > s.playTold) : [];
+		if (s && fresh.length) {
+			// Told once: what the frames' scripts said wrong as the user played them.
+			lines.push("As the user played the design, its scripts said:", ...fresh.slice(-8).map((l) => `- frame ${l.frame}, ${l.level}: ${l.text}`));
+			s.playTold = fresh[fresh.length - 1]!.n;
+		}
 	} else {
 		lines.push("This thread has no design yet. design_create starts one: read the design skill first, and post your brief before drawing.");
 	}
@@ -287,11 +296,11 @@ function sizeFrom(o: { device?: string; width?: number; height?: number | string
 	return { w, h };
 }
 
-type PutResult = { frame: FrameDoc; dropped: string[]; contentHeight: number; top: { id: string; tag: string; text: string }[] };
+type PutResult = { frame: FrameDoc; dropped: string[]; lively: boolean; tweaks: number; contentHeight: number; top: { id: string; tag: string; text: string }[] };
 
 const droppedLines = (dropped: string[]) => (dropped.length ? ["Left out (nothing else changed):", ...dropped.map((d) => `- ${d}`)] : []);
 
-export type Put = { design?: string; frame?: string; page?: string; title?: string; device?: string; width?: number; height?: number | string; html: string; fonts?: string[]; x?: number; y?: number };
+export type Put = { design?: string; frame?: string; page?: string; title?: string; device?: string; width?: number; height?: number | string; html: string; fonts?: string[]; x?: number; y?: number; tweaks?: unknown[] };
 
 /** Draws a frame from an agent's HTML: a new one, or one's document replaced. */
 export async function putFrame(thread: string, o: Put): Promise<Out> {
@@ -307,7 +316,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 		// A new frame goes on the page named, else the one the canvas shows; one redrawn stays where it is unless told.
 		const page = have && !o.page ? have.page : await pageFor(w, o.page, s.pageId);
 		const at = have ? null : await store.nextPlace(w.id, page);
-		const r = await stage<PutResult>(s, "put", { id, page, title: o.title ? store.cleanTitle(o.title, "") : undefined, html: o.html, fonts: o.fonts, w: z?.w ?? have?.w, h: z?.h ?? have?.h, x: o.x ?? at?.x, y: o.y ?? at?.y });
+		const r = await stage<PutResult>(s, "put", { id, page, title: o.title ? store.cleanTitle(o.title, "") : undefined, html: o.html, fonts: o.fonts, tweaks: o.tweaks, w: z?.w ?? have?.w, h: z?.h ?? have?.h, x: o.x ?? at?.x, y: o.y ?? at?.y });
 		try {
 			await record(s, have ? `Agent: redraw ${r.frame.title}` : `Agent: draw ${r.frame.title}`, [r.frame]);
 		} catch (e) {
@@ -328,6 +337,8 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 				over ? `Its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame, which clips it: design_layout with height "fit" (or a height), unless it's meant to scroll.` : "",
 				r.top.length ? `Its top elements: ${r.top.map((e) => `#${e.id} <${e.tag}>`).join(", ")}${r.top.length >= 30 ? ", …" : ""}. design_read gives the rest.` : "It's empty.",
 				...droppedLines(r.dropped),
+				r.tweaks ? `Its ${r.tweaks} tweak${r.tweaks === 1 ? "" : "s"} show in the inspector, for the user to try.` : "",
+				r.lively ? "It has scripts or links, which run only when it's played: the user plays it with ▶ on its corner. A picture shows it as it's drawn, before any script: try it with design_play." : "",
 				store.weightNote(w, page),
 				"Look at it before going on: design_screenshot.",
 			]
@@ -611,6 +622,41 @@ export async function screenshot(thread: string, o: { design?: string; frame?: s
 	return { text: lines.join("\n"), image: p.bytes };
 }
 
+export type Play = { design?: string; frame?: string; steps?: PlayStep[]; scale?: number; show?: boolean; keep?: string };
+
+/** Plays a frame as the user would, in Chromium: its scripts run, the steps clicked and typed, pictures as it goes. */
+export async function play(thread: string, o: Play): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const f = frameOf(w, o.frame);
+	const s = await session(w.id);
+	const docOf = async (ref: string): Promise<PlayDoc | null> => {
+		let m;
+		try {
+			m = frameOf(w, ref);
+		} catch {
+			return null;
+		}
+		const d = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", m.id, true);
+		return { id: m.id, title: d.title, html: d.html, w: d.w, h: d.h };
+	};
+	const start = await docOf(f.id);
+	if (!start) throw new DesignError(`There's no frame ${f.id}.`);
+	if (!Array.isArray(o.steps ?? [])) throw new DesignError("steps is a list: [{click: \"e12\"}, {wait: 300, shot: true}]");
+	const r = await playRun(start, o.steps ?? [], docOf, { scale: o.scale === 2 ? 2 : 1, keep: !!o.keep });
+	const lines = [`Played frame ${f.id} "${f.title}" ${size(f)}, its scripts running.`, ...r.lines];
+	if (r.at.id !== f.id) lines.push(`It ended on frame ${r.at.id} "${r.at.title}".`);
+	lines.push(r.log.length ? "What its scripts said wrong (fix these):" : "Its scripts said nothing wrong.", ...r.log.map((l) => `- ${l.level}: ${l.text}`));
+	lines.push(`${r.shots.length} picture${r.shots.length === 1 ? "" : "s"}, in order: ${r.shots.map((x) => x.label).join("; ")}.`);
+	if (o.keep && r.kept) {
+		const at = w.frames.find((m) => m.id === r.at.id) ?? f;
+		const kept = await putFrame(thread, { design: w.id, title: o.keep, html: `<style>${r.kept.css}</style>${r.kept.html}`, width: at.w, height: at.h, page: w.pages.find((p) => p.id === at.page)?.title });
+		lines.push(`Kept how it ended as a frame of its own: ${kept.text.split("\n")[0]}`);
+	}
+	const last = r.shots[r.shots.length - 1];
+	if (o.show && thread && last) lines.push(await shown(thread, last.bytes, `${w.title}: ${r.at.title}, played`));
+	return { text: lines.join("\n"), images: r.shots.map((x) => x.bytes) };
+}
+
 const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", avif: "image/avif", svg: "image/svg+xml" };
 
 const isAbsolute = (p: string) => p.startsWith("/") || p.startsWith("~") || /^[A-Za-z]:[\\/]/.test(p);
@@ -644,10 +690,15 @@ export type Export = { design?: string; frame?: string; format?: string; path?: 
 /** A frame's bytes in a format: what an export writes, or the window saves. */
 export async function exported(w: Work, frame: string, format: string): Promise<{ bytes: Uint8Array | string; ext: string; title: string }> {
 	const s = await session(w.id);
-	const doc = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", frame);
-	if (format === "html") return { bytes: doc.html, ext: "html", title: doc.title };
+	if (format === "prototype") {
+		const p = await stage<{ html: string; title: string }>(s, "prototype", frame);
+		return { bytes: p.html, ext: "html", title: p.title };
+	}
+	const doc = await stage<{ html: string; w: number; h: number; title: string; lively: boolean }>(s, "document", frame);
+	// A page that does something keeps doing it: its scripts and handlers live, as when it's played.
+	if (format === "html") return { bytes: doc.lively ? (await stage<{ html: string }>(s, "document", frame, true)).html : doc.html, ext: "html", title: doc.title };
 	if (format === "pdf") return { bytes: await capture(doc, { format: "pdf" }), ext: "pdf", title: doc.title };
-	if (format !== "png") throw new DesignError(`${format} isn't a format a frame exports as: png, pdf or html.`);
+	if (format !== "png") throw new DesignError(`${format} isn't a format a frame exports as: png, pdf, html, or prototype (every frame of the design in one page that plays, from this one).`);
 	const scale = doc.w * doc.h * 4 > 24_000_000 ? 1 : 2;
 	return { bytes: await capture(doc, { scale, format: "png" }), ext: "png", title: doc.title };
 }
@@ -659,6 +710,7 @@ export async function exportFrame(thread: string, o: Export, dir: string): Promi
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
 	const format = String(o.format ?? (o.path?.split(".").pop() ?? "png")).toLowerCase();
+	if (format === "prototype" && o.path && !/\.html?$/i.test(o.path)) throw new DesignError("A prototype is an HTML page: give a path ending in .html.");
 	const out = await exported(w, f.id, format);
 	const path = join(dir, o.path?.trim() || `${fileName(f.title)}.${out.ext}`);
 	try {
@@ -667,7 +719,8 @@ export async function exportFrame(thread: string, o: Export, dir: string): Promi
 	} catch (e) {
 		throw new DesignError(`Couldn't write ${path}: ${message(e)}`);
 	}
-	return { text: `Wrote frame ${f.id} "${f.title}" to ${path}${format === "html" ? ": one self-contained page, its element ids kept as data-d" : ""}.` };
+	const what = format === "prototype" ? `the design, from frame ${f.id} "${f.title}", as one page that plays (its links go from frame to frame)` : `frame ${f.id} "${f.title}"`;
+	return { text: `Wrote ${what} to ${path}${format === "html" ? ": one self-contained page, its element ids kept as data-d" : ""}.` };
 }
 
 // ---- comments ----

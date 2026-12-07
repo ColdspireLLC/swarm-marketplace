@@ -3,7 +3,7 @@
 	"id": "design",
 	"name": "Design",
 	"version": "0.3.2",
-	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and export as PNG, PDF or HTML. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots and exports.",
+	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and play: a frame's scripts, animations and links to other frames run when you press its ▶, sandboxed, and the agent's tweaks (colors, sizes, choices) show as controls to try. Export a frame as PNG, PDF or HTML, or the whole design as one page that plays. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots, plays and exports.",
 	"adds": [
 		"Side panel",
 		"App page",
@@ -188,7 +188,7 @@
 					"html": {
 						"type": "string",
 						"minLength": 1,
-						"description": "The frame's HTML and CSS: a document or a fragment. 400 KB at most."
+						"description": "The frame's HTML and CSS: a document or a fragment. 400 KB at most. Scripts (inline, or from cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com, esm.sh), handlers and data-goto links are kept and run only when the frame is played."
 					},
 					"title": {
 						"type": "string",
@@ -243,6 +243,60 @@
 					"page": {
 						"type": "string",
 						"description": "The page of the design it goes on, by its title: made if there's none. Left out: the page the canvas shows. Pages keep flows or drafts apart; most designs need only the first."
+					},
+					"tweaks": {
+						"type": "array",
+						"maxItems": 24,
+						"description": "Controls the user gets in the inspector to try the frame's variations live, each setting a CSS variable --id the frame's CSS uses (and, played, design.tweaks.id with a \"tweak\" event). A choice also sets data-ID=\"option\" on <html>, a toggle data-ID when on. Replaces the frame's tweaks.",
+						"items": {
+							"type": "object",
+							"properties": {
+								"id": {
+									"type": "string",
+									"description": "Its CSS variable's name without --: accent"
+								},
+								"label": {
+									"type": "string"
+								},
+								"type": {
+									"type": "string",
+									"enum": [
+										"color",
+										"number",
+										"choice",
+										"toggle",
+										"text"
+									]
+								},
+								"value": {
+									"description": "Its value at first"
+								},
+								"min": {
+									"type": "number"
+								},
+								"max": {
+									"type": "number"
+								},
+								"step": {
+									"type": "number"
+								},
+								"unit": {
+									"type": "string",
+									"description": "A number's: px, %, ms, rem…"
+								},
+								"options": {
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"description": "A choice's, 2 to 12"
+								}
+							},
+							"required": [
+								"id",
+								"type"
+							]
+						}
 					}
 				},
 				"required": [
@@ -343,7 +397,9 @@
 										"duplicate",
 										"add_css",
 										"set_css",
-										"add_font"
+										"add_font",
+										"set_tweaks",
+										"set_tweak"
 									]
 								},
 								"id": {
@@ -490,6 +546,96 @@
 			}
 		},
 		{
+			"title": "Play a frame",
+			"readOnly": false,
+			"presentation": {
+				"label": {
+					"pending": "Playing the design",
+					"completed": "Played the design"
+				},
+				"icon": "play",
+				"tint": "muted"
+			},
+			"name": "play",
+			"description": "Play a frame as the user would with ▶, in a browser with its scripts running: click, hover, type, press keys, scroll and wait, with a picture where a step says shot and one at the end. Links (data-goto, design.goto) go to the frame they name. Says what each step did and what the scripts said wrong (errors, refused loads). Use it to check a prototype's interactions, states and animations; keep saves how it ended as a new static frame.",
+			"input": {
+				"type": "object",
+				"properties": {
+					"frame": {
+						"type": "string",
+						"description": "A frame's id (f1) or its title. Left out: the design's only frame."
+					},
+					"steps": {
+						"type": "array",
+						"maxItems": 40,
+						"description": "In order. An element is named by its id (e12), a CSS selector, or its text (\"Sign in\").",
+						"items": {
+							"type": "object",
+							"properties": {
+								"click": {
+									"type": "string",
+									"description": "Click this element."
+								},
+								"hover": {
+									"type": "string",
+									"description": "Put the pointer over this element."
+								},
+								"type": {
+									"type": "string",
+									"description": "Type this text, into the element focused or the one named by into."
+								},
+								"into": {
+									"type": "string"
+								},
+								"key": {
+									"type": "string",
+									"description": "A key: Enter, Escape, Tab, ArrowDown, Shift+Tab…"
+								},
+								"scroll": {
+									"type": "number",
+									"description": "Scroll by this many pixels down (negative up), over the element named by at or the middle."
+								},
+								"at": {
+									"type": "string"
+								},
+								"wait": {
+									"type": "number",
+									"minimum": 0,
+									"maximum": 10000,
+									"description": "Wait this many milliseconds: for an animation, a timer."
+								},
+								"shot": {
+									"type": "boolean",
+									"description": "Take a picture after this step."
+								}
+							}
+						}
+					},
+					"scale": {
+						"type": "number",
+						"enum": [
+							1,
+							2
+						],
+						"description": "2 draws the pictures twice as large."
+					},
+					"keep": {
+						"type": "string",
+						"description": "Also keep how it ended as a new frame of this title: a state drawn by its scripts, as a static frame to edit."
+					},
+					"show": {
+						"type": "boolean",
+						"description": "Also give a Markdown image line of the last picture, to show the user in your reply."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
 			"name": "comments",
 			"title": "The design's comments",
 			"description": "The design's open comments, each with its number, the frame and element it's on, and its replies: what the user asks to change. reply with text answers one by its number; resolve closes one once what it asks is done; frame with text (and element) adds a comment of your own, a question for the user where it applies. all lists the resolved ones too.",
@@ -597,8 +743,10 @@
 						"enum": [
 							"png",
 							"pdf",
-							"html"
-						]
+							"html",
+							"prototype"
+						],
+						"description": "png when left out. html keeps a frame's scripts running; prototype is every frame of the design in one page that plays, starting at this frame, its links going from frame to frame."
 					},
 					"path": {
 						"type": "string",

@@ -47,8 +47,24 @@
 	const FONT_CSS = "https://fonts.googleapis.com/";
 	const FONT_FILES = "https://fonts.gstatic.com/";
 	const CSP = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data: blob:";
-	/** Elements that run, load or embed something: left out, with what's in them. */
-	const DROP = new Set(["script", "noscript", "iframe", "frame", "frameset", "object", "embed", "applet", "meta", "base", "link", "title", "audio", "video", "source", "track", "template", "portal", "math", "foreignobject", "animate", "animatemotion", "animatetransform", "set", "handler", "listener"]);
+	/** Where a played frame's scripts may come from, beside its own: the package CDNs, a library at a time. */
+	const CDNS = ["https://cdn.jsdelivr.net/", "https://unpkg.com/", "https://cdnjs.cloudflare.com/", "https://esm.sh/"];
+	/**
+	 * A frame played: its scripts run, in a frame of no origin (sandboxed without allow-same-origin), which
+	 * reaches nothing of the canvas's and loads nothing but fonts, the CDNs' libraries and its own pictures.
+	 */
+	const PLAY_CSP = `default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: ${CDNS.join(" ")}; style-src 'unsafe-inline' https://fonts.googleapis.com ${CDNS.join(" ")}; font-src https://fonts.gstatic.com data: ${CDNS.join(" ")}; img-src data: blob:; media-src data: blob:; worker-src blob:; connect-src data: blob:; form-action 'none'`;
+	/** A script as a frame keeps it: never run while it's edited, whatever a policy says. Played, it has its own type back. */
+	const INERT = "text/x-design-script";
+	const SCRIPT_TYPES = new Set(["", "text/javascript", "application/javascript", "module", "text/babel", "importmap"]);
+	const DATA_TYPES = new Set(["application/json"]);
+	/** An event handler written on an element, kept under this prefix until the frame is played. */
+	const HANDLER = "data-js-";
+	/** Elements that load or embed something: left out, with what's in them. */
+	const DROP = new Set(["noscript", "iframe", "frame", "frameset", "object", "embed", "applet", "meta", "base", "link", "title", "audio", "video", "source", "track", "template", "portal", "math", "foreignobject", "handler", "listener"]);
+	/** SVG's own animations, kept but for what they'd animate into an address, a handler or a script. */
+	const SMIL = new Set(["animate", "animatemotion", "animatetransform", "set"]);
+	const cdnUrl = (u) => CDNS.some((c) => u.startsWith(c));
 	const URL_ATTRS = new Set(["src", "href", "xlink:href", "poster", "data", "action", "formaction", "background", "srcset", "ping", "manifest", "codebase", "longdesc", "usemap"]);
 	const NEVER_ATTRS = new Set(["srcdoc", "sandbox", "contenteditable", "autofocus", "target", "nonce", "integrity", "data-asset", "is"]);
 	const IMAGE = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)[;,]/i;
@@ -101,19 +117,34 @@
 				el.remove();
 				continue;
 			}
+			if (tag === "script") {
+				inertScript(el, out);
+				continue;
+			}
 			if (DROP.has(tag)) {
-				if (tag !== "meta" && tag !== "base") out.dropped.push(`<${tag}> (designs are static)`);
+				if (tag !== "meta" && tag !== "base") out.dropped.push(`<${tag}> (${tag === "video" || tag === "audio" ? "no media" : "a frame embeds nothing"})`);
+				el.remove();
+				continue;
+			}
+			// An SVG element's attributes keep their case: attributeName.
+			const animates = SMIL.has(tag) ? el.getAttribute("attributeName") || el.getAttribute("attributename") || "" : "";
+			if (SMIL.has(tag) && (!animates || /href|^on|^src$|^type$|^style$/i.test(animates.trim()))) {
+				out.dropped.push(`<${tag}> of ${animates ? short(animates) : "no attribute"}`);
 				el.remove();
 				continue;
 			}
 			for (const a of [...el.attributes]) {
 				const name = a.name.toLowerCase();
 				const value = a.value.trim();
-				if (name.startsWith("on") || NEVER_ATTRS.has(name)) {
+				if (name.startsWith("on")) {
+					// A handler, kept for when the frame is played; never on the element while it's edited.
 					el.removeAttribute(a.name);
-					if (name.startsWith("on")) out.dropped.push(`${name} on <${tag}> (designs are static)`);
+					if (/^on[a-z]+$/.test(name)) el.setAttribute(HANDLER + name, a.value);
+					out.scripts = true;
+				} else if (NEVER_ATTRS.has(name)) {
+					el.removeAttribute(a.name);
 				} else if (URL_ATTRS.has(name)) {
-					if (tag === "a" && name === "href") el.setAttribute("href", "#");
+					if (tag === "a" && name === "href") el.setAttribute("href", value.startsWith("#") ? value : "#");
 					else if ((tag === "img" || tag === "image") && (name === "src" || name === "href" || name === "xlink:href") && ownUrl(value) && !value.startsWith("#")) continue;
 					else if (name.endsWith("href") && value.startsWith("#")) continue;
 					else {
@@ -133,10 +164,51 @@
 		}
 	}
 
+	/**
+	 * A script as a frame keeps it, in its place: its type made one no engine runs, its own kept beside it
+	 * for when the frame is played. One from an address that isn't a CDN's, or of a type that isn't
+	 * JavaScript (a module, JSX for Babel, an import map) or data, is left out.
+	 */
+	function inertScript(el, out) {
+		const raw = (el.getAttribute("type") || "").trim().toLowerCase();
+		const type = raw === INERT ? (el.getAttribute("data-type") || "").trim().toLowerCase() : raw;
+		const src = (el.getAttribute("src") || "").trim();
+		const keep = {};
+		if (DATA_TYPES.has(type)) {
+			// Data, which no engine runs: the tweaks' list, a prototype's JSON.
+			if (el.hasAttribute("data-tweaks")) keep["data-tweaks"] = "";
+			if (el.id) keep.id = el.id;
+		} else if (SCRIPT_TYPES.has(type) || type === "text/jsx") {
+			if (src && !cdnUrl(src)) {
+				out.dropped.push(`<script src="${short(src)}"> (scripts load from ${CDNS.map((c) => c.replace(/^https:\/\/|\/$/g, "")).join(", ")} only)`);
+				el.remove();
+				return;
+			}
+			keep.type = INERT;
+			if (type) keep["data-type"] = type === "text/jsx" ? "text/babel" : type;
+			if (src) keep.src = src;
+			for (const a of el.attributes) if (/^data-(?!d$|type$)[\w-]+$/.test(a.name) || a.name === "defer" || a.name === "async") keep[a.name] = a.value;
+			out.scripts = true;
+		} else {
+			out.dropped.push(`<script type="${short(type)}"> (scripts are JavaScript, a module, JSX or an import map)`);
+			el.remove();
+			return;
+		}
+		if (DATA_TYPES.has(type)) keep.type = type;
+		const id = el.getAttribute("data-d");
+		for (const a of [...el.attributes]) el.removeAttribute(a.name);
+		for (const [k, v] of Object.entries(keep)) el.setAttribute(k, v);
+		if (id && /^e\d+$/.test(id)) el.setAttribute("data-d", id);
+		// Its text can't end the element it's in.
+		if (/<\/script/i.test(el.textContent)) el.textContent = el.textContent.replace(/<\/(script)/gi, "<\\/$1");
+	}
+
 	/** A document or a fragment an agent wrote, as a frame keeps it. */
 	function sanitize(html) {
-		const out = { html: "", css: "", fonts: [], attrs: {}, title: "", dropped: [] };
+		const out = { html: "", css: "", fonts: [], attrs: {}, title: "", dropped: [], scripts: false };
 		const doc = new DOMParser().parseFromString(String(html ?? ""), "text/html");
+		// The head's scripts run first: at the body's start, as a frame keeps only its body.
+		doc.body.prepend(...doc.head.querySelectorAll("script"));
 		cleanTree(doc.documentElement, out);
 		const pick = (el, name) => el.getAttribute(name) || undefined;
 		out.attrs = { bodyClass: pick(doc.body, "class"), bodyStyle: pick(doc.body, "style"), htmlClass: pick(doc.documentElement, "class"), htmlStyle: pick(doc.documentElement, "style") };
@@ -162,10 +234,262 @@
 			(bare ? `<title>${esc(f.title || "")}</title>` : "") +
 			(f.fonts || []).map((u) => `<link rel="stylesheet" href="${esc(u)}">`).join("") +
 			`<style id="design-base">html{overflow:hidden}body{margin:0}</style>` +
-			`<style id="design-css">${css}</style></head>` +
+			`<style id="design-css">${css}</style><style id="design-tweaks"></style></head>` +
 			`<body${attr("class", a.bodyClass)}${attr("style", a.bodyStyle)}>${f.html || ""}</body></html>`
 		);
 	}
+
+	// ---- tweaks: controls an agent gives a frame, which set its CSS variables ----
+
+	const TWEAK_TYPES = ["color", "number", "choice", "toggle", "text"];
+	/** Names a tweak can't take: its attribute on <html> would be one the canvas reads. */
+	const TWEAK_RESERVED = new Set(["d", "type", "goto", "asset", "locked", "tweaks"]);
+	const COLOR = /^(#[0-9a-f]{3,8}|(rgb|rgba|hsl|hsla|oklch|oklab|lab|lch)\([\d\s.,%/+-]*\)|[a-z]{3,20})$/i;
+
+	/**
+	 * A frame's tweaks as kept: each an id (its CSS variable --id), a label, a type and a value, with a
+	 * number's range and unit and a choice's options. Strict for what an agent sets (a wrong one is an
+	 * error that says why); lenient for what's read back, which skips what it can't take.
+	 */
+	function cleanTweaks(list, strict) {
+		const fail = (why) => {
+			if (strict) throw new Error(why);
+			return null;
+		};
+		if (!Array.isArray(list)) return strict ? fail("tweaks is a list") || [] : [];
+		if (list.length > 24) fail("a frame takes 24 tweaks at most");
+		const seen = new Set();
+		const out = [];
+		for (const raw of list.slice(0, 24)) {
+			if (!raw || typeof raw !== "object") {
+				fail("each tweak is an object: {id, type, value}");
+				continue;
+			}
+			const id = String(raw.id || "").trim().replace(/^--/, "");
+			if (!/^[a-z][\w-]{0,31}$/i.test(id) || TWEAK_RESERVED.has(id.toLowerCase())) {
+				fail(`a tweak's id is a name of letters, digits, - and _ (its CSS variable is --id), not ${JSON.stringify(raw.id)}`);
+				continue;
+			}
+			if (seen.has(id)) {
+				fail(`two tweaks are --${id}`);
+				continue;
+			}
+			const type = String(raw.type || "").toLowerCase();
+			if (!TWEAK_TYPES.includes(type)) {
+				fail(`tweak --${id}'s type is one of ${TWEAK_TYPES.join(", ")}`);
+				continue;
+			}
+			const t = { id, type, label: String(raw.label || id).replace(/\s+/g, " ").trim().slice(0, 40) };
+			if (type === "number") {
+				t.min = Number.isFinite(Number(raw.min)) ? Number(raw.min) : 0;
+				t.max = Number.isFinite(Number(raw.max)) ? Number(raw.max) : 100;
+				if (t.max <= t.min) {
+					fail(`tweak --${id}'s max is above its min`);
+					continue;
+				}
+				t.step = Number(raw.step) > 0 ? Number(raw.step) : t.max - t.min <= 2 ? 0.01 : 1;
+				t.unit = /^[a-z%]{0,4}$/i.test(String(raw.unit ?? "")) ? String(raw.unit ?? "") : "";
+			}
+			if (type === "choice") {
+				t.options = (Array.isArray(raw.options) ? raw.options : []).map((o) => String(o).trim()).filter((o) => /^[\w .-]{1,32}$/.test(o)).slice(0, 12);
+				if (t.options.length < 2) {
+					fail(`tweak --${id} is a choice of 2 to 12 options, each a word or a few`);
+					continue;
+				}
+			}
+			const v = tweakValue(t, raw.value);
+			if (v === null) {
+				fail(`tweak --${id}'s value ${JSON.stringify(raw.value)} isn't a ${type === "choice" ? "one of its options" : type}`);
+				continue;
+			}
+			t.value = v;
+			seen.add(id);
+			out.push(t);
+		}
+		return out;
+	}
+
+	/** A value as a tweak of its type takes it, or null for one it doesn't. */
+	function tweakValue(t, v) {
+		if (t.type === "color") return typeof v === "string" && COLOR.test(v.trim()) ? v.trim() : v === undefined ? "#000000" : null;
+		if (t.type === "number") {
+			const n = v === undefined ? t.min : Number(v);
+			if (!Number.isFinite(n)) return null;
+			return Math.min(t.max, Math.max(t.min, n));
+		}
+		if (t.type === "choice") return v === undefined ? t.options[0] : t.options.includes(String(v)) ? String(v) : null;
+		if (t.type === "toggle") return v === undefined ? false : typeof v === "boolean" ? v : v === "true" || v === 1 ? true : v === "false" || v === 0 ? false : null;
+		return String(v ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, 200);
+	}
+
+	/** What a frame's tweaks set: its CSS variables, and the attributes on its <html> that a choice or a toggle sets. */
+	function tweakCss(list) {
+		const vars = list.map((t) => {
+			let v = t.value;
+			if (t.type === "number") v = `${v}${t.unit || ""}`;
+			else if (t.type === "toggle") v = v ? "1" : "0";
+			else if (t.type === "text" || (t.type === "choice" && !/^[\w-]+$/.test(v))) v = `"${String(v).replace(/[\\"]/g, "\\$&").replace(/</g, "\\3c ")}"`;
+			return `--${t.id}:${v}`;
+		});
+		return vars.length ? `:root{${vars.join(";")}}` : "";
+	}
+	const tweakAttrs = (list) => Object.fromEntries(list.filter((t) => t.type === "choice" || t.type === "toggle").map((t) => [`data-${t.id}`, t.type === "toggle" ? (t.value ? "" : null) : t.value]));
+	const tweakValues = (list) => Object.fromEntries(list.map((t) => [t.id, t.value]));
+
+	const tweaksEl = (doc) => doc.body && doc.body.querySelector("script[data-tweaks]");
+	/** The tweaks a document holds, in its <script type="application/json" data-tweaks>. */
+	function tweaksIn(doc) {
+		const el = tweaksEl(doc);
+		if (!el) return [];
+		try {
+			return cleanTweaks(JSON.parse(el.textContent || "[]"), false);
+		} catch {
+			return [];
+		}
+	}
+
+	/** Shows a document's tweaks: its variables and attributes set. */
+	function showTweaksIn(doc, list) {
+		const style = doc.getElementById("design-tweaks");
+		if (style) style.textContent = tweakCss(list);
+		for (const [name, v] of Object.entries(tweakAttrs(list))) v === null ? doc.documentElement.removeAttribute(name) : doc.documentElement.setAttribute(name, v);
+	}
+
+	/** Keeps a frame's tweaks in its document, shows them, and tells a playing copy of it. */
+	function writeTweaks(f, list) {
+		const doc = docOf(f);
+		let el = tweaksEl(doc);
+		const was = tweaksIn(doc);
+		for (const t of was) if (!list.some((n) => n.id === t.id)) doc.documentElement.removeAttribute(`data-${t.id}`);
+		if (!list.length) {
+			if (el) el.remove();
+		} else {
+			if (!el) {
+				el = doc.createElement("script");
+				el.setAttribute("type", "application/json");
+				el.setAttribute("data-tweaks", "");
+				doc.body.appendChild(el);
+				assignIds(f, el);
+			}
+			el.textContent = JSON.stringify(list).replace(/</g, "\\u003c");
+		}
+		showTweaksIn(doc, list);
+		if (state.play && state.play.f === f) sendTweaks(f, list);
+	}
+
+	// ---- a frame played: its scripts run, apart from the canvas ----
+
+	/**
+	 * What a played frame runs first: \`design.goto("Checkout")\` and elements with data-goto go to another
+	 * frame, \`design.back()\` to the one before; \`design.tweaks\` are the tweaks' values, and a "tweak" event
+	 * says they changed; errors and console.error go to the canvas, which tells the agent. Written as a
+	 * function to keep it readable; it runs as its text, in the played frame alone.
+	 */
+	function runtime(initial) {
+		const top = parent === window;
+		const post = (m) => {
+			if (top) return;
+			try {
+				parent.postMessage(Object.assign({ design: 1 }, m), "*");
+			} catch (e) {
+				// gone
+			}
+		};
+		const go = (to) => {
+			to = String(to == null ? "" : to);
+			if (top) window.__designGo = to;
+			post({ t: "goto", to });
+		};
+		const tweaks = Object.assign({}, initial);
+		window.design = { goto: go, back: () => go("back"), tweaks, playing: true };
+		addEventListener("click", (e) => {
+			const el = e.target && e.target.closest ? e.target.closest("[data-goto]") : null;
+			if (!el || e.defaultPrevented) return;
+			e.preventDefault();
+			go(el.getAttribute("data-goto"));
+		});
+		const log = (top ? (window.__designLog = []) : null);
+		const say = (level, args) => {
+			const text = Array.prototype.map
+				.call(args, (a) => {
+					try {
+						return typeof a === "string" ? a : a instanceof Error ? a.message : JSON.stringify(a);
+					} catch (e) {
+						return String(a);
+					}
+				})
+				.join(" ")
+				.slice(0, 500);
+			// What a library says of itself, not of the frame: Babel's in-browser build, React's development one.
+			if (/in-browser Babel transformer|Download the React DevTools/.test(text)) return;
+			if (log && log.length < 50) log.push({ level, text });
+			post({ t: "log", level, text });
+		};
+		for (const level of ["error", "warn"]) {
+			const was = console[level];
+			console[level] = function () {
+				say(level, arguments);
+				return was.apply(console, arguments);
+			};
+		}
+		addEventListener("error", (e) => say("error", [(e.message || "Error") + (e.lineno ? ` (line ${e.lineno})` : "")]));
+		addEventListener("unhandledrejection", (e) => say("error", ["Unhandled rejection: " + ((e.reason && e.reason.message) || e.reason)]));
+		addEventListener("message", (e) => {
+			const m = e.data;
+			if (top || e.source !== parent || !m || m.design !== 1 || m.t !== "tweaks") return;
+			const style = document.getElementById("design-tweaks");
+			if (style) style.textContent = String(m.css || "");
+			for (const [name, v] of Object.entries(m.attrs || {})) {
+				if (!/^data-[\w-]+$/.test(name)) continue;
+				v === null ? document.documentElement.removeAttribute(name) : document.documentElement.setAttribute(name, String(v));
+			}
+			for (const k of Object.keys(tweaks)) if (!(k in (m.values || {}))) delete tweaks[k];
+			Object.assign(tweaks, m.values || {});
+			dispatchEvent(new CustomEvent("tweak", { detail: Object.assign({}, tweaks) }));
+		});
+		post({ t: "ready" });
+	}
+
+	/** A frame's document with its pictures in it and its tweaks set: to draw alone, or to play. */
+	function finished(f, play) {
+		kept(f);
+		const doc = new DOMParser().parseFromString(compose(f, true), "text/html");
+		// Read from the document as kept: a frame asleep has no other.
+		const list = tweaksIn(doc);
+		// Parsed a second time, so what a first parse let through, a second catches before it leaves the canvas.
+		cleanTree(doc.body, { css: "", fonts: [], dropped: [] });
+		for (const img of doc.querySelectorAll('img[src^="asset:"], image[href^="asset:"]')) {
+			const name = img.localName === "img" ? "src" : "href";
+			const data = state.assets[img.getAttribute(name).slice(6)];
+			data ? img.setAttribute(name, data) : img.removeAttribute(name);
+		}
+		const css = doc.getElementById("design-css");
+		css.textContent = css.textContent.replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none")).replace(/<\/(style)/gi, "<\\/$1");
+		doc.getElementById("design-base").textContent = "body{margin:0}";
+		showTweaksIn(doc, list);
+		if (play) {
+			doc.querySelector('meta[http-equiv="Content-Security-Policy"]').setAttribute("content", PLAY_CSP);
+			for (const s of doc.querySelectorAll(`script[type="${INERT}"]`)) {
+				const type = s.getAttribute("data-type");
+				s.removeAttribute("data-type");
+				type ? s.setAttribute("type", type) : s.removeAttribute("type");
+			}
+			for (const el of doc.querySelectorAll("*")) {
+				for (const a of [...el.attributes]) {
+					if (!a.name.startsWith(HANDLER + "on")) continue;
+					el.removeAttribute(a.name);
+					el.setAttribute(a.name.slice(HANDLER.length), a.value);
+				}
+			}
+			const run = doc.createElement("script");
+			run.textContent = `(${runtime.toString()})(${JSON.stringify(tweakValues(list)).replace(/</g, "\\u003c")})`;
+			doc.querySelector('meta[http-equiv="Content-Security-Policy"]').after(run);
+		}
+		return "<!doctype html>" + doc.documentElement.outerHTML;
+	}
+
+	/** Whether a frame does anything played: scripts, handlers or links to other frames. Read from its HTML as kept, so one asleep says too. */
+	const lively = (f) => /<script[^>]*\stype="text\/x-design-script"|\sdata-goto="|\sdata-js-on[a-z]+="/.test(f.html || "");
 
 	// ---- the page ----
 
@@ -193,6 +517,8 @@
 		clip: "",
 		dark: false,
 		touched: false,
+		// The frame being played: {f, iframe, back: the frames gone to before it, log}.
+		play: null,
 	};
 
 	// A phone's engine lays out a page without a viewport as wide as what it shows, the frames out on the world too, and
@@ -212,6 +538,13 @@
 		#world{position:absolute;left:0;top:0;transform-origin:0 0}
 		.frame{position:absolute;background:#fff;box-shadow:0 0 0 1px var(--ring),0 1px 2px rgba(0,0,0,.04)}
 		.frame iframe{display:block;border:0;width:100%;height:100%;pointer-events:none;background:transparent}
+		.frame iframe.play{position:absolute;left:0;top:0;pointer-events:auto;background:#fff}
+		.frame.playing>iframe:not(.play){visibility:hidden}
+		.fp{pointer-events:auto;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:var(--label);transform:translate(-100%,calc(-100% - 4px));cursor:default}
+		.fp::before{content:"";position:absolute;inset:-6px}
+		.fp svg{width:10px;height:10px;fill:currentColor;pointer-events:none}
+		.fp.on{color:var(--on-accent,#fff);background:var(--accent)}
+		.box.playing{border:2px solid var(--accent)}
 		#ov{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;transform-origin:0 0}
 		#ov>*{position:absolute;box-sizing:border-box}
 		.ft{pointer-events:auto;font-size:11.5px;line-height:16px;height:20px;padding:0 1px;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--label);transform:translateY(-100%);cursor:default}
@@ -319,6 +652,7 @@
 		if (h.getAttribute("style")) attrs.htmlStyle = h.getAttribute("style");
 		f.attrs = attrs;
 		f.html = bodyHtml(f);
+		f.lively = lively(f);
 		return { id: f.id, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs, next: f.next, page: f.page || "" };
 	}
 
@@ -350,7 +684,8 @@
 		f.iframe = document.createElement("iframe");
 		// Scripts allowed for the stage's own listeners on what's edited: WebKit (the window's web view on macOS
 		// and Linux) runs none in a frame without them. The frame's own run none all the same: its CSP has no
-		// script-src (default-src 'none'), and its HTML is cleaned of scripts and their attributes.
+		// script-src (default-src 'none'), its scripts are of a type no engine runs, and its handlers are kept
+		// as data-js-on… until it's played, in a frame of its own.
 		f.iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
 		f.iframe.setAttribute("tabindex", "-1");
 		f.el.appendChild(f.iframe);
@@ -433,6 +768,8 @@
 					assignIds(f, doc.body);
 					showAssets(f, doc.body);
 					showCss(f);
+					showTweaksIn(doc, tweaksIn(doc));
+					f.lively = lively(f);
 					const fonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
 					// Fonts that never come (offline) don't hold the frame.
 					Promise.race([fonts, new Promise((r) => setTimeout(r, 4000))]).then(end, end);
@@ -450,6 +787,7 @@
 	function addFrame(data) {
 		// Asleep until it's woken (wake): its iframe is made then.
 		const f = { id: data.id, title: data.title || "Frame", x: data.x || 0, y: data.y || 0, w: data.w, h: data.h, html: data.html || "", css: data.css || "", fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "", live: false, loading: false, busy: 0, used: 0, iframe: null, ready: null };
+		f.lively = lively(f);
 		f.el = document.createElement("div");
 		f.el.className = "frame";
 		place(f);
@@ -462,6 +800,7 @@
 	function dropFrame(id) {
 		const f = state.frames.get(id);
 		if (!f) return;
+		if (state.play && state.play.f === f) stop();
 		if (f.loaded) f.loaded();
 		f.el.remove();
 		state.frames.delete(id);
@@ -623,8 +962,19 @@
 			t.className = "ft" + (on ? " on" : "");
 			t.dataset.frame = f.id;
 			t.textContent = f.title;
-			t.style.cssText = `left:${pt(r.x)}px;top:${pt(r.y)}px;max-width:${Math.max(40, pt(r.w))}px`;
+			// Its play button, at its other corner, where it has something to play: its scripts running, its links going.
+			const playing = !!(state.play && state.play.f === f);
+			t.style.cssText = `left:${pt(r.x)}px;top:${pt(r.y)}px;max-width:${Math.max(40, pt(r.w) - (playing || f.lively ? 24 : 0))}px`;
 			ov.appendChild(t);
+			if (!playing && !f.lively) continue;
+			const b = document.createElement("div");
+			b.className = "fp" + (playing ? " on" : "");
+			b.dataset.play = f.id;
+			b.title = playing ? `Stop ${f.title}` : `Play ${f.title}`;
+			b.innerHTML = playing ? '<svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg>' : '<svg viewBox="0 0 12 12"><path d="M3 1.8v8.4a.6.6 0 0 0 .9.5l6.9-4.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5z"/></svg>';
+			b.style.cssText = `left:${pt(r.x + r.w)}px;top:${pt(r.y)}px`;
+			ov.appendChild(b);
+			if (playing) box("box playing", r);
 		}
 		const h = state.hover;
 		if (h && state.frames.has(h.frame) && !(state.sel && state.sel.frame === h.frame && state.sel.ids.includes(h.id))) {
@@ -634,7 +984,9 @@
 		const s = state.sel;
 		if (s && state.frames.has(s.frame)) {
 			const f = frame(s.frame);
-			if (s.kind === "frame") {
+			if (s.kind === "frame" && state.play && state.play.f === f) {
+				// Played: its ring says it's selected, and it's sized when it's stopped.
+			} else if (s.kind === "frame") {
 				const r = frameRect(f);
 				box("box frame-sel" + (lifted() ? " lifted" : ""), r);
 				for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
@@ -810,7 +1162,7 @@
 		const s = state.sel;
 		if (!s || !state.frames.has(s.frame)) return null;
 		const f = frame(s.frame);
-		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor };
+		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor, tweaks: tweaksIn(docOf(f)), lively: lively(f), playing: !!(state.play && state.play.f === f) };
 		const items = [];
 		for (const id of s.ids) {
 			try {
@@ -1110,6 +1462,11 @@
 			return;
 		}
 		if (e.button !== 0) return;
+		if (t && t.dataset.play) {
+			if (state.play && state.play.f.id === t.dataset.play) stop();
+			else play(t.dataset.play);
+			return;
+		}
 		if (e.pointerType === "touch" && !(t && (t.dataset.pin || t.dataset.handle))) {
 			// A finger pans; what it taps is picked as it lifts, if it didn't move. On what's selected, or on a
 			// frame's title, it picks that up once held still a moment, so a pan that starts there moves nothing.
@@ -1415,6 +1772,12 @@
 
 	addEventListener("keydown", (e) => {
 		if (state.editing) return;
+		if (state.play && e.key === "Escape") {
+			stop();
+			return;
+		}
+		// The frame played is selected to show its tweaks, not to be deleted by a key that missed it.
+		if (state.play && state.sel && state.sel.kind === "frame" && state.sel.frame === state.play.f.id && (e.key === "Delete" || e.key === "Backspace")) return;
 		const mod = e.ctrlKey || e.metaKey;
 		const k = e.key;
 		if (k === " ") {
@@ -1498,6 +1861,7 @@
 		}
 	});
 	let nudge = 0;
+	let tweaking = 0;
 
 	addEventListener("keyup", (e) => {
 		if (e.key === " ") space = false;
@@ -1516,6 +1880,105 @@
 		draw();
 		tell({ t: "tool", tool: state.tool });
 	}
+
+	// ---- playing ----
+
+	/**
+	 * Plays a frame: a second iframe over it, of the same document with its scripts and handlers live, in
+	 * a frame of no origin that reaches nothing of this page's but the messages it posts. how: "goto"
+	 * keeps the frame played before to go back to, "back" goes back, "again" plays it from the start.
+	 */
+	function play(id, how) {
+		const f = frame(id);
+		if (state.editing) endText(true);
+		const was = state.play;
+		const back = !was ? [] : how === "goto" ? [...was.back, was.f.id].slice(-30) : how === "back" ? was.back.slice(0, -1) : how === "again" ? was.back : [];
+		const log = was && how === "again" ? was.log : [];
+		stop(true);
+		const ifr = document.createElement("iframe");
+		ifr.className = "play";
+		ifr.setAttribute("sandbox", "allow-scripts allow-forms");
+		ifr.title = `${f.title}, playing`;
+		ifr.srcdoc = finished(f, true);
+		f.el.classList.add("playing");
+		f.el.appendChild(ifr);
+		state.play = { f, iframe: ifr, back, log };
+		state.hover = null;
+		select({ frame: f.id, ids: [], kind: "frame" }, true);
+		const r = frameRect(f);
+		if (how !== "again" && (r.x < 0 || r.y < 0 || r.x + r.w > innerWidth || r.y + r.h > innerHeight)) fit([f.id]);
+		draw();
+		tell({ t: "play", frame: f.id });
+		tell({ t: "sel", sel: selection() });
+		try {
+			ifr.focus();
+		} catch {
+			// a window that won't
+		}
+	}
+
+	function stop(quiet) {
+		const p = state.play;
+		if (!p) return;
+		p.iframe.remove();
+		p.f.el.classList.remove("playing");
+		state.play = null;
+		if (quiet) return;
+		draw();
+		tell({ t: "play", frame: null });
+		tell({ t: "sel", sel: selection() });
+	}
+
+	function sendTweaks(f, list) {
+		const p = state.play;
+		if (!p || p.f !== f || !p.iframe.contentWindow) return;
+		list = list || tweaksIn(docOf(f));
+		p.iframe.contentWindow.postMessage({ design: 1, t: "tweaks", values: tweakValues(list), css: tweakCss(list), attrs: tweakAttrs(list) }, "*");
+	}
+
+	/** A frame by its id or its title, as a link names it. */
+	function named(to) {
+		to = String(to || "").trim().replace(/^#/, "");
+		if (state.frames.has(to)) return state.frames.get(to);
+		const low = to.toLowerCase();
+		for (const id of state.order) if (state.frames.get(id).title.toLowerCase() === low) return state.frames.get(id);
+		return null;
+	}
+
+	function playLog(level, text) {
+		const p = state.play;
+		if (!p || p.log.length >= 50) return;
+		const line = { level: level === "warn" ? "warn" : "error", text: String(text || "").slice(0, 500) };
+		p.log.push(line);
+		tell({ t: "playlog", frame: p.f.id, ...line });
+	}
+
+	addEventListener("message", (e) => {
+		const p = state.play;
+		if (!p || e.source !== p.iframe.contentWindow) return;
+		const m = e.data;
+		if (!m || m.design !== 1 || typeof m.t !== "string") return;
+		if (m.t === "ready") sendTweaks(p.f);
+		else if (m.t === "log") playLog(m.level, m.text);
+		else if (m.t === "goto") {
+			const to = String(m.to || "");
+			if (to === "back") {
+				const prev = p.back[p.back.length - 1];
+				if (prev && state.frames.has(prev)) play(prev, "back");
+				return;
+			}
+			const f = named(to);
+			if (!f) return playLog("warn", `A link went to "${to.slice(0, 80)}": there's no frame of that id or title.`);
+			if (f === p.f) return play(f.id, "again");
+			if (!onPage(f)) {
+				// On another page: the plugin shows it, and plays the frame there.
+				stop();
+				tell({ t: "goto", frame: f.id, page: f.page || "" });
+				return;
+			}
+			play(f.id, "goto");
+		}
+	});
 
 	// ---- what an agent's edit is ----
 
@@ -1547,8 +2010,13 @@
 	}
 
 	function setAttrs(el, attrs, out) {
-		for (const [rawName, raw] of Object.entries(attrs || {})) {
-			const name = rawName.toLowerCase();
+		if (el.localName === "script") throw new Error("a script's attributes aren't set: replace it with replace_html");
+		for (let [rawName, raw] of Object.entries(attrs || {})) {
+			let name = rawName.toLowerCase();
+			if (/^on[a-z]+$/.test(name)) {
+				// A handler, kept for when the frame is played.
+				name = rawName = HANDLER + name;
+			}
 			if (name.startsWith("on") || NEVER_ATTRS.has(name) || name === "data-d") throw new Error(`${rawName} can't be set on a design's element`);
 			if (name === "style") throw new Error("set styles with set_style, a property at a time");
 			if (raw === null || raw === undefined) {
@@ -1639,6 +2107,7 @@
 				switch (op.op) {
 					case "set_text": {
 						const el = elOf(f, op.id);
+						if (el.localName === "script") throw new Error("a script is replaced with replace_html, its text and type together");
 						if (el.childElementCount && !op.force) {
 							const inner = [...el.querySelectorAll("*")].filter((n) => n.childElementCount === 0 && n.textContent.trim()).slice(0, 5);
 							throw new Error(`#${idOf(el)} holds other elements: set the text of ${inner.map((n) => `#${idOf(n)} "${short(n.textContent.trim())}"`).join(", ") || "one of them"}, or pass force to replace all it holds`);
@@ -1729,8 +2198,21 @@
 					case "add_font":
 						addFont(f, fontUrl(String(op.family || op.url || "")));
 						break;
+					case "set_tweaks":
+						writeTweaks(f, cleanTweaks(op.tweaks, true));
+						break;
+					case "set_tweak": {
+						const list = tweaksIn(doc);
+						const t = list.find((x) => x.id === String(op.id || "").replace(/^--/, ""));
+						if (!t) throw new Error(`frame ${f.id} has no tweak --${String(op.id || "").replace(/^--/, "")}: ${list.map((x) => "--" + x.id).join(", ") || "it has none"}`);
+						const v = tweakValue(t, op.value);
+						if (v === null) throw new Error(`${JSON.stringify(op.value)} isn't a value tweak --${t.id} takes`);
+						t.value = v;
+						writeTweaks(f, list);
+						break;
+					}
 					default:
-						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css or add_font`);
+						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks or set_tweak`);
 				}
 			}
 			for (const u of out.fonts) addFont(f, u);
@@ -1755,6 +2237,7 @@
 			before.bodyClass === null ? doc.body.removeAttribute("class") : doc.body.setAttribute("class", before.bodyClass);
 			before.bodyStyle === null ? doc.body.removeAttribute("style") : doc.body.setAttribute("style", before.bodyStyle);
 			showCss(f);
+			showTweaksIn(doc, tweaksIn(doc));
 			draw();
 			const at = i < (ops?.length ?? 0) ? `operations[${i}] (${ops[i]?.op ?? "?"}${ops[i]?.id ? ` on #${String(ops[i].id).replace(/^#/, "")}` : ""}) was refused: ` : "";
 			throw new Error(at + (e && e.message ? e.message : String(e)) + ". Nothing of this edit was applied.");
@@ -1772,6 +2255,11 @@
 		const walk = (el, level) => {
 			if (lines.length >= 400) {
 				cut = true;
+				return;
+			}
+			if (el.localName === "script") {
+				const type = el.hasAttribute("data-tweaks") ? "the tweaks" : el.getAttribute("src") ? `from ${short(el.getAttribute("src"))}` : `${el.getAttribute("data-type") || "javascript"}, ${el.textContent.length} characters`;
+				lines.push(`${"  ".repeat(level)}#${idOf(el) || "?"} script (${type}; runs when played)`);
 				return;
 			}
 			const r = el.getBoundingClientRect();
@@ -1815,22 +2303,61 @@
 		return ids.slice(0, 20).map((id) => describe(f, elOf(f, id)));
 	}
 
-	/** A frame's document with its pictures in it, to draw alone (a screenshot, an export). */
-	function documentOf(frameId) {
+	/** A frame's document with its pictures in it, to draw alone (a screenshot, an export); played, its scripts live. */
+	function documentOf(frameId, play) {
 		const f = frame(frameId);
-		kept(f);
-		const doc = new DOMParser().parseFromString(compose(f, true), "text/html");
-		// Parsed a second time, so what a first parse let through, a second catches before it leaves the canvas.
-		cleanTree(doc.body, { css: "", fonts: [], dropped: [] });
-		for (const img of doc.querySelectorAll('img[src^="asset:"], image[href^="asset:"]')) {
-			const name = img.localName === "img" ? "src" : "href";
-			const data = state.assets[img.getAttribute(name).slice(6)];
-			data ? img.setAttribute(name, data) : img.removeAttribute(name);
+		return { html: finished(f, !!play), w: f.w, h: f.h, title: f.title, lively: lively(f) };
+	}
+
+	/**
+	 * The design's frames as one page that plays: the first shown, each link and design.goto() going to
+	 * another. Each frame a document of its own in a frame of no origin, as on the canvas.
+	 */
+	function prototypeOf(startId) {
+		const start = frame(startId);
+		const frames = {};
+		for (const id of state.order) {
+			const f = state.frames.get(id);
+			frames[f.id] = { title: f.title, w: f.w, h: f.h, doc: finished(f, true) };
 		}
-		const css = doc.getElementById("design-css");
-		css.textContent = css.textContent.replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none")).replace(/<\/(style)/gi, "<\\/$1");
-		doc.getElementById("design-base").textContent = "body{margin:0}";
-		return { html: "<!doctype html>" + doc.documentElement.outerHTML, w: f.w, h: f.h, title: f.title };
+		const data = JSON.stringify({ start: start.id, frames }).replace(/</g, "\\u003c");
+		const run = function (d) {
+			const ifr = document.querySelector("iframe");
+			const back = [];
+			let cur = "";
+			const find = (to) => {
+				to = String(to).trim().replace(/^#/, "");
+				if (d.frames[to]) return to;
+				return Object.keys(d.frames).find((id) => d.frames[id].title.toLowerCase() === to.toLowerCase()) || "";
+			};
+			const fitIt = () => {
+				const f = d.frames[cur];
+				const z = Math.min(1, (innerWidth - 32) / f.w, (innerHeight - 32) / f.h);
+				ifr.style.cssText = `width:${f.w}px;height:${f.h}px;transform:scale(${z})`;
+			};
+			const show = (id, how) => {
+				if (how === "goto" && cur) back.push(cur);
+				cur = id;
+				document.title = d.frames[id].title;
+				ifr.srcdoc = d.frames[id].doc;
+				fitIt();
+			};
+			addEventListener("resize", fitIt);
+			addEventListener("message", (e) => {
+				const m = e.data;
+				if (e.source !== ifr.contentWindow || !m || m.design !== 1 || m.t !== "goto") return;
+				if (m.to === "back") back.length && show(back.pop(), "back");
+				else if (find(m.to)) show(find(m.to), "goto");
+			});
+			show(d.start, "");
+		};
+		return {
+			html:
+				`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(start.title)}</title>` +
+				`<style>html,body{margin:0;height:100%;overflow:hidden;background:#e9e8e4}body{display:flex;align-items:center;justify-content:center}iframe{flex:none;border:0;background:#fff;box-shadow:0 2px 24px rgba(0,0,0,.12);transform-origin:center}</style></head>` +
+				`<body><iframe sandbox="allow-scripts allow-forms" title="Prototype"></iframe><script>(${run.toString()})(${data})</script></body></html>`,
+			title: start.title,
+		};
 	}
 
 	// ---- what the plugin calls ----
@@ -1839,6 +2366,7 @@
 		sanitize,
 		/** Shows a design: its frames, the pictures they name, its comments, where the camera was. */
 		async load(d) {
+			stop(true);
 			for (const id of [...state.frames.keys()]) dropFrame(id);
 			setScale(d.k);
 			state.page = d.page || "";
@@ -1887,6 +2415,14 @@
 				f.busy--;
 				restSoon();
 			}
+			if (data.tweaks !== undefined) {
+				try {
+					writeTweaks(f, cleanTweaks(data.tweaks, true));
+				} catch (e) {
+					part.dropped.push(`tweaks (${e.message})`);
+				}
+			}
+			if (state.play && state.play.f === f) play(f.id, "again");
 			const content = contentHeight(f);
 			if (data.h === "fit") {
 				f.h = fitHeight(f);
@@ -1895,7 +2431,7 @@
 			state.flashes.push({ frame: f.id, id: "", at: performance.now() });
 			if (!state.touched && onPage(f)) fit(null);
 			draw();
-			return { frame: kept(f), dropped: part.dropped, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
+			return { frame: kept(f), dropped: part.dropped, lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
 		},
 		/** Puts a frame back as it was kept: an undo, a restore. */
 		async restore(data) {
@@ -1906,6 +2442,7 @@
 			// One asleep takes its data and stays asleep; one loaded, or of the page shown, loads it.
 			if (f.live) await loadFrame(f);
 			else if (onPage(f)) await wake(f);
+			if (state.play && state.play.f === f) play(f.id, "again");
 			draw();
 			tell({ t: "sel", sel: selection() });
 			return true;
@@ -1933,11 +2470,14 @@
 		}),
 		apply: awake((frameId, ops, who) => {
 			const out = apply(frameId, ops);
+			out.lively = lively(frame(frameId));
 			if (who === "agent") {
 				const at = performance.now();
 				for (const id of [...out.created, ...out.changed].slice(0, 40)) state.flashes.push({ frame: frameId, id, at });
 				draw();
 			}
+			// A frame being played plays what was changed, but for its tweaks, which it takes as it plays.
+			if (state.play && state.play.f.id === frameId && ops.some((o) => o && o.op !== "set_tweaks" && o.op !== "set_tweak")) play(frameId, "again");
 			tell({ t: "sel", sel: selection() });
 			return out;
 		}),
@@ -1946,6 +2486,29 @@
 		html: (frameId, id) => (!id || id === "body" ? htmlOf(frameId, id) : awake(htmlOf)(frameId, id)),
 		styles: awake(stylesOf),
 		document: documentOf,
+		prototype: prototypeOf,
+		/** Plays a frame, or stops what's played (id ""). */
+		play(id) {
+			if (!id) stop();
+			else play(id);
+			return state.play ? state.play.f.id : null;
+		},
+		playing: () => (state.play ? { frame: state.play.f.id, log: state.play.log } : null),
+		tweaks: awake((frameId) => tweaksIn(docOf(frame(frameId)))),
+		/** The user set a tweak (in the inspector): shown at once, kept as an edit a moment after the last. */
+		tweak: awake((frameId, id, value) => {
+			const f = frame(frameId);
+			const list = tweaksIn(docOf(f));
+			const t = list.find((x) => x.id === id);
+			if (!t) return false;
+			const v = tweakValue(t, value);
+			if (v === null) return false;
+			t.value = v;
+			writeTweaks(f, list);
+			clearTimeout(tweaking);
+			tweaking = setTimeout(() => edited(`Tweak ${t.label}`, [f.id]), 400);
+			return true;
+		}),
 		kept: (id) => kept(frame(id)),
 		/** The frames whose documents are loaded now: the page shown's, and those of others lately used. */
 		loaded: () => state.order.filter((id) => state.frames.get(id).live),
@@ -1997,6 +2560,7 @@
 			// Another page was asked for meanwhile: that one's shown.
 			if (mine !== paging) return camera();
 			if (state.editing) endText(true);
+			stop();
 			state.page = to;
 			state.hover = null;
 			state.draft = null;
@@ -2049,7 +2613,7 @@
 			const f = frame(frameId);
 			const rows = [];
 			const walk = (el, depth) => {
-				if (rows.length >= 1500) return;
+				if (rows.length >= 1500 || el.localName === "script") return;
 				const kind = kindOf(el);
 				const leaf = kind === "vector" || kind === "text" || kind === "picture";
 				rows.push({ id: idOf(el), tag: el.localName, kind, label: nameOf(el, kind), depth, kids: leaf ? 0 : el.childElementCount, hidden: el.style.display === "none", locked: el.hasAttribute("data-locked") });

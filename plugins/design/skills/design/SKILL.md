@@ -7,10 +7,13 @@ description: Design a UI, a screen flow, a landing page or a poster as frames on
 
 You draw on a **design**: a canvas of **frames** (artboards: one screen,
 page or poster each), which the user watches in the Design panel beside
-this thread. A frame is static HTML and CSS that a real browser engine
-draws. The user selects elements, edits them, comments, and exports; you
-read what they did and revise. Nothing here is the product's code: build
-that afterwards, from the frame.
+this thread. A frame is HTML and CSS that a real browser engine draws,
+and it can move and respond: CSS animations run on the canvas, and its
+scripts and links to other frames run when it's **played** (▶ on its
+corner), so a flow of frames is a prototype the user clicks through.
+The user selects elements, edits them, comments, tries your tweaks, and
+exports; you read what they did and revise. Nothing here is the
+product's code: build that afterwards, from the frame.
 
 The tools are `design_*` (the same from a shell: `swarm design --help`).
 
@@ -58,8 +61,8 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 
 ## What a frame may hold
 
-- HTML and CSS, static. `<style>` blocks and inline styles both work;
-  flex and grid lay out as in any browser.
+- HTML and CSS. `<style>` blocks and inline styles both work; flex and
+  grid lay out as in any browser.
 - **Fonts**: Google Fonts only: `fonts: ["Inter:wght@400;500;600"]` on
   `design_frame`, or a `<link>` to fonts.googleapis.com. Name a
   fallback stack too.
@@ -69,11 +72,9 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
   no other address: an `<img>` to a website is left out. Never leave a
   grey box where a picture should be: draw it, use a real file, or
   design without it.
-- **Left out, and listed in the result**: scripts, event handlers,
-  iframes, video, links to stylesheets other than Google Fonts,
-  addresses outside the design. A design shows a state, it doesn't run:
-  draw each state (empty, loading, error, filled) as its own frame,
-  with `design_layout`'s `duplicate` as the start.
+- **Left out, and listed in the result**: iframes, video and audio,
+  links to stylesheets other than Google Fonts, scripts from anywhere
+  but the CDNs below, and addresses outside the design.
 - Every element gets an id (`#e12`), in the outline `design_read`
   gives. `"body"` is the frame itself, for its background and font.
 - A design has **pages**, each its own canvas. One is enough for most
@@ -87,6 +88,64 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
   frames shows quickly, and you read and change frames on any page all
   the same. Don't start a second design for more of the same product;
   `swarm design copy --from DESIGN` brings another design's pages in.
+
+## Motion and interaction
+
+- **Animation**: CSS transitions and `@keyframes`, and SVG's own
+  `<animate>`, run on the canvas as drawn. A picture (a screenshot, an
+  export, the lists') shows a frame as it settles: an animation that
+  ends, ended (a fade in, faded in); one that loops, at its start.
+  Honour `prefers-reduced-motion`. Motion has a job: show where
+  something came from, what changed, what's waiting. Keep it short
+  (150 to 400 ms for interface, ease-out coming in).
+- **Scripts**: `<script>` inline, or one library from
+  `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com` or `esm.sh`
+  by its exact version; `type="module"`, an import map, and
+  `type="text/babel"` (JSX, with Babel's standalone build from a CDN)
+  work. Handlers (`onclick`) too. They're kept but **don't run while the
+  frame is edited**, only when it's played: by the user with ▶, or by
+  you with `design_play`. Played, a frame is sandboxed: it loads
+  nothing but fonts, those libraries and its own pictures (`fetch` to
+  anywhere else is refused), and has no storage (`localStorage`
+  throws): keep state in variables.
+- **Draw the first state in the markup; let scripts change it.** The
+  canvas shows, edits and pictures a frame as drawn, before any script:
+  one rendered entirely by a script is blank there until played. Write
+  its first screen as HTML, then script what clicking, typing and time
+  do to it. For effects only a script can draw (a canvas, WebGL, a
+  physics toy), draw a still of it in the markup too.
+- **Links between frames**: `data-goto="Checkout"` on any element (a
+  frame's title or id) goes to that frame when it's clicked in play;
+  `data-goto="back"` goes back. From a script: `design.goto("Checkout")`
+  and `design.back()`. Draw a flow as one frame per screen, linked, and
+  the user clicks through it from the first; the camera follows.
+- **States side by side, or played**: draw states (empty, loading,
+  error, filled) as frames of their own when the user should compare
+  them (`design_layout`'s `duplicate` as the start); make them one
+  frame that plays when the user should feel the change between them.
+  Often both: the frames for review, linked so they play.
+- **Tweaks** (`tweaks` on `design_frame`, or `set_tweaks` with
+  `design_edit`): controls the user gets in the inspector to try a
+  frame's variations live, without asking you. Each sets the CSS
+  variable `--id`, which the frame's CSS uses: `{id: "accent", label:
+  "Accent", type: "color", value: "#d4572a"}`, `{id: "radius", type:
+  "number", min: 0, max: 24, unit: "px", value: 12}`, `{id: "density",
+  type: "choice", options: ["cozy", "compact"], value: "cozy"}` (also
+  `html[data-density="compact"]` for CSS to select), `{id: "dark",
+  type: "toggle", value: false}` (`html[data-dark]` when on), `{id:
+  "headline", type: "text", value: "…"}` (`content: var(--headline)`).
+  Played, a script reads `design.tweaks.radius` and hears
+  `addEventListener("tweak", …)`. Offer two to six that matter (the
+  accent, the density, a motion's speed or spring, a copy variant),
+  when the user asks for options or when a choice is close; not every
+  property. `design_status` and `design_read` show what they set.
+- **Check what you made play**: `design_play` with steps (`click`,
+  `hover`, `type` with `into`, `key`, `scroll`, `wait`, and `shot: true`
+  to look) clicks through it as the user would, says what each step did
+  and what the scripts said wrong, and gives the pictures. Fix every
+  error it reports. `wait` then `shot` sees an animation partway or
+  done. `keep` saves how it ended as a static frame: a state a script
+  drew, now drawn, to edit and compare.
 
 ## Craft
 
@@ -119,6 +178,9 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 
 - What they **selected** on the canvas comes with their message, as
   frame and element ids: "make this bigger" is about that.
+- They may be **playing** a frame (design_status says), and what its
+  scripts said wrong as they played it is told to you once there: fix
+  it.
 - Their **comments** are pinned to elements. `design_comments` lists
   the open ones; act on each, reply saying what you did, and resolve
   it.
@@ -144,19 +206,24 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 | `design_edit` | operations on elements, all or none |
 | `design_layout` | a frame's name, place, size (`height: "fit"`), `page`, `duplicate`, `delete`; `rename_design` |
 | `swarm design copy` | another design's pages (`--page`) or frames into this one, onto pages of the same titles |
-| `design_screenshot` | see a frame or an element; `show` for the user |
+| `design_screenshot` | see a frame or an element as drawn; `show` for the user |
+| `design_play` | play a frame with its scripts running: steps, pictures, errors; `keep` a state |
 | `design_comments` | list, `reply`, `resolve`, add |
 | `design_asset` | add a picture file, named `asset:NAME` |
-| `design_export` | a frame as PNG, PDF or HTML in the thread's folder |
+| `design_export` | a frame as PNG, PDF or HTML in the thread's folder; `prototype`: every frame as one page that plays |
 
 `design_edit`'s operations: `set_text`, `set_style`, `set_attr`,
 `insert_html`, `replace_html`, `delete`, `move`, `duplicate`,
-`add_css`, `set_css`, `add_font`.
+`add_css`, `set_css`, `add_font`, `set_tweaks` (`{tweaks: […]}`, the
+frame's tweaks replaced) and `set_tweak` (`{id, value}`). A script is an
+element of its own (`#e7 script` in the outline): change it with
+`replace_html`.
 
 ## From the design to the code
 
 When asked to build what was designed, `design_export` the frame as
 HTML (or `design_read` with `format: "html"`) and build it in the
 project's own stack and components: the frame says what it should look
-like, not how the code is written. Check the built screen against the
-frame's picture.
+like and how it behaves, not how the code is written. Its scripts are a
+prototype's: rewrite them in the project's way. Check the built screen
+against the frame's picture, and its behaviour against `design_play`.

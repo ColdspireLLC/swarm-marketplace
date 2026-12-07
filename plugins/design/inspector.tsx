@@ -4,7 +4,7 @@
 // and export; a comment being written or read; with nothing selected,
 // the design itself).
 import { call, ui, type Child } from "swarm";
-import { layers, message, palette, repin, showPage, stage, type Kind, type Layer, type Picked, type Selection, type Session } from "./engine";
+import { layers, message, palette, repin, setTweak, showPage, stage, type Kind, type Layer, type Picked, type Selection, type Session, type Tweak } from "./engine";
 import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, type View } from "./kit";
 import * as ops from "./ops";
 import * as store from "./store";
@@ -222,11 +222,11 @@ function saving(v: View): Child {
 	);
 }
 
-function exportAs(w: Work, v: View, frame: string, format: "png" | "pdf" | "html" | "copy") {
+function exportAs(w: Work, v: View, frame: string, format: "png" | "pdf" | "html" | "prototype" | "copy") {
 	const f = w.frames.find((m) => m.id === frame);
 	if (!f || v.exporting) return;
 	v.ready = null;
-	v.exporting = format === "copy" ? "a picture to copy" : `${ops.fileName(f.title)}.${format}`;
+	v.exporting = format === "copy" ? "a picture to copy" : `${ops.fileName(f.title)}.${format === "prototype" ? "html" : format}`;
 	act(async () => {
 		try {
 			const out = await ops.exported(w, frame, format === "copy" ? "png" : format);
@@ -377,6 +377,7 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 					</ui.box>
 				</ui.box>,
 			)}
+			{prototype(s, sel)}
 			{section("Fill", color(w, s, v, sel.frame, ["body"], "background-color", "Fill", sel.background))}
 			{section(
 				"Export",
@@ -384,9 +385,68 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 					<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "png")} />
 					<ui.button label="PDF" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "pdf")} />
 					<ui.button label="HTML" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "html")} />
+					{w.frames.length > 1 || sel.lively ? <ui.button label="Prototype" tooltip="Every frame in one page that plays, from this one" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "prototype")} /> : null}
 					<ui.button label="Copy" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy")} />
 				</ui.box>,
 			)}
+		</ui.box>
+	);
+}
+
+/** A frame's play: its button, what its scripts said wrong as it played, and the tweaks the agent gave it. */
+function prototype(s: Session, sel: Extract<Selection, { kind: "frame" }>): Child {
+	const list = sel.tweaks ?? [];
+	const log = s.playLog.filter((l) => l.frame === sel.frame).slice(-3);
+	if (!sel.lively && !list.length && !sel.playing) return null;
+	const playing = s.playing === sel.frame;
+	return section(
+		list.length ? "Prototype and tweaks" : "Prototype",
+		<ui.box style={{ gap: 8 }}>
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+				<ui.button key="play" label={playing ? "Stop" : "Play"} icon={playing ? "stop" : "play"} kind={playing ? "primary" : "secondary"} size="sm" onClick={() => act(() => stage(s, "play", playing ? "" : sel.frame))} />
+				<ui.text style={{ ...small, flexShrink: 1 }}>{playing ? "Its scripts run and its links go: click through it on the canvas. Esc stops." : sel.lively ? "Its scripts, handlers and links run as it's played." : "Played, its tweaks reach its scripts as they change."}</ui.text>
+			</ui.box>
+			{log.map((l, i) => (
+				<ui.box key={`log-${i}`} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+					<ui.icon icon={l.level === "error" ? "alert-circle" : "alert"} style={{ width: 14, height: 14, flexShrink: 0, color: l.level === "error" ? "red" : "amber" }} />
+					<ui.text style={{ fontSize: 11, color: "text2", flexShrink: 1, minWidth: 0 }}>{l.text}</ui.text>
+				</ui.box>
+			))}
+			{list.map((t) => tweakRow(s, sel.frame, t))}
+		</ui.box>,
+	);
+}
+
+/** One tweak's control, its label before it. */
+function tweakRow(s: Session, frame: string, t: Tweak): Child {
+	const set = (v: unknown) => act(() => setTweak(s, frame, t.id, v));
+	const key = `tw-${frame}-${t.id}`;
+	let control: Child;
+	if (t.type === "color") control = propField({ id: key, value: String(t.value), name: t.label, onSubmit: (v) => set(typed("color", v) ?? v), before: swatch(String(t.value)) });
+	else if (t.type === "choice") control = <ui.select key={key} style={pick} label={t.label} value={String(t.value)} options={(t.options ?? []).map((o) => ({ value: o, label: o }))} onChange={set} />;
+	else if (t.type === "toggle") return <ui.toggle key={`row-${key}`} label={t.label} checked={!!t.value} onChange={set} />;
+	else if (t.type === "number") {
+		const step = t.step ?? 1;
+		const n = Number(t.value);
+		// What it is as the button's pressed: a second press before the inspector draws again goes on from the first.
+		const now = () => {
+			const sel = s.sel;
+			const have = sel?.kind === "frame" && sel.frame === frame ? sel.tweaks?.find((x) => x.id === t.id) : undefined;
+			return Number(have?.value ?? t.value);
+		};
+		const round = (x: number) => Number((Math.round(x / step) * step).toFixed(6));
+		control = (
+			<ui.box key={key} style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1, minWidth: 0 }}>
+				<ui.box style={{ flex: 1, minWidth: 0 }}>{propField({ id: key, value: `${Number(n.toFixed(4))}`, letter: t.unit || undefined, name: `${t.label}, ${t.min} to ${t.max}`, onSubmit: (v) => set(Number(v.replace(/[^\d.+-]/g, ""))) })}</ui.box>
+				{iconPress("icons/minus.svg", `Less ${t.label}`, () => set(Math.max(t.min ?? -Infinity, round(now() - step))), { size: 26, disabled: n <= (t.min ?? -Infinity) })}
+				{iconPress("plus", `More ${t.label}`, () => set(Math.min(t.max ?? Infinity, round(now() + step))), { size: 26, disabled: n >= (t.max ?? Infinity) })}
+			</ui.box>
+		);
+	} else control = propField({ id: key, value: String(t.value), name: t.label, onSubmit: set });
+	return (
+		<ui.box key={`row-${key}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+			<ui.text style={{ ...small, color: "text2", width: 84, ...line }}>{t.label}</ui.text>
+			<ui.box style={{ flex: 1, minWidth: 0 }}>{control}</ui.box>
 		</ui.box>
 	);
 }
