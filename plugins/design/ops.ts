@@ -40,7 +40,7 @@ function frameOf(w: Work, id: string | undefined) {
 const lastItem = new Map<string, number>();
 /** The turn each thread's agent is in, once it changed a design in it. */
 const openTurn = new Map<string, number>();
-type CardMeta = Omit<store.Turn, "before">;
+type CardMeta = Omit<store.Turn, "noted">;
 const cards = new Map<string, { meta: CardMeta; card: { update(): void; remove(): void } }>();
 
 /** What the core tells of the threads: where each timeline is, and where a turn ends. */
@@ -98,7 +98,8 @@ async function before(thread: string, w: Work, frames: string[]): Promise<store.
 		openTurn.set(thread, (n = t.turn));
 	}
 	watch(thread);
-	for (const id of frames) if (!(id in t.before)) t.before[id] = await store.frame(w.id, id);
+	// Only the frames it touches, each once, as they were before it first did.
+	for (const id of frames) if (!t.noted.includes(id)) await store.noteBefore(t, id, await store.frame(w.id, id));
 	return t;
 }
 
@@ -108,7 +109,7 @@ async function after(t: store.Turn | null, created: string[], updated: string[])
 	for (const id of created) if (!t.created.includes(id)) t.created.push(id);
 	for (const id of updated) if (!t.created.includes(id) && !t.updated.includes(id)) t.updated.push(id);
 	await store.saveTurn(t);
-	const { before: _b, ...meta } = t;
+	const { noted: _n, ...meta } = t;
 	showCard(meta);
 }
 
@@ -143,12 +144,13 @@ export async function restoreCards() {
 export async function restoreTurn(thread: string, n: number): Promise<string> {
 	const t = await store.turn(thread, n);
 	if (!t || !store.get(t.work)) throw new DesignError("That turn's design is gone.");
-	if (!Object.keys(t.before).length) throw new DesignError("What this turn changed was too large to keep: undo it frame by frame instead.");
+	const before = await store.snapshot(thread, n);
+	if (!Object.keys(before).length) throw new DesignError("How the design was before this turn is no longer kept (a thread keeps its latest turns' snapshots): undo it frame by frame instead.");
 	const s = await session(t.work);
-	await restore(s, "Restore previous version", t.before);
+	await restore(s, "Restore previous version", before);
 	t.restored = true;
 	await store.saveTurn(t);
-	const { before: _b, ...meta } = t;
+	const { noted: _n, ...meta } = t;
 	showCard(meta);
 	return `Restored "${store.need(t.work).title}" to before that turn.`;
 }
@@ -180,7 +182,9 @@ export function describeSelection(sel: Selection): string {
 }
 
 function summary(w: Work, own: boolean): string[] {
-	const lines = [`Design ${w.id} "${w.title}"${own ? " (this thread's)" : ""}: ${w.frames.length ? `${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}` : "no frame yet"}`];
+	const lines = [`Design ${w.id} "${w.title}"${own ? " (this thread's)" : ""}: ${w.frames.length ? `${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}, ${store.mb(store.weightOf(w))} of the ${store.mb(store.LIMITS.designBytes)} a design holds` : "no frame yet"}`];
+	const heavy = store.weightNote(w);
+	if (heavy) lines.push(heavy);
 	if (w.pages.length === 1) {
 		for (const f of w.frames) lines.push(`- ${f.id} "${f.title}" ${size(f)}`);
 		return lines;
@@ -188,7 +192,7 @@ function summary(w: Work, own: boolean): string[] {
 	// More pages than one: each with its frames, and the one the canvas shows.
 	const on = peek(w.id)?.pageId ?? store.pageIn(w, w.shown);
 	for (const p of w.pages) {
-		lines.push(`Page "${p.title}"${p.id === on ? " (the one the canvas shows)" : ""}:`);
+		lines.push(`Page "${p.title}"${p.id === on ? " (the one the canvas shows)" : ""}, ${store.mb(store.weightOf(w, p.id))}:`);
 		const frames = w.frames.filter((f) => f.page === p.id);
 		for (const f of frames) lines.push(`- ${f.id} "${f.title}" ${size(f)}`);
 		if (!frames.length) lines.push("- no frame yet");
@@ -311,7 +315,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 			if (!have) await stage(s, "remove", id).catch(() => {});
 			throw e;
 		}
-		if (!have && t) t.before[id] = null;
+		if (!have && t) await store.noteBefore(t, id, null);
 		await after(t, have ? [] : [id], have ? [id] : []);
 		await showPage(s, page);
 		if (!have && w.frames.filter((f) => f.page === page).length > 1) await stage(s, "reveal", id).catch(() => {});
@@ -324,6 +328,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 				over ? `Its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame, which clips it: design_layout with height "fit" (or a height), unless it's meant to scroll.` : "",
 				r.top.length ? `Its top elements: ${r.top.map((e) => `#${e.id} <${e.tag}>`).join(", ")}${r.top.length >= 30 ? ", …" : ""}. design_read gives the rest.` : "It's empty.",
 				...droppedLines(r.dropped),
+				store.weightNote(w, page),
 				"Look at it before going on: design_screenshot.",
 			]
 				.filter(Boolean)
@@ -350,6 +355,8 @@ export async function edit(thread: string, o: { design?: string; frame?: string;
 		for (const d of r.duplicates) lines.push(`Copy of #${d.source}: #${d.id}${d.texts.length ? `, its texts ${d.texts.map((x) => `#${x.id} "${x.text}"`).join(", ")}` : ""}.`);
 		if (r.contentHeight > r.frame.h + 1) lines.push(`Its content is now ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame: design_layout with height "fit".`);
 		lines.push(...droppedLines(r.dropped));
+		const heavy = store.weightNote(w);
+		if (heavy) lines.push(heavy);
 		return { text: lines.join("\n") };
 	});
 }
@@ -393,13 +400,13 @@ export async function layout(thread: string, o: Layout, who: "agent" | "user" = 
 				await stage(s, "remove", id).catch(() => {});
 				throw e;
 			}
-			if (t) t.before[id] = null;
+			if (t) await store.noteBefore(t, id, null);
 			await after(t, [id], []);
 			await showPage(s, page);
 			if (agent) await stage(s, "reveal", id).catch(() => {});
 			else await stage(s, "select", id, []).catch(() => {});
 			bump();
-			return { text: [...said, `Copied frame ${f.id} as ${id} "${copy.title}", with the same element ids.`].join("\n") };
+			return { text: [...said, `Copied frame ${f.id} as ${id} "${copy.title}", with the same element ids.`, store.weightNote(w, page)].filter(Boolean).join("\n") };
 		}
 		const l: Record<string, unknown> = {};
 		if (o.title !== undefined) l.title = store.cleanTitle(o.title, f.title);
@@ -462,6 +469,82 @@ export async function pages(thread: string, o: Pages): Promise<Out> {
 	bump();
 	const on = peek(w.id)?.pageId ?? store.pageIn(w, w.shown);
 	return { text: [...said, ...w.pages.map((p) => `Page "${p.title}"${p.id === on ? " (shown)" : ""}: ${w.frames.filter((f) => f.page === p.id).length} frames`)].join("\n") };
+}
+
+export type Copy = { from: string; design?: string; pages?: string[]; frames?: string[]; to?: string };
+
+/**
+ * Copies frames of another design into this one: its pages named (by
+ * title), or its frames named, else all of it. Each lands on the page of
+ * the same title, made where there's none (or on to), laid out as it was
+ * there, right of what the page has; with new ids, and the pictures they
+ * name. The design they come from is left as it is.
+ */
+export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" = "agent"): Promise<Out> {
+	const w = workOf(thread, o.design);
+	const src = store.need(String(o.from ?? "").trim());
+	if (src.id === w.id) throw new DesignError("That's this design: copy frames within it with design_layout duplicate.");
+	const pages = (o.pages ?? []).map((ref) => {
+		const p = store.page(src, ref);
+		if (!p) throw new DesignError(`There's no page ${ref} in "${src.title}": it has ${src.pages.map((x) => `"${x.title}"`).join(", ")}.`);
+		return p.id;
+	});
+	const named = (o.frames ?? []).map((ref) => frameOf(src, ref).id);
+	const ids = new Set(src.frames.filter((f) => (!pages.length && !named.length) || pages.includes(f.page) || named.includes(f.id)).map((f) => f.id));
+	if (!ids.size) throw new DesignError(`"${src.title}" has no frame to copy there.`);
+	const docs = (await store.frames(src.id)).filter((f) => ids.has(f.id));
+	// Whole or not at all: what would make the design too heavy, or too many, is refused before anything's copied.
+	const adds = docs.reduce((n, f) => n + f.html.length + f.css.length, 0);
+	if (store.weightOf(w) + adds > store.LIMITS.designBytes) throw new DesignError(`Those ${docs.length} frames weigh ${store.mb(adds)}, and "${w.title}" ${store.mb(store.weightOf(w))}: a design holds ${store.mb(store.LIMITS.designBytes)} of frames' HTML and CSS at most. Copy fewer pages.`);
+	if (w.frames.length + docs.length > store.LIMITS.frames) throw new DesignError(`A design holds ${store.LIMITS.frames} frames at most: copy fewer.`);
+	const theirs = await store.assets(src.id);
+	const ours = await store.assets(w.id);
+	const clash = Object.keys(theirs).filter((n) => ours[n] !== undefined && ours[n] !== theirs[n]);
+	if (clash.length) throw new DesignError(`Both designs have a picture named ${clash.map((n) => `asset:${n}`).join(", ")}, not the same one: rename one of them first.`);
+	const fresh = Object.keys(theirs).filter((n) => ours[n] === undefined);
+	if (Object.keys(ours).length + fresh.length > store.LIMITS.assets) throw new DesignError(`A design holds ${store.LIMITS.assets} pictures at most: these would make ${Object.keys(ours).length + fresh.length}.`);
+	const s = await session(w.id);
+	return serial(s, async () => {
+		const agent = who === "agent";
+		const t = agent ? await before(thread, w, []) : null;
+		// Each page they come from onto one here: where it is, its frames keep their places among themselves.
+		const onto = new Map<string, { page: string; dx: number; dy: number }>();
+		for (const from of new Set(docs.map((d) => d.page))) {
+			const title = src.pages.find((p) => p.id === from)?.title ?? "Page 1";
+			const page = await pageFor(w, o.to || title, s.pageId);
+			const mine = docs.filter((d) => d.page === from);
+			const at = await store.nextPlace(w.id, page);
+			const left = Math.min(...mine.map((d) => d.x));
+			const top = Math.min(...mine.map((d) => d.y));
+			// Onto a page already taken by another of them (to): right of what the earlier ones made.
+			const prior = [...onto.values()].filter((x) => x.page === page);
+			const shift = prior.length ? Math.max(...docs.filter((d) => onto.get(d.page)?.page === page).map((d) => d.x + d.w + (onto.get(d.page)?.dx ?? 0))) + 80 : at.x;
+			onto.set(from, { page, dx: shift - left, dy: at.y - top });
+		}
+		for (const n of fresh) await store.addAsset(w.id, n, theirs[n]!);
+		if (fresh.length) await stage(s, "assets", await store.assets(w.id));
+		const made: FrameDoc[] = [];
+		for (const d of docs) {
+			const to = onto.get(d.page)!;
+			made.push({ ...d, id: await store.nextFrameId(w.id), page: to.page, x: Math.round(d.x + to.dx), y: Math.round(d.y + to.dy) });
+		}
+		// Onto the canvas, where those of a page not shown wait asleep, then kept: one step that undo takes back.
+		for (const f of made) await stage(s, "restore", f);
+		try {
+			await record(s, agent ? `Agent: copy ${made.length} frames from ${src.title}` : `Copy frames from ${src.title}`, made);
+		} catch (e) {
+			for (const f of made) {
+				await stage(s, "remove", f.id).catch(() => {});
+				if (w.frames.some((m) => m.id === f.id)) await store.removeFrame(w.id, f.id).catch(() => {});
+			}
+			throw e;
+		}
+		if (t) for (const f of made) await store.noteBefore(t, f.id, null);
+		await after(t, made.map((f) => f.id), []);
+		bump();
+		const landed = [...new Set(made.map((f) => f.page))].map((p) => `"${w.pages.find((x) => x.id === p)?.title}" (${made.filter((f) => f.page === p).length})`);
+		return { text: [`Copied ${made.length} frame${made.length === 1 ? "" : "s"} of "${src.title}" into "${w.title}", onto ${landed.join(", ")}${fresh.length ? `, with ${fresh.length} picture${fresh.length === 1 ? "" : "s"}` : ""}. "${src.title}" is as it was.`, store.weightNote(w)].filter(Boolean).join("\n") };
+	});
 }
 
 /** Selects a frame or its elements on the canvas, as the user does by clicking: to point at them. */
