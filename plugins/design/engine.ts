@@ -17,7 +17,7 @@ import swarm, { framebuffer, process, settings, ui, type FramebufferInput, type 
 import { Cdp, CdpError } from "./cdp";
 import { ChromiumError, launch, type Running } from "./chromium";
 import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
-import { keyEvent } from "./keys";
+import { keyEvent, parseKey } from "./keys";
 import STAGE from "./stage.txt";
 import * as store from "./store";
 import type { Comment, FrameDoc } from "./store";
@@ -63,8 +63,24 @@ export type Picked = {
 };
 
 export type Selection =
-	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string }
+	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string; tweaks?: Tweak[]; lively?: boolean; playing?: boolean }
 	| { kind: "element"; frame: string; title: string; ids: string[]; items: Picked[] };
+
+/** A control an agent gave a frame, which sets its CSS variable --id: the inspector shows it, for the user to try. */
+export type Tweak = { id: string; label: string; type: "color" | "number" | "choice" | "toggle" | "text"; value: string | number | boolean; min?: number; max?: number; step?: number; unit?: string; options?: string[] };
+
+/** Sets a frame's tweak on the canvas: shown at once (in a played copy too), kept as an edit a moment after. */
+export async function setTweak(s: Session, frame: string, id: string, value: unknown): Promise<void> {
+	const sel = s.sel;
+	const was = sel?.kind === "frame" && sel.frame === frame ? sel.tweaks : undefined;
+	if (sel?.kind === "frame" && was) sel.tweaks = was.map((t) => (t.id === id ? { ...t, value: value as Tweak["value"] } : t));
+	bump();
+	if (!(await stage<boolean>(s, "tweak", frame, id, value)) && sel?.kind === "frame" && was && s.sel === sel) {
+		// Refused: the inspector shows what it is.
+		sel.tweaks = was;
+		bump();
+	}
+}
 
 /** An element as a row of the layers' tree. */
 export type Layer = { id: string; tag: string; kind: Kind; label: string; depth: number; kids: number; hidden: boolean; locked: boolean };
@@ -117,6 +133,12 @@ export type Session = {
 	colors: { frame: string; rev: number; list: string[] } | null;
 	colorsBusy: boolean;
 	tool: "select" | "hand" | "comment";
+	/** The frame the user plays on the canvas, and what its scripts said wrong while it played (errors, warnings), the latest last. */
+	playing: string | null;
+	playLog: PlayLine[];
+	/** The number of the last of playLog the agent has been told of, and of the last there. */
+	playTold: number;
+	playN: number;
 	zoom: number;
 	draft: CommentAt | null;
 	pin: string;
@@ -139,6 +161,9 @@ export type Session = {
 const LOOKS = { light: { dark: false, ground: "#efeeeb", accent: "#2f6bea" }, dark: { dark: true, ground: "#0f0f0e", accent: "#5a8dff" } } as const;
 
 export type Look = { dark: boolean; ground: string; accent: string };
+
+/** A line of what a played frame's scripts said wrong. */
+export type PlayLine = { n: number; frame: string; level: "error" | "warn"; text: string; at: number };
 
 /** How the window that last drew a canvas looks, once one said (a framebuffer's theme event); null on a Swarm from before it. */
 let themed: Look | null = null;
@@ -332,7 +357,7 @@ export function retry() {
 // ---- a design's page ----
 
 function fresh(work: string): Session {
-	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, colors: null, colorsBusy: false, tool: "select", zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
+	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
 }
 
 /** The open canvas of a design, if it has one that's ready. */
@@ -526,6 +551,7 @@ async function load(s: Session) {
 	const [frames, assets, comments] = await Promise.all([store.frames(s.work), store.assets(s.work), store.comments(s.work)]);
 	// A canvas opened anew shows the page it showed last.
 	s.pageId = store.pageIn(w, s.pageId || w.shown);
+	s.playing = null;
 	await stage(s, "load", { frames, assets, comments: pins(comments), page: s.pageId, cam: w.cams[s.pageId] ?? null, k: s.dims.k, look: look(), empty: "Nothing drawn yet. Ask the agent: /design a settings screen for…" });
 	const cam = await stage<{ z: number }>(s, "camera");
 	s.zoom = cam.z;
@@ -715,6 +741,9 @@ type Told =
 	| { t: "pin"; id: string }
 	| { t: "undo" }
 	| { t: "redo" }
+	| { t: "play"; frame: string | null }
+	| { t: "playlog"; frame: string; level: "error" | "warn"; text: string }
+	| { t: "goto"; frame: string; page: string }
 	| { t: "scheme"; dark: boolean };
 
 function told(s: Session, m: Told) {
@@ -747,6 +776,20 @@ function told(s: Session, m: Told) {
 			break;
 		case "undo":
 			void undo(s);
+			break;
+		case "play":
+			s.playing = m.frame || null;
+			break;
+		case "playlog":
+			s.playLog.push({ n: ++s.playN, frame: String(m.frame), level: m.level === "warn" ? "warn" : "error", text: String(m.text).slice(0, 500), at: Date.now() });
+			if (s.playLog.length > 30) s.playLog.splice(0, s.playLog.length - 30);
+			break;
+		case "goto":
+			// A link to a frame of another page: the canvas goes there, and plays it.
+			void serial(s, async () => {
+				await showPage(s, m.page);
+				await stage(s, "play", m.frame);
+			}).catch(() => {});
 			break;
 		case "redo":
 			void redo(s);
@@ -1221,6 +1264,20 @@ const SETTLED = `(() => {
 	return "ok";
 })()`;
 
+/** Ends what of a document's animations end, and holds the rest at their start: run with the page's scripts off, as a picture's. */
+const FINISH = `(() => {
+	let n = 0;
+	for (const a of document.getAnimations()) {
+		try {
+			const t = a.effect && a.effect.getComputedTiming();
+			if (t && Number.isFinite(t.endTime)) a.finish();
+			else a.pause();
+			n++;
+		} catch (e) {}
+	}
+	return n;
+})()`;
+
 /** No Chromium was there for a frame drawn alone, as last tried: the lists' small pictures don't try again until one's downloaded or set. */
 let absent = false;
 
@@ -1281,6 +1338,8 @@ export function capture(doc: { html: string; w: number; h: number }, o: Capture 
 			if (ready < 2) await new Promise((done) => setTimeout(done, 25));
 		}
 		fontsLateUntil = ready < 2 ? Date.now() + 60_000 : 0;
+		// A still picture shows a frame as it settles: its animations that end, ended (a fade in, faded in).
+		await cdp.send("Runtime.evaluate", { expression: FINISH, returnByValue: true }, p.sid).catch(() => {});
 		if (o.format === "pdf") {
 			const r = await cdp.send<{ data: string }>("Page.printToPDF", { printBackground: true, paperWidth: w / 96, paperHeight: h / 96, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, pageRanges: "1", preferCSSPageSize: true }, p.sid, 60_000);
 			return fromBase64(r.data);
@@ -1301,6 +1360,190 @@ export function capture(doc: { html: string; w: number; h: number }, o: Capture 
 		// What it drew isn't kept in the page.
 		void cdp.send("Page.setDocumentContent", { frameId: p.frame, html: "" }, p.sid).catch(() => {});
 		return fromBase64(r.data);
+	};
+	const next = shots.then(run, run);
+	shots = next.catch(() => {});
+	return next;
+}
+
+// ---- a frame played by an agent ----
+
+/** A step of an agent's play: what it clicks, types or waits for, and when it looks. */
+export type PlayStep = { click?: string; hover?: string; type?: string; into?: string; key?: string; wait?: number; scroll?: number; at?: string; shot?: boolean };
+/** A played frame's document, as the canvas gives it. */
+export type PlayDoc = { id: string; title: string; html: string; w: number; h: number };
+export type Played = { shots: { bytes: Uint8Array; label: string }[]; lines: string[]; log: { level: string; text: string }[]; at: PlayDoc; kept: { html: string; css: string } | null };
+
+/** Where a played frame may load from: its fonts and the CDNs' libraries. Everything else is refused, its navigation too. */
+const PLAY_LOADS = ["data:", "blob:", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/", "https://cdn.jsdelivr.net/", "https://unpkg.com/", "https://cdnjs.cloudflare.com/", "https://esm.sh/"];
+const PLAY_LIMITS = { steps: 40, shots: 8, wait: 10_000, total: 90_000 };
+
+/** Finds what a step names: an element id (e12), else a CSS selector, else a button, link or element by its text; its middle, scrolled into view. */
+const FIND = `((ref) => {
+	ref = String(ref || "").trim();
+	let el = null;
+	if (/^#?e\\d+$/.test(ref)) el = document.querySelector('[data-d="' + ref.replace(/^#/, "") + '"]');
+	if (!el) try { el = document.querySelector(ref); } catch (e) {}
+	if (!el) {
+		const want = ref.replace(/^text[=:]/i, "").trim().toLowerCase();
+		const all = [...document.querySelectorAll('button, a, [role=button], input[type=submit], label, [data-goto], summary, li, h1, h2, h3, p, span, div')];
+		el = all.find((n) => (n.innerText || n.value || "").trim().toLowerCase() === want) || all.find((n) => (n.innerText || "").trim().toLowerCase().startsWith(want) && n.children.length < 4);
+	}
+	if (!el) return null;
+	el.scrollIntoView({ block: "nearest", inline: "nearest" });
+	const r = el.getBoundingClientRect();
+	return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, tag: el.localName, id: el.getAttribute("data-d") || "" });
+})`;
+
+/**
+ * Plays a frame as the user would on the canvas, in a page of Chromium's with its scripts on: clicks,
+ * types, keys, scrolls and waits, a picture where a step asks and one at the end. A link to another frame
+ * (data-goto, design.goto) loads that frame's document, as the canvas would. The page loads nothing but
+ * fonts and the CDNs' libraries: every other request, a navigation too, is refused.
+ */
+export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: string) => Promise<PlayDoc | null>, o: { scale?: number; keep?: boolean } = {}): Promise<Played> {
+	const run = async (): Promise<Played> => {
+		const { cdp } = await offscreen();
+		const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
+		const { sessionId: sid } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
+		const offs: (() => void)[] = [];
+		const until = Date.now() + PLAY_LIMITS.total;
+		const out: Played = { shots: [], lines: [], log: [], at: start, kept: null };
+		try {
+			offs.push(
+				cdp.on("Fetch.requestPaused", (p: { requestId: string; request: { url: string } }, session) => {
+					if (session !== sid) return;
+					const ok = PLAY_LOADS.some((u) => p.request.url.startsWith(u));
+					if (!ok && out.log.length < 50) out.log.push({ level: "warn", text: `Refused to load ${p.request.url.slice(0, 120)}: a frame loads only fonts, the CDNs' libraries and its own pictures.` });
+					void cdp.send(ok ? "Fetch.continueRequest" : "Fetch.failRequest", ok ? { requestId: p.requestId } : { requestId: p.requestId, errorReason: "BlockedByClient" }, sid).catch(() => {});
+				}),
+			);
+			await Promise.all([cdp.send("Page.enable", {}, sid), cdp.send("Runtime.enable", {}, sid), cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sid)]);
+			const tree = await cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree", {}, sid);
+			const frameId = tree.frameTree.frame.id;
+			const scale = Math.max(1, Math.min(2, o.scale ?? 1));
+			const evaluate = async <T>(expression: string): Promise<T | null> => {
+				const r = await cdp.send<Evaluated>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sid, 15_000);
+				return (r.result?.value ?? null) as T | null;
+			};
+			const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, Math.min(ms, until - Date.now()))));
+			const logs = async () => {
+				const l = await evaluate<string>("JSON.stringify(window.__designLog || [])").catch(() => null);
+				for (const x of l ? (JSON.parse(l) as { level: string; text: string }[]) : []) if (out.log.length < 50) out.log.push({ level: x.level, text: `${out.at.title}: ${x.text}` });
+			};
+			const load = async (d: PlayDoc) => {
+				out.at = d;
+				await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round(d.w), height: Math.round(d.h), deviceScaleFactor: scale, mobile: false }, sid);
+				await cdp.send("Page.setDocumentContent", { frameId, html: d.html }, sid);
+				// Its stylesheets, fonts, pictures and libraries come; then its scripts' first drawing.
+				for (let ready = 0, end = Date.now() + 6000; ready < 2 && Date.now() < end; ) {
+					const r = await evaluate<string>(`document.readyState === "complete" ? ${SETTLED} : "loading"`).catch(() => null);
+					ready = r === "ok" ? ready + 1 : 0;
+					if (ready < 2) await pause(40);
+				}
+				await pause(150);
+			};
+			const shoot = async (label: string) => {
+				if (out.shots.length >= PLAY_LIMITS.shots) return;
+				const r = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "png", captureBeyondViewport: false }, sid, 30_000);
+				out.shots.push({ bytes: fromBase64(r.data), label });
+			};
+			const back: PlayDoc[] = [];
+			/** A link followed since the last step: the frame it goes to loaded, as on the canvas. */
+			const followed = async () => {
+				const to = await evaluate<string>("(() => { const t = window.__designGo; window.__designGo = undefined; return t ?? null; })()");
+				if (to === null || to === undefined) return;
+				await logs();
+				let next: PlayDoc | null = null;
+				if (to === "back") next = back.pop() ?? null;
+				else {
+					next = await frameDoc(to);
+					if (next) back.push(out.at);
+				}
+				if (!next) {
+					out.lines.push(`  a link went to "${to}": ${to === "back" ? "there's no frame before this one" : "there's no frame of that id or title"}`);
+					return;
+				}
+				out.lines.push(`  → went to frame ${next.id} "${next.title}"`);
+				await load(next);
+			};
+			const point = async (ref: string) => {
+				const r = await evaluate<string>(`${FIND}(${JSON.stringify(ref)})`);
+				if (!r) throw new StageError(`Nothing in frame ${out.at.id} "${out.at.title}" is ${JSON.stringify(ref)}: name an element by its id (e12), a CSS selector, or its text.`);
+				return JSON.parse(r) as { x: number; y: number; tag: string; id: string };
+			};
+			const mouse = (type: string, x: number, y: number, extra: Record<string, unknown> = {}) => cdp.send("Input.dispatchMouseEvent", { type, x, y, ...extra }, sid);
+			const key = async (combo: string) => {
+				const k = parseKey(combo);
+				if (!k) throw new StageError(`${combo} isn't a key: Enter, Tab, Escape, ArrowDown, a, Shift+Tab, Control+A…`);
+				await cdp.send("Input.dispatchKeyEvent", keyEvent({ ...k, down: true, code: "" }, process.platform), sid);
+				await cdp.send("Input.dispatchKeyEvent", keyEvent({ ...k, down: false, code: "" }, process.platform), sid);
+			};
+
+			await load(start);
+			if (steps.length > PLAY_LIMITS.steps) throw new StageError(`${PLAY_LIMITS.steps} steps at most in a play.`);
+			for (let i = 0; i < steps.length; i++) {
+				if (Date.now() > until) {
+					out.lines.push(`Stopped at step ${i + 1}: a play takes ${PLAY_LIMITS.total / 1000} s at most.`);
+					break;
+				}
+				const st = steps[i] ?? {};
+				let did = "";
+				if (st.click !== undefined) {
+					const p = await point(String(st.click));
+					await mouse("mouseMoved", p.x, p.y);
+					await mouse("mousePressed", p.x, p.y, { button: "left", buttons: 1, clickCount: 1 });
+					await mouse("mouseReleased", p.x, p.y, { button: "left", buttons: 0, clickCount: 1 });
+					did = `clicked ${p.id ? `#${p.id}` : `<${p.tag}>`} ${JSON.stringify(st.click)}`;
+				} else if (st.hover !== undefined) {
+					const p = await point(String(st.hover));
+					await mouse("mouseMoved", p.x, p.y);
+					did = `hovered ${p.id ? `#${p.id}` : `<${p.tag}>`}`;
+				} else if (st.type !== undefined) {
+					if (st.into !== undefined) {
+						const p = await point(String(st.into));
+						await mouse("mousePressed", p.x, p.y, { button: "left", buttons: 1, clickCount: 1 });
+						await mouse("mouseReleased", p.x, p.y, { button: "left", buttons: 0, clickCount: 1 });
+					}
+					await cdp.send("Input.insertText", { text: String(st.type).slice(0, 2000) }, sid);
+					did = `typed ${JSON.stringify(String(st.type).slice(0, 60))}${st.into ? ` into ${JSON.stringify(st.into)}` : ""}`;
+				} else if (st.key !== undefined) {
+					await key(String(st.key));
+					did = `pressed ${st.key}`;
+				} else if (st.scroll !== undefined) {
+					const p = st.at !== undefined ? await point(String(st.at)) : { x: out.at.w / 2, y: out.at.h / 2 };
+					await mouse("mouseWheel", p.x, p.y, { deltaX: 0, deltaY: Number(st.scroll) || 0 });
+					did = `scrolled ${Number(st.scroll) || 0}`;
+				} else if (st.wait !== undefined) {
+					const ms = Math.max(0, Math.min(PLAY_LIMITS.wait, Number(st.wait) || 0));
+					await pause(ms);
+					did = `waited ${ms} ms`;
+				} else if (!st.shot) {
+					throw new StageError(`steps[${i}] does nothing: a step is one of click, hover, type (with into), key, scroll (with at) or wait, and shot to look.`);
+				}
+				// What the step began (a transition, a script's work) has a moment to show.
+				if (st.wait === undefined && did) await pause(120);
+				if (did) out.lines.push(`${i + 1}. ${did}`);
+				await followed();
+				if (st.shot) await shoot(`after step ${i + 1}${did ? ` (${did})` : ""}`);
+			}
+			await logs();
+			const last = steps[steps.length - 1];
+			if (!last?.shot || !out.shots.length) await shoot("at the end");
+			if (o.keep) {
+				const k = await evaluate<string>(`JSON.stringify((() => {
+					const body = document.body.cloneNode(true);
+					for (const s of body.querySelectorAll("script:not([data-tweaks])")) s.remove();
+					const css = [...document.querySelectorAll("style")].filter((s) => s.id !== "design-base" && s.id !== "design-tweaks").map((s) => s.textContent).join("\\n");
+					return { html: body.outerHTML, css };
+				})())`);
+				out.kept = k ? (JSON.parse(k) as { html: string; css: string }) : null;
+			}
+			return out;
+		} finally {
+			for (const off of offs) off();
+			void cdp.send("Target.closeTarget", { targetId }).catch(() => {});
+		}
 	};
 	const next = shots.then(run, run);
 	shots = next.catch(() => {});

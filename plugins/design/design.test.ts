@@ -116,11 +116,15 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	const o = await drawn(t);
 	if (!o) return;
 	const { thread } = o;
-	// What runs or reaches elsewhere is left out, and said.
+	// What reaches elsewhere is left out, and said; scripts and handlers are kept, inert until the frame is played.
 	expect(o.said).toContain('Drew frame f1 "Home" 1440×900');
-	for (const left of ["onload on <body>", "onclick on <button>", "<script>", "https://example.com/p.png"]) expect(o.said).toContain(left);
+	expect(o.said).toContain("https://example.com/p.png");
+	expect(o.said).toContain("It has scripts or links, which run only when it's played");
 	const html = await tool(thread, "read", { format: "html" });
-	for (const gone of ["<script", "onclick", "onload", "example.com", "document.title"]) expect(html).not.toContain(gone);
+	for (const gone of ["example.com", "onload"]) expect(html).not.toContain(gone);
+	expect(html).not.toMatch(/ on[a-z]+=/);
+	expect(html).toContain('data-js-onclick="go()"');
+	expect(html).toMatch(/<script type="text\/x-design-script" data-d="e\d+">document.title = "ran"<\/script>/);
 	expect(html).toContain('<h1 data-d="e2">Ship twice as fast</h1>');
 
 	const outline = await tool(thread, "read");
@@ -130,9 +134,8 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	// Edits by id, all or none: one that can't be applied leaves the frame as it was.
 	const edited = await tool(thread, "edit", { operations: [{ op: "set_text", id: "e2", text: "Ship three times as fast" }, { op: "set_style", id: "e2", style: { color: "#e2572c", fontSize: "64px" } }, { op: "duplicate", id: "e5" }, { op: "insert_html", parent: "e1", html: '<p class="note" onclick="x()">Free for small teams</p>' }] });
 	expect(edited).toContain("4 operations applied");
-	expect(edited).toContain('Copy of #e5: #e8, its texts #e8 "Get started"');
-	expect(edited).toContain("Made: #e8, #e9");
-	expect(edited).toContain("onclick on <p>");
+	expect(edited).toContain('Copy of #e5: #e9, its texts #e9 "Get started"');
+	expect(edited).toContain("Made: #e9, #e10");
 	const refused = await tool(thread, "edit", { operations: [{ op: "set_text", id: "e2", text: "Lost" }, { op: "delete", id: "e99" }] });
 	expect(refused).toContain("operations[1] (delete on #e99) was refused: no element #e99 in frame f1. Nothing of this edit was applied.");
 	const after = await tool(thread, "read", { format: "html" });
@@ -180,6 +183,51 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	expect(await tool(thread, "status")).toContain('- f2 "Home / signed in" 1440×');
 });
 
+const COUNTER = `<style>output{font:600 24px system-ui} html[data-size=large] output{font-size:48px} #add{background:var(--accent);color:#fff}</style>
+<output id="n">0</output>
+<button id="add" onclick="const n = document.getElementById('n'); n.textContent = Number(n.textContent) + 1">Add</button>
+<button data-goto="Done">Finish</button>`;
+
+test("a frame plays: its scripts run apart from the canvas, its links go to the frame they name, its tweaks reach it", async (t) => {
+	await t.set("sandbox", false);
+	const thread = await t.thread("say Hi.");
+	await thread.idle();
+	await tool(thread, "create", { title: "Counter" });
+	const tweaks = [{ id: "accent", type: "color", value: "#e2572c" }, { id: "size", type: "choice", options: ["small", "large"], value: "small" }];
+	const said = await tool(thread, "frame", { title: "Count", width: 400, height: 300, html: COUNTER, tweaks });
+	if (said.includes("Design needs a Chromium")) {
+		console.log("skipped: no Chromium on this computer");
+		return;
+	}
+	expect(said).toContain("Its 2 tweaks show in the inspector");
+	await tool(thread, "frame", { title: "Done", width: 400, height: 300, html: "<h1>Done</h1><script>nope()</script>" });
+	// Drawn and edited, nothing ran.
+	expect(await tool(thread, "read", { frame: "f1", format: "html" })).toContain(">0</output>");
+
+	// Played, its handler counts; how it ended is kept as a frame of its own.
+	const counted = await tool(thread, "play", { frame: "f1", steps: [{ click: "Add" }, { click: "#add", shot: true }], keep: "Count / two" });
+	expect(counted).toContain('1. clicked #e2 "Add"');
+	expect(counted).toContain("Its scripts said nothing wrong.");
+	expect(counted).toContain("1 picture, in order: after step 2");
+	expect(counted).toContain('Kept how it ended as a frame of its own: Drew frame f3 "Count / two"');
+	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">2</output>");
+	// A link goes to the frame it names, and what that frame's script said wrong is told.
+	const went = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }] });
+	expect(went).toContain('→ went to frame f2 "Done"');
+	expect(went).toContain('It ended on frame f2 "Done".');
+	expect(went).toContain("nope is not defined");
+	expect(await tool(thread, "play", { frame: "f1", steps: [{ click: "Nothing like it" }] })).toContain('Nothing in frame f1 "Count" is "Nothing like it"');
+
+	// Its tweaks set its CSS variables, and a choice the attribute its CSS selects by.
+	expect(await tool(thread, "read", { frame: "f1", styles: ["e2"] })).toContain("background-color: rgb(226, 87, 44)");
+	expect(await tool(thread, "edit", { frame: "f1", operations: [{ op: "set_tweak", id: "size", value: "large" }] })).toContain("1 operation applied");
+	expect(await tool(thread, "read", { frame: "f1", styles: ["e1"] })).toContain("font-size: 48px");
+	expect(await tool(thread, "edit", { frame: "f1", operations: [{ op: "set_tweak", id: "size", value: "huge" }] })).toContain(`"huge" isn't a value tweak --size takes`);
+
+	// The whole design, as one page that plays.
+	expect(await tool(thread, "export", { frame: "f1", format: "prototype", path: "counter.html" })).toContain("as one page that plays");
+});
+
 test("the user selects, edits and comments on the canvas, and the agent hears of it", async (t) => {
 	await t.set("sandbox", false);
 	const w = await t.window();
@@ -188,6 +236,8 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	if (!o) return;
 	const { thread } = o;
 	const id = /^(\S+)/.exec((await t.run("list")).stdout)![1]!;
+	// A script that fails, which only playing the frame finds.
+	await tool(thread, "edit", { operations: [{ op: "insert_html", html: "<script>nope()</script>" }] });
 
 	// The agent drew while the window was elsewhere: as it comes to the thread, the Design panel is beside
 	// it by itself, the canvas live in it, and the turn that drew has its card in the timeline.
@@ -200,6 +250,16 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	await w.click("The canvas");
 	await t.until(async () => (await t.run("status", "--design", id)).stdout.includes('The user has selected frame f1 "Home".'), { what: "the click to select the frame" });
 	await w.see("Fit its content");
+
+	// The frame has scripts: played from the tools, they run apart from the canvas, and the agent hears of
+	// it, and once of what they said wrong.
+	await w.click("Play Home");
+	let said = "";
+	await t.until(async () => (said += (await t.run("status", "--design", id)).stdout).includes("frame f1, error: Uncaught ReferenceError: nope is not defined"), { what: "the play's error told" });
+	expect(said).toContain('The user is playing frame f1 "Home"');
+	expect((await t.run("status", "--design", id)).stdout).not.toContain("nope is not defined");
+	await w.click("Stop playing (Esc)");
+	await t.until(async () => !(await t.run("status", "--design", id)).stdout.includes("is playing"), { what: "the play to stop" });
 
 	// The frame's elements are a tree of layers; a row selects on the canvas. An element selected shows in the
 	// inspector and above the composer, and goes with the next message, for the agent alone.

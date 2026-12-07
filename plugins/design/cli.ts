@@ -31,6 +31,19 @@ async function readFile(io: CommandIO, path: string, what: string): Promise<stri
 	}
 }
 
+/** A file of a JSON array (steps, tweaks), or the error that says what's wrong with it. */
+async function readJson(io: CommandIO, path: string, what: string): Promise<unknown[]> {
+	let v: unknown;
+	try {
+		v = JSON.parse(await readFile(io, path, what));
+	} catch (e) {
+		if (e instanceof PluginCliError) throw e;
+		throw new PluginCliError(`${path} isn't JSON: ${message(e)}`, { code: "json" });
+	}
+	if (!Array.isArray(v)) throw new PluginCliError(`${path} must hold a JSON array.`, { code: "json" });
+	return v;
+}
+
 const mb = (n: number) => `${Math.round(n / (1 << 20))} MB`;
 const words = (v: string | string[] | undefined) => (Array.isArray(v) ? v.join(" ") : String(v ?? ""));
 const text = (v: unknown) => (v === undefined ? undefined : String(v));
@@ -80,12 +93,14 @@ export function registerCli() {
 					frame: { type: "string", description: "Replace this frame's document" },
 					page: { type: "string", description: "The page it goes on, by its title: made if there's none; the page the canvas shows when left out" },
 					font: { type: "string", repeatable: true, placeholder: "FAMILY", description: 'A Google Fonts family, with its weights: "Inter:wght@400;600"' },
+					tweaks: { type: "string", placeholder: "PATH", description: "A JSON file of the frame's tweaks: [{id, type, label, value, …}] (swarm design help-ops)" },
 					...sizes,
 					...design,
 				},
 				run: async ({ options }, io) => {
 					const html = await readFile(io, String(options.file), "the HTML file");
-					return act(() => ops.putFrame(io.thread, { html, title: text(options.title), frame: text(options.frame), page: text(options.page), fonts: options.font as string[] | undefined, device: text(options.device), width: number(options.width), height: height(options.height), design: text(options.design) }));
+					const tweaks = options.tweaks ? await readJson(io, String(options.tweaks), "the tweaks file") : undefined;
+					return act(() => ops.putFrame(io.thread, { html, tweaks: tweaks as unknown[] | undefined, title: text(options.title), frame: text(options.frame), page: text(options.page), fonts: options.font as string[] | undefined, device: text(options.device), width: number(options.width), height: height(options.height), design: text(options.design) }));
 				},
 			}),
 			read: cliCommand({
@@ -239,6 +254,30 @@ export function registerCli() {
 						return { text: `${o.text}\nWritten to ${path}.` };
 					}),
 			}),
+			play: cliCommand({
+				summary: "Play a frame as the user would with ▶, its scripts running: steps clicked and typed from a JSON file, pictures written as it goes",
+				positionals: [frameArg],
+				options: {
+					steps: { type: "string", placeholder: "PATH", description: 'A JSON file of steps: [{"click": "e12"}, {"type": "Ada", "into": "#name"}, {"key": "Enter"}, {"wait": 400, "shot": true}]' },
+					out: { type: "string", short: "o", placeholder: "PATH", description: "Write the pictures here: PATH.png for one, PATH-1.png… for more" },
+					keep: { type: "string", placeholder: "TITLE", description: "Keep how it ended as a new frame of this title" },
+					scale: { type: "number", description: "2 draws the pictures twice as large" },
+					show: { type: "boolean", description: "Keep the last picture with the thread, and print the Markdown image line that shows it in your reply" },
+					...design,
+				},
+				run: async ({ positionals, options }, io) => {
+					const steps = options.steps ? await readJson(io, String(options.steps), "the steps file") : [];
+					return act(async () => {
+						const o = await ops.play(io.thread, { frame: text(positionals.frame), steps: steps as ops.Play["steps"], keep: text(options.keep), scale: number(options.scale), show: !!options.show, design: text(options.design) });
+						const pics = o.images ?? [];
+						if (!options.out || !pics.length) return o;
+						const base = under(io, String(options.out)).replace(/\.png$/i, "");
+						const paths = pics.map((_, i) => (pics.length === 1 ? `${base}.png` : `${base}-${i + 1}.png`));
+						for (let i = 0; i < pics.length; i++) await fs.writeBytes(paths[i]!, pics[i]!);
+						return { text: `${o.text}\nWritten to ${paths.join(", ")}.` };
+					});
+				},
+			}),
 			comments: cliCommand({
 				summary: "The design's open comments",
 				options: { all: { type: "boolean", description: "The resolved ones too" }, ...design },
@@ -269,9 +308,9 @@ export function registerCli() {
 				run: ({ positionals, options }, io) => act(() => ops.asset(io.thread, { path: words(positionals.path), name: text(options.name), design: text(options.design) }, io.cwd)),
 			}),
 			export: cliCommand({
-				summary: "Write a frame to a file: a PNG, a one-page PDF, or a self-contained HTML page",
+				summary: "Write a frame to a file: a PNG, a one-page PDF, a self-contained HTML page, or the whole design as one page that plays",
 				positionals: [frameArg],
-				options: { format: { type: "enum", values: ["png", "pdf", "html"], description: "The path's extension when left out, else png" }, out: { type: "string", short: "o", placeholder: "PATH", description: "Where; the frame's name in this folder when left out" }, ...design },
+				options: { format: { type: "enum", values: ["png", "pdf", "html", "prototype"], description: "The path's extension when left out, else png; prototype: every frame in one HTML page that plays, from this one" }, out: { type: "string", short: "o", placeholder: "PATH", description: "Where; the frame's name in this folder when left out" }, ...design },
 				run: ({ positionals, options }, io) => act(() => ops.exportFrame(io.thread, { frame: text(positionals.frame), format: text(options.format), path: text(options.out), design: text(options.design) }, io.cwd)),
 			}),
 			"help-ops": cliCommand({
@@ -339,4 +378,8 @@ export const OPERATIONS = `Operations, each {"op": NAME, …} on an element by i
   duplicate   {id, count}                copies after it, with new ids (the result lists each copy's texts)
   add_css     {css}                      rules added to the frame's stylesheet; set_css replaces it
   add_font    {family}                   a Google Fonts family: "Inter:wght@400;600"
+  set_tweaks  {tweaks: [{id, type, label, value, min, max, step, unit, options}]}  the frame's tweaks, replaced: controls
+                                         the user tries in the inspector, each setting the CSS variable --id
+                                         (type color, number, choice, toggle or text)
+  set_tweak   {id, value}                one tweak's value
 An edit is 100 operations at most, and applies whole or not at all.`;

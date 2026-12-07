@@ -91,6 +91,15 @@ const TOOLS = [
 	["comment", "message", "Comment (C)"],
 ] as const;
 
+/** Plays the frame selected, else the page's first; stops what's played. */
+function playButton(s: Session): Child {
+	if (s.playing) return iconPress("stop", "Stop playing (Esc)", () => act(() => stage(s, "play", "")), { on: true, size: 30 });
+	const w = store.get(s.work);
+	const onPage = w?.frames.filter((f) => f.page === s.pageId) ?? [];
+	const f = onPage.find((m) => m.id === s.sel?.frame) ?? onPage[0];
+	return iconPress("play", f ? `Play ${f.title}` : "Play a frame", () => f && act(() => stage(s, "play", f.id)), { disabled: !f, size: 30 });
+}
+
 /** Over the canvas: the tools and undo at its foot, the zoom at its top corner. */
 function floaters(s: Session): Child[] {
 	return [
@@ -98,6 +107,7 @@ function floaters(s: Session): Child[] {
 			<ui.box style={floating}>
 				{TOOLS.map(([id, icon, name]) => iconPress(icon, name, () => act(() => stage(s, "tool", id)), { on: s.tool === id, role: "radio", size: 30 }))}
 				{rule("r1")}
+				{playButton(s)}
 				{iconPress("undo", s.undo.length ? `Undo ${s.undo[s.undo.length - 1]!.label}` : "Undo", () => act(() => undo(s)), { disabled: !s.undo.length, size: 30 })}
 				{iconPress("redo", s.redo.length ? `Redo ${s.redo[s.redo.length - 1]!.label}` : "Redo", () => act(() => redo(s)), { disabled: !s.redo.length, size: 30 })}
 			</ui.box>
