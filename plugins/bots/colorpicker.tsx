@@ -60,14 +60,14 @@ export function ColorPicker({ value, onLive, onChange }: { value: string; onLive
 	return (
 		<ui.box style={{ gap: 12, transition: { enter: { opacity: 0, y: -6 }, duration: 180 } }}>
 			<ui.box label="Saturation and brightness" onPress={(p) => move({ s: clamp(p.x / p.width), v: 1 - clamp(p.y / p.height) }, p.phase)} style={{ height: 148, position: "relative" }}>
-				<ui.box style={{ ...fill, borderRadius: "card", overflow: "hidden", backgroundColor: hueHex as Style["backgroundColor"] }}>
+				<ui.box style={{ ...fill, borderRadius: 14, overflow: "hidden", backgroundColor: hueHex as Style["backgroundColor"] }}>
 					<ui.box style={{ ...fill, backgroundImage: "linear-gradient(90deg, #FFFFFF, #FFFFFF00)" }} />
 					<ui.box style={{ ...fill, backgroundImage: "linear-gradient(180deg, #00000000, #000000)" }} />
 				</ui.box>
 				<Thumb left={pick.s} top={1 - pick.v} color={hex} />
 			</ui.box>
 			<ui.box label="Hue" onPress={(p) => move({ h: clamp(p.x / p.width) * 359.9 }, p.phase)} style={{ height: 22, position: "relative", justifyContent: "center" }}>
-				<ui.box style={{ height: 14, borderRadius: "full", backgroundImage: HUES }} />
+				<ui.box style={{ height: 14, borderRadius: 7, backgroundImage: HUES }} />
 				<Thumb left={pick.h / 360} top={0.5} color={hueHex} />
 			</ui.box>
 			<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>

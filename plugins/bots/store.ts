@@ -4,12 +4,12 @@
 // tracked store the page renders from. What its threads are doing isn't
 // kept: it's read from Swarm as it changes (crew.ts).
 import { storage, ui } from "swarm";
-import type { Avatar } from "./avatar";
+import { avatarOf, type Avatar } from "./avatar";
 
 export interface Bot {
 	id: string;
 	name: string;
-	/** Its avatar: a flat shape in a colour with a face (avatar.ts). */
+	/** Its avatar: a 3D character, its look (avatar.ts). */
 	avatar: Avatar;
 	/** What it does, in a few words, under its name: "Feature lead", "Keeps the apps healthy". */
 	role: string;
@@ -45,15 +45,24 @@ export const bots = ui.store(new Map<string, Bot>());
 
 const db = () => storage.database();
 
+/** The database's tables, made once, in order: a statement's place is its id, so new ones go at the end. The avatars' pictures (render.ts) are kept here too. */
+let migrated: Promise<void> | null = null;
+export function database() {
+	migrated ??= db().migrate([`CREATE TABLE bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)`, `CREATE TABLE pictures (key TEXT PRIMARY KEY, png TEXT NOT NULL, used INTEGER NOT NULL, size INTEGER NOT NULL)`, `CREATE INDEX pictures_used ON pictures (used)`]);
+	return migrated.then(db);
+}
+
 /** Told after each change to what's kept: the sidebar's rows and badges follow it. */
 export const listeners: Array<() => void> = [];
 const changed = () => listeners.forEach((f) => f());
 
 export async function load() {
-	await db().migrate([`CREATE TABLE bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)`]);
+	await database();
 	bots.clear();
 	for (const row of await db().all(`SELECT data FROM bots`)) {
 		const b = JSON.parse(String(row.data)) as Bot;
+		// One kept before the 3D characters is given the nearest.
+		b.avatar = avatarOf(b.avatar);
 		bots.set(b.id, b);
 	}
 	changed();

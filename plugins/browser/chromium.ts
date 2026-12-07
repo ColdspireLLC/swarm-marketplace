@@ -173,20 +173,24 @@ export async function launch(profile: string): Promise<Running> {
 
 const VERSIONS = "https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json";
 
-let downloading: Promise<string> | null = null;
+/** What a download came to: the Chromium there now, and whether it's a new one (none was downloaded, or a newer one came out). */
+export type Got = { label: string; version: string; updated: boolean };
+
+let downloading: Promise<Got> | null = null;
 
 /** Whether a download is under way. */
 export const isDownloading = () => downloading !== null;
 
 /**
  * Downloads Chrome for Testing's headless shell, the stable one, into
- * BASE, in place of the one downloaded before: what it is.
+ * BASE, in place of the one downloaded before; nothing where that's the
+ * stable one already.
  */
-export function download(): Promise<string> {
+export function download(): Promise<Got> {
 	return (downloading ??= fetchChromium().finally(() => (downloading = null)));
 }
 
-async function fetchChromium(): Promise<string> {
+async function fetchChromium(): Promise<Got> {
 	const plat = cftPlatformOf(process.platform, navigator.userAgent);
 	if (!plat) throw new ChromiumError("Chrome for Testing has no build for this computer: install Chromium yourself, and Browser finds it (or set its path in Settings).");
 	const res = await fetch(VERSIONS, { timeout: 30_000 } as RequestInit);
@@ -196,12 +200,18 @@ async function fetchChromium(): Promise<string> {
 	const url = (stable?.downloads?.["chrome-headless-shell"] as { platform: string; url: string }[] | undefined)?.find((d) => d.platform === plat)?.url;
 	if (!version || !url || !/^https:\/\/[^\s'"]+\.zip$/.test(url) || !/^[\d.]+$/.test(version)) throw new ChromiumError("Chrome for Testing lists no headless shell for this computer.");
 
+	const exe = process.platform === "windows" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
+	const into = `chromium/${version}`;
+	const path = `${into}/chrome-headless-shell-${plat}/${exe}`;
+	const had = storage.get("chromium") as Downloaded | undefined;
+	// The newest already: nothing to fetch.
+	if (had?.path === path && (await fs.stat(`${BASE}/${path}`).catch(() => null))) return { label: `Chromium ${version}`, version, updated: false };
+
 	const dir = await baseDir();
 	const zip = `${dir}${sep()}chromium.zip`;
-	const into = `chromium/${version}`;
 	const out = `${dir}${sep()}chromium${sep()}${version}`;
-	// What a download cut short left, and the version before: one Chromium is kept.
-	await fs.remove(`${BASE}/chromium`).catch(() => {});
+	// What a download of this version cut short left; the one before stays, to run until this one's whole.
+	await fs.remove(`${BASE}/${into}`).catch(() => {});
 	await fs.mkdir(`${BASE}/${into}`);
 	try {
 		const got = await process.run("curl", ["-fsSL", "--retry", "2", "-o", zip, url], { timeout: 600_000 });
@@ -210,20 +220,30 @@ async function fetchChromium(): Promise<string> {
 		const un = process.platform === "linux" ? await process.run("unzip", ["-q", "-o", zip, "-d", out], { timeout: 300_000 }) : await process.run("tar", ["-xf", zip, "-C", out], { timeout: 300_000 });
 		if (un.code !== 0) throw new ChromiumError(`Couldn't unpack Chromium: ${un.stderr.trim() || `exit ${un.code}`}`);
 	} catch (e) {
-		await fs.remove(`${BASE}/chromium`).catch(() => {});
+		await fs.remove(`${BASE}/${into}`).catch(() => {});
 		if (e instanceof ChromiumError) throw e;
 		throw new ChromiumError(`Couldn't download Chromium: ${message(e)}${/can't find/.test(message(e)) ? " (it takes curl, and unzip on Linux)" : ""}`);
 	} finally {
 		await fs.remove(`${BASE}/chromium.zip`).catch(() => {});
 	}
-	const exe = process.platform === "windows" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-	const path = `${into}/chrome-headless-shell-${plat}/${exe}`;
 	if (!(await fs.stat(`${BASE}/${path}`).catch(() => null))) {
-		await fs.remove(`${BASE}/chromium`).catch(() => {});
+		await fs.remove(`${BASE}/${into}`).catch(() => {});
 		throw new ChromiumError("The Chromium downloaded isn't laid out as expected.");
 	}
 	storage.set("chromium", { version, path } satisfies Downloaded);
-	return `Chromium ${version}`;
+	await sweepDownloaded();
+	return { label: `Chromium ${version}`, version, updated: true };
+}
+
+/**
+ * Keeps one Chromium: the others go, the one before and any a download
+ * cut short left. Windows keeps a program that runs: once it's stopped,
+ * this is called again.
+ */
+export async function sweepDownloaded(): Promise<void> {
+	const version = (storage.get("chromium") as Downloaded | undefined)?.version;
+	if (!version) return;
+	for (const f of await fs.list(`${BASE}/chromium`).catch(() => [])) if (f.name !== version) await fs.remove(`${BASE}/chromium/${f.name}`).catch(() => {});
 }
 
 /** Removes the Chromium downloaded. */

@@ -80,6 +80,13 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
   work. Give a new frame `page: "Onboarding"` to keep a flow, or a
   round of alternatives, apart from the rest: the page is made if it
   isn't there, and the user's canvas goes there with you.
+- A design holds a **whole product**: no fixed number of frames, up to
+  40 MB of HTML and CSS (`design_status` says what it weighs). Keep its
+  areas on pages of their own (Home, Checkout, Sign in, Dialogs): the
+  canvas loads only the page it shows, so a page of a dozen or two
+  frames shows quickly, and you read and change frames on any page all
+  the same. Don't start a second design for more of the same product;
+  `swarm design copy --from DESIGN` brings another design's pages in.
 
 ## Craft
 
@@ -136,6 +143,7 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 | `design_read` | a frame's outline with ids; `format: "html"`; `styles` of elements |
 | `design_edit` | operations on elements, all or none |
 | `design_layout` | a frame's name, place, size (`height: "fit"`), `page`, `duplicate`, `delete`; `rename_design` |
+| `swarm design copy` | another design's pages (`--page`) or frames into this one, onto pages of the same titles |
 | `design_screenshot` | see a frame or an element; `show` for the user |
 | `design_comments` | list, `reply`, `resolve`, add |
 | `design_asset` | add a picture file, named `asset:NAME` |

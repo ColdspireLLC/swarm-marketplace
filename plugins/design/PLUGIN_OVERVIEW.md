@@ -10,6 +10,6 @@ Type `/design` and what to draw (`/design a settings screen for a mobile banking
 
 **Take it with you.** Export a frame as a PNG, a one-page PDF, or a self-contained HTML page to build the real thing from; the agent can do the same into the thread's folder.
 
-A design can have pages, to keep one flow apart from another. The library on Design's page keeps every design: search, duplicate, archive, and show one in any thread. The canvas follows Swarm's theme and accent.
+A design can have pages, to keep one flow apart from another, and holds a whole product: there's no fixed number of frames, and the canvas loads only the page it shows. The library on Design's page keeps every design: search, duplicate, archive, and show one in any thread. The canvas follows Swarm's theme and accent.
 
 The canvas is your window's own web view, live in the panel, as any page is. On your phone, it's the phone's own web view while Swarm is in front there. With no window of Swarm open on a computer or in front on a phone, a headless Chromium on the computer the agents work on draws it instead, and it draws each frame by itself for screenshots and PNG and PDF exports. It uses the one you name in its settings, one it downloads (about 120 MB), the Browser plugin's, or a Chrome, Chromium or Edge already installed. A design is static: scripts and anything that reaches outside it are left out, and the agent is told. Fonts come from Google Fonts.

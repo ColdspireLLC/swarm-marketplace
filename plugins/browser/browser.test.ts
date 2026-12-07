@@ -1,6 +1,7 @@
 import { expect, test, type T } from "swarm/test";
 import { address, loopbackPort, withPort } from "./address";
-import { chromiumCookies, COLUMN, deriveKey, firefoxCookies } from "./cookies";
+import { chromiumCookies, COLUMN, deriveKey, firefoxCookies, gcmKey } from "./cookies";
+import { gunzip, unbase64, windowsAnswer } from "./windows";
 import { cftPlatformOf } from "./platform";
 import { keyEvent, parseKey } from "./keys";
 import { outline, type AXNode } from "./snapshot";
@@ -107,7 +108,8 @@ test("Chrome for Testing's build for a computer", async () => {
 
 // Chrome's cookie rows as sqlite3 prints them: a value encrypted with the key of no keyring, after
 // the host's digest as its newer databases have it; one of another keyring's left out and counted;
-// one expired left out; Firefox's, kept as they are.
+// one expired left out; Windows' (AES-GCM, with the key DPAPI opened), and Chrome's own there
+// (app-bound, v20) counted apart; Firefox's, kept as they are; and a file sent from Windows.
 test("cookies, as another browser's files keep them", async () => {
 	const hex = (b: Uint8Array | string) => [...(typeof b === "string" ? new TextEncoder().encode(b) : b)].map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase();
 	const key = await deriveKey("peanuts", 1);
@@ -126,7 +128,29 @@ test("cookies, as another browser's files keep them", async () => {
 			{ name: "theme", value: "dark", domain: "example.com", path: "/app", secure: false, httpOnly: false },
 		],
 		locked: 1,
+		appBound: 0,
 	});
+	const raw = crypto.getRandomValues(new Uint8Array(32));
+	const nonce = crypto.getRandomValues(new Uint8Array(12));
+	const gcm = await gcmKey(raw);
+	const sealedWin = new Uint8Array([...new TextEncoder().encode("v10"), ...nonce, ...new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, gcm, plain))]);
+	const win = [
+		[hex("example.com"), hex("sid"), "", hex(sealedWin), hex("/"), later, "1", "1", "0"],
+		[hex("bound.test"), hex("sid"), "", hex(new Uint8Array([...new TextEncoder().encode("v20"), ...sealedWin.subarray(3)])), hex("/"), later, "1", "1", "0"],
+	].map((r) => r.join(COLUMN)).join("\n");
+	expect(await chromiumCookies(win, { v10: gcm, gcm: true }, 24, 1_800_000_000)).toEqual({
+		cookies: [{ name: "sid", value: "s3cret", domain: "example.com", path: "/", secure: true, httpOnly: true, sameSite: "None", expires: 1_900_000_000 }],
+		locked: 1,
+		appBound: 1,
+	});
+	// The CBC key of Linux doesn't open Windows' cookies, nor GCM's Linux's.
+	expect((await chromiumCookies(win, { v10: key }, 24, 1_800_000_000)).cookies).toEqual([]);
+	// A cookie file as PowerShell sends it, gzipped in base64; and its errors, as it prints them with its output redirected.
+	const zipped = new Uint8Array(await new Response(new Blob([new TextEncoder().encode("SQLite format 3")]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+	const answer = windowsAnswer(JSON.stringify({ db: btoa(String.fromCharCode(...zipped)), appBound: true }), "", 0);
+	expect(new TextDecoder().decode(await gunzip(unbase64(answer.db!)))).toBe("SQLite format 3");
+	expect(answer.appBound).toBe(true);
+	expect(windowsAnswer("", '#< CLIXML\n<Objs><S S="Error">The term \'x\' is not recognized._x000D__x000A_</S></Objs>', 1)).toEqual({ error: "The term 'x' is not recognized." });
 	const fx = [[hex("example.org"), hex("a"), hex("1"), hex("/"), "1900000000", "1", "0", "2"], [hex("example.org"), hex("ms"), hex("2"), hex("/"), "1900000000000", "0", "1", "0"]].map((r) => r.join(COLUMN)).join("\n");
 	expect(firefoxCookies(fx, 1_800_000_000)).toEqual([
 		{ name: "a", value: "1", domain: "example.org", path: "/", secure: true, httpOnly: false, sameSite: "Strict", expires: 1_900_000_000 },

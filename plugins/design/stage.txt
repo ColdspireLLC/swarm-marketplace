@@ -173,8 +173,9 @@
 		frames: new Map(),
 		order: [],
 		assets: {},
-		// The page of the design that's shown: every frame is loaded, and the ones of other pages are there
-		// unseen, so an agent reads and changes them all the same.
+		// The page of the design that's shown. Its frames' documents are loaded; another page's frame is
+		// its data alone, loaded (woken) for the moment an agent reads, changes or measures it, and kept
+		// loaded after while it's among the latest used (AWAKE), so a page shown again is there at once.
 		page: "",
 		cam: { x: 80, y: 80, z: 1 },
 		// How many of the page's pixels make a point of the window's: the page is as large as the picture's
@@ -245,7 +246,7 @@
 		if (!f) throw new Error(`no frame ${id} in this design`);
 		return f;
 	};
-	const docOf = (f) => f.iframe.contentDocument;
+	const docOf = (f) => (f.iframe ? f.iframe.contentDocument : null);
 	const elOf = (f, id) => {
 		id = String(id || "").replace(/^#/, "");
 		if (id === "body" || id === "frame" || id === "") return docOf(f).body;
@@ -306,6 +307,8 @@
 
 	/** What the plugin keeps of a frame. */
 	function kept(f) {
+		// Asleep, or still loading: its data is what it is.
+		if (!f.live || f.loading) return { id: f.id, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs: f.attrs, next: f.next, page: f.page || "" };
 		const b = docOf(f).body;
 		const h = docOf(f).documentElement;
 		const attrs = {};
@@ -323,8 +326,80 @@
 	const shown = () => state.order.map((id) => state.frames.get(id)).filter((f) => f && onPage(f));
 
 	function place(f) {
-		f.el.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px${onPage(f) ? "" : ";visibility:hidden"}`;
+		// Of another page: laid out unseen while it's loaded (what reads it measures it as drawn), and not at all asleep.
+		f.el.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px${onPage(f) ? "" : f.live ? ";visibility:hidden" : ";display:none"}`;
 	}
+
+	// ---- frames loaded, and asleep ----
+
+	/**
+	 * How much of the pages not shown stays loaded, by the HTML and CSS of their frames: the latest used
+	 * first. A frame's document costs the page about 80 times its size in memory (its elements, their
+	 * styles and boxes), so a design of a hundred frames costs what its page shown does, plus this.
+	 */
+	const AWAKE = { bytes: 1_500_000 };
+	let used = 0;
+	const weight = (f) => f.html.length + f.css.length;
+
+	/** Loads a frame's document, where it's asleep: what reads, changes or measures it waits for this. */
+	function wake(f) {
+		f.used = ++used;
+		if (f.live) return f.ready || Promise.resolve();
+		f.live = true;
+		f.iframe = document.createElement("iframe");
+		// Scripts allowed for the stage's own listeners on what's edited: WebKit (the window's web view on macOS
+		// and Linux) runs none in a frame without them. The frame's own run none all the same: its CSP has no
+		// script-src (default-src 'none'), and its HTML is cleaned of scripts and their attributes.
+		f.iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
+		f.iframe.setAttribute("tabindex", "-1");
+		f.el.appendChild(f.iframe);
+		place(f);
+		return loadFrame(f);
+	}
+
+	/** Lets a frame of another page go back to its data: its document unloaded, what it holds kept first. */
+	function sleep(f) {
+		if (!f.live || onPage(f) || f.loading || f.busy || (state.sel && state.sel.frame === f.id) || (state.editing && state.editing.f === f) || (drag && drag.f === f)) return;
+		kept(f);
+		f.live = false;
+		f.iframe.remove();
+		f.iframe = null;
+		f.ready = null;
+		place(f);
+	}
+
+	/** The frames of other pages past what stays loaded go asleep, the least lately used first. */
+	function rest() {
+		const off = [...state.frames.values()].filter((f) => f.live && !onPage(f)).sort((a, b) => b.used - a.used);
+		let bytes = 0;
+		for (const f of off) {
+			bytes += weight(f);
+			if (bytes > AWAKE.bytes) sleep(f);
+		}
+	}
+	let restTimer = 0;
+	/** Counts the pages asked for, so a page's load that's overtaken by another's shows nothing. */
+	let paging = 0;
+	const restSoon = () => {
+		clearTimeout(restTimer);
+		restTimer = setTimeout(rest, 0);
+	};
+
+	/** A call on a frame, by its id first: the frame woken for it, and held awake while it runs. */
+	const awake =
+		(fn) =>
+		async (frameId, ...args) => {
+			if (!frameId) return fn(frameId, ...args);
+			const f = frame(frameId);
+			f.busy = (f.busy || 0) + 1;
+			try {
+				await wake(f);
+				return await fn(frameId, ...args);
+			} finally {
+				f.busy--;
+				restSoon();
+			}
+		};
 
 	let loads = 0;
 
@@ -332,13 +407,17 @@
 	function loadFrame(f) {
 		// A load begun before this one is over: what waited for it goes on.
 		if (f.loaded) f.loaded();
+		f.loading = true;
 		f.ready = new Promise((resolve) => {
 			let over = false;
 			const end = () => {
 				if (over) return;
 				over = true;
 				clearTimeout(late);
-				if (f.loaded === end) f.loaded = null;
+				if (f.loaded === end) {
+					f.loaded = null;
+					f.loading = false;
+				}
 				draw();
 				resolve();
 			};
@@ -368,16 +447,10 @@
 	}
 
 	function addFrame(data) {
-		const f = { id: data.id, title: data.title || "Frame", x: data.x || 0, y: data.y || 0, w: data.w, h: data.h, html: data.html || "", css: data.css || "", fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" };
+		// Asleep until it's woken (wake): its iframe is made then.
+		const f = { id: data.id, title: data.title || "Frame", x: data.x || 0, y: data.y || 0, w: data.w, h: data.h, html: data.html || "", css: data.css || "", fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "", live: false, loading: false, busy: 0, used: 0, iframe: null, ready: null };
 		f.el = document.createElement("div");
 		f.el.className = "frame";
-		f.iframe = document.createElement("iframe");
-		// Scripts allowed for the stage's own listeners on what's edited: WebKit (the window's web view on macOS
-		// and Linux) runs none in a frame without them. The frame's own run none all the same: its CSP has no
-		// script-src (default-src 'none'), and its HTML is cleaned of scripts and their attributes.
-		f.iframe.setAttribute("sandbox", "allow-same-origin allow-scripts");
-		f.iframe.setAttribute("tabindex", "-1");
-		f.el.appendChild(f.iframe);
 		place(f);
 		world.appendChild(f.el);
 		state.frames.set(f.id, f);
@@ -406,9 +479,20 @@
 	const camera = () => ({ x: state.cam.x / state.k, y: state.cam.y / state.k, z: state.cam.z / state.k });
 
 	let camTimer = 0;
+	// While the camera moves, the world is a layer of its own, whose picture the engine moves and scales as it is:
+	// drawn again at every step, all of a design's frames together cost more than a frame's time zoomed out
+	// (Safari: 55 ms a step for a site's seven long pages). Once the camera rests, the layer goes and the
+	// frames are drawn again, sharp, at the zoom it came to; kept, a layer zoomed in stays blurred.
+	let moving = 0;
 	function setCam(x, y, z, quiet) {
 		state.cam = { x, y, z: clampZoom(z) };
 		world.style.transform = `translate(${state.cam.x}px,${state.cam.y}px) scale(${state.cam.z})`;
+		if (!moving) world.style.willChange = "transform";
+		clearTimeout(moving);
+		moving = setTimeout(() => {
+			moving = 0;
+			world.style.willChange = "";
+		}, 200);
 		draw();
 		if (quiet) return;
 		clearTimeout(camTimer);
@@ -1736,7 +1820,8 @@
 			state.sel = null;
 			state.hover = null;
 			const fs = (d.frames || []).map(addFrame);
-			await Promise.all(fs.map(loadFrame));
+			// The page shown's frames are loaded; the others wait asleep until something needs them.
+			await Promise.all(fs.filter(onPage).map(wake));
 			if (d.cam && Number.isFinite(d.cam.z)) setCam(d.cam.x * state.k, d.cam.y * state.k, d.cam.z * state.k, true);
 			else fit(null, true);
 			draw();
@@ -1764,7 +1849,15 @@
 				if (fresh) dropFrame(f.id);
 				throw new Error(`a frame holds ${Math.round(LIMIT.bytes / 1000)} KB of HTML and CSS at most; this is ${Math.round((part.html.length + part.css.length) / 1000)} KB`);
 			}
-			await loadFrame(f);
+			// Measured as it's drawn, wherever it is; one of another page goes asleep in its turn.
+			f.busy++;
+			try {
+				if (f.live) await loadFrame(f);
+				else await wake(f);
+			} finally {
+				f.busy--;
+				restSoon();
+			}
 			const content = contentHeight(f);
 			if (data.h === "fit") {
 				f.h = fitHeight(f);
@@ -1781,7 +1874,9 @@
 			if (!f) f = addFrame(data);
 			Object.assign(f, { title: data.title, x: data.x, y: data.y, w: data.w, h: data.h, html: data.html, css: data.css, fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" });
 			place(f);
-			await loadFrame(f);
+			// One asleep takes its data and stays asleep; one loaded, or of the page shown, loads it.
+			if (f.live) await loadFrame(f);
+			else if (onPage(f)) await wake(f);
 			draw();
 			tell({ t: "sel", sel: selection() });
 			return true;
@@ -1792,7 +1887,7 @@
 			return true;
 		},
 		/** A frame's title, place or size. */
-		layout(id, l) {
+		layout: awake((id, l) => {
 			const f = frame(id);
 			if (typeof l.title === "string" && l.title.trim()) f.title = l.title.trim().slice(0, 80);
 			for (const k of ["x", "y"]) if (Number.isFinite(l[k])) f[k] = Math.round(l[k]);
@@ -1806,8 +1901,8 @@
 			place(f);
 			draw();
 			return { frame: kept(f), contentHeight: contentHeight(f) };
-		},
-		apply(frameId, ops, who) {
+		}),
+		apply: awake((frameId, ops, who) => {
 			const out = apply(frameId, ops);
 			if (who === "agent") {
 				const at = performance.now();
@@ -1816,21 +1911,24 @@
 			}
 			tell({ t: "sel", sel: selection() });
 			return out;
-		},
-		outline,
-		html: htmlOf,
-		styles: stylesOf,
+		}),
+		outline: awake(outline),
+		// The whole frame's HTML is its data: no need to load it for that.
+		html: (frameId, id) => (!id || id === "body" ? htmlOf(frameId, id) : awake(htmlOf)(frameId, id)),
+		styles: awake(stylesOf),
 		document: documentOf,
 		kept: (id) => kept(frame(id)),
-		measure: (id) => ({ contentHeight: contentHeight(frame(id)) }),
+		/** The frames whose documents are loaded now: the page shown's, and those of others lately used. */
+		loaded: () => state.order.filter((id) => state.frames.get(id).live),
+		measure: awake((id) => ({ contentHeight: contentHeight(frame(id)) })),
 		selection,
-		select(frameId, ids) {
+		select: awake((frameId, ids) => {
 			if (!frameId) return select(null), null;
 			const f = frame(frameId);
 			const list = (ids || []).map((id) => idOf(elOf(f, id))).filter((id) => id && id !== "body");
 			select(list.length ? { frame: f.id, ids: list, kind: "element" } : { frame: f.id, ids: [], kind: "frame" });
 			return selection();
-		},
+		}),
 		zoom,
 		fit: (ids) => (fit(ids), camera()),
 		/** The page was sized to the picture's place: how many of its pixels make a point of the window's now. */
@@ -1855,16 +1953,30 @@
 		},
 		camera,
 		/** Shows another page of the design: its frames, with the camera where it was there, or fitted to them. */
-		page(id, cam) {
-			state.page = id || "";
-			for (const f of state.frames.values()) place(f);
+		async page(id, cam) {
+			const to = id || "";
+			const mine = ++paging;
+			// Its frames are loaded first, unseen, while the page it leaves is still shown: then it's shown
+			// whole at once, never as blank frames filling in. A page left lately is loaded still (AWAKE).
+			const coming = [...state.frames.values()].filter((f) => (f.page || "") === to);
+			for (const f of coming) f.busy++;
+			try {
+				await Promise.race([Promise.all(coming.map(wake)), new Promise((r) => setTimeout(r, 1500))]);
+			} finally {
+				for (const f of coming) f.busy--;
+			}
+			// Another page was asked for meanwhile: that one's shown.
+			if (mine !== paging) return camera();
+			if (state.editing) endText(true);
+			state.page = to;
 			state.hover = null;
 			state.draft = null;
-			if (state.editing) endText(true);
 			select(null);
+			for (const f of state.frames.values()) place(f);
 			if (cam && Number.isFinite(cam.z)) setCam(cam.x * state.k, cam.y * state.k, cam.z * state.k, true);
 			else fit(null, true);
 			draw();
+			rest();
 			return camera();
 		},
 		tool: (t) => (setTool(t), state.tool),
@@ -1883,7 +1995,9 @@
 		},
 		assets(map) {
 			state.assets = map || {};
+			// The frames asleep show them as they're woken.
 			for (const f of state.frames.values()) {
+				if (!f.live || f.loading || !docOf(f)) continue;
 				showAssets(f, docOf(f).body);
 				showCss(f);
 			}
@@ -1902,7 +2016,7 @@
 		pasteCopied,
 		reorderSelected,
 		/** A frame's elements as rows of a tree: each one's id, tag, what names it, how deep it is and how many it holds. */
-		layers(frameId) {
+		layers: awake((frameId) => {
 			const f = frame(frameId);
 			const rows = [];
 			const walk = (el, depth) => {
@@ -1914,9 +2028,9 @@
 			};
 			for (const c of docOf(f).body.children) walk(c, 0);
 			return rows;
-		},
+		}),
 		/** The colors a frame uses, the most used first: what the inspector offers for a fill or a text. */
-		palette(frameId) {
+		palette: awake((frameId) => {
 			const f = frame(frameId);
 			const view = docOf(f).defaultView;
 			const count = new Map();
@@ -1938,7 +2052,7 @@
 				}
 			}
 			return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([h]) => h);
-		},
+		}),
 		/** Styles the selected part of the text being edited: bold, italic, underline, strikeThrough, foreColor, removeFormat. */
 		format(command, value) {
 			const e = state.editing;

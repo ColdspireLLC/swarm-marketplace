@@ -4,6 +4,7 @@
 // user first, then its drive (rules, crew rules, notes, each edited in
 // place), then the ways to reach it. Chatting with it is its thread.
 // Paths: "" the list, "b/ID" a bot, "new" the form.
+import { SIZES } from "./render";
 import { call, rpc, ui, type Child, type IconName, type ThreadInfo } from "swarm";
 import { configured, emberAddress, flux, introduce, refreshFlux, SERVICE_NAMES, SERVICES, type Service } from "./connectors";
 import { adopt, BotError, deleteBot, demote, FILE_NAMES, release, rotateKey, tell, USER, writeDrive } from "./bots";
@@ -113,7 +114,7 @@ function row(b: Bot, chosen: boolean, divided: boolean): Child {
 				label={b.name}
 				checked={chosen}
 				onClick={() => ui.navTo(NAV, chosen ? "" : "b/" + b.id, { title: b.name })}
-				style={{ minHeight: phone.on ? 68 : 64, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: phone.on ? "10 12 10 14" : "10 10 10 12", borderRadius: "card", backgroundColor: chosen ? wash(tint(b.avatar), 16) : "color-mix(in srgb, text 4%, transparent)", hover: { backgroundColor: chosen ? wash(tint(b.avatar), 16) : wash(tint(b.avatar), 7) }, active: { backgroundColor: wash(tint(b.avatar), 12) }, transition: { duration: 140, colors: true } }}>
+				style={{ minHeight: phone.on ? 68 : 64, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: phone.on ? "10 12 10 14" : "10 10 10 12", borderRadius: 14, backgroundColor: chosen ? wash(tint(b.avatar), 16) : "field", hover: { backgroundColor: chosen ? wash(tint(b.avatar), 16) : wash(tint(b.avatar), 7) }, active: { backgroundColor: wash(tint(b.avatar), 12) }, transition: { duration: 140, colors: true } }}>
 				<BotAvatar avatar={b.avatar} size={38} mood={moodOf(b)} />
 				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }}>
 					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
@@ -137,9 +138,9 @@ function templateCard(t: (typeof TEMPLATES)[number]): Child {
 			key={t.id}
 			label={`${t.name}, ${t.role}: ${t.blurb}`}
 			onClick={() => openForm({ template: t.id })}
-			style={{ flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : "30%", minWidth: 200, gap: 0, borderRadius: "panel", overflow: "hidden", backgroundColor: "color-mix(in srgb, text 4%, transparent)", hover: { backgroundColor: wash(hue, 7) }, transition: { duration: 140, colors: true } }}>
+			style={{ flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : "30%", minWidth: 200, gap: 0, borderRadius: 16, overflow: "hidden", backgroundColor: "field", hover: { backgroundColor: wash(hue, 7) }, transition: { duration: 140, colors: true } }}>
 			<ui.box style={{ paddingTop: 18, alignItems: "center", justifyContent: "center" }}>
-				<BotAvatar avatar={t.avatar} size={56} />
+				<BotAvatar avatar={t.avatar} size={SIZES.card} />
 			</ui.box>
 			<ui.box style={{ padding: "10 14 14 14", gap: 4 }}>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline" }}>
@@ -169,8 +170,10 @@ function newMenu(): Child {
 function hookWarning(): Child {
 	if (!hook.missing) return null;
 	return (
-		<ui.box key="hook" style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", padding: "12 16", borderRadius: "panel", backgroundColor: wash("amber", 16) }}>
-			<ui.icon icon="alert" style={{ width: 14, height: 14, color: "amber", marginTop: 3, flexShrink: 0 }} />
+		<ui.box key="hook" style={{ flexDirection: "row", gap: 10, alignItems: "flex-start", padding: "12 14", borderRadius: 14, backgroundColor: wash("amber", 16) }}>
+			<ui.box style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "amber", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+				<ui.icon icon="alert" style={{ width: 12, height: 12, color: "#1c1404" }} />
+			</ui.box>
 			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 				<ui.text style={{ fontWeight: 600 }}>Your bots aren't told who they are</ui.text>
 				<ui.text style={soft}>Bots isn't told of their messages, so they get neither their instructions nor their rules and notes. Grant Bots its message hook in Settings, Plugins, Bots.</ui.text>
@@ -187,7 +190,7 @@ function list(open: string): Child {
 				<ui.box style={{ flexDirection: "row", gap: 0 }}>
 					{TEMPLATES.map((t, i) => (
 						<ui.box key={t.id} style={{ marginLeft: i ? 6 : 0, marginTop: i % 2 ? 8 : 0 }}>
-							<BotAvatar avatar={t.avatar} size={44} mood="working" />
+							<BotAvatar avatar={t.avatar} size={SIZES.hero} mood="working" />
 						</ui.box>
 					))}
 				</ui.box>
@@ -308,9 +311,11 @@ function needsSection(b: Bot): Child {
 	const list = [...(o && needsYou(o) ? [{ ...o, title: `${b.name} itself` }] : []), ...(crew.get(b.id) ?? []).filter(needsYou)];
 	if (!list.length) return null;
 	return (
-		<ui.box key="needs" style={{ gap: 8, padding: "12 16", borderRadius: "panel", backgroundColor: wash("amber", 16) }}>
+		<ui.box key="needs" style={{ gap: 8, padding: "12 14", borderRadius: 14, backgroundColor: wash("amber", 16) }}>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-				<ui.icon icon="hand" style={{ width: 14, height: 14, color: "amber" }} />
+				<ui.box style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: "amber", alignItems: "center", justifyContent: "center" }}>
+					<ui.icon icon="hand" style={{ width: 12, height: 12, color: "#1c1404" }} />
+				</ui.box>
 				<ui.text style={{ fontWeight: 600 }}>{list.length === 1 ? "Needs you" : `${list.length} need you`}</ui.text>
 			</ui.box>
 			<ui.box style={{ gap: 2 }}>
@@ -486,14 +491,14 @@ function detail(b: Bot | undefined): Child {
 			<ui.scroll key={"b-" + b.id} style={{ flexGrow: 1 }}>
 				<ui.box style={{ ...columnStyle(), gap: 16, paddingBottom: phone.on ? 32 : 24, paddingTop: phone.on ? 8 : 0 }}>
 					<ui.box style={{ gap: 0 }}>
-						<ui.box style={{ height: phone.on ? 76 : 96, borderRadius: "panel", backgroundColor: wash(hue, 18) }} />
+						<ui.box style={{ height: phone.on ? 76 : 96, borderRadius: 18, backgroundColor: wash(hue, 18) }} />
 						<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "flex-end", marginTop: -Math.round(size * 0.55), paddingLeft: 18, paddingRight: 4 }}>
-							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: b.avatar.frame === "rounded" ? Math.round(size * 0.3) + 4 : size, padding: 4, backgroundColor: "bg", hover: { opacity: 0.92 } }}>
+							<ui.pressable label={`Customize ${b.name}`} tooltip="Customize" onClick={() => openLook(b.id)} style={{ borderRadius: 20, padding: 4, hover: { opacity: 0.92 } }}>
 								<BotAvatar avatar={b.avatar} size={size} mood={moodOf(b)} />
 							</ui.pressable>
 							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2, paddingBottom: 8 }}>
 								<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-									<ui.text style={{ fontSize: phone.on ? 22 : 24, fontWeight: 600, ...line }}>{b.name}</ui.text>
+									<ui.text style={{ fontSize: phone.on ? 22 : 24, fontWeight: 700, ...line }}>{b.name}</ui.text>
 									{o === null ? <Pill tone="red" text="Thread gone" /> : s && s.tone !== "muted" ? <Pill tone={s.tone} text={s.label} live={s.tone === "accent"} /> : null}
 								</ui.box>
 								{b.role ? <ui.text style={{ color: "text2", ...line }}>{b.role}</ui.text> : null}

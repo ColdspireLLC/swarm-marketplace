@@ -21,8 +21,9 @@
 // Flux and Ember members listed; in Flux, until then, only the account it
 // is signed in as; in Ember nobody (a bot acts on the user's computer, as
 // them).
-import { http, image, rpc, settings, storage, ui, type HTTPRequest } from "swarm";
-import { mark, svg } from "./avatar";
+import { http, rpc, settings, storage, ui, type HTTPRequest } from "swarm";
+import { colour, mix } from "./avatar";
+import { base64, mark, pictureBytes } from "./render";
 import { tell, USER } from "./bots";
 import { bots, find, type Bot } from "./store";
 
@@ -135,18 +136,8 @@ async function ember(req: HTTPRequest) {
 /** Each avatar drawn as a PNG for Ember, by its look, base64: a few kept. */
 const pngs = new Map<string, string>();
 const PNGS_MAX = 32;
-const lookKey = (b: Bot) => JSON.stringify(b.avatar);
-
-const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-/** Bytes as base64 (the runtime has no btoa). */
-function base64(b: Uint8Array): string {
-	let out = "";
-	for (let i = 0; i < b.length; i += 3) {
-		const n = (b[i] << 16) | ((b[i + 1] ?? 0) << 8) | (b[i + 2] ?? 0);
-		out += B64[n >> 18] + B64[(n >> 12) & 63] + (i + 1 < b.length ? B64[(n >> 6) & 63] : "=") + (i + 2 < b.length ? B64[n & 63] : "=");
-	}
-	return out;
-}
+// The drawing's own version in it too: a new way of drawing is fetched anew.
+const lookKey = (b: Bot) => "ba1" + JSON.stringify(b.avatar);
 
 function hashOf(s: string): string {
 	let h = 5381;
@@ -161,7 +152,10 @@ async function avatarRoute(req: HTTPRequest) {
 	const key = lookKey(b);
 	let png = pngs.get(key);
 	if (!png) {
-		png = base64(await image.fromSVG(svg(b.avatar, true), 256));
+		// On a circle of its colour's light tint, as Ember shows it in a round frame.
+		const art = await pictureBytes(b.avatar, 256, mix(colour(b.avatar).hex, "#FFFFFF", 0.78));
+		if (!art) return { status: 503, body: "avatars can't be drawn" };
+		png = base64(art);
 		if (pngs.size >= PNGS_MAX) pngs.delete(pngs.keys().next().value!);
 		pngs.set(key, png);
 	}

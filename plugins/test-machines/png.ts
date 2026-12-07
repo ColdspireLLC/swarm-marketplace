@@ -80,14 +80,11 @@ export function concat(parts: Uint8Array[]): Uint8Array {
 	return out;
 }
 
-const b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+// Natively, not in a loop of the script's: a recording's tens of MB took
+// past the 5 s a call into the script may run, on a busy computer.
 
 /** Bytes as base64. */
-export function base64(bytes: Uint8Array): string {
-	let s = "";
-	for (let i = 0; i < bytes.length; i += 3) {
-		const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
-		s += b64[(n >> 18) & 63]! + b64[(n >> 12) & 63]! + (i + 1 < bytes.length ? b64[(n >> 6) & 63] : "=") + (i + 2 < bytes.length ? b64[n & 63] : "=");
-	}
-	return s;
-}
+export const base64 = (bytes: Uint8Array): string => bytes.toBase64();
+
+/** Base64's bytes, its whitespace (a command's lines) passed over. */
+export const unbase64 = (text: string): Uint8Array => Uint8Array.fromBase64(text);

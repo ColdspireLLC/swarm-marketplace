@@ -6,27 +6,174 @@ owns an area of a project, runs threads of its own (its crew) for the
 work, and keeps rules and notes on how it's done.
 
 - **A bot has an identity**: a name, a role ("Feature lead"), and an
-  avatar (`avatar.ts`). The avatar is a character on a tile, after Grok
-  Bot's shape-and-colour pictures. The tile is the bot's colour mixed
-  into the page's, drawn by the window, so it follows the theme. On it, a
-  shape in the colour rises from the foot as a bust, with a face (capsule
-  eyes, a visor, one big eye, cheeks where it smiles) and an accessory
-  (an antenna, a sprout, pointy or round ears, a halo, horns, a crown, a
-  spark), its markings in a second tone clipped to it (a tuxedo, a
-  belly, a muzzle, eye patches, a stripe, spots: white, a light or dark
-  shade, or black), and a nose (a beak, a button, whiskers, a snout).
-  Animals are those put together (`ANIMALS`): a penguin, a fox, a panda,
-  an owl, a cat, a bear, a pig, a chick, a frog. It's
-  flat: no gradients or outlines. Its colour is one of 18, or one of
-  its own (`colorpicker.tsx`). That's picked as conduish's theme
-  designer picks one: a saturation and brightness square and a hue bar,
-  each dragged through a box's press (UI format 31), and a hex to type. What's kept is the choice: shape,
-  colour, face, accessory, frame (circle or rounded), and a symbol or
-  emoji. The SVG is made from it and cached by key. A new bot gets
-  one of its own from its name, and Shuffle makes another. The
-  templates are personas: Atlas, Scout, Sweep, Hawk and Launch. An
-  avatar breathes while its bot works, and a dot on it says it waits on
-  the user.
+  avatar (`avatar.ts`): a 3D character drawn by
+  [bot-avatars](https://libraries.dev/bots) (Jakub Antalik's, MIT). Its
+  body is one of 58: bot-avatars' eighteen (a clover, a cat, a droid, a
+  ghost…) and forty of Bots' own (`shapes.ts`: a bunny, a fox, an owl, a
+  penguin, a panda, a dog, a lion, a tiger, an elephant, a shark, a bee,
+  an axolotl, a mushroom, a UFO, a cactus…), outlines bot-avatars
+  inflates, lights and furs as its own; `tools/boxes.ts` measures a new
+  one's box. A stock body takes ears (pointy, round, bunny, mouse,
+  floppy, antlers, wings: joined to its outline, so they're furred with
+  it), and any body something on its head (an antenna, two, horns, a
+  unicorn's horn, a sprout, a flower, a bow, a mohawk, a tuft, a heart or
+  a star on a stem: bot-avatars' thin parts, their stems as wide as its
+  own antennae, since a thinner piece is all edge and its edge's shade).
+  Ears stand where a head is wide enough for them: on a drop's shoulders,
+  not its tip. It's plush fur in a style
+  (classic, short, shaggy, curly, sleek), plastic, clay, toon or flat; in
+  its type's own colour, the palette's or one of its own
+  (`colorpicker.tsx`), soft, bright or vivid.
+
+  It has markings, in a second colour: its type's own (a penguin's white
+  front, a panda's ears and eye patches, a tiger's stripes, a bee's
+  bands), or a kind any body takes (a belly, face and belly, a muzzle, a
+  mask, eye patches, stripes, spots, dipped), in its own colour or one
+  chosen; left to itself the colour suits the kind (a mask and stripes
+  dark, a belly pale, and on a pale body a soft shade of it). They aren't
+  painted on: the body is drawn a second time in the
+  marking's colour, its fur and light with it, and cut to the marking's
+  patches (`coat.ts`, through a call added to bot-avatars' drawing),
+  those of its face going round the head as its eyes do. What's drawn on
+  a marking is inked for it: a panda's eyes pale on its black patches.
+  Another body takes its own look with it (`retyped`): its markings, a
+  penguin's beak, a sheep's curly fur; what was chosen stays.
+
+  Its face is its eyes alone or a mouth too, in an ink, with a nose (a
+  button, a heart, a snout, a beak, whiskers, a big one, a clown's),
+  cheeks (a blush, freckles), brows, lashes, and at its mouth fangs, buck
+  teeth, its tongue or a mustache (`features.ts`, through one call added
+  to bot-avatars' face); and it wears a hat (bot-avatars' beret, beanie,
+  party hat and crown, and nine of Bots' own: a top hat, a cowboy's, a
+  wizard's, a cap, a chef's, Santa's, a Viking's helmet, a crown of
+  flowers, a halo), glasses (round, square, shades, aviators, tiny ones,
+  a visor) or a monocle or an eye patch, headphones, and at its neck a
+  bow tie, a tie, a bandana, a bell or a medal, in a colour. Bots' own
+  hats and neckwear are in `wearmore.ts`, made of bot-avatars' pieces
+  (`wearKit`) and drawn through two hooks added to its `wear.ts`
+  (`Wear.more`); those with a colour of their own (Santa's red, a chef's
+  white) wear it until another is chosen. A new bot gets a look of its
+  own from its name.
+
+  One look for all of them. What a body wears is fitted to its head (its
+  outline's first piece, without its ears, flippers or arms:
+  `headOutline`), where bot-avatars seats and sizes it by the whole
+  outline (a beanie came down over a penguin's eyes, as wide as its
+  flippers). Its headphones' cups are beside its eyes, the band over its
+  top, and over its ears where they're short (`earLevel`): bot-avatars
+  puts them at an outline's widest, a fox's top corners, a penguin's
+  belly. They're sized by its head's height over its ears as well as its
+  width: on a wide, low head (a pill, a frog) cups as tall as the head
+  left the band flat across it, a bar. A halo floats over short ears as
+  the band arches over them. A tie is shorter where there's little body
+  under it. A hat never sits lower than just over its eyes, or its glasses,
+  and hides what stands on its head, which would stick out of it. A bow
+  tie sits on its body under its face, not in the gap between a tooth's
+  roots. A head as wide at
+  its top as anywhere (a fox's between its ears, a square's flat top)
+  wears a smaller hat, on its crown, where that width would make it a
+  lid (a body's `hat`, `STOCK_HATS`). Its eyes stay on its
+  body when it's turned (`tools/eyes.ts` checks every body, after a new
+  one is drawn or a face moved). A character whose ears, or what stands
+  on its head, would leave bot-avatars' box is shrunk to fit it
+  (`fitOf`): cut off at its edge, an antenna came out black.
+
+  `tools/review.ts` draws any bodies in a set of looks side by side
+  (what's worn, each hat, neckwear, eyewear, headphones, glasses, toppers,
+  ears, markings, materials, noses, mouths, moods; or every body in one
+  look; `SIZE=160` for a closer one): look a sheet over
+  after changing how anything is worn, placed or drawn. That's how the
+  above was found.
+
+  It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
+  and the form that makes one both open: the character on a stage,
+  breathing at rest, beside its choices, so what a choice does shows as
+  it's made; the stage also shows it at work, needing you or asleep, as
+  Bots will (round buttons on its floor). Shuffle makes a whole new look,
+  each part's dice a new one of that part (`shuffled`); Undo, Redo, and
+  back to how it was. Its choices are one scroll beside the stage, in five
+  parts (shape, colour and finish, head, face, what it wears), every one a
+  picture of that choice on the bot's own body, named under it where the
+  picture can't say (tone, material, fur): no pills of words. On its body
+  alone, nothing else worn: choosing a hat then draws no other tile again
+  (drawn with the whole look, all seventy were, at every click, for
+  seconds), and the stage shows them together. While a new look is drawn
+  the stage keeps the last, or the same look at another size (its own at
+  half its sharpness first, which is there sooner), never its outline,
+  and a tile its last picture, faint while its new one is on its way; the
+  stage's pictures are made before its tiles', those of the part last
+  chosen from before the others' (`picture`'s `soon`), and a render's in
+  the order it shows them. Pictures made are shown together on a beat
+  (`land`), on which those of the beat before stop being held back for
+  the window to fetch: each draw of a studio is a hundred tiles, and one
+  for every picture made left no time to make them. A beat is as long as
+  keeps those draws to a quarter of the time (`held`): on a phone they
+  took all but one picture's worth of it, and a studio's tiles came one
+  at a time, for most of a minute. On a phone the studio's Shuffle, Undo,
+  Redo and back to how it was are a row under its stage, the screen's
+  width. A bot
+  kept before these is given the nearest, its ears, antenna, nose and
+  smile kept (`avatarOf`).
+
+  bot-avatars' own renderer draws them, unchanged
+  (`vendor/bot-avatars`, its README says how to update it): its rig
+  turns, hops and spins a body inflated from its outline, lit, its fur a
+  pile of strands baked once per type. It draws on a 2D canvas, which a
+  plugin's QuickJS hasn't: `canvas.ts` is one (OffscreenCanvas, its 2d
+  context, Path2D, ImageData, as much as the renderer uses), its pixels
+  `canvas.wasm`'s, built from `canvas/` on tiny-skia. Its pictures match
+  Chrome's. The renderer's heaviest work, too slow in QuickJS, is done
+  there in its place, ported to Rust: the fur's bake (`canvas/src/fur.rs`,
+  a hundred milliseconds where QuickJS took five seconds) and the lit
+  spheres it shades a body from (`matcap.rs`), the same pixels as the
+  library's own (`tools/nativecheck.ts` compares them). Rebuild it after
+  changing `canvas/src`:
+
+  ```
+  cd canvas && RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=$TMPDIR/canvas-target \
+    cargo build --release --target wasm32-wasip1 --locked
+  cp $TMPDIR/canvas-target/wasm32-wasip1/release/canvas.wasm ../canvas.wasm
+  ```
+
+  `render.ts` makes the pictures, in the background, one at a time: a
+  still per state (idle, turned a little; worried, its brows up, when it
+  needs the user; asleep), and for a bot at work
+  its hop, three hops round (on the third, where bot-avatars spins a
+  whole turn, it shimmies to one side and the other: from its side an
+  inflated body is a slab, its markings edge on), thirty frames in a sheet
+  the window steps through (`BotAvatar`, `parts.tsx`), as a sprite; its
+  frames taller than a still's, with room above for a hat at the top of
+  a hop (`loopFrame`). A
+  still takes about a tenth of a second, a loop a second or two; until a
+  still is there its outline in its colour shows (`silhouette`), and
+  until a loop is, its still. Only the six asked for last bake:
+  a dialog of tiles can't hold back the bot just made; a loop being drawn
+  gives way to any still waiting. The shape tiles (one picture
+  of all of them: the studio shows every shape at once, and a window
+  keeps only so many pictures) and the templates ship drawn (`pictures/`,
+  `bundled.ts`, by `tools/pictures.ts`, which says how to run it): a
+  first look at Bots draws nothing. Run it again after
+  changing how they're drawn. Each picture is kept
+  in the plugin's database (48 MB at most, the oldest used going first),
+  so it's drawn once. Pictures go to the window as bytes, never data:
+  URLs, which would swell a surface's recording past its 1 MB. The
+  window shows a grey box while it fetches one, so for a moment after
+  one's made (`isFresh`) an avatar larger than a mark keeps showing what
+  it did, the new one fetched unseen beside it, and swaps when it's there.
+
+  What keeps a studio's seventy tiles quick, each measured in Swarm's own
+  runtime: stills are drawn on a canvas a size, kept, so bot-avatars
+  draws the next picture of a body from what it made for the last (half
+  a small tile's time; the same pixels); pictures made are shown a few
+  at a time (`land`), not each as it's made, since each one shown draws
+  every surface with avatars again; those asked for are looked for on
+  disk in one question, and written there without the next one waiting;
+  a face's close-up is drawn at two thirds of its size.
+
+  It moves only while its bot works: a window draws every frame while
+  anything animates, and a bot may sit in the sidebar for weeks. Needing
+  the user, it wobbles a few times as it's shown, with an amber dot; its
+  thread gone, it sleeps, dimmed, with a red one.
 - **In the sidebar, over the threads** (`sidebar.tsx`), as Capy lists
   its Captains first. Bots fill the thread list's slot `top` with a row
   each, which opens the bot's chat. They claim their threads (the

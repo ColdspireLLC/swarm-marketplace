@@ -11,6 +11,7 @@ import { registerCli } from "./cli";
 import { unreach } from "./reach";
 import { registerPanel } from "./panel";
 import { settingsPage } from "./settingsPage";
+import { sweepImport } from "./import";
 import { sweepRecordings } from "./rec";
 import { registerTools } from "./tools";
 
@@ -30,6 +31,7 @@ export async function activate() {
 	}
 	restore(alive);
 	void sweepRecordings();
+	void sweepImport();
 	on("event", (e) => {
 		if ((e.type === "thread.deleted" || e.type === "thread.archived") && e.thread) {
 			unreach(e.thread);

@@ -139,7 +139,7 @@ export function tile(m: Machine, thread = ""): Child {
 					<ui.spacer />
 					{!carry ? <ui.iconButton icon="refresh" label={`Look at ${m.name} now`} busy={busy} disabled={busy} onClick={() => void look(m)} /> : null}
 					{!carry && !m.screen ? <ui.iconButton icon={watching.has(m.id) ? "pause" : "play"} label={watching.has(m.id) ? `Stop watching ${m.name}` : `Watch ${m.name}: a screenshot every few seconds`} onClick={() => watch(m, !watching.has(m.id))} /> : null}
-					{h && !yours ? <ui.iconButton icon="stop" label={h.thread === thread ? `Release ${m.name}` : `End ${plainTitle(h.thread)}'s turn on ${m.name}`} onClick={() => void t.release(h.thread)} /> : null}
+					{h && !yours ? <ui.iconButton icon="stop" label={h.thread === thread ? `Release ${m.name}` : `End ${plainTitle(h.thread)}'s turn on ${m.name}`} onClick={() => void t.endTurn(h.thread)} /> : null}
 					{yours ? <ui.iconButton icon="check" label={`Give ${m.name} back`} onClick={() => void claim(m, false)} /> : <ui.iconButton icon="hand" label={`Use ${m.name} myself: the agent on it is cut off, the rest wait`} onClick={() => void claim(m, true)} />}
 				</ui.box>
 			</ui.box>

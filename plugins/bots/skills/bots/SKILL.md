@@ -22,11 +22,19 @@ swarm bots show [BOT]                   # one bot: its crew and its drive
 swarm bots templates                    # what to start from
 swarm bots create --name Mobile --role "Keeps the apps healthy" --template triage \
   --purpose "Own the iOS and Android apps: crash reports, fixes, releases." \
-  [--shape orb|bean|squircle|blob|ghost|flower|star|hex|drop|cloud] \
-  [--color violet|blue|teal|amber|…] [--face calm|happy|visor|cyclops|…] [--icon NAME | --emoji E] \
-  [--accessory antenna|sprout|ears|roundEars|halo|horns|crown|spark] [--frame circle|rounded] \
-  [--animal penguin|fox|panda|owl|cat|bear|pig|chick|frog] [--marking tuxedo|belly|muzzle|patches|stripe|spots] \
-  [--tone white|light|dark|black] [--nose beak|button|cat|snout]
+  [--type clover|flower|…|bunny|fox|owl|penguin|panda|dog|lion|tiger|shark|bee|axolotl|… (58)] \
+  [--color own|sky|mint|lavender|…|#rrggbb] [--tone soft|normal|vivid] \
+  [--material fabric|plastic|smooth|crisp|flat] [--fur classic|short|shaggy|curly|sleek] \
+  [--marking none|own|belly|front|muzzle|mask|patches|stripes|spots|dipped] [--mark own|<colour>|#rrggbb] \
+  [--ears none|pointy|round|bunny|mouse|floppy|antlers|wings] \
+  [--topper none|antenna|antennae|horns|unicorn|sprout|flower|bow|mohawk|tuft|heart|star] \
+  [--face eyes|mouth] [--eyes own|ink|snow|cocoa|ocean|forest|berry|gold|#rrggbb] \
+  [--nose none|button|heart|snout|beak|whiskers|big|clown] [--cheeks none|blush|freckles|both] \
+  [--brows none|soft|bold] [--lashes on|off] [--mouth none|fangs|teeth|tongue|mustache] \
+  [--hat none|beret|beanie|party|crown|tophat|cowboy|wizard|cap|chef|santa|viking|flowers|halo] \
+  [--glasses none|round|square|shades|aviators|tiny|visor|monocle|patch] \
+  [--neck none|bow|tie|bandana|bell|medal] [--headphones on|off] [--accent own|<colour>|#rrggbb] \
+  [--shuffle] [--shuffle-part shape|colour|head|face|wear]
 swarm bots tell BOT "…"                 # hand it something; it answers your thread
 swarm bots crew [BOT]                   # the threads it runs
 swarm bots rules|crew-rules|notes [BOT] [--set "…" | --append "…" | --file F]
