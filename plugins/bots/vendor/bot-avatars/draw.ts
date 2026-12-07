@@ -428,7 +428,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
 
   /* what the bot wears, placed on its own geometry and turned with it */
   const wear = cfg.wear;
-  const worn = !!wear && (wear.hat !== 'none' || wear.glasses !== 'none' || wear.headphones || wear.bowTie);
+  const worn = !!wear && (wear.hat !== 'none' || wear.glasses !== 'none' || wear.headphones || wear.bowTie || !!wear.more?.neck); /* Bots: more.neck */
   const wr: WearRig = { cy, sy, cp, sp, facing, halfDepth, lx, ly };
   /* Bots: what's worn is fitted to its head where that isn't its whole outline (cfg.wearPath: a penguin's body without its flippers) */
   if (worn) drawWearBehind(ctx, cfg.wearPath ?? cfg.path, wr, wear!);

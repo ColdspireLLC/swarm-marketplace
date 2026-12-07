@@ -57,6 +57,11 @@ export interface Wear {
   color: string;
   /** the body is plush: the bow tie is the same felt rather than satin */
   fabric?: boolean;
+  /** Bots: a hat that isn't one of these (drawn for wear.hat when it's none of them; m the head's marks as a hat takes it, worn those its headphones do), and what's worn at the neck beside the bow tie, each made of this file's pieces (wearKit) */
+  more?: {
+    hat?: (ctx: CanvasRenderingContext2D, view: View, m: Marks, base: string, bodyClip: Path2D | null, worn: Marks) => void;
+    neck?: (ctx: CanvasRenderingContext2D, view: View, r: WearRig, m: Marks, bodyZ: (x: number, y: number) => number, bodyClip: Path2D | null, face: { y: number; scale: number }) => void;
+  };
 }
 
 /** The rig as the slices use it: floored cos/sin of yaw and pitch, the
@@ -70,7 +75,7 @@ export interface WearRig {
 
 /* ── the outline's landmarks, once per shape ────────────────────────── */
 
-interface Marks {
+export interface Marks {
   /** the top of the head over its middle, and the head's width a little below it */
   top: number;
   topL: number;
@@ -843,7 +848,11 @@ interface Phones {
   seats: { c: V3; ry: number }[];
 }
 function phonesOf(view: View, m: Marks, base: string): Phones {
-  const W = m.right - m.left;
+  /* Bots: sized to the head's height over its ears as well as its width —
+     on a wide, low head (a pill, a frog) cups sized by its width alone
+     stood as tall as the head, and the band between them lay flat across
+     its top, a bar; smaller, they leave it room to arch. */
+  const W = Math.max(0.55 * (m.right - m.left), Math.min(m.right - m.left, 2.4 * (m.mid - m.top)));
   const rc = 0.15 * W, oval = 1.1, pad = 0.05 * W, tc = 0.068 * W;
   const yc = m.mid - 0.07 * W;
   const tilt = 0.5;
@@ -1146,10 +1155,14 @@ export interface EyeSpot {
 /* the frames: each lens's half width and height, how square its corners
    (a superellipse's exponent), the rim's half thickness across and its
    half depth */
-const FRAMES: Record<Exclude<BotAvatarGlasses, 'none'>, { rx: number; ry: number; n: number; tr: number; td: number }> = {
+const FRAMES: Record<string, { rx: number; ry: number; n: number; tr: number; td: number; dark?: boolean }> = {
   round: { rx: 10.8, ry: 10.8, n: 2, tr: 1.15, td: 1.2 },
   square: { rx: 12, ry: 9.6, n: 4.2, tr: 1.45, td: 1.4 },
-  shades: { rx: 12.6, ry: 10, n: 3.4, tr: 1.6, td: 1.5 },
+  shades: { rx: 12.6, ry: 10, n: 3.4, tr: 1.6, td: 1.5, dark: true },
+  /* Bots: three more frames, of the same making */
+  aviators: { rx: 12.4, ry: 11.4, n: 2.5, tr: 0.9, td: 1, dark: true },
+  tiny: { rx: 7.6, ry: 6.2, n: 2, tr: 0.95, td: 1 },
+  visor: { rx: 12.8, ry: 6.4, n: 5, tr: 1.5, td: 1.5, dark: true },
 };
 
 /** Glasses over two eye spots (face space, already placed on the face's
@@ -1213,7 +1226,7 @@ export function drawGlasses(
     const b = bounds(ring(eyes[i], 0, 16));
     ctx.save();
     ctx.globalAlpha = vis[i];
-    if (kind === 'shades') {
+    if (F.dark /* Bots: by the frame */) {
       const g = ctx.createLinearGradient(b.cx, b.y0, b.cx, b.y1);
       g.addColorStop(0, 'rgba(58,60,78,0.97)');
       g.addColorStop(0.55, 'rgba(18,18,26,0.98)');
@@ -1241,7 +1254,7 @@ export function drawGlasses(
       ctx.closePath();
       ctx.fill();
     };
-    const k = kind === 'shades' ? 1.4 : 1;
+    const k = F.dark /* Bots: by the frame */ ? 1.4 : 1;
     streak(-0.28, 0.26, 0.16 * k);
     streak(0.06, 0.07, 0.3 * k);
     ctx.restore();
@@ -1312,10 +1325,15 @@ export function drawWearFront(
   const view = viewOf(r, pxOf(ctx));
   if (wear.bowTie) drawBowTie(ctx, view, r, m, wear.color, bodyZ, bodyClip, face, wear.fabric);
   if (wear.headphones) drawPhones(ctx, view, m, wear.color, 'front', bodyClip);
+  /* Bots: what else is worn at the neck */
+  if (wear.more?.neck) wear.more.neck(ctx, view, r, m, bodyZ, bodyClip, face);
   /* Bots: a hat is seated and sized by an outline of its own where given
      (face.hat: the crown of a head that's as wide at its top as anywhere) */
   const mh = (face.hat && marksFor(face.hat)) || m;
-  owner = mh;
+  /* Bots: a hat's meshes are kept by its head and by its cap: they're
+     made where the hat sits, and one made for a head without glasses
+     stayed where it was when the head put them on */
+  owner = capOwner(mh, seatCap);
   switch (wear.hat) {
     case 'beret':
       drawBeret(ctx, view, mh, wear.color, bodyClip);
@@ -1329,5 +1347,26 @@ export function drawWearFront(
     case 'crown':
       drawCrown(ctx, view, mh, bodyClip);
       break;
+    default:
+      /* Bots: a hat of its own */
+      if (wear.hat !== 'none') wear.more?.hat?.(ctx, view, mh, wear.color, bodyClip, m);
   }
 }
+
+/* Bots: a head's meshes' owner for a cap (drawWearFront) */
+const capOwners = new WeakMap<object, Map<number, object>>();
+function capOwner(m: object, cap: number): object {
+  if (!Number.isFinite(cap)) return m;
+  let by = capOwners.get(m);
+  if (!by) capOwners.set(m, (by = new Map()));
+  const k = Math.round(cap * 4);
+  let o = by.get(k);
+  if (!o) {
+    if (by.size > 16) by.clear();
+    by.set(k, (o = {}));
+  }
+  return o;
+}
+
+/* Bots: this file's pieces, for hats and neckwear of Bots' own (../../wearmore.ts) */
+export const wearKit = { surface, tube, sphereMesh, ringMesh, yarnBall, contact, grainOver, fuzz, seated, tilt, add, along, rgbOf, bounds };

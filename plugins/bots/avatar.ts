@@ -6,21 +6,23 @@
 // own: a penguin's front; or a belly, a mask, stripes, spots…); its eyes
 // alone or a mouth too, in an ink, and a nose, cheeks, brows, lashes,
 // fangs or a mustache (features.ts); and what it wears: a hat, glasses,
-// headphones, a bow tie, in a colour. This is the choice; render.ts
+// headphones, something at its neck, in a colour. This is the choice; render.ts
 // draws it.
 import type { Brows, Cheeks, Mouth, Nose } from "./features";
 import { EXTRA_BODIES, type Ears, type Marking, type Patch, type Topper } from "./shapes";
+import type { MoreHat, Neck } from "./wearmore";
 import { botAvatarPresets } from "./vendor/bot-avatars/presets";
 
-export type { Brows, Cheeks, Ears, Marking, Mouth, Nose, Patch, Topper };
+export type { Brows, Cheeks, Ears, Marking, Mouth, Neck, Nose, Patch, Topper };
 export type StockType = "clover" | "flower" | "triangle" | "square" | "blob" | "ghost" | "circle" | "drop" | "star" | "droid" | "mech" | "alien" | "hexagon" | "cat" | "cloud" | "pill" | "pebble" | "puddle";
 export type ExtraType =
 	| ("bunny" | "bear" | "mouse" | "pig" | "fox" | "owl" | "frog" | "chick" | "heart" | "mushroom" | "egg" | "ufo" | "octopus" | "tooth" | "pumpkin" | "bat" | "cactus" | "gem")
 	| ("penguin" | "dog" | "panda" | "koala" | "lion" | "tiger" | "monkey" | "elephant" | "cow" | "sheep" | "deer" | "hedgehog" | "whale" | "shark" | "bee" | "dino" | "crab" | "raccoon" | "axolotl" | "ladybug" | "fish" | "giraffe");
 export type BodyType = StockType | ExtraType;
 export type Face = "eyes" | "mouth";
-export type Hat = "none" | "beret" | "beanie" | "party" | "crown";
-export type Glasses = "none" | "round" | "square" | "shades";
+export type Hat = "none" | "beret" | "beanie" | "party" | "crown" | MoreHat;
+/** Glasses, and what else it wears at its eyes: a monocle, a patch over one. */
+export type Glasses = "none" | "round" | "square" | "shades" | "aviators" | "tiny" | "visor" | "monocle" | "patch";
 export type Material = "fabric" | "plastic" | "smooth" | "crisp" | "flat";
 export type Fur = "classic" | "short" | "shaggy" | "curly" | "sleek";
 export type Tone = "soft" | "normal" | "vivid";
@@ -51,7 +53,8 @@ export interface Avatar {
 	hat: Hat;
 	glasses: Glasses;
 	headphones: boolean;
-	bowTie: boolean;
+	/** What it wears at its neck. */
+	neck: Neck;
 	/** What it wears' colour: "" for a soft black, a colour's id, or #rrggbb. */
 	accent: string;
 }
@@ -86,12 +89,34 @@ export const HATS: { id: Hat; name: string }[] = [
 	{ id: "beanie", name: "Beanie" },
 	{ id: "party", name: "Party hat" },
 	{ id: "crown", name: "Crown" },
+	{ id: "tophat", name: "Top hat" },
+	{ id: "cowboy", name: "Cowboy hat" },
+	{ id: "wizard", name: "Wizard hat" },
+	{ id: "cap", name: "Cap" },
+	{ id: "chef", name: "Chef's hat" },
+	{ id: "santa", name: "Santa hat" },
+	{ id: "viking", name: "Viking helmet" },
+	{ id: "flowers", name: "Flower crown" },
+	{ id: "halo", name: "Halo" },
 ];
 export const GLASSES: { id: Glasses; name: string }[] = [
 	{ id: "none", name: "None" },
 	{ id: "round", name: "Round glasses" },
 	{ id: "square", name: "Square glasses" },
 	{ id: "shades", name: "Shades" },
+	{ id: "aviators", name: "Aviators" },
+	{ id: "tiny", name: "Tiny glasses" },
+	{ id: "visor", name: "Visor" },
+	{ id: "monocle", name: "Monocle" },
+	{ id: "patch", name: "Eye patch" },
+];
+export const NECKS: { id: Neck; name: string }[] = [
+	{ id: "none", name: "Nothing at its neck" },
+	{ id: "bow", name: "Bow tie" },
+	{ id: "tie", name: "Tie" },
+	{ id: "bandana", name: "Bandana" },
+	{ id: "bell", name: "Bell" },
+	{ id: "medal", name: "Medal" },
 ];
 export const MATERIALS: { id: Material; name: string }[] = [
 	{ id: "fabric", name: "Plush" },
@@ -281,7 +306,7 @@ export function describe(a: Avatar): string {
 	const name = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)!.name.toLowerCase();
 	const marked = { belly: "a pale belly", front: "a pale front", muzzle: "a muzzle", mask: "a mask", patches: "eye patches", stripes: "stripes", spots: "spots", dipped: "a dipped coat" } as { [m: string]: string };
 	const mouthed = { fangs: "fangs", teeth: "buck teeth", tongue: "its tongue out", mustache: "a mustache" } as { [m: string]: string };
-	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && a.hat === "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : a.topper === "antenna" ? "an " : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && a.hat === "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : a.topper === "antenna" ? "an " : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && (a.glasses === "monocle" ? "a monocle" : a.glasses === "patch" ? "an eye patch" : a.glasses === "visor" ? "a visor" : name(GLASSES, a.glasses)), a.headphones && "headphones", a.neck !== "none" && `a ${name(NECKS, a.neck)}`].filter(Boolean) as string[];
 	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
 	const material = { fabric: "plush", plastic: "plastic", smooth: "clay", crisp: "toon", flat: "flat" }[a.material];
 	return `A ${material} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;
@@ -293,7 +318,7 @@ function hash(s: string): number {
 	return h;
 }
 
-const BARE = { color: "", tone: "normal", material: "fabric", fur: "classic", marking: "none", mark: "", ears: "none", topper: "none", face: "eyes", eyes: "", nose: "none", cheeks: "none", brows: "none", lashes: false, mouth: "none", hat: "none", glasses: "none", headphones: false, bowTie: false, accent: "" } as const;
+const BARE = { color: "", tone: "normal", material: "fabric", fur: "classic", marking: "none", mark: "", ears: "none", topper: "none", face: "eyes", eyes: "", nose: "none", cheeks: "none", brows: "none", lashes: false, mouth: "none", hat: "none", glasses: "none", headphones: false, neck: "none", accent: "" } as const;
 /** What a type's plain look has that others' haven't: its own markings where it has any, and its look (a penguin's beak). */
 const ownOf = (type: BodyType): { [field: string]: string | boolean } => ({ ...(presetOf(type).marks ? { marking: "own" } : {}), ...presetOf(type).look });
 
@@ -339,7 +364,7 @@ export function generate(name: string, seed = 0): Avatar {
 	if (a.topper === "none" && r(4) === 0) a.hat = one(HATS.slice(1));
 	if (r(5) === 0) a.glasses = one(GLASSES.slice(1));
 	a.headphones = r(10) === 0;
-	a.bowTie = r(9) === 0;
+	if (r(7) === 0) a.neck = one(NECKS.slice(1));
 	return a;
 }
 
@@ -394,11 +419,11 @@ export function shuffled(a: Avatar, part: Part, seed: number): Avatar {
 			if (b.mouth !== "none" && b.mouth !== "mustache") b.face = "mouth";
 			break;
 		case "wear":
-			for (let i = 0; i < 4 && b.hat === a.hat && b.glasses === a.glasses && b.headphones === a.headphones && b.bowTie === a.bowTie; i++) {
+			for (let i = 0; i < 4 && b.hat === a.hat && b.glasses === a.glasses && b.headphones === a.headphones && b.neck === a.neck; i++) {
 				b.hat = maybe(HATS, 60);
 				b.glasses = maybe(GLASSES, 40);
 				b.headphones = r(5) === 0;
-				b.bowTie = r(5) === 0;
+				b.neck = maybe(NECKS, 35);
 			}
 			b.accent = r(2) ? "" : one(COLORS);
 			break;
@@ -436,7 +461,8 @@ export function avatarOf(raw: unknown): Avatar {
 			hat: of(HATS, o.hat, "none"),
 			glasses: of(GLASSES, o.glasses, "none"),
 			headphones: o.headphones === true,
-			bowTie: o.bowTie === true,
+			// One kept with a bow tie as a yes or no has it as what's at its neck.
+			neck: o.bowTie === true ? "bow" : of(NECKS, o.neck, "none"),
 			accent: colourOr(o.accent, COLORS),
 		};
 	}

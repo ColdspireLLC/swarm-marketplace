@@ -13,7 +13,7 @@
 // makes no bots, so bots can't breed. A command line Swarm can't vouch for
 // only reads.
 import { call, threads, type ThreadInfo } from "swarm";
-import { avatarOf, BROWS, CHEEKS, COLORS, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, TONES, TOPPERS, TYPES, type Avatar, MARKINGS, MOUTHS } from "./avatar";
+import { avatarOf, BROWS, CHEEKS, COLORS, EARS, FACES, FURS, generate, GLASSES, HATS, INKS, isHex, MATERIALS, NOSES, TONES, TOPPERS, TYPES, type Avatar, MARKINGS, MOUTHS, NECKS } from "./avatar";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
 import { openingPrompt, pending, reconsider } from "./context";
 import { botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newId, newKey, remove, save, type Bot, type DriveFile } from "./store";
@@ -150,6 +150,7 @@ export const AVATAR_CHOICES: [keyof Avatar, { id: string }[]][] = [
 	["mouth", MOUTHS],
 	["hat", HATS],
 	["glasses", GLASSES],
+	["neck", NECKS],
 ];
 
 function checkAvatar(a: Avatar): Avatar {

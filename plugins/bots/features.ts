@@ -18,6 +18,8 @@ export interface Features {
 	brows: Brows;
 	lashes: boolean;
 	mouth: Mouth;
+	/** What it wears at an eye that's of its face, not a frame: a monocle, a patch. */
+	eyewear: "none" | "monocle" | "patch";
 	/** Brows up in the middle, whatever its own: it needs the user. */
 	worried: boolean;
 	/** The ink for what's drawn at a point of the face, where it isn't the eyes' (a marking under it wants another): none, the eyes' everywhere. */
@@ -50,7 +52,7 @@ type At = (x: number, y: number, fn: () => void, alpha?: number) => void;
 /** The features' drawing, as draw.ts' cfg.features calls it; null for a face with none. */
 export function featuresOf(f: Features): ((ctx: Ctx, at: At, face: { ink: string; ey: number; half: number; pose: { laugh: number; w: number[] } }) => void) | null {
 	const brows: Brows = f.worried && f.brows === "none" ? "soft" : f.brows;
-	if (f.nose === "none" && f.cheeks === "none" && brows === "none" && !f.lashes && f.mouth === "none") return null;
+	if (f.nose === "none" && f.cheeks === "none" && brows === "none" && !f.lashes && f.mouth === "none" && f.eyewear === "none") return null;
 	return (ctx, at, { ink: eyeInk, ey, half }) => {
 		const inkAt = f.inkAt ?? (() => eyeInk);
 		const dot = (r: number, color: string) => {
@@ -291,6 +293,59 @@ export function featuresOf(f: Features): ((ctx: Ctx, at: At, face: { ink: string
 				});
 				break;
 			}
+		}
+		// At an eye, over all else on its face.
+		if (f.eyewear === "patch") {
+			// Its strap first, across its brow to both sides, then the patch over its eye.
+			at(0, ey - 7, () => {
+				ctx.strokeStyle = "#1b1b20";
+				ctx.lineCap = "round";
+				ctx.lineWidth = 1.5;
+				ctx.beginPath();
+				ctx.moveTo(-34, -12);
+				ctx.quadraticCurveTo(-8, -1, half, 1.5);
+				ctx.quadraticCurveTo(24, 2, 36, 8);
+				ctx.stroke();
+			});
+			at(half, ey + 0.5, () => {
+				ctx.fillStyle = "#1b1b20";
+				ctx.beginPath();
+				ctx.moveTo(-8.6, -6.4);
+				ctx.quadraticCurveTo(0, -9.6, 8.6, -6.4);
+				ctx.quadraticCurveTo(9.6, 5.5, 0, 10.2);
+				ctx.quadraticCurveTo(-9.6, 5.5, -8.6, -6.4);
+				ctx.fill();
+				// A soft light on its leather.
+				ctx.globalAlpha = 0.18;
+				ctx.fillStyle = "#ffffff";
+				ctx.beginPath();
+				ctx.ellipse(-2.6, -3, 3.4, 2, -0.5, 0, Math.PI * 2);
+				ctx.fill();
+			});
+		} else if (f.eyewear === "monocle") {
+			at(half, ey, () => {
+				// Its glass, its gold rim, and its chain down to the side.
+				const g = ctx.createRadialGradient(-3, -4, 0, 0, 0, 10.5);
+				g.addColorStop(0, "rgba(236,244,255,0.3)");
+				g.addColorStop(0.5, "rgba(226,238,255,0.06)");
+				g.addColorStop(1, "rgba(214,230,255,0.04)");
+				ctx.fillStyle = g;
+				ctx.beginPath();
+				ctx.arc(0, 0, 9.8, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.strokeStyle = "#8A6410";
+				ctx.lineWidth = 2.6;
+				ctx.stroke();
+				ctx.strokeStyle = "#E3B341";
+				ctx.lineWidth = 1.5;
+				ctx.stroke();
+				ctx.lineCap = "round";
+				ctx.lineWidth = 0.9;
+				ctx.beginPath();
+				ctx.moveTo(7.4, 6.8);
+				ctx.bezierCurveTo(12, 16, 14, 24, 10, 34);
+				ctx.stroke();
+			});
 		}
 	};
 }

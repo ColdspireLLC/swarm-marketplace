@@ -18,6 +18,7 @@ import { database } from "./store";
 import { BUNDLED } from "./bundled";
 import { bakeFur, installCanvas, matcap, OffscreenCanvas, Path2D, type CanvasRenderingContext2D as Ctx } from "./canvas";
 import { coatContext, dropCoat, layCoat, type Coat, type Front } from "./coat";
+import { moreWear } from "./wearmore";
 import { autoInk, richer, shade } from "./vendor/bot-avatars/color";
 import { draw, LIGHT_DEFAULTS, OVERSCAN } from "./vendor/bot-avatars/draw";
 import { restPose, Sim } from "./vendor/bot-avatars/engine";
@@ -38,7 +39,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c8";
+const VERSION = "ba0.2.2-c9";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -332,6 +333,7 @@ function config(a: Avatar, dpr = DPR, worried = false, still = true) {
 	// Its own parts (a mech's antennae), but a droid's under a hat: its one antenna stands where the hat sits, and stuck out beside it.
 	const parts = [...(own && !p.path && !(a.type === "droid" && a.hat !== "none") ? piecesOf(own) : []), ...topperOf(toppedOf(a), headOf(a))].map((d) => fitPath(d, fit));
 	const b = bodyOf(a);
+	const accent = pickColour(a.accent, COLORS) ?? "#27272b";
 	return {
 		path: fitPath(b.d, fit),
 		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
@@ -365,8 +367,9 @@ function config(a: Avatar, dpr = DPR, worried = false, still = true) {
 		dpr,
 		whirl: { strength: 0, size: 1, width: 1, length: 1, tilt: 1 },
 		parts: parts.length ? parts : undefined,
-		features: featuresOf({ nose: a.nose, cheeks: a.cheeks, brows: a.brows, lashes: a.lashes, mouth: a.mouth, worried, inkAt }),
-		wear: { hat: a.hat, glasses: a.glasses, headphones: a.headphones, bowTie: a.bowTie, color: pickColour(a.accent, COLORS) ?? "#27272b", fabric: a.material === "fabric" },
+		features: featuresOf({ nose: a.nose, cheeks: a.cheeks, brows: a.brows, lashes: a.lashes, mouth: a.mouth, eyewear: a.glasses === "monocle" || a.glasses === "patch" ? a.glasses : "none", worried, inkAt }),
+		// bot-avatars' own hats, frames and bow tie as it takes them; Bots' own hats and neckwear through its hooks (wearmore.ts); a monocle and an eye patch are of its face (features.ts).
+		wear: { hat: a.hat, glasses: a.glasses === "monocle" || a.glasses === "patch" ? "none" : a.glasses, headphones: a.headphones, bowTie: a.neck === "bow", color: accent, fabric: a.material === "fabric", more: moreWear(a.hat, a.neck, a.accent, accent, a.material === "fabric") },
 	};
 }
 
@@ -542,7 +545,7 @@ const seedOf = (a: Avatar) => {
 // ---- The pictures: asked for by key, made in turn ----
 
 /** What changes a picture of a. */
-const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.marking === "none" ? "" : `${a.marking}:${a.mark}`, a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.mouth, a.hat, a.glasses, a.headphones ? 1 : 0, a.bowTie ? 1 : 0, a.accent].join("|");
+const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.marking === "none" ? "" : `${a.marking}:${a.mark}`, a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.mouth, a.hat, a.glasses, a.headphones ? 1 : 0, a.neck, a.accent].join("|");
 export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
 
 interface Job {
@@ -554,10 +557,19 @@ interface Job {
 	checked?: boolean;
 	/** Before the rest (picture's first): the studio's stage. */
 	first?: boolean;
+	/** After those, before the rest (picture's soon): the part of the studio being chosen from. */
+	soon?: boolean;
 }
 const queue: Job[] = [];
-/** How many the render going on has asked for so far (picture): they go in that order. */
-let batch = 0;
+/** Where the next asked for goes in the queue: after those that go first, those asked for soon before the rest, and each after what the render going on asked for before it. */
+function place(soon: boolean): number {
+	if (!asks.soon && !asks.rest) setTimeout(() => (asks.soon = asks.rest = 0), 0);
+	const start = queue.findIndex((j) => !j.first && (soon || !j.soon));
+	const at = (start === -1 ? queue.length : start) + (soon ? asks.soon++ : asks.rest++);
+	return Math.min(at, queue.length);
+}
+const asks = { soon: 0, rest: 0 };
+
 const queued = new Set<string>();
 let pumping = false;
 
@@ -575,19 +587,37 @@ const FRESH = 280;
 // that shows avatars again, and again as it stops being fresh, and a studio's
 // seventy tiles spent more on that than on being drawn. One that goes first
 // (the stage's) is shown at once.
+//
+// One beat does both: those of the beat before stop being fresh as the next
+// land, FRESH ms on, in one draw. Each on a timer of its own, a picture made
+// two draws of a studio; where a draw takes as long as a picture (a phone's
+// window, a busy computer) each then landed alone, and the tiles took four
+// times as long, drawn between draws of the studio.
 const landing = new Map<string, Uint8Array>();
-let landAt: ReturnType<typeof setTimeout> | null = null;
+/** When each fresh one landed. */
+const landed = new Map<string, number>();
+let beat: ReturnType<typeof setTimeout> | null = null;
 const LAND = 120;
+/** While more than BUSY wait to be made, a beat is this long. */
+const BUSY = 8;
+const BEAT_BUSY = 450;
 
 function keep(key: string, png: Uint8Array, now = false) {
 	landing.set(key, png);
 	if (now) land();
-	else landAt ??= setTimeout(land, LAND);
+	else beat ??= setTimeout(land, LAND);
 }
 
 function land() {
-	if (landAt) clearTimeout(landAt);
-	landAt = null;
+	if (beat) clearTimeout(beat);
+	beat = null;
+	const now = Date.now();
+	// Those that have been fresh long enough: the window has them.
+	for (const [key, at] of landed) {
+		if (now - at < FRESH - 20) continue;
+		landed.delete(key);
+		fresh.delete(key);
+	}
 	const keys = [...landing.keys()];
 	for (const [key, png] of landing) {
 		const was = shown.get(key);
@@ -595,11 +625,13 @@ function land() {
 		shown.set(key, png);
 		shownBytes += png.length;
 		fresh.set(key, true);
+		landed.set(key, now);
 	}
 	landing.clear();
-	setTimeout(() => {
-		for (const key of keys) fresh.delete(key);
-	}, FRESH);
+	// The next beat, when the last of these stops being fresh: what's made until then lands with it. Later while many wait (a studio just opened, a colour just changed): each beat draws the studio again, a hundred tiles, which is time its pictures aren't made in.
+	let last = 0;
+	for (const at of landed.values()) last = Math.max(last, at);
+	if (landed.size) beat = setTimeout(land, Math.max(20, last + (queue.length > BUSY ? BEAT_BUSY : FRESH) - now));
 	// The oldest go first past the budget (a Map keeps the order they were set in).
 	for (const [k, v] of shown) {
 		if (shownBytes <= SHOWN_BYTES) break;
@@ -615,7 +647,7 @@ function land() {
  * it lands). Meanwhile a still shows the same look in another state
  * where there is one (meanwhile); exact, nothing but the picture.
  */
-export function picture(a: Avatar, css: number, kind: Kind, exact = false, first = false): Uint8Array | string | null {
+export function picture(a: Avatar, css: number, kind: Kind, exact = false, first = false, soon = false): Uint8Array | string | null {
 	const key = keyOf(a, css, kind);
 	// One that ships drawn: a file of the plugin's, which the window reads.
 	const file = BUNDLED[key];
@@ -628,13 +660,8 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 		queued.add(key);
 		// The latest asked first: what was just shown. Those asked for long ago and not made yet (a dialog's tiles in a colour since changed) go.
 		// Behind those that go first, ahead of the rest, and after what the same render asked for before it: a render's asks in the order it shows them, the top of a dialog first.
-		const rest = queue.findIndex((j) => !j.first);
-		const at = first ? 0 : (rest === -1 ? queue.length : rest) + batch;
-		if (!first) {
-			if (!batch) setTimeout(() => (batch = 0), 0);
-			batch++;
-		}
-		queue.splice(Math.min(at, queue.length), 0, { key, a: { ...a }, css, kind, first });
+		// And those asked for soon (the part of a studio being chosen from) between the two, in their order too.
+		queue.splice(first ? 0 : place(soon), 0, { key, a: { ...a }, css, kind, first, soon });
 		if (first) {
 			// Of those that go first, the last few asked for: a colour dragged asks for a stage's picture at each step, and each was drawn, long after it was passed.
 			let n = 0;
@@ -645,14 +672,15 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 		}
 		for (const old of queue.splice(QUEUE_MAX)) queued.delete(old.key);
 		void pump();
-	} else if (first)
+	} else if (first || soon)
 		ui.untracked(() => {
-			// Asked for before as one of the rest: first now.
+			// Asked for before as one of the rest: first, or soon, now.
 			const i = queue.findIndex((j) => j.key === key);
-			if (i > 0) {
-				const [j] = queue.splice(i, 1);
-				queue.unshift({ ...j!, first: true });
-			}
+			const j = queue[i];
+			if (!j || j.first || (j.soon && !first)) return;
+			queue.splice(i, 1);
+			if (first) queue.unshift({ ...j, first: true });
+			else queue.splice(place(true), 0, { ...j, soon: true });
 		});
 	if (kind === "loop" || exact) return null;
 	return meanwhile(a, css, kind);
@@ -687,8 +715,8 @@ export const waiting = () => queue.length;
 
 /** At most this many of those that go first: a stage's picture and its half-sized one, of the look shown and the one before. */
 const FIRSTS = 4;
-/** At most this many waiting to be made. */
-const QUEUE_MAX = 80;
+/** At most this many waiting to be made: more than a studio asks for at once (some hundred tiles), or those past it were let go and asked for again at each draw of it, each time looked for on disk first, and its tiles took four times as long. */
+const QUEUE_MAX = 200;
 /** At most this many bytes of pictures kept on disk: the oldest used go past it. */
 const KEPT_BYTES = 48 << 20;
 

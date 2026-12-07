@@ -20,7 +20,15 @@ so Bots can lay markings in a second colour on it (`../../coat.ts`); and
 where it isn't the whole body's (its head, without its flippers), and
 how low a hat may sit (just over its eyes), which `wear.ts` keeps to
 (`seated`, `seatCap`, marked "Bots" too); and `cfg.hatPath`, an outline
-of its own for a hat where its head's would make it a lid. And `plastic.ts`
+of its own for a hat where its head's would make it a lid; and in
+`wear.ts`, `Wear.more`, two hooks through which Bots draws hats and
+neckwear of its own (`../../wearmore.ts`) from this file's pieces, given
+out as `wearKit`; three more glasses' frames (`aviators`, `tiny`,
+`visor`, a frame's dark lenses now its `dark`); a hat's meshes kept by
+its head and how low it may sit (`capOwner`: kept by its head alone, a
+hat stayed where it was as glasses came on under it); and headphones
+sized by a head's height over its ears as well as its width
+(`phonesOf`). And `plastic.ts`
 has a hook, its lines marked "Bots" too: `setNative`, through which
 Bots has canvas.wasm bake the plush pile (`furJob`) and make the matcaps
 (`buildMatcap`, `buildFabricMatcap`) in their place, ported to Rust in

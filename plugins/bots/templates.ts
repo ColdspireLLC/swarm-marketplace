@@ -68,7 +68,7 @@ export const TEMPLATES: Template[] = [
 		name: "Hawk",
 		role: "Reviewer",
 		icon: "eye",
-		avatar: { ...plain("owl"), nose: "beak", glasses: "round", bowTie: true, brows: "bold" },
+		avatar: { ...plain("owl"), nose: "beak", glasses: "round", neck: "bow", brows: "bold" },
 		blurb: "Reviews pull requests and the crew's work, and sends threads back with what to fix.",
 		purpose: "You review changes: pull requests I point you at, and threads I add to your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
 		rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.

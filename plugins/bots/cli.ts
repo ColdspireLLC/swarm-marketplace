@@ -90,6 +90,7 @@ const LOOK_SAYS: { [k: string]: string } = {
 	cheeks: "A blush, freckles, both or neither",
 	brows: "Brows over its eyes",
 	hat: "What it wears on its head",
+	neck: "What it wears at its neck",
 	glasses: "What it wears over its eyes",
 };
 
@@ -102,7 +103,6 @@ const LOOK: { [k: string]: CliOption } = {
 	mark: { type: "string", description: `Its markings' colour: its type's own, or one that shows on its colour (own), ${COLORS.map((x) => x.id).join(", ")}, or #rrggbb` },
 	lashes: { type: "enum", values: ["on", "off"], description: "Lashes, or not" },
 	headphones: { type: "enum", values: ["on", "off"], description: "It wears headphones, or not" },
-	"bow-tie": { type: "enum", values: ["on", "off"], description: "It wears a bow tie, or not" },
 	shuffle: { type: "boolean", description: "A new avatar of its own, made at random" },
 	"shuffle-part": { type: "enum", values: ["shape", "colour", "head", "face", "wear"], description: "One part of its avatar made anew at random, the rest kept: its shape, colour and finish, ears and what's on its head, face, or what it wears" },
 };
@@ -117,7 +117,7 @@ function look(o: { [k: string]: unknown }, was: Avatar): Avatar {
 	const a = { ...(s("shuffle-part") ? shuffled(base, s("shuffle-part") as Part, Math.floor(Math.random() * 1e9)) : base) } as unknown as { [k: string]: unknown };
 	for (const [k] of AVATAR_CHOICES) if (s(k)) a[k] = s(k);
 	for (const k of ["color", "eyes", "accent", "mark"]) if (s(k) !== undefined) a[k] = s(k) === "own" ? "" : s(k);
-	for (const [flag, k] of [["lashes", "lashes"], ["headphones", "headphones"], ["bow-tie", "bowTie"]] as const) if (s(flag)) a[k] = s(flag) === "on";
+	for (const [flag, k] of [["lashes", "lashes"], ["headphones", "headphones"]] as const) if (s(flag)) a[k] = s(flag) === "on";
 	return a as unknown as Avatar;
 }
 const BOT = { name: "bot", description: "Its name or id (this thread's bot, or the only one, when left out)" };

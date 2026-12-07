@@ -43,9 +43,17 @@ work, and keeps rules and notes on how it's done.
   button, a heart, a snout, a beak, whiskers, a big one, a clown's),
   cheeks (a blush, freckles), brows, lashes, and at its mouth fangs, buck
   teeth, its tongue or a mustache (`features.ts`, through one call added
-  to bot-avatars' face); and it wears a beret, a beanie, a party hat or a
-  crown, glasses, headphones, a
-  bow tie, in a colour. A new bot gets one of its own from its name.
+  to bot-avatars' face); and it wears a hat (bot-avatars' beret, beanie,
+  party hat and crown, and nine of Bots' own: a top hat, a cowboy's, a
+  wizard's, a cap, a chef's, Santa's, a Viking's helmet, a crown of
+  flowers, a halo), glasses (round, square, shades, aviators, tiny ones,
+  a visor) or a monocle or an eye patch, headphones, and at its neck a
+  bow tie, a tie, a bandana, a bell or a medal, in a colour. Bots' own
+  hats and neckwear are in `wearmore.ts`, made of bot-avatars' pieces
+  (`wearKit`) and drawn through two hooks added to its `wear.ts`
+  (`Wear.more`); those with a colour of their own (Santa's red, a chef's
+  white) wear it until another is chosen. A new bot gets a look of its
+  own from its name.
 
   One look for all of them. What a body wears is fitted to its head (its
   outline's first piece, without its ears, flippers or arms:
@@ -54,7 +62,11 @@ work, and keeps rules and notes on how it's done.
   flippers). Its headphones' cups are beside its eyes, the band over its
   top, and over its ears where they're short (`earLevel`): bot-avatars
   puts them at an outline's widest, a fox's top corners, a penguin's
-  belly. A hat never sits lower than just over its eyes, or its glasses,
+  belly. They're sized by its head's height over its ears as well as its
+  width: on a wide, low head (a pill, a frog) cups as tall as the head
+  left the band flat across it, a bar. A halo floats over short ears as
+  the band arches over them. A tie is shorter where there's little body
+  under it. A hat never sits lower than just over its eyes, or its glasses,
   and hides what stands on its head, which would stick out of it. A bow
   tie sits on its body under its face, not in the gap between a tooth's
   roots. A head as wide at
@@ -67,8 +79,9 @@ work, and keeps rules and notes on how it's done.
   (`fitOf`): cut off at its edge, an antenna came out black.
 
   `tools/review.ts` draws any bodies in a set of looks side by side
-  (what's worn, headphones, glasses, toppers, ears, markings, materials,
-  noses, mouths, moods; or every body in one look): look a sheet over
+  (what's worn, each hat, neckwear, eyewear, headphones, glasses, toppers,
+  ears, markings, materials, noses, mouths, moods; or every body in one
+  look; `SIZE=160` for a closer one): look a sheet over
   after changing how anything is worn, placed or drawn. That's how the
   above was found.
 
@@ -87,8 +100,13 @@ work, and keeps rules and notes on how it's done.
   seconds), and the stage shows them together. While a new look is drawn
   the stage keeps the last, or the same look at another size (its own at
   half its sharpness first, which is there sooner), never its outline,
-  and a tile its last picture; the stage's pictures are made before its
-  tiles', and a render's in the order it shows them. A bot
+  and a tile its last picture, faint while its new one is on its way; the
+  stage's pictures are made before its tiles', those of the part last
+  chosen from before the others' (`picture`'s `soon`), and a render's in
+  the order it shows them. Pictures made are shown together on a beat
+  (`land`), on which those of the beat before stop being held back for
+  the window to fetch: each draw of a studio is a hundred tiles, and one
+  for every picture made left no time to make them. A bot
   kept before these is given the nearest, its ears, antenna, nose and
   smile kept (`avatarOf`).
 

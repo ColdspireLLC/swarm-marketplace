@@ -31,8 +31,9 @@ swarm bots create --name Mobile --role "Keeps the apps healthy" --template triag
   [--face eyes|mouth] [--eyes own|ink|snow|cocoa|ocean|forest|berry|gold|#rrggbb] \
   [--nose none|button|heart|snout|beak|whiskers|big|clown] [--cheeks none|blush|freckles|both] \
   [--brows none|soft|bold] [--lashes on|off] [--mouth none|fangs|teeth|tongue|mustache] \
-  [--hat none|beret|beanie|party|crown] [--glasses none|round|square|shades] \
-  [--headphones on|off] [--bow-tie on|off] [--accent own|<colour>|#rrggbb] \
+  [--hat none|beret|beanie|party|crown|tophat|cowboy|wizard|cap|chef|santa|viking|flowers|halo] \
+  [--glasses none|round|square|shades|aviators|tiny|visor|monocle|patch] \
+  [--neck none|bow|tie|bandana|bell|medal] [--headphones on|off] [--accent own|<colour>|#rrggbb] \
   [--shuffle] [--shuffle-part shape|colour|head|face|wear]
 swarm bots tell BOT "…"                 # hand it something; it answers your thread
 swarm bots crew [BOT]                   # the threads it runs
