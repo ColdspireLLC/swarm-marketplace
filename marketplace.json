@@ -458,6 +458,53 @@
           "*"
         ]
       }
+    },
+    {
+      "id": "stripe",
+      "displayName": "Stripe",
+      "description": "Your Stripe in Swarm: a dashboard of revenue, MRR, subscribers and payments; every customer, subscription, invoice, payment, payout and dispute, with refunds, cancels and voids; webhooks forwarded to each thread's dev server, events triggered and replayed; and agents that do the same, asking you before any live change.",
+      "icon": "plugins/stripe/stripe.svg",
+      "tags": [
+        "stripe",
+        "payments",
+        "billing",
+        "webhooks",
+        "agents"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/stripe/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/stripe",
+          "range": "^0.1.0",
+          "tagPrefix": "stripe/"
+        }
+      },
+      "adds": [
+        "App page",
+        "Settings page",
+        "Composer status",
+        "Agent skill",
+        "Agent instructions"
+      ],
+      "permissions": {
+        "required": [
+          "network:api.stripe.com"
+        ],
+        "network": [
+          "api.stripe.com",
+          "localhost",
+          "127.0.0.1",
+          "[::1]"
+        ],
+        "http": true,
+        "publicHttp": true,
+        "storage": true,
+        "api": [
+          "read"
+        ]
+      }
     }
   ]
 }
