@@ -38,7 +38,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c4";
+const VERSION = "ba0.2.2-c5";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -175,6 +175,19 @@ const fitPath = (d: string, f: Fit) => {
 
 const TONE = { soft: { b: 1.1, s: 1.05 }, normal: { b: 1, s: 1 }, vivid: { b: 0.96, s: 1.4 } };
 
+/**
+ * The outline what a wears is fitted to: its head. One of Bots' bodies'
+ * first piece (its head, before its ears, flippers, arms), unless its eyes
+ * (their top at eyeTop) are above that piece, on bumps of their own (a
+ * frog's): then all of it. A stock body's own, without the ears it took.
+ */
+function headOutline(a: Pick<Avatar, "type">, eyeTop: number): string {
+	const p = presetOf(a.type);
+	if (!p.path) return outlineOf(a);
+	const head = piecesOf(p.path)[0]!;
+	return eyeTop < boundsOf(head).y0 + 2 ? p.path : head;
+}
+
 /** A's markings as patches: its type's own, or the kind it takes, placed for its face and its body's bottom; none for none. */
 function patchesOf(a: Avatar): Patch[] {
 	const p = presetOf(a.type);
@@ -213,6 +226,9 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	const b = bodyOf(a);
 	return {
 		path: fitPath(b.d, fit),
+		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
+		wearPath: fitPath(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
+		wearCap: faceY + (eyeY - 8.6) * faceScale,
 		face: a.face,
 		faceX,
 		faceY,
@@ -341,6 +357,14 @@ async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): 
 	}
 }
 
+/**
+ * A pose never turned far (26 degrees at most): bot-avatars spins a
+ * whole turn on every third hop, behind a whirl Bots doesn't draw, and
+ * from its side an inflated body is a slab with its markings edge on.
+ * The turn becomes a shimmy: to one side, back, to the other, back.
+ */
+const shimmy = <P extends { yaw: number }>(p: P): P => ({ ...p, yaw: 0.45 * Math.sin(p.yaw) });
+
 /** The working loop's frames, in a sheet of rows of cols, as a PNG. */
 async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Array> {
 	const dpr = loopDpr(css), cols = loopCols(), f = loopFrame(css);
@@ -361,7 +385,7 @@ async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Arr
 		const dt = LOOP_MS / 1000 / LOOP_FRAMES;
 		takeMissed();
 		for (let i = 0; i < LOOP_FRAMES; i++) {
-			frame(g, css, sim.pose, cfg, f.head);
+			frame(g, css, shimmy(sim.pose as { yaw: number }), cfg, f.head);
 			if (takeMissed()) throw new NotBaked();
 			// A loop gives way to a still waiting, unless it goes first.
 			if (!first && urgent()) throw new GaveWay();
@@ -389,7 +413,7 @@ const seedOf = (a: Avatar) => {
 
 /** What changes a picture of a. */
 const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.marking === "none" ? "" : `${a.marking}:${a.mark}`, a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.mouth, a.hat, a.glasses, a.headphones ? 1 : 0, a.bowTie ? 1 : 0, a.accent].join("|");
-export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind === "loop" ? "loop-h" : kind}|${css}`;
+export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
 
 interface Job {
 	key: string;

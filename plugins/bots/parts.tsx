@@ -46,7 +46,7 @@ export function moodOf(b: Bot): Mood {
 }
 
 // How it moves: while its bot works, the hop bot-avatars gives it, three
-// hops round (the third spins), as frames the window steps through. Only
+// hops round (the third with a shimmy), as frames the window steps through. Only
 // then does it keep moving: a window draws every frame while anything
 // animates, and a bot may sit idle in the sidebar for weeks. One that
 // needs the user wobbles a few times as it's shown.

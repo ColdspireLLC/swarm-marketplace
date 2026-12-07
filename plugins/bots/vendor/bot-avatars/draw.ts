@@ -430,7 +430,8 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   const wear = cfg.wear;
   const worn = !!wear && (wear.hat !== 'none' || wear.glasses !== 'none' || wear.headphones || wear.bowTie);
   const wr: WearRig = { cy, sy, cp, sp, facing, halfDepth, lx, ly };
-  if (worn) drawWearBehind(ctx, cfg.path, wr, wear!);
+  /* Bots: what's worn is fitted to its head where that isn't its whole outline (cfg.wearPath: a penguin's body without its flippers) */
+  if (worn) drawWearBehind(ctx, cfg.wearPath ?? cfg.path, wr, wear!);
 
   const key = cfg.typeKey ?? 'custom';
   /* each piece rounds on its own: two antennae inflated as one shape
@@ -502,7 +503,7 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
       ctx.restore();
     }
   }
-  if (worn) drawWearFront(ctx, cfg.path, wr, wear!, frontClip, surface, { y: cfg.faceY, scale: cfg.faceScale });
+  if (worn) drawWearFront(ctx, cfg.wearPath ?? cfg.path, wr, wear!, frontClip, surface, { y: cfg.faceY, scale: cfg.faceScale, cap: cfg.wearCap }); /* Bots: wearPath, cap */
   /* the near half of the whirl passes in front of the face */
   drawWhirl(ctx, pose, cfg.color, lx, ly, true, cfg.whirl);
   ctx.restore();

@@ -96,6 +96,14 @@ function seat(m: Marks, frac: number): number {
   for (let i = 0; i < m.widths.length; i++) if (m.widths[i] >= frac * W) return i * m.step - PAD;
   return m.top;
 }
+/* Bots: a hat's place — its seat and how far below it it sits — never
+   lower than the cap its wearer's face gives (drawWearFront's face.cap,
+   just over its eyes): a hat seated by the outline's width alone came
+   down over the eyes of a body whose face is high on it */
+let seatCap = Infinity;
+function seated(m: Marks, frac: number, below: number): number {
+  return Math.min(seat(m, frac) + below, seatCap);
+}
 const marks = new WeakMap<Path2D, Marks>();
 function marksFor(path: Path2D): Marks | null {
   const hit = marks.get(path);
@@ -467,7 +475,7 @@ function yarnBall(ctx: CanvasRenderingContext2D, view: View, c: V3, rad: number,
 function drawBeret(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: string, bodyClip: Path2D | null) {
   const W = m.right - m.left;
   const R = 0.46 * W, Hh = 0.21 * W, Rb = 0.33 * W, lift = 0.05 * W;
-  const C: V3 = [50 - 0.07 * W, Math.max(m.top + 0.22 * W, seat(m, 0.5) + 0.1 * W), 0];
+  const C: V3 = [50 - 0.07 * W, Math.min(seatCap, Math.max(m.top + 0.22 * W, seat(m, 0.5) + 0.1 * W)), 0]; /* Bots: capped */
   /* a negative lean tips the top toward the viewer, so the crown of the
      beret shows and its underside stays hidden */
   const roll = -0.24, lean = -0.2;
@@ -546,7 +554,7 @@ function drawBeanie(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: s
   const W = m.right - m.left;
   const headW = Math.max(0.5 * W, m.topR - m.topL);
   const Rd = 0.53 * headW + 0.08 * W, Hd = 0.32 * W, cuffH = 0.1 * W, Rc = Rd * 1.05;
-  const C: V3 = [50, seat(m, 0.72) + 0.06 * W, 0];
+  const C: V3 = [50, seated(m, 0.72, 0.06 * W), 0]; /* Bots: capped */
   const roll = 0, lean = -0.14;
   const place = (p: V3): V3 => add(C, tilt(p, roll, lean));
   const domeSurf = (u: number, v: number): V3 => {
@@ -644,7 +652,7 @@ function drawBeanie(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: s
    the base and a tinsel pompom at the tip. */
 function drawParty(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: string, bodyClip: Path2D | null) {
   const W = m.right - m.left;
-  const C: V3 = [50 + 0.06 * W, seat(m, 0.3) + 0.04 * W, 0];
+  const C: V3 = [50 + 0.06 * W, seated(m, 0.3, 0.04 * W), 0]; /* Bots: capped */
   /* as tall as the canvas has room for above the head */
   const R = 0.18 * W, H = Math.max(0.3 * W, Math.min(0.46 * W, C[1] + 31 - 0.1 * W));
   const roll = 0.18, lean = -0.12;
@@ -689,7 +697,7 @@ function drawCrown(ctx: CanvasRenderingContext2D, view: View, m: Marks, bodyClip
   const W = m.right - m.left;
   const headW = Math.max(0.45 * W, m.topR - m.topL);
   const R = 0.44 * headW + 0.07 * W, bandH = 0.11 * W, pointH = 0.15 * W, ez = 0.9;
-  const C: V3 = [50, seat(m, 0.42) + 0.05 * W, 0];
+  const C: V3 = [50, seated(m, 0.42, 0.05 * W), 0]; /* Bots: capped */
   const roll = 0.05, lean = -0.22;
   const place = (p: V3): V3 => add(C, tilt(p, roll, lean));
   const dirOf = (v: V3): V3 => norm(tilt(v, roll, lean));
@@ -1292,11 +1300,12 @@ export function drawWearFront(
   wear: Wear,
   bodyClip: Path2D | null,
   bodyZ: (x: number, y: number) => number,
-  face: { y: number; scale: number }
+  face: { y: number; scale: number; cap?: number }
 ) {
   const m = marksFor(path);
   if (!m) return;
   owner = m;
+  seatCap = face.cap ?? Infinity; /* Bots */
   const view = viewOf(r, pxOf(ctx));
   if (wear.bowTie) drawBowTie(ctx, view, r, m, wear.color, bodyZ, bodyClip, face, wear.fabric);
   if (wear.headphones) drawPhones(ctx, view, m, wear.color, 'front', bodyClip);

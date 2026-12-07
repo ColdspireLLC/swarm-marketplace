@@ -3,6 +3,7 @@
 // its own (its `path`). Each is a few pieces — circles, ellipses,
 // capsules, rounded polygons — all wound clockwise, so that filled
 // together (nonzero) they're one solid: a bear is a head and two ears.
+// Its head first: what it wears is fitted to that piece (render.ts).
 // Ears go on any body the same way, joined to its outline, so they're
 // furred with it; what stands on its head (an antenna, horns, a sprout)
 // is bot-avatars' thin parts, moulded in its colour.
@@ -101,9 +102,9 @@ export const DRAWN: { [id: string]: Extra } = {
 	bear: { label: "Bear", color: "#B98A64", faceX: 50, faceY: 60, faceScale: 1, mark: "#EBD3B0", marks: [["face", 0, 11, 11.5, 8.5], ...both("body", 27, 33, 5.5, 5.5)], look: { nose: "button" }, path: circle(50, 58, 29) + circle(27, 33, 10) + circle(73, 33, 10) },
 	mouse: { label: "Mouse", color: "#C5C3D2", faceX: 50, faceY: 64, faceScale: 0.95, mark: "#F2B4C4", marks: both("body", 25, 33, 9.5, 9.5), path: circle(50, 62, 26) + circle(25, 33, 15) + circle(75, 33, 15) },
 	pig: { label: "Pig", color: "#F4A6C1", faceX: 50, faceY: 58, faceScale: 1, path: ellipse(50, 58, 33, 27) + rounded([[22, 40], [20, 18], [40, 33]], 5) + rounded(mirror([[22, 40], [20, 18], [40, 33]]), 5) },
-	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 52, faceScale: 0.95, look: { nose: "button" }, path: rounded([[16, 34], [84, 34], [50, 86]], 16) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
+	fox: { label: "Fox", color: "#F08A3E", faceX: 50, faceY: 46, faceScale: 0.8, look: { nose: "button" }, path: rounded([[16, 34], [84, 34], [50, 86]], 16) + rounded([[17, 44], [22, 10], [44, 32]], 6) + rounded(mirror([[17, 44], [22, 10], [44, 32]]), 6) },
 	owl: { label: "Owl", color: "#A88563", faceX: 50, faceY: 50, faceScale: 1.1, mark: "#F1E0C5", marks: [...both("eyes", 10.5, 0, 10.5, 10.5), ["body", 50, 76, 15, 13]], look: { nose: "beak" }, path: ellipse(50, 56, 31, 31) + rounded([[20, 40], [22, 16], [38, 30]], 5) + rounded(mirror([[20, 40], [22, 16], [38, 30]]), 5) },
-	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 40, faceScale: 1.4, mark: "#DFF4C8", marks: [["body", 50, 77, 24, 10]], path: ellipse(50, 62, 36, 24) + circle(32, 40, 12) + circle(68, 40, 12) },
+	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 42, faceScale: 1.05, mark: "#DFF4C8", marks: [["body", 50, 77, 24, 10]], path: ellipse(50, 62, 36, 24) + circle(33, 41, 16) + circle(67, 41, 16) },
 	chick: { label: "Chick", color: "#FFD95A", faceX: 50, faceY: 58, faceScale: 1, path: circle(50, 58, 28) + ellipse(50, 28, 5, 9, 0) + ellipse(44, 30, 4, 7, -0.6) },
 	heart: { label: "Heart", color: "#FF6B8E", faceX: 50, faceY: 47, faceScale: 0.95, path: "M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z" },
 	mushroom: { label: "Mushroom", color: "#E5534B", faceX: 50, faceY: 36, faceScale: 0.9, path: "M12 48C12 26 30 13 50 13C70 13 88 26 88 48C88 52 85 54 80 54L20 54C15 54 12 52 12 48Z" + rounded([[33, 46], [67, 46], [65, 88], [35, 88]], 10) },
@@ -111,9 +112,9 @@ export const DRAWN: { [id: string]: Extra } = {
 	ufo: { label: "UFO", color: "#9FE3D8", faceX: 50, faceY: 40, faceScale: 0.72, path: circle(50, 42, 20) + ellipse(50, 60, 41, 13) },
 	octopus: { label: "Octopus", color: "#B07CF0", faceX: 50, faceY: 46, faceScale: 0.9, path: circle(50, 44, 28) + capsule(33, 58, 20, 84, 6) + capsule(45, 62, 41, 89, 6) + capsule(55, 62, 59, 89, 6) + capsule(67, 58, 80, 84, 6) },
 	tooth: { label: "Tooth", color: "#F5F5F0", faceX: 50, faceY: 44, faceScale: 0.9, path: "M24 16C33 13 42 18 50 18C58 18 67 13 76 16C86 20 87 36 82 50C79 60 76 70 72 82C70 88 63 88 61 82L56 66C54 61 46 61 44 66L39 82C37 88 30 88 28 82C24 70 21 60 18 50C13 36 14 20 24 16Z" },
-	pumpkin: { label: "Pumpkin", color: "#F59B3C", faceX: 50, faceY: 60, faceScale: 0.95, path: ellipse(34, 60, 20, 25) + ellipse(66, 60, 20, 25) + ellipse(50, 59, 22, 27) + capsule(50, 36, 55, 20, 4) },
+	pumpkin: { label: "Pumpkin", color: "#F59B3C", faceX: 50, faceY: 60, faceScale: 0.95, path: ellipse(50, 59, 22, 27) + ellipse(34, 60, 20, 25) + ellipse(66, 60, 20, 25) + capsule(50, 36, 55, 20, 4) },
 	bat: { label: "Bat", color: "#6E6A86", faceX: 50, faceY: 56, faceScale: 0.85, path: circle(50, 56, 22) + rounded([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]], 3) + rounded(mirror([[32, 62], [20, 64], [18, 52], [10, 56], [6, 34], [36, 50]]), 3) + rounded([[36, 42], [36, 24], [46, 36]], 3) + rounded(mirror([[36, 42], [36, 24], [46, 36]]), 3) },
-	cactus: { label: "Cactus", color: "#5DBB63", faceX: 50, faceY: 46, faceScale: 0.75, path: capsule(50, 86, 50, 24, 16) + capsule(36, 62, 22, 62, 6.5) + capsule(22, 62, 22, 42, 6.5) + capsule(64, 54, 78, 54, 6.5) + capsule(78, 54, 78, 36, 6.5) },
+	cactus: { label: "Cactus", color: "#5DBB63", faceX: 50, faceY: 46, faceScale: 0.6, path: capsule(50, 86, 50, 24, 16) + capsule(36, 62, 22, 62, 6.5) + capsule(22, 62, 22, 42, 6.5) + capsule(64, 54, 78, 54, 6.5) + capsule(78, 54, 78, 36, 6.5) },
 	gem: { label: "Gem", color: "#6FB8FF", faceX: 50, faceY: 46, faceScale: 0.95, path: rounded([[30, 22], [70, 22], [88, 42], [50, 86], [12, 42]], 7) },
 	penguin: {
 		label: "Penguin", color: "#32353D", faceX: 50, faceY: 40, faceScale: 0.85, mark: "#FFFFFF", look: { nose: "beak" },
@@ -166,7 +167,7 @@ export const DRAWN: { [id: string]: Extra } = {
 		marks: [["body", 50, 60, 15.5, 17.5], ...both("body", 17, 60, 9, 5, 0.35)],
 	},
 	deer: {
-		label: "Deer", color: "#C6884F", faceX: 50, faceY: 62, faceScale: 0.95, mark: "#F5E4C9", look: { nose: "button" },
+		label: "Deer", color: "#C6884F", faceX: 50, faceY: 62, faceScale: 0.86, mark: "#F5E4C9", look: { nose: "button" },
 		path: ellipse(50, 62, 24, 25) + ellipse(23, 47, 12, 6, -0.5) + ellipse(77, 47, 12, 6, 0.5) + capsule(41, 40, 35, 14, 2.8) + capsule(37.5, 27, 27, 21, 2.5) + capsule(39, 33, 46, 23, 2.3) + capsule(59, 40, 65, 14, 2.8) + capsule(62.5, 27, 73, 21, 2.5) + capsule(61, 33, 54, 23, 2.3),
 		marks: [["face", 0, 11.5, 11, 8.5], ...both("body", 23, 47, 7, 3, -0.5)],
 	},
@@ -219,7 +220,7 @@ export const DRAWN: { [id: string]: Extra } = {
 		marks: [["body", 61, 56, 4.5, 24]],
 	},
 	giraffe: {
-		label: "Giraffe", color: "#F4C95D", faceX: 50, faceY: 63, faceScale: 0.9, mark: "#B8742F",
+		label: "Giraffe", color: "#F4C95D", faceX: 50, faceY: 63, faceScale: 0.78, mark: "#B8742F",
 		path: ellipse(50, 63, 22, 25) + capsule(42, 42, 40, 23, 2.9) + circle(40, 20, 4.6) + capsule(58, 42, 60, 23, 2.9) + circle(60, 20, 4.6) + ellipse(23, 52, 10, 5, -0.4) + ellipse(77, 52, 10, 5, 0.4),
 		marks: [["face", -15, -15, 5, 4.5, 0.3], ["face", 14, -18, 4.5, 4, -0.2], ["face", -20, 7, 4, 5], ["face", 20, 5, 4.5, 4.5], ["face", 2, -23, 3.5, 3], ["face", -9, 21, 4, 3], ["face", 12, 20, 3.5, 3.5]],
 	},
@@ -233,7 +234,7 @@ const BOXES: { [id: string]: [number, number, number, number] } = {
 	pig: [17, 20, 82, 84],
 	fox: [18, 13, 81, 78],
 	owl: [19, 18, 80, 86],
-	frog: [14, 28, 85, 85],
+	frog: [14, 25, 86, 86],
 	chick: [22, 19, 77, 85],
 	heart: [14, 15, 85, 85],
 	mushroom: [12, 13, 87, 87],

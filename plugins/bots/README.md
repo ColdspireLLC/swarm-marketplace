@@ -43,6 +43,15 @@ work, and keeps rules and notes on how it's done.
   crown, glasses, headphones, a
   bow tie, in a colour. A new bot gets one of its own from its name.
 
+  One look for all of them: what a body wears is fitted to its head (its
+  outline's first piece, without its ears, flippers or arms: `headOutline`),
+  and a hat never sits lower than just over its eyes, where bot-avatars
+  seats and sizes one by the whole outline's width (a beanie came down
+  over a penguin's eyes, as wide as its flippers). Its eyes stay on its
+  body when it's turned (`tools/eyes.ts` checks every body, after a new
+  one is drawn or a face moved). A character whose ears would leave
+  bot-avatars' box is shrunk to fit it (`fitOf`).
+
   It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
   and the form that makes one both open: the character on a stage,
   breathing at rest, beside its choices, so what a choice does shows as
@@ -83,7 +92,9 @@ work, and keeps rules and notes on how it's done.
   `render.ts` makes the pictures, in the background, one at a time: a
   still per state (idle, turned a little; worried, its brows up, when it
   needs the user; asleep), and for a bot at work
-  its hop, three hops round (the third spins), thirty frames in a sheet
+  its hop, three hops round (on the third, where bot-avatars spins a
+  whole turn, it shimmies to one side and the other: from its side an
+  inflated body is a slab, its markings edge on), thirty frames in a sheet
   the window steps through (`BotAvatar`, `parts.tsx`), as a sprite; its
   frames taller than a still's, with room above for a hat at the top of
   a hop (`loopFrame`). A
