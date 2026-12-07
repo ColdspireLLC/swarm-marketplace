@@ -228,7 +228,8 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 		path: fitPath(b.d, fit),
 		// What it wears is fitted to its head (headOutline), not its whole outline: a hat seated and sized by that sat over a penguin's eyes, as wide as its flippers, and floated between a circle's antlers. And never lower than just over its eyes.
 		wearPath: fitPath(headOutline(a, p.faceY + (eyeY - 8.6) * p.faceScale), fit),
-		wearCap: faceY + (eyeY - 8.6) * faceScale,
+		// Over its eyes' top, or its glasses' where it wears them: their frames stand higher.
+		wearCap: faceY + (eyeY - (a.glasses === "none" ? 8.6 : 12.5)) * faceScale,
 		face: a.face,
 		faceX,
 		faceY,
