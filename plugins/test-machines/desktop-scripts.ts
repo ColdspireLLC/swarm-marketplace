@@ -533,6 +533,19 @@ const WIN_ACTIONS: Record<string, string> = {
 };
 
 /**
+ * The user's session bus, where GNOME's Mutter is, for the Linux helper
+ * alone: what runs it may have none, or have it "disabled:" on purpose
+ * (swarm serve does, to keep its secrets out of GNOME's keyring).
+ */
+export const LINUX_BUS = String.raw`
+uid = os.getuid()
+if not os.environ.get("XDG_RUNTIME_DIR"):
+    os.environ["XDG_RUNTIME_DIR"] = "/run/user/%d" % uid
+if not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip() or os.environ["DBUS_SESSION_BUS_ADDRESS"].startswith("disabled:"):
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/bus" % os.environ["XDG_RUNTIME_DIR"]
+`;
+
+/**
  * Linux: python3, given the payload as its argument. On GNOME (Wayland or
  * X11), Mutter's RemoteDesktop and ScreenCast over D-Bus, a session an
  * action, with GStreamer's pipewiresrc for the frames; elsewhere on X11,
@@ -547,10 +560,7 @@ def answer(o):
 
 p = json.loads(sys.argv[1])
 action, arg = p.get("action"), p.get("arg")
-uid = os.getuid()
-os.environ.setdefault("XDG_RUNTIME_DIR", "/run/user/%d" % uid)
-os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/%d/bus" % uid)
-TMP = tempfile.gettempdir()
+${LINUX_BUS}TMP = tempfile.gettempdir()
 REC = os.path.join(TMP, "swarm-test-machines.mp4")
 NAMED = {"return": 0xff0d, "enter": 0xff0d, "escape": 0xff1b, "esc": 0xff1b, "tab": 0xff09, "backspace": 0xff08,
          "delete": 0xffff, "space": 0x20, "up": 0xff52, "down": 0xff54, "left": 0xff51, "right": 0xff53,
