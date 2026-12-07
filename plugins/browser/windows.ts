@@ -104,22 +104,15 @@ export function windowsScript(ask: WindowsAsk): string[] {
 		bytes[2 * i] = c & 0xff;
 		bytes[2 * i + 1] = c >> 8;
 	}
-	return ["-NoProfile", "-NonInteractive", "-EncodedCommand", base64(bytes)];
+	return ["-NoProfile", "-NonInteractive", "-EncodedCommand", bytes.toBase64()];
 }
 
-function base64(bytes: Uint8Array): string {
-	let s = "";
-	for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-	return btoa(s);
-}
-
-/** The bytes of base64. */
-export function unbase64(text: string): Uint8Array {
-	const s = atob(text);
-	const out = new Uint8Array(s.length);
-	for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-	return out;
-}
+/**
+ * The bytes of base64: natively, as a cookie file sent here is megabytes
+ * of it, which a loop of the script's takes past the 5 s a call into the
+ * plugin may run.
+ */
+export const unbase64 = (text: string): Uint8Array => Uint8Array.fromBase64(text);
 
 /** The bytes of a gzip. */
 export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
