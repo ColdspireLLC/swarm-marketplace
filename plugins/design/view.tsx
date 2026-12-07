@@ -7,7 +7,7 @@ import { ui, type Child, type Style } from "swarm";
 import { download, isDownloading } from "./chromium";
 import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, watched, type Selection, type Session } from "./engine";
 import { inspector, outline, type Place } from "./inspector";
-import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, viewOf, type View } from "./kit";
+import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, tile as emptyTile, viewOf, type View } from "./kit";
 import * as ops from "./ops";
 import * as store from "./store";
 import type { Work } from "./store";
@@ -69,7 +69,7 @@ function title(w: Work, v: View, o: Place): Child {
 		.filter((x) => x.id !== w.id)
 		.slice(0, 12);
 	return (
-		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "full", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 			<ui.icon icon="brush" style={{ width: 14, height: 14, color: "text2", flexShrink: 0 }} />
 			<ui.text style={{ fontSize: 13, fontWeight: 600, ...line }}>{w.title}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
@@ -105,7 +105,7 @@ function floaters(s: Session): Child[] {
 		<ui.box key="zoom" style={{ position: "absolute", right: 12, top: 12, pointerEvents: "none" }}>
 			<ui.box style={{ ...floating, padding: 3, gap: 0 }}>
 				{iconPress("icons/minus.svg", "Zoom out", () => act(() => zoom(s, "out")), { size: 26 })}
-				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "control", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", fontVariantNumeric: "tabular-nums" }}>{`${Math.round(s.zoom * 100)}%`}</ui.text>
 					<ui.item label="Fit the design" shortcut="1" onClick={() => act(() => zoom(s, "fit"))} />
 					<ui.item label="Fit the selection's frame" shortcut="2" onClick={() => act(() => zoom(s, "selection"))} />
@@ -232,9 +232,7 @@ export function panel(thread: string): Child {
 		<ui.scroll style={{ flex: 1 }}>
 			<ui.box style={{ padding: "40px 20px 24px", gap: 20, alignItems: "center" }}>
 				<ui.box style={{ alignItems: "center", gap: 6 }}>
-					<ui.box style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "accentSoft", alignItems: "center", justifyContent: "center", marginBottom: 6 }}>
-						<ui.icon icon="brush" tone="accent" />
-					</ui.box>
+					{emptyTile("brush")}
 					<ui.text style={{ fontWeight: 600 }}>No design in this thread yet</ui.text>
 					<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 340, fontSize: 13 }}>Ask the agent for one: type /design and what to draw. It draws frames here, which you select, comment on and edit.</ui.text>
 				</ui.box>
@@ -302,7 +300,7 @@ export function turnCard(m: { thread: string; turn: number; work: string; create
 	const did = [drew.length ? `Drew ${drew.join(", ")}` : "", changed.length ? `${drew.length ? "changed" : "Changed"} ${changed.join(", ")}` : "", gone && !drew.length && !changed.length ? "Its frames were deleted since" : ""].filter(Boolean).join(" · ");
 	const shown = [...m.created, ...m.updated].filter((id) => name(id)).slice(0, 3);
 	const more = m.created.length + m.updated.length - gone - shown.length;
-	const tile = { width: 176, height: 110, borderRadius: 8, overflow: "hidden", backgroundColor: "field", boxShadow: "0 0 0 1px border", flexShrink: 0 } as const;
+	const tile = { width: 176, height: 110, borderRadius: "control", overflow: "hidden", backgroundColor: "field", boxShadow: "0 0 0 1px border", flexShrink: 0 } as const;
 	return (
 		<ui.card title={w.title} icon="brush">
 			<ui.box style={{ gap: 10 }}>
@@ -353,7 +351,7 @@ function workCard(w: Work): Child {
 	const cover = w.frames[0];
 	const bytes = cover ? thumb(w.id, cover.id) : null;
 	return (
-		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: 10, backgroundColor: "bg", boxShadow: "0 0 0 1px border", overflow: "hidden", hover: { boxShadow: "0 0 0 1px borderStrong, 0 6px 18px rgba(0,0,0,0.08)" }, transition: { duration: 140, colors: true } }}>
+		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", overflow: "hidden", hover: { boxShadow: "0 0 0 1px borderStrong, 0 6px 18px rgba(0,0,0,0.08)" }, transition: { duration: 140, colors: true } }}>
 			<ui.pressable label={`Open ${w.title}`} href={`swarm://plugin/design/w/${w.id}`} style={{ height: 158, alignItems: "stretch", justifyContent: "flex-start", backgroundColor: "field", borderBottom: "1px solid divider" }}>
 				{bytes ? <ui.image src={bytes} alt={w.title} style={{ width: "100%", height: 158, objectFit: "cover" }} /> : <ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ui.icon icon="brush" tone="muted" /></ui.box>}
 			</ui.pressable>
@@ -362,7 +360,7 @@ function workCard(w: Work): Child {
 					<ui.text style={{ fontSize: 13, fontWeight: 500, ...line }}>{w.title}</ui.text>
 					<ui.text style={{ ...small, ...line }}>{`${w.frames.length} frame${w.frames.length === 1 ? "" : "s"} · ${ago(w.updated)}${w.open ? ` · ${w.open} open comment${w.open === 1 ? "" : "s"}` : ""}`}</ui.text>
 				</ui.box>
-				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" size="sm" />
 					<ui.item label="Open" icon="maximize" href={`swarm://plugin/design/w/${w.id}`} />
 					<ui.item label="Duplicate" icon="copy" onClick={() => act(() => store.duplicate(w.id))} />
@@ -423,7 +421,7 @@ export function page(path: string, slot: string): Child {
 				{list.length || (!query && !archived) ? (
 					<ui.box style={{ flexDirection: "row", flexWrap: "wrap", gap: 20 }}>
 						{query || archived ? null : (
-							<ui.pressable key="new" label="New design" onClick={startDesign} style={{ ...cardWidth, height: 96, media: [{ minWidth: WIDE_LIST, style: { width: CARD, height: 158 + 56 } }], borderRadius: 10, border: "1px dashed borderStrong", gap: 8, flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+							<ui.pressable key="new" label="New design" onClick={startDesign} style={{ ...cardWidth, height: 96, media: [{ minWidth: WIDE_LIST, style: { width: CARD, height: 158 + 56 } }], borderRadius: "card", border: "1px dashed borderStrong", gap: 8, flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 								<ui.icon icon="plus" style={{ color: "currentColor" }} />
 								<ui.text style={{ fontSize: 13, fontWeight: 500, color: "currentColor" }}>New design</ui.text>
 								{any ? null : <ui.text style={{ ...small, textAlign: "center", maxWidth: 190, flexShrink: 1 }}>Or type /design in a thread, and the agent draws it</ui.text>}

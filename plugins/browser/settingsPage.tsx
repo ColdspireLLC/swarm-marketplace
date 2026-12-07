@@ -40,11 +40,11 @@ async function run(what: string, fn: () => Promise<unknown>) {
 
 /** Whether the page is drawn on a phone (args.compact): its cards a phone's, a wide control under its row's words. */
 let compact = false;
-/** A card's fill on a phone: the background, 5% toward the text. */
-const CARD = "color-mix(in srgb, text 5%, bg)";
+/** A card's fill, as Swarm's settings cards: the background a shade toward the text, a little more on a phone. */
+const card = () => `color-mix(in srgb, text ${compact ? 5 : 4}%, bg)`;
 
-/** A row's mark: a small tile with an icon, or a dot, in it. */
-const MARK = { width: 30, height: 30, borderRadius: 8, backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", alignItems: "center", justifyContent: "center", flexShrink: 0 } as const;
+/** A row's mark: its icon plain, beside the row's first line, as Swarm's settings rows have it. */
+const MARK = { width: 16, height: 18, alignItems: "center", justifyContent: "center", flexShrink: 0, alignSelf: "flex-start" } as const;
 
 /** The picture of a browser, by what it's called: Chromium's for one it doesn't know. */
 function browserIcon(name: string): string {
@@ -52,12 +52,12 @@ function browserIcon(name: string): string {
 	return `icons/${n.includes("firefox") ? "firefox" : n.includes("brave") ? "brave" : n.includes("edge") ? "edge" : n.includes("chromium") ? "chromium" : n.includes("chrome") ? "chrome" : "chromium"}.svg`;
 }
 
-/** A row's mark of a browser: its picture in the tile, and a dot on its corner where it says how it is. */
+/** A row's mark of a browser: its picture, and a dot on its corner where it says how it is. */
 function browserMark(name: string, dot?: "green" | "amber" | "text3"): Child {
 	return (
-		<ui.box style={{ ...MARK, alignSelf: "flex-start", position: "relative" }}>
-			<ui.image src={browserIcon(name)} alt={name} style={{ width: 18, height: 18 }} />
-			{dot ? <ui.box style={{ position: "absolute", right: -3, bottom: -3, width: 10, height: 10, borderRadius: 5, backgroundColor: dot, border: "2px solid raised" }} /> : null}
+		<ui.box style={{ ...MARK, position: "relative" }}>
+			<ui.image src={browserIcon(name)} alt={name} style={{ width: 16, height: 16 }} />
+			{dot ? <ui.box style={{ position: "absolute", right: -3, bottom: -2, width: 7, height: 7, borderRadius: "full", backgroundColor: dot }} /> : null}
 		</ui.box>
 	);
 }
@@ -66,12 +66,12 @@ function browserMark(name: string, dot?: "green" | "amber" | "text3"): Child {
 function row(o: { key?: string; icon?: IconName; mark?: Child; title: Child; about?: Child; control?: Child; below?: Child }): Child {
 	return (
 		<ui.box key={o.key} style={{ gap: compact ? 10 : 8, padding: compact ? "12px 16px" : "s5 s6" }}>
-			<ui.box style={{ flexDirection: "row", gap: compact ? 12 : 14, alignItems: "center" }}>
+			<ui.box style={{ flexDirection: "row", gap: "s5", alignItems: "center" }}>
 				{o.mark ??
 					(o.icon ? (
 						// Beside the row's first line, not its middle, as a card's mark sits.
-						<ui.box style={{ ...MARK, alignSelf: "flex-start" }}>
-							<ui.icon icon={o.icon} style={{ width: 15, height: 15, color: "text2" }} />
+						<ui.box style={MARK}>
+							<ui.icon icon={o.icon} style={{ width: 16, height: 16, color: "text2" }} />
 						</ui.box>
 					) : null)}
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -91,12 +91,14 @@ function section(title: string, about: string, ...rows: Child[]): Child {
 	return (
 		<ui.box style={{ gap: 8 }}>
 			<ui.box style={{ gap: 2, paddingLeft: 4 }}>
-				<ui.text style={compact ? { fontSize: "caption", fontWeight: 600, color: "text3", textTransform: "uppercase" } : { fontSize: "small", fontWeight: 600, color: "text2" }}>{title}</ui.text>
+				<ui.text style={compact ? { fontSize: "small", fontWeight: 500, color: "text3" } : { fontSize: "small", fontWeight: 600, color: "text2" }}>{title}</ui.text>
 				{about ? <ui.text style={{ fontSize: "small", color: "text3" }}>{about}</ui.text> : null}
 			</ui.box>
-			<ui.box style={compact ? { borderRadius: 10, backgroundColor: CARD } : { borderRadius: "card", backgroundColor: "raised", border: "1px solid border", overflow: "hidden" }}>
+			<ui.box style={{ borderRadius: "panel", backgroundColor: card(), overflow: "hidden" }}>
 				{shown.map((r, i) => (
-					<ui.box key={i} style={i ? { borderTop: "1px solid divider" } : {}}>
+					// A line between rows: across the card, or on a phone in from both its sides.
+					<ui.box key={i} style={i && !compact ? { borderTop: "1px solid divider" } : {}}>
+						{i && compact ? <ui.box style={{ height: 1, marginLeft: 16, marginRight: 16, backgroundColor: "divider" }} /> : null}
 						{r}
 					</ui.box>
 				))}
@@ -105,13 +107,9 @@ function section(title: string, about: string, ...rows: Child[]): Child {
 	);
 }
 
-/** A word in a pill beside a name: Default, Running. */
-function pill(text: string, color: "accent" | "green"): Child {
-	return (
-		<ui.box style={{ padding: "1px 7px", borderRadius: "full", backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`, flexShrink: 0 }}>
-			<ui.text style={{ fontSize: "caption", fontWeight: 600, color }}>{text}</ui.text>
-		</ui.box>
-	);
+/** A word in a tag beside a name, as Swarm's: Default, Running. */
+function pill(text: string, tone: "accent" | "green"): Child {
+	return <ui.tag text={text} tone={tone} />;
 }
 
 /** A text setting, typed and saved with Enter or Save. */
@@ -172,7 +170,7 @@ function profileRow(p: Profile, chosen: string): Child {
 		control: (
 			<>
 				{p.id !== chosen ? <ui.button label="Make default" kind="ghost" size="sm" disabled={!!disk.busy} onClick={() => chooseProfile(p.id)} /> : null}
-				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 					<ui.item
 						icon="trash"
