@@ -28,10 +28,10 @@ export interface Front {
 }
 
 // The second body and the patches' mask: a pair of canvases for each
-// picture's own, made with its first frame and let go with it (dropCoat).
-// Never shared between pictures: bot-avatars keeps its light and colour
-// by canvas and eases a change of them in over a few frames, so a canvas
-// that drew one look's markings drew the next's in the last one's colour.
+// canvas pictures are drawn on, made with its first and let go with it
+// (dropCoat). bot-avatars keeps its light and colour by canvas: a still
+// is drawn with no easing between them (render.ts' config), or a canvas
+// that drew one look's markings drew the next's near the last's colour.
 const pairs = new WeakMap<object, { coat: OffscreenCanvas; mask: OffscreenCanvas }>();
 function pairOf(of: OffscreenCanvas) {
 	let p = pairs.get(of);

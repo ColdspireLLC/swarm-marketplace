@@ -80,12 +80,15 @@ work, and keeps rules and notes on how it's done.
   each part's dice a new one of that part (`shuffled`); Undo, Redo, and
   back to how it was. Its choices are one scroll beside the stage, in five
   parts (shape, colour and finish, head, face, what it wears), every one a
-  picture of the bot as it would look with it, named under it where the
-  picture can't say (tone, material, fur): no pills of words. While a new
-  look is drawn the stage keeps the last, or the same look at another
-  size, never its outline, and a tile its last picture; the stage's
-  pictures are made before its tiles', and a render's in the order it
-  shows them. A bot
+  picture of that choice on the bot's own body, named under it where the
+  picture can't say (tone, material, fur): no pills of words. On its body
+  alone, nothing else worn: choosing a hat then draws no other tile again
+  (drawn with the whole look, all seventy were, at every click, for
+  seconds), and the stage shows them together. While a new look is drawn
+  the stage keeps the last, or the same look at another size (its own at
+  half its sharpness first, which is there sooner), never its outline,
+  and a tile its last picture; the stage's pictures are made before its
+  tiles', and a render's in the order it shows them. A bot
   kept before these is given the nearest, its ears, antenna, nose and
   smile kept (`avatarOf`).
 
@@ -134,6 +137,15 @@ work, and keeps rules and notes on how it's done.
   window shows a grey box while it fetches one, so for a moment after
   one's made (`isFresh`) an avatar larger than a mark keeps showing what
   it did, the new one fetched unseen beside it, and swaps when it's there.
+
+  What keeps a studio's seventy tiles quick, each measured in Swarm's own
+  runtime: stills are drawn on a canvas a size, kept, so bot-avatars
+  draws the next picture of a body from what it made for the last (half
+  a small tile's time; the same pixels); pictures made are shown a few
+  at a time (`land`), not each as it's made, since each one shown draws
+  every surface with avatars again; those asked for are looked for on
+  disk in one question, and written there without the next one waiting;
+  a face's close-up is drawn at two thirds of its size.
 
   It moves only while its bot works: a window draws every frame while
   anything animates, and a bot may sit in the sidebar for weeks. Needing

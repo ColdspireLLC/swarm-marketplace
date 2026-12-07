@@ -162,10 +162,11 @@ const toppedOf = (a: Pick<Avatar, "topper" | "hat">) => (a.hat === "none" ? a.to
 const fits = new Map<string, Fit>();
 function fitOf(a: Pick<Avatar, "type" | "ears" | "topper" | "hat">): Fit {
 	if (a.ears === "none" && toppedOf(a) === "none") return WHOLE;
-	const key = `${a.type}+${a.ears}+${toppedOf(a)}`;
+	const key = `${a.type}+${a.ears}+${toppedOf(a) === "none" ? "" : "top"}`;
 	let f = fits.get(key);
 	if (f) return f;
-	const h = headOf(a), e = boundsOf((a.ears === "none" ? "" : earsOf(a.ears, h)) + topperOf(toppedOf(a), h).join(""));
+	// Room for any topper where it has one (the tallest stands 28 over its crown), not for its own alone: its body is then the same size, and the same form and fur, whichever stands on it, where each made them anew, a dozen times over in a studio's tiles.
+	const h = headOf(a), e = boundsOf((a.ears === "none" ? "" : earsOf(a.ears, h)) + (toppedOf(a) === "none" ? "" : `M35 ${h.crown - 28}L65 ${h.crown - 28}L65 ${h.crown}L35 ${h.crown}Z`));
 	// To a hundredth: a form a fit, and no more of them than there are fits to tell apart.
 	const k = Math.floor(Math.min(1, (h.bottom + 1.5) / (h.bottom - e.y0), 51.5 / (50 - e.x0), 51.5 / (e.x1 - 50)) * 100) / 100;
 	f = k >= 0.99 ? WHOLE : { k, dx: 50 * (1 - k), dy: h.bottom * (1 - k) };
@@ -308,7 +309,7 @@ export function markColour(a: Avatar): string {
 	return pickColour(a.mark, COLORS) ?? (a.marking === "own" ? presetOf(a.type).mark : undefined) ?? auto;
 }
 
-function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
+function config(a: Avatar, dpr = DPR, worried = false, still = true) {
 	const p = presetOf(a.type);
 	const t = TONE[a.tone] ?? TONE.normal;
 	const brightness = (p.brightness ?? 1) * t.b, saturation = Math.min(2.5, (p.saturation ?? 1.5) * t.s);
@@ -325,7 +326,7 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 	const eyeY = a.face === "mouth" ? -3.5 : 1;
 	const chosen = pickColour(a.eyes, INKS);
 	const inkAt = (x: number, y: number) => chosen ?? autoInk(patches.length && onPatch(patches, x, y, eyeY, faceX, faceY, faceScale) ? mark : body);
-	const shading = standIn ? "smooth" : a.material;
+	const shading = a.material;
 	const lit = LIGHT_DEFAULTS[shading === "fabric" ? "fabric" : "other"];
 	const own = (SHAPE_PARTS as { [k: string]: string | undefined })[a.type];
 	// Its own parts (a mech's antennae), but a droid's under a hat: its one antenna stands where the hat sits, and stuck out beside it.
@@ -358,7 +359,8 @@ function config(a: Avatar, standIn = false, dpr = DPR, worried = false) {
 		spread: lit.spread,
 		typeKey: b.key,
 		partsKey: `${b.key}~${toppedOf(a)}${a.type === "droid" && a.hat !== "none" ? "~hat" : ""}`,
-		still: false,
+		// A still is drawn whole at once (no easing in of a new light, its halo measured now); a loop's frames follow one another.
+		still,
 		furOnIdle: true,
 		dpr,
 		whirl: { strength: 0, size: 1, width: 1, length: 1, tilt: 1 },
@@ -453,18 +455,35 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 class NotBaked extends Error {}
 
 /** A still of a, css points a side, as a PNG. */
-async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): Promise<Uint8Array> {
-	const cell = cellOf(css);
-	const c = new OffscreenCanvas(cell, cell);
-	try {
-		takeMissed();
-		frame(c.getContext("2d")!, css, still(kind), config(a, standIn, DPR, kind === "worried"));
-		if (takeMissed() && !standIn) throw new NotBaked();
-		return c.png();
-	} finally {
-		dropCoat(c);
-		c.close();
+async function drawStill(a: Avatar, css: number, kind: Kind): Promise<Uint8Array> {
+	const c = stillCanvas(cellOf(css));
+	takeMissed();
+	frame(c.getContext("2d")!, css, still(kind), config(a, DPR, kind === "worried"));
+	if (takeMissed()) throw new NotBaked();
+	return c.png();
+}
+
+// The stills' canvases, one a size, kept: bot-avatars keeps what it made
+// for a body on a canvas (its light, its lit texture, its slices) by the
+// canvas, and draws the next picture of that body there from them, as it
+// does an animation's next frame. A canvas a picture made all of it again
+// for each. The last few sizes: a studio's tiles are of four.
+const stills = new Map<number, OffscreenCanvas>();
+const STILLS = 8;
+function stillCanvas(cell: number): OffscreenCanvas {
+	let c = stills.get(cell);
+	if (c) stills.delete(cell);
+	else {
+		c = new OffscreenCanvas(cell, cell);
+		if (stills.size >= STILLS) {
+			const [old, gone] = stills.entries().next().value!;
+			stills.delete(old);
+			dropCoat(gone);
+			gone.close();
+		}
 	}
+	stills.set(cell, c);
+	return c;
 }
 
 /**
@@ -482,7 +501,7 @@ async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Arr
 	const sheet = new OffscreenCanvas(w * cols, h * Math.ceil(LOOP_FRAMES / cols));
 	const c = new OffscreenCanvas(w, h);
 	try {
-		const cfg = config(a, false, dpr);
+		const cfg = config(a, dpr, false, false);
 		const sim = new Sim(seedOf(a), "working") as unknown as { update(dt: number): void; pose: unknown; hopCount: number; hopPhase: number };
 		// Settled into hopping, from the start of a round of three.
 		let last = 0;
@@ -549,19 +568,42 @@ let pumping = false;
  * beside it to be fetched, until it's there (BotAvatar).
  */
 const fresh = ui.store(new Map<string, true>());
-const FRESH = 400;
+const FRESH = 180;
 
-function keep(key: string, png: Uint8Array) {
-	fresh.set(key, true);
-	setTimeout(() => fresh.delete(key), FRESH);
-	const was = shown.get(key);
-	if (was) shownBytes -= was.length;
-	shown.set(key, png);
-	shownBytes += png.length;
+// Pictures made and not shown yet. They're shown together, a few times a
+// second (land), not each as it's made: every one shown draws every surface
+// that shows avatars again, and again as it stops being fresh, and a studio's
+// seventy tiles spent more on that than on being drawn. One that goes first
+// (the stage's) is shown at once.
+const landing = new Map<string, Uint8Array>();
+let landAt: ReturnType<typeof setTimeout> | null = null;
+const LAND = 120;
+
+function keep(key: string, png: Uint8Array, now = false) {
+	landing.set(key, png);
+	if (now) land();
+	else landAt ??= setTimeout(land, LAND);
+}
+
+function land() {
+	if (landAt) clearTimeout(landAt);
+	landAt = null;
+	const keys = [...landing.keys()];
+	for (const [key, png] of landing) {
+		const was = shown.get(key);
+		if (was) shownBytes -= was.length;
+		shown.set(key, png);
+		shownBytes += png.length;
+		fresh.set(key, true);
+	}
+	landing.clear();
+	setTimeout(() => {
+		for (const key of keys) fresh.delete(key);
+	}, FRESH);
 	// The oldest go first past the budget (a Map keeps the order they were set in).
 	for (const [k, v] of shown) {
 		if (shownBytes <= SHOWN_BYTES) break;
-		if (k === key) continue;
+		if (keys.includes(k)) continue;
 		shown.delete(k);
 		shownBytes -= v.length;
 	}
@@ -570,8 +612,8 @@ function keep(key: string, png: Uint8Array) {
 /**
  * A picture of a, css points a side, of kind: its PNG, or null while
  * it's made (asked for once; the render that reads it draws again when
- * it lands). A still that waits for its type's fur meanwhile shows the
- * smooth look, under the key's standIn; exact, nothing but the picture.
+ * it lands). Meanwhile a still shows the same look in another state
+ * where there is one (meanwhile); exact, nothing but the picture.
  */
 export function picture(a: Avatar, css: number, kind: Kind, exact = false, first = false): Uint8Array | string | null {
 	const key = keyOf(a, css, kind);
@@ -580,6 +622,8 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 	if (file) return file;
 	const u = shown.get(key);
 	if (u) return u;
+	// Made, and about to be shown with the others.
+	if (landing.has(key)) return kind === "loop" || exact ? null : meanwhile(a, css, kind);
 	if (!ui.untracked(() => queued.has(key))) {
 		queued.add(key);
 		// The latest asked first: what was just shown. Those asked for long ago and not made yet (a dialog's tiles in a colour since changed) go.
@@ -591,6 +635,14 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 			batch++;
 		}
 		queue.splice(Math.min(at, queue.length), 0, { key, a: { ...a }, css, kind, first });
+		if (first) {
+			// Of those that go first, the last few asked for: a colour dragged asks for a stage's picture at each step, and each was drawn, long after it was passed.
+			let n = 0;
+			for (let i = 0; i < queue.length && queue[i]!.first; ) {
+				if (++n > FIRSTS) queued.delete(queue.splice(i, 1)[0]!.key);
+				else i++;
+			}
+		}
 		for (const old of queue.splice(QUEUE_MAX)) queued.delete(old.key);
 		void pump();
 	} else if (first)
@@ -606,9 +658,9 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false, first
 	return meanwhile(a, css, kind);
 }
 
-/** What shows while a's still is made: its stand-in, or the same look in another state (one that just stopped working, say); null for neither. */
+/** What shows while a's still is made: the same look in another state (one that just stopped working, say); null where there's none. */
 export function meanwhile(a: Avatar, css: number, kind: Exclude<Kind, "loop">): Uint8Array | null {
-	return shown.get(keyOf(a, css, kind) + "~") ?? (["default", "worried", "working", "sleeping"] as const).filter((k) => k !== kind).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
+	return (["default", "worried", "working", "sleeping"] as const).filter((k) => k !== kind).map((k) => shown.get(keyOf(a, css, k))).find(Boolean) ?? null;
 }
 
 /** Whether a's picture was made a moment ago: the window is still fetching it (fresh). */
@@ -633,6 +685,8 @@ const deviceOf = (job: Job) => job.css * (job.kind === "loop" ? loopDpr(job.css)
 /** How many pictures wait to be made: none once all asked for are drawn. */
 export const waiting = () => queue.length;
 
+/** At most this many of those that go first: a stage's picture and its half-sized one, of the look shown and the one before. */
+const FIRSTS = 4;
 /** At most this many waiting to be made. */
 const QUEUE_MAX = 80;
 /** At most this many bytes of pictures kept on disk: the oldest used go past it. */
@@ -641,29 +695,20 @@ const KEPT_BYTES = 48 << 20;
 /** Only the newest this many ask for a bake: a dialog of tiles asking for every type's fur at once would hold back the one just made for minutes. */
 const BAKING = 6;
 
-/** The next to do: what goes first, through to its picture; a picture kept on disk; a stand-in for one of the newest whose bake is under way; then one whose material is baked (stills before loops); null to wait for a bake. */
-function next(): { job: Job; standIn: boolean } | null {
-	// Those that go first, through to their picture, before the rest is looked at: a stage over its dozens of tiles.
+/** The next to do, of those looked for on disk already: what goes first; then one whose material is baked (the newest few ask for theirs), stills before loops; null to wait for a bake. */
+function next(): Job | null {
+	// Those that go first before the rest is looked at: a stage over its dozens of tiles.
 	for (const job of queue) {
 		if (!job.first) break;
-		if (!job.checked) return { job, standIn: false };
-		if (ready(job.a, deviceOf(job))) return { job, standIn: false };
-		if (job.kind !== "loop" && !shown.has(job.key + "~")) return { job, standIn: true };
+		if (ready(job.a, deviceOf(job))) return job;
 	}
-	for (const job of queue) if (!job.checked) return { job, standIn: false };
-	// A stand-in for those whose bake is under way (the newest few): the rest wait their turn as they are.
 	const asking = queue.slice(0, BAKING);
-	for (const job of asking) if (job.kind !== "loop" && !shown.has(job.key + "~") && !baked.has(tierKey(job.a, deviceOf(job)))) return { job, standIn: true };
-	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && (asking.includes(job) ? ready(job.a, deviceOf(job)) : baked.has(tierKey(job.a, deviceOf(job))))) return { job, standIn: false };
+	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && (asking.includes(job) ? ready(job.a, deviceOf(job)) : baked.has(tierKey(job.a, deviceOf(job))))) return job;
 	return null;
 }
 
-/** Whether a still waits: a loop being drawn gives way to it. */
-const urgent = () => {
-	// Only one next would do now: one waiting its turn for a bake can't be served, and a loop that gave way to it would give way forever.
-	const asking = queue.slice(0, BAKING);
-	return queue.some((j) => j.kind !== "loop" && (!j.checked || (asking.includes(j) && !shown.has(j.key + "~")) || baked.has(tierKey(j.a, deviceOf(j)))));
-};
+/** Whether a still waits that next would give: a loop being drawn gives way to it. Only such a one: a loop that gave way to one still waiting for its bake would give way forever. */
+const urgent = () => queue.some((j) => j.kind !== "loop" && (!j.checked || baked.has(tierKey(j.a, deviceOf(j)))));
 
 /** Thrown by a loop that gave way: it's drawn again after. */
 class GaveWay extends Error {}
@@ -673,22 +718,21 @@ async function pump() {
 	pumping = true;
 	try {
 		while (queue.length) {
-			const n = next();
-			if (!n) {
-				// Every one waits for a bake: bot-avatars bakes on its idle time, between these waits.
-				await new Promise((r) => setTimeout(r, 40));
+			// Those just asked for, looked for on disk first, all in one question.
+			const asked = queue.filter((j) => !j.checked);
+			if (asked.length) {
+				await fromDisk(asked);
 				continue;
 			}
-			const { job, standIn } = n;
+			const job = next();
+			if (!job) {
+				// Every one waits for a bake: bot-avatars bakes on its idle time, between these waits.
+				await new Promise((r) => setTimeout(r, 15));
+				continue;
+			}
 			try {
-				if (!job.checked) {
-					job.checked = true;
-					if (await fromDisk(job)) done(job);
-				} else if (standIn) keep(job.key + "~", await drawStill(job.a, job.css, job.kind, true));
-				else {
-					await make(job);
-					done(job);
-				}
+				await make(job);
+				done(job);
 			} catch (err) {
 				if (err instanceof GaveWay) {
 					// Back behind what was waiting.
@@ -713,28 +757,51 @@ function done(job: Job) {
 	queued.delete(job.key);
 }
 
-/** The picture from the database, if it was made before. */
-async function fromDisk(job: Job): Promise<boolean> {
+/**
+ * The pictures of jobs that were made before, from the database: shown
+ * without being drawn. All of them in one question: a studio asks for
+ * seventy at once, and a question each was seventy round trips before
+ * the first was drawn.
+ */
+async function fromDisk(jobs: Job[]) {
+	for (const j of jobs) j.checked = true;
 	const d = await database().catch(() => null);
-	const row = await d?.get("SELECT png FROM pictures WHERE key = ?", [job.key]).catch(() => null);
-	if (!row || typeof row.png !== "string") return false;
-	keep(job.key, unbase64(row.png));
-	shown.delete(job.key + "~");
-	void d!.exec("UPDATE pictures SET used = ? WHERE key = ?", [Date.now(), job.key]).catch(() => {});
-	return true;
+	if (!d) return;
+	const found: string[] = [];
+	// Under the 500 rows a question answers, and SQLite's count of ?s.
+	for (let i = 0; i < jobs.length; i += 200) {
+		const some = jobs.slice(i, i + 200);
+		const rows = await d.all(`SELECT key, png FROM pictures WHERE key IN (${some.map(() => "?").join(",")})`, some.map((j) => j.key)).catch(() => []);
+		for (const row of rows) {
+			const job = some.find((j) => j.key === row.key);
+			if (!job || typeof row.png !== "string") continue;
+			keep(job.key, unbase64(row.png), job.first);
+			done(job);
+			found.push(job.key);
+		}
+	}
+	if (found.length) void d.exec(`UPDATE pictures SET used = ? WHERE key IN (${found.map(() => "?").join(",")})`, [Date.now(), ...found]).catch(() => {});
 }
 
 async function make(job: Job) {
-	const png = job.kind === "loop" ? await drawLoop(job.a, job.css, job.first) : await drawStill(job.a, job.css, job.kind, false);
-	keep(job.key, png);
-	shown.delete(job.key + "~");
-	const d = await database().catch(() => null);
-	if (d) {
-		const q = Date.now();
+	const png = job.kind === "loop" ? await drawLoop(job.a, job.css, job.first) : await drawStill(job.a, job.css, job.kind);
+	keep(job.key, png, job.first);
+	save(job.key, png);
+}
+
+// Kept on disk after it's shown, one write after another, never waited for
+// by the next picture's drawing; what's past the budget goes every so many
+// writes, not at each (it reads every row's size).
+let saving: Promise<unknown> = Promise.resolve();
+let saves = 0;
+function save(key: string, png: Uint8Array) {
+	saving = saving.then(async () => {
+		const d = await database().catch(() => null);
+		if (!d) return;
 		const text = base64(png);
-		await d.exec("INSERT OR REPLACE INTO pictures (key, png, used, size) VALUES (?, ?, ?, ?)", [job.key, text, Date.now(), text.length]).catch(() => {});
-		await d.exec("DELETE FROM pictures WHERE key IN (SELECT key FROM (SELECT key, SUM(size) OVER (ORDER BY used DESC) AS total FROM pictures) WHERE total > ?)", [KEPT_BYTES]).catch(() => {});
-	}
+		await d.exec("INSERT OR REPLACE INTO pictures (key, png, used, size) VALUES (?, ?, ?, ?)", [key, text, Date.now(), text.length]).catch(() => {});
+		if (++saves % 32 === 1) await d.exec("DELETE FROM pictures WHERE key IN (SELECT key FROM (SELECT key, SUM(size) OVER (ORDER BY used DESC) AS total FROM pictures) WHERE total > ?)", [KEPT_BYTES]).catch(() => {});
+	});
 }
 
 /**
@@ -757,21 +824,15 @@ export async function drawSheet(list: (Avatar | [Avatar, Exclude<Kind, "loop">])
 		}
 		for (const [i, item] of list.entries()) {
 			const [a, kind] = Array.isArray(item) ? item : [item, "default" as const];
-			// A canvas each, as a still has: bot-avatars eases a canvas's colour in from the last it drew there.
-			const c = new OffscreenCanvas(cell, cell);
-			try {
-				const g = c.getContext("2d")!;
-				// Drawn again until its material is all there.
-				do {
-					await baking(a, css * DPR);
-					takeMissed();
-					frame(g, css, still(kind), config(a, false, DPR, kind === "worried"));
-				} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
-				sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
-			} finally {
-				dropCoat(c);
-				c.close();
-			}
+			// Drawn again until its material is all there; on the stills' canvas, taken anew after each wait (another picture may have been drawn meanwhile).
+			let c: OffscreenCanvas;
+			do {
+				await baking(a, css * DPR);
+				c = stillCanvas(cell);
+				takeMissed();
+				frame(c.getContext("2d")!, css, still(kind), config(a, DPR, kind === "worried"));
+			} while (takeMissed() && (baked.delete(tierKey(a, css * DPR)), true));
+			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
 		}
 		return sheet.png();
 	} finally {

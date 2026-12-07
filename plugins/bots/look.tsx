@@ -2,8 +2,8 @@
 // beside its choices, so what a choice does shows as it's made. The stage
 // holds it at rest, breathing (or at work, needing the user, asleep: each
 // as Bots will show it, chosen on its floor), with Shuffle, Undo, Redo and
-// Reset under it. Beside it, one scroll of every choice, each drawn as the
-// bot would look with it, in five parts, each with its own dice: Shape
+// Reset under it. Beside it, one scroll of every choice, each drawn on the
+// bot's own body, in five parts, each with its own dice: Shape
 // (its body, of 58), Colour and finish (its colour, tone, material, fur,
 // its markings and their colour), Head (ears, what's on top), Face (its
 // expression, eyes' ink, a nose, cheeks, brows, lashes, fangs or a
@@ -262,8 +262,8 @@ function choices(a: Avatar): Child[] {
 			// Its face in the middle: the body's middle sits a tenth below the box's.
 			[
 				<ui.box key="face" style={{ position: "absolute", left: Math.round((size - big) / 2), top: Math.round((size - big) / 2 - big * 0.06), width: big, height: big }}>
-					{/* Its face alone: nothing worn over it. */}
-					<BotAvatar avatar={{ ...look, hat: "none", glasses: "none", headphones: false }} size={big} still hold={"z:" + key} />
+					{/* Drawn at two thirds: its picture is of its whole body, and a face's worth of it is shown. */}
+					<BotAvatar avatar={look} size={big} still hold={"z:" + key} res={0.66} />
 				</ui.box>,
 				// The one chosen ringed, over the face that fills the tile.
 				on ? <ui.box key="ring" style={{ position: "absolute", left: 0, top: 0, width: size, height: size, borderRadius: 12, border: `2px solid ${hex}` as Style["border"] }} /> : null,
@@ -288,6 +288,9 @@ function choices(a: Avatar): Child[] {
 	const swatches = (label: string, current: string, own: { hex: string; name: string }, list: Colour[], on: (id: string) => void) =>
 		row(label, current === "" ? own.name : (list.find((c) => c.id === current)?.name ?? ""), [swatchOf("own", own.name, own.hex, current === "", () => on("")), ...list.map((c) => swatchOf(c.id, c.name, c.hex, current === c.id, () => on(c.id)))]);
 	const named = { size: t + 16, caption: true };
+	// A tile shows its own choice on the bot's body alone (its shape, colour, finish, markings, ears and eyes), nothing else worn or on its face: what the choice is, at a glance, and choosing one changes no other tile's picture, where every tile drawn with the whole look was drawn again at each click, seventy of them, for seconds. The stage shows them all together.
+	const body: Avatar = { ...a, topper: "none", nose: "none", cheeks: "none", brows: "none", lashes: false, mouth: "none", hat: "none", glasses: "none", headphones: false, bowTie: false, accent: "" };
+	const worn: Avatar = { ...body, accent: a.accent };
 	return [
 		section("shape", [
 			row(
@@ -313,14 +316,14 @@ function choices(a: Avatar): Child[] {
 				])}
 				{custom ? <ColorPicker value={a.color} onLive={(h) => (editing.color = h)} onChange={(h) => set({ color: h })} /> : null}
 			</ui.box>,
-			row("Tone", nameOf(TONES, a.tone), TONES.map((x) => choice("tone-" + x.id, x.name, a.tone === x.id, { ...a, tone: x.id }, () => set({ tone: x.id }), named))),
-			row("Material", nameOf(MATERIALS, a.material), MATERIALS.map((x) => choice("mat-" + x.id, x.name, a.material === x.id, { ...a, material: x.id }, () => set({ material: x.id }), named))),
-			a.material === "fabric" ? row("Fur", nameOf(FURS, a.fur), FURS.map((x) => choice("fur-" + x.id, x.name, a.fur === x.id, { ...a, fur: x.id }, () => set({ fur: x.id }), named))) : null,
+			row("Tone", nameOf(TONES, a.tone), TONES.map((x) => choice("tone-" + x.id, x.name, a.tone === x.id, { ...body, tone: x.id }, () => set({ tone: x.id }), named))),
+			row("Material", nameOf(MATERIALS, a.material), MATERIALS.map((x) => choice("mat-" + x.id, x.name, a.material === x.id, { ...body, material: x.id }, () => set({ material: x.id }), named))),
+			a.material === "fabric" ? row("Fur", nameOf(FURS, a.fur), FURS.map((x) => choice("fur-" + x.id, x.name, a.fur === x.id, { ...body, fur: x.id }, () => set({ fur: x.id }), named))) : null,
 			// Its markings, in a second colour: its type's own where it has any, and the kinds any body takes.
 			row(
 				"Markings",
 				a.marking === "own" && !presetOf(a.type).marks ? "No markings" : nameOf(MARKINGS, a.marking),
-				MARKINGS.filter((x) => x.id !== "own" || presetOf(a.type).marks).map((x) => choice("mark-" + x.id, x.id === "none" ? "None" : x.name, a.marking === x.id || (x.id === "none" && a.marking === "own" && !presetOf(a.type).marks), { ...a, marking: x.id }, () => set({ marking: x.id }), named)),
+				MARKINGS.filter((x) => x.id !== "own" || presetOf(a.type).marks).map((x) => choice("mark-" + x.id, x.id === "none" ? "None" : x.name, a.marking === x.id || (x.id === "none" && a.marking === "own" && !presetOf(a.type).marks), { ...body, marking: x.id }, () => set({ marking: x.id }), named)),
 			),
 			a.marking !== "none" && (a.marking !== "own" || presetOf(a.type).marks)
 				? swatches("Markings' colour", a.mark, { hex: markColour({ ...a, mark: "" }), name: a.marking === "own" ? "Its own" : "To suit its colour" }, COLORS, (id) => set({ mark: id }))
@@ -332,54 +335,54 @@ function choices(a: Avatar): Child[] {
 				? row(
 						"Ears",
 						nameOf(EARS, a.ears),
-						EARS.map((x) => choice("ears-" + x.id, x.name, a.ears === x.id, { ...a, ears: x.id, material: "smooth" }, () => set({ ears: x.id }))),
+						EARS.map((x) => choice("ears-" + x.id, x.name, a.ears === x.id, { ...body, ears: x.id, material: "smooth" }, () => set({ ears: x.id }))),
 					)
 				: null,
 			row(
 				"On top",
 				// Under a hat it's hidden: said, and shown here without the hat.
 				nameOf(TOPPERS, a.topper) + (a.topper !== "none" && a.hat !== "none" ? ", under its hat" : ""),
-				TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...a, topper: x.id, hat: "none" }, () => set({ topper: x.id }))),
+				TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...body, topper: x.id }, () => set({ topper: x.id }))),
 			),
 		]),
 		section("face", [
-			row("Expression", nameOf(FACES, a.face), FACES.map((x) => choice("face-" + x.id, x.id === "eyes" ? "Calm" : "Smiling", a.face === x.id, { ...a, face: x.id }, () => set({ face: x.id }), { size: t + 16, zoom: true }))),
+			row("Expression", nameOf(FACES, a.face), FACES.map((x) => choice("face-" + x.id, x.id === "eyes" ? "Calm" : "Smiling", a.face === x.id, { ...body, face: x.id }, () => set({ face: x.id }), { size: t + 16, zoom: true }))),
 			swatches("Eyes", a.eyes, { hex: "#1E1A33", name: "Ink" }, INKS.slice(1), (id) => set({ eyes: id })),
 			row(
 				"Nose",
 				nameOf(NOSES, a.nose),
-				NOSES.map((x) => choice("nose-" + x.id, x.name, a.nose === x.id, { ...a, nose: x.id }, () => set({ nose: x.id }), { size: t + 8, zoom: true })),
+				NOSES.map((x) => choice("nose-" + x.id, x.name, a.nose === x.id, { ...body, nose: x.id }, () => set({ nose: x.id }), { size: t + 8, zoom: true })),
 			),
 			row(
 				"Cheeks",
 				nameOf(CHEEKS, a.cheeks),
-				CHEEKS.map((x) => choice("cheeks-" + x.id, x.name, a.cheeks === x.id, { ...a, cheeks: x.id }, () => set({ cheeks: x.id }), { size: t + 8, zoom: true })),
+				CHEEKS.map((x) => choice("cheeks-" + x.id, x.name, a.cheeks === x.id, { ...body, cheeks: x.id }, () => set({ cheeks: x.id }), { size: t + 8, zoom: true })),
 			),
 			row("Brows and lashes", [nameOf(BROWS, a.brows), a.lashes ? "lashes" : ""].filter(Boolean).join(", "), [
-				...BROWS.map((x) => choice("brows-" + x.id, x.name, a.brows === x.id, { ...a, brows: x.id }, () => set({ brows: x.id }), { size: t + 8, zoom: true })),
-				choice("lashes", "Lashes", a.lashes, { ...a, lashes: true }, () => change((b) => ({ ...b, lashes: !b.lashes })), { size: t + 8, zoom: true }),
+				...BROWS.map((x) => choice("brows-" + x.id, x.name, a.brows === x.id, { ...body, brows: x.id }, () => set({ brows: x.id }), { size: t + 8, zoom: true })),
+				choice("lashes", "Lashes", a.lashes, { ...body, lashes: true }, () => change((b) => ({ ...b, lashes: !b.lashes })), { size: t + 8, zoom: true }),
 			]),
 			row(
 				"At its mouth",
 				nameOf(MOUTHS, a.mouth),
 				// Fangs, teeth and a tongue want a mouth: choosing one gives it its smile.
-				MOUTHS.map((x) => choice("mouth-" + x.id, x.name, a.mouth === x.id, { ...a, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? a.face : "mouth" }, () => change((b) => ({ ...b, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? b.face : "mouth" })), { size: t + 8, zoom: true })),
+				MOUTHS.map((x) => choice("mouth-" + x.id, x.name, a.mouth === x.id, { ...body, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? a.face : "mouth" }, () => change((b) => ({ ...b, mouth: x.id, face: x.id === "none" || x.id === "mustache" ? b.face : "mouth" })), { size: t + 8, zoom: true })),
 			),
 		]),
 		section("wear", [
 			row(
 				"Hat",
 				nameOf(HATS, a.hat),
-				HATS.map((x) => choice("hat-" + x.id, x.id === "none" ? "No hat" : x.name, a.hat === x.id, { ...a, hat: x.id }, () => set({ hat: x.id }))),
+				HATS.map((x) => choice("hat-" + x.id, x.id === "none" ? "No hat" : x.name, a.hat === x.id, { ...worn, hat: x.id }, () => set({ hat: x.id }))),
 			),
 			row(
 				"Glasses",
 				nameOf(GLASSES, a.glasses),
-				GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : x.name, a.glasses === x.id, { ...a, glasses: x.id }, () => set({ glasses: x.id }))),
+				GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : x.name, a.glasses === x.id, { ...worn, glasses: x.id }, () => set({ glasses: x.id }))),
 			),
 			row("Extras", [a.headphones ? "Headphones" : "", a.bowTie ? "Bow tie" : ""].filter(Boolean).join(", ") || "None", [
-				choice("headphones", "Headphones", a.headphones, { ...a, headphones: true }, () => change((b) => ({ ...b, headphones: !b.headphones }))),
-				choice("bowtie", "Bow tie", a.bowTie, { ...a, bowTie: true }, () => change((b) => ({ ...b, bowTie: !b.bowTie }))),
+				choice("headphones", "Headphones", a.headphones, { ...worn, headphones: true }, () => change((b) => ({ ...b, headphones: !b.headphones }))),
+				choice("bowtie", "Bow tie", a.bowTie, { ...worn, bowTie: true }, () => change((b) => ({ ...b, bowTie: !b.bowTie }))),
 			]),
 			swatches("What it wears' colour", a.accent, { hex: "#27272b", name: "Soft black" }, COLORS, (id) => set({ accent: id })),
 		]),

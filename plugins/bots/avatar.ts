@@ -281,7 +281,7 @@ export function describe(a: Avatar): string {
 	const name = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)!.name.toLowerCase();
 	const marked = { belly: "a pale belly", front: "a pale front", muzzle: "a muzzle", mask: "a mask", patches: "eye patches", stripes: "stripes", spots: "spots", dipped: "a dipped coat" } as { [m: string]: string };
 	const mouthed = { fangs: "fangs", teeth: "buck teeth", tongue: "its tongue out", mustache: "a mustache" } as { [m: string]: string };
-	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && a.hat === "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
+	const wears = [marked[a.marking], a.ears !== "none" && name(EARS, a.ears), a.topper !== "none" && a.hat === "none" && `${a.topper === "antennae" || a.topper === "horns" ? "" : a.topper === "antenna" ? "an " : "a "}${name(TOPPERS, a.topper)}`, mouthed[a.mouth], a.hat !== "none" && `a ${name(HATS, a.hat)}`, a.glasses !== "none" && name(GLASSES, a.glasses), a.headphones && "headphones", a.bowTie && "a bow tie"].filter(Boolean) as string[];
 	const list = wears.length > 1 ? `${wears.slice(0, -1).join(", ")} and ${wears.at(-1)}` : wears[0];
 	const material = { fabric: "plush", plastic: "plastic", smooth: "clay", crisp: "toon", flat: "flat" }[a.material];
 	return `A ${material} ${c.id && !isHex(c.id) ? c.name.toLowerCase() + " " : ""}${TYPES.find((t) => t.id === a.type)!.name.toLowerCase()}${list ? ` with ${list}` : ""}`;

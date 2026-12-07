@@ -165,8 +165,8 @@ test("who may do what, and the webhook", async (t) => {
 // its page then shows it, and the sidebar lists it over the threads, once:
 // the thread list leaves its thread out of its own rows. Customize
 // changes its name, role and look; Chat opens its thread.
-// About 15 s: the harness's scrolls and drag let the window settle a few
-// seconds each, and the colour's drag is what shows the picker works.
+// About 20 s: the harness's scroll and drag are tens of frames of the whole
+// studio each, and the colour's drag is what shows the picker works.
 test("making a bot on the page, and the sidebar", async (t) => {
 	const other = await t.thread("say Here.");
 	await other.idle();
@@ -174,7 +174,7 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.click("Bots");
 	await w.see("Meet your bots");
 	// The avatars are drawn in the background, a tenth of a second or so each: the pictures wait for them.
-	await w.screenshot("bots-empty", { delay: 3000 });
+	await w.screenshot("bots-empty", { delay: 800 });
 	await w.click("Sweep");
 	await w.see("What it's for");
 	// Its look is made in the studio, and handed back to the form on Done. Each choice waits for what it changes: the plugin draws avatars in the background, and a click lands a moment later.
@@ -184,7 +184,7 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.see("A plush star with a beanie");
 	await w.click("Pink");
 	await w.see("A plush pink star with a beanie");
-	await w.screenshot("bots-studio", { delay: 3000 });
+	await w.screenshot("bots-studio", { delay: 800 });
 	await w.click("Done");
 	await t.until(async () => !(await w.texts()).includes("At rest, between jobs"), { what: "the studio closed" });
 	await w.see("A plush pink star with a beanie");
@@ -193,35 +193,31 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.see("Ways in");
 	const b = await bot(t, "Sweep");
 	expect([b.rules.includes("Small pieces only"), (b as unknown as { role: string }).role, (b as unknown as { avatar: { type: string; color: string } }).avatar]).toMatchObject([true, "Janitor", { type: "star", color: "pink" }]);
-	await w.screenshot("bots-page", { delay: 3000 });
+	await w.screenshot("bots-page", { delay: 800 });
 	await w.dark(true);
 	await w.screenshot("bots-page-dark");
 	await w.dark(false);
 
 	await w.click("Customize");
 	await w.see("Role");
-	// Every choice in one scroll. A colour of its own: the hue dragged along its bar, chosen as it lets go.
-	await w.scroll("Shape", 0, 240);
+	// Another shape, undone and done again: it takes what it wore with it.
+	await w.click("Ghost");
+	await w.see("A plush pink ghost with a beanie");
+	await w.click("Undo");
+	await t.until(async () => !(await w.texts()).includes("A plush pink ghost with a beanie"), { what: "the ghost undone" });
+	await w.click("Redo");
+	await w.see("A plush pink ghost with a beanie");
+	// A colour of its own: one scroll brings its swatch and its picker into view (a scroll is forty frames of the whole studio); the hue dragged along its bar, chosen as it lets go.
+	await w.scroll("Shape", 0, 400);
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
-	await w.scroll("Saturation and brightness", 0, 200);
 	await w.drag("Hue", "Saturation and brightness");
-	await w.screenshot("bots-customize", { delay: 3000 });
-	// What it wears, at the scroll's end.
-	await w.scroll("Tone", 0, 4000);
-	await w.click("Beret");
-	await w.see("A plush star with a beret");
-	// Undone and done again.
-	await w.click("Undo");
-	await t.until(async () => !(await w.texts()).includes("A plush star with a beret"), { what: "the beret undone" });
-	await w.click("Redo");
-	await w.see("A plush star with a beret");
-	await w.screenshot("bots-studio-wear", { delay: 3000 });
+	await w.screenshot("bots-customize", { delay: 800 });
 	await w.click("Save");
 	const saved = await t.until(async () => {
-		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { hat: string; color: string } }).avatar;
-		return a.hat === "beret" && /^#[0-9A-F]{6}$/.test(a.color) && a.color !== "#EE8BDB" ? a : null;
-	}, { what: "the beret and a colour of its own saved" });
+		const a = ((await bot(t, "Sweep")) as unknown as { avatar: { type: string; color: string } }).avatar;
+		return a.type === "ghost" && /^#[0-9A-F]{6}$/.test(a.color) && a.color !== "#EE8BDB" ? a : null;
+	}, { what: "the ghost and a colour of its own saved" });
 	expect(saved!.color).not.toBe("pink");
 
 	// In the sidebar, over the threads: once, as itself.

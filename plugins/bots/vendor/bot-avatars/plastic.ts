@@ -418,13 +418,21 @@ export function takeMissed(): boolean {
 function formFor(key: string, path: Path2D, N: number, halfDepth: number, sync: boolean): Form | null {
   const id = `${key}|${N}|${Math.round(halfDepth)}`;
   const hit = forms.get(id);
-  if (hit) return hit;
+  /* Bots: kept by when last used, the oldest going one at a time past 96,
+     not all of them at once past 48: a studio's tiles are of more forms
+     than that (a body's with each pair of ears, each topper's parts), and
+     each time they were all let go, all were built again */
+  if (hit) {
+    forms.delete(id);
+    forms.set(id, hit);
+    return hit;
+  }
   const build = () => {
     pending.delete(id);
     if (forms.has(id)) return;
     const cov = rasterize(path, N);
     if (!cov) return;
-    if (forms.size >= 48) forms.clear();
+    while (forms.size >= 96) forms.delete(forms.keys().next().value as string);
     forms.set(id, buildForm(cov, N, halfDepth));
     land();
   };

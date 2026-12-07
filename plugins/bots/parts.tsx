@@ -96,21 +96,32 @@ const phaseOf = (a: Avatar) => {
  * that shows one look after another (the studio's stage): there, while a
  * new look is drawn, the same look drawn at another size shows larger, or
  * else the last look stays, rather than its outline. First puts its
- * pictures before any others waiting (the stage's, over its tiles').
+ * pictures before any others waiting (the stage's, over its tiles'), and
+ * a large one is shown at half its sharpness first, sooner. Res draws its
+ * still smaller than it's shown.
  */
-export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold, first }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string; first?: boolean }) {
+export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold, first, res = 1 }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string; first?: boolean; res?: number }) {
 	const cell = Math.round(size * OVERSCAN);
 	const off = Math.round((size - cell) / 2);
 	const moving = !still && mood === "working";
 	const kind = mood === "gone" ? "sleeping" : mood === "working" ? "working" : mood === "needs" ? "worried" : "default";
+	// The size its still is drawn at: its own, or less of it (res) where it's shown larger than it's looked at (a face's close-up).
+	const at = Math.max(16, Math.round(size * res));
 	// One just made, larger than a mark, is fetched hidden while what showed before stays: the window shows a grey box while it fetches one.
 	let warmLoop: Uint8Array | string | null = null;
 	let warmStill: Uint8Array | string | null = null;
 	let loop = moving ? picture(avatar, size, "loop", false, first) : null;
 	if (loop && size > 32 && isFresh(avatar, size, "loop")) [warmLoop, loop] = [loop, null];
-	let src = loop ? null : picture(avatar, size, kind, true, first);
-	if (src && size > 32 && isFresh(avatar, size, kind)) [warmStill, src] = [src, null];
-	if (!loop && !src) src = (hold ? (nearPicture(avatar, kind, size) ?? held.get(`${hold}/${size}`)) : null) ?? meanwhile(avatar, size, kind);
+	let src = loop ? null : picture(avatar, at, kind, true, first);
+	if (src && size > 32 && isFresh(avatar, at, kind)) [warmStill, src] = [src, null];
+	if (!loop && !src && first && size >= 100) {
+		// A large one that goes first is drawn at half its size before it, a few times sooner, and shown until its own is there.
+		const half = Math.round(size / 2);
+		const soon = picture(avatar, half, kind, true, true);
+		if (soon && isFresh(avatar, half, kind)) warmStill ??= soon;
+		else src = soon;
+	}
+	if (!loop && !src) src = (hold ? (nearPicture(avatar, kind, at) ?? held.get(`${hold}/${size}`)) : null) ?? meanwhile(avatar, at, kind);
 	if (hold && src) held.set(`${hold}/${size}`, src);
 	const lf = loopFrame(size);
 	const sheet = { width: lf.w * loopCols(), height: lf.h * Math.ceil(LOOP_FRAMES / loopCols()) };
