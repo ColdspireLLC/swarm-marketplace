@@ -27,9 +27,46 @@ export class StripeError extends Error {
 		readonly param = "",
 		readonly requestId = "",
 		readonly declineCode = "",
+		/** Set where Stripe held the request for a person's approval (code approval_required). */
+		readonly approval?: Approval,
 	) {
 		super(message);
 	}
+}
+
+/** The API version Stripe's approval requests are read at (/v2/core/approval_requests). */
+export const APPROVALS_VERSION = "2026-08-26.preview";
+
+/**
+ * A request Stripe holds until a person approves it in the dashboard: an
+ * account's rules name what a key needs approval for (a refund, a
+ * cancellation). Approved, Stripe runs it by itself.
+ */
+export interface Approval {
+	id: string;
+	/** refund.create, subscription.cancel… */
+	action?: string;
+	rule?: string;
+	/** requires_review, approved, rejected, expired, executed… */
+	status?: string;
+	url?: string;
+	/** When it lapses unapproved, seconds since 1970. */
+	expires?: number;
+}
+
+/** An approval request as it stands. */
+export async function approval(c: Conn, id: string): Promise<Approval> {
+	const a = await req<{ id: string; action?: string; rule?: { name?: string } | null; status?: string; dashboard_url?: string; expires_at?: string }>(c, "GET", `/v2/core/approval_requests/${encodeURIComponent(id)}`, {}, { version: APPROVALS_VERSION });
+	const t = a.expires_at ? Date.parse(a.expires_at) : NaN;
+	return { id: a.id, action: a.action, rule: a.rule?.name ?? undefined, status: a.status, url: a.dashboard_url, expires: isNaN(t) ? undefined : Math.floor(t / 1000) };
+}
+
+/** What an approval's status means for whoever asked. */
+export function approvalText(a: Approval): string {
+	const what = a.action ? a.action.replace(/[._]/g, " ") : "the change";
+	const s = a.status ?? "requires_review";
+	if (s === "requires_review" || s === "pending") return `Stripe is holding ${what} for approval${a.rule ? ` (the account's rule "${a.rule}")` : ""}: once it's approved in Stripe's dashboard, Stripe runs it by itself${a.expires ? `; unapproved, it lapses ${date(a.expires, true)}` : ""}.`;
+	return `Stripe's approval of ${what} is ${s.replace(/_/g, " ")}.`;
 }
 
 /** What a key is: sk_test_, rk_live_, a publishable key (no use here), or not one. */
@@ -76,10 +113,10 @@ export function encode(params: Params, prefix = ""): string {
 export const TIMEOUT = 30_000;
 
 /** A request of Stripe's API: a GET's params in the query, a POST's in its body. */
-export async function req<T>(c: Conn, method: "GET" | "POST" | "DELETE", path: string, params: Params = {}, opts: { idempotencyKey?: string; signal?: AbortSignal } = {}): Promise<T> {
+export async function req<T>(c: Conn, method: "GET" | "POST" | "DELETE", path: string, params: Params = {}, opts: { idempotencyKey?: string; signal?: AbortSignal; version?: string } = {}): Promise<T> {
 	const body = encode(params);
 	const url = `${c.base.replace(/\/+$/, "")}${path.startsWith("/") ? path : "/" + path}${method !== "POST" && body ? (path.includes("?") ? "&" : "?") + body : ""}`;
-	const headers: { [k: string]: string } = { Authorization: `Bearer ${c.key}`, "Stripe-Version": API_VERSION };
+	const headers: { [k: string]: string } = { Authorization: `Bearer ${c.key}`, "Stripe-Version": opts.version ?? API_VERSION };
 	if (method === "POST") headers["Content-Type"] = "application/x-www-form-urlencoded";
 	if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
 	const timeout = AbortSignal.timeout(TIMEOUT);
@@ -100,6 +137,16 @@ export async function req<T>(c: Conn, method: "GET" | "POST" | "DELETE", path: s
 	}
 	if (!res.ok) {
 		const e = json?.error ?? {};
+		if (e.code === "approval_required" && e.approval_request_id) {
+			// Held for a person: what it waits on, and where they approve it.
+			let a: Approval = { id: e.approval_request_id };
+			try {
+				a = await approval(c, e.approval_request_id);
+			} catch {
+				// The key may not read it: its id is enough to find it by.
+			}
+			throw new StripeError(approvalText(a), res.status, e.type ?? "", e.code, "", res.headers.get("request-id") ?? "", "", a);
+		}
 		throw new StripeError(errorText(res.status, e), res.status, e.type ?? "", e.code ?? "", e.param ?? "", res.headers.get("request-id") ?? "", e.decline_code ?? "");
 	}
 	return json as T;
@@ -598,6 +645,20 @@ export const subStatus = (s: SubStatus, cancelling = false): { label: string; to
 				canceled: { label: "Canceled", tone: "muted" },
 				paused: { label: "Paused", tone: "muted" },
 			} as const)[s] ?? { label: s, tone: "muted" };
+
+/** Where a subscription is, as a row says it: renews, cancels, its trial ends, or why it isn't going. */
+export function subWhen(s: Subscription): string {
+	const end = s.items.data[0]?.current_period_end;
+	if (s.status === "canceled") return `Canceled ${date(s.ended_at ?? s.canceled_at)}`;
+	if (s.status === "incomplete") return "Waiting on its first payment";
+	if (s.status === "incomplete_expired") return "Its first payment never came";
+	if (s.status === "unpaid") return "Unpaid: retries are over";
+	if (s.status === "trialing" && s.trial_end) return `Trial ends ${date(s.trial_end)}`;
+	if (s.status === "paused") return s.trial_end ? `Paused since its trial ended ${date(s.trial_end)}` : "Paused";
+	if (s.cancel_at) return `Cancels ${date(s.cancel_at)}`;
+	if (s.cancel_at_period_end && end) return `Cancels ${date(end)}`;
+	return end ? `Renews ${date(end)}` : "";
+}
 
 export const invoiceStatus = (i: Invoice): { label: string; tone: Tone } => {
 	if (i.status === "open" && i.due_date && i.due_date * 1000 < Date.now()) return { label: "Overdue", tone: "red" };

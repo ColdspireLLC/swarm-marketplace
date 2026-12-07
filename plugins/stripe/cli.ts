@@ -31,6 +31,8 @@ function guard(fn: (input: CliInput, io: CommandIO) => Promise<void | number>) {
 		try {
 			return await fn(input, io);
 		} catch (e) {
+			if (e instanceof api.StripeError && e.approval)
+				throw new PluginCliError(`${e.message}${e.approval.url ? `\nThe user approves or rejects it here: ${e.approval.url}` : ""}`, { code: "approval_required", hint: `Tell the user it waits on them in Stripe, and don't run it again: each run asks anew. swarm stripe approval ${e.approval.id} says how it stands.` });
 			if (e instanceof api.StripeError) throw new PluginCliError(e.message, { code: e.code || e.type || (e.status === 401 ? "unauthorized" : "stripe_error"), hint: e.param ? `About ${e.param}.` : "" });
 			if (e instanceof Error && !(e as { code?: string }).code) throw new PluginCliError(e.message, { code: "failed" });
 			throw e;
@@ -303,7 +305,7 @@ export function registerCli() {
 					const pct = (x?: number) => (x === undefined ? "—" : x === 0 || x === 1 ? `${x * 100}%` : `${(x * 100).toFixed(1)}%`);
 					out(io, input, value, () => [
 						`${c.mode === "live" ? "Live" : "Test"} mode, the last ${m.RANGES.find((x) => x.value === range)!.label} (change against the range before):`,
-						`Gross volume ${api.money(v.total.gross, v.currency)} (${m.changeText(m.change(v.total.gross, v.prev.gross))}), net ${api.money(v.total.net, v.currency)} after ${api.money(v.total.fees, v.currency)} fees and ${api.money(v.total.refunds, v.currency)} refunded${v.others.length ? `; also money in ${v.others.join(", ")}` : ""}.`,
+						`Gross volume ${api.money(v.total.gross, v.currency)} (${m.changeText(m.change(v.total.gross, v.prev.gross))}), net ${api.money(v.total.net, v.currency)} after ${api.money(v.total.fees, v.currency)} fees${v.total.disputes ? `, ${api.money(v.total.disputes, v.currency)} disputed` : ""} and ${api.money(v.total.refunds, v.currency)} refunded${v.others.length ? `; also money in ${v.others.join(", ")}` : ""}.`,
 						`MRR ${api.money(Math.round(r.mrr), r.currency)} (${m.changeText(m.change(r.mrr, r.mrrBefore))}), ${r.active} active, ${r.trialing} trialing, ${r.pastDue} past due, ${r.cancelling} cancelling, ${r.paused} paused; ${r.started} started and ${r.ended} ended, churn ${pct(r.churn)}.`,
 						r.trialsEnded ? `Trials: ${r.converted} of ${r.trialsEnded} that ended converted (${pct(r.converted / r.trialsEnded)}).` : "",
 						...r.plans.slice(0, 5).map((pl) => `  ${pl.name}: ${api.money(Math.round(pl.mrr), r.currency)} MRR, ${pl.subscribers} subscriber${pl.subscribers === 1 ? "" : "s"}`),
@@ -331,7 +333,7 @@ export function registerCli() {
 					const id = String(input.positionals.id);
 					const kind = api.kindOf(id);
 					if (!kind) throw new PluginCliError(`${id} isn't an id of Stripe's.`, { code: "bad_id" });
-					const [obj] = await Promise.all([api.req<any>(c, "GET", `${api.pathOf[kind]}/${encodeURIComponent(id)}`, kind === "payment_intent" ? { "expand[]": "latest_charge" } : {}), kind === "subscription" ? knowProductsOf(c) : undefined]);
+					const [obj] = await Promise.all([api.req<any>(c, "GET", `${api.pathOf[kind]}/${encodeURIComponent(id)}`, kind === "payment_intent" ? { "expand[]": "latest_charge" } : kind === "subscription" ? { "expand[]": "customer" } : {}), kind === "subscription" ? knowProductsOf(c) : undefined]);
 					const acts = actionsOf(obj);
 					const which = input.positionals.action as string | undefined;
 					if (!which) return out(io, input, acts.map((a) => ({ id: a.id, title: a.title, does: a.says })), () => (acts.length ? acts.map((a) => `${a.id}: ${a.says}`) : `${id} has nothing to do as it stands.`));
@@ -340,7 +342,9 @@ export function registerCli() {
 					await allow(io, c, `${a.title.toLowerCase()}: this ${a.says}`);
 					const r = await a.run(c);
 					changed(id, c.mode);
-					out(io, input, r, () => `Done: ${a.title}. ${lineOf(r && typeof r === "object" && (r as { id?: string }).id ? r : obj)}`);
+					// What Stripe answers names its customer by id: the name read before it says who.
+					const after = r && typeof r === "object" && (r as { id?: string }).id === id ? { ...(r as object), ...(typeof obj.customer === "object" && obj.customer ? { customer: obj.customer } : {}) } : obj;
+					out(io, input, r, () => `Done: ${a.title}. ${lineOf(after)}`);
 				}),
 			}),
 			refund: cliCommand({
@@ -382,7 +386,7 @@ export function registerCli() {
 						return [d.slice(0, i), d.slice(i + 1)] as const;
 					});
 					if (method !== "GET") await allow(io, c, [`${method} ${path}`, ...pairs.map(([k, v]) => `  ${k}=${v.length > 120 ? v.slice(0, 120) + "…" : v}`)].join("\n"));
-					const r = await api.req<unknown>(c, method, path, Object.fromEntries(pairs));
+					const r = await api.req<unknown>(c, method, path, Object.fromEntries(pairs), path.startsWith("/v2/") ? { version: api.APPROVALS_VERSION } : {});
 					io.print(JSON.stringify(r, null, 2));
 				}),
 			}),
@@ -466,6 +470,16 @@ export function registerCli() {
 					const done = await replay(thread, id, input.options.url as string | undefined);
 					out(io, input, done.map((d) => ({ url: d.forward.url, ...d.delivery })), () => done.map((d) => `${d.forward.url}: ${deliveryLine(d.delivery)}`));
 					return done.every((d) => ok(d.delivery)) ? 0 : 1;
+				}),
+			}),
+			approval: cliCommand({
+				summary: "How an approval request stands: a change Stripe held for the user's approval in its dashboard (the id is in the error that said so)",
+				positionals: [{ name: "id", required: true, description: "apreq_…" }],
+				options: { ...live, ...json },
+				run: guard(async (input, io) => {
+					const c = need(io, input);
+					const a = await api.approval(c, String(input.positionals.id));
+					out(io, input, a, () => [api.approvalText(a), a.url ? `In Stripe: ${a.url}` : ""]);
 				}),
 			}),
 			secret: cliCommand({

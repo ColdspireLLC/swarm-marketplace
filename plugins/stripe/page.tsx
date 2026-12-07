@@ -170,7 +170,7 @@ function figures(o: Overview, base: string, open: string): Child {
 		<ui.box style={{ gap: phone.on ? 12 : 16 }}>
 			{kpis([
 				{ label: "Gross volume", value: api.money(v.total.gross, cur, { short: true }), change: m.changeText(m.change(v.total.gross, v.prev.gross)), sub: `${api.count(p.total.succeeded)} payment${p.total.succeeded === 1 ? "" : "s"}`, spark: v.gross, sparkKind: "bars", sparkColor: "accent", tooltip: `Money taken in the last ${rangeWord}, before refunds and fees; the change is against the ${rangeWord} before.` },
-				{ label: "Net volume", value: api.money(v.total.net, cur, { short: true }), change: m.changeText(m.change(v.total.net, v.prev.net)), sub: `${api.money(v.total.fees, cur, { short: true })} fees · ${api.money(v.total.refunds, cur, { short: true })} refunded`, spark: v.net, sparkKind: "bars", sparkColor: "green", tooltip: "Gross volume less refunds, disputes and Stripe's fees: what's left for you." },
+				{ label: "Net volume", value: api.money(v.total.net, cur, { short: true }), change: m.changeText(m.change(v.total.net, v.prev.net)), sub: [`${api.money(v.total.fees, cur, { short: true })} fees`, v.total.disputes ? `${api.money(v.total.disputes, cur, { short: true })} disputed` : "", v.total.refunds || !v.total.disputes ? `${api.money(v.total.refunds, cur, { short: true })} refunded` : ""].filter(Boolean).join(" · "), spark: v.net, sparkKind: "bars", sparkColor: "green", tooltip: "Gross volume less refunds, disputes and Stripe's fees: what's left for you." },
 				{ label: "MRR", value: api.money(Math.round(r.mrr), r.currency, { short: true }), change: m.changeText(mrrChange), sub: `${api.money(Math.round(r.mrr * 12), r.currency, { short: true })} a year · ${api.money(Math.round(r.arpu), r.currency, { short: true })} each`, spark: r.mrrSeries, sparkColor: "violet", tooltip: "Monthly recurring revenue: what the subscriptions paying now bring a month, yearly ones as a twelfth, discounts off. The change and the line are at today's prices.", onClick: () => ui.navTo(PAGE, "subscriptions") },
 				{ label: "Subscribers", value: api.count(r.active + r.pastDue), change: m.changeText(m.change(r.series[r.series.length - 1] ?? 0, r.atStart)), sub: [r.trialing ? `${r.trialing} trialing` : "", r.pastDue ? `${r.pastDue} past due` : "", r.cancelling ? `${r.cancelling} cancelling` : ""].filter(Boolean).join(" · ") || `${r.started} new · ${r.ended} ended`, spark: r.series, sparkColor: "accent", onClick: () => ui.navTo(PAGE, "subscriptions") },
 				{ label: "New customers", value: api.count(o.customers.total), change: m.changeText(m.change(o.customers.total, o.customers.prev)), sub: `in the last ${rangeWord}`, spark: o.customers.series, sparkKind: "bars", sparkColor: "accent", onClick: () => ui.navTo(PAGE, "customers") },
@@ -183,10 +183,10 @@ function figures(o: Overview, base: string, open: string): Child {
 				sub: v.others.length ? `In ${cur.toUpperCase()}; there's money in ${v.others.map((x) => x.toUpperCase()).join(", ")} too.` : undefined,
 				labels,
 				kind: "bars",
-				// Each bar is the day's gross: what's left of it for you, and what fees and refunds took.
+				// Each bar is the day's gross: what's left of it for you, and what fees, refunds and disputes took.
 				series: [
 					{ name: "Net", values: v.net.map((x, i) => Math.max(0, Math.min(x, v.gross[i] ?? 0))), color: "accent", format: short },
-					{ name: "Fees and refunds", values: v.gross.map((g, i) => Math.max(0, g - Math.max(0, v.net[i] ?? 0))), color: "color-mix(in srgb, accent 35%, transparent)", format: short },
+					{ name: "Fees, refunds and disputes", values: v.gross.map((g, i) => Math.max(0, g - Math.max(0, v.net[i] ?? 0))), color: "color-mix(in srgb, accent 35%, transparent)", format: short },
 				],
 			})}
 			{pair(
@@ -368,17 +368,6 @@ function customerRow(c: api.Customer, base: string, open: string): Child {
 	});
 }
 
-/** What a subscription's row says of where it is: renews, ends, its trial ends. */
-export function subWhen(s: api.Subscription): string {
-	const end = s.items.data[0]?.current_period_end;
-	if (s.status === "canceled") return `Canceled ${api.date(s.ended_at ?? s.canceled_at)}`;
-	if (s.status === "trialing" && s.trial_end) return `Trial ends ${api.date(s.trial_end)}`;
-	if (s.status === "paused") return s.trial_end ? `Paused since its trial ended ${api.date(s.trial_end)}` : "Paused";
-	if (s.cancel_at) return `Cancels ${api.date(s.cancel_at)}`;
-	if (s.cancel_at_period_end && end) return `Cancels ${api.date(end)}`;
-	return end ? `Renews ${api.date(end)}` : "";
-}
-
 function subRow(s: api.Subscription, base: string, open: string): Child {
 	const st = api.subStatus(s.status, s.cancel_at_period_end || !!s.cancel_at);
 	const it = s.items.data[0];
@@ -387,7 +376,7 @@ function subRow(s: api.Subscription, base: string, open: string): Child {
 		key: s.id,
 		icon: "subscription",
 		title: api.customerLabel(s.customer),
-		sub: [what, subWhen(s)].filter(Boolean).join(" · "),
+		sub: [what, api.subWhen(s)].filter(Boolean).join(" · "),
 		end: [badge(st.tone, st.label)],
 		checked: open === s.id,
 		label: `${api.customerLabel(s.customer)}, ${st.label}`,

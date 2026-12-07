@@ -62,6 +62,12 @@ $5.00), whole yen for JPY. Each `refund` or `act … pay` command acts
 once: before running one again after an error, `show` the payment or
 invoice to see whether the first went through.
 
+Stripe itself may hold a change for the user's approval (an account's
+rules: a refund, a cancellation), in test mode too: the command fails
+with `approval_required` and a link. Give the user the link, and don't
+run it again, as each run asks anew; Stripe runs the change by itself
+once they approve. `swarm stripe approval apreq_…` says how it stands.
+
 ## Test a webhook handler
 
 Forward Stripe's test events to the dev server this thread runs, as

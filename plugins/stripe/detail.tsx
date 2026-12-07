@@ -64,7 +64,9 @@ async function act(id: string, a: Action, o: Opened) {
 		changed(id);
 		await readObject(id, true);
 	} catch (e) {
-		ui.toast(`${a.title} failed: ${e instanceof Error ? e.message : String(e)}`);
+		// Held for approval in Stripe: not a failure, and a button to where it's approved.
+		if (e instanceof api.StripeError && e.approval) ui.toast(e.message, e.approval.url ? { action: "Review in Stripe", href: e.approval.url } : undefined);
+		else ui.toast(`${a.title} failed: ${e instanceof Error ? e.message : String(e)}`);
 	}
 	o.busy = "";
 	ui.update();
@@ -119,7 +121,7 @@ function customerBody(c: api.Customer, r: any, base: string): Child {
 function miniSub(s: api.Subscription, base: string): Child {
 	const st = api.subStatus(s.status, s.cancel_at_period_end || !!s.cancel_at);
 	const it = s.items.data[0];
-	return objRow({ key: s.id, icon: "subscription", title: it ? `${api.productName(it.price.product) || it.price.nickname || it.price.id}` : s.id, sub: [it ? api.priceText(it.price, it.quantity ?? 1) : "", subWhen(s)].filter(Boolean).join(" · "), end: [badge(st.tone, st.label)], label: s.id, onClick: () => go(base, s.id) });
+	return objRow({ key: s.id, icon: "subscription", title: it ? `${api.productName(it.price.product) || it.price.nickname || it.price.id}` : s.id, sub: [it ? api.priceText(it.price, it.quantity ?? 1) : "", api.subWhen(s)].filter(Boolean).join(" · "), end: [badge(st.tone, st.label)], label: s.id, onClick: () => go(base, s.id) });
 }
 
 function miniCharge(c: api.Charge, base: string): Child {
@@ -130,16 +132,6 @@ function miniCharge(c: api.Charge, base: string): Child {
 function miniInvoice(i: api.Invoice, base: string): Child {
 	const st = api.invoiceStatus(i);
 	return objRow({ key: i.id, icon: "invoice", title: i.number ?? i.id, sub: api.date(i.created), amount: api.money(i.total, i.currency), end: [badge(st.tone, st.label)], label: i.id, onClick: () => go(base, i.id) });
-}
-
-function subWhen(s: api.Subscription): string {
-	const end = s.items.data[0]?.current_period_end;
-	if (s.status === "canceled") return `Canceled ${api.date(s.ended_at ?? s.canceled_at)}`;
-	if (s.status === "trialing" && s.trial_end) return `Trial ends ${api.date(s.trial_end)}`;
-	if (s.status === "paused") return "Paused";
-	if (s.cancel_at) return `Cancels ${api.date(s.cancel_at)}`;
-	if (s.cancel_at_period_end && end) return `Cancels ${api.date(end)}`;
-	return end ? `Renews ${api.date(end)}` : "";
 }
 
 function subscriptionBody(s: api.Subscription, r: any, base: string): Child {
@@ -155,7 +147,7 @@ function subscriptionBody(s: api.Subscription, r: any, base: string): Child {
 			["Started", plain(api.date(s.start_date, true))],
 			["Period", it[0]?.current_period_start ? plain(`${api.date(it[0].current_period_start)} to ${api.date(it[0].current_period_end)}`) : null],
 			["Trial", s.trial_end ? plain(`${s.trial_start ? api.date(s.trial_start) : ""} to ${api.date(s.trial_end)}`) : null],
-			["Next", plain(subWhen(s))],
+			["Next", plain(api.subWhen(s))],
 			["Pays with", pm && typeof pm === "object" ? plain(api.cardText(pm.card) || pm.type) : s.collection_method === "send_invoice" ? plain("Invoices sent by email") : null],
 			["Discount", discounts.length ? plain(discounts.map((d) => d.coupon!.name || (d.coupon!.percent_off ? `${d.coupon!.percent_off}% off` : `${api.money(d.coupon!.amount_off, d.coupon!.currency)} off`)).join(", ")) : null],
 			["Canceled because", s.cancellation_details?.reason ? plain([s.cancellation_details.reason.replace(/_/g, " "), s.cancellation_details.feedback?.replace(/_/g, " "), s.cancellation_details.comment].filter(Boolean).join(" · ")) : null],
