@@ -219,6 +219,7 @@
 		.box{border:1px solid var(--accent)}
 		.box.frame-sel{border-width:1.5px}
 		.box.hover{border-width:1.5px}
+		.box.lifted{border-width:2px;background:color-mix(in srgb,var(--accent) 10%,transparent)}
 		.drop{background:var(--accent);border-radius:1px;min-width:2px;min-height:2px}
 		.drop.in{background:color-mix(in srgb,var(--accent) 12%,transparent);outline:2px solid var(--accent)}
 		.box.flash{border:1.5px solid #8b5cf6;background:rgba(139,92,246,.10)}
@@ -635,7 +636,7 @@
 			const f = frame(s.frame);
 			if (s.kind === "frame") {
 				const r = frameRect(f);
-				box("box frame-sel", r);
+				box("box frame-sel" + (lifted() ? " lifted" : ""), r);
 				for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
 					const d = document.createElement("div");
 					d.className = "h";
@@ -648,7 +649,7 @@
 				let last = null;
 				for (const id of s.ids) {
 					const r = rectOf(f, id);
-					if (r) box("box", (last = r));
+					if (r) box("box" + (lifted() ? " lifted" : ""), (last = r));
 				}
 				if (last && s.ids.length === 1 && !state.editing) {
 					for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
@@ -1058,7 +1059,24 @@
 		const [a, b] = [...fingers.values()];
 		return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
 	};
-	/** Whether a point is on what's selected: a finger drags that, and pans the canvas anywhere else. */
+	// How long a finger stays still on what's selected, or on a frame's title, before it picks that up; one that moves sooner pans.
+	const HOLD = 350;
+	/** Whether a finger has picked up what it drags, which is drawn lifted until it lets go. */
+	const lifted = () => !!(drag && drag.lifted);
+	/** A held finger picks up what it's on: the selected elements, or the frame whose title it holds. */
+	function lift(d) {
+		if (drag !== d || d.kind !== "hold") return;
+		if (d.f) {
+			select({ frame: d.f.id, ids: [], kind: "frame" });
+			drag = { kind: "move", f: d.f, sx: d.sx, sy: d.sy, x: d.f.x, y: d.f.y, moved: false };
+		} else {
+			press({ clientX: d.sx, clientY: d.sy, shiftKey: false }, d.h);
+			if (!drag || drag.kind !== "el") return;
+		}
+		drag.lifted = true;
+		draw();
+	}
+	/** Whether a point is on what's selected: a finger held there drags that, and pans the canvas anywhere else. */
 	const onSelected = (h) => {
 		const s = state.sel;
 		return !!(s && h && s.kind === "element" && s.frame === h.frame && s.ids.includes(h.id));
@@ -1092,14 +1110,18 @@
 			return;
 		}
 		if (e.button !== 0) return;
-		if (e.pointerType === "touch" && !(t && (t.dataset.pin || t.dataset.handle || t.dataset.frame))) {
-			// A finger pans unless it's on what's selected; what it taps is picked as it lifts, if it didn't move.
-			const h = hit(e.clientX, e.clientY);
-			if (state.tool !== "comment" && onSelected(h)) {
-				press(e, h);
+		if (e.pointerType === "touch" && !(t && (t.dataset.pin || t.dataset.handle))) {
+			// A finger pans; what it taps is picked as it lifts, if it didn't move. On what's selected, or on a
+			// frame's title, it picks that up once held still a moment, so a pan that starts there moves nothing.
+			const f = t && t.dataset.frame ? frame(t.dataset.frame) : null;
+			const h = f ? null : hit(e.clientX, e.clientY);
+			const base = { sx: e.clientX, sy: e.clientY, cx: state.cam.x, cy: state.cam.y, at: performance.now() };
+			if (f || (state.tool !== "comment" && onSelected(h))) {
+				const d = (drag = { kind: "hold", f, h, ...base });
+				setTimeout(() => lift(d), HOLD);
 				return;
 			}
-			drag = { kind: "tap", sx: e.clientX, sy: e.clientY, cx: state.cam.x, cy: state.cam.y, h };
+			drag = { kind: "tap", h, ...base };
 			return;
 		}
 		if (t && t.dataset.pin) {
@@ -1174,6 +1196,8 @@
 	function dropAt(f, el, lx, ly) {
 		const doc = docOf(f);
 		let over = doc.elementFromPoint(lx, ly);
+		// Below what the body holds, the point is on the document itself: that room is the body's.
+		if (over === doc.documentElement) over = doc.body;
 		while (over && over.localName !== "body" && !idOf(over)) over = over.parentElement;
 		if (!over || el.contains(over)) return null;
 		const svg = over.closest("svg");
@@ -1223,10 +1247,14 @@
 				setCam(m.x - pinch.w.x * z, m.y - pinch.w.y * z, z);
 				return;
 			}
-			if (drag && drag.kind === "tap") {
+			if (drag && (drag.kind === "tap" || drag.kind === "hold")) {
 				if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) < 8 * state.k) return;
-				if (state.sel && state.tool !== "comment") select(null);
-				drag.kind = "pan";
+				if (drag.kind === "hold" && performance.now() - drag.at >= HOLD) lift(drag);
+				else {
+					// Panning from the selection keeps it; from anywhere else, it lets it go.
+					if (drag.kind === "tap" && state.sel && state.tool !== "comment") select(null);
+					drag.kind = "pan";
+				}
 			}
 		}
 		// The button came up where the page didn't see it (outside the picture): the drag ends where it is.
@@ -1332,7 +1360,7 @@
 		}
 		const d = drag;
 		// A tap: a finger lifted where it went down, on what's selected or not.
-		const tapped = d && (d.kind === "tap" || (d.kind === "el" && !d.started));
+		const tapped = d && (d.kind === "tap" || d.kind === "hold");
 		if (!tapped) {
 			lastTap = null;
 			return endDrag();
@@ -1346,13 +1374,14 @@
 			// What press began to drag, the finger already lifted from.
 			drag = null;
 		}
+		if (d.kind === "hold" && d.f) select({ frame: d.f.id, ids: [], kind: "frame" });
 		if (twice) editTextAt(e.clientX, e.clientY);
 	});
 	addEventListener("pointercancel", (e) => {
 		if (e.pointerType !== "touch") return endDrag();
 		fingers.delete(e.pointerId);
 		if (!fingers.size) pinch = null;
-		if (drag && drag.kind === "tap") drag = null;
+		if (drag && (drag.kind === "tap" || drag.kind === "hold")) drag = null;
 		else if (!pinch) endDrag();
 	});
 
