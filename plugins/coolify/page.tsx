@@ -798,7 +798,7 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 								<ui.text style={{ fontWeight: 500 }}>{`The last deployment failed ${api.ago(last.created_at)}`}</ui.text>
 								<ui.text style={{ fontSize: "small", color: "text2" }}>{deploymentTitle(last, r)}</ui.text>
 								<ui.box style={{ flexDirection: "row", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-									<ui.button size="sm" kind="primary" icon="sparkle" onClick={async () => { const c2 = conn(); const log = c2 ? await api.deployment(c2, last.deployment_uuid).catch(() => undefined) : undefined; ask(r, fixPrompt(r, last, log)); }}>Ask an agent to fix it</ui.button>
+									<ui.button size="sm" kind="dangerSolid" icon="sparkle" onClick={async () => { const c2 = conn(); const log = c2 ? await api.deployment(c2, last.deployment_uuid).catch(() => undefined) : undefined; ask(r, fixPrompt(r, last, log)); }}>Ask an agent to fix it</ui.button>
 									<ui.button size="sm" kind="ghost" onClick={() => { o.tab = "deployments"; o.expanded = last.deployment_uuid; o.log = undefined; void readLog(last.deployment_uuid, o); }}>See the log</ui.button>
 								</ui.box>
 							</ui.box>

@@ -111,7 +111,7 @@ export function tile(m: Machine, thread = ""): Child {
 	const busy = looking.has(m.id) && !looking.get(m.id);
 	const problem = looking.get(m.id);
 	return (
-		<ui.box key={m.id} label={m.name} style={{ width, maxWidth: "100%", borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", overflow: "hidden" }}>
+		<ui.box key={m.id} label={m.name} style={{ width, maxWidth: "100%", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" }}>
 			{screenOf(m, width)}
 			<ui.box style={{ padding: "s4 s5 s5", gap: 8 }}>
 				<ui.box style={{ gap: 2 }}>
@@ -249,7 +249,7 @@ function pageBones(): Child {
 				<ui.box style={{ flexDirection: "row", height: 20, alignItems: "center", paddingLeft: 2 }}>{bone(90, 12)}</ui.box>
 				<ui.box style={{ flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
 					{[0, 1].map((i) => (
-						<ui.box key={i} style={{ width: COMPUTER_W, maxWidth: "100%", borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", overflow: "hidden" }}>
+						<ui.box key={i} style={{ width: COMPUTER_W, maxWidth: "100%", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" }}>
 							<ui.box style={{ width: COMPUTER_W, aspectRatio: "16 / 10", backgroundColor: "hover", animation: { name: "shimmer" } }} />
 							<ui.box style={{ padding: "s4 s5 s5", gap: 8 }}>
 								<ui.box style={{ gap: 7, paddingTop: 2, paddingBottom: 3 }}>

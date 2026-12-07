@@ -467,10 +467,15 @@ function detail(a: Automation | undefined): Child {
 						</ui.card>
 					) : null}
 					{a.lastError ? (
-						<ui.card tone="red" icon="alert" title={a.failures > 1 ? `Failed ${a.failures} times in a row` : "Its last run failed"}>
-							<ui.text selectable>{a.lastError}</ui.text>
-							{a.retryAt ? <ui.text style={soft}>{`Trying again ${relative(a.retryAt)}.`}</ui.text> : null}
-						</ui.card>
+						// Swarm's own error row: the red's soft fill, its icon at the top beside what it says.
+						<ui.box style={{ flexDirection: "row", gap: "s4", alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "redSoft" }}>
+							<ui.icon icon="alert-circle" style={{ width: 15, height: 15, color: "red", flexShrink: 0, marginTop: 2 }} />
+							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+								<ui.text style={{ fontWeight: 500 }}>{a.failures > 1 ? `Failed ${a.failures} times in a row` : "Its last run failed"}</ui.text>
+								<ui.text selectable>{a.lastError}</ui.text>
+								{a.retryAt ? <ui.text style={soft}>{`Trying again ${relative(a.retryAt)}.`}</ui.text> : null}
+							</ui.box>
+						</ui.box>
 					) : null}
 					{summary(a)}
 					{a.mode === "script" ? (

@@ -514,7 +514,7 @@ function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Proje
 				<ui.pressable label="Filter issues" tooltip="Filter issues (/)" onClick={() => { st.searching = true; }} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
 					<ui.icon icon="search" style={{ width: 14, height: 14, color: "currentColor" }} />
 				</ui.pressable>
-				<ui.pressable label="Display" role="button" tooltip="Display options (⇧V)" checked={st.displayOpen} onClick={() => { st.displayOpen = !st.displayOpen; }} style={{ position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: "1px solid border", color: "text2", backgroundColor: st.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.pressable label="Display" role="button" tooltip="Display options (⇧V)" checked={st.displayOpen} onClick={() => { st.displayOpen = !st.displayOpen; }} style={{ position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: st.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="sliders" style={{ width: 14, height: 14, color: "currentColor" }} />
 					{customized(options) ? <ui.box style={{ position: "absolute", top: 0, right: 0, width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} /> : null}
 				</ui.pressable>
@@ -705,12 +705,11 @@ const CARD: Style = {
 	paddingBottom: 10,
 	borderRadius: "card",
 	backgroundColor: "overlay",
-	border: "1px solid edge",
 	transition: { duration: 100, colors: true },
-	hover: { backgroundColor: "color-mix(in srgb, text 4%, overlay)", borderColor: "color-mix(in srgb, text 20%, overlay)" },
+	hover: { backgroundColor: "color-mix(in srgb, text 4%, overlay)" },
 };
-/** A selected card: the accent's border on a hint of ink. */
-const CARD_ON: Style = { backgroundColor: "color-mix(in srgb, text 3%, overlay)", border: "1px solid accent", hover: { backgroundColor: "color-mix(in srgb, text 3%, overlay)", borderColor: "accent" } };
+/** A selected card: the accent's ring on a hint of ink, inside its edge, so nothing moves. */
+const CARD_ON: Style = { backgroundColor: "color-mix(in srgb, text 3%, overlay)", boxShadow: "inset 0 0 0 1px accent", hover: { backgroundColor: "color-mix(in srgb, text 3%, overlay)" } };
 
 /**
  * A column on a phone: the page's width but its margin, the gap and a
@@ -735,7 +734,7 @@ function Card({ flux, issue, group, index, options, showProject }: { flux: Flux;
 			label={issue.title}
 			drag={{ id: issue.id, index }}
 			onClick={(event) => clickIssue(issue, event)}
-			style={{ ...CARD, ...(on ? CARD_ON : null), ...(st.keyed && st.cursor === issue.id ? { border: "1px solid accent" } : null) }}
+			style={{ ...CARD, ...(on ? CARD_ON : null), ...(st.keyed && st.cursor === issue.id ? { boxShadow: "inset 0 0 0 1px accent" } : null) }}
 		>
 			<IssueContextMenu flux={flux} issue={issue} />
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 0 }}>

@@ -353,7 +353,7 @@ function workCard(w: Work): Child {
 	const cover = w.frames[0];
 	const bytes = cover ? thumb(w.id, cover.id) : null;
 	return (
-		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", overflow: "hidden", hover: { boxShadow: "0 0 0 1px borderStrong, 0 6px 18px rgba(0,0,0,0.08)" }, transition: { duration: 140, colors: true } }}>
+		<ui.box key={w.id} style={{ ...cardWidth, borderRadius: "card", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden", hover: { backgroundColor: "color-mix(in srgb, text 7%, transparent)" }, transition: { duration: 140, colors: true } }}>
 			<ui.pressable label={`Open ${w.title}`} href={`swarm://plugin/design/w/${w.id}`} style={{ height: 158, alignItems: "stretch", justifyContent: "flex-start", backgroundColor: "field", borderBottom: "1px solid divider" }}>
 				{bytes ? <ui.image src={bytes} alt={w.title} style={{ width: "100%", height: 158, objectFit: "cover" }} /> : <ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ui.icon icon="brush" tone="muted" /></ui.box>}
 			</ui.pressable>
