@@ -65,7 +65,7 @@ const DRAWN: { [id: string]: Extra } = {
 	frog: { label: "Frog", color: "#7CC56B", faceX: 50, faceY: 40, faceScale: 1.4, path: ellipse(50, 62, 36, 24) + circle(32, 40, 12) + circle(68, 40, 12) },
 	chick: { label: "Chick", color: "#FFD95A", faceX: 50, faceY: 58, faceScale: 1, path: circle(50, 58, 28) + ellipse(50, 28, 5, 9, 0) + ellipse(44, 30, 4, 7, -0.6) },
 	heart: { label: "Heart", color: "#FF6B8E", faceX: 50, faceY: 47, faceScale: 0.95, path: "M50 86C40 78 14 62 14 38C14 24 24 15 35 15C42 15 47 19 50 24C53 19 58 15 65 15C76 15 86 24 86 38C86 62 60 78 50 86Z" },
-	mushroom: { label: "Mushroom", color: "#E5534B", faceX: 50, faceY: 66, faceScale: 0.75, path: "M12 48C12 26 30 13 50 13C70 13 88 26 88 48C88 52 85 54 80 54L20 54C15 54 12 52 12 48Z" + rounded([[33, 46], [67, 46], [65, 88], [35, 88]], 10) },
+	mushroom: { label: "Mushroom", color: "#E5534B", faceX: 50, faceY: 36, faceScale: 0.9, path: "M12 48C12 26 30 13 50 13C70 13 88 26 88 48C88 52 85 54 80 54L20 54C15 54 12 52 12 48Z" + rounded([[33, 46], [67, 46], [65, 88], [35, 88]], 10) },
 	egg: { label: "Egg", color: "#F6EBD9", faceX: 50, faceY: 58, faceScale: 0.95, path: "M50 12C67 12 80 38 80 60C80 77 67 88 50 88C33 88 20 77 20 60C20 38 33 12 50 12Z" },
 	ufo: { label: "UFO", color: "#9FE3D8", faceX: 50, faceY: 40, faceScale: 0.72, path: circle(50, 42, 20) + ellipse(50, 60, 41, 13) },
 	octopus: { label: "Octopus", color: "#B07CF0", faceX: 50, faceY: 46, faceScale: 0.9, path: circle(50, 44, 28) + capsule(33, 58, 20, 84, 6) + capsule(45, 62, 41, 89, 6) + capsule(55, 62, 59, 89, 6) + capsule(67, 58, 80, 84, 6) },
@@ -146,6 +146,8 @@ export type Topper = "none" | "antenna" | "antennae" | "horns" | "unicorn" | "sp
 /** Where a body's head is: its top's y, and its left and right a little below it. */
 export interface Head {
 	top: number;
+	/** Its top down its middle, where what stands on its head goes: below the top between a bunny's ears. */
+	crown: number;
 	left: number;
 	right: number;
 	/** Its sides at the middle, for ears that hang. */
@@ -177,7 +179,7 @@ export function ears(e: Ears, h: Head): string {
 
 /** What stands on its head: bot-avatars' thin parts, one path a piece. */
 export function topper(t: Topper, h: Head): string[] {
-	const y = h.top;
+	const y = h.crown;
 	switch (t) {
 		case "antenna":
 			return [capsule(50, y + 6, 50, y - 11, 1.7), circle(50, y - 15, 4.5)];

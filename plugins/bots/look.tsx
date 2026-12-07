@@ -1,13 +1,13 @@
 // A bot's look, made in a studio: a dialog with the character on a stage
 // beside its choices, so what a choice does shows as it's made. The stage
 // holds it at rest, breathing (or at work, needing the user, asleep: each
-// as Bots will show it), with Shuffle, Undo, Redo and Reset under it. The
-// choices are in five tabs, each drawn as the bot would look with it:
-// Shape (its body, of 36), Colour (its colour, tone, material and fur),
-// Head (ears, what's on top), Face (eyes or a mouth, their ink, a nose,
+// as Bots will show it, chosen on its floor), with Shuffle, Undo, Redo and
+// Reset under it. Beside it, one scroll of every choice, each drawn as the
+// bot would look with it, in five parts, each with its own dice: Shape
+// (its body, of 36), Colour and finish (its colour, tone, material, fur),
+// Head (ears, what's on top), Face (its expression, eyes' ink, a nose,
 // cheeks, brows, lashes) and Wear (a hat, glasses, headphones, a bow tie,
-// their colour); each tab shuffles its own part. A tab at a time: a window
-// keeps 64 pictures decoded, and all of them at once are more.
+// their colour). No pills of words: a choice is its picture.
 //
 // A bot's page opens it on the bot (Customize: saved together with its
 // name and role); the form that makes one opens it on its draft (Done
@@ -32,7 +32,6 @@ const editing = ui.store({
 	error: "",
 	/** The colour a thumb of the picker drags through, shown on the stage before it's chosen. */
 	color: "",
-	tab: "shape" as Part,
 	mood: "idle" as Mood,
 });
 /** Where the draft's look goes on Done: the form's. */
@@ -42,7 +41,7 @@ let handBack: ((o: { name: string; role: string; avatar: Avatar }) => void) | nu
 const UNDO = 60;
 
 function open(o: { bot: string; name: string; role: string; avatar: Avatar }) {
-	Object.assign(editing, { ...o, avatar: { ...o.avatar }, start: { ...o.avatar }, past: [], future: [], error: "", color: "", tab: "shape", mood: "idle" });
+	Object.assign(editing, { ...o, avatar: { ...o.avatar }, start: { ...o.avatar }, past: [], future: [], error: "", color: "", mood: "idle" });
 	ui.showOverlay("look");
 }
 
@@ -124,7 +123,23 @@ const MOODS: { id: Mood; name: string; icon: string; says: string }[] = [
 	{ id: "gone", name: "Asleep", icon: "moon", says: "Its thread gone: asleep" },
 ];
 
-/** The character on a wash of its colour, on a soft floor, in the mood chosen. */
+/** The moods to show it in, as round buttons: the one shown lifted, in the page's colour. */
+function moodButtons(): Child {
+	return (
+		<ui.box key="moodButtons" style={{ flexDirection: "row", gap: 6 }}>
+			{MOODS.map((m) => {
+				const on = editing.mood === m.id;
+				return (
+					<ui.pressable key={m.id} label={m.name} tooltip={m.name} role="radio" checked={on} onClick={() => (editing.mood = m.id)} style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: on ? "bg" : undefined, boxShadow: on ? "0 1px 3px rgba(0,0,0,0.14)" : undefined, hover: { backgroundColor: on ? "bg" : "hover" }, transition: { duration: 140, colors: true } }}>
+						<ui.icon icon={m.icon as never} style={{ width: 15, height: 15, color: on ? "text" : "text2" }} />
+					</ui.pressable>
+				);
+			})}
+		</ui.box>
+	);
+}
+
+/** The character on a wash of its colour, on a soft floor, in the mood chosen; the moods on its floor where it's large enough. */
 function Stage({ a, side, size }: { a: Avatar; side: number; size: number }) {
 	const hex = colour(a).hex;
 	const resting = editing.mood === "idle";
@@ -136,8 +151,9 @@ function Stage({ a, side, size }: { a: Avatar; side: number; size: number }) {
 			<ui.box style={{ position: "absolute", left: Math.round((side - size * 0.7) / 2), top: Math.round(side / 2 - side * 0.04 + size * 0.42), width: Math.round(size * 0.7), height: Math.max(6, Math.round(size * 0.1)), borderRadius: size, backgroundColor: "rgba(0,0,0,0.13)", animation: resting ? SHADOW : undefined }} />
 			{/* Placed as the floor and the light are, after them: drawn over them. */}
 			<ui.box style={{ position: "absolute", left: Math.round((side - size) / 2), top: Math.round((side - size) / 2 - side * 0.04), width: size, height: size, animation: resting ? BREATHE : undefined }}>
-				<BotAvatar avatar={a} size={size} mood={editing.mood} bare hold="stage" />
+				<BotAvatar avatar={a} size={size} mood={editing.mood} bare hold="stage" first />
 			</ui.box>
+			{side >= 200 ? <ui.box style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center" }}>{moodButtons()}</ui.box> : null}
 		</ui.box>
 	);
 }
@@ -187,136 +203,149 @@ function swatchOf(key: string, name: string, hex: string, on: boolean, pick: () 
 }
 
 const nameOf = (xs: { id: string; name: string }[], id: string) => xs.find((x) => x.id === id)?.name ?? "";
-const TABS: { id: Part; name: string }[] = [
-	{ id: "shape", name: "Shape" },
-	{ id: "colour", name: "Colour" },
-	{ id: "head", name: "Head" },
-	{ id: "face", name: "Face" },
-	{ id: "wear", name: "Wear" },
+const PARTS: { id: Part; name: string; says: string }[] = [
+	{ id: "shape", name: "Shape", says: "its shape" },
+	{ id: "colour", name: "Colour and finish", says: "its colour and finish" },
+	{ id: "head", name: "Head", says: "what's on its head" },
+	{ id: "face", name: "Face", says: "its face" },
+	{ id: "wear", name: "Wear", says: "what it wears" },
 ];
 
-/** The chosen tab's choices for a. */
+/** A part's section: its name, a dice for it, and its rows. */
+function section(part: Part, rows: Child[]): Child {
+	const p = PARTS.find((x) => x.id === part)!;
+	return (
+		<ui.box key={part} style={{ gap: 14, paddingTop: part === "shape" ? 0 : 18, borderTop: part === "shape" ? undefined : "1px solid divider" }}>
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
+				<ui.text style={{ fontWeight: 600 }}>{p.name}</ui.text>
+				<ui.spacer />
+				<ui.iconButton icon="dice" label={`Shuffle ${p.says}`} onClick={() => change((b) => shuffled(b, part, Math.floor(Math.random() * 1e9)))} />
+			</ui.box>
+			{rows}
+		</ui.box>
+	);
+}
+
+/** Every choice for a, part by part, each drawn as a would look with it. */
 function choices(a: Avatar): Child[] {
 	// Its tiles' avatars at SIZES.tile, which ship drawn for the shapes.
 	const t = SIZES.tile + 12;
 	const hex = colour(a).hex;
 	const custom = isHex(a.color);
-	/** A tile of a choice: the avatar as it would be with it; close on its face, for a face's (zoom). */
-	const choice = (key: string, label: string, on: boolean, look: Avatar, pick: () => void, size = t, zoom = false) => {
+	/** A tile of a choice: the avatar as it would be with it; close on its face, for a face's (zoom); named under it, where it says what a picture can't (caption). Each keeps its last picture while it's drawn again in a new colour. */
+	const choice = (key: string, label: string, on: boolean, look: Avatar, pick: () => void, o: { size?: number; zoom?: boolean; caption?: boolean } = {}) => {
+		const size = o.size ?? t;
 		const big = Math.round(size * 1.7);
+		const art = o.zoom ? (
+			// Its face in the middle: the body's middle sits a tenth below the box's.
+			[
+				<ui.box key="face" style={{ position: "absolute", left: Math.round((size - big) / 2), top: Math.round((size - big) / 2 - big * 0.06), width: big, height: big }}>
+					{/* Its face alone: nothing worn over it. */}
+					<BotAvatar avatar={{ ...look, hat: "none", glasses: "none", headphones: false }} size={big} still hold={"z:" + key} />
+				</ui.box>,
+				// The one chosen ringed, over the face that fills the tile.
+				on ? <ui.box key="ring" style={{ position: "absolute", left: 0, top: 0, width: size, height: size, borderRadius: 12, border: `2px solid ${hex}` as Style["border"] }} /> : null,
+			]
+		) : (
+			<BotAvatar avatar={look} size={size - 12} still hold={"t:" + key} />
+		);
+		if (!o.caption)
+			return (
+				<ui.pressable key={key} label={label} tooltip={label} checked={on} onClick={pick} style={{ ...tile(on, size, hex), overflow: "hidden" }}>
+					{art}
+				</ui.pressable>
+			);
 		return (
-			<ui.pressable key={key} label={label} tooltip={label} checked={on} onClick={pick} style={{ ...tile(on, size, hex), overflow: "hidden" }}>
-				{zoom ? (
-					// Its face in the middle: the body's middle sits a tenth below the box's.
-					[
-						<ui.box key="face" style={{ position: "absolute", left: Math.round((size - big) / 2), top: Math.round((size - big) / 2 - big * 0.06), width: big, height: big }}>
-							{/* Its face alone: nothing worn over it. */}
-							<BotAvatar avatar={{ ...look, hat: "none", glasses: "none", headphones: false }} size={big} still />
-						</ui.box>,
-						// The one chosen ringed, over the face that fills the tile.
-						on ? <ui.box key="ring" style={{ position: "absolute", left: 0, top: 0, width: size, height: size, borderRadius: 12, border: `2px solid ${hex}` as Style["border"] }} /> : null,
-					]
-				) : (
-					<BotAvatar avatar={look} size={size - 12} still />
-				)}
+			<ui.pressable key={key} label={label} checked={on} onClick={pick} style={{ ...tile(on, size, hex), flexDirection: "column", height: size + 22, justifyContent: "flex-start", paddingTop: 2, overflow: "hidden" }}>
+				{/* The picture over its name. */}
+				<ui.box style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center", position: "relative", overflow: "hidden" }}>{art}</ui.box>
+				<ui.text style={{ fontSize: "caption", fontWeight: on ? 600 : 400, color: on ? "text" : "text2", whiteSpace: "nowrap" }}>{label}</ui.text>
 			</ui.pressable>
 		);
 	};
 	const swatches = (label: string, current: string, own: { hex: string; name: string }, list: Colour[], on: (id: string) => void) =>
 		row(label, current === "" ? own.name : (list.find((c) => c.id === current)?.name ?? ""), [swatchOf("own", own.name, own.hex, current === "", () => on("")), ...list.map((c) => swatchOf(c.id, c.name, c.hex, current === c.id, () => on(c.id)))]);
-	const seg = (label: string, v: string, options: { id: string; name: string }[], on: (v: string) => void) => (
-		<ui.box key={label} style={{ gap: 8 }}>
-			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2" }}>{label}</ui.text>
-			<ui.segmented label={label} value={v} options={options.map((x) => ({ value: x.id, label: x.name }))} onChange={on} />
-		</ui.box>
-	);
-	switch (editing.tab) {
-		case "colour":
-			return [
-				<ui.box key="colour" style={{ gap: 10 }}>
-					{row("Colour", custom ? a.color : a.color === "" ? `Its own (${presetOf(a.type).label}'s)` : nameOf(COLORS, a.color), [
-						swatchOf("own", `Its own (${presetOf(a.type).label}'s)`, presetOf(a.type).color, a.color === "", () => set({ color: "" })),
-						...COLORS.map((c) => swatchOf(c.id, c.name, c.hex, a.color === c.id, () => set({ color: c.id }))),
-						// A colour of its own is dragged for (the box's press): a window before format 31 offers the colours alone.
-						ui.format < 31 ? null : (
-							<ui.box key="custom" style={{ width: 30, height: 30 }}>
-								<ui.pressable label="A colour of its own" tooltip="Custom" checked={custom} onClick={() => (custom ? undefined : set({ color: hex }))} style={{ ...swatch, backgroundImage: RAINBOW as never }}>
-									{custom ? <Ring /> : <ui.icon icon="plus" style={{ width: 14, height: 14, color: "#ffffff" }} />}
-								</ui.pressable>
-							</ui.box>
-						),
-					])}
-					{custom ? <ColorPicker value={a.color} onLive={(h) => (editing.color = h)} onChange={(h) => set({ color: h })} /> : null}
-				</ui.box>,
-				<ui.box key="finish" style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, alignItems: "flex-end" }}>
-					{seg("Material", a.material, MATERIALS, (v) => set({ material: v as Avatar["material"] }))}
-					{seg("Tone", a.tone, TONES, (v) => set({ tone: v as Avatar["tone"] }))}
-				</ui.box>,
-				a.material === "fabric" ? seg("Fur", a.fur, FURS, (v) => set({ fur: v as Avatar["fur"] })) : null,
-			];
-		case "head":
-			return [
-				// Ears make a body of their own, whose fur would bake: shown in clay, which draws at once. A body drawn from a path of its own has none.
-				presetOf(a.type).path === undefined
-					? row(
-							"Ears",
-							nameOf(EARS, a.ears),
-							EARS.map((x) => choice("ears-" + x.id, x.name, a.ears === x.id, { ...a, ears: x.id, material: "smooth" }, () => set({ ears: x.id }))),
-						)
-					: null,
-				row(
-					"On its head",
-					nameOf(TOPPERS, a.topper),
-					TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...a, topper: x.id }, () => set({ topper: x.id }))),
-				),
-			];
-		case "face":
-			return [
-				seg("Face", a.face, FACES, (v) => set({ face: v as Avatar["face"] })),
-				swatches("Eyes", a.eyes, { hex: "#1E1A33", name: "Ink" }, INKS.slice(1), (id) => set({ eyes: id })),
-				row(
-					"Nose",
-					nameOf(NOSES, a.nose),
-					NOSES.map((x) => choice("nose-" + x.id, x.name, a.nose === x.id, { ...a, nose: x.id }, () => set({ nose: x.id }), t + 8, true)),
-				),
-				row(
-					"Cheeks",
-					nameOf(CHEEKS, a.cheeks),
-					CHEEKS.map((x) => choice("cheeks-" + x.id, x.name, a.cheeks === x.id, { ...a, cheeks: x.id }, () => set({ cheeks: x.id }), t + 8, true)),
-				),
-				row("Brows and lashes", [nameOf(BROWS, a.brows), a.lashes ? "lashes" : ""].filter(Boolean).join(", "), [
-					...BROWS.map((x) => choice("brows-" + x.id, x.name, a.brows === x.id, { ...a, brows: x.id }, () => set({ brows: x.id }), t + 8, true)),
-					choice("lashes", "Lashes", a.lashes, { ...a, lashes: true }, () => change((b) => ({ ...b, lashes: !b.lashes })), t + 8, true),
-				]),
-			];
-		case "wear":
-			return [
-				row(
-					"Hat",
-					nameOf(HATS, a.hat),
-					HATS.map((x) => choice("hat-" + x.id, x.id === "none" ? "No hat" : x.name, a.hat === x.id, { ...a, hat: x.id }, () => set({ hat: x.id }))),
-				),
-				row(
-					"Glasses",
-					nameOf(GLASSES, a.glasses),
-					GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : x.name, a.glasses === x.id, { ...a, glasses: x.id }, () => set({ glasses: x.id }))),
-				),
-				row("Extras", [a.headphones ? "Headphones" : "", a.bowTie ? "Bow tie" : ""].filter(Boolean).join(", ") || "None", [
-					choice("headphones", "Headphones", a.headphones, { ...a, headphones: true }, () => change((b) => ({ ...b, headphones: !b.headphones }))),
-					choice("bowtie", "Bow tie", a.bowTie, { ...a, bowTie: true }, () => change((b) => ({ ...b, bowTie: !b.bowTie }))),
-				]),
-				swatches("Their colour", a.accent, { hex: "#27272b", name: "Soft black" }, COLORS, (id) => set({ accent: id })),
-			];
-		default:
-			return [
-				row(
-					"Shape",
-					`${presetOf(a.type).label} · ${TYPES.length} to choose from`,
-					// Each in its own look (its colour, nothing worn), the same whatever this one's is: drawn once, kept.
-					TYPES.map((x) => choice(x.id, x.name, a.type === x.id, { ...plain(x.id), material: a.material }, () => set({ type: x.id }))),
-				),
-			];
-	}
+	const named = { size: t + 16, caption: true };
+	return [
+		section("shape", [
+			row(
+				`${presetOf(a.type).label}`,
+				`${TYPES.length} to choose from`,
+				// Each in its own look (its colour, nothing worn), the same whatever this one's is: drawn once, kept.
+				TYPES.map((x) => choice(x.id, x.name, a.type === x.id, { ...plain(x.id), material: a.material }, () => set({ type: x.id }))),
+			),
+		]),
+		section("colour", [
+			<ui.box key="colour" style={{ gap: 10 }}>
+				{row("Colour", custom ? a.color : a.color === "" ? `Its own (${presetOf(a.type).label}'s)` : nameOf(COLORS, a.color), [
+					swatchOf("own", `Its own (${presetOf(a.type).label}'s)`, presetOf(a.type).color, a.color === "", () => set({ color: "" })),
+					...COLORS.map((c) => swatchOf(c.id, c.name, c.hex, a.color === c.id, () => set({ color: c.id }))),
+					// A colour of its own is dragged for (the box's press): a window before format 31 offers the colours alone.
+					ui.format < 31 ? null : (
+						<ui.box key="custom" style={{ width: 30, height: 30 }}>
+							<ui.pressable label="A colour of its own" tooltip="Custom" checked={custom} onClick={() => (custom ? undefined : set({ color: hex }))} style={{ ...swatch, backgroundImage: RAINBOW as never }}>
+								{custom ? <Ring /> : <ui.icon icon="plus" style={{ width: 14, height: 14, color: "#ffffff" }} />}
+							</ui.pressable>
+						</ui.box>
+					),
+				])}
+				{custom ? <ColorPicker value={a.color} onLive={(h) => (editing.color = h)} onChange={(h) => set({ color: h })} /> : null}
+			</ui.box>,
+			row("Tone", nameOf(TONES, a.tone), TONES.map((x) => choice("tone-" + x.id, x.name, a.tone === x.id, { ...a, tone: x.id }, () => set({ tone: x.id }), named))),
+			row("Material", nameOf(MATERIALS, a.material), MATERIALS.map((x) => choice("mat-" + x.id, x.name, a.material === x.id, { ...a, material: x.id }, () => set({ material: x.id }), named))),
+			a.material === "fabric" ? row("Fur", nameOf(FURS, a.fur), FURS.map((x) => choice("fur-" + x.id, x.name, a.fur === x.id, { ...a, fur: x.id }, () => set({ fur: x.id }), named))) : null,
+		]),
+		section("head", [
+			// Ears make a body of their own, whose fur would bake: shown in clay, which draws at once. A body drawn from a path of its own has none.
+			presetOf(a.type).path === undefined
+				? row(
+						"Ears",
+						nameOf(EARS, a.ears),
+						EARS.map((x) => choice("ears-" + x.id, x.name, a.ears === x.id, { ...a, ears: x.id, material: "smooth" }, () => set({ ears: x.id }))),
+					)
+				: null,
+			row(
+				"On top",
+				nameOf(TOPPERS, a.topper),
+				TOPPERS.map((x) => choice("top-" + x.id, x.name, a.topper === x.id, { ...a, topper: x.id }, () => set({ topper: x.id }))),
+			),
+		]),
+		section("face", [
+			row("Expression", nameOf(FACES, a.face), FACES.map((x) => choice("face-" + x.id, x.id === "eyes" ? "Calm" : "Smiling", a.face === x.id, { ...a, face: x.id }, () => set({ face: x.id }), { size: t + 16, zoom: true }))),
+			swatches("Eyes", a.eyes, { hex: "#1E1A33", name: "Ink" }, INKS.slice(1), (id) => set({ eyes: id })),
+			row(
+				"Nose",
+				nameOf(NOSES, a.nose),
+				NOSES.map((x) => choice("nose-" + x.id, x.name, a.nose === x.id, { ...a, nose: x.id }, () => set({ nose: x.id }), { size: t + 8, zoom: true })),
+			),
+			row(
+				"Cheeks",
+				nameOf(CHEEKS, a.cheeks),
+				CHEEKS.map((x) => choice("cheeks-" + x.id, x.name, a.cheeks === x.id, { ...a, cheeks: x.id }, () => set({ cheeks: x.id }), { size: t + 8, zoom: true })),
+			),
+			row("Brows and lashes", [nameOf(BROWS, a.brows), a.lashes ? "lashes" : ""].filter(Boolean).join(", "), [
+				...BROWS.map((x) => choice("brows-" + x.id, x.name, a.brows === x.id, { ...a, brows: x.id }, () => set({ brows: x.id }), { size: t + 8, zoom: true })),
+				choice("lashes", "Lashes", a.lashes, { ...a, lashes: true }, () => change((b) => ({ ...b, lashes: !b.lashes })), { size: t + 8, zoom: true }),
+			]),
+		]),
+		section("wear", [
+			row(
+				"Hat",
+				nameOf(HATS, a.hat),
+				HATS.map((x) => choice("hat-" + x.id, x.id === "none" ? "No hat" : x.name, a.hat === x.id, { ...a, hat: x.id }, () => set({ hat: x.id }))),
+			),
+			row(
+				"Glasses",
+				nameOf(GLASSES, a.glasses),
+				GLASSES.map((x) => choice("glasses-" + x.id, x.id === "none" ? "No glasses" : x.name, a.glasses === x.id, { ...a, glasses: x.id }, () => set({ glasses: x.id }))),
+			),
+			row("Extras", [a.headphones ? "Headphones" : "", a.bowTie ? "Bow tie" : ""].filter(Boolean).join(", ") || "None", [
+				choice("headphones", "Headphones", a.headphones, { ...a, headphones: true }, () => change((b) => ({ ...b, headphones: !b.headphones }))),
+				choice("bowtie", "Bow tie", a.bowTie, { ...a, bowTie: true }, () => change((b) => ({ ...b, bowTie: !b.bowTie }))),
+			]),
+			swatches("Their colour", a.accent, { hex: "#27272b", name: "Soft black" }, COLORS, (id) => set({ accent: id })),
+		]),
+	];
 }
 
 // ---- The studio ----
@@ -330,7 +359,6 @@ function Studio(): Child {
 	const draft = !!handBack;
 	const small = phone.on;
 	const mood = MOODS.find((m) => m.id === editing.mood) ?? MOODS[0]!;
-	const tab = TABS.find((x) => x.id === editing.tab) ?? TABS[0]!;
 	const tools = (
 		<ui.box key="tools" style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
 			<ui.button kind="secondary" size="sm" icon="dice" onClick={() => change(() => generate(editing.name || "bot", Math.floor(Math.random() * 1e9)))}>
@@ -342,12 +370,7 @@ function Studio(): Child {
 			<ui.iconButton icon="history" label="Back to how it was" disabled={!editing.start || same(editing.start, a)} onClick={() => editing.start && change(() => ({ ...editing.start! }))} />
 		</ui.box>
 	);
-	const moods = (
-		<ui.box key="moods" style={{ gap: 6, alignItems: small ? "flex-start" : "center" }}>
-			<ui.segmented label="How it's shown" value={editing.mood} options={MOODS.map((m) => ({ value: m.id, label: "", icon: m.icon, name: m.name }))} onChange={(v) => (editing.mood = v as Mood)} />
-			<ui.text style={{ ...faint }}>{mood.says}</ui.text>
-		</ui.box>
-	);
+	const moods = <ui.text key="moods" style={{ ...faint, alignSelf: small ? "flex-start" : "center" }}>{mood.says}</ui.text>;
 	const who = (
 		<ui.box key="who" style={{ gap: 10 }}>
 			<ui.box style={{ gap: 6 }}>
@@ -358,13 +381,6 @@ function Studio(): Child {
 				<ui.text style={label}>Role</ui.text>
 				<ui.field key="role" value={editing.role} placeholder="Feature lead, keeps the apps healthy…" onChange={(v) => (editing.role = v)} />
 			</ui.box>
-		</ui.box>
-	);
-	const tabs = (
-		<ui.box key="tabs" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-			<ui.segmented label="Customize" value={editing.tab} options={TABS.map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => (editing.tab = v as Part)} />
-			<ui.spacer />
-			<ui.iconButton icon="dice" label={`Shuffle its ${tab.name.toLowerCase()}`} onClick={() => change((b) => shuffled(b, tab.id, Math.floor(Math.random() * 1e9)))} />
 		</ui.box>
 	);
 	const list = (
@@ -391,11 +407,11 @@ function Studio(): Child {
 				<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
 					<Stage a={shown} side={132} size={84} />
 					<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 10 }}>
+						{moodButtons()}
 						{moods}
 						{tools}
 					</ui.box>
 				</ui.box>
-				{tabs}
 				{list}
 				{draft ? null : who}
 				{footer}
@@ -411,10 +427,7 @@ function Studio(): Child {
 					<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 					{who}
 				</ui.box>
-				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 14 }}>
-					{tabs}
-					{list}
-				</ui.box>
+				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{list}</ui.box>
 			</ui.box>
 			{footer}
 		</ui.box>

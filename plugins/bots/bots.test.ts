@@ -174,8 +174,6 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.see("At rest, between jobs");
 	await w.click("Star");
 	await w.see("A plush star with a beanie");
-	await w.click("Colour");
-	await w.see("Material");
 	await w.click("Pink");
 	await w.see("A plush pink star with a beanie");
 	await w.screenshot("bots-studio", { delay: 3000 });
@@ -194,8 +192,8 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	await w.click("Customize");
 	await w.see("Role");
-	await w.click("Wear");
-	await w.see("Hat");
+	// Every choice in one scroll: what it wears at its end.
+	await w.scroll("Shape", 0, 1600);
 	await w.click("Beret");
 	await w.see("A plush pink star with a beret");
 	// Undone and done again.
@@ -203,9 +201,9 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await t.until(async () => !(await w.texts()).includes("A plush pink star with a beret"), { what: "the beret undone" });
 	await w.click("Redo");
 	await w.see("A plush pink star with a beret");
+	await w.screenshot("bots-studio-wear", { delay: 3000 });
 	// A colour of its own: the hue dragged along its bar, chosen as it lets go.
-	await w.click("Colour");
-	await w.see("Material");
+	await w.scroll("Hat", 0, -1600);
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.scroll("Saturation and brightness", 0, 200);

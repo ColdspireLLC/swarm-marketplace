@@ -37,7 +37,7 @@ const DPR = 2;
 export const LOOP_MS = 2040;
 export const LOOP_FRAMES = 30;
 /** Drawing's version, in each picture's key: a new renderer draws them again. */
-const VERSION = "ba0.2.2-c2";
+const VERSION = "ba0.2.2-c3";
 
 /** Whether canvas.wasm is loaded; why not, if it couldn't be. */
 export const drawing = ui.store({ ready: false, failed: "" });
@@ -117,7 +117,10 @@ function headOf(a: Pick<Avatar, "type">): Head {
 	const [l, r] = row(below);
 	const mid = Math.round((((unit(top) + 50) / 2 + 50 / 2) * N) / SPAN);
 	const [ml, mr] = row(Math.min(N - 1, mid));
-	h = { top: unit(top), left: unit(l), right: unit(r + 1), sideL: unit(ml), sideR: unit(mr + 1), mid: unit(mid) };
+	// Its crown: the first row filled down its middle (where a topper stands), below the ears' tips when they're near it.
+	let crown = top;
+	for (let y = top; y < N; y++) if (at(N / 2 - 1, y) || at(N / 2, y)) ((crown = y), (y = N));
+	h = { top: unit(top), crown: unit(crown), left: unit(l), right: unit(r + 1), sideL: unit(ml), sideR: unit(mr + 1), mid: unit(mid) };
 	heads.set(a.type, h);
 	return h;
 }
@@ -214,7 +217,27 @@ const cellOf = (css: number, dpr = DPR) => Math.round(Math.round(css * OVERSCAN)
 const LOOP_CELL = 144;
 const loopDpr = (css: number) => Math.min(DPR, LOOP_CELL / Math.round(css * OVERSCAN));
 
-function frame(g: Ctx, css: number, pose: unknown, cfg: { dpr: number }) {
+/**
+ * A loop's frame, in points: as wide as a still's, and taller by its
+ * head, the room above it a hop takes (a hat at the top of one left the
+ * frame); the bot drawn that much lower in it.
+ */
+export function loopFrame(css: number) {
+	const w = Math.round(css * OVERSCAN);
+	const h = Math.round(css * (OVERSCAN + LOOP_HEAD));
+	return { w, h, head: h - w };
+}
+const LOOP_HEAD = 0.3;
+
+function frame(g: Ctx, css: number, pose: unknown, cfg: { dpr: number }, head = 0) {
+	if (head) {
+		// Drawn lower, by the context's transform (draw takes its base from it without cfg.dpr), the room above cleared too.
+		g.setTransform(1, 0, 0, 1, 0, 0);
+		g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+		g.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, head * cfg.dpr);
+		(draw as (...a: unknown[]) => void)(g, css, pose, { ...cfg, dpr: undefined });
+		return;
+	}
 	g.setTransform(cfg.dpr, 0, 0, cfg.dpr, 0, 0);
 	(draw as (...a: unknown[]) => void)(g, css, pose, cfg);
 }
@@ -239,10 +262,11 @@ async function drawStill(a: Avatar, css: number, kind: Kind, standIn: boolean): 
 }
 
 /** The working loop's frames, in a sheet of rows of cols, as a PNG. */
-async function drawLoop(a: Avatar, css: number): Promise<Uint8Array> {
-	const dpr = loopDpr(css), cell = cellOf(css, dpr), cols = loopCols();
-	const sheet = new OffscreenCanvas(cell * cols, cell * Math.ceil(LOOP_FRAMES / cols));
-	const c = new OffscreenCanvas(cell, cell);
+async function drawLoop(a: Avatar, css: number, first = false): Promise<Uint8Array> {
+	const dpr = loopDpr(css), cols = loopCols(), f = loopFrame(css);
+	const [w, h] = [Math.round(f.w * dpr), Math.round(f.h * dpr)];
+	const sheet = new OffscreenCanvas(w * cols, h * Math.ceil(LOOP_FRAMES / cols));
+	const c = new OffscreenCanvas(w, h);
 	try {
 		const cfg = config(a, false, dpr);
 		const sim = new Sim(seedOf(a), "working") as unknown as { update(dt: number): void; pose: unknown; hopCount: number; hopPhase: number };
@@ -257,10 +281,11 @@ async function drawLoop(a: Avatar, css: number): Promise<Uint8Array> {
 		const dt = LOOP_MS / 1000 / LOOP_FRAMES;
 		takeMissed();
 		for (let i = 0; i < LOOP_FRAMES; i++) {
-			frame(g, css, sim.pose, cfg);
+			frame(g, css, sim.pose, cfg, f.head);
 			if (takeMissed()) throw new NotBaked();
-			if (urgent()) throw new GaveWay();
-			sg.drawImage(c, (i % cols) * cell, Math.floor(i / cols) * cell);
+			// A loop gives way to a still waiting, unless it goes first.
+			if (!first && urgent()) throw new GaveWay();
+			sg.drawImage(c, (i % cols) * w, Math.floor(i / cols) * h);
 			for (let k = 0; k < 4; k++) sim.update(dt / 4);
 			await tick();
 		}
@@ -284,7 +309,7 @@ const seedOf = (a: Avatar) => {
 
 /** What changes a picture of a. */
 const lookKey = (a: Avatar) => [a.type, a.color, a.tone, a.material, a.material === "fabric" ? a.fur : "", a.ears, a.topper, a.face, a.eyes, a.nose, a.cheeks, a.brows, a.lashes ? 1 : 0, a.hat, a.glasses, a.headphones ? 1 : 0, a.bowTie ? 1 : 0, a.accent].join("|");
-export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind}|${css}`;
+export const keyOf = (a: Avatar, css: number, kind: Kind) => `${VERSION}|${lookKey(a)}|${kind === "loop" ? "loop-h" : kind}|${css}`;
 
 interface Job {
 	key: string;
@@ -293,8 +318,12 @@ interface Job {
 	kind: Kind;
 	/** Looked for on disk already. */
 	checked?: boolean;
+	/** Before the rest (picture's first): the studio's stage. */
+	first?: boolean;
 }
 const queue: Job[] = [];
+/** How many the render going on has asked for so far (picture): they go in that order. */
+let batch = 0;
 const queued = new Set<string>();
 let pumping = false;
 
@@ -329,7 +358,7 @@ function keep(key: string, png: Uint8Array) {
  * it lands). A still that waits for its type's fur meanwhile shows the
  * smooth look, under the key's standIn; exact, nothing but the picture.
  */
-export function picture(a: Avatar, css: number, kind: Kind, exact = false): Uint8Array | string | null {
+export function picture(a: Avatar, css: number, kind: Kind, exact = false, first = false): Uint8Array | string | null {
 	const key = keyOf(a, css, kind);
 	// One that ships drawn: a file of the plugin's, which the window reads.
 	const file = BUNDLED[key];
@@ -339,10 +368,25 @@ export function picture(a: Avatar, css: number, kind: Kind, exact = false): Uint
 	if (!ui.untracked(() => queued.has(key))) {
 		queued.add(key);
 		// The latest asked first: what was just shown. Those asked for long ago and not made yet (a dialog's tiles in a colour since changed) go.
-		queue.unshift({ key, a: { ...a }, css, kind });
+		// Behind those that go first, ahead of the rest, and after what the same render asked for before it: a render's asks in the order it shows them, the top of a dialog first.
+		const rest = queue.findIndex((j) => !j.first);
+		const at = first ? 0 : (rest === -1 ? queue.length : rest) + batch;
+		if (!first) {
+			if (!batch) setTimeout(() => (batch = 0), 0);
+			batch++;
+		}
+		queue.splice(Math.min(at, queue.length), 0, { key, a: { ...a }, css, kind, first });
 		for (const old of queue.splice(QUEUE_MAX)) queued.delete(old.key);
 		void pump();
-	}
+	} else if (first)
+		ui.untracked(() => {
+			// Asked for before as one of the rest: first now.
+			const i = queue.findIndex((j) => j.key === key);
+			if (i > 0) {
+				const [j] = queue.splice(i, 1);
+				queue.unshift({ ...j!, first: true });
+			}
+		});
 	if (kind === "loop" || exact) return null;
 	return meanwhile(a, css, kind);
 }
@@ -382,17 +426,29 @@ const KEPT_BYTES = 48 << 20;
 /** Only the newest this many ask for a bake: a dialog of tiles asking for every type's fur at once would hold back the one just made for minutes. */
 const BAKING = 6;
 
-/** The next to do: a picture kept on disk, a stand-in for a still that has none, then one whose material is baked (stills before loops); null to wait for a bake. */
+/** The next to do: what goes first, through to its picture; a picture kept on disk; a stand-in for one of the newest whose bake is under way; then one whose material is baked (stills before loops); null to wait for a bake. */
 function next(): { job: Job; standIn: boolean } | null {
+	// Those that go first, through to their picture, before the rest is looked at: a stage over its dozens of tiles.
+	for (const job of queue) {
+		if (!job.first) break;
+		if (!job.checked) return { job, standIn: false };
+		if (ready(job.a, deviceOf(job))) return { job, standIn: false };
+		if (job.kind !== "loop" && !shown.has(job.key + "~")) return { job, standIn: true };
+	}
 	for (const job of queue) if (!job.checked) return { job, standIn: false };
-	for (const job of queue) if (job.kind !== "loop" && !shown.has(job.key + "~") && !baked.has(tierKey(job.a, deviceOf(job)))) return { job, standIn: true };
+	// A stand-in for those whose bake is under way (the newest few): the rest wait their turn as they are.
 	const asking = queue.slice(0, BAKING);
+	for (const job of asking) if (job.kind !== "loop" && !shown.has(job.key + "~") && !baked.has(tierKey(job.a, deviceOf(job)))) return { job, standIn: true };
 	for (const kind of ["still", "loop"]) for (const job of queue) if ((kind === "loop") === (job.kind === "loop") && (asking.includes(job) ? ready(job.a, deviceOf(job)) : baked.has(tierKey(job.a, deviceOf(job))))) return { job, standIn: false };
 	return null;
 }
 
 /** Whether a still waits: a loop being drawn gives way to it. */
-const urgent = () => queue.some((j) => j.kind !== "loop" && (!j.checked || !shown.has(j.key + "~") || baked.has(tierKey(j.a, deviceOf(j)))));
+const urgent = () => {
+	// Only one next would do now: one waiting its turn for a bake can't be served, and a loop that gave way to it would give way forever.
+	const asking = queue.slice(0, BAKING);
+	return queue.some((j) => j.kind !== "loop" && (!j.checked || (asking.includes(j) && !shown.has(j.key + "~")) || baked.has(tierKey(j.a, deviceOf(j)))));
+};
 
 /** Thrown by a loop that gave way: it's drawn again after. */
 class GaveWay extends Error {}
@@ -454,7 +510,7 @@ async function fromDisk(job: Job): Promise<boolean> {
 }
 
 async function make(job: Job) {
-	const png = job.kind === "loop" ? await drawLoop(job.a, job.css) : await drawStill(job.a, job.css, job.kind, false);
+	const png = job.kind === "loop" ? await drawLoop(job.a, job.css, job.first) : await drawStill(job.a, job.css, job.kind, false);
 	keep(job.key, png);
 	shown.delete(job.key + "~");
 	const d = await database().catch(() => null);

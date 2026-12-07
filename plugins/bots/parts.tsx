@@ -3,7 +3,7 @@
 // thread's row, and the projects' names.
 import { call, ui, type Child, type IconName, type Style } from "swarm";
 import type { Avatar } from "./avatar";
-import { drawing, isFresh, LOOP_FRAMES, LOOP_MS, loopCols, meanwhile, nearPicture, OVERSCAN, picture, silhouette } from "./render";
+import { drawing, isFresh, LOOP_FRAMES, LOOP_MS, loopCols, loopFrame, meanwhile, nearPicture, OVERSCAN, picture, silhouette } from "./render";
 import { crew, needsYou, own, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
@@ -57,15 +57,15 @@ const WOBBLE = { keyframes: { "0%": { transform: "rotate(0deg)" }, "15%": { tran
 const held = new Map<string, Uint8Array | string>();
 
 const steps = new Map<string, Style["animation"]>();
-/** The loop's sheet stepped through, a frame at a time, for frames cell points a side, from frame phase on: a row of bots doesn't hop in step. */
-function play(cell: number, phase: number): Style["animation"] {
-	let a = steps.get(`${cell}/${phase}`);
+/** The loop's sheet stepped through, a frame at a time, for frames w by h points, from frame phase on: a row of bots doesn't hop in step. */
+function play(w: number, h: number, phase: number): Style["animation"] {
+	let a = steps.get(`${w}x${h}/${phase}`);
 	if (!a) {
 		const cols = loopCols();
 		const keyframes: { [at: string]: { transform: string } } = {};
 		const at = (j: number) => {
 			const i = (j + phase) % LOOP_FRAMES;
-			return { transform: `translate(${-(i % cols) * cell}px, ${-Math.floor(i / cols) * cell}px)` };
+			return { transform: `translate(${-(i % cols) * w}px, ${-Math.floor(i / cols) * h}px)` };
 		};
 		for (let i = 0; i < LOOP_FRAMES; i++) {
 			// Held for its share, then the next at once.
@@ -74,7 +74,7 @@ function play(cell: number, phase: number): Style["animation"] {
 		}
 		keyframes["100%"] = at(LOOP_FRAMES - 1);
 		a = { keyframes, duration: LOOP_MS, iterationCount: "infinite", easing: "linear" } as Style["animation"];
-		steps.set(`${cell}/${phase}`, a);
+		steps.set(`${w}x${h}/${phase}`, a);
 	}
 	return a;
 }
@@ -95,9 +95,10 @@ const phaseOf = (a: Avatar) => {
  * dimming (a preview of how it looks in each mood). Hold names a place
  * that shows one look after another (the studio's stage): there, while a
  * new look is drawn, the same look drawn at another size shows larger, or
- * else the last look stays, rather than its outline.
+ * else the last look stays, rather than its outline. First puts its
+ * pictures before any others waiting (the stage's, over its tiles').
  */
-export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string }) {
+export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold, first }: { avatar: Avatar; size?: number; mood?: Mood; still?: boolean; bare?: boolean; hold?: string; first?: boolean }) {
 	const cell = Math.round(size * OVERSCAN);
 	const off = Math.round((size - cell) / 2);
 	const moving = !still && mood === "working";
@@ -105,21 +106,22 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold 
 	// One just made, larger than a mark, is fetched hidden while what showed before stays: the window shows a grey box while it fetches one.
 	let warmLoop: Uint8Array | string | null = null;
 	let warmStill: Uint8Array | string | null = null;
-	let loop = moving ? picture(avatar, size, "loop") : null;
+	let loop = moving ? picture(avatar, size, "loop", false, first) : null;
 	if (loop && size > 32 && isFresh(avatar, size, "loop")) [warmLoop, loop] = [loop, null];
-	let src = loop ? null : picture(avatar, size, kind, true);
+	let src = loop ? null : picture(avatar, size, kind, true, first);
 	if (src && size > 32 && isFresh(avatar, size, kind)) [warmStill, src] = [src, null];
 	if (!loop && !src) src = (hold ? (nearPicture(avatar, kind, size) ?? held.get(`${hold}/${size}`)) : null) ?? meanwhile(avatar, size, kind);
 	if (hold && src) held.set(`${hold}/${size}`, src);
-	const sheet = { width: cell * loopCols(), height: cell * Math.ceil(LOOP_FRAMES / loopCols()) };
+	const lf = loopFrame(size);
+	const sheet = { width: lf.w * loopCols(), height: lf.h * Math.ceil(LOOP_FRAMES / loopCols()) };
 	const dot = Math.max(7, Math.round(size * 0.26));
 	const box: Style = { position: "absolute", left: off, top: off, width: cell, height: cell, overflow: "hidden" };
 	return (
 		<ui.box label="" style={{ width: size, height: size, flexShrink: 0, position: "relative" }}>
 			{loop ? (
-				<ui.box style={box}>
-					{/* The sheet in a box its size (an image is never wider than what holds it), moved a frame at a time under the clip. */}
-					<ui.box style={{ position: "absolute", left: 0, top: 0, ...sheet, animation: play(cell, phaseOf(avatar)) }}>
+				<ui.box style={{ ...box, top: off - lf.head, width: lf.w, height: lf.h }}>
+					{/* The sheet in a box its size (an image is never wider than what holds it), moved a frame at a time under the clip; its frames have room above for the hop. */}
+					<ui.box style={{ position: "absolute", left: 0, top: 0, ...sheet, animation: play(lf.w, lf.h, phaseOf(avatar)) }}>
 						<ui.image src={loop} alt="" style={sheet} />
 					</ui.box>
 				</ui.box>

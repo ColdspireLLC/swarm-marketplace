@@ -28,11 +28,16 @@ work, and keeps rules and notes on how it's done.
   and the form that makes one both open: the character on a stage,
   breathing at rest, beside its choices, so what a choice does shows as
   it's made; the stage also shows it at work, needing you or asleep, as
-  Bots will. Shuffle makes a whole new look, each tab's dice its own part
-  of one (`shuffled`); Undo, Redo, and back to how it was. Its choices are
-  in five tabs (shape, colour, head, face, what it wears), each drawn as
-  the bot would look with it. While a new look is drawn the stage keeps
-  the last, or the same look at another size, never its outline. A bot
+  Bots will (round buttons on its floor). Shuffle makes a whole new look,
+  each part's dice a new one of that part (`shuffled`); Undo, Redo, and
+  back to how it was. Its choices are one scroll beside the stage, in five
+  parts (shape, colour and finish, head, face, what it wears), every one a
+  picture of the bot as it would look with it, named under it where the
+  picture can't say (tone, material, fur): no pills of words. While a new
+  look is drawn the stage keeps the last, or the same look at another
+  size, never its outline, and a tile its last picture; the stage's
+  pictures are made before its tiles', and a render's in the order it
+  shows them. A bot
   kept before these is given the nearest, its ears, antenna, nose and
   smile kept (`avatarOf`).
 
@@ -60,7 +65,9 @@ work, and keeps rules and notes on how it's done.
   still per state (idle, turned a little; worried, its brows up, when it
   needs the user; asleep), and for a bot at work
   its hop, three hops round (the third spins), thirty frames in a sheet
-  the window steps through (`BotAvatar`, `parts.tsx`), as a sprite. A
+  the window steps through (`BotAvatar`, `parts.tsx`), as a sprite; its
+  frames taller than a still's, with room above for a hat at the top of
+  a hop (`loopFrame`). A
   still takes about a tenth of a second, a loop a second or two; until a
   still is there its outline in its colour shows (`silhouette`), and
   until a loop is, its still. Only the six asked for last bake:
