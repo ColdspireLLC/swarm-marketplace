@@ -533,16 +533,37 @@ const WIN_ACTIONS: Record<string, string> = {
 };
 
 /**
- * The user's session bus, where GNOME's Mutter is, for the Linux helper
- * alone: what runs it may have none, or have it "disabled:" on purpose
- * (swarm serve does, to keep its secrets out of GNOME's keyring).
+ * The user's desktop session, for the Linux helper alone: what runs it
+ * may have no session bus, or have it "disabled:" on purpose (swarm serve
+ * does, to keep its secrets out of GNOME's keyring), and no display. The
+ * bus is the user's own; the display is what the session told systemd
+ * (as GNOME does), else the Wayland socket there. What it's given, it keeps.
  */
-export const LINUX_BUS = String.raw`
+export const LINUX_SESSION = String.raw`
 uid = os.getuid()
 if not os.environ.get("XDG_RUNTIME_DIR"):
     os.environ["XDG_RUNTIME_DIR"] = "/run/user/%d" % uid
 if not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip() or os.environ["DBUS_SESSION_BUS_ADDRESS"].startswith("disabled:"):
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/bus" % os.environ["XDG_RUNTIME_DIR"]
+if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
+    try:
+        shown = subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        shown = ""
+    for line in shown.splitlines():
+        k, _, v = line.partition("=")
+        # A login's "tty" (ssh's) isn't a desktop's type: the session's says which.
+        if k in ("WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP") and v and (not os.environ.get(k) or k == "XDG_SESSION_TYPE"):
+            os.environ[k] = v
+    if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
+        try:
+            sockets = sorted(f for f in os.listdir(os.environ["XDG_RUNTIME_DIR"]) if f.startswith("wayland-") and not f.endswith(".lock"))
+        except OSError:
+            sockets = []
+        if sockets:
+            os.environ["WAYLAND_DISPLAY"] = sockets[0]
+if os.environ.get("WAYLAND_DISPLAY") and os.environ.get("XDG_SESSION_TYPE") not in ("wayland", "x11"):
+    os.environ["XDG_SESSION_TYPE"] = "wayland"
 `;
 
 /**
@@ -553,14 +574,14 @@ if not os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").strip() or os.environ["DBU
  * front, so the sensitive apps aren't known there.
  */
 export const LINUX_PY = String.raw`
-import json, os, signal, subprocess, sys, tempfile, time, base64
+import json, os, shutil, signal, subprocess, sys, tempfile, time, base64
 
 def answer(o):
     print(json.dumps(o)); sys.stdout.flush()
 
 p = json.loads(sys.argv[1])
 action, arg = p.get("action"), p.get("arg")
-${LINUX_BUS}TMP = tempfile.gettempdir()
+${LINUX_SESSION}TMP = tempfile.gettempdir()
 REC = os.path.join(TMP, "swarm-test-machines.mp4")
 NAMED = {"return": 0xff0d, "enter": 0xff0d, "escape": 0xff1b, "esc": 0xff1b, "tab": 0xff09, "backspace": 0xff08,
          "delete": 0xffff, "space": 0x20, "up": 0xff52, "down": 0xff54, "left": 0xff51, "right": 0xff53,
@@ -598,13 +619,17 @@ def mutter():
     except Exception:
         return None
 
+def need_gst():
+    if not shutil.which("gst-launch-1.0"):
+        raise Exception("GStreamer isn't installed: gstreamer1.0-tools and gstreamer1.0-pipewire (Debian and Ubuntu's names)")
+
 class Session:
     """A RemoteDesktop session with its screen's stream, as long as an action needs."""
     RD, SC, DC = "org.gnome.Mutter.RemoteDesktop", "org.gnome.Mutter.ScreenCast", "org.gnome.Mutter.DisplayConfig"
 
     def __init__(self, conn):
         from gi.repository import GLib
-        self.conn, self.GLib = conn, GLib
+        self.conn, self.GLib, self.devices = conn, GLib, set()
         _, monitors, logical, _ = self.call(self.DC, "/org/gnome/Mutter/DisplayConfig", self.DC, "GetCurrentState").unpack()
         primary = [lm[5][0][0] for lm in logical if lm[4] and lm[5]]
         # A real monitor, the primary first; else a virtual one already there (a headless GNOME's, as
@@ -646,6 +671,7 @@ class Session:
 
     def frame(self):
         out = os.path.join(TMP, "swarm-shot-%d.jpg" % os.getpid())
+        need_gst()
         # The stream's first frame: it sends more only as the screen changes.
         r = subprocess.run(["gst-launch-1.0", "-q", "pipewiresrc", "path=%d" % self.node, "always-copy=true", "num-buffers=1", "!", "videoconvert", "!", "jpegenc", "quality=85", "!", "multifilesink", "location=" + out], capture_output=True, timeout=30)
         if r.returncode != 0 or not os.path.exists(out):
@@ -654,16 +680,33 @@ class Session:
         os.remove(out)
         return data
 
+    def ready(self, device):
+        # Mutter makes the session's pointer and keyboard on their first event, and apps take a new one a moment
+        # later: on a GNOME with none of its own (headless), a click or key sent with it would be lost.
+        if device in self.devices:
+            return
+        self.devices.add(device)
+        if device == "pointer":
+            self.rd_call("NotifyPointerMotionRelative", (0.0, 0.0), "(dd)")
+        else:
+            self.rd_call("NotifyKeyboardKeysym", (0xffe1, True), "(ub)")
+            self.rd_call("NotifyKeyboardKeysym", (0xffe1, False), "(ub)")
+        time.sleep(0.3)
+
     def move(self, x, y):
+        self.ready("pointer")
         self.rd_call("NotifyPointerMotionAbsolute", (self.stream, float(x), float(y)), "(sdd)")
 
     def button(self, b, down):
+        self.ready("pointer")
         self.rd_call("NotifyPointerButton", (b, down), "(ib)")
 
     def key(self, k, down):
+        self.ready("keyboard")
         self.rd_call("NotifyKeyboardKeysym", (k, down), "(ub)")
 
     def scroll(self, n):
+        self.ready("pointer")
         self.rd_call("NotifyPointerAxisDiscrete", (0, int(n)), "(ui)")
 
 class X11:
@@ -737,6 +780,7 @@ def drive(d, steps):
 
 def record_serve(seconds):
     """Held by recordStart, detached: the session lives while GStreamer writes, until SIGINT or its time."""
+    need_gst()
     d = Session(mutter())
     enc = "x264enc tune=zerolatency speed-preset=veryfast" if subprocess.run(["gst-inspect-1.0", "x264enc"], capture_output=True).returncode == 0 else "openh264enc"
     w, h = d.size
@@ -786,9 +830,12 @@ try:
                 answer({"id": comm, "name": name})
         else:
             answer({})
+    elif action == "describe" and os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        # On Wayland a window says where things are within itself, not on the screen, and GNOME doesn't
+        # say where the window is: no elements to click by.
+        answer({"elements": [], "relative": True})
     elif action == "describe":
-        # AT-SPI: the active window's elements. On Wayland a window says where things are within itself,
-        # not on the screen: the window's place, from its own frame, is added where it's known.
+        # AT-SPI: the active window's elements.
         import gi
         gi.require_version("Atspi", "2.0")
         from gi.repository import Atspi
@@ -821,7 +868,7 @@ try:
         if active is None:
             raise Exception("no window is active, or its app gives no accessibility (AT-SPI)")
         walk(active, 0)
-        answer({"elements": out, "app": active.get_name(), "relative": os.environ.get("XDG_SESSION_TYPE") == "wayland"})
+        answer({"elements": out, "app": active.get_name()})
     elif action == "launch":
         child = subprocess.Popen([arg["app"]] + (arg.get("args") or []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         answer({"said": "Launched %s." % arg["app"], "pid": child.pid})

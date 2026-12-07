@@ -24,11 +24,12 @@ The machines come from six drivers, each turned on in the settings:
     blocks one that does all at once). Swarm's machine has to run in the
     signed-in desktop, not as a service; recording needs `ffmpeg`.
   - Linux: on GNOME (Wayland or X11), Mutter's remote desktop over D-Bus
-    with GStreamer; elsewhere on X11, `xdotool` and ImageMagick. A
-    headless GNOME's existing virtual monitor is used, never one of its
-    own. Wayland doesn't say which app is in front, so sensitive apps
-    aren't caught there; X11 does, through `xdotool`. A driver that can
-    tell which app is in front and fails to counts it as a sensitive one.
+    with GStreamer (`gstreamer1.0-tools` and `gstreamer1.0-pipewire`);
+    elsewhere on X11, `xdotool` and ImageMagick. A headless GNOME's
+    existing virtual monitor is used, never one of its own. Wayland
+    doesn't say which app is in front, so sensitive apps aren't caught
+    there; X11 does, through `xdotool`. A driver that can tell which app
+    is in front and fails to counts it as a sensitive one.
 - **bb**: the machines bb's own test-machines plugin has (a Mac, a Linux
   desktop, a Windows VM and the registered phones), through `bb
   test-machines`. In a bb thread they take bb's
