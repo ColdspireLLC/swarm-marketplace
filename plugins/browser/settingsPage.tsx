@@ -2,7 +2,7 @@
 // what each keeps, the sign-ins it copies from the user's own browser,
 // and how pages open. The settings are plugin.json's, hidden from the
 // plain list, which this page lays out beside what they're about.
-import { settings, ui, type Child, type IconName } from "swarm";
+import { settings, ui, type Child, type IconName, type Style } from "swarm";
 import { clearWindowData, addProfile, allViews, chooseProfile, chosenProfile, DEFAULT, isRunning, message, PageError, profileFolder, profileOf, profiles, removeProfile, retry, state, stopBrowser, view, type Profile } from "./browser";
 import { ChromiumError, clearProfile, download, kept, profileSize, removeDownloaded, sweepDownloaded } from "./chromium";
 import { importFrom, ImportError, importSaid, sources, type Place, type Source } from "./import";
@@ -55,7 +55,7 @@ async function run(what: string, fn: () => Promise<unknown>) {
 /** Whether the page is drawn on a phone (args.compact): its cards a phone's, a wide control under its row's words. */
 let compact = false;
 /** A card's fill, as Swarm's settings cards: the background a shade toward the text, a little more on a phone. */
-const card = () => `color-mix(in srgb, text ${compact ? 5 : 4}%, transparent)`;
+const card = (): Style["backgroundColor"] => `color-mix(in srgb, text ${compact ? 5 : 4}%, transparent)`;
 
 /** A row's mark: its icon plain, beside the row's first line, as Swarm's settings rows have it. */
 const MARK = { width: 16, height: 18, alignItems: "center", justifyContent: "center", flexShrink: 0, alignSelf: "flex-start" } as const;
