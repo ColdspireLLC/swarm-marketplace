@@ -335,7 +335,9 @@ export async function describe(thread: string, platform: string | undefined, o: 
 }
 
 /** Swarm's way into a slot's screen, where this Swarm drives a device's screen (swarm.machines.screen); null where it can't. */
-const screenOfSlot = (s: Slot, w: Where) => (w.ssh ? null : hw.screenOf(w.machine ?? "server", s.platform === "ios" ? info(s).udid : info(s).serial));
+// Android's goes without where Swarm lists none: adb's input does.
+const screenOfSlot = async (s: Slot, w: Where) =>
+	w.ssh ? null : s.platform === "ios" ? hw.screenOf(w.machine ?? "server", info(s).udid) : hw.screenOf(w.machine ?? "server", info(s).serial).catch(() => null);
 
 /** What an iOS simulator needs that this Swarm hasn't: said to the agent, with what it can do meanwhile. */
 const NEEDS_SWARM = "This Swarm can't drive or read an iOS simulator's screen itself yet (a newer Swarm does, swarm!1029): sim_capture, sim_app and sim_device work meanwhile; tell the user it needs updating.";
@@ -343,7 +345,7 @@ const NEEDS_SWARM = "This Swarm can't drive or read an iOS simulator's screen it
 /** The screen as named elements: Swarm's own reading of a simulator (describe), uiautomator on Android. */
 async function elementsOf(s: Slot, w: Where): Promise<Element[]> {
 	if (s.platform === "android") return android.describe(w, await sdkOf(w), info(s).serial!);
-	const scr = screenOfSlot(s, w);
+	const scr = await screenOfSlot(s, w);
 	if (!scr || !hw.canDescribe(scr)) throw new SimError(NEEDS_SWARM.replace("drive or read", "read"));
 	return hw.describe(scr, () => shoot(s, w));
 }
@@ -442,7 +444,7 @@ async function hidStep(scr: hw.DeviceScreen, step: string, size: () => Promise<{
 export async function drive(thread: string, platform: string | undefined, steps: string[], o: { capture?: boolean; wait?: number }): Promise<Out> {
 	const { v: data, slot, intro } = await withSim(thread, platform, o, async (s, w) => {
 		steps = await placed(s, w, steps);
-		const scr = screenOfSlot(s, w);
+		const scr = await screenOfSlot(s, w);
 		if (!scr && s.platform === "ios") throw new SimError(NEEDS_SWARM);
 		// The screenshot's size the agent's points are in: the last one taken, else one now; again after a turn.
 		const known: { size: { width: number; height: number } | null } = { size: null };
