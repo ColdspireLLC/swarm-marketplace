@@ -2003,6 +2003,13 @@ test("a phone's bar has the workspace, a tap from another, and still while one w
 	await w.key("Back");
 	await w.gone("Cancel");
 	await w.see("Fix the login redirect");
+
+	// A project picked is a section switched to, as the sidebar's, not a
+	// page over All projects: Back leaves Flux, which opens again at it
+	// (Swarm's TestPhoneNavPaths).
+	await w.click("Project: All projects");
+	await w.click("Alpha");
+	await w.see("Project: Alpha");
 	await w.key("Back");
 	await w.gone("Fix the login redirect");
 });
