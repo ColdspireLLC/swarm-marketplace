@@ -86,32 +86,46 @@ work, and keeps rules and notes on how it's done.
   above was found.
 
   It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
-  and the form that makes one both open: the character on a stage,
-  breathing at rest, beside its choices, so what a choice does shows as
-  it's made; the stage also shows it at work, needing you or asleep, as
-  Bots will (round buttons on its floor). Shuffle makes a whole new look,
-  each part's dice a new one of that part (`shuffled`); Undo, Redo, and
-  back to how it was. Its choices are one scroll beside the stage, in five
-  parts (shape, colour and finish, head, face, what it wears), every one a
-  picture of that choice on the bot's own body, named under it where the
-  picture can't say (tone, material, fur): no pills of words. On its body
-  alone, nothing else worn: choosing a hat then draws no other tile again
-  (drawn with the whole look, all seventy were, at every click, for
-  seconds), and the stage shows them together. While a new look is drawn
-  the stage keeps the last, or the same look at another size (its own at
-  half its sharpness first, which is there sooner), never its outline,
-  and a tile its last picture, faint while its new one is on its way; the
-  stage's pictures are made before its tiles', those of the part last
-  chosen from before the others' (`picture`'s `soon`), and a render's in
-  the order it shows them. Pictures made are shown together on a beat
-  (`land`), on which those of the beat before stop being held back for
-  the window to fetch: each draw of a studio is a hundred tiles, and one
-  for every picture made left no time to make them. A beat is as long as
-  keeps those draws to a quarter of the time (`held`): on a phone they
-  took all but one picture's worth of it, and a studio's tiles came one
-  at a time, for most of a minute. On a phone the studio's Shuffle, Undo,
-  Redo and back to how it was are a row under its stage, the screen's
-  width. A bot
+  and the form that makes one both open: the character on a stage beside
+  its choices, so what a choice does shows as it's made; the stage also
+  shows it at work, needing you or asleep, as Bots will (round buttons on
+  its floor). Shuffle makes a whole new look, each part's dice a new one
+  of that part (`shuffled`); Undo, Redo, and back to how it was. Its
+  choices are one scroll beside the stage, in five parts (shape, colour
+  and finish, head, face, what it wears), every one a picture of what it
+  is, named under it where the picture can't say (tone, material, fur):
+  no pills of words.
+
+  Nothing in it waits, and nothing in it is soft:
+
+  - The choices' pictures ship drawn (`choices.ts`: every choice on one
+    figure, the same for every bot; cells of one sheet, `CHOICES` in
+    `bundled.ts`), as the shapes' do. A studio draws none of them. Drawn
+    on the bot's own body they were a hundred pictures made again at
+    each change of its body or colour, for seconds, the studio drawn
+    again as each landed.
+  - The stage's picture is always its own, at its full sharpness, or
+    the one before it while it's made: never a smaller one enlarged.
+  - What the stage may show next is made ahead of the click: each
+    choice of each part on the look as it is, the part last chosen from
+    first, then its shapes and colours (`nextLooks`, `render.ts`'
+    `ahead`), by the drawing workers, while the studio is looked at. A
+    click on one shows it in the draw the click sets off. One not made
+    yet is asked for before any other picture, and shows a moment
+    later: the choice marked and the stage coloured meanwhile.
+  - A large still's body is kept as it was drawn (`paint.ts`' layers,
+    `draw.ts`' `cfg.body`): with another hat the hat alone is drawn on
+    it, some thirty milliseconds. A body's pictures go to the worker
+    that drew it last, which has it.
+  - Its picture is made ahead where the studio may be opened from (a
+    bot's page, the form: `readyLook`), so it opens with it.
+  - On a phone, whose display has three pixels to a point, every picture
+    is drawn for that: avatars, the stage's, the sheets (`@3x`).
+
+  On a phone the studio's Shuffle, Undo, Redo and back to how it was are
+  a row under its stage, the screen's width. Bots moves there as on a
+  computer: its motion only moves and fades, which a window plays in
+  frames that only paint. A bot
   kept before these is given the nearest, its ears, antenna, nose and
   smile kept (`avatarOf`).
 
@@ -124,51 +138,82 @@ work, and keeps rules and notes on how it's done.
   `canvas.wasm`'s, built from `canvas/` on tiny-skia. Its pictures match
   Chrome's. The renderer's heaviest work, too slow in QuickJS, is done
   there in its place, ported to Rust: the fur's bake (`canvas/src/fur.rs`,
-  a hundred milliseconds where QuickJS took five seconds) and the lit
-  spheres it shades a body from (`matcap.rs`), the same pixels as the
-  library's own (`tools/nativecheck.ts` compares them). Rebuild it after
-  changing `canvas/src`:
+  some fifty milliseconds where QuickJS took five seconds), the lit
+  spheres it shades a body from (`matcap.rs`), and a body's form, its
+  soft mask and its texels' shading (`form.rs`: half a second of the
+  first picture of a body, a few milliseconds there), the same pixels as
+  the library's own (`tools/nativecheck.ts` compares them), as are the
+  measures of a shape it took dozens of milliseconds over the first
+  time it drew one: its relief, its rim, a hat's seat on it, felt's
+  grain (`shape.rs`), and the surfaces of what a bot wears, a hat's
+  dozens of lit strips in one call (`paint.rs`, its materials tagged
+  with what they are in `mesh.ts`). It runs on threads (wasi-threads, which Swarm
+  gives a module): the bake's passes over its pixels and its layers'
+  hairs, and a large draw's rows, are split in bands across helpers a
+  job starts as it can use them, which end once idle, leaving the
+  plugin's threads to the drawing worker that draws next (`par.rs`), the
+  same pixels as on one. A picture the user waits on takes up to seven;
+  one made ahead one (`drawer.ts` sets it before each), so a studio's
+  click isn't held up by the looks drawn ahead in the other workers. Rebuild it after changing `canvas/src`:
 
   ```
   cd canvas && RUSTFLAGS="-C target-feature=+simd128" CARGO_TARGET_DIR=$TMPDIR/canvas-target \
-    cargo build --release --target wasm32-wasip1 --locked
-  cp $TMPDIR/canvas-target/wasm32-wasip1/release/canvas.wasm ../canvas.wasm
+    cargo build --release --target wasm32-wasip1-threads --locked
+  cp $TMPDIR/canvas-target/wasm32-wasip1-threads/release/canvas.wasm ../canvas.wasm
   ```
 
-  `render.ts` makes the pictures, in the background, one at a time: a
+  A pile is of a body's outline, size, light and fur alone, so it's baked
+  once: packed small in canvas.wasm (its layers' alphas, deflated, half a
+  megabyte), it's handed from the drawing worker that baked it to the
+  others and to one started anew, and kept in the database for when Bots
+  starts again (`paint.ts`' pileOf, `render.ts`' sharePiles); unpacking
+  one takes three milliseconds where baking it takes forty. A body's
+  form (ten milliseconds) is kept and handed on the same way. render.ts
+  hands a drawer a body's piles and forms as it's about to draw the body
+  (from disk the first time). Bump `PILE_VERSION` with any change to
+  what `fur.rs` bakes or `form.rs` builds.
+
+  `render.ts` has the pictures made, off the plugin's own thread, by a
+  pool of drawing workers (`drawer.ts`, standard Web Workers, each with
+  its own engine and its own canvas.wasm, drawing with `paint.ts`), four
+  at once, in three ranks: the studio's stage's, those on screen, and
+  those made ahead of a click. Nothing the plugin does waits on them: a
+  render reads what's there and asks for the rest. A
   still per state (idle, turned a little; worried, its brows up, when it
-  needs the user; asleep), and for a bot at work
-  its hop, three hops round (on the third, where bot-avatars spins a
-  whole turn, it shimmies to one side and the other: from its side an
-  inflated body is a slab, its markings edge on), thirty frames in a sheet
-  the window steps through (`BotAvatar`, `parts.tsx`), as a sprite; its
-  frames taller than a still's, with room above for a hat at the top of
-  a hop (`loopFrame`). A
-  still takes about a tenth of a second, a loop a second or two; until a
-  still is there its outline in its colour shows (`silhouette`), and
-  until a loop is, its still. Only the six asked for last bake:
-  a dialog of tiles can't hold back the bot just made; a loop being drawn
-  gives way to any still waiting. The shape tiles (one picture
-  of all of them: the studio shows every shape at once, and a window
-  keeps only so many pictures) and the templates ship drawn (`pictures/`,
-  `bundled.ts`, by `tools/pictures.ts`, which says how to run it): a
-  first look at Bots draws nothing. Run it again after
-  changing how they're drawn. Each picture is kept
+  needs the user; asleep; at work). A bot at work hops, three hops round
+  (on the third, where bot-avatars spins a whole turn, it shimmies to one
+  side and the other: from its side an inflated body is a slab): its
+  still, moved, squashed and narrowed as bot-avatars' rig moves a body at
+  work (`hopMotion`, sampled from its `Sim`), about its foot. As sharp as
+  the still at any size, at once as its bot starts work, and a picture
+  less to make: it was thirty frames in a sheet, a second or two to draw
+  and soft past a size. A
+  still takes under a tenth of a second; until one is there its outline
+  in its colour shows (`silhouette`), or where a bot's shown the look it
+  last had there, faint (`BotAvatar`'s `hold`). The shapes' tiles and the
+  studio's choices' (a sheet each: a window keeps only so many pictures,
+  and the studio shows them all at once) and the templates ship drawn
+  (`pictures/`, `bundled.ts`, by `tools/pictures.ts`, which says how to
+  run it, and packs them small): a first look at Bots draws nothing. Run
+  it again after changing how they're drawn. Each picture is kept
   in the plugin's database (48 MB at most, the oldest used going first),
-  so it's drawn once. Pictures go to the window as bytes, never data:
+  so it's drawn once. Pictures go to the window as bytes, not data:
   URLs, which would swell a surface's recording past its 1 MB. The
   window shows a grey box while it fetches one, so for a moment after
   one's made (`isFresh`) an avatar larger than a mark keeps showing what
-  it did, the new one fetched unseen beside it, and swaps when it's there.
+  it did, the new one fetched unseen beside it, and swaps when it's
+  there; the studio's stage, its one picture, shows it at once for that
+  moment as a data: URL (`staged`).
 
-  What keeps a studio's seventy tiles quick, each measured in Swarm's own
-  runtime: stills are drawn on a canvas a size, kept, so bot-avatars
-  draws the next picture of a body from what it made for the last (half
-  a small tile's time; the same pixels); pictures made are shown a few
-  at a time (`land`), not each as it's made, since each one shown draws
-  every surface with avatars again; those asked for are looked for on
-  disk in one question, and written there without the next one waiting;
-  a face's close-up is drawn at two thirds of its size.
+  What keeps drawing quick, each measured in Swarm's own runtime: stills
+  are drawn on a canvas a size, kept, so bot-avatars draws the next
+  picture of a body from what it made for the last; a large still's body
+  is kept as a layer besides (above); pictures made are shown a few at a
+  time (`land`), not each as it's made, since each one shown draws every
+  surface with avatars again; those asked for are looked for on disk in
+  one question, and written there without the next one waiting (their
+  base64 the host's own, sixty milliseconds of script a picture
+  otherwise).
 
   It moves only while its bot works: a window draws every frame while
   anything animates, and a bot may sit in the sidebar for weeks. Needing

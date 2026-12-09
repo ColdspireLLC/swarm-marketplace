@@ -330,7 +330,17 @@ export const css = (c: RGB) => `rgb(${clampByte(c[0])},${clampByte(c[1])},${clam
 /** Paint several surfaces as one, back to front, the parts facing away
     dropped. `px` is the view's scale. Returns the corners painted, for an
     outline. */
+/* Bots: painted natively where the host gives it (setMeshNative): every
+   layer's material tagged with what it is, and what it keeps by depth */
+let meshNative: { paint?: (ctx: CanvasRenderingContext2D, layers: Layer[], px: number) => P2[] | null } = {};
+export function setMeshNative(n: typeof meshNative) {
+  meshNative = n;
+}
 export function paintLayers(ctx: CanvasRenderingContext2D, layers: Layer[], px: number): P2[] {
+  if (meshNative.paint && layers.every((l) => (l.shade as { mat?: number[] }).mat && (!l.keep || (l.keep as { side?: number }).side))) {
+    const done = meshNative.paint(ctx, layers, px);
+    if (done) return done;
+  }
   const pieces: Piece[] = [];
   const corners: P2[] = [];
   for (const l of layers) {
@@ -471,6 +481,9 @@ export function hull(pts: P2[]): P2[] {
 
 /* ── materials: a view and a base colour to a shade ────────────────── */
 
+/* Bots: a material's kind and numbers on its shade, for paint.rs */
+const tagged = (f: Shade, mat: number[]): Shade => Object.assign(f, { mat });
+
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 export const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const scale = (a: RGB, k: number): RGB => [a[0] * k, a[1] * k, a[2] * k];
@@ -481,67 +494,73 @@ const WHITE: RGB = [255, 255, 255];
     reads charcoal on its lit side. `k` darkens it (a fold, an underside). */
 export function felt(view: View, base: RGB, k = 1): Shade {
   const L = view.L;
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const nl = dot(n, L);
     const dif = Math.pow(clamp01((nl + 0.4) / 1.4), 1.35);
     const graze = Math.pow(1 - clamp01(n[2]), 2);
     const lit = (0.22 + 0.95 * dif + 0.22 * graze * clamp01(nl + 0.6)) * k;
     const floor = 26 * dif * k;
     return [base[0] * lit + floor, base[1] * lit + floor, base[2] * lit + floor * 1.05];
-  };
+  }, [1, ...L, ...base, k]);
 }
 
 /** Velvet: deep in its folds, its colour lifting toward the silhouette. */
 export function velvet(view: View, base: RGB): Shade {
   const L = view.L, sheen = mix(base, WHITE, 0.3);
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const nl = dot(n, L);
     const dif = clamp01((nl + 0.3) / 1.3);
     const graze = Math.pow(1 - clamp01(n[2]), 1.6);
     return mix(scale(base, 0.2 + 0.7 * dif), sheen, 0.6 * graze * (0.4 + 0.6 * dif));
-  };
+  }, [2, ...L, ...base]);
 }
 
 /** Paper: Lambert with a soft wide sheen. */
 export function paper(view: View, base: RGB): Shade {
   const L = view.L, H = view.H;
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const dif = clamp01((dot(n, L) + 0.2) / 1.2);
     const spec = Math.pow(clamp01(dot(n, H)), 22) * 0.3;
     return mix(scale(base, 0.36 + 0.7 * dif), WHITE, spec);
-  };
+  }, [3, ...L, ...H, ...base]);
 }
 
 /** Soft plastic and leather: diffuse, a broad sheen and a tighter hot
     spot, a thin rim of light at the silhouette. */
 export function plastic(view: View, base: RGB, gloss = 1): Shade {
   const L = view.L, H = view.H;
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const dif = clamp01((dot(n, L) + 0.25) / 1.25);
     const nh = clamp01(dot(n, H));
     const spec = (Math.pow(nh, 16) * 0.2 + Math.pow(nh, 80) * 0.6) * gloss;
     const rim = Math.pow(1 - clamp01(n[2]), 3) * 0.14 * gloss;
     return mix(scale(base, 0.28 + 0.78 * dif), WHITE, clamp01(spec + rim));
-  };
+  }, [4, ...L, ...H, ...base, gloss]);
 }
 
 /** Satin: a silk ribbon's light — a wide soft sheen that runs along the
     folds and a deep, saturated shade between them. */
 export function satin(view: View, base: RGB): Shade {
   const L = view.L, H = view.H, deep = scale(base, 0.42), sheen = mix(base, WHITE, 0.55);
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const dif = clamp01((dot(n, L) + 0.35) / 1.35);
     const nh = clamp01(dot(n, H));
     const s = Math.pow(nh, 6) * 0.5 + Math.pow(nh, 40) * 0.35;
     return mix(mix(deep, base, dif), sheen, clamp01(s));
-  };
+  }, [5, ...L, ...H, ...base]);
 }
 
 /** Metal: the colour of what it reflects — a bright sky above, a dark
     floor below, a bright horizon between — tinted, with a hot glint. */
 export function metal(view: View, tint: RGB, dark: RGB, glint: RGB): Shade {
   const H = view.H, L = view.L;
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     /* the reflection of the view about the normal; up is −y */
     const rz = 2 * n[2] * n[2] - 1, ry = 2 * n[2] * n[1];
     const up = -ry;
@@ -551,7 +570,7 @@ export function metal(view: View, tint: RGB, dark: RGB, glint: RGB): Shade {
     const c = mix(dark, tint, clamp01(0.1 + sky * 0.72 + nl * 0.3));
     const spec = Math.pow(clamp01(dot(n, H)), 70) + horizon * 0.4;
     return mix(c, glint, clamp01(spec));
-  };
+  }, [6, ...L, ...H, ...tint, ...dark, ...glint]);
 }
 export const gold = (view: View) => metal(view, [255, 200, 88], [86, 50, 8], [255, 247, 220]);
 export const silver = (view: View) => metal(view, [232, 236, 242], [58, 62, 72], [255, 255, 255]);
@@ -559,21 +578,23 @@ export const silver = (view: View) => metal(view, [232, 236, 242], [58, 62, 72],
 /** A pearl: soft white with a pink-blue play and a small bright glint. */
 export function pearl(view: View): Shade {
   const L = view.L, H = view.H;
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const dif = clamp01((dot(n, L) + 0.4) / 1.4);
     const base = mix([238, 228, 228], [212, 222, 242], 1 - clamp01(n[2]));
     return mix(scale(base, 0.62 + 0.42 * dif), WHITE, Math.pow(clamp01(dot(n, H)), 40) * 0.8);
-  };
+  }, [7, ...L, ...H]);
 }
 
 /** A cut gem's facet: its colour deepening toward the edges, the facets
     turned to the light bright, a white fire on the one that catches it. */
 export function gem(view: View, base: RGB): Shade {
   const L = view.L, H = view.H, deep = scale(base, 0.22), clear = mix(base, WHITE, 0.3);
-  return (n) => {
+  /* Bots: what it is, for the native painter (setMeshNative) */
+  return tagged((n) => {
     const c = mix(deep, clear, clamp01(clamp01(n[2]) * 0.75 + dot(n, L) * 0.4));
     return mix(c, WHITE, Math.pow(clamp01(dot(n, H)), 24) * 0.95);
-  };
+  }, [8, ...L, ...H, ...base]);
 }
 
 /* ── single fills: spheres and cut stones ──────────────────────────── */

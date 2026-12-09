@@ -145,7 +145,10 @@ pub fn plastic(out: &mut [f32], c: V3, f: &Frame, p: &Material) {
     let (lut1, lut2) = (pow_lut(e1), pow_lut(e2));
     let (ks1, ks2, win_k, rim_k) = (0.45 * p.highlight, 0.10 * p.highlight, 0.11 * p.highlight, 0.30 * p.rim);
     let amb_t = [amb * tint[0], amb * tint[1], amb * tint[2]];
-    for j in 0..M {
+    // By bands of rows, on the module's threads: each texel is its own.
+    let out_o = crate::par::Out::new(out);
+    crate::par::rows(M, 1, &|js| {
+    for j in js {
         for i in 0..M {
             let Some((nx, ny, nz)) = normal(i, j) else { continue };
             let nl = dot(l, nx, ny, nz);
@@ -172,10 +175,11 @@ pub fn plastic(out: &mut [f32], c: V3, f: &Frame, p: &Material) {
             let mut px = [c[0] * (amb_t[0] + kd * dif), c[1] * (amb_t[1] + kd * dif), c[2] * (amb_t[2] + kd * dif)];
             vivify(&mut px, vivid, f64::INFINITY);
             for ch in 0..3 {
-                out[k + ch] = tone(px[ch] + spec * WARM[ch] + env * ENV[ch]);
+                unsafe { *out_o.at(k + ch) = tone(px[ch] + spec * WARM[ch] + env * ENV[ch]) };
             }
         }
     }
+    });
 }
 
 /// buildFabricMatcap: the pile's sphere.
@@ -210,7 +214,10 @@ pub fn fabric(out: &mut [f32], c: V3, f: &Frame, p: &Material) {
     let dk = y_of(c) / 1e-4f64.max(y_of(d0));
     let deep = [d0[0] * dk, d0[1] * dk, d0[2] * dk];
     let sc = [cb[0] * cb[0] * c[0], cb[1] * cb[1] * c[1], cb[2] * cb[2] * c[2]];
-    for j in 0..M {
+    // By bands of rows, on the module's threads: each texel is its own.
+    let out_o = crate::par::Out::new(out);
+    crate::par::rows(M, 1, &|js| {
+    for j in js {
         for i in 0..M {
             let Some((nx, ny, nz)) = normal(i, j) else { continue };
             let nl = dot(l, nx, ny, nz);
@@ -250,10 +257,11 @@ pub fn fabric(out: &mut [f32], c: V3, f: &Frame, p: &Material) {
                 vivify(&mut px, vivid, 1.0);
             }
             for ch in 0..3 {
-                out[k + ch] = srgb(px[ch]) as f32;
+                unsafe { *out_o.at(k + ch) = srgb(px[ch]) as f32 };
             }
         }
     }
+    });
 }
 
 pub const SIZE: usize = M * M * 3;

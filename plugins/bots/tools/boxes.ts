@@ -3,7 +3,7 @@
 //   $TMPDIR/esbuild tools/boxes.ts --bundle --platform=node --format=esm \
 //     --alias:swarm=./tools/swarm-stub.mjs --outfile=tools/boxes.mjs && node tools/boxes.mjs && rm tools/boxes.mjs
 import { Path2D } from "../canvas";
-import { loadDrawing } from "../render";
+import { loadDrawing } from "../paint";
 import { DRAWN } from "../shapes";
 import { rasterize } from "../vendor/bot-avatars/plastic";
 

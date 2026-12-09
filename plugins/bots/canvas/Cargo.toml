@@ -20,5 +20,7 @@ panic = "abort"
 strip = true
 
 [dependencies]
-png = { version = "0.17", default-features = false }
+fdeflate = "0.3"
+crc32fast = "1.5"
+simd-adler32 = "0.3"
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }

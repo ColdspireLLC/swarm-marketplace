@@ -194,6 +194,9 @@ const DL = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
  * their nearest inside texel so upscaling never bleeds transparent black.
  */
 export function buildForm(cov: Uint8Array | Uint8ClampedArray, N: number, halfDepth: number): Form {
+  /* Bots: made natively where the host gives it (setNative) */
+  const made = native.form?.(cov, N, halfDepth);
+  if (made) return made;
   const u = SPAN / N, NN = N * N;
   const mask = new Uint8Array(NN);
   for (let i = 0; i < NN; i++) mask[i] = cov[i] >= 128 ? 1 : 0;
@@ -299,12 +302,64 @@ function makeCanvas(n: number): AnyCanvas | null {
   }
   return null;
 }
+/* Bots: a canvas let go now, its pixels with it (canvas.ts' close),
+   rather than whenever the engine collects it: a drawing worker keeps
+   making bodies, and its WebAssembly memory, which only grows, was past
+   the plugin's budget in some dozens */
+function free(c: AnyCanvas | null | undefined) {
+  (c as { close?: () => void } | null | undefined)?.close?.();
+  /* and its copies scaled to a sprite's size (scaled) */
+  const copies = c && scaledCopies.get(c);
+  if (copies) {
+    scaledCopies.delete(c!);
+    for (const s of copies.values()) free(s);
+  }
+}
+/* Bots: a pile's canvases scaled to a body's sprites' size, kept with
+   them: a change of colour remakes the sprites, not what they're cut by.
+   The same pixels as scaling it there: a copy drawn over all of a clear
+   canvas holds what the scaling samples. */
+const scaledCopies = new WeakMap<object, Map<string, AnyCanvas>>();
+function scaled(src: AnyCanvas, n: number, quality: ImageSmoothingQuality): AnyCanvas {
+  let copies = scaledCopies.get(src);
+  if (!copies) scaledCopies.set(src, (copies = new Map()));
+  const key = `${n}|${quality}`;
+  let c = copies.get(key);
+  if (!c) {
+    c = makeCanvas(n)!;
+    const g = ctx2d(c, false)!;
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = quality;
+    g.drawImage(src as HTMLCanvasElement, 0, 0, n, n);
+    copies.set(key, c);
+  }
+  return c;
+}
+/* Bots: a pile let go, with what was made of it */
+function freeFur(f: Fur) {
+  for (const c of [f.mask, f.haze, f.cut, f.core, f.dark, f.light, f.glint, f.back, f.backSoft]) free(c);
+  for (const films of [gapFilms, tipFilms, sheenFilms]) {
+    const byKey = films.get(f);
+    if (byKey) for (const c of byKey.values()) free(c);
+    films.delete(f);
+  }
+}
+/* Bots: a state's canvases let go */
+function freeState(st: State) {
+  for (const c of [...st.scratch, ...st.sprites, ...st.body, st.layTmp, st.haloTmp]) free(c?.c);
+  for (const c of st.sliceSpr.values()) free(c.c);
+}
+
 function ctx2d(c: AnyCanvas, readBack: boolean): CanvasRenderingContext2D | null {
   return (c as HTMLCanvasElement).getContext('2d', readBack ? { willReadFrequently: true } : undefined) as CanvasRenderingContext2D | null;
 }
 
 /** Coverage raster of the outline: N × N over design units [-PAD, 100 + PAD]. */
 export function rasterize(path: Path2D, N: number): Uint8ClampedArray | null {
+  /* Bots: read natively, without a canvas, where the host can */
+  const u0 = SPAN / N;
+  const fast = native.raster?.(path, N, [1 / u0, 0, 0, 1 / u0, PAD / u0, PAD / u0]);
+  if (fast) return new Uint8ClampedArray(fast.buffer, fast.byteOffset, N * N);
   const c = makeCanvas(N);
   const g = c && ctx2d(c, true);
   if (!g) return null;
@@ -312,7 +367,14 @@ export function rasterize(path: Path2D, N: number): Uint8ClampedArray | null {
   g.setTransform(1 / u, 0, 0, 1 / u, PAD / u, PAD / u);
   g.fillStyle = '#fff';
   g.fill(path);
+  /* Bots: its alpha read natively, where it can be */
+  const a = native.cover?.(c);
+  if (a) {
+    free(c);
+    return new Uint8ClampedArray(a.buffer, a.byteOffset, N * N);
+  }
   const px = g.getImageData(0, 0, N, N).data;
+  free(c); /* Bots */
   const cov = new Uint8ClampedArray(N * N);
   for (let i = 0; i < N * N; i++) cov[i] = px[i * 4 + 3];
   return cov;
@@ -323,6 +385,9 @@ export function rasterize(path: Path2D, N: number): Uint8ClampedArray | null {
 /* ── the form cache, with deferred builds ──────────────────────────── */
 
 const forms = new Map<string, Form>();
+/* Bots: how many times the forms changed, and what surfaceAt found since */
+let formsVersion = 0;
+const formsSeen = { version: -1, found: new Map<string, Form | null>() };
 const pending = new Set<string>();
 const pathIds = new WeakMap<Path2D, string>();
 let nextPathId = 0;
@@ -382,6 +447,15 @@ export function hurry(on: boolean) {
 export function bakesPending(): boolean {
   return pending.size > 0 || furPending.size > 0;
 }
+/* Bots: what waits for idle time done now, for ms at most: a picture
+   wanted in the call that asks for it (a studio's stage, at a click).
+   Whether nothing is left to make. */
+export function bakeNow(ms: number): boolean {
+  const t0 = clock();
+  let fn: (() => void) | undefined;
+  while (clock() - t0 < ms && (fn = queue.shift())) fn();
+  return !bakesPending();
+}
 function idle(fn: () => void) {
   queue.push(fn);
   schedule();
@@ -425,15 +499,21 @@ function formFor(key: string, path: Path2D, N: number, halfDepth: number, sync: 
   if (hit) {
     forms.delete(id);
     forms.set(id, hit);
+    formsVersion++; /* Bots */
     return hit;
   }
   const build = () => {
     pending.delete(id);
     if (forms.has(id)) return;
-    const cov = rasterize(path, N);
-    if (!cov) return;
+    /* Bots: one built elsewhere, where the host keeps them */
+    const kept = native.formKept?.(id);
+    const cov = kept ? null : rasterize(path, N);
+    if (!kept && !cov) return;
     while (forms.size >= 96) forms.delete(forms.keys().next().value as string);
-    forms.set(id, buildForm(cov, N, halfDepth));
+    const made = kept ?? buildForm(cov!, N, halfDepth);
+    forms.set(id, made);
+    if (!kept) native.formMade?.(id, made);
+    formsVersion++; /* Bots */
     land();
   };
   if (sync) {
@@ -500,6 +580,12 @@ export function reliefFor(form: Form, K: number, round: number): Relief {
   if (!byKey) reliefs.set(form, (byKey = new Map()));
   const hit = byKey.get(key);
   if (hit) return hit;
+  const made = native.relief?.(form, K, q); /* Bots */
+  if (made) {
+    if (byKey.size > 6) byKey.clear();
+    byKey.set(key, made);
+    return made;
+  }
   const { N, h, sd } = form;
   let top = 0;
   for (let i = 0; i < N * N; i++) if (h[i] > top) top = h[i];
@@ -507,37 +593,55 @@ export function reliefFor(form: Form, K: number, round: number): Relief {
   const z = new Float32Array(K);
   const scale = new Float32Array(K), cx = new Float32Array(K), cy = new Float32Array(K), inset = new Float32Array(K);
   inset[0] = 1.2;
-  /* a level's area and centre, in texels */
-  const measure = (inside: (i: number) => boolean): [number, number, number] => {
-    let n = 0, sx = 0, sy = 0;
-    for (let j = 0, i = 0; j < N; j++) for (let x = 0; x < N; x++, i++) if (inside(i)) (n += 1), (sx += x), (sy += j);
-    return n ? [n, ((sx / n + 0.5) * u) - PAD, ((sy / n + 0.5) * u) - PAD] : [0, 50, 50];
-  };
-  const [a0, x0, y0] = measure((i) => sd[i] >= 0);
+  /* Bots: every level measured in one pass over the texels, not a pass a
+     level and another for its edge (fifty passes for a large avatar's
+     twenty-six levels, a hundred milliseconds of the first picture of a
+     body): the same sums, in the same order.
+     Level k holds every point that stands at depth top·s or more, inside
+     the outline only (the height is blurred a little past it); its edge,
+     the texels within half a level's height of it. */
+  const tau = new Float64Array(K);
+  tau[0] = -Infinity;
+  for (let k = 1; k < K; k++) tau[k] = top * Math.pow(k / K, 1 / q);
+  const band = top / (2 * K);
+  const count = new Float64Array(K), sumX = new Float64Array(K), sumY = new Float64Array(K), edgeN = new Float64Array(K), edgeSum = new Float64Array(K);
+  for (let j = 0, i = 0; j < N; j++) {
+    for (let x = 0; x < N; x++, i++) {
+      const d = sd[i];
+      if (!(d >= 0)) continue;
+      const v = h[i];
+      /* the deepest level it stands at */
+      let lo = 0, hi = K - 1;
+      while (lo < hi) {
+        const m = (lo + hi + 1) >> 1;
+        if (v >= tau[m]) lo = m;
+        else hi = m - 1;
+      }
+      count[lo]++;
+      sumX[lo] += x;
+      sumY[lo] += j;
+      if (d > 0) {
+        for (let k = lo; k >= 1 && Math.abs(v - tau[k]) < band; k--) (edgeN[k]++), (edgeSum[k] += d);
+        for (let k = lo + 1; k < K && Math.abs(v - tau[k]) < band; k++) (edgeN[k]++), (edgeSum[k] += d);
+      }
+    }
+  }
+  /* a level's area and centre: its own texels' and every deeper level's */
+  for (let k = K - 2; k >= 0; k--) (count[k] += count[k + 1]), (sumX[k] += sumX[k + 1]), (sumY[k] += sumY[k + 1]);
+  const measured = (k: number): [number, number, number] => (count[k] ? [count[k], ((sumX[k] / count[k] + 0.5) * u) - PAD, ((sumY[k] / count[k] + 0.5) * u) - PAD] : [0, 50, 50]);
+  const [a0, x0, y0] = measured(0);
   scale[0] = 1;
   cx[0] = x0;
   cy[0] = y0;
   for (let k = 1; k < K; k++) {
-    const s = k / K;
-    z[k] = top * s;
-    /* level k holds every point that stands at depth top·s or more */
-    const tau = top * Math.pow(s, 1 / q);
-    /* inside the outline only (the height is blurred a little past it),
-       and never larger than the level before */
-    const [ak, xk, yk] = measure((i) => sd[i] >= 0 && h[i] >= tau);
+    z[k] = top * (k / K);
+    /* never larger than the level before */
+    const [ak, xk, yk] = measured(k);
     scale[k] = Math.min(scale[k - 1], a0 ? Math.sqrt(ak / a0) : 1);
     cx[k] = xk;
     cy[k] = yk;
     /* the mean distance in from the outline of the texels on the level's edge */
-    const band = top / (2 * K);
-    let n = 0, sum = 0;
-    for (let i = 0; i < N * N; i++) {
-      if (sd[i] > 0 && Math.abs(h[i] - tau) < band) {
-        sum += sd[i];
-        n++;
-      }
-    }
-    inset[k] = Math.max(inset[k - 1], n ? sum / n : inset[k - 1]);
+    inset[k] = Math.max(inset[k - 1], edgeN[k] ? edgeSum[k] / edgeN[k] : inset[k - 1]);
   }
   const r: Relief = { top, z, q, scale, cx, cy, inset };
   if (byKey.size > 6) byKey.clear();
@@ -545,21 +649,41 @@ export function reliefFor(form: Form, K: number, round: number): Relief {
   return r;
 }
 
+/* Bots: each form's highest point, found once (surfaceAt) */
+const tops = new WeakMap<Form, number>();
 /** How high the surface stands at a design point: its depth from the
     centre plane, in design units, on whichever form of the outline is
     kept (null before one is built). */
 export function surfaceAt(key: string, halfDepth: number, x: number, y: number, round = 1): number | null {
   const prefix = `${key}|`, suffix = `|${Math.round(halfDepth)}`;
-  let form: Form | null = null;
-  for (const [id, f] of forms) if (id.startsWith(prefix) && id.endsWith(suffix)) form = f;
+  /* Bots: the form found kept until the forms change (formsSeen): a face
+     and what's worn ask for dozens of points, each a pass over every
+     form's key */
+  if (formsSeen.version !== formsVersion) {
+    formsSeen.found.clear();
+    formsSeen.version = formsVersion;
+  }
+  const seenKey = prefix + suffix;
+  let form: Form | null | undefined = formsSeen.found.get(seenKey);
+  if (form === undefined) {
+    form = null;
+    for (const [id, f] of forms) if (id.startsWith(prefix) && id.endsWith(suffix)) form = f;
+    formsSeen.found.set(seenKey, form);
+  }
   if (!form) return null;
   const { N, h } = form;
   const u = SPAN / N;
   const fx = Math.min(N - 1, Math.max(0, (x + PAD) / u - 0.5)), fy = Math.min(N - 1, Math.max(0, (y + PAD) / u - 0.5));
   const x0 = Math.min(N - 2, fx | 0), y0 = Math.min(N - 2, fy | 0), tx = fx - x0, ty = fy - y0, i = y0 * N + x0;
   const v = (h[i] * (1 - tx) + h[i + 1] * tx) * (1 - ty) + (h[i + N] * (1 - tx) + h[i + N + 1] * tx) * ty;
-  let top = 0;
-  for (let k = 0; k < N * N; k++) if (h[k] > top) top = h[k];
+  /* Bots: a form's top found once, not at each point asked for (a tie
+     asks for dozens, each a pass over every texel) */
+  let top = tops.get(form) ?? (form as { top?: number }).top; /* Bots: found natively with the form */
+  if (top === undefined) {
+    top = 0;
+    for (let k = 0; k < N * N; k++) if (h[k] > top) top = h[k];
+    tops.set(form, top);
+  }
   if (top <= 0) return 0;
   const q = Math.max(0.05, Math.min(1, round));
   return top * Math.pow(Math.max(0, v) / top, q);
@@ -754,6 +878,14 @@ export function edgeLift(form: Form): Lift {
   let l = lifts.get(form);
   if (l) return l;
   const { N, sd, ao } = form;
+  /* Bots: made natively where the host gives it (setNative) */
+  const made = native.lift?.(form);
+  if (made) {
+    /* Bots: its weight made there too */
+    l = made;
+    lifts.set(form, l);
+    return l;
+  }
   l = { ao: new Uint8Array(N * N), k: new Float32Array(N * N) };
   for (let i = 0; i < N * N; i++) {
     if (ao[i] === 0) continue;
@@ -777,6 +909,8 @@ export function edgeLift(form: Form): Lift {
    shade — the front blends into them instead of ending at a line */
 const FRONT_FADE = 5;
 export function shadeTexels(form: Form, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: Lift) {
+  /* Bots: shaded natively where the host does (setNative) */
+  if (native.shade?.(form, mc, px, aoMul, lift)) return;
   const { N, i00, wx, wy, ao, sd } = form;
   const R = M * 3;
   for (let i = 0, k = 0; i < N * N; i++, k += 4) {
@@ -808,10 +942,28 @@ export function shadeTexels(form: Form, mc: Float32Array, px: Uint8ClampedArray,
 /* the body's outline with a plain soft edge, no fringe, at a pile's
    resolution: fabric's inner slices */
 const softs = new WeakMap<Form, Map<number, AnyCanvas | null>>();
+/* Bots: the soft masks made natively, oldest first */
+const softKept: [Form, number][] = [];
+/* Bots: for tools/nativecheck.ts */
+export const softMaskOf = (form: Form, R: number) => softMask(form, R);
+export const raysOfForm = (img: ImageData, form: Form, c0: [number, number]) => raysOf(img, form, c0);
 function softMask(form: Form, R: number): AnyCanvas | null {
   let byR = softs.get(form);
   if (!byR) softs.set(form, (byR = new Map()));
   if (byR.has(R)) return byR.get(R)!;
+  /* Bots: made natively where the host gives it (setNative); as many kept as piles (a pile's halo is cut by one), the oldest let go */
+  const made = native.soft?.(form, R);
+  if (made) {
+    byR.set(R, made);
+    softKept.push([form, R]);
+    while (softKept.length > FUR_KEEP) {
+      const [f, r] = softKept.shift()!;
+      const m = softs.get(f);
+      free(m?.get(r));
+      m?.delete(r);
+    }
+    return made;
+  }
   const c = makeCanvas(R), g = c && ctx2d(c, false);
   if (!c || !g) {
     byR.set(R, null);
@@ -839,9 +991,15 @@ function softMask(form: Form, R: number): AnyCanvas | null {
    its extent — so how far the outline reaches along a direction is a max
    over these few hundred points */
 const rims = new WeakMap<Form, Float32Array>();
-function rimOf(form: Form): Float32Array {
+/* Bots: exported for tools/nativecheck.ts */
+export function rimOf(form: Form): Float32Array {
   let r = rims.get(form);
   if (r) return r;
+  const made = native.rim?.(form); /* Bots */
+  if (made) {
+    rims.set(form, made);
+    return made;
+  }
   const { N, sd } = form;
   const u = SPAN / N;
   const pts: number[] = [];
@@ -858,19 +1016,26 @@ function ringOf(form: Form) {
   let r = rings.get(form);
   if (r) return r;
   const rim = rimOf(form);
-  const all: [number, number, number, number][] = [];
   let mx = 0, my = 0;
   for (let i = 0; i < rim.length; i += 3) (mx += rim[i]), (my += rim[i + 1]);
   mx /= rim.length / 3 || 1;
   my /= rim.length / 3 || 1;
-  for (let i = 0; i < rim.length; i += 3) all.push([rim[i], rim[i + 1], Math.atan2(rim[i + 1] - my, rim[i] - mx), rim[i + 2]]);
+  /* Bots: each point's angle, and their order by it: sorted natively where the host gives it (a few thousand points sorted with a comparator took QuickJS a millisecond and more), the same order, ties as they came */
+  const n = rim.length / 3, ang = new Float64Array(n);
+  for (let k = 0; k < n; k++) ang[k] = Math.atan2(rim[3 * k + 1] - my, rim[3 * k] - mx);
+  const ord: ArrayLike<number> = native.order?.(ang) ?? Array.from({ length: n }, (_, k) => k).sort((p, q) => ang[p] - ang[q]);
   /* sorted round first, then thinned, so every side keeps its points (in
      the raster's row order a straight side could lose all of them) */
-  all.sort((p, q) => p[2] - q[2]);
-  const step = Math.max(1, Math.floor(all.length / 96));
-  const pts = all.filter((_, i) => i % step === 0);
+  const step = Math.max(1, Math.floor(n / 96));
+  const m = Math.ceil(n / step);
   /* each point's depth inside the outline: the tests allow for it */
-  r = { x: Float32Array.from(pts, (p) => p[0]), y: Float32Array.from(pts, (p) => p[1]), d: Float32Array.from(pts, (p) => p[3]) };
+  r = { x: new Float32Array(m), y: new Float32Array(m), d: new Float32Array(m) };
+  for (let j = 0; j < m; j++) {
+    const k = 3 * ord[j * step];
+    r.x[j] = rim[k];
+    r.y[j] = rim[k + 1];
+    r.d[j] = rim[k + 2];
+  }
   rings.set(form, r);
   return r;
 }
@@ -937,6 +1102,11 @@ export interface Fur {
    pile), and per light direction in 15° bins (the tufts are lit). A page
    of avatars of one type shares one pile. */
 const furs = new Map<string, Fur>();
+/* Bots: the piles kept, the oldest made going first (setFurKeep) */
+let FUR_KEEP = 24;
+export function setFurKeep(n: number) {
+  FUR_KEEP = Math.max(1, n);
+}
 const furPending = new Set<string>();
 const lightBin = (lx: number, ly: number) => Math.round(Math.atan2(ly, lx) / (Math.PI / 12));
 /* the pile's resolution for a cap drawn `capPx` device pixels across */
@@ -1153,7 +1323,12 @@ function furReady(form: Form, key: string, halfDepth: number, capPx: number, syn
     furPending.add(id);
     dropped.delete(id);
     const shape = `${key}|${Math.round(halfDepth)}|${R}|${bin}`;
-    const line = queuedFor.get(shape) ?? [];
+    /* Bots: only those still waiting, and never this one itself: a pile
+       made, let go from the cache and asked for again stayed in its line,
+       and the third time round it was dropped as the oldest there, as it
+       was queued — never made again, and its avatar drawn as a stand-in,
+       then asked for again, for ever */
+    const line = (queuedFor.get(shape) ?? []).filter((x) => x !== id && furPending.has(x));
     line.push(id);
     while (line.length > 2) {
       const old = line.shift()!;
@@ -1171,15 +1346,22 @@ function furReady(form: Form, key: string, halfDepth: number, capPx: number, syn
   return null;
 }
 
-/* a small deterministic generator, so a type's pile is the same every bake */
-function rng(seed: number) {
-  let a = seed >>> 0;
-  return () => {
+/* a small deterministic generator, so a type's pile is the same every bake;
+   its state only steps, so the draw k on from any is found at once */
+type Rand = { (): number; at(): number; seat(from: number, k: number): void };
+function rng(seed: number): Rand {
+  let a = seed | 0;
+  const rand = () => {
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  rand.at = () => a;
+  rand.seat = (from: number, k: number) => {
+    a = (from + Math.imul(0x6d2b79f5, k)) | 0;
+  };
+  return rand;
 }
 
 /* smooth value noise over the design box: clumps of fibres and the slow
@@ -1251,11 +1433,35 @@ export function furFor(form: Form, key = 'custom', halfDepth = 9.75, capPx = 320
 }
 
 /* Bots: the same work done natively where the host gives it (setNative):
-   the pile's bake (its canvases, or null to bake here) and the matcaps
-   (true when made) */
+   the pile's bake (its canvases, or null to bake here), the matcaps (true
+   when made), an outline's form (or null to build it here), its soft mask
+   (or null) and its texels' shading (true when shaded) */
 interface Native {
-  fur?: (form: Form, R: number, lx: number, ly: number, style: FurStyle, lights: FurLights) => Omit<Fur, 'R' | 'cut'> | null;
+  fur?: (form: Form, R: number, lx: number, ly: number, style: FurStyle, lights: FurLights, id: string) => Omit<Fur, 'R' | 'cut'> | null;
   matcap?: (fabric: boolean, out: Float32Array, c: V3, f: Frame, p: Material) => boolean;
+  form?: (cov: Uint8Array | Uint8ClampedArray, N: number, halfDepth: number) => Form | null;
+  soft?: (form: Form, R: number) => AnyCanvas | null;
+  shade?: (form: Form, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: Lift) => boolean;
+  /* and a pile's lift (its occlusion, or null), the front's rays (or null), and a turned stack's miss of its outline, from the canvas its slices are filled on (or null) */
+  lift?: (form: Form) => { ao: Uint8Array; k: Float32Array } | null;
+  rays?: (texels: Uint8ClampedArray, form: Form, c0: [number, number]) => Rays | null;
+  miss?: (canvas: AnyCanvas, form: Form) => [number, number] | null;
+  /* and a form's relief and rim, and a canvas's coverage (or null) */
+  relief?: (form: Form, K: number, q: number) => Relief | null;
+  rim?: (form: Form) => Float32Array | null;
+  reaches?: (rim: Float32Array, dirs: Float64Array) => Float64Array | null;
+  cull?: (turn: number[], rel: Relief, K: number, ring: { x: Float32Array; y: Float32Array; d: Float32Array }, form: Form, fur: boolean, nearTest: boolean) => { far: Int8Array; near: Int8Array } | null;
+  /* and a form kept elsewhere (another drawing worker's, or from before), and one just built, for there */
+  formKept?: (id: string) => Form | null;
+  formMade?: (id: string, form: Form) => void;
+  missStack?: (path: Path2D, form: Form, rel: Relief, K: number, m: number, u: number, inv: number[], dxs: number, dys: number) => [number, number] | null;
+  cover?: (canvas: AnyCanvas) => Uint8Array | null;
+  /* Bots: a path's coverage on an N × N square under a transform, as a canvas filled white there leaves its alpha */
+  raster?: (path: Path2D, N: number, m: number[]) => Uint8Array | null;
+  /* Bots: a pile's layer made a film in one pass (gapFilm, tipFilm, sheenFilm): src drawn by pre at preAlpha on a clear canvas, the colour filled over it source-in, and that drawn over dst at postAlpha (over), else dst made that */
+  /* Bots: the places of numbers in their order, ties as they came (ringOf) */
+  order?: (a: Float64Array) => ArrayLike<number> | null;
+  film?: (dst: AnyCanvas, src: AnyCanvas, pre: 'copy' | 'source-over', preAlpha: number, color: string, over: boolean, postAlpha: number) => boolean;
 }
 let native: Native = {};
 export function setNative(n: Native) {
@@ -1268,14 +1474,19 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
   if (furs.has(id)) return null;
   /* files the finished pile, keeping the cache to a couple of dozen */
   const file = (f: Fur) => {
-    if (furs.size >= 24) furs.delete(furs.keys().next().value as string);
+    /* Bots: as many as FUR_KEEP: four drawing workers each keep their own, in the plugin's shared WebAssembly memory, five megabytes a large one */
+    while (furs.size >= FUR_KEEP) {
+      const old = furs.keys().next().value as string;
+      freeFur(furs.get(old)!);
+      furs.delete(old);
+    }
     furs.set(id, f);
     furPending.delete(id);
     land();
   };
   /* Bots: the bake done natively where the host gives one (setNative) */
   if (native.fur) {
-    const got = native.fur(form, R, lx, ly, { ...style, gravity: style.gravity ?? FUR_STOCK.gravity }, lights);
+    const got = native.fur(form, R, lx, ly, { ...style, gravity: style.gravity ?? FUR_STOCK.gravity }, lights, id); /* Bots: and its key */
     if (got) return { steps: [() => file({ R, cut: null, ...got } as Fur)] };
   }
   const { N } = form;
@@ -2160,7 +2371,12 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
     const over = new Path2D();
     /* crowding: twice the tries, kept as the surface faces away */
     const count = Math.round((area * L.count * kDen * (L.crowd ? 2 : 1)) / parts);
+    /* each root its own draws, as many as its most hairs take, whatever it
+       makes: so canvas.wasm places them all at once, on its threads */
+    const most = 11 + 4 * (Math.trunc(Math.max(0, L.clump[0])) + Math.ceil(Math.max(0, L.clump[1] + 1)));
+    const from = rand.at();
     for (let n = 0; n < count; n++) {
+      rand.seat(from, most * n);
       const X = rand() * FILM_SPAN - O, Y = rand() * FILM_SPAN - O;
       const r0 = rand(), r1 = rand(), r2 = rand(), r3 = rand(), r4 = rand(), r5 = rand();
       /* toward the film's own edge the hairs thin out with the fleece */
@@ -2291,6 +2507,7 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
       bg.stroke(backs[i]);
     }
     dg.globalAlpha = lg.globalAlpha = gg.globalAlpha = bg.globalAlpha = 1;
+    rand.seat(from, most * Math.max(0, count));
     });
   }
 
@@ -2311,8 +2528,12 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
      the same hairs) and stroked whole in a third, so no one idle task runs
      long */
   const FRINGE_PARTS = 2;
+  /* each try its own nine draws, whatever it makes: so canvas.wasm makes
+     them all at once, on its threads */
+  let edgeFrom = 0;
   for (let part = 0; part < FRINGE_PARTS; part++) steps.push(() => {
   if (part === 0) {
+    edgeFrom = rand.at();
     for (let i = 0; i < N * N; i++) if (form.sd[i] > -1.6 && form.sd[i] < 2.2) cells.push(i);
     /* fewer on a small pile, whose hairs are finer than its pixels, and
        where the pile is fine enough for the tufts (below) to carry the
@@ -2321,6 +2542,7 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
   }
   const n1 = Math.floor((edgeTries * (part + 1)) / FRINGE_PARTS);
   for (let n = Math.floor((edgeTries * part) / FRINGE_PARTS); n < n1; n++) {
+    rand.seat(edgeFrom, 9 * n);
     const c = cells[(rand() * cells.length) | 0];
     const X = ((c % N) + rand()) * cu - PAD, Y = (((c / N) | 0) + rand()) * cu - PAD;
     const d0 = sdAt(X, Y);
@@ -2356,6 +2578,7 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
       fb.quadraticCurveTo(qx, qy, ex, ey);
     }
   }
+  if (part === FRINGE_PARTS - 1) rand.seat(edgeFrom, 9 * Math.max(0, edgeTries));
   });
   /* The silhouette is made of locks: tufts of hairs standing past it, each
      a few hairs from roots side by side just inside the outline that leave
@@ -2372,7 +2595,12 @@ function furJob(form: Form, id: string, R: number, lx: number, ly: number, style
   steps.push(() => {
     const band = cells.length * cu * cu, around = band / 3.8;
     const count = Math.round((around / (0.45 + 0.3 * kLen)) * (0.3 + 0.8 * fuzz) * Math.sqrt(kDen) * (1 + 0.6 * fine));
+    /* each try its own 32 draws (its place, its hairs, eight at most),
+       whatever it makes: so canvas.wasm makes them all at once, on its
+       threads, and keeps the first count */
+    const from = rand.at();
     for (let n = 0, tries = 0; n < count && tries < 6 * count; tries++) {
+      rand.seat(from, 32 * tries);
       const c = cells[(rand() * cells.length) | 0];
       const X = ((c % N) + rand()) * cu - PAD, Y = (((c / N) | 0) + rand()) * cu - PAD;
       const r0 = rand(), r1 = rand(), r2 = rand(), r3 = rand();
@@ -2739,12 +2967,16 @@ function gapFilm(fur: Fur, color: string, vivid = 0): AnyCanvas | null {
        difference: a strong colour's gaps read a little deeper and richer,
        its body keeps its tone. */
     const deep = (0.2126 * r + 0.7152 * gr + 0.0722 * b) / 255 / Math.max(1e-3, lu);
-    g.globalAlpha = Math.min(1, Math.sqrt((1 - GAP_REF) / Math.max(0.05, 1 - deep)));
-    g.drawImage(src as HTMLCanvasElement, 0, 0);
-    g.globalAlpha = 1;
-    g.globalCompositeOperation = 'source-in';
-    g.fillStyle = `rgb(${r} ${gr} ${b})`;
-    g.fillRect(0, 0, src.width, src.height);
+    const share = Math.min(1, Math.sqrt((1 - GAP_REF) / Math.max(0.05, 1 - deep)));
+    /* Bots: in one pass natively where the host gives it (setNative) */
+    if (!native.film?.(c, src, 'source-over', share, `rgb(${r} ${gr} ${b})`, false, 1)) {
+      g.globalAlpha = share;
+      g.drawImage(src as HTMLCanvasElement, 0, 0);
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = `rgb(${r} ${gr} ${b})`;
+      g.fillRect(0, 0, src.width, src.height);
+    }
   }
   if (byColor.size >= 4) byColor.clear();
   byColor.set(key, c && g ? c : null);
@@ -2770,14 +3002,18 @@ function tipFilm(fur: Fur, color: string, vivid: number): AnyCanvas | null {
   if (hit !== undefined) return hit;
   const c = makeCanvas(src.width), g = c && ctx2d(c, false);
   if (c && g) {
-    g.drawImage(src as HTMLCanvasElement, 0, 0);
-    g.globalCompositeOperation = 'source-in';
     const lin = linearColor(color);
     const e: V3 = [srgb(lin[0]), srgb(lin[1]), srgb(lin[2])];
     const mx = Math.max(e[0], e[1], e[2], 1);
     const ch = (u: number) => Math.round(255 + ((255 * u) / mx - 255) * Math.min(1, v));
-    g.fillStyle = `rgb(${ch(e[0])} ${ch(e[1])} ${ch(e[2])})`;
-    g.fillRect(0, 0, src.width, src.height);
+    const tint = `rgb(${ch(e[0])} ${ch(e[1])} ${ch(e[2])})`;
+    /* Bots: in one pass natively where the host gives it (setNative) */
+    if (!native.film?.(c, src, 'source-over', 1, tint, false, 1)) {
+      g.drawImage(src as HTMLCanvasElement, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = tint;
+      g.fillRect(0, 0, src.width, src.height);
+    }
   }
   if (byKey.size >= 6) byKey.clear();
   byKey.set(key, c && g ? c : null);
@@ -2809,8 +3045,9 @@ function sheenFilm(fur: Fur, color: string, p: Material): AnyCanvas | null {
   if (hit !== undefined) return hit;
   const W = gl.width;
   const c = makeCanvas(W), g = c && ctx2d(c, false);
-  const t = makeCanvas(W), tg = t && ctx2d(t, false);
-  if (c && g && t && tg) {
+  /* Bots: each layer in one pass natively where the host gives it (setNative); the scratch canvas only where not */
+  let t: AnyCanvas | null = null, tg: CanvasRenderingContext2D | null = null;
+  if (c && g) {
     const lin = linearColor(color);
     const e: V3 = [srgb(lin[0]), srgb(lin[1]), srgb(lin[2])];
     const mx = Math.max(e[0], e[1], e[2], 1);
@@ -2823,6 +3060,12 @@ function sheenFilm(fur: Fur, color: string, p: Material): AnyCanvas | null {
     for (const [src, fill, a] of layers) {
       if (!src) continue;
       if (a <= 0.01) continue;
+      if (native.film?.(c, src, 'copy', 1, fill, true, a)) continue;
+      if (!tg) {
+        t = makeCanvas(W);
+        tg = t && ctx2d(t, false);
+        if (!t || !tg) break;
+      }
       tg.globalCompositeOperation = 'copy';
       tg.drawImage(src as HTMLCanvasElement, 0, 0);
       tg.globalCompositeOperation = 'source-in';
@@ -2833,6 +3076,7 @@ function sheenFilm(fur: Fur, color: string, p: Material): AnyCanvas | null {
     }
     g.globalAlpha = 1;
   }
+  free(t); /* Bots */
   if (byKey.size >= 6) byKey.clear();
   byKey.set(key, c && g ? c : null);
   return c && g ? c : null;
@@ -2961,6 +3205,8 @@ interface State {
   /** the insets whose sprite has been made for sliceSprKey */
   sliceSprMade: Set<number>;
   sliceKey: string;
+  /* Bots: which slices show at a turn (see drawPlasticCap) */
+  cull?: { key: string; form: Form; far: Int8Array; near: Int8Array };
   /** fabric: the slices' own buffer, two in turn */
   body: ({ c: AnyCanvas; g: CanvasRenderingContext2D; w: number; h: number } | null)[];
   bodyIdx: number;
@@ -3003,7 +3249,11 @@ function stateFor(ctx: CanvasRenderingContext2D, outline: string): State {
       scratch: [null, null], scratchIdx: 0, scratchN: 0, scratchStale: true,
       sprites: [null, null, null, null, null], sliceG: [], sliceIns: [], sliceSpr: new Map(), sliceSprKey: '', sliceSprMade: new Set(), sliceKey: '', body: [null, null], bodyIdx: 0, spriteVersion: -1, spritePx: 0, spriteFur: null, miss: [0, 0], missAt: [0, 0], turnAt: [0, 0], fade: null, lay: 1, layTmp: null, haloTmp: null,
     };
-    if (byOutline.size > 4) byOutline.clear();
+    /* Bots: two, not five: a drawing worker draws many bodies on one canvas, each outline's state some megabytes */
+    if (byOutline.size > 1) {
+      for (const old of byOutline.values()) freeState(old); /* Bots */
+      byOutline.clear();
+    }
     byOutline.set(outline, s);
   }
   return s;
@@ -3029,8 +3279,13 @@ interface Rays {
   /** per ray: the samples' distance in from the outline, and their colours */
   d: Float32Array[];
   c: Float32Array[];
+  /** Bots: the brightest of the colours, where found natively with them (brightest) */
+  best?: number[];
 }
 function raysOf(img: ImageData, form: Form, c0: [number, number]): Rays {
+  /* Bots: read natively where the host does (setNative) */
+  const read = native.rays?.(img.data, form, c0);
+  if (read) return read;
   const { N, sd } = form;
   const data = img.data;
   const toG = (v: number) => ((v + PAD) / SPAN) * N - 0.5;
@@ -3057,22 +3312,46 @@ function raysOf(img: ImageData, form: Form, c0: [number, number]): Rays {
    darkened by `dark` (either the same for every ray or one per ray), as a
    conic ramp round the centre (a linear one along the light where conic
    fills are slow) */
+/* Bots: each ray's distances' greatest from each sample on, made once a ray (sliceGradient's search): never rising, so the last sample at least `inset` in is found by halves whether the distances rise anywhere or not */
+const ceilings = new WeakMap<Float32Array, Float32Array>();
+function ceilingOf(d: Float32Array): Float32Array {
+  let c = ceilings.get(d);
+  if (!c) {
+    c = new Float32Array(d.length);
+    let m = -Infinity;
+    for (let i = d.length - 1; i >= 0; i--) c[i] = m = Math.max(m, d[i]);
+    ceilings.set(d, c);
+  }
+  return c;
+}
 function sliceGradient(ctx: CanvasRenderingContext2D, rays: Rays, inset: number | Float32Array, dark: number | Float32Array, c0: [number, number], lxy: [number, number], linear: boolean): CanvasGradient {
+  /* Bots: the stops' channels themselves where the gradient takes them (canvas.ts), no string made and parsed again */
+  let chan = false;
   const at = (s: number): string => {
     const d = rays.d[s], c = rays.c[s];
     const ins = typeof inset === 'number' ? inset : inset[s], k = 1 - (typeof dark === 'number' ? dark : dark[s]);
     /* the samples run from the centre out, their distance to the outline
        falling: the last one at least `inset` in */
-    let j = 0;
-    for (let i = 0; i < d.length; i++) if (d[i] >= ins) j = i;
+    /* Bots: found by halves in the distances' ceiling (ceilingOf), where one by one took most of a change of colour: the last place it is at least `inset` is the last sample that is */
+    const top = ceilingOf(d);
+    let lo = 0, hi = top.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (top[m] >= ins) lo = m + 1;
+      else hi = m;
+    }
+    const j = Math.max(0, lo - 1);
+    if (chan) return (c.length ? [((c[j * 3] * k) | 0) / 255, ((c[j * 3 + 1] * k) | 0) / 255, ((c[j * 3 + 2] * k) | 0) / 255, 1] : [0, 0, 0, 1]) as never;
     return c.length ? `rgb(${(c[j * 3] * k) | 0} ${(c[j * 3 + 1] * k) | 0} ${(c[j * 3 + 2] * k) | 0})` : 'rgb(0 0 0)';
   };
   if (!linear && typeof ctx.createConicGradient === 'function') {
     const g = ctx.createConicGradient(0, c0[0], c0[1]);
+    chan = 'channels' in g;
     for (let s = 0; s <= CONIC_STOPS; s++) g.addColorStop(s / CONIC_STOPS, at(s % CONIC_STOPS));
     return g;
   }
   const g = ctx.createLinearGradient(c0[0] + lxy[0] * 50, c0[1] + lxy[1] * 50, c0[0] - lxy[0] * 50, c0[1] - lxy[1] * 50);
+  chan = 'channels' in g;
   const ray = (a: number) => ((Math.round((((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / ((Math.PI * 2) / CONIC_STOPS))) % CONIC_STOPS);
   g.addColorStop(0, at(ray(Math.atan2(lxy[1], lxy[0]))));
   g.addColorStop(0.5, at(ray(Math.atan2(lxy[0], -lxy[1]))));
@@ -3099,7 +3378,10 @@ function hazeColor(rays: Rays, base: string, rim: number, vivid = 0): string {
 /* the front's brightest colour, where it faces the light */
 function brightest(rays: Rays): string {
   let best = -1, r = 0, g = 0, b = 0;
-  for (const c of rays.c) {
+  /* Bots: found natively with the rays, where they were read so */
+  const found = rays.best;
+  if (found) [r, g, b] = found;
+  else for (const c of rays.c) {
     for (let i = 0; i < c.length; i += 3) {
       const l = 0.2126 * c[i] + 0.7152 * c[i + 1] + 0.0722 * c[i + 2];
       if (l > best) (best = l), (r = c[i]), (g = c[i + 1]), (b = c[i + 2]);
@@ -3142,7 +3424,9 @@ function stackReach(rel: Relief, K: number, ex: number, ey: number, dl1: number,
 function haloStretch(form: Form, rel: Relief, K: number, ex: number, ey: number, dl1: number): number[] {
   if (dl1 <= 1e-4) return [1, 0, 0, 1, 0, 0];
   const rim = rimOf(form);
-  const hp = reach(rim, ex, ey), hn = reach(rim, -ex, -ey);
+  /* Bots: both ways in one native call where the host gives it */
+  const both = native.reaches?.(rim, new Float64Array([ex, ey, -ex, -ey]));
+  const hp = both ? both[0] : reach(rim, ex, ey), hn = both ? both[1] : reach(rim, -ex, -ey);
   const up = stackReach(rel, K, ex, ey, dl1, ex, ey, hp), un = stackReach(rel, K, ex, ey, dl1, -ex, -ey, hn);
   const s1 = (up + un) / Math.max(1, hp + hn) - 1, t = up - (s1 + 1) * hp;
   return [1 + s1 * ex * ex, s1 * ex * ey, s1 * ex * ey, 1 + s1 * ey * ey, ex * t, ey * t];
@@ -3153,15 +3437,22 @@ function haloRays(form: Form, rel: Relief, K: number, ex: number, ey: number, dl
   const rim = rimOf(form);
   const inset = new Float32Array(CONIC_STOPS), dark = new Float32Array(CONIC_STOPS);
   const s1 = S[0] + S[3] - 2, at: Reach = { k: 0, far: false };
+  /* Bots: the rays' directions first, and how far the rim reaches each way
+     in one native call where the host gives it */
+  const dirs = new Float64Array(2 * CONIC_STOPS);
   for (let s = 0; s < CONIC_STOPS; s++) {
     const phi = (s / CONIC_STOPS) * Math.PI * 2, ux = Math.cos(phi), uy = Math.sin(phi);
     /* the direction the stretched outline faces where this ray lands */
     const ue = ux * ex + uy * ey, q = s1 / (1 + s1);
     let vx = ux - q * ue * ex, vy = uy - q * ue * ey;
     const vl = Math.hypot(vx, vy);
-    vx /= vl;
-    vy /= vl;
-    stackReach(rel, K, ex, ey, dl1, vx, vy, reach(rim, vx, vy), at);
+    dirs[2 * s] = vx / vl;
+    dirs[2 * s + 1] = vy / vl;
+  }
+  const far = native.reaches?.(rim, dirs);
+  for (let s = 0; s < CONIC_STOPS; s++) {
+    const vx = dirs[2 * s], vy = dirs[2 * s + 1];
+    stackReach(rel, K, ex, ey, dl1, vx, vy, far ? far[s] : reach(rim, vx, vy), at);
     /* never from the front's outermost units, which are in the edge's
        shade: the hairs past the edge are lit through */
     inset[s] = Math.max(HALO_INSET, rel.inset[at.k]);
@@ -3212,6 +3503,12 @@ function measureMiss(form: Form, path: Path2D, rel: Relief, K: number, S: number
   const det = S[0] * S[3] - S[1] * S[2];
   const ia = S[3] / det, ib = -S[1] / det, ic = -S[2] / det, id = S[0] / det;
   const ie = -(ia * S[4] + ic * S[5]), jf = -(ib * S[4] + id * S[5]);
+  /* Bots: the fills and the measure in one native call where the host gives it */
+  const whole = native.missStack?.(path, form, rel, K, MISS_N, u, [ia, ib, ic, id, ie, jf], dxs, dys);
+  if (whole) {
+    free(c);
+    return whole;
+  }
   g.fillStyle = '#fff';
   for (let k = 0; k < K; k++) {
     for (const z of k ? [rel.z[k], -rel.z[k]] : [0]) {
@@ -3223,7 +3520,14 @@ function measureMiss(form: Form, path: Path2D, rel: Relief, K: number, S: number
       g.fill(path);
     }
   }
+  /* Bots: measured natively where the host does (setNative) */
+  const measured = native.miss?.(c, form);
+  if (measured) {
+    free(c);
+    return measured;
+  }
   const px = g.getImageData(0, 0, MISS_N, MISS_N).data;
+  free(c);
   const on = new Uint8Array(MISS_N * MISS_N), dist = new Float32Array(MISS_N * MISS_N);
   for (let i = 0; i < MISS_N * MISS_N; i++) on[i] = px[i * 4 + 3] > 127 ? 1 : 0;
   edt2d(on, 1, MISS_N, dist, null);
@@ -3404,6 +3708,29 @@ export function drawPlasticCap(
      over the whole stack after the front), black for the far half's shade,
      the side's light at the equator without the fringe, and the halo's
      band — at the avatar's device size */
+  /* Bots: what a body's turn alone decides, whatever its colour (its
+     halo's rays, how far its far edge reaches), found once a turn rather
+     than at each picture of it: ten milliseconds of each change of colour */
+  const turn = (): { rays: { inset: Float32Array; dark: Float32Array } | null; reach: number | null } => {
+    const key = `${K}|${rel.q}|${ex}|${ey}|${dl1}|${backShade}`;
+    if (!st.turn || st.turnKey !== key || st.turnForm !== form) {
+      st.turn = { rays: null, reach: null };
+      st.turnKey = key;
+      st.turnForm = form;
+    }
+    return st.turn;
+  };
+  /* Bots: the front's rays read once for the texels as they stand, by the
+     sprites and by the slices' light, which each read them (ten or twenty
+     milliseconds a time, at each change of a body's colour) */
+  const raysNow = (): Rays => {
+    if (!st.rays || st.raysAt !== st.imgVersion || st.raysForm !== form) {
+      st.rays = raysOf(st.img!, form, [rel.cx[0], rel.cy[0]]);
+      st.raysAt = st.imgVersion;
+      st.raysForm = form;
+    }
+    return st.rays;
+  };
   const spx = Math.ceil((SPAN * rig.dev) / 100);
   if (st.spritePx !== spx) {
     st.sprites = [null, null, null, null, null];
@@ -3417,7 +3744,7 @@ export function drawPlasticCap(
        whole stack after the front, so a side view is not combed with
        fringes */
     const soft = fur ? softMask(form, fur.R) : null;
-    const rays = raysOf(st.img!, form, [rel.cx[0], rel.cy[0]]);
+    const rays = raysNow();
     for (let i = 0; i < 4; i++) {
       if (i === 2) continue;
       let spr = st.sprites[i];
@@ -3446,16 +3773,14 @@ export function drawPlasticCap(
       if (halo && halo.haze) {
         /* the tips' layer, straight into this sprite and under what
            follows: the haze in the front's brightest colour */
-        g.imageSmoothingQuality = 'low';
-        g.drawImage(halo.haze as HTMLCanvasElement, 0, 0, spx, spx);
-        g.imageSmoothingQuality = 'high';
+        g.drawImage(scaled(halo.haze, spx, 'low') as HTMLCanvasElement, 0, 0); /* Bots: kept scaled */
         g.globalCompositeOperation = 'source-in';
         g.fillStyle = hazeColor(rays, pal.base, mat.rim, mat.vivid ?? 0);
         g.fillRect(0, 0, spx, spx);
         g.globalCompositeOperation = 'destination-over';
       }
       g.setTransform(k, 0, 0, k, PAD * k, PAD * k);
-      const edge = halo && haloS ? haloRays(form, rel, K, ex, ey, dl1, haloS, backShade) : null;
+      const edge = halo && haloS ? (turn().rays ??= haloRays(form, rel, K, ex, ey, dl1, haloS, backShade)) : null;
       g.fillStyle = i === 1 ? '#000' : sliceGradient(g, rays, edge ? edge.inset : fur ? Math.max(HALO_INSET, rel.inset[0]) : rel.inset[0], edge ? edge.dark : 0, [rel.cx[0], rel.cy[0]], lxy, WEBKIT);
       if (fur && fur.mask) {
         /* the square in the side's light, then cut to the body and its
@@ -3464,7 +3789,7 @@ export function drawPlasticCap(
         g.fillRect(-PAD, -PAD, SPAN, SPAN);
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.globalCompositeOperation = 'destination-in';
-        g.drawImage(((i === 0 ? fur.mask : soft) ?? fur.mask) as HTMLCanvasElement, 0, 0, spx, spx);
+        g.drawImage(scaled((i === 0 ? fur.mask : soft) ?? fur.mask, spx, 'high') as HTMLCanvasElement, 0, 0); /* Bots: kept scaled */
         g.globalCompositeOperation = 'source-over';
       } else g.fill(cfg.path);
     }
@@ -3482,7 +3807,7 @@ export function drawPlasticCap(
         band.g.globalCompositeOperation = 'copy';
         band.g.drawImage(st.sprites[0]!.c as HTMLCanvasElement, 0, 0);
         band.g.globalCompositeOperation = 'destination-out';
-        band.g.drawImage(fur.core as HTMLCanvasElement, 0, 0, spx, spx);
+        band.g.drawImage(scaled(fur.core, spx, 'high') as HTMLCanvasElement, 0, 0); /* Bots: kept scaled */
         band.g.globalCompositeOperation = 'source-over';
       }
     }
@@ -3557,7 +3882,7 @@ export function drawPlasticCap(
   const c0: [number, number] = [rel.cx[0], rel.cy[0]];
   const sliceKey = `${st.version}|${K}|${rel.q}`;
   if (st.sliceKey !== sliceKey) {
-    const rays = raysOf(st.img!, form, c0);
+    const rays = raysNow();
     st.sliceG = [];
     /* fabric's from past the front's outermost units, whose light is the
        pile's rim — lit where the fibres at the silhouette catch it, which
@@ -3603,7 +3928,21 @@ export function drawPlasticCap(
     st.sliceSprMade.add(ins);
     return sp;
   };
+  /* Bots: the slices filled in runs where the canvas takes them (canvas.ts' fillSlices): the same fills, without each one's four calls */
+  const runSlices = !useSpr && typeof (g as { fillSlices?: unknown }).fillSlices === 'function';
+  const pend: number[] = [];
+  const flushSlices = () => {
+    if (!pend.length) return;
+    (g as unknown as { fillSlices(p: Path2D, items: number[], gs: CanvasGradient[]): void }).fillSlices(cfg.path, pend, st.sliceG);
+    pend.length = 0;
+  };
   const slice = (k: number, z: number, dark: number) => {
+    if (runSlices && k > 0) {
+      const e = z * sy - 50 * cy, fo = -z * cy * sp - 50 * m1 - 50 * cp, sk = rel.scale[k];
+      pend.push(ta, tb, tc, td, ca * e + cc * fo + ce - ox, cb * e + cd * fo + cf - oy, sk, 0, 0, sk, rel.cx[k] - sk * rel.cx[0], rel.cy[k] - sk * rel.cy[0], k, dark);
+      return;
+    }
+    flushSlices();
     at(z);
     const sk = rel.scale[k];
     if (k > 0) {
@@ -3657,25 +3996,45 @@ export function drawPlasticCap(
   const toG = (v: number) => ((v + PAD) / SPAN) * NF - 0.5;
   /* the side the far half leans out to, and the near half */
   const leanFar = Math.atan2(-near * dys, -near * dxs), leanNear = Math.atan2(near * dys, near * dxs);
+  /* Bots: which slices show, kept for the next picture at the same turn
+     (one in another colour): the tests are thousands of reads of the
+     form, milliseconds of a picture */
+  const cullKey = [K, rig.facing, dxs, dys, ta, tb, tc, td, ca, cb, cc, cd, ce, cf, sy, cy, sp, cp, ...capM, fur ? 1 : 0, rel.q, NF].join(',');
+  if (st.cull?.key !== cullKey || st.cull.form !== form) {
+    st.cull = { key: cullKey, form, far: new Int8Array(K).fill(-1), near: new Int8Array(K).fill(-1) };
+    /* Bots: all of them at once natively, where the host gives it: the near
+       half's tested as below, where the front is laid at full strength */
+    const cdet0 = capM[0] * capM[3] - capM[1] * capM[2];
+    const nearTest = Math.abs(rig.facing) >= 0.72 && Math.abs(cdet0) > 1e-9;
+    const coverBy0 = FRONT_FADE + 1.5 / (Math.sqrt(Math.abs(cdet0)) || 1);
+    const made = native.cull?.([near, dxs, dys, hideBy, texel, sy, cy, sp, m1, cp, ca, cb, cc, cd, ce, cf, ta, tb, tc, td, ...capM, cdet0, coverBy0], rel, K, ring, form, !!fur, nearTest);
+    if (made) {
+      st.cull.far = made.far;
+      st.cull.near = made.near;
+    }
+  }
+  const cull = st.cull;
   for (let k = K - 1; k >= 1; k--) {
     const z = -near * rel.z[k], sk = rel.scale[k];
-    if (fur) {
+    if (fur && cull.far[k] < 0) {
       const bx = rel.cx[k] - sk * rel.cx[0] + z * dxs, by = rel.cy[k] - sk * rel.cy[0] + z * dys;
       let hidden = Number.isFinite(bx) && Number.isFinite(by);
       for (let j = 0; hidden && j < rn; j++) {
         const i = ringOrder(rn, leanFar, j);
         if (bilerp(sd, NF, toG(sk * ring.x[i] + bx), toG(sk * ring.y[i] + by)) < hideBy + sk * (ring.d[i] + texel)) hidden = false;
       }
-      if (hidden) continue;
+      cull.far[k] = hidden ? 1 : 0;
     }
+    if (fur && cull.far[k] === 1) continue;
     slice(k, z, fur ? 0 : backShade * (1 - Math.exp(-2.4 * (k / K))));
   }
+  flushSlices(); /* Bots */
   /* fabric's far half sinks into shade smoothly rather than a step a slice
      (the steps show through a pile as fine stripes): one ramp laid over
      it, from the outline's far edge out to the stack's, as deep as the
      slices' shade would be at that depth */
   if (fur && dl1 > 1e-3) {
-    const hn = reach(rimOf(form), -ex, -ey), span = 1.3 * rel.top * dl1;
+    const hn = (turn().reach ??= reach(rimOf(form), -ex, -ey)), span = 1.3 * rel.top * dl1;
     at(0);
     const ramp = g.createLinearGradient(-ex * hn, -ey * hn, -ex * (hn + span), -ey * (hn + span));
     /* easing in from nothing at the far edge: seen side-on the ramp spans
@@ -3700,7 +4059,8 @@ export function drawPlasticCap(
   const coverBy = FRONT_FADE + 1.5 / (Math.sqrt(Math.abs(cdet)) || 1);
   for (let k = 1; k < K; k++) {
     const z = near * rel.z[k], sk = rel.scale[k];
-    if (frontA >= 1 && Math.abs(cdet) > 1e-9) {
+    if (cull.near[k] === 1) continue;
+    if (cull.near[k] < 0 && frontA >= 1 && Math.abs(cdet) > 1e-9) {
       const e = z * sy - 50 * cy, fo = -z * cy * sp - 50 * m1 - 50 * cp;
       const E = ca * e + cc * fo + ce - capM[4], F = cb * e + cd * fo + cf - capM[5];
       const ux = rel.cx[k] - sk * rel.cx[0], uy = rel.cy[k] - sk * rel.cy[0];
@@ -3712,11 +4072,13 @@ export function drawPlasticCap(
         const qx = (capM[3] * X - capM[2] * Y) / cdet, qy = (capM[0] * Y - capM[1] * X) / cdet;
         if (bilerp(sd, NF, toG(qx), toG(qy)) < coverBy + sk * (ring.d[i] + texel)) covered = false;
       }
+      cull.near[k] = covered ? 1 : 0;
       if (covered) continue;
     }
     slice(k, z, 0);
   }
 
+  flushSlices(); /* Bots */
   /* The front fades out over its outer band into the slices under it; the
      silhouette is the slices' (and fabric's fringe is the halo's, below).
      Turned far round, the front is seen so obliquely that a flat picture

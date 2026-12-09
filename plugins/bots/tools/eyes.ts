@@ -5,7 +5,7 @@
 //     --alias:swarm=./tools/swarm-stub.mjs --outfile=tools/eyes.mjs && node tools/eyes.mjs && rm tools/eyes.mjs
 import { presetOf, TYPES } from "../avatar";
 import { Path2D } from "../canvas";
-import { loadDrawing } from "../render";
+import { loadDrawing } from "../paint";
 import { rasterize } from "../vendor/bot-avatars/plastic";
 import { SHAPE_PATHS } from "../vendor/bot-avatars/shapes";
 

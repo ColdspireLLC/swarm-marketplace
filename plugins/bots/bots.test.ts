@@ -94,11 +94,18 @@ test("a bot's crew", async (t) => {
 	await w.screenshot("bots-sidebar-crew");
 
 	// The crew thread is told its bot's crew rules.
+	await idle(t, b.thread);
+	const heard = (await t.call("ThreadInfo", { thread: b.thread })).turns;
 	const said = await reply(t, worker.id, "say on it");
 	expect(said).toContain("[Bots: you're on Lead's crew.");
 	expect(said).toContain("Open a draft pull request when your piece works.");
-	// The bot hears what it said, and its next message lists it.
-	await idle(t, b.thread);
+	// The bot hears what it said, in a turn of its own (asked before that
+	// turn starts, the status's reply would be the turn's), and its next
+	// message lists it.
+	await t.until(async () => {
+		const i = await t.call("ThreadInfo", { thread: b.thread });
+		return i.turns > heard && i.status === "idle";
+	}, { what: "Lead told what its crew said" });
 	expect(await reply(t, b.thread, "say status")).toContain(`- ${worker.id} "`);
 
 	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Lead let thread ${worker.id} go.\n`);

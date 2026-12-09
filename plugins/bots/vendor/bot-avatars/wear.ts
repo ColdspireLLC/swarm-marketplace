@@ -112,8 +112,19 @@ const capFor = (m: Marks) => seatCap - 0.07 * (m.right - m.left);
 function seated(m: Marks, frac: number, below: number): number {
   return Math.min(seat(m, frac) + below, capFor(m));
 }
+/* Bots: an outline's spans and felt's grain measured natively where the
+   host gives them (setWearNative): loops over every texel that took
+   QuickJS milliseconds each */
+let wearNative: {
+  spans?: (cov: Uint8ClampedArray, N: number, c0: number, c1: number) => Int16Array | null;
+  grain?: (n: number) => Uint8Array | null;
+} = {};
+export function setWearNative(n: typeof wearNative) {
+  wearNative = n;
+}
 const marks = new WeakMap<Path2D, Marks>();
-function marksFor(path: Path2D): Marks | null {
+/* Bots: exported for tools/nativecheck.ts */
+export function marksFor(path: Path2D): Marks | null {
   const hit = marks.get(path);
   if (hit) return hit;
   const N = 128;
@@ -124,11 +135,18 @@ function marksFor(path: Path2D): Marks | null {
   const inside = (x: number, y: number) => cov[y * N + x] >= 128;
   const c0 = Math.floor((42 + PAD) / u), c1 = Math.ceil((58 + PAD) / u);
   let top = N, bottom = -1;
-  for (let x = c0; x <= c1; x++) {
-    for (let y = 0; y < N; y++) if (inside(x, y)) { if (y < top) top = y; break; }
-    for (let y = N - 1; y >= 0; y--) if (inside(x, y)) { if (y > bottom) bottom = y; break; }
+  const sp = wearNative.spans?.(cov, N, c0, c1); /* Bots */
+  if (sp) {
+    top = sp[0];
+    bottom = sp[1];
+  } else {
+    for (let x = c0; x <= c1; x++) {
+      for (let y = 0; y < N; y++) if (inside(x, y)) { if (y < top) top = y; break; }
+      for (let y = N - 1; y >= 0; y--) if (inside(x, y)) { if (y > bottom) bottom = y; break; }
+    }
   }
   const row = (y: number): [number, number] => {
+    if (sp) return [sp[2 + 2 * y], sp[3 + 2 * y]];
     let l = -1, r = -1;
     for (let x = 0; x < N; x++) if (inside(x, y)) { if (l < 0) l = x; r = x; }
     return [l, r];
@@ -215,14 +233,18 @@ const rnd = (i: number, k = 0) => {
 
 /* felt's grain: a small tile of soft noise, multiplied over felt faintly */
 let grain: HTMLCanvasElement | OffscreenCanvas | null = null;
-function grainTile(): HTMLCanvasElement | OffscreenCanvas | null {
+/* Bots: exported for tools/nativecheck.ts, which makes it again (fresh) */
+export function grainTile(fresh = false): HTMLCanvasElement | OffscreenCanvas | null {
+  if (fresh) grain = null;
   if (grain) return grain;
   const n = 48;
   const c = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(n, n) : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: n, height: n }) : null;
   const g = c && (c.getContext('2d') as CanvasRenderingContext2D | null);
   if (!c || !g) return null;
   const img = g.createImageData(n, n);
-  for (let i = 0; i < n * n; i++) {
+  const made = wearNative.grain?.(n); /* Bots */
+  if (made) img.data.set(made);
+  else for (let i = 0; i < n * n; i++) {
     /* short diagonal fibres: noise smeared along one direction */
     const x = i % n, y = (i / n) | 0;
     let v = 0;
@@ -772,7 +794,9 @@ function drawCrown(ctx: CanvasRenderingContext2D, view: View, m: Marks, bodyClip
   /* the points' flat faces take a warmer, softer glint than the curves:
      a whole facet flaring white reads as paper, not gold */
   const facet = metal(view, [255, 196, 80], [92, 54, 10], [255, 222, 150]);
-  const goldBoth = (n: V3) => facet(n[2] < 0 ? [-n[0], -n[1], -n[2]] : n);
+  /* Bots: what it is, for the native painter: the facet's metal, lit from either side (its kind + 100) */
+  const facetMat = (facet as { mat: number[] }).mat;
+  const goldBoth = Object.assign((n: V3) => facet(n[2] < 0 ? [-n[0], -n[1], -n[2]] : n), { mat: [facetMat[0] + 100, ...facetMat.slice(1)] });
   const pearlR = 0.024 * W, budR = 0.019 * W;
   for (const p of pearls) if (view.depth(p) < mid) sphereSprite(ctx, view, p, pearlR, 'pearl');
   for (const p of budTops) if (view.depth(p) < mid) sphereSprite(ctx, view, p, budR, 'gold');
@@ -1012,7 +1036,8 @@ function drawPhones(ctx: CanvasRenderingContext2D, view: View, m: Marks, base: s
   if (!lastPhones || lastPhones.m !== m || lastPhones.key !== key) lastPhones = { m, key, ph: phonesOf(view, m, base) };
   const ph = lastPhones.ph;
   const W = m.right - m.left;
-  const near = (d: number) => (pass === 'front' ? d >= 0 : d < 0);
+  /* Bots: which side it keeps, for the native painter */
+  const near = Object.assign((d: number) => (pass === 'front' ? d >= 0 : d < 0), { side: pass === 'front' ? 1 : -1 });
   if (pass === 'front') {
     for (const s of ph.seats) {
       if (view.depth(s.c) < 0) continue;

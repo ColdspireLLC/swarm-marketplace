@@ -48,7 +48,7 @@ const db = () => storage.database();
 /** The database's tables, made once, in order: a statement's place is its id, so new ones go at the end. The avatars' pictures (render.ts) are kept here too. */
 let migrated: Promise<void> | null = null;
 export function database() {
-	migrated ??= db().migrate([`CREATE TABLE bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)`, `CREATE TABLE pictures (key TEXT PRIMARY KEY, png TEXT NOT NULL, used INTEGER NOT NULL, size INTEGER NOT NULL)`, `CREATE INDEX pictures_used ON pictures (used)`]);
+	migrated ??= db().migrate([`CREATE TABLE bots (id TEXT PRIMARY KEY, data TEXT NOT NULL)`, `CREATE TABLE pictures (key TEXT PRIMARY KEY, png TEXT NOT NULL, used INTEGER NOT NULL, size INTEGER NOT NULL)`, `CREATE INDEX pictures_used ON pictures (used)`, `CREATE TABLE piles (key TEXT PRIMARY KEY, data TEXT NOT NULL, used INTEGER NOT NULL, size INTEGER NOT NULL)`]);
 	return migrated.then(db);
 }
 
