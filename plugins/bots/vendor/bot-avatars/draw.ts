@@ -439,8 +439,23 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   const parts = cfg.parts ? (Array.isArray(cfg.parts) ? cfg.parts : [cfg.parts]) : [];
   /* Bots: parts keyed by their own key where given (an antenna changes, the body's fur stays) */
   const pkey = cfg.partsKey ?? key;
-  for (let i = 0; i < parts.length; i++) drawSolid(parts[i], Array.isArray(cfg.parts) ? `${pkey}:parts${i}/${parts.length}` : `${pkey}:parts`, halfDepth * (cfg.partsDepth ?? 0.4), false);
-  const plasticDone = drawSolid(cfg.path, key, halfDepth);
+  /* Bots: its body as it was drawn before (cfg.body: its parts, itself and
+     its markings, on a canvas the frame's size, and whether it was the
+     material's cushion), laid here in place of being drawn again: with
+     another hat it's the hat that's drawn, not the body under it too */
+  let plasticDone: boolean;
+  if (cfg.body) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cfg.body.canvas, 0, 0);
+    ctx.restore();
+    ctx.imageSmoothingEnabled = true;
+    plasticDone = cfg.body.cushion;
+  } else {
+    for (let i = 0; i < parts.length; i++) drawSolid(parts[i], Array.isArray(cfg.parts) ? `${pkey}:parts${i}/${parts.length}` : `${pkey}:parts`, halfDepth * (cfg.partsDepth ?? 0.4), false);
+    plasticDone = drawSolid(cfg.path, key, halfDepth);
+  }
 
   /* the face: each feature sits on a sphere behind the front cap, so a
      turn slides it round the head — the eye moving toward the edge
@@ -507,6 +522,8 @@ export function draw(ctx: CanvasRenderingContext2D, box: number, pose: Pose, cfg
   /* the near half of the whirl passes in front of the face */
   drawWhirl(ctx, pose, cfg.color, lx, ly, true, cfg.whirl);
   ctx.restore();
+  /* Bots: whether its body was the material's cushion (what cfg.body is told) */
+  return plasticDone;
 }
 
 /* Radius of the sphere the face is drawn on, in body units. */

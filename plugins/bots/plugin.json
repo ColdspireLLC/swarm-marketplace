@@ -2,10 +2,10 @@
 	"$schema": "./plugin.schema.json",
 	"id": "bots",
 	"name": "Bots",
-	"version": "0.2.1",
+	"version": "0.3.0",
 	"author": "Coldspire",
 	"engines": {
-		"swarm": ">=0.6.0"
+		"swarm": ">=0.8.0"
 	},
 	"description": "Long-lived agents you name and keep: each owns an area of a project, runs threads of its own (its crew) for the work, reviews what they did, and remembers how you want things done in its rules and notes. Chat with one, @-mention it from any thread, wake it on a schedule or from a webhook.",
 	"adds": [

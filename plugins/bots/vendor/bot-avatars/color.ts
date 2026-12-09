@@ -105,7 +105,19 @@ const inGamut = (c: [number, number, number]) => c.every((v) => v >= -1e-4 && v 
     at the same lightness, the colour deepens a little — by at most 15% of
     its lightness — toward the hue's most vivid shade (a sky blue toward a
     royal one), and the chroma stops at whatever the screen can show. */
+/* Bots: each colour made richer once (a hundred and twenty-six gamut tests), not at each picture: a few hundred kept */
+const richerKept = new Map<string, string>();
 export function richer(color: string, t: number): string {
+  const key = `${color}|${t}`;
+  let hit = richerKept.get(key);
+  if (hit === undefined) {
+    hit = richer0(color, t);
+    if (richerKept.size >= 512) richerKept.clear();
+    richerKept.set(key, hit);
+  }
+  return hit;
+}
+function richer0(color: string, t: number): string {
   const c = parseColor(color);
   if (!c || !(t > 0)) return color;
   const [L, a, b] = oklab(toLinear(c[0] / 255), toLinear(c[1] / 255), toLinear(c[2] / 255));

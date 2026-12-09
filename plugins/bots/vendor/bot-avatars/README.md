@@ -34,7 +34,8 @@ Bots has canvas.wasm bake the plush pile (`furJob`) and make the matcaps
 (`buildMatcap`, `buildFabricMatcap`) in their place, ported to Rust in
 `../../canvas/src/fur.rs` and `matcap.rs`: the same pixels, in a
 fiftieth of the time QuickJS took; and its forms are kept by when last
-used, 96 of them, where it let all 48 go at once.
+used, 96 of them, where it let all 48 go at once. And `color.ts`' `richer` keeps what it made (a few
+hundred colours), marked "Bots": each picture asked it again.
 
 Its React component and its animation ticker are left out: Bots draws
 frames with `Sim` and `draw` on the canvas `../../canvas.ts` gives the

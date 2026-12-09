@@ -12,9 +12,55 @@ export interface Module {
 }
 
 let W: Module | null = null;
-const x = (name: string, ...a: number[]) => W!.exports[name]!(...a) as number;
+const raw = (name: string, ...a: number[]) => W!.exports[name]!(...a) as number;
+/** A call of canvas.wasm's: the fills queued sent first, so all it does is in the order the script asked it. */
+const x = (name: string, ...a: number[]) => {
+	if (queuedN && !flushing) flush();
+	return raw(name, ...a);
+};
+
+// ---- Draws queued ----
+// The fills and images drawn since canvas.wasm was last called otherwise
+// go to it in one call (fill_batch), which finds what the fills cover on
+// its threads at once, then composes each run of them on one surface band
+// by band, every draw over a band while it's in cache, rather than each
+// over the whole surface, a call and a pass each. Sent before any other
+// call of canvas.wasm's, and before what it's given.
+let queued: number[] = [];
+let queuedN = 0;
+let flushing = false;
+function flush() {
+	flushing = true;
+	try {
+		const n = queuedN;
+		const f = new Float64Array(queued);
+		queued = [];
+		queuedN = 0;
+		input(new Uint8Array(f.buffer));
+		raw("fill_batch", n);
+	} finally {
+		flushing = false;
+	}
+}
+function queueFill(dst: number, n: number, rule: number, m: number[], alpha: number, blend: number, clip: number, quality: number, s: StyleValue, path?: number[]) {
+	queued.push(0, dst, n, rule, ...m, alpha, blend, clip, quality);
+	if (typeof s === "string") queued.push(0, ...rgba(s));
+	else if (s instanceof CanvasGradient) {
+		queued.push(s.kind === "linear" ? 1 : 2, ...s.args, s.stops.length);
+		for (const [o, c] of s.stops) queued.push(o, ...c);
+	} else queued.push(3, s.surface.id, s.repeat ? 1 : 0, ...s.m);
+	// A path of its own: its floats after it.
+	if (path) for (let i = 0; i < path.length; i++) queued.push(path[i]!);
+	queuedN++;
+}
+/** An image queued, as drawImage draws it. */
+function queueImage(dst: number, src: number, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number, m: number[], alpha: number, blend: number, clip: number, quality: number) {
+	queued.push(1, dst, src, sx, sy, sw, sh, dx, dy, dw, dh, ...m, alpha, blend, clip, quality);
+	queuedN++;
+}
 
 function input(bytes: Uint8Array | Float32Array) {
+	if (queuedN && !flushing) flush();
 	const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const ptr = x("buf", u8.byteLength) >>> 0;
 	W!.memory!.write(ptr, u8);
@@ -119,7 +165,27 @@ class Ops {
 		input(f);
 		return this.a.length;
 	}
+	/** A Path2D's, kept in canvas.wasm as it's first drawn, and drawn by its id after (-id - 1): a body's outline is filled a hundred times a picture, and each time its floats were made and parsed again. Made again once it's changed. */
+	kept = -1;
+	keptAt = 0;
+	ref(extra: number[] = []): number {
+		if (this.kept >= 0 && this.keptAt === this.a.length) {
+			if (extra.length) input(new Float32Array(extra));
+			return -this.kept - 1;
+		}
+		if (this.kept >= 0) (x("path_drop", this.kept), paths.unregister(this));
+		this.send();
+		this.kept = x("path_new", this.a.length);
+		this.keptAt = this.a.length;
+		if (this.kept < 0) return this.send(extra);
+		paths.register(this, this.kept, this);
+		if (extra.length) input(new Float32Array(extra));
+		return -this.kept - 1;
+	}
 }
+/** A kept path let go with the Path2D that had it. */
+const paths: { register(o: object, id: number, token: object): void; unregister(token: object): void } =
+	typeof FinalizationRegistry === "function" ? new FinalizationRegistry<number>((id) => W && x("path_drop", id)) : { register() {}, unregister() {} };
 
 /** SVG path data's commands added to ops. */
 function svgPath(o: Ops, d: string) {
@@ -315,8 +381,10 @@ class CanvasGradient {
 		readonly kind: "linear" | "radial",
 		readonly args: number[],
 	) {}
-	addColorStop(offset: number, color: string) {
-		this.stops.push([offset, rgba(color)]);
+	/** Bots' renderer gives a stop's channels (0 to 1) where it has them, rather than a string made to be parsed again here (plastic.ts' sliceGradient, a few dozen stops at each change of colour). */
+	readonly channels = true;
+	addColorStop(offset: number, color: string | RGBA) {
+		this.stops.push([offset, typeof color === "string" ? rgba(color) : color]);
 		this.stops.sort((p, q) => p[0] - q[0]);
 	}
 }
@@ -600,17 +668,82 @@ export class CanvasRenderingContext2D {
 		this.path.close();
 	}
 
+	/** bot-avatars' paintLayers in canvas.wasm (canvas/src/paint.rs): the layers' numbers sent, their strips filled here as the library fills them; the corners painted, or null where it isn't done there. */
+	paintLayers(layers: { parts: { nu: number; nv: number; closed: boolean; x: Float64Array; y: Float64Array; n: Float64Array | null; f: Float64Array; cd: Float64Array }[]; shade: unknown; cull?: boolean; flat?: boolean; bias?: number; keep?: unknown }[], px: number): [number, number][] | null {
+		let size = 2;
+		for (const l of layers) {
+			size += 7 + (l.shade as { mat: number[] }).mat.length;
+			for (const p of l.parts) size += 4 + 2 * p.x.length + (p.n ? p.n.length : 0) + p.f.length + p.cd.length;
+		}
+		const v = new Float64Array(size);
+		let at = 0;
+		const put = (...a: number[]) => {
+			for (const n of a) v[at++] = n;
+		};
+		const all = (a: Float64Array) => {
+			v.set(a, at);
+			at += a.length;
+		};
+		put(px, layers.length);
+		for (const l of layers) {
+			const mat = (l.shade as { mat: number[] }).mat;
+			put(mat[0]!, mat.length - 1, ...mat.slice(1));
+			put(l.cull !== false ? 1 : 0, l.flat ? 1 : 0, l.bias ?? 0, l.keep ? (l.keep as { side: number }).side : 0, l.parts.length);
+			for (const p of l.parts) {
+				put(p.nu, p.nv, p.closed ? 1 : 0, p.n ? 1 : 0);
+				all(p.x);
+				all(p.y);
+				if (p.n) all(p.n);
+				all(p.f);
+				all(p.cd);
+			}
+		}
+		input(new Uint8Array(v.buffer));
+		const len = x("paint_layers", this.canvas.id, ...this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality());
+		if (len < 0) return null;
+		const c = new Float64Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+		const out: [number, number][] = [];
+		for (let i = 0; i < c.length; i += 2) out.push([c[i]!, c[i + 1]!]);
+		return out;
+	}
 	private quality() {
 		return !this.s.smoothing ? 0 : this.s.quality === "low" ? 1 : 2;
 	}
-	private draw(ops: Ops, rule: string | undefined, style: StyleValue) {
+	/** Bots' renderer's slices (plastic.ts): kept path p filled once for each item in turn, as setTransform(t), transform(s), a fillStyle of gradients[g] and fill(p) fill it, then, where dark is over 0.01, black at globalAlpha dark (left at 1 after): items t, s, g and dark, 14 numbers each. Queued straight, without each fill's calls and objects: a few dozen a picture. Leaves the last's transform. */
+	fillSlices(p: Path2D, items: number[], gradients: CanvasGradient[]) {
+		if (!p.ops.a.length) return;
+		const id = p.ops.ref();
+		const [alpha, blend, clip, quality, dst] = [this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality(), this.canvas.id];
+		let m = this.s.m, darkened = false;
+		for (let i = 0; i + 14 <= items.length; i += 14) {
+			m = mul([items[i]!, items[i + 1]!, items[i + 2]!, items[i + 3]!, items[i + 4]!, items[i + 5]!], [items[i + 6]!, items[i + 7]!, items[i + 8]!, items[i + 9]!, items[i + 10]!, items[i + 11]!]);
+			const g = gradients[items[i + 12]!]!;
+			queued.push(0, dst, id, 0, ...m, darkened ? 1 : alpha, blend, clip, quality, g.kind === "linear" ? 1 : 2, ...g.args, g.stops.length);
+			for (const [o, c] of g.stops) queued.push(o, c[0], c[1], c[2], c[3]);
+			queuedN++;
+			const dark = items[i + 13]!;
+			if (dark > 0.01) {
+				queued.push(0, dst, id, 0, ...m, dark, blend, clip, quality, 0, 0, 0, 0, 1);
+				queuedN++;
+				darkened = true;
+			}
+		}
+		this.s.m = m;
+		if (darkened) this.s.alpha = 1;
+	}
+	private draw(ops: Ops, rule: string | undefined, style: StyleValue, kept = false) {
 		if (!ops.a.length) return;
-		paint(style);
-		const n = ops.send();
-		x("fill", this.canvas.id, n, rule === "evenodd" ? 1 : 0, ...this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality());
+		if (kept) {
+			// Queued (flush): a kept path's fill, in a run of them.
+			const n = ops.ref();
+			queueFill(this.canvas.id, n, rule === "evenodd" ? 1 : 0, this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality(), style);
+			return;
+		}
+		// Queued too, with its floats: a fill of its own path (a rectangle, a shape drawn once).
+		queueFill(this.canvas.id, ops.a.length, rule === "evenodd" ? 1 : 0, this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality(), style, ops.a);
 	}
 	fill(p?: Path2D | string, rule?: string) {
-		if (p instanceof Path2D) this.draw(p.ops, rule, this.s.fill);
+		if (p instanceof Path2D) this.draw(p.ops, rule, this.s.fill, true);
 		else this.draw(this.path, p, this.s.fill);
 	}
 	stroke(p?: Path2D) {
@@ -618,13 +751,13 @@ export class CanvasRenderingContext2D {
 		if (!ops.a.length) return;
 		paint(this.s.stroke);
 		const dash = this.s.dash.some((v) => v > 0) ? this.s.dash : [];
-		const n = ops.send(dash);
+		const n = p instanceof Path2D ? ops.ref(dash) : ops.send(dash);
 		x("stroke", this.canvas.id, n, this.s.lineWidth, this.s.lineCap === "round" ? 1 : this.s.lineCap === "square" ? 2 : 0, this.s.lineJoin === "round" ? 1 : this.s.lineJoin === "bevel" ? 2 : 0, this.s.miterLimit, dash.length, this.s.dashOffset, ...this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip);
 	}
 	clip(p?: Path2D | string, rule?: string) {
 		const ops = p instanceof Path2D ? p.ops : this.path;
 		const r = p instanceof Path2D ? rule : p;
-		const n = ops.send();
+		const n = p instanceof Path2D ? ops.ref() : ops.send();
 		const id = x("clip", this.s.clip, this.canvas.width, this.canvas.height, n, r === "evenodd" ? 1 : 0, ...this.s.m);
 		release(this.s.clip);
 		this.s.clip = id;
@@ -643,9 +776,7 @@ export class CanvasRenderingContext2D {
 	clearRect(a: number, b: number, w: number, h: number) {
 		const o = new Ops();
 		o.rect(a, b, w, h);
-		x("solid", 0, 0, 0, 1);
-		const n = o.send();
-		x("fill", this.canvas.id, n, 0, ...this.s.m, 1, BLENDS["destination-out"]!, this.s.clip, 1);
+		queueFill(this.canvas.id, o.a.length, 0, this.s.m, 1, BLENDS["destination-out"]!, this.s.clip, 1, "#000", o.a);
 	}
 
 	createLinearGradient(x0: number, y0: number, x1: number, y1: number) {
@@ -664,7 +795,7 @@ export class CanvasRenderingContext2D {
 		if (a.length >= 8) [sx, sy, sw, sh, dx, dy, dw, dh] = a as [number, number, number, number, number, number, number, number];
 		else if (a.length >= 4) [dx, dy, dw, dh] = a as [number, number, number, number];
 		else [dx, dy] = a as [number, number];
-		x("image", this.canvas.id, img.id, sx, sy, sw, sh, dx!, dy!, dw, dh, ...this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality());
+		queueImage(this.canvas.id, img.id, sx, sy, sw, sh, dx!, dy!, dw, dh, this.s.m, this.s.alpha, BLENDS[this.s.blend] ?? 0, this.s.clip, this.quality());
 	}
 
 	createImageData(w: number | ImageData, h?: number) {
@@ -757,6 +888,65 @@ export function bakeFur(
 	return { dark: c(0, rb), light: c(1, rb), glint: c(2, rb), back: c(3, rb), backSoft: c(4, rb), mask: c(5, r), haze: c(6, r), core: c(7, r) };
 }
 
+type Pile = { dark: OffscreenCanvas; light: OffscreenCanvas; glint: OffscreenCanvas; back: OffscreenCanvas; backSoft: OffscreenCanvas; mask: OffscreenCanvas; haze: OffscreenCanvas; core: OffscreenCanvas };
+/** A baked pile packed small (canvas.wasm's fur_pack: its eight layers' alphas, deflated, all of it: each is black or white at its alpha), to keep, and to hand to another drawing worker. */
+export function furPack(f: Pile): Uint8Array | null {
+	input(new Uint8Array(new Int32Array([f.dark.id, f.light.id, f.glint.id, f.back.id, f.backSoft.id, f.mask.id, f.haze.id, f.core.id]).buffer));
+	const len = x("fur_pack");
+	return len < 0 ? null : W!.memory!.read(x("out") >>> 0, len).slice();
+}
+
+/** A pile furPack packed, unpacked into its canvases (as bakeFur gives them), r pixels its mask: in a few milliseconds where the bake takes forty. */
+export function furUnpack(b: Uint8Array, r: number): Pile | null {
+	input(b);
+	const rb = Math.round((r * 146) / 106);
+	if (x("fur_unpack", r, rb, b.length) !== 32) return null;
+	const ids = new Int32Array(W!.memory!.read(x("out") >>> 0, 32).slice().buffer);
+	const c = (i: number, w: number) => new OffscreenCanvas(w, w, ids[i]);
+	return { dark: c(0, rb), light: c(1, rb), glint: c(2, rb), back: c(3, rb), backSoft: c(4, rb), mask: c(5, r), haze: c(6, r), core: c(7, r) };
+}
+
+/** A path's coverage of an n × n square under m, as a canvas filled white there leaves its alpha (plastic.ts' rasterize): read straight, without a canvas made, filled, read and let go, nor the drawings queued sent first (it reads none of them). */
+export function raster(p: Path2D, n: number, m: number[]): Uint8Array | null {
+	if (!p.ops.a.length) return new Uint8Array(n * n);
+	const id = p.ops.ref();
+	const len = raw("raster", id, n, m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!);
+	return len !== n * n ? null : W!.memory!.read(raw("out") >>> 0, len).slice();
+}
+
+/** The places of a's numbers in their order, ties as they came (a stable sort): in canvas.wasm, where QuickJS's sort with a comparator took a millisecond for a few thousand. */
+export function order(a: Float64Array): Uint32Array | null {
+	if (!a.length) return new Uint32Array(0);
+	input(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+	const n = x("order", a.length);
+	if (n !== a.length * 4) return null;
+	return new Uint32Array(W!.memory!.read(x("out") >>> 0, n).slice().buffer);
+}
+
+/** A pile's layer made a film in one pass of canvas.wasm's (plastic.ts' gapFilm, tipFilm, sheenFilm): src drawn by pre at preAlpha onto a clear surface, the colour filled over it by source-in, and that drawn over dst at postAlpha (over), else dst made that; the same pixels as those calls on a canvas, three passes over a pile's square each. False where it can't be. */
+export function film(dst: OffscreenCanvas, src: OffscreenCanvas, pre: "copy" | "source-over", preAlpha: number, color: string, over: boolean, postAlpha: number): boolean {
+	if (!(dst.id >= 0) || !(src.id >= 0)) return false;
+	const [r, g, b, a] = rgba(color);
+	return x("film", dst.id, src.id, BLENDS[pre]!, preAlpha, r, g, b, a, over ? 1 : 0, postAlpha) === 1;
+}
+
+/** At most n of canvas.wasm's threads helping this one from now: a picture the user waits on takes all seven, one made ahead few, leaving the plugin's others to the one waited on. */
+export function setThreads(n: number) {
+	if (W) x("threads", n);
+}
+
+/** Bytes deflated, and inflated again, in canvas.wasm. */
+export function deflate(b: Uint8Array): Uint8Array {
+	input(b);
+	const len = x("deflate", b.length);
+	return W!.memory!.read(x("out") >>> 0, len).slice();
+}
+export function inflate(b: Uint8Array): Uint8Array | null {
+	input(b);
+	const len = x("inflate", b.length);
+	return len < 0 ? null : W!.memory!.read(x("out") >>> 0, len).slice();
+}
+
 type V3 = number[];
 /** bot-avatars' matcap (buildMatcap, or buildFabricMatcap where fabric), made in canvas.wasm (canvas/src/matcap.rs) into out. */
 export function matcap(fabric: boolean, out: Float32Array, c: V3, f: { [k in "L" | "V" | "H" | "U" | "W" | "A" | "B" | "D" | "K"]?: V3 }, p: { shadow: number; highlight: number; spread: number; rim: number; vivid?: number; front?: number; backSoft?: number; sheen?: number }): boolean {
@@ -767,6 +957,174 @@ export function matcap(fabric: boolean, out: Float32Array, c: V3, f: { [k in "L"
 	const b = W!.memory!.read(x("out") >>> 0, n);
 	out.set(new Float32Array(b.buffer, b.byteOffset, n >> 2));
 	return true;
+}
+
+/** bot-avatars' form of an outline (buildForm), made in canvas.wasm (canvas/src/form.rs) from its coverage, n × n: half a second of QuickJS in a few milliseconds. */
+export function buildForm(cov: Uint8Array | Uint8ClampedArray, n: number, halfDepth: number) {
+	const nn = n * n;
+	input(new Uint8Array(cov.buffer, cov.byteOffset, nn));
+	const len = x("build_form", n, halfDepth);
+	if (len !== 13 * nn + 4) return null;
+	const b = W!.memory!.read(x("out") >>> 0, len);
+	// Each in a buffer of its own, as the library makes them.
+	const cut = (from: number, to: number) => b.slice(from, to).buffer;
+	// And its highest point, which surfaceAt took a pass over every texel of QuickJS's to find.
+	return { N: n, i00: new Uint16Array(cut(0, 2 * nn)), wx: new Uint8Array(cut(2 * nn, 3 * nn)), wy: new Uint8Array(cut(3 * nn, 4 * nn)), ao: new Uint8Array(cut(4 * nn, 5 * nn)), sd: new Float32Array(cut(5 * nn, 9 * nn)), h: new Float32Array(cut(9 * nn, 13 * nn)), top: new Float32Array(cut(13 * nn, 13 * nn + 4))[0]! };
+}
+
+/** A form's outline as a soft mask r pixels a side (bot-avatars' softMask), made in canvas.wasm. */
+export function softMask(n: number, sd: Float32Array, r: number): OffscreenCanvas | null {
+	input(sd.subarray(0, n * n));
+	const id = x("soft_mask", n, r);
+	return id < 0 ? null : new OffscreenCanvas(r, r, id);
+}
+
+const bytesOf = (a: ArrayBufferView, n: number) => new Uint8Array(a.buffer, a.byteOffset, n);
+/** A form's texels shaded from a matcap into px (bot-avatars' shadeTexels), in canvas.wasm: thirty milliseconds of QuickJS at each change of a body's colour. */
+export function shadeTexels(form: { N: number; i00: Uint16Array; wx: Uint8Array; wy: Uint8Array; ao: Uint8Array; sd: Float32Array }, mc: Float32Array, px: Uint8ClampedArray, aoMul: Float32Array, lift?: { ao: Uint8Array; k: Float32Array }): boolean {
+	const nn = form.N * form.N;
+	const head = 5 * nn + (lift ? nn : 0);
+	const all = new Uint8Array(head + 4 * (nn + mc.length + 256 + (lift ? nn : 0)));
+	all.set(bytesOf(form.i00, 2 * nn), 0);
+	all.set(form.wx.subarray(0, nn), 2 * nn);
+	all.set(form.wy.subarray(0, nn), 3 * nn);
+	all.set(form.ao.subarray(0, nn), 4 * nn);
+	if (lift) all.set(lift.ao.subarray(0, nn), 5 * nn);
+	let at = head;
+	for (const f of [form.sd.subarray(0, nn), mc, aoMul.subarray(0, 256), ...(lift ? [lift.k.subarray(0, nn)] : [])]) {
+		all.set(bytesOf(f, f.length * 4), at);
+		at += f.length * 4;
+	}
+	input(all);
+	const len = x("shade_texels", form.N, lift ? 1 : 0);
+	if (len !== nn * 4) return false;
+	// As bytes: QuickJS copies between typed arrays of different kinds (this one's clamped) element by element, some forty times slower.
+	new Uint8Array(px.buffer, px.byteOffset, len).set(W!.memory!.read(x("out") >>> 0, len));
+	return true;
+}
+
+/** The front's colour along its rays (bot-avatars' raysOf), read in canvas.wasm: texels the front's pixels, n × n, sd the form's. */
+export function rays(texels: Uint8ClampedArray, sd: Float32Array, n: number, cx: number, cy: number): { d: Float32Array[]; c: Float32Array[]; best: number[] } | null {
+	const nn = n * n;
+	const all = new Uint8Array(8 * nn);
+	all.set(bytesOf(texels, 4 * nn), 0);
+	all.set(bytesOf(sd, 4 * nn), 4 * nn);
+	input(all);
+	const len = x("rays", n, cx, cy);
+	if (!len) return null;
+	const b = W!.memory!.read(x("out") >>> 0, len);
+	const f = new Float32Array(b.buffer, b.byteOffset, len >> 2);
+	const d: Float32Array[] = [], c: Float32Array[] = [];
+	let at = 0;
+	for (let s = 0; s < 24; s++) {
+		const k = f[at]!;
+		d.push(f.slice(at + 1, at + 1 + k));
+		c.push(f.slice(at + 1 + k, at + 1 + 4 * k));
+		at += 1 + 4 * k;
+	}
+	// And the brightest of their colours (bot-avatars' brightest).
+	return { d, c, best: [f[at]!, f[at + 1]!, f[at + 2]!] };
+}
+
+/** A form's relief (bot-avatars' reliefFor) at K levels cut with exponent q, measured in canvas.wasm (canvas/src/shape.rs): ten milliseconds of QuickJS, the first picture of each body. */
+export function relief(form: { N: number; h: Float32Array; sd: Float32Array }, K: number, q: number) {
+	const nn = form.N * form.N;
+	const all = new Uint8Array(8 * nn);
+	all.set(bytesOf(form.h, 4 * nn), 0);
+	all.set(bytesOf(form.sd, 4 * nn), 4 * nn);
+	input(all);
+	const len = x("relief", form.N, K, q);
+	if (len !== 4 * (1 + 5 * K)) return null;
+	const f = new Float32Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+	const part = (i: number) => f.slice(1 + i * K, 1 + (i + 1) * K);
+	return { top: f[0]!, z: part(0), scale: part(1), cx: part(2), cy: part(3), inset: part(4), q };
+}
+
+/** A form's rim (bot-avatars' rimOf): (x, y, distance in) of each texel at most two in from its outline, in canvas.wasm. */
+export function rim(form: { N: number; sd: Float32Array }): Float32Array | null {
+	input(form.sd.subarray(0, form.N * form.N));
+	const len = x("rim", form.N);
+	return len < 0 ? null : new Float32Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+}
+
+/** How far a rim reaches each way (bot-avatars' reach, for each of dirs' (x, y)), in canvas.wasm: a ray's worth of reaches in one call. */
+export function reaches(rim: Float32Array, dirs: Float64Array): Float64Array | null {
+	const n = dirs.length >> 1;
+	const all = new Uint8Array(16 * n + 4 * rim.length);
+	all.set(bytesOf(dirs, 16 * n), 0);
+	all.set(bytesOf(rim, 4 * rim.length), 16 * n);
+	input(all);
+	const len = x("reaches", n, rim.length);
+	return len !== 8 * n ? null : new Float64Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+}
+
+/** How far a turned stack misses its outline (bot-avatars' measureMiss, whole), in canvas.wasm: its K levels' fills (fifty-odd, each a call and a matrix or four in QuickJS) and the measure of them in one call. inv is the stretch undone, (a, b, c, d, e, f). */
+export function missStack(path: Path2D, form: { N: number; sd: Float32Array }, rel: { z: Float32Array; scale: Float32Array; cx: Float32Array; cy: Float32Array }, K: number, m: number, u: number, inv: number[], dxs: number, dys: number): [number, number] | null {
+	const nn = form.N * form.N;
+	const all = new Uint8Array(16 * K + 4 * nn);
+	[rel.z, rel.scale, rel.cx, rel.cy].forEach((a, i) => all.set(bytesOf(a, 4 * K), 4 * K * i));
+	all.set(bytesOf(form.sd, 4 * nn), 16 * K);
+	input(all);
+	if (x("miss_stack", path.ops.ref(), K, m, form.N, u, ...inv, dxs, dys) !== 8) return null;
+	const f = new Float32Array(W!.memory!.read(x("out") >>> 0, 8).slice().buffer);
+	return [f[0]!, f[1]!];
+}
+
+/** Which of a turned body's slices show (bot-avatars' drawPlasticCap's tests), in canvas.wasm: thousands of reads of its form in one call. turn is its 28 numbers; each of the far and near halves' levels 1 (hidden), 0 (shows) or -1 (not tested). */
+export function cull(turn: number[], rel: { z: Float32Array; scale: Float32Array; cx: Float32Array; cy: Float32Array }, K: number, ring: { x: Float32Array; y: Float32Array; d: Float32Array }, form: { N: number; sd: Float32Array }, fur: boolean, nearTest: boolean): { far: Int8Array; near: Int8Array } | null {
+	const rn = ring.x.length, nn = form.N * form.N;
+	const nums = new Float64Array(28 + 4 * K + 3 * rn);
+	nums.set(turn, 0);
+	[rel.z, rel.scale, rel.cx, rel.cy].forEach((a, i) => nums.set(a.subarray(0, K), 28 + i * K));
+	[ring.x, ring.y, ring.d].forEach((a, i) => nums.set(a, 28 + 4 * K + i * rn));
+	const all = new Uint8Array(8 * nums.length + 4 * nn);
+	all.set(new Uint8Array(nums.buffer), 0);
+	all.set(bytesOf(form.sd, 4 * nn), 8 * nums.length);
+	input(all);
+	if (x("cull", K, rn, form.N, fur ? 1 : 0, nearTest ? 1 : 0) !== 2 * K) return null;
+	const b = new Int8Array(W!.memory!.read(x("out") >>> 0, 2 * K).slice().buffer);
+	return { far: b.slice(0, K), near: b.slice(K, 2 * K) };
+}
+
+/** A canvas's alpha, a byte a pixel: an outline's coverage, as bot-avatars' rasterize reads it. */
+export function alphaOf(canvas: OffscreenCanvas): Uint8Array | null {
+	const len = x("alpha", canvas.id);
+	return len < 0 ? null : W!.memory!.read(x("out") >>> 0, len).slice();
+}
+
+/** An outline's coverage's spans (wear.ts' marksFor), in canvas.wasm: the top and bottom of its columns c0 to c1, then each row's first and last texel inside. */
+export function spans(cov: Uint8Array | Uint8ClampedArray, n: number, c0: number, c1: number): Int16Array | null {
+	input(new Uint8Array(cov.buffer, cov.byteOffset, n * n));
+	const len = x("spans", n, c0, c1);
+	return len !== 4 * (n + 1) ? null : new Int16Array(W!.memory!.read(x("out") >>> 0, len).slice().buffer);
+}
+
+/** Felt's grain (wear.ts' grainTile), n × n, straight RGBA, from canvas.wasm. */
+export function grain(n: number): Uint8Array {
+	const len = x("grain", n);
+	return W!.memory!.read(x("out") >>> 0, len).slice();
+}
+
+/** How far the slices drawn on canvas miss a form's outline (the end of bot-avatars' measureMiss), measured in canvas.wasm: the cut and the overhang. */
+export function miss(canvas: OffscreenCanvas, sd: Float32Array, n: number): [number, number] | null {
+	input(sd.subarray(0, n * n));
+	if (x("miss", canvas.id, n) !== 8) return null;
+	const b = W!.memory!.read(x("out") >>> 0, 8);
+	const f = new Float32Array(b.buffer, b.byteOffset, 2);
+	return [f[0]!, f[1]!];
+}
+
+/** A form's occlusion with its edge's darkening taken back out (bot-avatars' edgeLift), made in canvas.wasm. */
+export function edgeLift(n: number, ao: Uint8Array, sd: Float32Array): { ao: Uint8Array; k: Float32Array } | null {
+	const nn = n * n;
+	const all = new Uint8Array(5 * nn);
+	all.set(ao.subarray(0, nn), 0);
+	all.set(bytesOf(sd, 4 * nn), nn);
+	input(all);
+	if (x("edge_lift", n) !== nn) return null;
+	// Its occlusion, and its weight (1 where it's drawn), which QuickJS took milliseconds to set.
+	const b = W!.memory!.read(x("out") >>> 0, 5 * nn).slice();
+	return { ao: b.subarray(0, nn), k: new Float32Array(b.buffer, nn, nn) };
 }
 
 /** A canvas the renderer lets go of has its pixels let go too. */

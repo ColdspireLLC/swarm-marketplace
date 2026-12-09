@@ -13,8 +13,8 @@
 // reads well; all of them, a very tall one.
 import { writeFileSync } from "node:fs";
 import { EARS, generate, plain, TOPPERS, TYPES, type Avatar } from "../avatar";
-import type { Kind } from "../render";
-import { drawSheet } from "../render";
+import type { Kind } from "../paint";
+import { drawSheet } from "../paint";
 
 type Look = Partial<Avatar> & { kind?: Exclude<Kind, "loop"> };
 const SETS: { [set: string]: Look[] } = {
