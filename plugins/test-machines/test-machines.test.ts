@@ -270,3 +270,28 @@ test("an agent's shell takes its thread's turn, and the user's settings are thei
 	expect(doc.stdout).toContain("✗ Swarm's machines: none connected");
 	expect(doc.code).toBe(1);
 });
+
+// What an app's launched with reaches its process, its environment and its folder: on this
+// computer, through Linux's helper, as through each system's (SWARM-WIN11's lost it, 2026-12-09).
+test("an app launches with its environment and in its folder", async (t) => {
+	await t.set("bb", false);
+	await t.set("thisComputer", true);
+	const th = await t.thread("say Hello.");
+	await th.idle();
+	const sh = async (command: string) => (await t.runIn(th, "run", "this-computer", "--", command)).stdout;
+	// The helper's python3: where it isn't, there's nothing of it to check.
+	if ((await sh("command -v python3 >/dev/null && echo python-here || echo python-missing")).includes("python-missing")) {
+		console.log("skipped: no python3 here");
+		return;
+	}
+	const dir = `${t.project}/launched`;
+	expect(await sh(`mkdir -p '${dir}' && echo made`)).toContain("made");
+	const launched = await t.runIn(th, "app", "this-computer", "launch", "sh", "--env", "GREETING=hello there", "--cwd", dir, "--", "-c", 'printf "%s\\n%s\\n" "$(pwd -P)" "$GREETING" > seen.tmp && mv seen.tmp seen');
+	expect(launched.stdout).toContain("Launched sh.");
+	// It runs on its own: its file, once it's there, beside where it was to run.
+	const seen = await sh(`cd '${dir}' && for i in $(seq 200); do [ -f seen ] && break; sleep 0.05; done; pwd -P; cat seen`);
+	const [, here, ran, greeting] = seen.split("\n");
+	expect(ran).toBe(here);
+	expect(greeting).toBe("hello there");
+	expect((await t.runIn(th, "app", "this-computer", "launch", "sh", "--env", "GREETING")).stderr).toContain("--env takes NAME=VALUE");
+});

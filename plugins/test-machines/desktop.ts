@@ -137,13 +137,15 @@ export class Desktop implements Driver {
 		return { code: r.code, output: out(r), timedOut: !!r.timedOut };
 	}
 
-	async app(m: Machine, action: string, target: string, o: { args: string[] }): Promise<string> {
+	async app(m: Machine, action: string, target: string, o: { args: string[]; env: Record<string, string>; cwd?: string }): Promise<string> {
 		const mine = this.launched.get(m.id) ?? new Map<string, number>();
 		this.launched.set(m.id, mine);
 		switch (action) {
 			case "launch":
 			case "focus": {
-				const a = await this.helper(m, action, { app: target, args: o.args }, 60);
+				// macOS opens an app through Launch Services, which starts it in / whatever it's asked.
+				if (action === "launch" && o.cwd && this.places.get(m.id)?.os === "darwin") throw new DriverError(`macOS starts an app in its own folder, not in ${o.cwd}: launch it without cwd, or run a program there with machine_run.`);
+				const a = await this.helper(m, action, action === "launch" ? { app: target, args: o.args, env: o.env, cwd: o.cwd } : { app: target }, 60);
 				if (action === "launch" && Number(a.pid) > 0) mine.set(target, Number(a.pid));
 				return a.said ?? `${action === "launch" ? "Launched" : "Brought forward"} ${target}.`;
 			}
