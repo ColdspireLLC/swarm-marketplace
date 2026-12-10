@@ -83073,6 +83073,9 @@ var PAGE_KEYS = [
   "Shift+X"
 ];
 var BAR_KEYS = PAGE_KEYS.filter((key) => key !== "Escape");
+function pageKeys() {
+  return !phone || st6.displayOpen || st6.selected.size > 0 || st6.searching || st6.query !== "" ? PAGE_KEYS : BAR_KEYS;
+}
 function displayOf() {
   return parseDisplay(storage6.get("display"));
 }
@@ -83172,13 +83175,14 @@ function ListScreen({ flux: flux2, scope, projectKey }) {
   shownFlat = flat;
   shownGroups = groups;
   shownProject = project?.id;
+  const onPhone = phone;
   const connection = flux2.connection();
   return /* @__PURE__ */ jsxs10(
     ui16.box,
     {
       style: { position: "relative", flex: 1, height: "100%", minHeight: 0, minWidth: 0, width: "100%", gap: 0 },
-      keys: PAGE_KEYS,
-      onKeyDown: (key) => onListKey(flux2, key, flat, groups, options),
+      keys: pageKeys(),
+      onKeyDown: (key) => onListKey(flux2, key, flat, groups, options, onPhone),
       children: [
         /* @__PURE__ */ jsx11(SyncBars, { flux: flux2 }),
         phone ? /* @__PURE__ */ jsx11(PhoneToolbar, { flux: flux2, project, options }) : null,
@@ -84051,7 +84055,7 @@ function targets(flux2, current) {
   if (st6.selected.size) return [...st6.selected].map((id2) => flux2.issue(id2)).filter((issue2) => !!issue2);
   return current ? [current] : [];
 }
-function onListKey(flux2, key, flat, groups, options) {
+function onListKey(flux2, key, flat, groups, options, onPhone = false) {
   const index = Math.max(0, flat.findIndex((issue2) => issue2.id === st6.cursor));
   const current = flat.find((issue2) => issue2.id === st6.cursor);
   const on3 = targets(flux2, current);
@@ -84118,6 +84122,7 @@ function onListKey(flux2, key, flat, groups, options) {
     st6.keyed = false;
     if (st6.selected.size) st6.selected = /* @__PURE__ */ new Set();
     else if (st6.query) st6.query = "";
+    if (onPhone) st6.searching = false;
   }
 }
 function selectRange(flat, from4, to) {

@@ -1995,6 +1995,23 @@ test("a phone's bar has the workspace, a tap from another, and still while one w
 	await w.see("Flux settings…");
 	await w.click("Coldspire");
 	await w.see("Fix the login redirect");
+
+	// Android's back closes the filter first, then leaves Flux: the page
+	// takes its Escape only while it has something to close.
+	await w.click("Filter issues");
+	await w.see("Cancel");
+	await w.key("Back");
+	await w.gone("Cancel");
+	await w.see("Fix the login redirect");
+
+	// A project picked is a section switched to, as the sidebar's, not a
+	// page over All projects: Back leaves Flux, which opens again at it
+	// (Swarm's TestPhoneNavPaths).
+	await w.click("Project: All projects");
+	await w.click("Alpha");
+	await w.see("Project: Alpha");
+	await w.key("Back");
+	await w.gone("Fix the login redirect");
 });
 
 test("the sidebar makes a project with its heading's plus, and each project's right-click is Flux's", async (t) => {

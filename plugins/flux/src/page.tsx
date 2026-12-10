@@ -101,6 +101,16 @@ const PAGE_KEYS = [
 /** The board's keys in its title bar, but Escape, which its menus and Swarm's back take there. */
 const BAR_KEYS = PAGE_KEYS.filter((key) => key !== "Escape");
 
+/**
+ * The board's keys on the page. On a phone, Escape is Android's back: the
+ * page takes it only while it has something of its own to close (Display,
+ * the filter, a selection), and otherwise leaves it to Swarm, which goes
+ * back. Taken with nothing to do, back did nothing.
+ */
+function pageKeys(): string[] {
+	return !phone || st.displayOpen || st.selected.size > 0 || st.searching || st.query !== "" ? PAGE_KEYS : BAR_KEYS;
+}
+
 function displayOf(): DisplayOptions {
 	return parseDisplay(storage.get("display"));
 }
@@ -225,12 +235,14 @@ function ListScreen({ flux, scope, projectKey }: { flux: Flux; scope: Scope; pro
 	shownFlat = flat;
 	shownGroups = groups;
 	shownProject = project?.id;
+	// Read as it renders: its keys come after, when another window may have rendered.
+	const onPhone = phone;
 	const connection = flux.connection();
 	return (
 		<ui.box
 			style={{ position: "relative", flex: 1, height: "100%", minHeight: 0, minWidth: 0, width: "100%", gap: 0 }}
-			keys={PAGE_KEYS}
-			onKeyDown={(key) => onListKey(flux, key, flat, groups, options)}
+			keys={pageKeys()}
+			onKeyDown={(key) => onListKey(flux, key, flat, groups, options, onPhone)}
 		>
 			<SyncBars flux={flux} />
 			{phone ? <PhoneToolbar flux={flux} project={project} options={options} /> : null}
@@ -1392,7 +1404,7 @@ function targets(flux: Flux, current: Issue | undefined): Issue[] {
 }
 
 /** Flux's keys for the issues in view (bb's issue-hotkeys.ts). */
-function onListKey(flux: Flux, key: { key: string; shift: boolean; mod: boolean }, flat: Issue[], groups: IssueGroup[], options: DisplayOptions) {
+function onListKey(flux: Flux, key: { key: string; shift: boolean; mod: boolean }, flat: Issue[], groups: IssueGroup[], options: DisplayOptions, onPhone = false) {
 	const index = Math.max(0, flat.findIndex((issue) => issue.id === st.cursor));
 	const current = flat.find((issue) => issue.id === st.cursor);
 	const on = targets(flux, current);
@@ -1454,6 +1466,8 @@ function onListKey(flux: Flux, key: { key: string; shift: boolean; mod: boolean 
 		st.keyed = false;
 		if (st.selected.size) st.selected = new Set();
 		else if (st.query) st.query = "";
+		// A phone's filter, open across its row, closes as its Cancel does.
+		if (onPhone) st.searching = false;
 	}
 }
 
