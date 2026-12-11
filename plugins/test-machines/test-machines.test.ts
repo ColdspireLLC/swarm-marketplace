@@ -39,9 +39,13 @@ test("a command, and a screenshot the agent sees and shows", async (t) => {
 	const kept = await t.until(async () => {
 		const d = await t.call("Thread", { thread: shot.id });
 		const paths = (d.thread?.items ?? []).flatMap((it: any) => it.media ?? []).map((f: any) => String(f.path).replace(/\\/g, "/"));
-		
 		return paths.length ? paths : null;
-	}, { what: "the reply's picture kept" });
+	}, { what: "the reply's picture kept" }).catch(async (e) => {
+		// What the thread had instead, for a run that fails on CI alone.
+		const d = await t.call("Thread", { thread: shot.id });
+		const items = (d.thread?.items ?? []).map((it: any) => `${it.kind}${it.of ? " of " + it.of : ""}: ${String(it.text ?? "").slice(0, 300)}`);
+		throw new Error(`${e.message}\nThe thread's items:\n${items.join("\n")}`);
+	});
 	expect([...new Set(kept)]).toEqual([path]);
 	await t.reload();
 	await w.show(shot);
@@ -278,7 +282,11 @@ test("an app launches with its environment and in its folder", async (t) => {
 	await t.set("thisComputer", true);
 	const th = await t.thread("say Hello.");
 	await th.idle();
-	const sh = async (command: string) => (await t.runIn(th, "run", "this-computer", "--", command)).stdout;
+	const sh = async (command: string) => {
+		const r = await t.runIn(th, "run", "this-computer", "--", command);
+		if (r.code !== 0) throw new Error(`${command}: exit ${r.code}: ${r.stdout} ${r.stderr}`);
+		return r.stdout;
+	};
 	// The helper's python3: where it isn't, there's nothing of it to check.
 	if ((await sh("command -v python3 >/dev/null && echo python-here || echo python-missing")).includes("python-missing")) {
 		console.log("skipped: no python3 here");
