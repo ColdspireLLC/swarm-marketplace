@@ -139,7 +139,9 @@ function act(action, arg) {
 				return 0;
 			};
 			var before = running();
-			sh((byId ? 'open -b ' : 'open -a ') + q(t) + (args && action === 'launch' ? ' --args ' + args : ''));
+			// What it's started with, for a process of its own: open hands --env on to it.
+			var env = action === 'launch' ? Object.keys(arg.env || {}).map(function (k) { return ' --env ' + q(k + '=' + arg.env[k]); }).join('') : '';
+			sh((byId ? 'open -b ' : 'open -a ') + q(t) + env + (args && action === 'launch' ? ' --args ' + args : ''));
 			var pid = 0;
 			for (var w = 0; w < 50 && !before && !(pid = running()); w++) delay(0.1);
 			return { said: (action === 'launch' ? 'Launched ' : 'Brought forward ') + t + (before && action === 'launch' ? ' (it was open already: the user\'s, which kill leaves alone).' : '.'), pid: before ? 0 : pid };
@@ -474,7 +476,13 @@ const WIN_ACTIONS: Record<string, string> = {
 	Out-Answer @{ said = 'minimized' }
 `,
 	launch: String.raw`
-	$pr = $(if ($p.arg.args) { Start-Process -PassThru -FilePath $p.arg.app -ArgumentList $p.arg.args } else { Start-Process -PassThru -FilePath $p.arg.app })
+	# What it's started with: this process's environment, which Start-Process hands on; its folder;
+	# its arguments quoted as a program splits them (Start-Process joins them with spaces, as they are).
+	if ($p.arg.env) { foreach ($e in $p.arg.env.PSObject.Properties) { [Environment]::SetEnvironmentVariable($e.Name, [string]$e.Value, 'Process') } }
+	$o = @{ PassThru = $true; FilePath = $p.arg.app }
+	if ($p.arg.cwd) { $o.WorkingDirectory = $p.arg.cwd }
+	if ($p.arg.args) { $o.ArgumentList = ($p.arg.args | ForEach-Object { $a = [string]$_; if ($a -ne '' -and $a -notmatch '[\s"]') { $a } else { '"' + (($a -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"' } }) -join ' ' }
+	$pr = Start-Process @o
 	Out-Answer @{ said = "Launched $($p.arg.app)."; pid = $(if ($pr) { $pr.Id } else { 0 }) }
 `,
 	focus:
@@ -870,7 +878,7 @@ try:
         walk(active, 0)
         answer({"elements": out, "app": active.get_name()})
     elif action == "launch":
-        child = subprocess.Popen([arg["app"]] + (arg.get("args") or []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        child = subprocess.Popen([arg["app"]] + (arg.get("args") or []), env={**os.environ, **(arg.get("env") or {})}, cwd=arg.get("cwd") or None, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         answer({"said": "Launched %s." % arg["app"], "pid": child.pid})
     elif action == "focus":
         raise Exception("Linux brings no app forward from here: click its window")

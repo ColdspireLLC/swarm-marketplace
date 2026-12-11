@@ -1714,9 +1714,10 @@ test("a new project, as Flux makes it: its name's key, its mark from Swarm's gal
 	await w.dark(true);
 	await w.screenshot("flux-new-project-dark");
 	await w.dark(false);
-	// Its mark: Swarm's gallery of Flux's icons, in Flux's colors.
+	// Its mark: Swarm's gallery of Flux's icons, in Flux's colors, open
+	// at the icon chosen, under its group's header.
 	await w.click("Project icon: Folder, gray");
-	await w.see("Developer");
+	await w.see("Objects");
 	await w.see("Search icons");
 	await t.sleep(300);
 	await w.screenshot("flux-mark-picker");

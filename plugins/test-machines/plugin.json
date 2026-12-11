@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "test-machines",
   "name": "Test machines",
-  "version": "1.7.4",
+  "version": "1.7.5",
   "engines": {
     "swarm": ">=0.4.0"
   },
@@ -456,11 +456,12 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "description": "Variables of its environment, over the machine's (launch; not an Android app)."
           },
           "cwd": {
             "type": "string",
-            "description": "Working directory on the machine (launch)."
+            "description": "Working directory on the machine (launch; not a Mac's app or a phone's)."
           },
           "wait": {
             "type": "number",
