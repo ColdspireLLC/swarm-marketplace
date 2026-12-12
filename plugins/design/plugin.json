@@ -2,7 +2,7 @@
 	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
 	"id": "design",
 	"name": "Design",
-	"version": "0.3.2",
+	"version": "0.4.0",
 	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and play: a frame's scripts, animations and links to other frames run when you press its ▶, sandboxed, and the agent's tweaks (colors, sizes, choices) show as controls to try. Export a frame as PNG, PDF or HTML, or the whole design as one page that plays. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots, plays and exports.",
 	"adds": [
 		"Side panel",
