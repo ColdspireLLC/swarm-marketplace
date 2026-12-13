@@ -110,20 +110,33 @@ function titleBar(view: View): Child {
 	);
 }
 
-/** A phone's head, at the end of its bar: test or live, and a menu of the rest. */
+/**
+ * A phone's head, at the end of its bar: one button, as wide as Back across
+ * from it, so the bar's centred title has the width between them. Test or
+ * live, Refresh and the rest are in its menu; test mode says so in a band
+ * over the page (testBand).
+ */
 function phoneHead(view: View): Child {
 	const c = conn();
+	const k = keys();
 	return (
-		<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center", flexShrink: 0 }}>
-			{c ? (modeSwitch() ?? (mode() === "test" ? testMark() : null)) : null}
-			{c ? refresh(busy(view), () => readAll(view)) : null}
-			<ui.menu label="" icon="more" kind="ghost" tooltip="More">
-				{c ? <ui.item icon="external" label="Open Stripe's dashboard" href={api.dashboardUrl(mode())} /> : null}
-				<ui.item icon="settings" label="Stripe settings" href={settingsHref} />
-			</ui.menu>
-		</ui.box>
+		<ui.menu label="" icon="more" kind="ghost" tooltip="More">
+			{c && k.test && k.live ? <ui.item label="Test mode" checked={mode() === "test"} onClick={() => setMode("test")} /> : null}
+			{c && k.test && k.live ? <ui.item label="Live mode" checked={mode() === "live"} onClick={() => setMode("live")} /> : null}
+			{c ? <ui.item icon="refresh" label="Refresh" onClick={() => readAll(view)} /> : null}
+			{c ? <ui.item icon="external" label="Open Stripe's dashboard" href={api.dashboardUrl(mode())} /> : null}
+			<ui.item icon="settings" label="Stripe settings" href={settingsHref} />
+		</ui.menu>
 	);
 }
+
+/** Test mode's band, over a phone's page, as Stripe's app marks it: the bar has no room for it beside the title. */
+const testBand = (): Child => (
+	<ui.box key="test-band" style={{ flexDirection: "row", flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 6, height: 26, backgroundColor: "color-mix(in srgb, amber 16%, transparent)" }}>
+		<ui.icon icon="flask" style={{ width: 13, height: 13, color: "amber", flexShrink: 0 }} />
+		<ui.text style={{ fontSize: "small", fontWeight: 500, color: "amber" }}>Test mode</ui.text>
+	</ui.box>
+);
 
 // ---- Home ----
 
@@ -691,8 +704,9 @@ export function renderPage({ args }: RenderContext): Child {
 	if (args.slot === "head") return phone.on ? phoneHead(view) : titleBar(view);
 	if (args.slot) return null;
 	syncNav();
-	return (
-		<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, alignItems: "stretch" }}>
+	const band = phone.on && conn() && mode() === "test" ? testBand() : null;
+	const page = (
+		<ui.box key="page" style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, alignItems: "stretch" }}>
 			<ui.box key="list" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, display: open ? "none" : "flex", media: [{ minWidth: 900, style: { display: "flex" } }] }}>
 				{board(view, base, open)}
 			</ui.box>
@@ -704,5 +718,6 @@ export function renderPage({ args }: RenderContext): Child {
 			) : null}
 		</ui.box>
 	);
+	return <ui.box style={{ flexGrow: 1, minHeight: 0 }}>{[band, page]}</ui.box>;
 }
 
