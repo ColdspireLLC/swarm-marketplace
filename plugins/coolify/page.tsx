@@ -224,7 +224,7 @@ function overview(base: string, open: string): Child {
 				</ui.box>
 			) : null}
 			<ui.box style={{ gap: 6 }}>
-				{sectionHead("Recent deployments", <ui.link key="all" label="All deployments" onClick={() => ui.navTo(PAGE, "deployments")} style={{ fontSize: "small" }} />)}
+				{sectionHead("Recent deployments", <ui.link key="all" label="All deployments" onClick={() => ui.navTo(PAGE, "deployments", { title: "Deployments" })} style={{ fontSize: "small" }} />)}
 				{done.length ? list(done.map((d) => feedRow(d, base, open))) : state.recentReading ? loading("Reading deployments…") : <ui.text style={{ color: "text3", padding: 12 }}>No deployments yet.</ui.text>}
 			</ui.box>
 			{linkedSection(base, open)}
