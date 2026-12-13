@@ -140,7 +140,7 @@ async function proxmox(t: T, cluster = "homelab") {
 			}
 			const kind = new URLSearchParams(req.query).get("content");
 			if (kind === "vztmpl") return { json: { data: content[1] === "local" ? [{ volid: "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", size: 120e6, content: "vztmpl" }, { volid: "local:vztmpl/alpine-3.20-default_20240908_amd64.tar.xz", size: 3e6, content: "vztmpl" }] : [] } };
-			if (kind === "iso") return { json: { data: content[1] === "local" ? [{ volid: "local:iso/debian-12.7.0-amd64-netinst.iso", size: 6.5e8, content: "iso" }] : [] } };
+			if (kind === "iso") return { json: { data: content[1] === "local" ? [{ volid: "local:iso/debian-12.7.0-amd64-netinst.iso", size: 6.5e8, content: "iso" }, { volid: "local:iso/Win11_24H2_English_x64.iso", size: 5.8e9, content: "iso" }, { volid: "local:iso/virtio-win-0.1.266.iso", size: 7.1e8, content: "iso" }] : [] } };
 			const vmid = new URLSearchParams(req.query).get("vmid");
 			return { json: { data: list.filter((b) => !vmid || String(b.vmid) === vmid).map((b) => ({ ...b, content: "backup", format: "vma.zst" })) } };
 		}
@@ -1085,4 +1085,90 @@ test("a lapsed sign-in asks for a code on the page", async (t) => {
 	await w.see("Nodes of lab");
 	// Its new ticket is kept, not asked for again.
 	expect((await t.run("status")).stdout).toContain("cluster lab.");
+});
+
+// A Windows VM, from its ISO: made as Proxmox's wizard makes one, UEFI on q35 with an EFI disk and a TPM, which
+// Windows 11's setup refuses to install without, and virtio-win's ISO beside it for the disk's driver.
+test("a Windows VM from its ISO: UEFI, a TPM, its drivers", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	await w.resize(1440, 1000);
+	await w.click("Proxmox");
+	await w.see("Nodes of homelab");
+	await w.click("New");
+	await w.click("New virtual machine…");
+	// Its name has the keyboard as it opens.
+	await w.see("No ISO yet");
+	await w.type("win11");
+	await w.click("No ISO yet");
+	await w.click("Win11_24H2_English_x64.iso");
+	// Windows: 4 GiB and 64 GiB at least, its drivers' ISO found, and more disk than its thin storage has free said.
+	await w.see("In a second CD/DVD drive: Windows' setup sees the disk once it loads the driver from it (vioscsi).");
+	await w.see("local-lvm has 5.0 GiB free: the disk is made, but the storage fills once more than that is written to it.");
+	await w.screenshot("proxmox-new-windows");
+	await w.click("Create");
+	await w.see("Created win11 (104), and started it.");
+	const vm = new URLSearchParams(srv.requests.find((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu"))!.body);
+	expect(Object.fromEntries(["ostype", "bios", "machine", "efidisk0", "tpmstate0", "ide0", "ide2", "memory", "scsi0"].map((k) => [k, vm.get(k)]))).toEqual({
+		ostype: "win11",
+		bios: "ovmf",
+		machine: "q35",
+		efidisk0: "local-lvm:1,efitype=4m,pre-enrolled-keys=1",
+		tpmstate0: "local-lvm:1,version=v2.0",
+		ide0: "local:iso/virtio-win-0.1.266.iso,media=cdrom",
+		ide2: "local:iso/Win11_24H2_English_x64.iso,media=cdrom",
+		memory: "4096",
+		scsi0: "local-lvm:64,iothread=1",
+	});
+
+	// The same from the command line: Windows as its ISO's name says, its drivers found; Linux none of it.
+	expect((await t.run("create", "vm", "win2", "--iso", "Win11", "--vmid", "110")).stdout).toContain("Made win2 (110) on pve1.");
+	const cli = new URLSearchParams(srv.requests.filter((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu")).at(-1)!.body);
+	expect([cli.get("ostype"), cli.get("bios"), cli.get("tpmstate0"), cli.get("ide0")]).toEqual(["win11", "ovmf", "local-lvm:1,version=v2.0", "local:iso/virtio-win-0.1.266.iso,media=cdrom"]);
+	await t.run("create", "vm", "deb", "--iso", "debian", "--vmid", "111");
+	const linux = new URLSearchParams(srv.requests.filter((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu")).at(-1)!.body);
+	expect([linux.get("ostype"), linux.get("bios"), linux.get("efidisk0"), linux.get("ide0")]).toEqual(["l26", null, null, null]);
+});
+
+// A container's Hardware: a folder of the host's bind-mounted, which neither grows nor moves and is only taken out,
+// and no cores set, which is all its node's, set back to some and to all again.
+test("a container's bind mount, and all its node's cores", async (t) => {
+	const srv = await proxmox(t);
+	srv.dbCfg.mp0 = "/mnt/media,mp=/media";
+	delete srv.dbCfg.cores;
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	await w.resize(1440, 1000);
+	await w.click("Proxmox");
+	await w.click("VMs & containers");
+	await w.click("db, Running");
+	await w.click("Hardware");
+	await w.see("All pve1's cores");
+	await w.see("The host's /mnt/media · at /media");
+	await w.click("Act on mp0");
+	await w.see("Remove…");
+	expect(await w.has("Grow…")).toBe(false);
+	await w.screenshot("proxmox-bind-mount");
+	await w.click("Remove…");
+	await w.see("The host's folder /mnt/media stays as it is, with what's in it: only db's mount of it goes. It's running: it lets go of it when it can.");
+	await w.click("Remove");
+	await w.see("Took mp0 out of db.");
+	expect(Object.keys(srv.dbCfg).filter((k) => /^(mp0|unused)/.test(k))).toEqual([]);
+
+	await w.click("Edit processor and memory");
+	await w.click("All pve1's cores, as many as it has");
+	await w.see("Cores");
+	await w.screenshot("proxmox-container-cores");
+	await w.click("Save");
+	await w.see("Saved db's processor and memory.");
+	expect(srv.dbCfg.cores).toBe("16");
+	await w.click("Edit processor and memory");
+	await w.click("All pve1's cores, as many as it has");
+	await w.click("Save");
+	await t.until(() => !("cores" in srv.dbCfg), { what: "its cores taken off" });
+	await w.gone("All pve1's cores, as many as it has");
+	await w.see("All pve1's cores");
 });

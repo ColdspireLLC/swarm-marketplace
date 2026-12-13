@@ -478,6 +478,9 @@ export function taskLabel(type: string): string {
 /** Whether a task ended well: none while it runs. */
 export const taskOk = (t: { status?: string }) => (t.status === undefined ? undefined : t.status === "OK" || /^WARNINGS/.test(t.status));
 
+/** MiB as GiB to show in a field, to four places: 1000 MiB is 0.9766 GiB, which is 1000 again as Math.round(gib * 1024), as any MiB is. */
+export const gibOf = (mib: number) => Math.round((mib / 1024) * 10000) / 10000;
+
 export function bytes(n: number | undefined): string {
 	if (n === undefined || !isFinite(n)) return "—";
 	const u = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];

@@ -146,11 +146,11 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 		cpu: api.parseOpts(String(cfg.cpu ?? "")).head || (vm ? "kvm64" : ""),
 		limit: Number(cfg.cpulimit ?? 0),
 		// GiB, as they're shown; Proxmox keeps MiB.
-		memory: mem0 / 1024,
+		memory: api.gibOf(mem0),
 		ballooning: vm && cur !== 0,
-		floor: (cur || mem0) / 1024,
+		floor: api.gibOf(cur || mem0),
 		floorTouched: false,
-		swap: Number(cfg.swap ?? 512) / 1024,
+		swap: api.gibOf(Number(cfg.swap ?? 512)),
 	};
 	const mib = (gib: number) => Math.round(gib * 1024);
 	const cpu0 = f.cpu;

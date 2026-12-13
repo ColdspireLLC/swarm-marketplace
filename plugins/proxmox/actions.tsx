@@ -64,7 +64,7 @@ function fillEdit(g: Guest, o: OpenedGuest) {
 	const f = o.form;
 	const cfg = o.config;
 	if (f?.kind !== "edit" || f.filled || !cfg) return;
-	Object.assign(f, { filled: true, name: g.name ?? "", cores: Number(cfg.cores ?? coresAll(g)), memory: Number(cfg.memory ?? 512) / 1024, onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") });
+	Object.assign(f, { filled: true, name: g.name ?? "", cores: Number(cfg.cores ?? coresAll(g)), memory: api.gibOf(Number(cfg.memory ?? 512)), onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") });
 }
 
 /** A guest's cores where its configuration says none: a VM has 1; a container may use all its node's. */
