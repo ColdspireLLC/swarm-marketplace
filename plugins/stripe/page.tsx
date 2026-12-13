@@ -37,7 +37,7 @@ import {
 	type Attention,
 	type Overview,
 } from "./store";
-import { badge, chart, columnStyle, empty, faint, idChip, kpis, line, list, loading, more, objRow, pair, phone, problem, refresh, searchField, sectionHead, setPhone, shares, skeleton, tabs, testMark } from "./view";
+import { badge, chart, columnStyle, empty, faint, idChip, kpis, line, list, loading, more, objRow, pair, phone, problem, refresh, searchField, sectionHead, setPhone, shares, skeleton, chips, tabs, testMark } from "./view";
 
 type View = "home" | "payments" | "customers" | "subscriptions" | "invoices" | "products" | "checkout" | "balance" | "disputes" | "events" | "webhooks";
 const VIEWS: View[] = ["payments", "customers", "subscriptions", "invoices", "products", "checkout", "balance", "disputes", "events", "webhooks"];
@@ -57,6 +57,9 @@ export function parsePath(path: string): { view: View; base: string; open: strin
 const join = (base: string, open: string) => (open ? (base ? `${base}/r/${open}` : `r/${open}`) : base);
 /** Opens an object beside the view; on a phone, as a page of its own, titled by what it is. */
 export const openIn = (base: string, id: string) => ui.navTo(PAGE, join(base, id), id && api.kindOf(id) ? { title: api.kindLabel[api.kindOf(id)!] } : undefined);
+
+/** Opens a view of Home's, a page over it on a phone, which Back returns from (a view's path is one of the sidebar's rows'). */
+const goTo = (view: Exclude<View, "home">) => ui.navTo(PAGE, view, { title: TITLES[view] });
 
 const TITLES: { [v in View]: string } = {
 	home: "Home",
@@ -148,19 +151,19 @@ function attentionRows(a: Attention, base: string): Child[] {
 		const due = d.evidence_details?.due_by;
 		rows.push(row(d.id, "gavel", "red", `Dispute of ${api.money(d.amount, d.currency)} needs a response`, `${d.reason.replace(/_/g, " ")}${due ? ` · respond within ${api.until(due)}` : ""}`, () => openIn(base, d.id)));
 	}
-	if (a.disputes.length > 3) rows.push(row("more-disputes", "gavel", "red", `${a.disputes.length - 3} more disputes need a response`, "", () => ui.navTo(PAGE, "disputes")));
+	if (a.disputes.length > 3) rows.push(row("more-disputes", "gavel", "red", `${a.disputes.length - 3} more disputes need a response`, "", () => goTo("disputes")));
 	if (a.pastDue.length)
 		rows.push(
 			row("pastdue", "subscription", "red", `${a.pastDue.length} subscription${a.pastDue.length === 1 ? "" : "s"} past due`, a.pastDue.slice(0, 3).map((s) => api.customerLabel(s.customer)).join(", ") + (a.pastDue.length > 3 ? "…" : ""), () => {
 				setFilter("subscriptions", "past_due");
-				ui.navTo(PAGE, "subscriptions");
+				goTo("subscriptions");
 			}),
 		);
 	if (a.overdue.length)
 		rows.push(
 			row("overdue", "invoice", "amber", `${a.overdue.length} invoice${a.overdue.length === 1 ? "" : "s"} unpaid`, `${api.money(a.overdue.reduce((s, i) => s + i.amount_remaining, 0), a.overdue[0]!.currency)} owed`, () => {
 				setFilter("invoices", "open");
-				ui.navTo(PAGE, "invoices");
+				goTo("invoices");
 			}),
 		);
 	for (const p of a.payouts) rows.push(row(p.id, "bank-statement", "red", `Payout of ${api.money(p.amount, p.currency)} failed`, p.failure_message ?? api.date(p.created), () => openIn(base, p.id)));
@@ -184,10 +187,10 @@ function figures(o: Overview, base: string, open: string): Child {
 			{kpis([
 				{ label: "Gross volume", value: api.money(v.total.gross, cur, { short: true }), change: m.changeText(m.change(v.total.gross, v.prev.gross)), sub: `${api.count(p.total.succeeded)} payment${p.total.succeeded === 1 ? "" : "s"}`, spark: v.gross, sparkKind: "bars", sparkColor: "accent", tooltip: `Money taken in the last ${rangeWord}, before refunds and fees; the change is against the ${rangeWord} before.` },
 				{ label: "Net volume", value: api.money(v.total.net, cur, { short: true }), change: m.changeText(m.change(v.total.net, v.prev.net)), sub: [`${api.money(v.total.fees, cur, { short: true })} fees`, v.total.disputes ? `${api.money(v.total.disputes, cur, { short: true })} disputed` : "", v.total.refunds || !v.total.disputes ? `${api.money(v.total.refunds, cur, { short: true })} refunded` : ""].filter(Boolean).join(" · "), spark: v.net, sparkKind: "bars", sparkColor: "green", tooltip: "Gross volume less refunds, disputes and Stripe's fees: what's left for you." },
-				{ label: "MRR", value: api.money(Math.round(r.mrr), r.currency, { short: true }), change: m.changeText(mrrChange), sub: `${api.money(Math.round(r.mrr * 12), r.currency, { short: true })} a year · ${api.money(Math.round(r.arpu), r.currency, { short: true })} each`, spark: r.mrrSeries, sparkColor: "violet", tooltip: "Monthly recurring revenue: what the subscriptions paying now bring a month, yearly ones as a twelfth, discounts off. The change and the line are at today's prices.", onClick: () => ui.navTo(PAGE, "subscriptions") },
-				{ label: "Subscribers", value: api.count(r.active + r.pastDue), change: m.changeText(m.change(r.series[r.series.length - 1] ?? 0, r.atStart)), sub: [r.trialing ? `${r.trialing} trialing` : "", r.pastDue ? `${r.pastDue} past due` : "", r.cancelling ? `${r.cancelling} cancelling` : ""].filter(Boolean).join(" · ") || `${r.started} new · ${r.ended} ended`, spark: r.series, sparkColor: "accent", onClick: () => ui.navTo(PAGE, "subscriptions") },
-				{ label: "New customers", value: api.count(o.customers.total), change: m.changeText(m.change(o.customers.total, o.customers.prev)), sub: `in the last ${rangeWord}`, spark: o.customers.series, sparkKind: "bars", sparkColor: "accent", onClick: () => ui.navTo(PAGE, "customers") },
-				{ label: "Payment success", value: pctText(p.rate), sub: p.total.failed ? `${api.count(p.total.failed)} failed${p.reasons[0] ? ` · mostly ${p.reasons[0].reason.toLowerCase()}` : ""}` : p.rate === undefined ? "No payments tried" : "None failed", share: p.rate ?? 0, shareTone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : "green", tone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : undefined, onClick: () => ui.navTo(PAGE, "payments") },
+				{ label: "MRR", value: api.money(Math.round(r.mrr), r.currency, { short: true }), change: m.changeText(mrrChange), sub: `${api.money(Math.round(r.mrr * 12), r.currency, { short: true })} a year · ${api.money(Math.round(r.arpu), r.currency, { short: true })} each`, spark: r.mrrSeries, sparkColor: "violet", tooltip: "Monthly recurring revenue: what the subscriptions paying now bring a month, yearly ones as a twelfth, discounts off. The change and the line are at today's prices.", onClick: () => goTo("subscriptions") },
+				{ label: "Subscribers", value: api.count(r.active + r.pastDue), change: m.changeText(m.change(r.series[r.series.length - 1] ?? 0, r.atStart)), sub: [r.trialing ? `${r.trialing} trialing` : "", r.pastDue ? `${r.pastDue} past due` : "", r.cancelling ? `${r.cancelling} cancelling` : ""].filter(Boolean).join(" · ") || `${r.started} new · ${r.ended} ended`, spark: r.series, sparkColor: "accent", onClick: () => goTo("subscriptions") },
+				{ label: "New customers", value: api.count(o.customers.total), change: m.changeText(m.change(o.customers.total, o.customers.prev)), sub: `in the last ${rangeWord}`, spark: o.customers.series, sparkKind: "bars", sparkColor: "accent", onClick: () => goTo("customers") },
+				{ label: "Payment success", value: pctText(p.rate), sub: p.total.failed ? `${api.count(p.total.failed)} failed${p.reasons[0] ? ` · mostly ${p.reasons[0].reason.toLowerCase()}` : ""}` : p.rate === undefined ? "No payments tried" : "None failed", share: p.rate ?? 0, shareTone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : "green", tone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : undefined, onClick: () => goTo("payments") },
 			])}
 			{chart("volume", {
 				title: "Gross volume",
@@ -260,8 +263,8 @@ function balanceCard(): Child {
 	const avail = b.available.filter((x) => x.amount || b.available.length === 1);
 	return kpis(
 		[
-		...avail.slice(0, 2).map((x) => ({ label: `Available${avail.length > 1 ? ` (${x.currency.toUpperCase()})` : ""}`, value: api.money(x.amount, x.currency), sub: "To pay out", onClick: () => ui.navTo(PAGE, "balance") })),
-		...b.pending.filter((x) => x.amount || b.pending.length === 1).slice(0, 1).map((x) => ({ label: "Pending", value: api.money(x.amount, x.currency), sub: "On its way", onClick: () => ui.navTo(PAGE, "balance") })),
+		...avail.slice(0, 2).map((x) => ({ label: `Available${avail.length > 1 ? ` (${x.currency.toUpperCase()})` : ""}`, value: api.money(x.amount, x.currency), sub: "To pay out", onClick: () => goTo("balance") })),
+		...b.pending.filter((x) => x.amount || b.pending.length === 1).slice(0, 1).map((x) => ({ label: "Pending", value: api.money(x.amount, x.currency), sub: "On its way", onClick: () => goTo("balance") })),
 		next ? { label: "Next payout", value: api.money(next.amount, next.currency), sub: `Arrives ${api.date(next.arrival_date)}`, onClick: () => ui.navTo(PAGE, `balance/r/${next.id}`) } : { label: "Next payout", value: "—", sub: "None scheduled" },
 		],
 		// Three figures, one row, on a phone too.
@@ -273,7 +276,7 @@ function recentPayments(charges: api.Charge[], base: string, open: string): Chil
 	if (!charges.length) return null;
 	return (
 		<ui.box style={{ gap: 6 }}>
-			{sectionHead("Latest payments", <ui.button key="all" kind="ghost" size="sm" onClick={() => ui.navTo(PAGE, "payments")}>View all</ui.button>)}
+			{sectionHead("Latest payments", <ui.button key="all" kind="ghost" size="sm" onClick={() => goTo("payments")}>View all</ui.button>)}
 			{list(charges.map((c) => chargeRow(c, base, open)))}
 		</ui.box>
 	);
@@ -549,6 +552,15 @@ function hasText(o: any, q: string): boolean {
 	return parts.some((p) => typeof p === "string" && p.toLowerCase().includes(q));
 }
 
+/** A list's filters: tabs over it on a desktop, a strip of chips under its search on a phone. */
+function filterTabs(view: View): Child {
+	const filters = FILTERS[view];
+	if (!filters) return null;
+	const s = listOf(view);
+	const set = (v: string) => (view === "payments" ? ((s.filter = v), ui.update()) : setFilter(view, v));
+	return phone.on ? chips(`${view}-filter`, "Show", s.filter, filters, set) : tabs(`${view}-filter`, "Show", s.filter, filters, set);
+}
+
 /** A view's search: each its own, kept while Swarm runs. */
 const searchOf = (view: View) => state.searches[view] ?? "";
 
@@ -558,7 +570,6 @@ function listView(view: View, base: string, open: string): Child {
 	const s = listOf(name);
 	const typed = searchOf(view);
 	const q = typed.trim().toLowerCase();
-	const filters = FILTERS[view];
 	let items = (s.value ?? []) as any[];
 	if (view === "payments") items = items.filter((c) => paymentShown(c, s.filter));
 	if (view === "webhooks") items = items.filter((e) => !isOurs(e));
@@ -579,7 +590,7 @@ function listView(view: View, base: string, open: string): Child {
 	const noun = view === "balance" ? "payouts" : TITLES[view].toLowerCase();
 	return (
 		<ui.box style={{ gap: 12 }}>
-			{filters ? tabs(`${view}-filter`, "Show", s.filter, filters, (v) => (view === "payments" ? ((s.filter = v), ui.update()) : setFilter(view, v)), { fill: phone.on }) : null}
+			{phone.on ? null : filterTabs(view)}
 			{view === "events" ? eventFilter() : null}
 			{view === "webhooks" ? forwarding() : null}
 			{view === "webhooks" ? sectionHead("Your endpoints") : null}
@@ -680,11 +691,12 @@ function board(view: View, base: string, open: string): Child {
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			{search ? (
-				<ui.box style={{ ...columnStyle(), flexShrink: 0, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
+				<ui.box style={{ ...columnStyle(), flexShrink: 0, gap: 10, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
 					{searchField(`search-${view}`, searchOf(view), view === "customers" ? "Search customers by name or email, or an id" : `Search ${TITLES[view].toLowerCase()}, or an id`, (v) => {
 						state.searches[view] = v;
 						ui.update();
 					})}
+					{phone.on ? filterTabs(view) : null}
 				</ui.box>
 			) : (
 				<ui.box style={{ height: phone.on ? 8 : 20, flexShrink: 0 }} />
