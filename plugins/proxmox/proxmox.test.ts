@@ -1,4 +1,5 @@
 import { expect, test, type Request, type T } from "swarm/test";
+import { configRows } from "./pve";
 
 const TOKEN_ID = "root@pam!swarm";
 const SECRET = "11111111-2222-3333-4444-555555555555";
@@ -46,7 +47,7 @@ async function proxmox(t: T, cluster = "homelab") {
 	const tasks = new Map<string, string>();
 	// Its own copy: a clone adds a guest.
 	const resources = RESOURCES.map((r) => ({ ...r }));
-	const firewalls: Record<string, { enable: number; rules: { type: string; action: string; enable: number; proto?: string; dport?: string; source?: string; comment?: string }[] }> = {};
+	const firewalls: Record<string, { enable: number; rev?: number; rules: { type: string; action: string; enable: number; proto?: string; dport?: string; source?: string; comment?: string }[] }> = {};
 	const ha: { sid: string; state: string }[] = [];
 	// The disks' temperature, as SMART reads it: a test warms them.
 	const heat = { c: 41 };
@@ -107,10 +108,15 @@ async function proxmox(t: T, cluster = "homelab") {
 				if (req.method === "PUT") f.enable = Number(form.get("enable"));
 				return { json: { data: req.method === "PUT" ? null : { enable: f.enable, policy_in: "DROP", policy_out: "ACCEPT" } } };
 			}
+			// As Proxmox: a change sent with the rules' digest is refused once they've changed since.
+			const digest = `rev${f.rev ?? 0}`;
+			const sent = req.method === "DELETE" ? new URLSearchParams(req.query).get("digest") : form.get("digest");
+			if (sent && sent !== digest) return { status: 500, body: "" };
+			if (req.method !== "GET") f.rev = (f.rev ?? 0) + 1;
 			if (req.method === "POST") f.rules.unshift({ type: form.get("type")!, action: form.get("action")!, enable: 1, proto: form.get("proto") ?? undefined, dport: form.get("dport") ?? undefined, source: form.get("source") ?? undefined, comment: form.get("comment") ?? undefined });
 			if (req.method === "PUT") f.rules[Number(fw[3])]!.enable = Number(form.get("enable"));
 			if (req.method === "DELETE") f.rules.splice(Number(fw[3]), 1);
-			return { json: { data: req.method === "GET" ? f.rules.map((r, pos) => ({ ...r, pos })) : null } };
+			return { json: { data: req.method === "GET" ? f.rules.map((r, pos) => ({ ...r, pos, digest })) : null } };
 		}
 		if (p === "/cluster/ha/status/current") return { json: { data: [{ id: "quorum", type: "quorum", quorate: 1, status: "OK" }, { id: "master", type: "master", node: "pve1", status: "pve1 (active)" }, { id: "lrm:pve1", type: "lrm", node: "pve1", status: "active" }, ...ha.map((r) => ({ id: `service:${r.sid}`, type: "service", sid: r.sid, node: "pve1", state: r.state }))] } };
 		if (p === "/cluster/ha/resources") {
@@ -177,7 +183,8 @@ async function proxmox(t: T, cluster = "homelab") {
 				});
 				for (const k of (form.get("delete") ?? "").split(",").filter(Boolean)) {
 					const v = String(cfg[k] ?? "");
-					if (/^(scsi|virtio|sata|ide|mp)\d+$/.test(k) && !/media=cdrom|cloudinit/.test(v)) cfg[`unused${Object.keys(cfg).filter((x) => /^unused/.test(x)).length}`] = v.split(",")[0]!;
+					// The host's own (a bind mount, a device passed through) leaves nothing behind.
+					if (/^(scsi|virtio|sata|ide|mp)\d+$/.test(k) && !/media=cdrom|cloudinit/.test(v) && !v.startsWith("/")) cfg[`unused${Object.keys(cfg).filter((x) => /^unused/.test(x)).length}`] = v.split(",")[0]!;
 					delete cfg[k];
 				}
 				return req.method === "POST" ? started("qmconfig", "103") : { json: { data: null } };
@@ -373,6 +380,14 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	await t.run("firewall-add", "web", "--proto", "tcp", "--port", "443", "--comment", "https");
 	expect((await t.run("firewall", "web")).stdout).toContain("0  on   In ACCEPT tcp port 443  # https");
 	expect((await t.run("firewall-add", "web", "--port", "443")).stderr).toContain("needs its protocol");
+	// One deleted by its position says which it was, read with the rules' digest so it's never one moved into its place.
+	await t.run("firewall-add", "web", "--proto", "udp", "--port", "53");
+	expect((await t.run("firewall-delete", "1", "web")).stdout).toContain("Deleted rule 1: In ACCEPT tcp port 443 # https.");
+	expect(srv.requests.filter((r) => r.method === "DELETE" && r.path.endsWith("/firewall/rules/1")).at(-1)!.query).toContain("digest=rev");
+	expect((await t.run("firewall-delete", "9", "web")).stderr).toContain("No rule is at 9: 0 to 0.");
+	await t.run("firewall-delete", "0", "web");
+	await t.run("firewall-add", "web", "--proto", "tcp", "--port", "443", "--comment", "https");
+	expect((await t.run("suspend", "db")).stderr).toContain("db is a container: only a VM pauses.");
 
 	await t.run("ha-add", "web");
 	expect((await t.run("ha")).stdout).toMatch(/vm:100 +web +started +pve1/);
@@ -510,6 +525,17 @@ test("a guest's hardware from the command line: disks, drives, networks, boot or
 	expect(srv.dbCfg.mp0).toBe("local-lvm:vm-101-disk-3,size=16G,mp=/srv/data,backup=1");
 	await t.run("set", "db", "--keyctl", "yes", "--swap", "1024");
 	expect([srv.dbCfg.features, srv.dbCfg.swap]).toEqual(["nesting=1,keyctl=1", "1024"]);
+	// A folder of the host's, bind-mounted: on no storage, it neither grows nor moves, and taking it out leaves nothing.
+	srv.dbCfg.mp5 = "/mnt/media,mp=/media";
+	expect((await t.run("disk-move", "db", "mp5", "local-lvm")).stderr).toContain("the host's /mnt/media, on no storage");
+	expect((await t.run("resize-disk", "db", "+1G", "--disk", "mp5")).stderr).toContain("has no disk mp5");
+	expect((await t.run("disk-detach", "db", "mp5")).stdout).toContain("the host's /mnt/media stays as it is.");
+	expect(Object.keys(srv.dbCfg).filter((k) => /^(mp5|unused)/.test(k))).toEqual([]);
+	// Its cores' limit taken off: it may use all its node's.
+	await t.run("set", "db", "--cores", "0");
+	expect("cores" in srv.dbCfg).toBe(false);
+	expect(configRows("lxc", srv.dbCfg)[0]).toEqual({ label: "CPU", value: "All its node's cores" });
+	srv.dbCfg.cores = 2;
 
 	// The boot order, read and set.
 	expect((await t.run("boot-order", "web-staging")).stdout).toContain("web-staging boots from: scsi0, net0");

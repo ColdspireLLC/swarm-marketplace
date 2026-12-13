@@ -137,60 +137,69 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 	const cur = cfg.balloon === undefined ? null : Number(cfg.balloon);
 	// No floor set, or one at its memory: the floor follows its memory until it's changed.
 	const follows = cur === null || cur === mem0;
+	// A container with no cores set may use all its node's.
+	const allCores0 = !vm && cfg.cores === undefined;
 	const f = {
 		sockets: Number(cfg.sockets ?? 1),
-		cores: Number(cfg.cores ?? 1),
+		allCores: allCores0,
+		cores: Number(cfg.cores ?? (vm ? 1 : (nodes().find((n) => n.node === g.node)?.maxcpu ?? 1))),
 		cpu: api.parseOpts(String(cfg.cpu ?? "")).head || (vm ? "kvm64" : ""),
 		limit: Number(cfg.cpulimit ?? 0),
-		memory: mem0,
+		// GiB, as they're shown; Proxmox keeps MiB.
+		memory: mem0 / 1024,
 		ballooning: vm && cur !== 0,
-		floor: cur || mem0,
+		floor: (cur || mem0) / 1024,
 		floorTouched: false,
-		swap: Number(cfg.swap ?? 512),
+		swap: Number(cfg.swap ?? 512) / 1024,
 	};
+	const mib = (gib: number) => Math.round(gib * 1024);
 	const cpu0 = f.cpu;
 	hwDialog("hw-resources", o, () => {
 		const most = nodes().find((n) => n.node === g.node)?.maxcpu ?? 512;
 		const errs = [
-			!intIn(f.cores, 1, most) ? `Cores are 1 to ${most}, as ${g.node} has.` : "",
+			!f.allCores && !intIn(f.cores, 1, most) ? `Cores are 1 to ${most}, as ${g.node} has.` : "",
 			vm && !intIn(f.sockets, 1, 4) ? "Sockets are 1 to 4." : "",
 			!(f.limit >= 0 && f.limit <= most) ? `Its CPU limit is 0 (none) to ${most}.` : "",
-			!intIn(f.memory, 16, 16 * 1024 * 1024) ? "Memory is a whole number of MiB, 16 or more." : "",
-			vm && f.ballooning && !(follows && !f.floorTouched) && !intIn(f.floor, 16, f.memory) ? `The least it's given is 16 MiB to its memory, ${f.memory} MiB.` : "",
-			!vm && !intIn(f.swap, 0, 16 * 1024 * 1024) ? "Swap is a whole number of MiB." : "",
+			!intIn(mib(f.memory), 16, 16 * 1024 * 1024) ? "Memory is 16 MiB or more." : "",
+			vm && f.ballooning && !(follows && !f.floorTouched) && !intIn(mib(f.floor), 16, mib(f.memory)) ? `The least it's given is 16 MiB to its memory, ${api.bytes(mib(f.memory) * 1048576)}.` : "",
+			!vm && !intIn(mib(f.swap), 0, 16 * 1024 * 1024) ? "Swap is 0 or more." : "",
 		].filter(Boolean);
 		const ch: api.Changes = {};
-		if (f.cores !== Number(cfg.cores ?? 1)) ch.cores = f.cores;
+		if (vm ? f.cores !== Number(cfg.cores ?? 1) : f.allCores !== allCores0 || (!f.allCores && f.cores !== Number(cfg.cores))) ch.cores = !vm && f.allCores ? 0 : f.cores;
 		if (vm && f.sockets !== Number(cfg.sockets ?? 1)) ch.sockets = f.sockets;
 		if (vm && f.cpu !== cpu0) ch.cpu = hw.cpuLine(String(cfg.cpu ?? ""), f.cpu);
 		if (f.limit !== Number(cfg.cpulimit ?? 0)) ch.cpulimit = f.limit;
-		if (f.memory !== mem0) ch.memory = f.memory;
-		const floor = !f.ballooning ? 0 : follows && !f.floorTouched ? f.memory : f.floor;
+		const memory = mib(f.memory);
+		if (memory !== mem0) ch.memory = memory;
+		const floor = !f.ballooning ? 0 : follows && !f.floorTouched ? memory : mib(f.floor);
 		if (vm) {
 			if (!f.ballooning) {
 				if (cur !== 0) ch.balloon = 0;
-			} else if (floor === f.memory) {
-				if (cur !== null && cur !== f.memory) ch.balloon = f.memory;
+			} else if (floor === memory) {
+				if (cur !== null && cur !== memory) ch.balloon = memory;
 			} else if (floor !== cur) ch.balloon = floor;
 		}
-		if (!vm && f.swap !== Number(cfg.swap ?? 512)) ch.swap = f.swap;
+		if (!vm && mib(f.swap) !== Number(cfg.swap ?? 512)) ch.swap = mib(f.swap);
 		const changed = Object.values(ch).some((v) => v !== undefined);
 		const running = g.status === "running";
 		return {
 			title: `Processor and memory of ${api.guestName(g)}`,
 			body: [
-				pair(
-					vm ? labelled("Sockets", <ui.number label="Sockets" value={f.sockets} min={1} max={4} step={1} onChange={(v) => void (f.sockets = v)} />) : null,
-					labelled("Cores", <ui.number label="Cores" value={f.cores} min={1} max={most} step={1} onChange={(v) => void (f.cores = v)} />, vm && f.sockets > 1 ? `${f.cores * f.sockets} in all.` : undefined),
-				),
+				!vm ? <ui.checkbox key="all" label={`All ${g.node}'s cores, as many as it has`} checked={f.allCores} onChange={(v) => void (f.allCores = v)} /> : null,
+				vm || !f.allCores
+					? pair(
+							vm ? labelled("Sockets", <ui.number label="Sockets" value={f.sockets} min={1} max={4} step={1} onChange={(v) => void (f.sockets = v)} />) : null,
+							labelled("Cores", <ui.number label="Cores" value={f.cores} min={1} max={most} step={1} onChange={(v) => void (f.cores = v)} />, vm && f.sockets > 1 ? `${f.cores * f.sockets} in all.` : undefined),
+						)
+					: null,
 				vm
 					? labelled("CPU type", <ui.select label="CPU type" value={f.cpu} options={[...new Set([...CPU_TYPES, cpu0])].map((t) => ({ value: t, label: t === "host" ? "host (all the node's CPU has)" : t }))} onChange={(v) => void (f.cpu = v)} style={pick} />, f.cpu === "host" ? "Fastest, but it can't move live to a node with another CPU." : "x86-64-v2-AES moves between most nodes; host is fastest.")
 					: null,
 				labelled("CPU limit", <ui.number label="CPU limit" value={f.limit} min={0} max={most} step={0.5} unit="cores" onChange={(v) => void (f.limit = v)} />, "0 for none: it may use all its cores."),
-				labelled("Memory", <ui.number label="Memory" value={f.memory} min={16} step={512} unit="MiB" onChange={(v) => void (f.memory = v)} />),
+				labelled("Memory", <ui.number label="Memory" value={f.memory} min={0.25} step={0.25} unit="GiB" onChange={(v) => void (f.memory = v)} />),
 				vm ? <ui.checkbox key="balloon" label="Give the node back memory it doesn't use (ballooning)" checked={f.ballooning} onChange={(v) => void (f.ballooning = v)} /> : null,
-				vm && f.ballooning ? labelled("The least it's given", <ui.number label="The least it's given" value={follows && !f.floorTouched ? f.memory : f.floor} min={16} max={f.memory} step={256} unit="MiB" onChange={(v) => { f.floor = v; f.floorTouched = true; }} />, "Its memory when the node runs short; all of it otherwise.") : null,
-				!vm ? labelled("Swap", <ui.number label="Swap" value={f.swap} min={0} step={256} unit="MiB" onChange={(v) => void (f.swap = v)} />) : null,
+				vm && f.ballooning ? labelled("The least it's given", <ui.number label="The least it's given" value={follows && !f.floorTouched ? f.memory : f.floor} min={0.25} max={f.memory} step={0.25} unit="GiB" onChange={(v) => { f.floor = v; f.floorTouched = true; }} />, "Its memory when the node runs short; all of it otherwise.") : null,
+				!vm ? labelled("Swap", <ui.number label="Swap" value={f.swap} min={0} step={0.25} unit="GiB" onChange={(v) => void (f.swap = v)} />) : null,
 				...errs.map((e) => note(e, "red")),
 				running && vm && changed ? note("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.", "amber") : null,
 			],
@@ -202,6 +211,7 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 function resourcesSection(g: Guest, o: OpenedGuest, cfg: hw.Cfg): Child {
 	const vm = g.type === "qemu";
 	const cores = Number(cfg.cores ?? 1) * Number(cfg.sockets ?? 1);
+	const allCores = !vm && cfg.cores === undefined;
 	const mem = Number(cfg.memory ?? 512);
 	const cpuType = api.parseOpts(String(cfg.cpu ?? "")).head || (vm ? "kvm64" : "");
 	const balloon = cfg.balloon === undefined ? undefined : Number(cfg.balloon);
@@ -209,7 +219,7 @@ function resourcesSection(g: Guest, o: OpenedGuest, cfg: hw.Cfg): Child {
 		<ui.box style={{ gap: 8 }}>
 			{sectionHead("Processor and memory", g.template ? null : <ui.button key="edit" size="sm" icon="pencil" disabled={!!o.busy} onClick={() => resourcesDialog(g, o)}>{phone.on ? "Edit" : "Edit processor and memory"}</ui.button>)}
 			{list([
-				hwRow({ key: "cpu", icon: "microchip", title: `${cores} ${cores === 1 ? "core" : "cores"}${Number(cfg.sockets ?? 1) > 1 ? `, ${cfg.sockets} sockets` : ""}`, detail: [cpuType, cfg.cpulimit ? `limited to ${cfg.cpulimit}` : ""].filter(Boolean).join(" · ") || undefined }),
+				hwRow({ key: "cpu", icon: "microchip", title: allCores ? `All ${g.node}'s cores` : `${cores} ${cores === 1 ? "core" : "cores"}${Number(cfg.sockets ?? 1) > 1 ? `, ${cfg.sockets} sockets` : ""}`, detail: [cpuType, cfg.cpulimit ? `limited to ${cfg.cpulimit}` : ""].filter(Boolean).join(" · ") || undefined }),
 				hwRow({ key: "mem", icon: "ram", title: api.bytes(mem * 1048576), detail: [vm ? (balloon === 0 ? "no ballooning" : balloon !== undefined && balloon !== mem ? `ballooning down to ${api.bytes(balloon * 1048576)}` : "") : "", !vm ? `${api.bytes(Number(cfg.swap ?? 512) * 1048576)} swap` : ""].filter(Boolean).join(" · ") || undefined }),
 			])}
 		</ui.box>
@@ -433,7 +443,15 @@ function driveRow(g: Guest, o: OpenedGuest, d: hw.Drive, boot: string[]): Child 
 	const items: Child[] = [];
 	// Copying is with what only looks, above the line, away from what can't be undone.
 	const copy = d.volume ? <ui.item key="copy" icon="copy" label="Copy its volume ID" onClick={() => ui.copy(d.volume)} /> : null;
-	if (isDataKind(d) && !t) {
+	if (isDataKind(d) && hw.fromHost(d) && !t) {
+		// The host's own: it neither grows nor moves, and taking it out leaves it there.
+		const what = g.type === "lxc" ? "folder" : "device";
+		items.push(<ui.item key="opts" icon="sliders" label="Options…" onClick={() => diskOptionsDialog(g, o, d)} />, <ui.item key="copy" icon="copy" label="Copy its path" onClick={() => ui.copy(d.volume)} />);
+		items.push(
+			<ui.separator key="sep" />,
+			<ui.item key="detach" icon="disconnected" label="Remove…" onClick={() => confirmDialog(`Remove ${d.key} from ${name}?`, `The host's ${what} ${d.volume} stays as it is, with what's in it: only ${name}'s ${g.type === "lxc" ? "mount of it" : "use of it"} goes.${g.status === "running" ? " It's running: it lets go of it when it can." : ""}`, "Remove", () => void change(g, o, d.key, `Removing ${d.key}`, (c) => hw.detachDrive(c, g, d), `Took ${d.key} out of ${name}`), { tone: "amber", keep: "Keep it" })} />,
+		);
+	} else if (isDataKind(d) && !t) {
 		items.push(<ui.item key="grow" icon="up" label="Grow…" onClick={() => growDialog(g, o, d)} />);
 		items.push(<ui.item key="move" icon="arrow-right" label="Move to another storage…" onClick={() => moveDialog(g, o, d)} />);
 		if (d.kind !== "root") items.push(<ui.item key="opts" icon="sliders" label="Options…" onClick={() => diskOptionsDialog(g, o, d)} />);
@@ -457,8 +475,9 @@ function driveRow(g: Guest, o: OpenedGuest, d: hw.Drive, boot: string[]): Child 
 		items.push(<ui.separator key="sep" />, <ui.item key="del" icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${d.volume}?`, `It's gone from ${d.storage || "its storage"}, with what's on it, and can't be had back.`, "Delete disk", () => void change(g, o, d.key, `Deleting ${d.key}`, (c) => hw.deleteUnused(c, g, d), `Deleted ${d.volume}`), { keep: "Keep it" })} />);
 	}
 	const size = Number.isFinite(d.size) ? api.bytes(d.size) : "";
+	const host = hw.fromHost(d);
 	const title = d.kind === "cdrom" ? `${hw.driveName(d)}` : `${hw.driveName(d)}${size ? `, ${size}` : ""}`;
-	const detail = d.kind === "cdrom" ? (d.volume ? api.volumeName(d.volume) : "Empty") : [d.volume, ...hw.driveFlags(d)].filter(Boolean).join(" · ");
+	const detail = d.kind === "cdrom" ? (d.volume ? api.volumeName(d.volume) : "Empty") : [host ? `The host's ${d.volume}` : d.volume, ...hw.driveFlags(d)].filter(Boolean).join(" · ");
 	return hwRow({
 		key: d.key,
 		icon: driveIcon(d),

@@ -43,8 +43,9 @@ function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid:
 	} else if (kind === "migrate") {
 		o.form = { kind, target: otherNodes(g.node)[0] ?? "" };
 	} else if (kind === "edit") {
-		const cfg = o.config ?? {};
-		o.form = { kind, name: g.name ?? "", cores: String(cfg.cores ?? g.maxcpu ?? 1), memory: String(cfg.memory ?? Math.round((g.maxmem ?? 0) / 1048576)), onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") };
+		o.form = { kind, filled: false, name: "", cores: 1, memory: 0, onboot: false, tags: "" };
+		fillEdit(g, o);
+		if (!o.config) void readGuest(g, o);
 	} else {
 		const f: GuestForm = { kind, volid, asNew: true, newid: "" };
 		o.form = f;
@@ -54,6 +55,20 @@ function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid:
 		}).catch(() => undefined);
 	}
 }
+
+/**
+ * Fills the Edit form from its configuration, once that's read: before, its cores and "start when its node starts" would
+ * be guesses, and Save would send them as changes.
+ */
+function fillEdit(g: Guest, o: OpenedGuest) {
+	const f = o.form;
+	const cfg = o.config;
+	if (f?.kind !== "edit" || f.filled || !cfg) return;
+	Object.assign(f, { filled: true, name: g.name ?? "", cores: Number(cfg.cores ?? coresAll(g)), memory: Number(cfg.memory ?? 512) / 1024, onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") });
+}
+
+/** A guest's cores where its configuration says none: a VM has 1; a container may use all its node's. */
+const coresAll = (g: Guest) => (g.type === "lxc" ? (nodes().find((n) => n.node === g.node)?.maxcpu ?? g.maxcpu ?? 1) : 1);
 
 /** Closes a guest's form, as its action ends well. */
 const close = (o: OpenedGuest) => () => {
@@ -183,31 +198,34 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		);
 	}
 	if (f.kind === "edit") {
+		fillEdit(g, o);
 		const cfg = o.config ?? {};
 		const maxCores = nodes().find((n) => n.node === g.node)?.maxcpu ?? 512;
-		const cores = Number(f.cores);
-		const mem = Number(f.memory);
+		const cores = f.cores;
+		const mem = Math.round(f.memory * 1024);
 		const tags = f.tags.split(/[\s,;]+/).filter(Boolean);
 		const errs = [
 			f.name && !hostOk(f.name) ? "A name is letters, digits, - and ., as a host's." : "",
 			!Number.isInteger(cores) || cores < 1 || cores > maxCores ? `Cores are 1 to ${maxCores}, as ${g.node} has.` : "",
-			!Number.isInteger(mem) || mem < 16 ? "Memory is a whole number of MiB, 16 or more." : "",
+			mem < 16 ? "Memory is 16 MiB or more." : "",
 			tags.some((t) => !api.tagOk(t)) ? "A tag is letters, digits and - _ + ." : "",
 		].filter(Boolean);
 		const ch: api.Changes = {};
 		if (f.name && f.name !== (g.name ?? "")) ch.name = f.name;
-		if (cores !== Number(cfg.cores ?? g.maxcpu)) ch.cores = cores;
-		if (mem !== Number(cfg.memory ?? 0)) ch.memory = mem;
+		if (cores !== Number(cfg.cores ?? coresAll(g))) ch.cores = cores;
+		if (mem !== Number(cfg.memory ?? 512)) ch.memory = mem;
 		if (f.onboot !== (String(cfg.onboot ?? "0") === "1")) ch.onboot = f.onboot;
 		if (tags.join(";") !== api.tagsOf(g).join(";")) ch.tags = tags;
-		const changed = Object.keys(ch).length > 0;
+		const changed = f.filled && Object.keys(ch).length > 0;
 		return formCard(
 			`Edit ${name}`,
-			[
+			!f.filled
+				? [o.configErr ? problem(o.configErr) : <ui.box key="bones" style={{ gap: 12 }}>{rowBones([46, 38], {})}</ui.box>]
+				: [
 				labelled("Name", <ui.field key="editname" value={f.name} placeholder={String(g.vmid)} onChange={(v) => void (f.name = v.trim())} />),
 				<ui.box key="res" style={{ flexDirection: phone.on ? "column" : "row", gap: 12 }}>
-					<ui.box style={{ flex: 1 }}>{labelled("Cores", <ui.number label="Cores" value={Number.isFinite(cores) ? cores : null} min={1} max={maxCores} step={1} onChange={(v) => void (f.cores = String(v))} />)}</ui.box>
-					<ui.box style={{ flex: 1 }}>{labelled("Memory", <ui.number label="Memory" value={Number.isFinite(mem) ? mem : null} min={16} step={512} unit="MiB" onChange={(v) => void (f.memory = String(v))} />)}</ui.box>
+					<ui.box style={{ flex: 1 }}>{labelled("Cores", <ui.number label="Cores" value={cores} min={1} max={maxCores} step={1} onChange={(v) => void (f.cores = v)} />)}</ui.box>
+					<ui.box style={{ flex: 1 }}>{labelled("Memory", <ui.number label="Memory" value={f.memory} min={0.25} step={0.25} unit="GiB" onChange={(v) => void (f.memory = v)} />)}</ui.box>
 				</ui.box>,
 				labelled("Tags", <ui.field key="tags" value={f.tags} placeholder="prod web" onChange={(v) => void (f.tags = v)} />, "Separated by spaces."),
 				<ui.checkbox key="onboot" label="Start it when its node starts" checked={f.onboot} onChange={(v) => void (f.onboot = v)} />,

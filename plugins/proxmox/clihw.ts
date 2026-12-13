@@ -164,7 +164,7 @@ export function hardwareCommands(k: CliKit): Record<string, ReturnType<typeof cl
 				const g = await guestOf(c, positionals.guest as string);
 				const d = driveOf(g, await api.guestConfig(c, g), String(positionals.disk));
 				await hw.detachDrive(c, g, d);
-				io.print(`Detached ${d.key} from ${api.guestName(g)}: ${d.volume} is kept as an unused disk.`);
+				io.print(hw.fromHost(d) ? `Took ${d.key} out of ${api.guestName(g)}: the host's ${d.volume} stays as it is.` : `Detached ${d.key} from ${api.guestName(g)}: ${d.volume} is kept as an unused disk.`);
 				if (g.status === "running") io.print("It's running: it lets go of it when it can (a VM's when it's next stopped, unless it hotplugs disks).");
 			}),
 		}),

@@ -573,7 +573,9 @@ export function configRows(type: GuestType, cfg: Record<string, string | number>
 	const rows: { label: string; value: string }[] = [];
 	const s = (k: string) => (cfg[k] === undefined ? "" : String(cfg[k]));
 	const cores = Number(cfg.cores ?? 1) * Number(cfg.sockets ?? 1);
-	rows.push({ label: "CPU", value: `${cores} ${cores === 1 ? "core" : "cores"}${cfg.sockets && Number(cfg.sockets) > 1 ? ` (${cfg.sockets} sockets)` : ""}${s("cpu") ? `, ${parseOpts(s("cpu")).head}` : ""}${s("cpulimit") ? `, limit ${s("cpulimit")}` : ""}` });
+	// A container with no cores set may use all its node's.
+	const all = type === "lxc" && cfg.cores === undefined;
+	rows.push({ label: "CPU", value: `${all ? "All its node's cores" : `${cores} ${cores === 1 ? "core" : "cores"}`}${cfg.sockets && Number(cfg.sockets) > 1 ? ` (${cfg.sockets} sockets)` : ""}${s("cpu") ? `, ${parseOpts(s("cpu")).head}` : ""}${s("cpulimit") ? `, limit ${s("cpulimit")}` : ""}` });
 	const mem = Number(cfg.memory ?? 512);
 	rows.push({ label: "Memory", value: `${bytes(mem * 1024 * 1024)}${type === "qemu" && cfg.balloon !== undefined && Number(cfg.balloon) > 0 && Number(cfg.balloon) !== mem ? `, ballooning from ${bytes(Number(cfg.balloon) * 1024 * 1024)}` : ""}${type === "lxc" && cfg.swap !== undefined ? `, ${bytes(Number(cfg.swap) * 1024 * 1024)} swap` : ""}` });
 	const diskKeys = Object.keys(cfg).filter((k) => /^(rootfs|mp\d+|scsi\d+|virtio\d+|sata\d+|ide\d+|efidisk\d+|tpmstate\d+|unused\d+)$/.test(k)).sort(diskOrder);
@@ -770,6 +772,7 @@ export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
 
 /** What can be changed of a guest here. A string given empty ("") takes the setting out, back to Proxmox's default. */
 export interface Changes {
+	/** Cores: per socket for a VM; 0 takes a container's off, so it may use all its node's. */
 	cores?: number;
 	/** A VM's sockets: its cores are cores × sockets. */
 	sockets?: number;
@@ -831,6 +834,11 @@ export function setConfig(c: Conn, g: Guest, ch: Changes) {
 		form.cpulimit = undefined;
 		del.push("cpulimit");
 	}
+	// A container's cores taken off: it may use all its node's.
+	if (!vm && ch.cores === 0) {
+		form.cores = undefined;
+		del.push("cores");
+	}
 	for (const k of ["cpu", "startup", "agent", "boot", "features", "description", "ostype"] as const) {
 		if (form[k] === "") {
 			form[k] = undefined;
@@ -853,10 +861,11 @@ export function sizeBytes(s: string): number {
 
 /** The disks of a guest that hold data (not CD/DVD drives, cloud-init, EFI or TPM state), the boot disk first. */
 export function dataDisks(type: GuestType, cfg: Record<string, string | number>): { key: string; volume: string; size: number }[] {
+	// Not a host's folder bind-mounted, nor a device passed through: those are on no storage, to grow.
 	const keys = Object.keys(cfg).filter((k) => (type === "lxc" ? /^(rootfs|mp\d+)$/ : /^(scsi|virtio|sata|ide)\d+$/).test(k));
 	const disks = keys
 		.map((key) => ({ key, ...parseOpts(String(cfg[key])) }))
-		.filter((d) => d.opts.media !== "cdrom" && d.head !== "none" && !/cloudinit/.test(d.head))
+		.filter((d) => d.opts.media !== "cdrom" && d.head !== "none" && !/cloudinit/.test(d.head) && !d.head.startsWith("/"))
 		.map((d) => ({ key: d.key, volume: d.head, size: sizeBytes(d.opts.size ?? "") }));
 	const order = String(cfg.boot ?? "").replace(/^order=/, "").split(";");
 	const rank = (k: string) => (k === "rootfs" ? -1 : order.includes(k) ? order.indexOf(k) : 99);
@@ -1251,6 +1260,8 @@ export interface FirewallRule {
 	dest?: string;
 	iface?: string;
 	comment?: string;
+	/** The rules' digest as this was read: a change sent with it is refused once they've changed since, as positions move. */
+	digest?: string;
 }
 
 export interface FirewallOptions {
@@ -1263,8 +1274,10 @@ const fwBase = (of: FirewallOf) => (of.kind === "cluster" ? "/cluster/firewall" 
 export const firewallRules = (c: Conn, of: FirewallOf) => req<FirewallRule[]>(c, "GET", `${fwBase(of)}/rules`);
 export const firewallOptions = (c: Conn, of: FirewallOf) => req<FirewallOptions>(c, "GET", `${fwBase(of)}/options`);
 export const setFirewall = (c: Conn, of: FirewallOf, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/options`, { enable: enable ? 1 : 0 });
-export const setRule = (c: Conn, of: FirewallOf, pos: number, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/rules/${pos}`, { enable: enable ? 1 : 0 });
-export const deleteRule = (c: Conn, of: FirewallOf, pos: number) => req<null>(c, "DELETE", `${fwBase(of)}/rules/${pos}`);
+/** Turns a rule on or off, by its position: refused where the rules changed since it was read (its digest). */
+export const setRule = (c: Conn, of: FirewallOf, r: Pick<FirewallRule, "pos" | "digest">, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/rules/${r.pos}`, { enable: enable ? 1 : 0, digest: r.digest });
+/** Deletes a rule, by its position: refused where the rules changed since it was read (its digest), so it's never the one moved into its place. */
+export const deleteRule = (c: Conn, of: FirewallOf, r: Pick<FirewallRule, "pos" | "digest">) => req<null>(c, "DELETE", `${fwBase(of)}/rules/${r.pos}${r.digest ? `?digest=${enc(r.digest)}` : ""}`);
 export const addRule = (c: Conn, of: FirewallOf, r: { type: "in" | "out"; action: "ACCEPT" | "DROP" | "REJECT"; proto?: string; dport?: string; source?: string; comment?: string }) =>
 	req<null>(c, "POST", `${fwBase(of)}/rules`, { type: r.type, action: r.action, enable: 1, proto: r.proto || undefined, dport: r.dport || undefined, source: r.source || undefined, comment: r.comment || undefined });
 

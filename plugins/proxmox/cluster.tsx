@@ -109,9 +109,9 @@ export function firewallSection(of: api.FirewallOf): Child {
 								<ui.text style={{ fontWeight: 500, ...line, color: r.enable ? "text" : "text3" }}>{api.ruleText(r)}</ui.text>
 								{r.comment ? <ui.text style={{ ...faint, ...line }}>{r.comment}</ui.text> : null}
 							</ui.box>
-							<ui.toggle tooltip={`${r.enable ? "Turn off" : "Turn on"} ${api.ruleText(r)}`} checked={!!r.enable} disabled={!!f.busy} onChange={(v) => void fwAct(of, `rule:${r.pos}`, (c) => api.setRule(c, of, r.pos, v), v ? "Turned the rule on" : "Turned the rule off")} />
+							<ui.toggle tooltip={`${r.enable ? "Turn off" : "Turn on"} ${api.ruleText(r)}`} checked={!!r.enable} disabled={!!f.busy} onChange={(v) => void fwAct(of, `rule:${r.pos}`, (c) => api.setRule(c, of, r, v), v ? "Turned the rule on" : "Turned the rule off")} />
 							<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${api.ruleText(r)}`}>
-								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r.pos), "Deleted the rule"), { keep: "Keep it" })} />
+								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r), "Deleted the rule"), { keep: "Keep it" })} />
 							</ui.menu>
 						</ui.box>
 					)),

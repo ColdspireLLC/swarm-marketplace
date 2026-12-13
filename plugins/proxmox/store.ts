@@ -31,7 +31,8 @@ export type GuestForm =
 	| { kind: "backup"; storage: string; mode: BackupMode }
 	| { kind: "clone"; newid: string; name: string; full: boolean; target: string }
 	| { kind: "migrate"; target: string }
-	| { kind: "edit"; name: string; cores: string; memory: string; onboot: boolean; tags: string }
+	/** Filled from its configuration once that's read: what it starts with is what Save compares against. Memory in GiB. */
+	| { kind: "edit"; filled: boolean; name: string; cores: number; memory: number; onboot: boolean; tags: string }
 	| { kind: "restore"; volid: string; asNew: boolean; newid: string };
 
 export interface OpenedGuest {
