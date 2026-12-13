@@ -241,7 +241,7 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 			body: [
 				pair(
 					labelled("Storage", r ? <ui.select label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone(), r && !stores.length ? `${g.node} has no storage for ${lxc ? "containers" : "VM disks"}.` : undefined, !!r && !stores.length),
-					labelled("Size", <ui.number label="Size" value={f.gib} min={1} step={8} unit="GiB" onChange={(v) => void (f.gib = v)} />),
+					labelled("Size", <ui.number label="Size" value={f.gib} min={1} step={1} unit="GiB" onChange={(v) => void (f.gib = v)} />),
 				),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
 				lxc
@@ -266,18 +266,38 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 }
 
 function growDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
-	const f = { by: 8 };
+	const GiB = 1024 ** 3;
+	const known = Number.isFinite(d.size);
+	// Grown by so much, or to a size: the size it ends at, the math done.
+	const f = { how: "by" as "by" | "to", by: 8, to: known ? Math.ceil(d.size / GiB) + 8 : 8 };
+	void readOffer(g.node);
 	hwDialog("hw-grow", o, () => {
-		const grow = api.growth(d.size, `+${f.by}G`);
-		const ok = intIn(f.by, 1, 1024 * 1024) && !("error" in grow);
+		const to = f.how === "to";
+		const n = to ? f.to : f.by;
+		const want = `${to ? "" : "+"}${n}G`;
+		const grow = api.growth(d.size, want);
+		const ok = intIn(n, 1, 1024 * 1024) && !("error" in grow);
+		const end = "error" in grow ? NaN : grow.bytes;
+		const hint = "error" in grow ? (intIn(n, 1, 1024 * 1024) ? `It's ${api.bytes(d.size)} already: say a bigger size.` : undefined) : !known ? undefined : to ? `${api.bytes(end - d.size)} more than its ${api.bytes(d.size)}.` : `From ${api.bytes(d.size)} to ${api.bytes(end)}.`;
+		const label = to ? "Its new size" : "Grow it by";
+		// More than its storage has free: thin storage takes it, and fills
+		// once that much is written; thick storage refuses it.
+		const r = offerOf(g);
+		const store = ((g.type === "lxc" ? r?.rootDisks : r?.imageDisks) ?? []).find((s) => s.storage === d.storage);
+		const short = ok && known && store?.avail !== undefined && end - d.size > store.avail;
+		const thin = /^(lvmthin|zfspool|rbd|dir|nfs|cifs|glusterfs|btrfs)$/.test(store?.type ?? "");
+		const room = short ? note(thin ? `${d.storage} has ${api.bytes(store!.avail)} free: the disk grows, but the storage fills once more than that is written to it.` : `${d.storage} has ${api.bytes(store!.avail)} free: Proxmox refuses to grow it past that.`, thin ? "amber" : "red") : null;
 		return {
-			title: `Grow ${hw.driveName(d)}`,
+			title: `Grow ${d.kind === "root" ? "the root disk" : d.key}`,
 			body: [
-				labelled("Grow it by", <ui.number label="Grow it by" value={f.by} min={1} step={8} unit="GiB" onChange={(v) => void (f.by = v)} />, ok && Number.isFinite(d.size) ? `From ${api.bytes(d.size)} to ${api.bytes((grow as { bytes: number }).bytes)}.` : undefined),
+				<ui.segmented key="how" label="Grow it" value={f.how} options={[{ value: "by", label: "By an amount" }, { value: "to", label: "To a size" }]} onChange={(v) => void (f.how = v as typeof f.how)} style={{ alignSelf: "flex-start" }} />,
+				// Whole GiB, any of them: the arrows step one.
+				labelled(label, <ui.number key={f.how} label={to ? `${d.key}'s new size` : `Grow ${d.key} by`} value={n} min={to && known ? Math.floor(d.size / GiB) + 1 : 1} step={1} unit="GiB" onChange={(v) => void (to ? (f.to = v) : (f.by = v))} />, hint, !ok && !!hint),
+				room,
 				note("A disk only grows: it can't be made smaller after."),
 				g.type === "qemu" ? note("Its partition and filesystem grow too where cloud-init's growpart runs, at its next boot; else grow them inside it (growpart, resize2fs).") : note("Its filesystem grows with it."),
 			],
-			submit: { label: "Grow", busy: "Growing…", disabled: !ok, run: () => void change(g, o, d.key, `Growing ${d.key}`, (c) => api.resizeDisk(c, g, d.key, `+${f.by}G`), `Grew ${api.guestName(g)}'s ${d.key} by ${f.by} GiB`, () => closeDialog("hw-grow"), true) },
+			submit: { label: "Grow", busy: "Growing…", disabled: !ok, run: () => void change(g, o, d.key, `Growing ${d.key}`, (c) => api.resizeDisk(c, g, d.key, want), `Grew ${api.guestName(g)}'s ${d.key} ${to ? "to" : "by"} ${n} GiB`, () => closeDialog("hw-grow"), true) },
 		};
 	});
 }
