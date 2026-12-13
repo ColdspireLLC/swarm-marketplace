@@ -5,7 +5,7 @@
 // row above the composer that says what's selected.
 import { ui, type Child, type Style } from "swarm";
 import { download, isDownloading } from "./chromium";
-import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, watched, type Selection, type Session } from "./engine";
+import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, useTool, watched, type Selection, type Session, type Tool } from "./engine";
 import { inspector, outline, type Place } from "./inspector";
 import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, tile as emptyTile, viewOf, type View } from "./kit";
 import * as ops from "./ops";
@@ -88,7 +88,13 @@ function title(w: Work, v: View, o: Place): Child {
 const TOOLS = [
 	["select", "icons/cursor.svg", "Select (V)"],
 	["hand", "hand", "Move the canvas (H)"],
-	["comment", "message", "Comment (C)"],
+] as const;
+const DRAW_TOOLS = [
+	["frame", "icons/frame-tool.svg", "Frame (F): drag one out, on the canvas or in a frame"],
+	["rect", "icons/rect.svg", "Rectangle (R)"],
+	["ellipse", "icons/ellipse.svg", "Ellipse (O)"],
+	["text", "icons/text-tool.svg", "Text (T)"],
+	["image", "icons/image-tool.svg", "Picture: click where it goes, or drop or paste one on the canvas"],
 ] as const;
 
 /** Plays the frame selected, else the page's first; stops what's played. */
@@ -105,7 +111,11 @@ function floaters(s: Session): Child[] {
 	return [
 		<ui.box key="tools" style={{ position: "absolute", left: 0, right: 0, bottom: 14, alignItems: "center", pointerEvents: "none" }}>
 			<ui.box style={floating}>
-				{TOOLS.map(([id, icon, name]) => iconPress(icon, name, () => act(() => stage(s, "tool", id)), { on: s.tool === id, role: "radio", size: 30 }))}
+				{TOOLS.map(([id, icon, name]) => iconPress(icon, name, () => act(() => useTool(s, id)), { on: s.tool === id, role: "radio", size: 30 }))}
+				{rule("r0")}
+				{DRAW_TOOLS.map(([id, icon, name]) => iconPress(icon, name, () => act(() => useTool(s, s.tool === id ? "select" : id)), { on: s.tool === id, role: "radio", size: 30 }))}
+				{rule("r2")}
+				{iconPress("message", "Comment (C)", () => act(() => useTool(s, s.tool === "comment" ? "select" : "comment")), { on: s.tool === "comment", role: "radio", size: 30 })}
 				{rule("r1")}
 				{playButton(s)}
 				{iconPress("undo", s.undo.length ? `Undo ${s.undo[s.undo.length - 1]!.label}` : "Undo", () => act(() => undo(s)), { disabled: !s.undo.length, size: 30 })}
@@ -150,6 +160,23 @@ function heavy(w: Work, page: string): Child {
 }
 
 /** A design's canvas: its tools over it, its layers and its inspector beside it where there's room, the inspector under it in a panel. */
+
+/** The canvas's name, with the tool it's in: what a screen reader says of it, and what a click on it will do. */
+const TOOL_LABELS: Record<Tool, string> = {
+	select: "The canvas",
+	hand: "The canvas, moving",
+	comment: "The canvas, commenting",
+	frame: "The canvas, drawing a frame",
+	rect: "The canvas, drawing a rectangle",
+	ellipse: "The canvas, drawing an ellipse",
+	text: "The canvas, drawing a text",
+	pick: "The canvas, picking a color",
+	image: "The canvas, placing a picture",
+};
+function canvasLabel(s: Session | null | undefined): string {
+	return TOOL_LABELS[s?.tool ?? "select"];
+}
+
 export function canvas(w: Work, o: Place): Child {
 	const v = viewOf(w.id);
 	const s = peek(w.id);
@@ -165,8 +192,8 @@ export function canvas(w: Work, o: Place): Child {
 		const fb = picture(w.id, o.wide);
 		live = true;
 		body = (
-			<ui.webview webview={s.native.id} label="The canvas" style={fill}>
-				{fb ? <ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={s.editing} style={fill} /> : notice("layers", "Four designs are on screen", "Design draws four canvases at once: close another one's panel to see this one.")}
+			<ui.webview webview={s.native.id} label={canvasLabel(s)} style={fill}>
+				{fb ? <ui.framebuffer framebuffer={fb} label={canvasLabel(s)} drags keyboard={s.editing} style={fill} /> : notice("layers", "Four designs are on screen", "Design draws four canvases at once: close another one's panel to see this one.")}
 			</ui.webview>
 		);
 	} else if (needsChromium()) {
@@ -193,11 +220,11 @@ export function canvas(w: Work, o: Place): Child {
 				<ui.box style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
 					{/* Swarm fits the picture in its element and leaves black where their shapes differ by a pixel's rounding: the element is a hair larger than a box that cuts it off on every side, so those slivers fall outside. */}
 					<ui.box style={{ alignSelf: "stretch", aspectRatio: ratio * 1.012, overflow: "hidden", flexShrink: 0 }}>
-						<ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={!!s?.editing} style={{ alignSelf: "stretch", marginLeft: -8, marginRight: -8, marginTop: -4, aspectRatio: ratio * 1.004, flexShrink: 0, borderRadius: 0 }} />
+						<ui.framebuffer framebuffer={fb} label={canvasLabel(s)} drags keyboard={!!s?.editing} style={{ alignSelf: "stretch", marginLeft: -8, marginRight: -8, marginTop: -4, aspectRatio: ratio * 1.004, flexShrink: 0, borderRadius: 0 }} />
 					</ui.box>
 				</ui.box>
 			) : (
-				<ui.framebuffer framebuffer={fb} label="The canvas" drags keyboard={!!s?.editing} style={fill} />
+				<ui.framebuffer framebuffer={fb} label={canvasLabel(s)} drags keyboard={!!s?.editing} style={fill} />
 			)
 		) : s ? (
 			notice("layers", "Four designs are on screen", "Design draws four canvases at once: close another one's panel to see this one.")

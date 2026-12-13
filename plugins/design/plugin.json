@@ -30,7 +30,10 @@
 		],
 		"network": [
 			"localhost",
-			"googlechromelabs.github.io"
+			"googlechromelabs.github.io",
+			"fonts.googleapis.com",
+			"fonts.gstatic.com",
+			"api.iconify.design"
 		],
 		"fs": [
 			{
@@ -361,7 +364,7 @@
 		{
 			"name": "edit",
 			"title": "Edit a frame",
-			"description": "Change a frame's elements by their ids, 100 operations at most, applied whole or not at all (a refusal names the operation and why). Operations, each {\"op\": NAME, …} on an element by its id (\"e12\"; \"body\" is the frame itself): set_text {id, text} (an element holding other elements is refused: set its text holders, or force); set_style {id, style: {property: value}} (CSS's names or camelCase, null removes one); set_attr {id, attrs: {name: value}}; insert_html {html, parent | before | after} (new elements at parent's end, the frame's when left out, or beside an element; its <style> joins the frame's stylesheet); replace_html {id, html} (the first new element keeps the id); delete {id}; move {id, parent | before | after}; duplicate {id, count} (copies after it with new ids; the result lists each copy's texts, to set with set_text); add_css {css}; set_css {css}; add_font {family} (Google Fonts: \"Inter:wght@400;600\"). One visual group per call. Repeat a row or a card with duplicate and set_text on the copy's texts, not by writing it again. The user sees each change as it's made, and can undo it.",
+			"description": "Change a frame's elements by their ids, 100 operations at most, applied whole or not at all (a refusal names the operation and why). Operations, each {\"op\": NAME, …} on an element by its id (\"e12\"; \"body\" is the frame itself): set_text {id, text} (an element holding other elements is refused: set its text holders, or force); set_style {id, style: {property: value}} (CSS's names or camelCase, null removes one); set_attr {id, attrs: {name: value}}; insert_html {html, parent | before | after} (new elements at parent's end, the frame's when left out, or beside an element; its <style> joins the frame's stylesheet); replace_html {id, html} (the first new element keeps the id); delete {id}; move {id, parent | before | after}; duplicate {id, count} (copies after it with new ids; the result lists each copy's texts, to set with set_text); add_css {css}; set_css {css}; add_font {family} (Google Fonts: \"Inter:wght@400;600\"); insert_icon {name, parent | before | after, size, color, stroke, label} (an icon's SVG inline, from Iconify's 200,000: \"lucide:search\", \"ph:house-fill\", \"simple-icons:github\"; design_icons finds names); set_icon {id, name, …} (swaps a placed icon, keeping its id). One visual group per call. Repeat a row or a card with duplicate and set_text on the copy's texts, not by writing it again. The user sees each change as it's made, and can undo it.",
 			"presentation": {
 				"label": {
 					"pending": "Editing the design",
@@ -399,7 +402,9 @@
 										"set_css",
 										"add_font",
 										"set_tweaks",
-										"set_tweak"
+										"set_tweak",
+										"insert_icon",
+										"set_icon"
 									]
 								},
 								"id": {
@@ -755,6 +760,38 @@
 					"design": {
 						"type": "string",
 						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "icons",
+			"title": "Find icons",
+			"readOnly": true,
+			"description": "Icons whose names hold a word, from Iconify's sets: Lucide (the default for interfaces), Tabler, Phosphor (ph), Material Symbols, Heroicons, brands' logos (simple-icons one color, logos in their own), flags and emoji. Gives their names, to place with design_edit's insert_icon. With no query, the sets and what each is for.",
+			"presentation": {
+				"label": {
+					"pending": "Finding icons",
+					"completed": "Found icons"
+				},
+				"icon": "search",
+				"tint": "muted"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"description": "A word: arrow, cart, github, settings."
+					},
+					"set": {
+						"type": "string",
+						"description": "Keep to one set: lucide, tabler, ph, material-symbols, heroicons, simple-icons, logos, flag."
+					},
+					"limit": {
+						"type": "number",
+						"description": "How many, 40 when left out, 100 at most."
 					}
 				},
 				"required": []

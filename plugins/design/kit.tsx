@@ -5,6 +5,7 @@
 import { ui, type Child } from "swarm";
 import { bump } from "./engine";
 import * as ops from "./ops";
+import type { Gradient, HSVA } from "./color";
 import type { Comment } from "./store";
 
 // ---- what the window keeps of each design it shows ----
@@ -27,15 +28,22 @@ export type View = {
 	/** The layers folded shut, each as frame/element. */
 	folded: Set<string>;
 	color: string;
-	/** The style whose colors are offered under its field, "" for none. */
+	/** The color field whose picker is open, "" for none. */
 	swatches: string;
+	/** The open picker's color, as hue, saturation and brightness (a grey keeps its hue). */
+	pick: { key: string; hsv: HSVA } | null;
+	/** A gradient as it's dragged, before it's kept; the stop in hand. */
+	grad: { key: string; g: Gradient } | null;
+	stop: number;
+	/** The font picker: open, what it's searched for, the kind shown. */
+	fonts: { open: boolean; query: string; category: string };
 };
 
 const views = new Map<string, View>();
 
 export function viewOf(work: string): View {
 	let v = views.get(work);
-	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "" }));
+	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
 	return v;
 }
 

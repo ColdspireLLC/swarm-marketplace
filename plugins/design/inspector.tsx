@@ -4,8 +4,12 @@
 // and export; a comment being written or read; with nothing selected,
 // the design itself).
 import { call, ui, type Child } from "swarm";
-import { layers, message, palette, repin, setTweak, showPage, stage, type Kind, type Layer, type Picked, type Selection, type Session, type Tweak } from "./engine";
-import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, type View } from "./kit";
+import { contrast, gradientCss, parse, parseGradient, parseShadows, shadowsCss, toHex } from "./color";
+import { bump, eyedropper, layers, message, palette, preview, previewed, repin, setTweak, showPage, stage, tokens, useTool, type Kind, type Layer, type Picked, type Selection, type Session, type Tweak } from "./engine";
+import { fontButton, fontPicker } from "./fontpicker";
+import { cssUrl, familyOf, find, stack } from "./fonts";
+import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, viewOf, type View } from "./kit";
+import { gradientEditor, picker } from "./picker";
 import * as ops from "./ops";
 import * as store from "./store";
 import type { Comment, Work } from "./store";
@@ -249,6 +253,14 @@ const KEYS = [
 	["Mod [ ]", "Move earlier, later"],
 	["Mod C V", "Copy, paste"],
 	["Mod Z", "Undo"],
+	["F", "Draw a frame"],
+	["R", "Draw a rectangle"],
+	["O", "Draw an ellipse"],
+	["T", "Write a text"],
+	["I", "Pick a color"],
+	["Shift A", "Auto layout"],
+	["Mod G", "Group"],
+	["Alt", "Measure distances"],
 ] as const;
 
 /** With nothing selected: the design itself, its frames and layers where they aren't beside the canvas, and its comments. */
@@ -378,7 +390,8 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 				</ui.box>,
 			)}
 			{prototype(s, sel)}
-			{section("Fill", color(w, s, v, sel.frame, ["body"], "background-color", "Fill", sel.background))}
+			{section("Fill", fillRows({ w, s, v, frame: sel.frame, ids: ["body"] }, sel.background, sel.backgroundImage ?? ""))}
+			{variables({ w, s, v, frame: sel.frame, ids: ["body"] })}
 			{section(
 				"Export",
 				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
@@ -390,6 +403,33 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 				</ui.box>,
 			)}
 		</ui.box>
+	);
+}
+
+/** A frame's color variables (:root's --brand and the like): each one's color, to change everywhere it's used at once. */
+function variables(t: Target): Child {
+	const list = tokens(t.s, t.frame).vars;
+	if (!list.length) return null;
+	return section(
+		"Color variables",
+		<ui.box style={{ gap: 4 }}>
+			{list.map((x) => {
+				const key = `${t.frame}-var-${x.name}`;
+				const open = t.v.swatches === key;
+				const commit = (c: string) => !c.startsWith("var(") && keepStyles(t, { [x.name]: c });
+				return (
+					<ui.box key={key} style={{ gap: 8 }}>
+						<ui.pressable label={`${x.name}: ${x.value}`} role="button" checked={open} onClick={() => void ((t.v.swatches = open ? "" : key), (t.v.pick = null), bump())} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+							{swatch(x.value, { size: 18 })}
+							<ui.text style={{ fontSize: 12, flex: 1, ...line }}>{x.name.replace(/^--/, "")}</ui.text>
+							<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{x.value.slice(0, 7)}</ui.text>
+						</ui.pressable>
+						{open ? picker({ key, value: x.value, v: t.v, palette: tokens(t.s, t.frame).list, solid: true, live: (c) => preview(t.s, t.frame, ["body"], { [x.name]: c }), commit, eyedrop: () => eyedrop(t.s, commit) }) : null}
+					</ui.box>
+				);
+			})}
+			<ui.text style={{ ...small, flexShrink: 1, paddingTop: 2 }}>Changing one changes every element that uses it.</ui.text>
+		</ui.box>,
 	);
 }
 
@@ -422,7 +462,20 @@ function tweakRow(s: Session, frame: string, t: Tweak): Child {
 	const set = (v: unknown) => act(() => setTweak(s, frame, t.id, v));
 	const key = `tw-${frame}-${t.id}`;
 	let control: Child;
-	if (t.type === "color") control = propField({ id: key, value: String(t.value), name: t.label, onSubmit: (v) => set(typed("color", v) ?? v), before: swatch(String(t.value)) });
+	if (t.type === "color") {
+		const v = viewOf(s.work);
+		const open = v.swatches === key;
+		return (
+			<ui.box key={`row-${key}`} style={{ gap: 8 }}>
+				<ui.pressable label={`${t.label}: ${t.value}`} role="button" checked={open} onClick={() => void ((v.swatches = open ? "" : key), (v.pick = null), bump())} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 0, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", hover: { backgroundColor: "hover" } }}>
+					<ui.text style={{ ...small, color: "text2", width: 84, ...line }}>{t.label}</ui.text>
+					{swatch(String(t.value), { size: 18 })}
+					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", ...line }}>{String(t.value).toUpperCase()}</ui.text>
+				</ui.pressable>
+				{open ? picker({ key, value: String(t.value), v, palette: palette(s, frame), solid: true, live: (c) => void setTweak(s, frame, t.id, c), commit: (c) => !c.startsWith("var(") && set(c) }) : null}
+			</ui.box>
+		);
+	}
 	else if (t.type === "choice") control = <ui.select key={key} style={pick} label={t.label} value={String(t.value)} options={(t.options ?? []).map((o) => ({ value: o, label: o }))} onChange={set} />;
 	else if (t.type === "toggle") return <ui.toggle key={`row-${key}`} label={t.label} checked={!!t.value} onChange={set} />;
 	else if (t.type === "number") {
@@ -451,27 +504,146 @@ function tweakRow(s: Session, frame: string, t: Tweak): Child {
 	);
 }
 
-/** A color's field: its swatch, which offers the frame's own colors under it, and its value. */
-function color(w: Work, s: Session, v: View, frame: string, ids: string[], prop: string, name: string, value: string): Child {
-	const key = `${ids[0]}-${prop}`;
+/** Where a color goes: the frame and elements it styles. */
+type Target = { w: Work; s: Session; v: View; frame: string; ids: string[] };
+
+/** Keeps styles on the target's elements: a step of undo, once the previews sent have shown. */
+function keepStyles(t: Target, style: Record<string, string | null>) {
+	act(async () => {
+		await previewed(t.s);
+		await ops.edit("", { design: t.w.id, frame: t.frame, operations: t.ids.map((id) => ({ op: "set_style", id, style })) }, "user");
+	});
+}
+
+/** Has the canvas's eyedropper pick a color, for `done`. */
+function eyedrop(s: Session, done: (color: string) => void) {
+	eyedropper.done = done;
+	act(() => useTool(s, "pick"));
+}
+
+/** A color's row: its swatch and value, which open the picker under it. */
+function colorRow(t: Target, prop: string, name: string, value: string, o: { none?: boolean } = {}): Child {
+	const key = `${t.frame}-${t.ids[0]}-${prop}`;
+	const write = prop === "border-top-color" ? "border-color" : prop;
 	const now = shown(prop, value);
-	const apply = (text: string) => {
-		v.swatches = "";
-		act(() => ops.edit("", { design: w.id, frame, operations: ids.map((id) => ({ op: "set_style", id, style: { [prop === "border-top-color" ? "border-color" : prop]: typed(prop, text) } })) }, "user"));
+	const open = t.v.swatches === key;
+	const toggle = () => {
+		t.v.swatches = open ? "" : key;
+		t.v.pick = null;
+		bump();
 	};
-	const open = v.swatches === key;
+	const commit = (css: string) => keepStyles(t, { [write]: css === "transparent" && o.none ? null : (typed(prop, css) ?? css) });
+	const c = parse(value);
+	const pct = c && c.a > 0 && c.a < 1 ? `${Math.round(c.a * 100)}%` : "";
+	const tok = t.s && tokens(t.s, t.frame);
 	return (
 		<ui.box key={key} style={{ gap: 8 }}>
-			{propField({ id: key, value: now, name, onSubmit: apply, before: swatch(now, { name: open ? "Hide the frame's colors" : "Choose from the frame's colors", onClick: () => void (v.swatches = open ? "" : key) }) })}
-			{open ? (
-				<ui.box style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, padding: 8, borderRadius: "control", backgroundColor: "field" }}>
-					{swatch("", { size: 20, name: "No color", onClick: () => apply("transparent") })}
-					{palette(s, frame).map((c) => swatch(c.toUpperCase(), { size: 20, on: c.toUpperCase() === now, onClick: () => apply(c) }))}
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+				<ui.pressable label={open ? `Close ${name}'s picker` : `Pick ${name}`} tooltip={name} role="button" checked={open} onClick={toggle} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", backgroundColor: "field", justifyContent: "flex-start", hover: { boxShadow: "inset 0 0 0 1px border" }, checked: { boxShadow: "inset 0 0 0 1px accent" } }}>
+					{swatch(now.startsWith("#") || !now ? now : value, { size: 18 })}
+					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", color: now ? "text" : "text3", ...line }}>{now ? (now.startsWith("#") ? now.slice(0, 7) : now) : "None"}</ui.text>
+					{pct ? <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{pct}</ui.text> : null}
+				</ui.pressable>
+				{o.none && now ? iconPress("icons/minus.svg", `Take ${name} off`, () => keepStyles(t, { [write]: null }), { size: 26 }) : null}
+			</ui.box>
+			{open
+				? picker({
+						key,
+						value,
+						v: t.v,
+						palette: tok?.list ?? palette(t.s, t.frame),
+						vars: tok?.vars,
+						live: (css) => preview(t.s, t.frame, t.ids, { [write]: css }),
+						commit,
+						eyedrop: () => eyedrop(t.s, commit),
+					})
+				: null}
+		</ui.box>
+	);
+}
+
+/** A fill: a solid color or a gradient, chosen above its editor. */
+function fillRows(t: Target, color: string, image: string): Child {
+	const g = parseGradient(image);
+	const pictured = !g && image && image !== "none";
+	const key = `${t.frame}-${t.ids[0]}-fill`;
+	const tok = tokens(t.s, t.frame);
+	const kind = g ? "gradient" : "solid";
+	const toKind = (k: string) => {
+		if (k === kind) return;
+		if (k === "solid") return keepStyles(t, { "background-image": null });
+		const base = parse(color) && parse(color)!.a > 0 ? toHex(parse(color)!) : "#6E56CF";
+		const c = parse(base)!;
+		const to = toHex({ ...c, a: 0 });
+		t.v.stop = 0;
+		keepStyles(t, { "background-image": gradientCss({ kind: "linear", angle: 180, stops: [{ color: toHex({ ...c, a: 1 }), at: 0 }, { color: to, at: 100 }] }) });
+	};
+	return (
+		<ui.box key={key} style={{ gap: 10 }}>
+			{words("Fill kind", kind, [["solid", "Solid", "A solid color"], ["gradient", "Gradient", "A gradient"]], toKind)}
+			{g
+				? gradientEditor({ key, g, v: t.v, palette: tok.list, live: (css) => preview(t.s, t.frame, t.ids, { "background-image": css }), commit: (css) => keepStyles(t, { "background-image": css }), eyedrop: (apply) => eyedrop(t.s, apply) })
+				: colorRow(t, "background-color", "Fill", color, { none: true })}
+			{pictured ? (
+				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+					<ui.icon icon="image" style={{ width: 14, height: 14, color: "text3" }} />
+					<ui.text style={{ ...small, flex: 1, ...line }}>{image.startsWith("url(") ? "A picture fills it" : image}</ui.text>
+					{iconPress("icons/minus.svg", "Take the picture off", () => keepStyles(t, { "background-image": null }), { size: 24 })}
 				</ui.box>
 			) : null}
 		</ui.box>
 	);
 }
+
+/** A number's field: its letter or icon, its value, Enter applies it; up and down arrows of the keyboard aren't there, but typing is. */
+function numField(id: string, look: { letter?: string; icon?: string }, value: string, name: string, onSubmit: (t: string) => void): Child {
+	return propField({ id, ...look, value, name, onSubmit });
+}
+
+/** The shadows an element casts, each a row of its own: offsets, blur, spread, color; and one more. */
+function shadowRows(t: Target, css: string): Child {
+	const list = parseShadows(css);
+	const write = (next: typeof list) => keepStyles(t, { "box-shadow": shadowsCss(next) });
+	const key = `${t.frame}-${t.ids[0]}-shadow`;
+	return (
+		<ui.box key={key} style={{ gap: 8 }}>
+			{list.map((sh, i) => {
+				const set = (k: keyof typeof sh, val: number | string | boolean) => write(list.map((x, j) => (j === i ? { ...x, [k]: val } : x)));
+				const num = (k: "x" | "y" | "blur" | "spread", letter: string, name: string) => numField(`${key}-${i}-${k}`, { letter }, String(sh[k]), name, (v) => Number.isFinite(parseFloat(v)) && set(k, parseFloat(v)));
+				const ckey = `${key}-${i}-color`;
+				const open = t.v.swatches === ckey;
+				return (
+					<ui.box key={`sh-${i}`} style={{ gap: 6, padding: 8, borderRadius: "control", boxShadow: "inset 0 0 0 1px divider" }}>
+						<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+							{swatch(sh.color, { size: 18, name: open ? "Close the shadow's color" : "The shadow's color", on: open, onClick: () => void ((t.v.swatches = open ? "" : ckey), (t.v.pick = null), bump()) })}
+							<ui.text style={{ fontSize: 12, flex: 1 }}>{sh.inset ? "Inner shadow" : "Drop shadow"}</ui.text>
+							{iconPress(sh.inset ? "icons/box.svg" : "icons/frame.svg", sh.inset ? "Make it a drop shadow" : "Make it an inner shadow", () => set("inset", !sh.inset), { size: 24 })}
+							{iconPress("icons/minus.svg", "Remove the shadow", () => write(list.filter((_, j) => j !== i)), { size: 24 })}
+						</ui.box>
+						{pair(`sh-${i}-xy`, num("x", "X", "Offset across"), num("y", "Y", "Offset down"))}
+						{pair(`sh-${i}-bs`, num("blur", "B", "Blur"), num("spread", "S", "Spread"))}
+						{open
+							? picker({
+									key: ckey,
+									value: sh.color,
+									v: t.v,
+									palette: tokens(t.s, t.frame).list,
+									solid: true,
+									live: (c) => preview(t.s, t.frame, t.ids, { "box-shadow": shadowsCss(list.map((x, j) => (j === i ? { ...x, color: c } : x))) }),
+									commit: (c) => !c.startsWith("var(") && set("color", c),
+								})
+							: null}
+					</ui.box>
+				);
+			})}
+		</ui.box>
+	);
+}
+
+const BLENDS = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"] as const;
+const blendName = (b: string) => b.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
+/** A filter's blur in pixels, read from a filter's text; 0 for none. */
+const blurOf = (css: string | undefined) => parseFloat(/blur\(\s*([\d.]+)px\s*\)/.exec(css ?? "")?.[1] ?? "0") || 0;
 
 const WEIGHTS = [
 	["100", "Thin"],
@@ -509,17 +681,44 @@ const ALONG = [
 	["space-between", "Space between"],
 	["space-around", "Space around"],
 ] as const;
-const SHADOWS = [
-	["None", "none"],
-	["Small", "0 1px 2px rgba(0, 0, 0, 0.08)"],
-	["Medium", "0 4px 12px rgba(0, 0, 0, 0.1)"],
-	["Large", "0 12px 32px rgba(0, 0, 0, 0.16)"],
+const ARRANGE = [
+	["left", "icons/align-h-left.svg", "Align left edges"],
+	["center", "icons/align-h-center.svg", "Align centers across"],
+	["right", "icons/align-h-right.svg", "Align right edges"],
+	["top", "icons/align-v-top.svg", "Align top edges"],
+	["middle", "icons/align-v-middle.svg", "Align middles"],
+	["bottom", "icons/align-v-bottom.svg", "Align bottom edges"],
 ] as const;
+const CASES = [
+	["none", "Aa", "As typed"],
+	["uppercase", "AB", "Uppercase"],
+	["lowercase", "ab", "Lowercase"],
+	["capitalize", "Ab", "Capitalized"],
+] as const;
+const LINES = [
+	["none", "—", "No line"],
+	["underline", "U", "Underline"],
+	["line-through", "S", "Strike through"],
+] as const;
+
+/** A choice of a few, each a word or a mark: as choice, in text. */
+function words(name: string, value: string, options: readonly (readonly [string, string, string])[], onChange: (v: string) => void): Child {
+	return (
+		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "full", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
+			{options.map(([val, mark, label]) => (
+				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { color: "text" }, ...(value === val ? { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } : {}) }}>
+					<ui.text style={{ fontSize: 11.5, fontWeight: 500, color: "currentColor", textDecoration: val === "underline" ? "underline" : val === "line-through" ? "line-through" : undefined }}>{mark}</ui.text>
+				</ui.pressable>
+			))}
+		</ui.box>
+	);
+}
 
 function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" }>, v: View): Child {
 	const one = sel.items[0]!;
 	const many = sel.items.length > 1;
 	const ids = sel.items.map((i) => i.id);
+	const t: Target = { w, s, v, frame: sel.frame, ids };
 	const edit = (operations: unknown[]) => act(() => ops.edit("", { design: w.id, frame: sel.frame, operations }, "user"));
 	const styles = (style: Record<string, string | null>) => edit(ids.map((id) => ({ op: "set_style", id, style })));
 	const set = (prop: string, text: string) => styles({ [prop]: typed(prop, text) });
@@ -527,8 +726,15 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 	const field = (prop: string, name: string, look: { icon?: string; letter?: string; dim?: boolean }) => propField({ id: `${one.id}-${prop}`, value: val(prop), name, ...look, onSubmit: (t) => set(prop, t) });
 	const flex = one.kind === "row" || one.kind === "column";
 	const holds = one.children > 0 || flex || one.kind === "grid";
-	const texty = one.kind === "text" || one.kind === "control";
+	const texty = one.kind === "text" || one.kind === "control" || (many && sel.items.some((i) => i.kind === "text"));
 	const stroked = parseFloat(one.styles["border-top-width"] ?? "0") > 0 && one.styles["border-top-style"] !== "none";
+	const free = sel.items.some((i) => i.positioned);
+	const family = familyOf(one.styles["font-family"] ?? "");
+	const font = find(family);
+	const tok = tokens(s, sel.frame);
+	const corners = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map((p) => shown("border-radius", one.styles[p]));
+	const mixed = new Set(corners).size > 1;
+	const rotation = parseFloat(one.styles.rotate ?? "") || 0;
 	return (
 		<ui.box key={`el-${sel.frame}-${one.id}`}>
 			{head(
@@ -552,6 +758,36 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 					)
 				: null}
 			{section(
+				"Position",
+				<ui.box style={{ gap: 8 }}>
+					{free || many ? (
+						<ui.box style={{ flexDirection: "row", gap: 2, justifyContent: "space-between" }}>
+							{ARRANGE.map(([how, icon, name]) => iconPress(icon, many ? name : `${name} with what holds it`, () => act(async () => (await stage<boolean>(s, "arrange", how)) || ui.toast("Only what's placed by its own left and top moves: give it absolute position first.")), { size: 28 }))}
+							{many ? iconPress("icons/spread-h.svg", "Space evenly across", () => act(() => stage(s, "arrange", "spread-x")), { size: 28, disabled: sel.items.filter((i) => i.positioned).length < 3 }) : null}
+							{many ? iconPress("icons/spread-v.svg", "Space evenly down", () => act(() => stage(s, "arrange", "spread-y")), { size: 28, disabled: sel.items.filter((i) => i.positioned).length < 3 }) : null}
+						</ui.box>
+					) : null}
+					{one.positioned ? pair("xy", field("left", "X, from what holds it", { letter: "X" }), field("top", "Y, from what holds it", { letter: "Y" })) : null}
+					{pair(
+						"place",
+						<ui.select
+							key="position"
+							style={pick}
+							label="How it's placed"
+							value={one.positioned ? "absolute" : one.styles.position === "relative" || one.styles.position === "sticky" ? one.styles.position : "static"}
+							options={[
+								{ value: "static", label: "In the flow" },
+								{ value: "relative", label: "In the flow, nudged" },
+								{ value: "absolute", label: "Absolute" },
+								{ value: "sticky", label: "Sticky" },
+							]}
+							onChange={(to) => act(() => stage(s, "placeAs", sel.frame, ids, to))}
+						/>,
+						propField({ id: `${one.id}-rotate`, icon: "icons/rotate.svg", value: rotation ? `${Math.round(rotation * 10) / 10}°` : "0°", name: "Rotation", onSubmit: (t) => styles({ rotate: Number.isFinite(parseFloat(t)) && parseFloat(t) !== 0 ? `${parseFloat(t)}deg` : null }) }),
+					)}
+				</ui.box>,
+			)}
+			{section(
 				"Layout",
 				<ui.box style={{ gap: 8 }}>
 					{pair("size", field("width", "Width", { letter: "W", dim: !("width" in one.inline) }), field("height", "Height", { letter: "H", dim: !("height" in one.inline) }))}
@@ -567,35 +803,55 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 						: null}
 					{flex ? <ui.select key="along" style={pick} label="Along" value={one.styles["justify-content"] === "normal" ? "flex-start" : (one.styles["justify-content"] ?? "flex-start")} options={ALONG.map(([value, label]) => ({ value, label }))} onChange={(to) => styles({ "justify-content": to })} /> : null}
 					{pair("space", field("padding", "Padding", { icon: "icons/padding.svg" }), field("margin", "Margin", { icon: "icons/margin.svg" }))}
+					{holds ? <ui.toggle key="clip" label="Clip what overflows it" checked={one.styles.overflow === "hidden" || one.styles.overflow === "clip"} onChange={(on) => styles({ overflow: on ? "hidden" : null })} /> : null}
 				</ui.box>,
 			)}
 			{texty
 				? section(
 						"Type",
 						<ui.box style={{ gap: 8 }}>
-							{field("font-family", "Font", { icon: "icons/text.svg" })}
+							{fontButton(v, family)}
+							{v.fonts.open
+								? fontPicker({
+										v,
+										current: family,
+										loaded: tok.fonts,
+										onPick: (f) => {
+											v.fonts.open = false;
+											v.fonts.query = "";
+											edit([...(tok.fonts.some((n) => n.toLowerCase() === f.family.toLowerCase()) ? [] : [{ op: "add_font", url: cssUrl(f) }]), ...ids.map((id) => ({ op: "set_style", id, style: { "font-family": stack(f) } }))]);
+										},
+										onSystem: (css) => {
+											v.fonts.open = false;
+											styles({ "font-family": css });
+										},
+									})
+								: null}
 							{pair(
 								"weight",
-								<ui.select key="weight" style={pick} label="Weight" value={WEIGHTS.some(([n]) => n === one.styles["font-weight"]) ? one.styles["font-weight"]! : "400"} options={WEIGHTS.map(([value, label]) => ({ value, label }))} onChange={(to) => styles({ "font-weight": to })} />,
+								<ui.select key="weight" style={pick} label="Weight" value={WEIGHTS.some(([n]) => n === one.styles["font-weight"]) ? one.styles["font-weight"]! : "400"} options={WEIGHTS.filter(([n]) => !font || font.weights.includes(Number(n)) || n === one.styles["font-weight"]).map(([value, label]) => ({ value, label: `${label}` }))} onChange={(to) => styles({ "font-weight": to })} />,
 								field("font-size", "Font size", { icon: "icons/font-size.svg" }),
 							)}
 							{pair("lines", field("line-height", "Line height", { icon: "icons/line-height.svg" }), field("letter-spacing", "Letter spacing", { icon: "icons/letter-spacing.svg" }))}
-							{choice("Alignment", one.styles["text-align"] === "start" ? "left" : one.styles["text-align"] === "end" ? "right" : (one.styles["text-align"] ?? "left"), ALIGNS, (to) => styles({ "text-align": to }))}
-							{color(w, s, v, sel.frame, ids, "color", "Text color", one.styles.color ?? "")}
+							<ui.box style={{ flexDirection: "row", gap: 6 }}>
+								<ui.box style={{ flex: 1, minWidth: 0 }}>{choice("Alignment", one.styles["text-align"] === "start" ? "left" : one.styles["text-align"] === "end" ? "right" : (one.styles["text-align"] ?? "left"), ALIGNS, (to) => styles({ "text-align": to }))}</ui.box>
+								{iconPress("icons/italic.svg", one.styles["font-style"] === "italic" ? "Upright" : "Italic", () => styles({ "font-style": one.styles["font-style"] === "italic" ? null : "italic" }), { size: 28, on: one.styles["font-style"] === "italic", role: "radio" })}
+							</ui.box>
+							{pair(
+								"case",
+								words("Case", one.styles["text-transform"] && one.styles["text-transform"] !== "none" ? one.styles["text-transform"] : "none", CASES, (to) => styles({ "text-transform": to === "none" ? null : to })),
+								words("Line", (one.styles["text-decoration-line"] ?? "none").split(" ")[0] ?? "none", LINES, (to) => styles({ "text-decoration-line": to === "none" ? null : to })),
+							)}
+							{colorRow(t, "color", "Text color", one.styles.color ?? "")}
+							{contrastNote(one)}
 						</ui.box>,
 					)
 				: null}
-			{section(
-				"Fill",
-				<ui.box style={{ gap: 8 }}>
-					{color(w, s, v, sel.frame, ids, "background-color", "Fill", one.styles["background-color"] ?? "")}
-					{one.styles["background-image"] && one.styles["background-image"] !== "none" ? field("background-image", "Gradient or picture", { icon: "image", dim: true }) : null}
-				</ui.box>,
-			)}
+			{section("Fill", fillRows(t, one.styles["background-color"] ?? "", one.styles["background-image"] ?? ""))}
 			{section(
 				"Stroke",
 				<ui.box style={{ gap: 8 }}>
-					{color(w, s, v, sel.frame, ids, "border-top-color", "Stroke color", stroked ? (one.styles["border-top-color"] ?? "") : "")}
+					{colorRow(t, "border-top-color", "Stroke color", stroked ? (one.styles["border-top-color"] ?? "") : "")}
 					{pair(
 						"stroke",
 						propField({
@@ -608,14 +864,37 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 								styles(width === null || parseFloat(width) === 0 ? { "border-width": null, "border-style": null } : { "border-width": width, "border-style": stroked ? one.styles["border-top-style"]! : "solid" });
 							},
 						}),
-						field("border-radius", "Corner radius", { icon: "icons/radius.svg" }),
+						<ui.select key="stroke-style" style={pick} label="Stroke style" value={stroked ? (one.styles["border-top-style"] ?? "solid") : "solid"} options={["solid", "dashed", "dotted", "double"].map((x) => ({ value: x, label: x[0]!.toUpperCase() + x.slice(1) }))} onChange={(to) => styles({ "border-style": to, ...(stroked ? {} : { "border-width": "1px" }) })} />,
 					)}
+					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+						<ui.box style={{ flex: 1, minWidth: 0 }}>{propField({ id: `${one.id}-radius`, icon: "icons/radius.svg", value: mixed ? "Mixed" : corners[0]!, name: "Corner radius", onSubmit: (t) => set("border-radius", t) })}</ui.box>
+						{iconPress("icons/corners.svg", v.prop === "corners" ? "One radius for every corner" : "A radius for each corner", () => void ((v.prop = v.prop === "corners" ? "" : "corners"), bump()), { size: 28, on: v.prop === "corners" || mixed, role: "radio" })}
+					</ui.box>
+					{v.prop === "corners" || mixed
+						? pair(
+								"corners",
+								...(["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"] as const).map((p, i) => propField({ id: `${one.id}-${p}`, letter: ["↖", "↗", "↘", "↙"][i], value: corners[i]!, name: ["Top left", "Top right", "Bottom right", "Bottom left"][i]!, onSubmit: (x) => styles({ [p]: typed("border-radius", x) }) })),
+							)
+						: null}
 				</ui.box>,
 			)}
 			{section(
 				"Effects",
 				<ui.box style={{ gap: 8 }}>
-					{pair("looks", field("opacity", "Opacity", { icon: "icons/opacity.svg" }), <ui.select key="shadow" style={pick} label="Shadow" value={SHADOWS.find(([, css]) => css.replace(/\s+/g, "") === (one.inline["box-shadow"] ?? "").replace(/\s+/g, ""))?.[1] ?? (one.styles["box-shadow"] === "none" || !one.styles["box-shadow"] ? "none" : "custom")} options={[...SHADOWS.map(([label, value]) => ({ value, label: label === "None" ? "No shadow" : `${label} shadow` })), ...(one.styles["box-shadow"] && one.styles["box-shadow"] !== "none" ? [{ value: "custom", label: "Its own shadow" }] : [])]} onChange={(to) => to !== "custom" && styles({ "box-shadow": to === "none" ? null : to })} />)}
+					{pair(
+						"looks",
+						field("opacity", "Opacity", { icon: "icons/opacity.svg" }),
+						<ui.select key="blend" style={pick} label="Blend mode" value={one.styles["mix-blend-mode"] || "normal"} options={BLENDS.map((b) => ({ value: b, label: b === "normal" ? "Normal blend" : blendName(b) }))} onChange={(to) => styles({ "mix-blend-mode": to === "normal" ? null : to })} />,
+					)}
+					{shadowRows(t, one.styles["box-shadow"] ?? "")}
+					{pair(
+						"blurs",
+						propField({ id: `${one.id}-blur`, icon: "icons/blur.svg", value: blurOf(one.styles.filter) ? String(blurOf(one.styles.filter)) : "", name: "Blur", onSubmit: (x) => styles({ filter: parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
+						propField({ id: `${one.id}-backdrop`, icon: "icons/backdrop.svg", value: blurOf(one.styles["backdrop-filter"]) ? String(blurOf(one.styles["backdrop-filter"])) : "", name: "Backdrop blur", onSubmit: (x) => styles({ "backdrop-filter": parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
+					)}
+				</ui.box>,
+				<ui.box style={{ flexDirection: "row", gap: 2 }}>
+					{iconPress("plus", "Add a shadow", () => keepStyles(t, { "box-shadow": shadowsCss([...parseShadows(one.styles["box-shadow"] ?? ""), { x: 0, y: 4, blur: 12, spread: 0, color: "#00000026", inset: false }]) }), { size: 24 })}
 				</ui.box>,
 			)}
 			{section(
@@ -623,13 +902,13 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 				<ui.box style={{ gap: 6 }}>
 					{pair(
 						"css",
-						propField({ id: "prop", value: v.prop, name: "property", onSubmit: (t) => void (v.prop = t.trim()) }),
+						propField({ id: "prop", value: v.prop === "corners" ? "" : v.prop, name: "property", onSubmit: (t) => void (v.prop = t.trim()) }),
 						propField({
 							id: "value",
 							value: v.value,
 							name: "value",
 							onSubmit: (t) => {
-								if (!v.prop.trim()) return;
+								if (!v.prop.trim() || v.prop === "corners") return;
 								styles({ [v.prop.trim()]: t.trim() || null });
 								v.prop = v.value = "";
 							},
@@ -638,6 +917,22 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 					<ui.text style={{ ...small, flexShrink: 1 }}>Enter applies a field. An empty value takes the style off.</ui.text>
 				</ui.box>,
 			)}
+		</ui.box>
+	);
+}
+
+/** Where a text's color is hard to read on what's behind it: its contrast, against WCAG's 4.5 to 1. */
+function contrastNote(one: Picked): Child {
+	const fg = parse(one.styles.color ?? "");
+	const bg = parse(one.ground ?? "");
+	if (!fg || !bg || fg.a < 1) return null;
+	const ratio = contrast(fg, bg);
+	const large = parseFloat(one.styles["font-size"] ?? "16") >= 24 || (parseFloat(one.styles["font-size"] ?? "16") >= 18.66 && Number(one.styles["font-weight"]) >= 700);
+	const need = large ? 3 : 4.5;
+	return (
+		<ui.box key="contrast" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+			<ui.icon icon={ratio >= need ? "check-circle" : "alert"} style={{ width: 13, height: 13, color: ratio >= need ? "green" : "amber", flexShrink: 0 }} />
+			<ui.text style={{ ...small, color: ratio >= need ? "text3" : "amber" }}>{`Contrast ${ratio.toFixed(2)}:1 on its ground${ratio >= need ? "" : `: ${need}:1 reads for everyone`}`}</ui.text>
 		</ui.box>
 	);
 }
@@ -716,7 +1011,7 @@ function composer(w: Work, s: Session, v: View): Child {
 			s.draft = null;
 			s.pin = c.id;
 			await repin(w.id);
-			await stage(s, "tool", "select").catch(() => {});
+			await useTool(s, "select").catch(() => {});
 		});
 	const cancel = () => {
 		s.draft = null;

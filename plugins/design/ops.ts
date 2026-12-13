@@ -3,9 +3,10 @@
 // answered in words the agent reads, with a picture where it asked for
 // one. What a turn changes is remembered frame by frame as it was before
 // (store.ts's turns), so the turn's card in the timeline can put it back.
-import { call, fs, ui } from "swarm";
+import { call, fetch, fs, ui } from "swarm";
+import { ICON_NAME, ICON_SETS, iconSvg, iconUrl } from "./icons";
 import { ChromiumError } from "./chromium";
-import { bump, cantDraw, capture, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type PlayDoc, type PlayStep, type Selection, type Session } from "./engine";
+import { asks, bump, cantDraw, capture, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type PlayDoc, type PlayStep, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
 
@@ -350,10 +351,82 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 
 type Applied = { frame: FrameDoc; created: string[]; changed: string[]; dropped: string[]; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
 
+// ---- icons ----
+
+const iconCache = new Map<string, string>();
+
+/** An icon's SVG, as Iconify has it: fetched once, kept for the next. */
+async function iconText(name: string): Promise<string> {
+	const have = iconCache.get(name);
+	if (have) return have;
+	if (!ICON_NAME.test(name)) throw new DesignError(`"${name}" isn't an icon's name: a set and the icon, as lucide:search or simple-icons:github. design_icons finds them.`);
+	let res: Response;
+	try {
+		res = await fetch(iconUrl(name));
+	} catch (e) {
+		throw new DesignError(`Couldn't reach Iconify for ${name}: ${message(e)}. Draw the icon as inline SVG instead.`);
+	}
+	const text = res.ok ? await res.text() : "";
+	if (text.length > 256 * 1024) throw new DesignError(`${name} is larger than an icon should be (${Math.round(text.length / 1024)} KB). Pick another.`);
+	if (!text.trim().startsWith("<svg")) throw new DesignError(`There's no icon ${name}. design_icons with a word finds the names a set has.`);
+	if (iconCache.size >= 400) iconCache.delete(iconCache.keys().next().value!);
+	iconCache.set(name, text);
+	return text;
+}
+
+/** An edit's operations with its icons fetched: insert_icon becomes insert_html, set_icon replace_html, of the icon's SVG. */
+async function withIcons(operations: unknown[]): Promise<unknown[]> {
+	if (!Array.isArray(operations) || !operations.some((o) => o && typeof o === "object" && /^(insert|set)_icon$/.test(String((o as { op?: unknown }).op)))) return operations;
+	const out: unknown[] = [];
+	for (const raw of operations) {
+		const op = (raw ?? {}) as Record<string, unknown>;
+		if (op.op !== "insert_icon" && op.op !== "set_icon") {
+			out.push(raw);
+			continue;
+		}
+		const name = String(op.name ?? op.icon ?? "").trim().toLowerCase();
+		let svg: string;
+		try {
+			svg = iconSvg(await iconText(name), { name, size: Number(op.size) || 24, color: typeof op.color === "string" ? op.color : undefined, stroke: op.stroke === undefined ? undefined : Number(op.stroke), label: typeof op.label === "string" ? op.label : undefined });
+		} catch (e) {
+			throw e instanceof DesignError ? e : new DesignError(`The icon ${name} couldn't be read: ${message(e)}`);
+		}
+		const { op: kind, name: _n, icon: _i, size: _s, color: _c, stroke: _w, label: _l, ...rest } = op;
+		out.push(kind === "set_icon" ? { ...rest, op: "replace_html", html: svg } : { ...rest, op: "insert_html", html: svg });
+	}
+	return out;
+}
+
+/** Icons whose names hold a word, from Iconify's sets: the agent's way to find one before it's placed. */
+export async function icons(o: { query?: string; set?: string; limit?: number }): Promise<Out> {
+	const q = String(o.query ?? "").trim();
+	if (!q) return { text: [`Name a word to find icons by: design_icons {query: "arrow"}, and a set to keep to (set: "lucide"). The sets to know:`, ...ICON_SETS.map(([id, what]) => `- ${id}: ${what}`), `Place one with design_edit's insert_icon: {op: "insert_icon", name: "lucide:arrow-right", parent: "e4", size: 20}.`].join("\n") };
+	const limit = Math.max(1, Math.min(100, Math.round(Number(o.limit) || 40)));
+	const set = String(o.set ?? "").trim().toLowerCase();
+	const url = `https://api.iconify.design/search?query=${encodeURIComponent(q)}&limit=${Math.max(32, limit)}${set ? `&prefixes=${encodeURIComponent(set)}` : "&prefixes=lucide,tabler,ph,material-symbols,heroicons,simple-icons,logos,flag,fluent-emoji-flat"}`;
+	let found: string[];
+	try {
+		const res = await fetch(url);
+		if (!res.ok) throw new Error(`${res.status}`);
+		found = ((await res.json()) as { icons?: string[] }).icons ?? [];
+	} catch (e) {
+		throw new DesignError(`Couldn't search Iconify: ${message(e)}.`);
+	}
+	found = found.slice(0, limit);
+	if (!found.length) return { text: `No icon${set ? ` of ${set}` : ""} is called anything like "${q}". Try another word, or another set.` };
+	const bySet = new Map<string, string[]>();
+	for (const n of found) {
+		const [s] = n.split(":");
+		bySet.set(s!, [...(bySet.get(s!) ?? []), n]);
+	}
+	return { text: [`Icons for "${q}":`, ...[...bySet].map(([s, list]) => `- ${s}: ${list.join(", ")}`), `Place one with design_edit: {op: "insert_icon", name: "${found[0]}", parent: "e4", size: 20} (before/after as insert_html; color, stroke, label); set_icon with id swaps one placed.`].join("\n") };
+}
+
 /** Applies edits to a frame's elements: all of them, or none. */
 export async function edit(thread: string, o: { design?: string; frame?: string; operations: unknown[] }, who: "agent" | "user" = "agent"): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
+	o = { ...o, operations: await withIcons(o.operations) };
 	const s = await session(w.id);
 	return serial(s, async () => {
 		const t = who === "agent" ? await before(thread, w, [f.id]) : null;
@@ -757,3 +830,50 @@ export async function comments(thread: string, o: Comments, by: "agent" | "user"
 
 /** What an action's failure says to who asked. */
 export const said = (e: unknown) => (e instanceof DesignError || e instanceof StageError || e instanceof ChromiumError ? e.message : `Failed: ${message(e)}`);
+
+// ---- what the user draws and places on the canvas ----
+
+/** A frame the user drew off every other with a tool: empty, named as the next of its kind, and selected. */
+asks.frame = async (s: Session, r: { x: number; y: number; w: number; h: number; page: string }) => {
+	const w = store.get(s.work);
+	if (!w) return;
+	const id = await serial(s, async () => {
+		const id = await store.nextFrameId(w.id);
+		const n = Math.max(0, ...w.frames.map((f) => Number(/^Frame (\d+)$/.exec(f.title)?.[1] ?? 0))) + 1;
+		const put = await stage<PutResult>(s, "put", { id, page: store.pageIn(w, r.page), title: `Frame ${n}`, html: "", w: r.w, h: r.h, x: r.x, y: r.y });
+		await record(s, "Draw frame", [put.frame]);
+		return id;
+	});
+	await stage(s, "select", id, []);
+	bump();
+};
+
+/** A picture dropped or pasted on the canvas: kept as the design's, and placed on the frame it was dropped on, else as a frame of its own. */
+asks.picture = async (s: Session, p: { name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }) => {
+	const w = store.get(s.work);
+	if (!w) return;
+	if (!/^data:image\/(png|jpeg|gif|webp|avif|svg\+xml)[;,]/.test(p.data)) throw new DesignError("That isn't a picture a design takes: PNG, JPEG, GIF, WebP, AVIF or SVG.");
+	if (p.data.length > store.LIMITS.assetBytes * 1.4) throw new DesignError(`That picture is past ${store.LIMITS.assetBytes >> 20} MB.`);
+	const have = await store.assets(w.id);
+	const [stem, ext] = [p.name.replace(/\.[^.]*$/, "") || "picture", p.name.split(".").pop() || "png"];
+	let name = `${stem}.${ext}`;
+	for (let i = 2; have[name] && have[name] !== p.data; i++) name = `${stem}-${i}.${ext}`;
+	const ref = await store.addAsset(w.id, name, p.data);
+	await stage(s, "assets", await store.assets(w.id));
+	const alt = stem.replace(/[-_]+/g, " ");
+	if (p.frame && w.frames.some((f) => f.id === p.frame)) {
+		await serial(s, () => stage(s, "placePicture", p.frame, ref, p.x, p.y, p.w, p.h, alt));
+		return;
+	}
+	const k = Math.min(1, 1600 / Math.max(p.w, p.h));
+	const fw = Math.max(16, Math.round(p.w * k));
+	const fh = Math.max(16, Math.round(p.h * k));
+	const id = await serial(s, async () => {
+		const id = await store.nextFrameId(w.id);
+		const put = await stage<PutResult>(s, "put", { id, page: store.pageIn(w, p.page), title: alt.slice(0, 60) || "Picture", html: `<style>body{margin:0}</style><img src="${ref}" alt="${alt.replace(/"/g, "")}" style="display:block;width:100%;height:100%;object-fit:cover">`, w: fw, h: fh, x: Math.round(p.x - fw / 2), y: Math.round(p.y - fh / 2) });
+		await record(s, "Place picture", [put.frame]);
+		return id;
+	});
+	await stage(s, "select", id, []);
+	bump();
+};

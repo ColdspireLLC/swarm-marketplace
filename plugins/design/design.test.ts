@@ -1,5 +1,8 @@
 import { expect, test, type T } from "swarm/test";
 import { jpegSize } from "./bytes";
+import { colorAt, contrast, fromHsv, gradientCss, parse, parseGradient, parseShadows, shadowsCss, toHex, toHsv } from "./color";
+import { cssUrl, familyOf, find, search, stack } from "./fonts";
+import { iconSvg } from "./icons";
 import { hex, shown, typed } from "./values";
 
 const HOME = `<!doctype html><html><head><title>Home</title>
@@ -39,6 +42,57 @@ async function drawn(t: T) {
 }
 
 // ---- what needs no Chromium ----
+
+// The picker writes what it reads back into the design: a color off by a step, or a gradient's stop lost, is the user's design changed.
+test("colors, gradients and shadows as the picker reads and writes them", async () => {
+	expect(parse("#abc")).toEqual({ r: 170, g: 187, b: 204, a: 1 });
+	expect(parse("rgba(0, 0, 0, 0.5)")).toEqual({ r: 0, g: 0, b: 0, a: 0.5 });
+	expect(parse("rgb(255 0 0 / 25%)")).toEqual({ r: 255, g: 0, b: 0, a: 0.25 });
+	expect(toHex(parse("hsl(120, 100%, 25%)")!)).toBe("#008000");
+	expect(parse("var(--brand)")).toBe(null);
+	// Through hue, saturation and brightness and back, every channel comes back as it was.
+	for (const c of ["#D4572A", "#000000", "#FFFFFF", "#17201B", "#6E56CF80"]) expect(toHex(fromHsv(toHsv(parse(c)!)))).toBe(c);
+	expect(Math.round(contrast(parse("#000")!, parse("#fff")!))).toBe(21);
+
+	const g = parseGradient("linear-gradient(135deg, rgb(255, 179, 138), rgb(212, 87, 42) 80%, rgb(0, 0, 0))")!;
+	expect(g).toEqual({ kind: "linear", angle: 135, stops: [{ color: "#FFB38A", at: 0 }, { color: "#D4572A", at: 80 }, { color: "#000000", at: 100 }] });
+	expect(gradientCss(g)).toBe("linear-gradient(135deg, #FFB38A 0%, #D4572A 80%, #000000 100%)");
+	expect(parseGradient("linear-gradient(to right, red, blue)")!.angle).toBe(90);
+	expect(parseGradient("radial-gradient(circle at center, rgb(0, 0, 0) 0%, rgb(255, 255, 255) 100%)")!.kind).toBe("radial");
+	expect(parseGradient('url("a.png")')).toBe(null);
+	expect(colorAt({ kind: "linear", angle: 90, stops: [{ color: "#000000", at: 0 }, { color: "#FFFFFF", at: 100 }] }, 50)).toBe("#808080");
+
+	const shadows = parseShadows("rgba(0, 0, 0, 0.1) 0px 4px 12px 0px, rgb(255, 0, 0) 0px 0px 0px 2px inset");
+	expect(shadows).toEqual([
+		{ x: 0, y: 4, blur: 12, spread: 0, color: "#0000001A", inset: false },
+		{ x: 0, y: 0, blur: 0, spread: 2, color: "#FF0000", inset: true },
+	]);
+	expect(shadowsCss(shadows)).toBe("0px 4px 12px 0px #0000001A, inset 0px 0px 0px 2px #FF0000");
+	expect(parseShadows("none")).toEqual([]);
+	expect(shadowsCss([])).toBe(null);
+});
+
+// A font picked writes the stylesheet a frame loads it by: a wrong address loads nothing, and the frame falls back.
+test("a font's stylesheet, its stack, and the picker's search", async () => {
+	expect(cssUrl(find("Inter")!)).toBe("https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,100..900;1,100..900&display=swap");
+	expect(cssUrl(find("bebas neue")!)).toBe("https://fonts.googleapis.com/css2?family=Bebas+Neue:wght@400&display=swap");
+	expect(cssUrl(find("Lato")!)).toContain("family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;");
+	expect(stack(find("Playfair Display")!)).toBe('"Playfair Display", ui-serif, Georgia, serif');
+	expect(familyOf('"Space Grotesk", system-ui, sans-serif')).toBe("Space Grotesk");
+	expect(search("grotesk").map((f) => f.family)).toContain("Space Grotesk");
+	expect(search("", "mono").every((f) => f.kind === "mono")).toBe(true);
+	expect(search("play")[0]!.family.toLowerCase().startsWith("play")).toBe(true);
+});
+
+test("an icon's SVG as a frame holds it", async () => {
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/></g></svg>';
+	expect(iconSvg(svg, { size: 20 })).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="flex-shrink:0"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/></g></svg>');
+	const named = iconSvg(svg, { size: 16, color: "#d4572a", stroke: 1.5, label: 'Search "all"' });
+	expect(named).toContain('role="img" aria-label="Search all"');
+	expect(named).toContain('style="color:#d4572a;flex-shrink:0"');
+	expect(named).toContain('stroke-width="1.5"');
+	expect(() => iconSvg("Not found")).toThrow("not an SVG");
+});
 
 test("a JPEG's size is read from its frame header, past the tables before it", async () => {
 	// SOI, a quantization table (DQT), then a baseline frame of 640 by 480.
@@ -275,6 +329,7 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	expect(await thread.text()).toContain(`<context from="Design">\nOn this thread's design canvas ("Launch page", design ${id}), the user has selected in frame f1 "Home": #e2 <h1> "Ship twice as fast" (1280×60).`);
 
 	// The inspector's field edits it; undo takes the edit back.
+	await w.scroll("Position", 0, 260);
 	await w.click("Font size");
 	await w.key("Mod+A");
 	await w.type("40px");
@@ -284,9 +339,28 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	await w.click("Undo Edit");
 	await t.until(async () => (await styles()).includes("font-size: 56px"), { what: "the undo" });
 
-	// A comment where the comment tool points: pinned, read by the agent, answered and resolved.
+	// The color picker: a color of the frame's own, kept as the text's.
+	await w.scroll("Type", 0, 200);
+	await w.click("Pick Text color");
+	await w.see("In this frame");
+	await w.scroll("Close Text color's picker", 0, 300);
+	await w.click("#5B5648");
+	await t.until(async () => (await styles()).includes("color: rgb(91, 86, 72)"), { what: "the picked color" });
+	await w.scroll("In this frame", 0, -500);
+	// The font picker: a Google Font found by its name, linked into the frame and set as the heading's.
+	await w.click("Font: system-ui");
+	await w.click("Search 1,600+ fonts");
+	await w.type("Space Grot");
+	await w.click("Space Grotesk");
+	await t.until(async () => (await styles()).includes('font-family: "Space Grotesk", ui-sans-serif'), { what: "the picked font" });
+	expect((await t.run("read", "f1", "--html", "--design", id)).stdout).toContain("fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700");
+
+	// A comment where the comment tool points: pinned, read by the agent, answered and resolved. With
+	// nothing selected, no bar of the selection's floats over the canvas's middle, where the clicks go.
+	await t.run("select", "--clear", "--design", id);
+	await w.gone("Comment on it");
 	await w.click("Comment (C)");
-	await w.click("The canvas");
+	await w.click("The canvas, commenting");
 	await w.see("Comment on Home");
 	await w.click("What should change here?");
 	await w.type("Make the headline the brand orange");
@@ -299,6 +373,24 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	await w.see("Done: it's #e2572c now.");
 	await w.see("Comment 1 · resolved");
 	expect(await tool(thread, "comments")).toContain("No open comments");
+	await w.click("Close the comment");
+	await w.gone("Reopen it");
+
+	// The tools draw: a rectangle in the frame where it's clicked, and off every frame, a frame of its own.
+	await w.click("Rectangle (R)");
+	await w.click("The canvas, drawing a rectangle");
+	await w.see("Undo Draw rectangle");
+	expect((await t.run("read", "f1", "--html", "--design", id)).stdout).toMatch(/<div data-d="e\d+" style="position: absolute; left: \d+px; top: \d+px; width: 100px; height: 100px; background: rgb\(217, 217, 217\);"><\/div>/);
+	// With a second frame far off and the design fitted, the canvas's middle is between them.
+	await t.run("select", "--clear", "--design", id);
+	await w.gone("Design: <div> selected");
+	await tool(thread, "layout", { frame: "f1", duplicate: true });
+	await tool(thread, "layout", { frame: "f2", x: 4000, y: 0 });
+	await w.key("1");
+	await w.click("Frame (F): drag one out, on the canvas or in a frame");
+	await w.click("The canvas, drawing a frame");
+	await w.see("Frame 1");
+	expect((await t.run("status", "--design", id)).stdout).toMatch(/f3 "Frame 1" 390×844/);
 });
 
 test("a turn's card restores the design to before it, and is there after a restart", async (t) => {

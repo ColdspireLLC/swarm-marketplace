@@ -514,6 +514,10 @@
 		draft: null,
 		editing: null,
 		flashes: [],
+		// Lines a drag snapped to, in the screen's pixels; where the eyedropper is and the color under it; Alt held.
+		guides: [],
+		loupe: null,
+		alt: false,
 		clip: "",
 		dark: false,
 		touched: false,
@@ -563,6 +567,24 @@
 		.pin{pointer-events:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px 11px 11px 3px;background:#d98a16;color:#fff;font-size:11px;font-weight:600;line-height:22px;text-align:center;transform:translateY(-100%);box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff}
 		.pin.done{background:#a3a29c}
 		.pin.on{box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff,0 0 0 3.5px var(--accent)}
+		.h.n,.h.s{cursor:ns-resize}.h.e,.h.w{cursor:ew-resize}.h.ne,.h.sw{cursor:nesw-resize}.h.nw,.h.se{cursor:nwse-resize}
+		.guide{background:#f24e1e;min-width:1px;min-height:1px}
+		.mline{background:#f24e1e;min-width:1px;min-height:1px}
+		.mlabel{background:#f24e1e;color:#fff;font-size:10.5px;font-weight:500;line-height:16px;height:16px;padding:0 4px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-50%);font-variant-numeric:tabular-nums}
+		.box.measured{border:1px dashed #f24e1e}
+		.drawing{border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+		.drawing.round{border-radius:50%}
+		.loupe{display:flex;align-items:center;gap:6px;transform:translate(14px,-130%);background:#fff;color:#1b1b19;border-radius:8px;padding:4px 8px 4px 4px;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:0 4px 16px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08)}
+		.loupe i{display:block;width:22px;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+		.menu{pointer-events:auto;min-width:200px;padding:4px;border-radius:10px;background:#fff;color:#1b1b19;box-shadow:0 10px 32px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08);font-size:12.5px}
+		body.dark .menu,body.dark .loupe{background:#232321;color:#ecebe8;box-shadow:0 10px 32px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.08)}
+		.menu div{display:flex;align-items:center;gap:16px;height:28px;padding:0 10px;border-radius:6px;cursor:default;white-space:nowrap}
+		.menu div span{margin-left:auto;color:var(--label);font-size:11.5px}
+		.menu div:hover{background:var(--accent);color:var(--on-accent,#fff)}
+		.menu div:hover span{color:inherit;opacity:.8}
+		.menu div.off{opacity:.4;pointer-events:none}
+		.menu hr{border:0;height:1px;margin:4px 6px;background:var(--ring)}
+		body.draw{cursor:crosshair}body.text{cursor:text}body.hand{cursor:grab}body.pick{cursor:crosshair}
 		#empty{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--label);font-size:calc(13px * var(--k, 1));line-height:1.5;pointer-events:none;padding:0 calc(24px * var(--k, 1))}
 	`;
 	document.head.appendChild(style);
@@ -989,13 +1011,7 @@
 			} else if (s.kind === "frame") {
 				const r = frameRect(f);
 				box("box frame-sel" + (lifted() ? " lifted" : ""), r);
-				for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
-					const d = document.createElement("div");
-					d.className = "h";
-					d.dataset.handle = dir;
-					d.style.cssText = `left:${pt(r.x + r.w * hx)}px;top:${pt(r.y + r.h * hy)}px`;
-					ov.appendChild(d);
-				}
+				handles(r);
 				badge(r, `${Math.round(f.w)} × ${Math.round(f.h)}`);
 			} else {
 				let last = null;
@@ -1004,16 +1020,39 @@
 					if (r) box("box" + (lifted() ? " lifted" : ""), (last = r));
 				}
 				if (last && s.ids.length === 1 && !state.editing) {
-					for (const [hx, hy, dir] of [[1, 0.5, "e"], [0.5, 1, "s"], [1, 1, "se"]]) {
-						const d = document.createElement("div");
-						d.className = "h";
-						d.dataset.handle = dir;
-						d.style.cssText = `left:${pt(last.x + last.w * hx)}px;top:${pt(last.y + last.h * hy)}px`;
-						ov.appendChild(d);
-					}
+					handles(last);
 					badge(last, `${Math.round(last.w / state.cam.z)} × ${Math.round(last.h / state.cam.z)}`);
+				} else if (s.ids.length > 1 && !state.editing) {
+					// Several: the box around them all, and its size.
+					const rs = s.ids.map((id) => rectOf(f, id)).filter(Boolean);
+					if (rs.length > 1) {
+						const u = union(rs);
+						box("box hover", u);
+						badge(u, `${Math.round(u.w / state.cam.z)} × ${Math.round(u.h / state.cam.z)}`);
+					}
 				}
 			}
+		}
+		// What a drag lines up with, and the distances measured with Alt.
+		for (const g of state.guides) {
+			const d = document.createElement("div");
+			d.className = "guide";
+			d.style.cssText = `left:${pt(Math.min(g.x1, g.x2))}px;top:${pt(Math.min(g.y1, g.y2))}px;width:${pt(Math.abs(g.x2 - g.x1))}px;height:${pt(Math.abs(g.y2 - g.y1))}px`;
+			ov.appendChild(d);
+		}
+		measure();
+		if (drag && drag.kind === "draw" && drag.r) {
+			const r = drag.r;
+			const sr = { x: r.x * state.cam.z + state.cam.x, y: r.y * state.cam.z + state.cam.y, w: r.w * state.cam.z, h: r.h * state.cam.z };
+			box("drawing" + (drag.tool === "ellipse" ? " round" : ""), sr);
+			badge(sr, `${Math.round(r.w)} × ${Math.round(r.h)}`);
+		}
+		if (state.loupe) {
+			const l = document.createElement("div");
+			l.className = "loupe";
+			l.innerHTML = `<i style="background:${state.loupe.color || "transparent"}"></i>${state.loupe.color ? state.loupe.color.toUpperCase() : "No color"}`;
+			l.style.cssText = `left:${pt(state.loupe.x)}px;top:${pt(state.loupe.y)}px`;
+			ov.appendChild(l);
 		}
 		if (drag && drag.kind === "el" && drag.drop) {
 			const f = drag.f;
@@ -1049,6 +1088,70 @@
 		}
 	}
 
+	/** A distance's line and its label, in the screen's pixels, from (x1, y1) to (x2, y2): one of them is the same. */
+	function distance(x1, y1, x2, y2) {
+		const len = Math.round(Math.hypot(x2 - x1, y2 - y1) / state.cam.z);
+		if (len < 1) return;
+		const l = document.createElement("div");
+		l.className = "mline";
+		l.style.cssText = `left:${pt(Math.min(x1, x2))}px;top:${pt(Math.min(y1, y2))}px;width:${pt(Math.abs(x2 - x1))}px;height:${pt(Math.abs(y2 - y1))}px`;
+		ov.appendChild(l);
+		const t = document.createElement("div");
+		t.className = "mlabel";
+		t.textContent = String(len);
+		t.style.cssText = `left:${pt((x1 + x2) / 2)}px;top:${pt((y1 + y2) / 2)}px`;
+		ov.appendChild(t);
+	}
+
+	/** With Alt held: how far what's selected is from what the pointer is over (or from its frame's edges), as Figma measures. */
+	function measure() {
+		const s = state.sel;
+		if (!state.alt || drag || !s || s.kind !== "element" || !s.ids.length || !state.frames.has(s.frame)) return;
+		const f = frame(s.frame);
+		const a = s.ids.length > 1 ? union(s.ids.map((id) => rectOf(f, id)).filter(Boolean)) : rectOf(f, s.ids[0]);
+		if (!a) return;
+		const h = state.hover;
+		let b = h && h.frame === f.id && !s.ids.includes(h.id) ? rectOf(f, h.id) : null;
+		if (!b) b = frameRect(f);
+		else box("box measured", b);
+		const inside = b.x <= a.x && b.y <= a.y && b.x + b.w >= a.x + a.w && b.y + b.h >= a.y + a.h;
+		const cx = a.x + a.w / 2;
+		const cy = a.y + a.h / 2;
+		if (inside) {
+			distance(b.x, cy, a.x, cy);
+			distance(a.x + a.w, cy, b.x + b.w, cy);
+			distance(cx, b.y, cx, a.y);
+			distance(cx, a.y + a.h, cx, b.y + b.h);
+			return;
+		}
+		// Apart: the gaps between them, along the middle of where they overlap (else of the one selected).
+		const midY = Math.max(a.y, b.y) < Math.min(a.y + a.h, b.y + b.h) ? (Math.max(a.y, b.y) + Math.min(a.y + a.h, b.y + b.h)) / 2 : cy;
+		const midX = Math.max(a.x, b.x) < Math.min(a.x + a.w, b.x + b.w) ? (Math.max(a.x, b.x) + Math.min(a.x + a.w, b.x + b.w)) / 2 : cx;
+		if (b.x >= a.x + a.w) distance(a.x + a.w, midY, b.x, midY);
+		else if (b.x + b.w <= a.x) distance(b.x + b.w, midY, a.x, midY);
+		if (b.y >= a.y + a.h) distance(midX, a.y + a.h, midX, b.y);
+		else if (b.y + b.h <= a.y) distance(midX, b.y + b.h, midX, a.y);
+	}
+
+	/** The handles a box is sized by: its corners and the middles of its sides, those where it's large enough to tell apart. */
+	function handles(r) {
+		const small = r.w < 24 || r.h < 24;
+		for (const [hx, hy, dir] of [[0, 0, "nw"], [0.5, 0, "n"], [1, 0, "ne"], [1, 0.5, "e"], [1, 1, "se"], [0.5, 1, "s"], [0, 1, "sw"], [0, 0.5, "w"]]) {
+			if (small && dir.length === 1) continue;
+			const d = document.createElement("div");
+			d.className = "h " + dir;
+			d.dataset.handle = dir;
+			d.style.cssText = `left:${pt(r.x + r.w * hx)}px;top:${pt(r.y + r.h * hy)}px`;
+			ov.appendChild(d);
+		}
+	}
+
+	const union = (rs) => {
+		const x = Math.min(...rs.map((r) => r.x));
+		const y = Math.min(...rs.map((r) => r.y));
+		return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+	};
+
 	function badge(r, text) {
 		const d = document.createElement("div");
 		d.className = "badge";
@@ -1059,7 +1162,7 @@
 
 	// ---- the selection ----
 
-	const STYLE_PROPS = ["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "padding", "margin", "width", "height", "color", "background-color", "background-image", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "border-radius", "border-top-width", "border-top-style", "border-top-color", "box-shadow", "opacity", "position", "overflow"];
+	const STYLE_PROPS = ["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "padding", "margin", "width", "height", "color", "background-color", "background-image", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "border-radius", "border-top-width", "border-top-style", "border-top-color", "box-shadow", "opacity", "position", "overflow", "left", "top", "rotate", "mix-blend-mode", "filter", "backdrop-filter", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius", "object-fit"];
 
 	const ownText = (el) =>
 		[...el.childNodes]
@@ -1106,6 +1209,7 @@
 			if (text) return short(text).slice(0, 48);
 		}
 		if (kind === "picture" && el.getAttribute("alt")) return el.getAttribute("alt").slice(0, 48);
+		if (kind === "vector" && (el.getAttribute("aria-label") || el.getAttribute("data-icon"))) return (el.getAttribute("aria-label") || el.getAttribute("data-icon")).slice(0, 48);
 		const cls = (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean)[0];
 		return cls || el.getAttribute("id") || el.localName;
 	};
@@ -1136,7 +1240,13 @@
 		const path = [];
 		for (let n = el; n && n.localName !== "html"; n = n.parentElement) path.unshift({ id: idOf(n), tag: n.localName });
 		const kind = kindOf(el);
+		let ground = "";
+		for (let n = el; n && !ground; n = n.parentElement) {
+			const bg = n.ownerDocument.defaultView.getComputedStyle(n).backgroundColor;
+			if (hexOf(bg) && hexOf(bg).length === 7) ground = bg;
+		}
 		return {
+			ground: ground || "rgb(255, 255, 255)",
 			id: idOf(el),
 			tag: el.localName,
 			kind,
@@ -1162,7 +1272,7 @@
 		const s = state.sel;
 		if (!s || !state.frames.has(s.frame)) return null;
 		const f = frame(s.frame);
-		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor, tweaks: tweaksIn(docOf(f)), lively: lively(f), playing: !!(state.play && state.play.f === f) };
+		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor, backgroundImage: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundImage, tweaks: tweaksIn(docOf(f)), lively: lively(f), playing: !!(state.play && state.play.f === f) };
 		const items = [];
 		for (const id of s.ids) {
 			try {
@@ -1434,6 +1544,694 @@
 		return !!(s && h && s.kind === "element" && s.frame === h.frame && s.ids.includes(h.id));
 	};
 
+
+	// ---- lining up: what a drag snaps to, and the guides it shows ----
+
+	/** How near, in the screen's pixels, an edge or a middle comes to another's before it snaps there. */
+	const SNAP = 6;
+	const SNAP_ALL = { x: [0, 0.5, 1], y: [0, 0.5, 1] };
+	/** The lines boxes give to snap to: each one's edges and middle, both ways, with how far along the other way it reaches. */
+	const linesOf = (rects) => {
+		const xs = [];
+		const ys = [];
+		for (const r of rects) {
+			for (const k of [0, 0.5, 1]) {
+				xs.push({ v: r.x + r.w * k, lo: r.y, hi: r.y + r.h });
+				ys.push({ v: r.y + r.h * k, lo: r.x, hi: r.x + r.w });
+			}
+		}
+		return { xs, ys };
+	};
+	/** A frame's neighbours on its page, to snap it to as it moves or is sized. */
+	const frameLines = (f) => linesOf(shown().filter((o) => o !== f).map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h })));
+	/** What an element sits among, in its frame's coordinates: what holds it (the frame itself for the body) and what's beside it. */
+	function siblingLines(f, el) {
+		const up = el.parentElement;
+		const rects = [];
+		if (!up || up.localName === "body" || up.localName === "html") rects.push({ x: 0, y: 0, w: f.w, h: f.h });
+		else {
+			const r = up.getBoundingClientRect();
+			rects.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+		}
+		for (const c of up ? up.children : []) {
+			if (c === el || c.localName === "script" || c.localName === "style") continue;
+			const r = c.getBoundingClientRect();
+			if (r.width || r.height) rects.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+		}
+		return linesOf(rects);
+	}
+	/** The shift that lines a moving box's edges (the fractions in `edges`) up with the nearest lines, each way, within `th`; null for none. */
+	function snapRect(r, lines, edges, th) {
+		if (!lines) return null;
+		const best = (list, at, size, ks) => {
+			let out = null;
+			for (const k of ks) {
+				const v = at + size * k;
+				for (const l of list) {
+					const d = l.v - v;
+					if (Math.abs(d) <= th && (!out || Math.abs(d) < Math.abs(out.d) - 0.01)) out = { d, v: l.v };
+				}
+			}
+			return out;
+		};
+		const bx = best(lines.xs, r.x, r.w, edges.x);
+		const by = best(lines.ys, r.y, r.h, edges.y);
+		if (!bx && !by) return null;
+		return { dx: bx ? bx.d : 0, dy: by ? by.d : 0, gx: bx ? bx.v : null, gy: by ? by.v : null, lines };
+	}
+	/** The guides a snap shows: a line through the snapped edge, from the box to what it lined up with. */
+	function guidesFor(sn, r, scr) {
+		const out = [];
+		const near = (a, b) => Math.abs(a - b) < 0.5;
+		if (sn.gx !== null) {
+			let lo = r.y;
+			let hi = r.y + r.h;
+			for (const l of sn.lines.xs) if (near(l.v, sn.gx)) (lo = Math.min(lo, l.lo)), (hi = Math.max(hi, l.hi));
+			const a = scr(sn.gx, lo);
+			const b = scr(sn.gx, hi);
+			out.push({ x1: a.x, y1: a.y, x2: a.x, y2: b.y });
+		}
+		if (sn.gy !== null) {
+			let lo = r.x;
+			let hi = r.x + r.w;
+			for (const l of sn.lines.ys) if (near(l.v, sn.gy)) (lo = Math.min(lo, l.lo)), (hi = Math.max(hi, l.hi));
+			const a = scr(lo, sn.gy);
+			const b = scr(hi, sn.gy);
+			out.push({ x1: a.x, y1: a.y, x2: b.x, y2: a.y });
+		}
+		return out;
+	}
+	/**
+	 * A box sized from one of its handles by (dx, dy): its edges that handle moves go with the pointer, snapping to
+	 * the lines given; Shift keeps its proportions. In the units of d's x, y, w and h.
+	 */
+	function resized(d, dx, dy, keep, lines, th) {
+		const dir = d.dir;
+		let { x, y, w, h } = d;
+		if (dir.includes("e")) w = d.w + dx;
+		if (dir.includes("w")) (x = d.x + dx), (w = d.w - dx);
+		if (dir.includes("s")) h = d.h + dy;
+		if (dir.includes("n")) (y = d.y + dy), (h = d.h - dy);
+		let sn = null;
+		if (!keep && lines) {
+			sn = snapRect({ x, y, w, h }, lines, { x: dir.includes("e") ? [1] : dir.includes("w") ? [0] : [], y: dir.includes("s") ? [1] : dir.includes("n") ? [0] : [] }, th);
+			if (sn) {
+				if (dir.includes("e")) w += sn.dx;
+				if (dir.includes("w")) (x += sn.dx), (w -= sn.dx);
+				if (dir.includes("s")) h += sn.dy;
+				if (dir.includes("n")) (y += sn.dy), (h -= sn.dy);
+			}
+		}
+		if (keep && d.w > 0 && d.h > 0) {
+			const ratio = d.w / d.h;
+			const byW = dir.length === 1 ? /[ew]/.test(dir) : Math.abs(w / d.w) > Math.abs(h / d.h);
+			if (byW) h = w / ratio;
+			else w = h * ratio;
+			if (dir.includes("n")) y = d.y + d.h - h;
+			if (dir.includes("w")) x = d.x + d.w - w;
+			// From a side's middle: the other way grows about its middle.
+			if (dir === "e" || dir === "w") y = d.y + (d.h - h) / 2;
+			if (dir === "n" || dir === "s") x = d.x + (d.w - w) / 2;
+		}
+		// Past its other edge it stops at a pixel, rather than turning inside out.
+		if (w < 1) {
+			if (dir.includes("w")) x = d.x + d.w - 1;
+			w = 1;
+		}
+		if (h < 1) {
+			if (dir.includes("n")) y = d.y + d.h - 1;
+			h = 1;
+		}
+		return { x, y, w, h, sn };
+	}
+
+	// ---- drawing: frames, shapes and texts dragged out with a tool ----
+
+	const DRAWS = new Set(["frame", "rect", "ellipse", "text"]);
+	const DRAW_NAMES = { frame: "frame", rect: "rectangle", ellipse: "ellipse", text: "text" };
+
+	/** What a shape drawn at a point of a frame goes into: the box under it that places what it holds (positioned), else the frame. */
+	function drawHost(f, lx, ly) {
+		const doc = docOf(f);
+		let el = doc.elementFromPoint(lx, ly);
+		const view = doc.defaultView;
+		for (; el && el.localName !== "body" && el.localName !== "html"; el = el.parentElement) {
+			if (!idOf(el) || el.closest("[data-locked]")) continue;
+			if (!["box", "row", "column", "grid"].includes(kindOf(el))) continue;
+			if (view.getComputedStyle(el).position !== "static") return el;
+		}
+		return doc.body;
+	}
+
+	function startDraw(e) {
+		const h = hit(e.clientX, e.clientY);
+		const w = toWorld(e.clientX, e.clientY);
+		// Off every frame, any tool draws a frame of what's dragged.
+		if (!h) {
+			drag = { kind: "draw", tool: "frame", top: true, f: null, x0: w.x, y0: w.y, r: null, lines: linesOf(shown().map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }))) };
+			return;
+		}
+		const f = frame(h.frame);
+		const host = drawHost(f, h.lx, h.ly);
+		const hr = host.localName === "body" ? { x: 0, y: 0, width: f.w, height: f.h } : host.getBoundingClientRect();
+		const rects = [{ x: hr.x, y: hr.y, w: hr.width, h: hr.height }];
+		for (const c of host.children) {
+			const r = c.getBoundingClientRect();
+			if (r.width || r.height) rects.push({ x: r.x, y: r.y, w: r.width, h: r.height });
+		}
+		drag = { kind: "draw", tool: state.tool, top: false, f, host, x0: h.lx, y0: h.ly, r: null, lines: linesOf(rects) };
+	}
+
+	/** The box being drawn, from where the drag began to the pointer: Shift draws a square, Alt from its middle, and its corner snaps to what's there. */
+	function moveDraw(e) {
+		const d = drag;
+		const w = toWorld(e.clientX, e.clientY);
+		let px = d.top ? w.x : w.x - d.f.x;
+		let py = d.top ? w.y : w.y - d.f.y;
+		if (!(e.ctrlKey || e.metaKey)) {
+			const sn = snapRect({ x: px, y: py, w: 0, h: 0 }, d.lines, { x: [0], y: [0] }, SNAP / state.cam.z);
+			if (sn) (px += sn.dx), (py += sn.dy);
+			const ox = d.top ? 0 : d.f.x;
+			const oy = d.top ? 0 : d.f.y;
+			state.guides = sn ? guidesFor(sn, { x: px, y: py, w: 0, h: 0 }, (x, y) => ({ x: (ox + x) * state.cam.z + state.cam.x, y: (oy + y) * state.cam.z + state.cam.y })) : [];
+		}
+		let dw = px - d.x0;
+		let dh = py - d.y0;
+		if (e.shiftKey) {
+			const m = Math.max(Math.abs(dw), Math.abs(dh));
+			dw = Math.sign(dw || 1) * m;
+			dh = Math.sign(dh || 1) * m;
+		}
+		let x = dw < 0 ? d.x0 + dw : d.x0;
+		let y = dh < 0 ? d.y0 + dh : d.y0;
+		let ww = Math.abs(dw);
+		let hh = Math.abs(dh);
+		if (e.altKey) (x = d.x0 - ww), (y = d.y0 - hh), (ww *= 2), (hh *= 2);
+		d.moved = d.moved || ww * state.cam.z > 3 || hh * state.cam.z > 3;
+		// Drawn: in the world's coordinates for a frame of its own, else its frame's.
+		const ox = d.top ? 0 : d.f.x;
+		const oy = d.top ? 0 : d.f.y;
+		d.local = { x, y, w: ww, h: hh };
+		d.r = d.moved ? { x: ox + x, y: oy + y, w: ww, h: hh } : null;
+	}
+
+	function endDraw(d) {
+		const tool = d.tool;
+		setTool("select");
+		// A click with no drag: a shape of a usual size there.
+		const SIZE = { frame: [400, 300], rect: [100, 100], ellipse: [100, 100], text: [0, 0] };
+		const r = d.moved && d.local ? d.local : { x: d.x0, y: d.y0, w: SIZE[tool][0], h: SIZE[tool][1] };
+		if (d.top) {
+			const fr = d.moved && d.local ? d.local : { x: d.x0, y: d.y0, w: 390, h: 844 };
+			tell({ t: "drawframe", x: Math.round(fr.x), y: Math.round(fr.y), w: Math.max(16, Math.round(fr.w)), h: Math.max(16, Math.round(fr.h)), page: state.page });
+			draw();
+			return;
+		}
+		const f = d.f;
+		const doc = docOf(f);
+		const host = d.host.isConnected ? d.host : doc.body;
+		let left = r.x;
+		let top = r.y;
+		if (host.localName !== "body") {
+			const hr = host.getBoundingClientRect();
+			left = r.x - hr.x - host.clientLeft + host.scrollLeft;
+			top = r.y - hr.y - host.clientTop + host.scrollTop;
+		} else {
+			left += doc.defaultView.scrollX;
+			top += doc.defaultView.scrollY;
+		}
+		const el = doc.createElement(tool === "text" ? "p" : "div");
+		const at = `position:absolute;left:${Math.round(left)}px;top:${Math.round(top)}px;`;
+		const size = `width:${Math.max(1, Math.round(r.w))}px;height:${Math.max(1, Math.round(r.h))}px;`;
+		if (tool === "text") {
+			el.style.cssText = at + (r.w > 8 ? `width:${Math.round(r.w)}px;` : "white-space:nowrap;") + "margin:0;font-size:16px;line-height:1.4;";
+			el.textContent = "Text";
+		} else if (tool === "frame") el.style.cssText = at + size + "background:#ffffff;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,0.06);";
+		else el.style.cssText = at + size + "background:#d9d9d9;" + (tool === "ellipse" ? "border-radius:50%;" : "");
+		host.append(el);
+		assignIds(f, el);
+		state.sel = { frame: f.id, ids: [idOf(el)], kind: "element" };
+		edited(`Draw ${DRAW_NAMES[tool]}`, [f.id]);
+		if (tool === "text") {
+			startText(f, el);
+			// What's typed replaces the placeholder.
+			const range = doc.createRange();
+			range.selectNodeContents(el);
+			const sel = doc.getSelection();
+			sel.removeAllRanges();
+			sel.addRange(range);
+			el.focus();
+		}
+	}
+
+	// ---- the eyedropper ----
+
+	/** The color at a point of the canvas, as #rrggbb(aa): a picture's pixel, a letter's color, a drawing's fill, else the fill behind it. */
+	function colorUnder(sx, sy) {
+		const h = hit(sx, sy);
+		if (!h) return "";
+		const f = frame(h.frame);
+		const doc = docOf(f);
+		if (!doc) return "";
+		const view = doc.defaultView;
+		let el = doc.elementFromPoint(h.lx, h.ly);
+		if (el && el.localName === "img" && el.complete && el.naturalWidth) {
+			try {
+				const r = el.getBoundingClientRect();
+				const c = document.createElement("canvas");
+				c.width = c.height = 1;
+				const g = c.getContext("2d");
+				g.drawImage(el, ((h.lx - r.x) / r.width) * el.naturalWidth, ((h.ly - r.y) / r.height) * el.naturalHeight, 1, 1, 0, 0, 1, 1);
+				const [R, G, B, A] = g.getImageData(0, 0, 1, 1).data;
+				if (A) return hexOf(`rgba(${R}, ${G}, ${B}, ${A / 255})`);
+			} catch {
+				// a picture the canvas can't read: what's behind it
+			}
+		}
+		// On a letter: the text's color.
+		const caret = doc.caretRangeFromPoint ? doc.caretRangeFromPoint(h.lx, h.ly) : null;
+		if (caret && caret.startContainer.nodeType === 3) {
+			const node = caret.startContainer;
+			const range = doc.createRange();
+			for (const o of [caret.startOffset - 1, caret.startOffset]) {
+				if (o < 0 || o >= node.length) continue;
+				range.setStart(node, o);
+				range.setEnd(node, o + 1);
+				const b = range.getBoundingClientRect();
+				if (h.lx >= b.left && h.lx <= b.right && h.ly >= b.top && h.ly <= b.bottom && node.nodeValue[o].trim()) return hexOf(view.getComputedStyle(node.parentElement).color);
+			}
+		}
+		for (; el; el = el.parentElement) {
+			const cs = view.getComputedStyle(el);
+			if (el instanceof view.SVGElement && el.localName !== "svg") {
+				const fill = hexOf(cs.fill);
+				if (fill) return fill;
+				const stroke = hexOf(cs.stroke);
+				if (stroke) return stroke;
+				continue;
+			}
+			const g = gradientAt(cs.backgroundImage, el.getBoundingClientRect(), h.lx, h.ly);
+			if (g) return g;
+			const bg = hexOf(cs.backgroundColor);
+			if (bg) return bg;
+			if (el.localName === "html") break;
+		}
+		return "#ffffff";
+	}
+
+	/** The color a linear or radial gradient (as a computed style writes it) has at a point of its box; "" for what isn't one. */
+	function gradientAt(css, r, x, y) {
+		const m = /^(linear|radial)-gradient\((.*)\)$/.exec(String(css || "").split(/,\s*(?=(?:linear|radial|url)\b)/)[0].trim());
+		if (!m || !r.width || !r.height) return "";
+		const parts = [];
+		let depth = 0;
+		let from = 0;
+		for (let i = 0; i < m[2].length; i++) {
+			const c = m[2][i];
+			if (c === "(") depth++;
+			else if (c === ")") depth--;
+			else if (c === "," && !depth) parts.push(m[2].slice(from, i).trim()), (from = i + 1);
+		}
+		parts.push(m[2].slice(from).trim());
+		let angle = 180;
+		if (m[1] === "linear") {
+			const a = /^(-?[\d.]+)deg$/.exec(parts[0]);
+			const to = /^to (.+)$/.exec(parts[0]);
+			if (a) angle = parseFloat(a[1]), parts.shift();
+			else if (to) angle = { top: 0, right: 90, bottom: 180, left: 270, "top right": 45, "right top": 45, "bottom right": 135, "right bottom": 135, "bottom left": 225, "left bottom": 225, "top left": 315, "left top": 315 }[to[1]] ?? 180, parts.shift();
+		} else if (!/^rgba?\(/.test(parts[0])) parts.shift();
+		const stops = parts.map((p) => {
+			const sm = /^(rgba?\([^)]*\))(?:\s+(-?[\d.]+)%)?/.exec(p);
+			return sm ? { c: sm[1].match(/[\d.]+/g).map(Number), at: sm[2] === undefined ? null : parseFloat(sm[2]) / 100 } : null;
+		});
+		if (stops.length < 2 || stops.some((s) => !s)) return "";
+		stops.forEach((s, i) => s.at === null && (s.at = i === 0 ? 0 : i === stops.length - 1 ? 1 : null));
+		for (let i = 1; i < stops.length - 1; i++) if (stops[i].at === null) stops[i].at = (stops[i - 1].at + (stops.slice(i).find((s) => s.at !== null).at)) / 2;
+		const px = x - r.left;
+		const py = y - r.top;
+		let t;
+		if (m[1] === "linear") {
+			const rad = (angle * Math.PI) / 180;
+			const len = Math.abs(r.width * Math.sin(rad)) + Math.abs(r.height * Math.cos(rad));
+			t = ((px - r.width / 2) * Math.sin(rad) - (py - r.height / 2) * Math.cos(rad)) / len + 0.5;
+		} else t = Math.hypot(px - r.width / 2, py - r.height / 2) / Math.hypot(r.width / 2, r.height / 2);
+		t = Math.max(0, Math.min(1, t));
+		let i = 1;
+		while (i < stops.length - 1 && t > stops[i].at) i++;
+		const a = stops[i - 1];
+		const b = stops[i];
+		const k = b.at > a.at ? Math.max(0, Math.min(1, (t - a.at) / (b.at - a.at))) : 1;
+		const mix = (j) => (a.c[j] ?? 1) + ((b.c[j] ?? 1) - (a.c[j] ?? 1)) * k;
+		return hexOf(`rgba(${mix(0)}, ${mix(1)}, ${mix(2)}, ${a.c.length > 3 || b.c.length > 3 ? mix(3) : 1})`);
+	}
+
+	// ---- pictures: chosen, pasted or dropped ----
+
+	/** A picture file as a design keeps one: scaled to 2048 pixels on its longer side, and under 1.5 MB, as a data: URL. */
+	function readPicture(file) {
+		return new Promise((done, fail) => {
+			const reader = new FileReader();
+			reader.onerror = () => fail(new Error("the picture couldn't be read"));
+			reader.onload = () => {
+				const url = String(reader.result);
+				const img = new Image();
+				img.onerror = () => fail(new Error("that isn't a picture"));
+				img.onload = () => {
+					const long = Math.max(img.naturalWidth, img.naturalHeight);
+					if (file.type === "image/svg+xml" || (long <= 2048 && url.length < 1_500_000)) return done({ url, w: img.naturalWidth || 300, h: img.naturalHeight || 200 });
+					const k = Math.min(1, 2048 / long);
+					const c = document.createElement("canvas");
+					c.width = Math.max(1, Math.round(img.naturalWidth * k));
+					c.height = Math.max(1, Math.round(img.naturalHeight * k));
+					c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+					let out = c.toDataURL(file.type === "image/png" ? "image/png" : "image/jpeg", 0.88);
+					if (out.length > 1_500_000) out = c.toDataURL("image/jpeg", 0.8);
+					done({ url: out, w: c.width, h: c.height });
+				};
+				img.src = url;
+			};
+			reader.readAsDataURL(file);
+		});
+	}
+
+	/** Places a picture where it was dropped: on the frame there, as large as it is up to most of the frame, else as a frame of its own. */
+	async function placePicture(file, sx, sy) {
+		if (!file || !/^image\/(png|jpe?g|gif|webp|avif|svg\+xml)$/.test(file.type)) return;
+		let pic;
+		try {
+			pic = await readPicture(file);
+		} catch (e) {
+			tell({ t: "hint", text: String(e.message || e) });
+			return;
+		}
+		const h = hit(sx, sy) || (state.sel && state.frames.has(state.sel.frame) ? { frame: state.sel.frame, lx: frame(state.sel.frame).w / 2, ly: frame(state.sel.frame).h / 2, center: true } : null);
+		const name = (file.name || "picture").toLowerCase().replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").replace(/^-+/, "").slice(0, 40) || "picture";
+		const ext = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)/.exec(pic.url);
+		const w0 = toWorld(sx, sy);
+		const out = { t: "picture", name: `${name}.${ext ? ext[1].replace("jpeg", "jpg").replace("svg+xml", "svg") : "png"}`, data: pic.url, w: pic.w, h: pic.h, frame: "", x: Math.round(w0.x), y: Math.round(w0.y), page: state.page };
+		if (h) {
+			const f = frame(h.frame);
+			const k = Math.min(1, (f.w * 0.8) / pic.w, (f.h * 0.8) / pic.h);
+			out.frame = f.id;
+			out.w = Math.round(pic.w * k);
+			out.h = Math.round(pic.h * k);
+			out.x = Math.round(Math.max(0, Math.min(f.w - out.w, h.lx - out.w / 2)));
+			out.y = Math.round(Math.max(0, Math.min(f.h - out.h, h.ly - out.h / 2)));
+		}
+		tell(out);
+	}
+
+	/** Asks for a picture file to place at a point: the system's file dialog, opened by the click that's being handled. */
+	function chooseImage(sx, sy) {
+		const input = document.createElement("input");
+		input.type = "file";
+		input.accept = "image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml";
+		input.addEventListener("change", () => input.files && input.files[0] && placePicture(input.files[0], sx, sy), { once: true });
+		input.click();
+	}
+
+	addEventListener("dragover", (e) => {
+		if (e.dataTransfer && [...e.dataTransfer.items].some((i) => i.kind === "file")) e.preventDefault();
+	});
+	addEventListener("drop", (e) => {
+		const files = e.dataTransfer ? [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/")) : [];
+		if (!files.length) return;
+		e.preventDefault();
+		files.slice(0, 8).forEach((file, i) => placePicture(file, e.clientX + i * 24, e.clientY + i * 24));
+	});
+	let pasting = 0;
+	addEventListener("paste", (e) => {
+		if (state.editing) return;
+		clearTimeout(pasting);
+		const file = e.clipboardData ? [...e.clipboardData.items].find((i) => i.kind === "file" && i.type.startsWith("image/")) : null;
+		e.preventDefault();
+		if (file) placePicture(file.getAsFile(), lastPointer.x, lastPointer.y);
+		else pasteCopied();
+	});
+	const lastPointer = { x: innerWidth / 2, y: innerHeight / 2 };
+
+	// ---- arranging: groups, auto layout, alignment ----
+
+	/** Wraps the selected elements in a box of their own, where the first of them was. */
+	function groupSelected() {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || !s.ids.length) return;
+		const f = frame(s.frame);
+		const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
+		if (!els.length) return;
+		// In the order they come in the document, under what holds the first.
+		const parent = els[0].parentElement;
+		const all = els.filter((el) => el.parentElement === parent).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+		const g = docOf(f).createElement("div");
+		all[0].before(g);
+		g.append(...all);
+		assignIds(f, g);
+		state.sel = { frame: f.id, ids: [idOf(g)], kind: "element" };
+		edited("Group", [f.id]);
+	}
+
+	/** Takes what the selected box holds out of it, into its place: the box goes. */
+	function ungroupSelected() {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || s.ids.length !== 1) return;
+		const f = frame(s.frame);
+		const g = elOf(f, s.ids[0]);
+		if (g.localName === "body" || !g.children.length || isText(g)) return;
+		const kids = [...g.children];
+		g.before(...g.childNodes);
+		g.remove();
+		state.sel = { frame: f.id, ids: kids.map(idOf).filter(Boolean), kind: "element" };
+		edited("Ungroup", [f.id]);
+	}
+
+	/**
+	 * Auto layout, as Figma's Shift+A: a box's children laid out as a row or a column, whichever way they sit now, with
+	 * the gap they have between them and the padding around them; several elements are wrapped in such a box first.
+	 */
+	function autoLayout() {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || !s.ids.length) return;
+		const f = frame(s.frame);
+		let box;
+		if (s.ids.length === 1 && elOf(f, s.ids[0]).children.length && !isText(elOf(f, s.ids[0]))) box = elOf(f, s.ids[0]);
+		else {
+			const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
+			const parent = els[0].parentElement;
+			const all = els.filter((el) => el.parentElement === parent).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+			box = docOf(f).createElement("div");
+			all[0].before(box);
+			box.append(...all);
+			assignIds(f, box);
+		}
+		const kids = [...box.children].filter((c) => c.localName !== "script" && c.localName !== "style");
+		const rs = kids.map((c) => c.getBoundingClientRect());
+		const across = rs.length > 1 && Math.abs(rs[1].x - rs[0].x) > Math.abs(rs[1].y - rs[0].y);
+		let gap = 0;
+		for (let i = 1; i < rs.length; i++) gap += across ? rs[i].left - rs[i - 1].right : rs[i].top - rs[i - 1].bottom;
+		gap = rs.length > 1 ? Math.max(0, Math.round(gap / (rs.length - 1))) : 8;
+		for (const c of kids) {
+			if (!["absolute", "fixed"].includes(c.ownerDocument.defaultView.getComputedStyle(c).position)) continue;
+			for (const p of ["position", "left", "top", "right", "bottom"]) c.style.removeProperty(p);
+			if (!c.getAttribute("style")) c.removeAttribute("style");
+		}
+		box.style.display = "flex";
+		box.style.flexDirection = across ? "row" : "column";
+		box.style.gap = `${gap}px`;
+		if (across) box.style.alignItems = "center";
+		state.sel = { frame: f.id, ids: [idOf(box)], kind: "element" };
+		edited("Auto layout", [f.id]);
+	}
+
+	/**
+	 * Lines up the selected elements placed by their own left and top: their left, middle or right edges with
+	 * each other's (one alone, with what holds it), or spaces three or more evenly.
+	 */
+	function arrange(how) {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || !s.ids.length) return false;
+		const f = frame(s.frame);
+		const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
+		const items = els.map((el) => {
+			const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+			const r = el.getBoundingClientRect();
+			return { el, r, free: cs.position === "absolute" || cs.position === "fixed", left: Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft, top: Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop };
+		});
+		const moving = items.filter((i) => i.free);
+		if (!moving.length) return false;
+		let ref;
+		if (items.length === 1) {
+			const up = els[0].parentElement;
+			const r = !up || up.localName === "body" ? { left: 0, top: 0, right: f.w, bottom: f.h, width: f.w, height: f.h } : up.getBoundingClientRect();
+			ref = { x: r.left, y: r.top, w: r.width, h: r.height };
+		} else ref = union(items.map((i) => ({ x: i.r.x, y: i.r.y, w: i.r.width, h: i.r.height })));
+		const put = (i, x, y) => {
+			if (x !== null) i.el.style.left = `${Math.round(i.left + x - i.r.x)}px`;
+			if (y !== null) i.el.style.top = `${Math.round(i.top + y - i.r.y)}px`;
+		};
+		if (how === "spread-x" || how === "spread-y") {
+			const x = how === "spread-x";
+			const list = [...moving].sort((a, b) => (x ? a.r.x - b.r.x : a.r.y - b.r.y));
+			if (list.length < 3) return false;
+			const total = list.reduce((n, i) => n + (x ? i.r.width : i.r.height), 0);
+			const span = x ? list[list.length - 1].r.right - list[0].r.left : list[list.length - 1].r.bottom - list[0].r.top;
+			const gap = (span - total) / (list.length - 1);
+			let at = x ? list[0].r.left : list[0].r.top;
+			for (const i of list) {
+				put(i, x ? at : null, x ? null : at);
+				at += (x ? i.r.width : i.r.height) + gap;
+			}
+		} else {
+			for (const i of moving) {
+				const w = i.r.width;
+				const h = i.r.height;
+				if (how === "left") put(i, ref.x, null);
+				if (how === "center") put(i, ref.x + (ref.w - w) / 2, null);
+				if (how === "right") put(i, ref.x + ref.w - w, null);
+				if (how === "top") put(i, null, ref.y);
+				if (how === "middle") put(i, null, ref.y + (ref.h - h) / 2);
+				if (how === "bottom") put(i, null, ref.y + ref.h - h);
+			}
+		}
+		edited("Align", [f.id]);
+		return true;
+	}
+
+	/** Moves the selected elements placed by their own left and top by a few pixels: an arrow key's nudge. */
+	function nudgeSelected(dx, dy) {
+		const s = state.sel;
+		if (!s || s.kind !== "element") return false;
+		const f = frame(s.frame);
+		let moved = false;
+		for (const id of s.ids) {
+			const el = elOf(f, id);
+			const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+			if (cs.position !== "absolute" && cs.position !== "fixed") continue;
+			el.style.left = `${Math.round((Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft) + dx)}px`;
+			el.style.top = `${Math.round((Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop) + dy)}px`;
+			if (el.style.right) el.style.right = "auto";
+			if (el.style.bottom) el.style.bottom = "auto";
+			moved = true;
+		}
+		if (!moved) return false;
+		clearTimeout(nudge);
+		nudge = setTimeout(() => edited("Move", [f.id]), 400);
+		draw();
+		return true;
+	}
+
+	/** Hides or shows, locks or unlocks the selected elements. */
+	function toggleSelected(what) {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || !s.ids.length) return;
+		const f = frame(s.frame);
+		const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
+		if (what === "hide") {
+			const hide = els.some((el) => el.style.display !== "none");
+			for (const el of els) {
+				if (hide) el.style.display = "none";
+				else el.style.removeProperty("display");
+				if (!el.getAttribute("style")) el.removeAttribute("style");
+			}
+			edited(hide ? "Hide" : "Show", [f.id]);
+		} else {
+			const lock = els.some((el) => !el.hasAttribute("data-locked"));
+			for (const el of els) lock ? el.setAttribute("data-locked", "") : el.removeAttribute("data-locked");
+			edited(lock ? "Lock" : "Unlock", [f.id]);
+		}
+	}
+
+	// ---- the canvas's right-click menu ----
+
+	const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+	const keyName = (k) => k.replace("Mod ", MAC ? "⌘" : "Ctrl+").replace("Shift ", MAC ? "⇧" : "Shift+").replace("Alt ", MAC ? "⌥" : "Alt+");
+	const menuEl = document.createElement("div");
+	menuEl.className = "menu";
+	menuEl.style.cssText = "position:fixed;display:none;transform-origin:0 0;z-index:5";
+	document.body.appendChild(menuEl);
+
+	function closeMenu() {
+		if (menuEl.style.display === "none") return;
+		menuEl.style.display = "none";
+		menuEl.textContent = "";
+	}
+
+	function showMenu(sx, sy) {
+		const s = state.sel;
+		const el = s && s.kind === "element";
+		const many = el && s.ids.length > 1;
+		const items = [];
+		const add = (act, label, key, on = true) => items.push(`<div data-act="${act}" class="${on ? "" : "off"}">${label}${key ? `<span>${keyName(key)}</span>` : ""}</div>`);
+		const rule = () => items.push("<hr>");
+		if (el) {
+			add("copy", "Copy", "Mod C");
+			add("paste", "Paste after", "Mod V", !!state.clip);
+			add("duplicate", "Duplicate", "Mod D");
+			add("delete", "Delete", "⌫");
+			rule();
+			add("group", many ? "Group selection" : "Wrap in a box", "Mod G");
+			add("ungroup", "Ungroup", "Mod Shift G", !many);
+			add("autolayout", "Add auto layout", "Shift A");
+			rule();
+			add("later", "Bring forward", "Mod ]", !many);
+			add("earlier", "Send backward", "Mod [", !many);
+			rule();
+			add("hide", "Hide or show", "Mod Shift H");
+			add("lock", "Lock or unlock", "Mod Shift L");
+			add("comment", "Comment", "");
+		} else if (s && s.kind === "frame") {
+			add("paste", "Paste", "Mod V", !!state.clip);
+			add("image", "Place a picture…", "Mod Shift K");
+			rule();
+			add("play", "Play", "");
+			add("zoom", "Zoom to it", "2");
+			add("comment", "Comment", "");
+			rule();
+			add("delete", "Delete frame", "⌫");
+		} else {
+			add("image", "Place a picture…", "Mod Shift K");
+			add("fit", "Fit the design", "1");
+			add("zoom100", "Zoom to 100%", "0");
+		}
+		menuEl.innerHTML = items.join("");
+		menuEl.style.display = "block";
+		menuEl.style.transform = `scale(${state.k})`;
+		const r = menuEl.getBoundingClientRect();
+		menuEl.style.left = `${Math.max(4, Math.min(sx, innerWidth - r.width - 4))}px`;
+		menuEl.style.top = `${Math.max(4, Math.min(sy, innerHeight - r.height - 4))}px`;
+		menuEl.dataset.x = String(sx);
+		menuEl.dataset.y = String(sy);
+	}
+
+	function runMenu(act) {
+		const sx = Number(menuEl.dataset.x) || innerWidth / 2;
+		const sy = Number(menuEl.dataset.y) || innerHeight / 2;
+		closeMenu();
+		const s = state.sel;
+		const acts = {
+			copy: copySelected,
+			paste: pasteCopied,
+			duplicate: duplicateSelected,
+			delete: removeSelected,
+			group: groupSelected,
+			ungroup: ungroupSelected,
+			autolayout: autoLayout,
+			later: () => reorderSelected(true),
+			earlier: () => reorderSelected(false),
+			hide: () => toggleSelected("hide"),
+			lock: () => toggleSelected("lock"),
+			image: () => chooseImage(sx, sy),
+			play: () => s && play(s.frame),
+			zoom: () => zoom("selection"),
+			fit: () => fit(),
+			zoom100: () => zoom("100"),
+			comment: () => {
+				setTool("comment");
+				press({ clientX: sx, clientY: sy, shiftKey: false }, hit(sx, sy));
+			},
+		};
+		if (acts[act]) acts[act]();
+	}
+
 	addEventListener("pointerdown", (e) => {
 		state.touched = true;
 		if (e.pointerType === "touch") {
@@ -1456,12 +2254,34 @@
 		}
 		if (state.editing) endText(true);
 		const t = e.target instanceof Element ? e.target : null;
+		if (t && t.closest(".menu")) {
+			const item = t.closest("[data-act]");
+			if (item) runMenu(item.dataset.act);
+			return;
+		}
+		closeMenu();
 		const pan = e.button === 1 || space || state.tool === "hand";
 		if (pan) {
 			drag = panFrom(e.clientX, e.clientY);
 			return;
 		}
 		if (e.button !== 0) return;
+		if (DRAWS.has(state.tool) && !(t && t.dataset.play)) {
+			startDraw(e);
+			return;
+		}
+		if (state.tool === "pick") {
+			const c = colorUnder(e.clientX, e.clientY);
+			state.loupe = null;
+			tell({ t: "picked", color: c || "" });
+			setTool("select");
+			return;
+		}
+		if (state.tool === "image") {
+			chooseImage(e.clientX, e.clientY);
+			setTool("select");
+			return;
+		}
 		if (t && t.dataset.play) {
 			if (state.play && state.play.f.id === t.dataset.play) stop();
 			else play(t.dataset.play);
@@ -1489,18 +2309,23 @@
 		}
 		if (t && t.dataset.handle && state.sel) {
 			const f = frame(state.sel.frame);
-			if (state.sel.kind === "frame") drag = { kind: "size", dir: t.dataset.handle, f, sx: e.clientX, sy: e.clientY, w: f.w, h: f.h };
+			if (state.sel.kind === "frame") drag = { kind: "size", dir: t.dataset.handle, f, sx: e.clientX, sy: e.clientY, x: f.x, y: f.y, w: f.w, h: f.h, lines: frameLines(f) };
 			else {
 				const el = elOf(f, state.sel.ids[0]);
 				const r = el.getBoundingClientRect();
-				drag = { kind: "elsize", dir: t.dataset.handle, f, el, sx: e.clientX, sy: e.clientY, w: r.width, h: r.height };
+				const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+				const free = cs.position === "absolute" || cs.position === "fixed";
+				// What a width or height in its style adds to its box: its padding and border, where it's sized content-box.
+				const offW = r.width - (parseFloat(cs.width) || r.width);
+				const offH = r.height - (parseFloat(cs.height) || r.height);
+				drag = { kind: "elsize", dir: t.dataset.handle, f, el, sx: e.clientX, sy: e.clientY, x: r.x, y: r.y, w: r.width, h: r.height, offW: cs.boxSizing === "border-box" ? 0 : offW, offH: cs.boxSizing === "border-box" ? 0 : offH, free, left: Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft, top: Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop, lines: siblingLines(f, el) };
 			}
 			return;
 		}
 		if (t && t.dataset.frame) {
 			const f = frame(t.dataset.frame);
 			select({ frame: f.id, ids: [], kind: "frame" });
-			drag = { kind: "move", f, sx: e.clientX, sy: e.clientY, x: f.x, y: f.y, moved: false };
+			drag = { kind: "move", f, sx: e.clientX, sy: e.clientY, x: f.x, y: f.y, moved: false, lines: frameLines(f) };
 			return;
 		}
 		press(e, hit(e.clientX, e.clientY));
@@ -1592,6 +2417,8 @@
 	}
 
 	addEventListener("pointermove", (e) => {
+		lastPointer.x = e.clientX;
+		lastPointer.y = e.clientY;
 		if (e.pointerType === "touch") {
 			const at = fingers.get(e.pointerId);
 			if (!at) return;
@@ -1616,6 +2443,15 @@
 		}
 		// The button came up where the page didn't see it (outside the picture): the drag ends where it is.
 		if (drag && e.buttons === 0) endDrag();
+		if (e.pointerType !== "touch" && state.alt !== e.altKey) {
+			state.alt = e.altKey;
+			draw();
+		}
+		if (!drag && state.tool === "pick") {
+			state.loupe = { x: e.clientX, y: e.clientY, color: colorUnder(e.clientX, e.clientY) };
+			draw();
+			return;
+		}
 		if (!drag) {
 			if (state.editing || e.pointerType === "touch") return;
 			const h = state.tool === "hand" ? null : hit(e.clientX, e.clientY);
@@ -1635,24 +2471,46 @@
 		}
 		const dx = e.clientX - drag.sx;
 		const dy = e.clientY - drag.sy;
+		const z = state.cam.z;
+		const loose = e.ctrlKey || e.metaKey;
 		if (drag.kind === "pan") setCam(drag.cx + dx, drag.cy + dy, state.cam.z);
-		else if (drag.kind === "move") {
+		else if (drag.kind === "draw") {
+			moveDraw(e);
+			draw();
+		} else if (drag.kind === "move") {
 			if (Math.abs(dx) + Math.abs(dy) < 3 * state.k && !drag.moved) return;
 			drag.moved = true;
-			drag.f.x = Math.round(drag.x + dx / state.cam.z);
-			drag.f.y = Math.round(drag.y + dy / state.cam.z);
+			const r = { x: drag.x + dx / z, y: drag.y + dy / z, w: drag.f.w, h: drag.f.h };
+			if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (r.y = drag.y) : (r.x = drag.x);
+			const sn = loose ? null : snapRect(r, drag.lines, SNAP_ALL, SNAP / z);
+			if (sn) (r.x += sn.dx), (r.y += sn.dy);
+			drag.f.x = Math.round(r.x);
+			drag.f.y = Math.round(r.y);
+			state.guides = sn ? guidesFor(sn, { x: drag.f.x, y: drag.f.y, w: r.w, h: r.h }, (x, y) => ({ x: x * z + state.cam.x, y: y * z + state.cam.y })) : [];
 			place(drag.f);
 			draw();
 		} else if (drag.kind === "size") {
-			if (drag.dir.includes("e")) drag.f.w = Math.max(16, Math.min(4096, Math.round(drag.w + dx / state.cam.z)));
-			if (drag.dir.includes("s")) drag.f.h = Math.max(16, Math.min(16384, Math.round(drag.h + dy / state.cam.z)));
+			const r = resized(drag, dx / z, dy / z, e.shiftKey, loose ? null : drag.lines, SNAP / z);
+			drag.f.x = Math.round(r.x);
+			drag.f.y = Math.round(r.y);
+			drag.f.w = Math.max(16, Math.min(4096, Math.round(r.w)));
+			drag.f.h = Math.max(16, Math.min(16384, Math.round(r.h)));
+			state.guides = r.sn ? guidesFor(r.sn, r, (x, y) => ({ x: x * z + state.cam.x, y: y * z + state.cam.y })) : [];
 			drag.changed = true;
 			place(drag.f);
 			draw();
 		} else if (drag.kind === "elsize") {
-			if (drag.dir.includes("e")) drag.el.style.width = `${Math.max(1, Math.round(drag.w + dx / state.cam.z))}px`;
-			if (drag.dir.includes("s")) drag.el.style.height = `${Math.max(1, Math.round(drag.h + dy / state.cam.z))}px`;
-			drag.changed = true;
+			const r = resized(drag, dx / z, dy / z, e.shiftKey, loose ? null : drag.lines, SNAP / z);
+			const d = drag;
+			if (/[ew]/.test(d.dir) || e.shiftKey) d.el.style.width = `${Math.max(1, Math.round(r.w - d.offW))}px`;
+			if (/[ns]/.test(d.dir) || e.shiftKey) d.el.style.height = `${Math.max(1, Math.round(r.h - d.offH))}px`;
+			// Placed by its left and top: sized from its left or top edge, it moves with that edge.
+			if (d.free) {
+				if (r.x !== d.x) d.el.style.left = `${Math.round(d.left + r.x - d.x)}px`;
+				if (r.y !== d.y) d.el.style.top = `${Math.round(d.top + r.y - d.y)}px`;
+			}
+			state.guides = r.sn ? guidesFor(r.sn, r, (x, y) => ({ x: (d.f.x + x) * z + state.cam.x, y: (d.f.y + y) * z + state.cam.y })) : [];
+			d.changed = true;
 			draw();
 		} else if (drag.kind === "el") {
 			if (!drag.started) {
@@ -1671,11 +2529,22 @@
 				drag.free = cs.position === "absolute" || cs.position === "fixed";
 				drag.left = Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft;
 				drag.top = Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop;
+				const r = el.getBoundingClientRect();
+				drag.rect = { x: r.x, y: r.y, w: r.width, h: r.height };
+				if (drag.free) drag.lines = siblingLines(drag.f, el);
 				state.hover = null;
 			}
 			if (drag.free) {
-				drag.el.style.left = `${Math.round(drag.left + dx / state.cam.z)}px`;
-				drag.el.style.top = `${Math.round(drag.top + dy / state.cam.z)}px`;
+				let mx = dx / z;
+				let my = dy / z;
+				if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (my = 0) : (mx = 0);
+				const r = { x: drag.rect.x + mx, y: drag.rect.y + my, w: drag.rect.w, h: drag.rect.h };
+				const sn = loose ? null : snapRect(r, drag.lines, SNAP_ALL, SNAP / z);
+				if (sn) (mx += sn.dx), (my += sn.dy);
+				const f = drag.f;
+				state.guides = sn ? guidesFor(sn, { x: drag.rect.x + mx, y: drag.rect.y + my, w: r.w, h: r.h }, (x, y) => ({ x: (f.x + x) * z + state.cam.x, y: (f.y + y) * z + state.cam.y })) : [];
+				drag.el.style.left = `${Math.round(drag.left + mx)}px`;
+				drag.el.style.top = `${Math.round(drag.top + my)}px`;
 				if (drag.el.style.right) drag.el.style.right = "auto";
 				if (drag.el.style.bottom) drag.el.style.bottom = "auto";
 				drag.changed = true;
@@ -1691,7 +2560,9 @@
 	function endDrag() {
 		const d = drag;
 		drag = null;
+		if (state.guides.length) state.guides = [];
 		if (!d) return;
+		if (d.kind === "draw") return endDraw(d);
 		if (d.kind === "move" && d.moved) edited("Move frame", [d.f.id]);
 		if (d.kind === "size" && d.changed) edited("Resize frame", [d.f.id]);
 		if (d.kind === "elsize" && d.changed) edited("Resize", [d.f.id]);
@@ -1780,6 +2651,15 @@
 		if (state.play && state.sel && state.sel.kind === "frame" && state.sel.frame === state.play.f.id && (e.key === "Delete" || e.key === "Backspace")) return;
 		const mod = e.ctrlKey || e.metaKey;
 		const k = e.key;
+		if (k === "Alt") {
+			e.preventDefault();
+			if (!state.alt) (state.alt = true), draw();
+			return;
+		}
+		if (menuEl.style.display !== "none") {
+			if (k === "Escape") closeMenu();
+			return;
+		}
 		if (k === " ") {
 			space = true;
 			e.preventDefault();
@@ -1801,8 +2681,24 @@
 			e.preventDefault();
 			if (copySelected()) removeSelected();
 		} else if (mod && k.toLowerCase() === "v") {
+			// The paste event follows with what the system's clipboard holds (a picture is placed); where none comes, what was copied here.
+			clearTimeout(pasting);
+			pasting = setTimeout(pasteCopied, 60);
+		} else if (mod && e.shiftKey && k.toLowerCase() === "g") {
 			e.preventDefault();
-			pasteCopied();
+			ungroupSelected();
+		} else if (mod && k.toLowerCase() === "g") {
+			e.preventDefault();
+			groupSelected();
+		} else if (mod && e.shiftKey && k.toLowerCase() === "h") {
+			e.preventDefault();
+			toggleSelected("hide");
+		} else if (mod && e.shiftKey && k.toLowerCase() === "l") {
+			e.preventDefault();
+			toggleSelected("lock");
+		} else if (mod && e.shiftKey && k.toLowerCase() === "k") {
+			e.preventDefault();
+			chooseImage(lastPointer.x, lastPointer.y);
 		} else if (mod && (k === "[" || k === "]")) {
 			e.preventDefault();
 			reorderSelected(k === "]");
@@ -1846,7 +2742,16 @@
 		else if (k.toLowerCase() === "v") setTool("select");
 		else if (k.toLowerCase() === "h") setTool("hand");
 		else if (k.toLowerCase() === "c") setTool("comment");
-		else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "frame") {
+		else if (k.toLowerCase() === "f" || k.toLowerCase() === "a" && !e.shiftKey) setTool("frame");
+		else if (k.toLowerCase() === "r") setTool("rect");
+		else if (k.toLowerCase() === "o") setTool("ellipse");
+		else if (k.toLowerCase() === "t") setTool("text");
+		else if (k.toLowerCase() === "i") setTool("pick");
+		else if (k === "A" && e.shiftKey) autoLayout();
+		else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "element") {
+			const by = e.shiftKey ? 10 : 1;
+			if (nudgeSelected(k === "ArrowLeft" ? -by : k === "ArrowRight" ? by : 0, k === "ArrowUp" ? -by : k === "ArrowDown" ? by : 0)) e.preventDefault();
+		} else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "frame") {
 			e.preventDefault();
 			const f = frame(state.sel.frame);
 			const by = e.shiftKey ? 10 : 1;
@@ -1865,18 +2770,44 @@
 
 	addEventListener("keyup", (e) => {
 		if (e.key === " ") space = false;
+		if (e.key === "Alt" && state.alt) (state.alt = false), draw();
+	});
+	addEventListener("blur", () => {
+		if (state.alt) (state.alt = false), draw();
+		closeMenu();
 	});
 	addEventListener("resize", () => {
 		// Until the user has moved the camera, the design stays fitted to the place it's shown in.
 		if (!state.touched && shown().length) fit(null);
 		else draw();
 	});
-	addEventListener("contextmenu", (e) => e.preventDefault());
+	addEventListener("contextmenu", (e) => {
+		e.preventDefault();
+		if (state.editing || state.play) return;
+		const t = e.target instanceof Element ? e.target : null;
+		if (t && t.closest(".menu")) return;
+		// What's right-clicked is selected first, unless it's among what's selected.
+		const h = t && t.dataset.frame ? { frame: t.dataset.frame, id: "body" } : hit(e.clientX, e.clientY);
+		const s = state.sel;
+		if (!h) select(null);
+		else if (h.id === "body") {
+			if (!(s && s.frame === h.frame && s.kind === "frame")) select({ frame: h.frame, ids: [], kind: "frame" });
+		} else if (!(s && s.kind === "element" && s.frame === h.frame && s.ids.includes(h.id))) select({ frame: h.frame, ids: [h.id], kind: "element" });
+		drag = null;
+		showMenu(e.clientX, e.clientY);
+	});
 
+	const TOOL_NAMES = new Set(["select", "hand", "comment", "frame", "rect", "ellipse", "text", "pick", "image"]);
 	function setTool(tool) {
-		state.tool = tool === "hand" || tool === "comment" ? tool : "select";
+		state.tool = TOOL_NAMES.has(tool) ? tool : "select";
 		if (state.tool !== "select") state.hover = null;
 		if (state.tool !== "comment") state.draft = null;
+		if (state.tool !== "pick") state.loupe = null;
+		if (state.editing && state.tool !== "select") endText(true);
+		document.body.classList.toggle("draw", DRAWS.has(state.tool) && state.tool !== "text" || state.tool === "image");
+		document.body.classList.toggle("text", state.tool === "text");
+		document.body.classList.toggle("hand", state.tool === "hand");
+		document.body.classList.toggle("pick", state.tool === "pick");
 		draw();
 		tell({ t: "tool", tool: state.tool });
 	}
@@ -2212,7 +3143,7 @@
 						break;
 					}
 					default:
-						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks or set_tweak`);
+						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks, set_tweak, insert_icon or set_icon`);
 				}
 			}
 			for (const u of out.fonts) addFont(f, u);
@@ -2605,6 +3536,67 @@
 		},
 		duplicateSelected,
 		removeSelected,
+		groupSelected,
+		ungroupSelected,
+		autoLayout,
+		arrange,
+		/** Shows styles on elements as they're dragged in the inspector (a color, a gradient), keeping nothing: the edit that follows keeps them. */
+		preview(frameId, ids, styles) {
+			const f = state.frames.get(frameId);
+			if (!f || !docOf(f)) return false;
+			for (const id of ids || []) {
+				try {
+					setStyles(elOf(f, id), styles, { dropped: [] });
+				} catch {
+					// gone since
+				}
+			}
+			draw();
+			return true;
+		},
+		/** Places elements another way, keeping where they are: in the flow, nudged, sticky, or absolute (at the left and top they're at). */
+		placeAs: awake((frameId, ids, how) => {
+			const f = frame(frameId);
+			for (const id of ids || []) {
+				const el = elOf(f, id);
+				if (el.localName === "body") continue;
+				const was = el.getBoundingClientRect();
+				if (how === "absolute") {
+					// Its size stays what it was, and it stays where it was: placed there in what it's placed in now.
+					if (!el.style.width) el.style.width = `${Math.round(was.width)}px`;
+					el.style.position = "absolute";
+					el.style.left = "0px";
+					el.style.top = "0px";
+					el.style.margin = "0";
+					const at = el.getBoundingClientRect();
+					el.style.left = `${Math.round(was.left - at.left)}px`;
+					el.style.top = `${Math.round(was.top - at.top)}px`;
+				} else {
+					for (const p of ["left", "top", "right", "bottom"]) el.style.removeProperty(p);
+					if (how === "static") el.style.removeProperty("position");
+					else el.style.position = how === "sticky" ? "sticky" : "relative";
+					if (how === "sticky") el.style.top = "0px";
+				}
+				if (!el.getAttribute("style")) el.removeAttribute("style");
+			}
+			edited("Position", [f.id]);
+			return true;
+		}),
+		/** Places a picture of the design's on a frame, at a place and size: one dropped or pasted on the canvas. */
+		placePicture: awake((frameId, ref, x, y, w, h, alt) => {
+			const f = frame(frameId);
+			const doc = docOf(f);
+			const img = doc.createElement("img");
+			img.setAttribute("src", ref);
+			img.setAttribute("alt", String(alt || ""));
+			img.style.cssText = `position:absolute;left:${Math.round(x)}px;top:${Math.round(y)}px;width:${Math.round(w)}px;height:${Math.round(h)}px;object-fit:cover`;
+			doc.body.append(img);
+			assignIds(f, img);
+			showAssets(f, doc.body);
+			state.sel = { frame: f.id, ids: [idOf(img)], kind: "element" };
+			edited("Place picture", [f.id]);
+			return idOf(img);
+		}),
 		copySelected,
 		pasteCopied,
 		reorderSelected,
@@ -2644,7 +3636,43 @@
 					add(cs.stroke);
 				}
 			}
-			return [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 16).map(([h]) => h);
+			const colors = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 24).map(([h]) => h.toUpperCase());
+			// Its variables that are colors, as :root (or html, or body) sets them: tokens to pick by name.
+			const vars = [];
+			const seen = new Set();
+			const probe = docOf(f).createElement("i");
+			docOf(f).body.appendChild(probe);
+			const root = view.getComputedStyle(docOf(f).body);
+			const walkRules = (rules) => {
+				for (const rule of rules) {
+					if (rule.cssRules && !rule.selectorText) walkRules(rule.cssRules);
+					if (!rule.style || !/^(:root|html|body)$/i.test((rule.selectorText || "").trim())) continue;
+					for (let i = 0; i < rule.style.length; i++) {
+						const name = rule.style[i];
+						if (!name.startsWith("--") || seen.has(name)) continue;
+						seen.add(name);
+						probe.style.color = "";
+						probe.style.color = `var(${name})`;
+						const raw = (root.getPropertyValue(name) || rule.style.getPropertyValue(name)).trim();
+						if (!/^(#|rgb|hsl|oklch|oklab|lab|lch|color\(|[a-z]+$)/i.test(raw)) continue;
+						const hex = hexOf(view.getComputedStyle(probe).color);
+						if (hex && raw && vars.length < 40) vars.push({ name, value: hex.toUpperCase() });
+					}
+				}
+			};
+			try {
+				for (const sheet of docOf(f).styleSheets) {
+					try {
+						walkRules(sheet.cssRules);
+					} catch {
+						// a font's stylesheet, of another origin
+					}
+				}
+			} finally {
+				probe.remove();
+			}
+			const fonts = (f.fonts || []).map((u) => [...u.matchAll(/family=([^:&]+)/g)].map((m) => decodeURIComponent(m[1].replace(/\+/g, " ")))).flat();
+			return { colors, vars, fonts: [...new Set(fonts)] };
 		}),
 		/** Styles the selected part of the text being edited: bold, italic, underline, strikeThrough, foreColor, removeFormat. */
 		format(command, value) {

@@ -60,10 +60,12 @@ export type Picked = {
 	styles: Record<string, string>;
 	inline: Record<string, string>;
 	path: { id: string; tag: string }[];
+	/** The color behind it: its own fill, else the nearest of what holds it that has one. */
+	ground?: string;
 };
 
 export type Selection =
-	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string; tweaks?: Tweak[]; lively?: boolean; playing?: boolean }
+	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string; backgroundImage?: string; tweaks?: Tweak[]; lively?: boolean; playing?: boolean }
 	| { kind: "element"; frame: string; title: string; ids: string[]; items: Picked[] };
 
 /** A control an agent gave a frame, which sets its CSS variable --id: the inspector shows it, for the user to try. */
@@ -90,6 +92,15 @@ export type CommentAt = { frame: string; el: string; x: number; y: number; ex: n
 
 type Change = { id: string; before: FrameDoc | null; after: FrameDoc | null };
 type Step = { label: string; changes: Change[]; bytes: number };
+
+/** The canvas's tools: select, the hand, comment, the ones that draw, the eyedropper, and placing a picture. */
+export type Tool = "select" | "hand" | "comment" | "frame" | "rect" | "ellipse" | "text" | "pick" | "image";
+
+/** What becomes of a color the eyedropper picks off the canvas: the inspector's field that asked for it. */
+export const eyedropper: { done: ((color: string) => void) | null } = { done: null };
+
+/** What the canvas asks of the design that it can't do itself: a frame drawn, a picture placed. ops.ts sets these. */
+export const asks: { frame: ((s: Session, r: { x: number; y: number; w: number; h: number; page: string }) => Promise<unknown>) | null; picture: ((s: Session, p: { name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }) => Promise<unknown>) | null } = { frame: null, picture: null };
 
 export type Session = {
 	work: string;
@@ -130,9 +141,9 @@ export type Session = {
 	rev: number;
 	layers: { frame: string; rev: number; rows: Layer[] } | null;
 	layersBusy: boolean;
-	colors: { frame: string; rev: number; list: string[] } | null;
+	colors: { frame: string; rev: number; list: string[]; vars: { name: string; value: string }[]; fonts: string[] } | null;
 	colorsBusy: boolean;
-	tool: "select" | "hand" | "comment";
+	tool: Tool;
 	/** The frame the user plays on the canvas, and what its scripts said wrong while it played (errors, warnings), the latest last. */
 	playing: string | null;
 	playLog: PlayLine[];
@@ -685,6 +696,17 @@ export function stage<T = unknown>(s: Session, method: string, ...args: unknown[
 	return evaluate<T>(s, `window.__design.${method}(...${JSON.stringify(args)})`);
 }
 
+/** Switches the canvas's tool ahead of the window's next pointer: an evaluate and an input reach the page by
+ *  different ways, so a click right after a tool's button would otherwise land before the tool does. */
+export function useTool(s: Session, tool: Tool): Promise<unknown> {
+	const done = s.inputs.then(() => stage(s, "tool", tool));
+	s.inputs = done.then(
+		() => {},
+		() => {},
+	);
+	return done;
+}
+
 /** Runs one thing at a time on a canvas: what keeps a change after what made it. */
 export function serial<T>(s: Session, fn: () => Promise<T>): Promise<T> {
 	const next = s.chain.then(fn, fn);
@@ -712,20 +734,56 @@ export function layers(s: Session, frame: string): Layer[] {
 
 /** The colors a frame uses, the most used first, as last read: read again, for the next render, when the frame changed. */
 export function palette(s: Session, frame: string): string[] {
+	return tokens(s, frame).list;
+}
+
+/** A frame's colors, its color variables and the fonts it loads, as last read: read again, for the next render, when the frame changed. */
+export function tokens(s: Session, frame: string): { list: string[]; vars: { name: string; value: string }[]; fonts: string[] } {
 	const have = s.colors;
-	if (have && have.frame === frame && have.rev === s.rev) return have.list;
+	if (have && have.frame === frame && have.rev === s.rev) return have;
 	if (!s.colorsBusy) {
 		s.colorsBusy = true;
 		const rev = s.rev;
-		void stage<string[]>(s, "palette", frame)
-			.then((list) => (s.colors = { frame, rev, list }))
-			.catch(() => (s.colors = { frame, rev, list: [] }))
+		void stage<{ colors: string[]; vars: { name: string; value: string }[]; fonts: string[] }>(s, "palette", frame)
+			.then((t) => (s.colors = { frame, rev, list: t.colors, vars: t.vars, fonts: t.fonts }))
+			.catch(() => (s.colors = { frame, rev, list: [], vars: [], fonts: [] }))
 			.finally(() => {
 				s.colorsBusy = false;
 				bump();
 			});
 	}
-	return have && have.frame === frame ? have.list : [];
+	return have && have.frame === frame ? have : { list: [], vars: [], fonts: [] };
+}
+
+/** Shows styles on elements while the inspector drags them, keeping nothing, one call at a time: the latest waiting is the one sent next. */
+const previews = new WeakMap<Session, { busy: boolean; next: { frame: string; ids: string[]; styles: Record<string, string | null> } | null; idle: Promise<void>; done: () => void }>();
+export function preview(s: Session, frame: string, ids: string[], styles: Record<string, string | null>) {
+	let q = previews.get(s);
+	if (!q) {
+		q = { busy: false, next: null, idle: Promise.resolve(), done: () => {} };
+		previews.set(s, q);
+	}
+	q.next = { frame, ids, styles };
+	if (q.busy) return;
+	const queue = q;
+	queue.busy = true;
+	queue.idle = new Promise((r) => (queue.done = r));
+	void (async () => {
+		while (queue.next) {
+			const n = queue.next;
+			queue.next = null;
+			await stage(s, "preview", n.frame, n.ids, n.styles).catch(() => {});
+		}
+		queue.busy = false;
+		queue.done();
+	})();
+}
+/** Waits for the previews sent to be shown, dropping any not yet sent: what's kept next comes after them. */
+export function previewed(s: Session): Promise<void> {
+	const q = previews.get(s);
+	if (!q) return Promise.resolve();
+	q.next = null;
+	return q.idle;
 }
 
 // ---- what the canvas tells ----
@@ -744,7 +802,11 @@ type Told =
 	| { t: "play"; frame: string | null }
 	| { t: "playlog"; frame: string; level: "error" | "warn"; text: string }
 	| { t: "goto"; frame: string; page: string }
-	| { t: "scheme"; dark: boolean };
+	| { t: "scheme"; dark: boolean }
+	| { t: "picked"; color: string }
+	| { t: "drawframe"; x: number; y: number; w: number; h: number; page: string }
+	| { t: "picture"; name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }
+	| { t: "hint"; text: string };
 
 function told(s: Session, m: Told) {
 	s.usedAt = Date.now();
@@ -754,6 +816,7 @@ function told(s: Session, m: Told) {
 			break;
 		case "tool":
 			s.tool = m.tool;
+			if (m.tool !== "pick") eyedropper.done = null;
 			if (m.tool !== "comment") s.draft = null;
 			break;
 		case "editing":
@@ -793,6 +856,21 @@ function told(s: Session, m: Told) {
 			break;
 		case "redo":
 			void redo(s);
+			break;
+		case "picked": {
+			const done = eyedropper.done;
+			eyedropper.done = null;
+			if (done && m.color) done(String(m.color).toUpperCase());
+			break;
+		}
+		case "drawframe":
+			if (asks.frame) void asks.frame(s, m).catch((e) => ui.toast(`Couldn't draw the frame: ${message(e)}`));
+			break;
+		case "picture":
+			if (asks.picture) void asks.picture(s, m).catch((e) => ui.toast(`Couldn't place the picture: ${message(e)}`));
+			break;
+		case "hint":
+			ui.toast(String(m.text).slice(0, 200));
 			break;
 		case "scheme":
 			// Chromium's page has a scheme of its own, not the window's.

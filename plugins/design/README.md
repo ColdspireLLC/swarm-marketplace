@@ -38,7 +38,32 @@ the lists' small pictures) is always Chromium's.
   another box (a line shows where), and one placed by its own left and
   top to where it goes; edits a text in place, a part of it styled
   (bold, italic, underline, a color) as a span; copies, cuts, pastes,
-  duplicates and reorders elements from the keys.
+  duplicates and reorders elements from the keys. Its drawing tools
+  (frame, rectangle, ellipse, text, picture) make elements placed by
+  their left and top in the frame they're drawn in, or a frame of their
+  own off every frame; dragging and sizing snaps to the frames', the
+  siblings' and the parent's edges and centres (`snapRect`, Ctrl or Cmd
+  turns it off) with guides; Alt measures to the element under the
+  pointer; the eyedropper reads the pixel under it (`colorUnder`: a
+  picture's pixel, a text's color, an SVG's paint, a gradient's color
+  there, else the ground); a picture dropped or pasted on it goes to the
+  plugin as a data URL, to be kept as an asset (`asks.picture`). Its
+  context menu is HTML drawn in the page, so it's the same in the
+  window's web view and in Chromium.
+- **The inspector** (`inspector.tsx`, `picker.tsx`, `fontpicker.tsx`):
+  native rows over the selection's computed styles. The color picker
+  (`color.ts` parses and writes CSS colors, gradients and shadows)
+  previews as the pointer moves (`preview`, coalesced, nothing kept)
+  and edits once it's let go, so a drag is one undo step. The font
+  picker lists Google Fonts from `fonts.txt` (family, kind, weights,
+  italic; most used first, from fonts.google.com/metadata/fonts), each
+  row in its own face: a stylesheet of just its name's letters, fetched
+  and given to `ui.font`, eight at a time, the last 240 kept. A font
+  picked is linked into the frame (`add_font`) unless it's there.
+- **Icons** (`icons.ts`, `ops.withIcons`): `insert_icon` and `set_icon`
+  fetch the icon's SVG from Iconify's API (cached, 400) and become
+  `insert_html` and `replace_html` before the edit runs, so the canvas
+  only ever gets inline SVG.
 - **What a frame may hold**: the canvas cleans what an agent writes
   with the browser's own parser (`sanitize`): iframes, media, links to
   stylesheets other than Google Fonts, scripts from anywhere but the
