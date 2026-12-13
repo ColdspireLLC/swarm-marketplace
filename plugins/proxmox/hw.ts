@@ -131,6 +131,9 @@ export function driveFlags(d: Drive): string[] {
 	].filter(Boolean);
 }
 
+/** Whether a drive is the host's own: a folder of it bind-mounted in a container, a disk or partition passed through to a VM. It's on no storage: it neither grows nor moves, and taking it out leaves it where it is. */
+export const fromHost = (d: Drive) => d.volume.startsWith("/");
+
 /** Whether a drive is one that grows, moves and is detached: a disk or mount point, the root disk too (grow and move only). */
 export const isData = (d: Drive) => d.kind === "disk" || d.kind === "mount" || d.kind === "root";
 
@@ -202,6 +205,7 @@ export async function addDisk(c: Conn, g: Guest, cfg: Cfg, n: NewDisk): Promise<
  * deleted unless keep, then an unused disk.
  */
 export function moveDisk(c: Conn, g: Guest, d: Drive, storage: string, keep = false): Promise<string> {
+	if (fromHost(d)) throw new HwError(`${d.key} is the host's ${d.volume}, on no storage: it can't be moved.`, "from_host");
 	if (d.storage === storage) throw new HwError(`${driveName(d)} is on ${storage} already.`, "same_storage");
 	if (g.type === "lxc") {
 		if (g.status === "running") throw new HwError(`${api.guestName(g)} is running: a container's volumes move only while it's stopped.`, "running");
@@ -210,7 +214,7 @@ export function moveDisk(c: Conn, g: Guest, d: Drive, storage: string, keep = fa
 	return api.req<string>(c, "POST", `${api.guestPath(g)}/move_disk`, { disk: d.key, storage, delete: keep ? 0 : 1 });
 }
 
-/** Detaches a disk or mount point: it stays on its storage as an unused disk, to attach again or delete. */
+/** Detaches a disk or mount point: it stays on its storage as an unused disk, to attach again or delete; the host's own (fromHost) stays where it is, and only the guest's use of it goes. */
 export function detachDrive(c: Conn, g: Guest, d: Drive): Promise<null> {
 	if (d.kind === "root") throw new HwError("A container's root disk can't be detached.", "root");
 	if (!isData(d)) throw new HwError(`${d.key} isn't a disk.`, "not_disk");
@@ -302,11 +306,14 @@ export const setDiskOptions = (c: Conn, g: Guest, cfg: Cfg, d: Drive, o: DiskOpt
 /** A CD/DVD drive's line: an ISO in it, or none. */
 export const cdromLine = (iso: string) => `${iso || "none"},media=cdrom`;
 
-/** Puts an ISO in a VM's CD/DVD drive, or takes it out (""): a drive is added where it has none (its first free IDE, then SATA). The drive's key is said. */
-export async function setCdrom(c: Conn, g: Guest, cfg: Cfg, iso: string, key?: string): Promise<string> {
+/**
+ * Puts an ISO in a VM's CD/DVD drive, or takes it out (""): a drive is added where it has none, or where add says to beside
+ * those it has (ide2 where it's free, else its first free IDE, then SATA). The drive's key is said.
+ */
+export async function setCdrom(c: Conn, g: Guest, cfg: Cfg, iso: string, key?: string, add = false): Promise<string> {
 	if (g.type !== "qemu") throw new HwError(`${api.guestName(g)} is a container: only a VM has a CD/DVD drive.`, "container");
 	const cds = drives("qemu", cfg).filter((d) => d.kind === "cdrom");
-	let k = key ?? cds[0]?.key;
+	let k = add ? undefined : (key ?? cds[0]?.key);
 	if (k && !cds.some((d) => d.key === k)) throw new HwError(`${api.guestName(g)} has no CD/DVD drive ${k}${cds.length ? `: ${cds.map((d) => d.key).join(", ")}` : ""}.`, "no_drive");
 	if (!k) {
 		if (!iso) throw new HwError(`${api.guestName(g)} has no CD/DVD drive to empty.`, "no_drive");

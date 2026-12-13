@@ -92,7 +92,7 @@ export async function runTask(c: Conn, upid: string, done: string, wait: boolean
 
 export const noWait = { "no-wait": { type: "boolean", description: "Return once Proxmox has started it, with its task's UPID, not once it's done." } } as const;
 
-function powerCommand(what: Power, summary: string, done: string) {
+function powerCommand(what: Power, summary: string, done: string, vmOnly = false) {
 	return cliCommand({
 		summary,
 		positionals: [guestArg],
@@ -100,10 +100,19 @@ function powerCommand(what: Power, summary: string, done: string) {
 		run: guard(async ({ positionals, options }, io, need) => {
 			const c = need();
 			const g = await guestOf(c, positionals.guest as string);
+			if (vmOnly && g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM pauses.`, { code: "container" });
 			const upid = await api.power(c, g, what);
 			return runTask(c, upid, `${api.guestName(g)} (${g.vmid}) ${done}`, !options["no-wait"], io);
 		}),
 	});
+}
+
+/** A firewall's rule at a position, read now: what it is, and the digest that keeps a change to it from landing on another. */
+async function ruleAt(c: Conn, of: api.FirewallOf, pos: number): Promise<api.FirewallRule> {
+	const rules = await api.firewallRules(c, of);
+	const r = rules.find((x) => x.pos === pos);
+	if (!r) throw new PluginCliError(`No rule is at ${pos}: ${rules.length ? `0 to ${rules.length - 1}` : "it has none"}.`, { code: "no_rule" });
+	return r;
 }
 
 /** A firewall a command names: a guest's, or the datacenter's (none named, or "datacenter"). */
@@ -197,8 +206,8 @@ export function registerCli() {
 			shutdown: powerCommand("shutdown", "Shut a guest down, as its power button would", "shut down"),
 			reboot: powerCommand("reboot", "Reboot a guest", "rebooted"),
 			stop: powerCommand("stop", "Stop a guest at once, as pulling its plug: prefer shutdown", "stopped"),
-			suspend: powerCommand("suspend", "Pause a VM", "paused"),
-			resume: powerCommand("resume", "Resume a paused VM", "resumed"),
+			suspend: powerCommand("suspend", "Pause a VM", "paused", true),
+			resume: powerCommand("resume", "Resume a paused VM", "resumed", true),
 			snapshots: cliCommand({
 				summary: "A guest's snapshots",
 				positionals: [guestArg],
@@ -305,8 +314,10 @@ export function registerCli() {
 					const g = await guestOf(c, positionals.guest as string);
 					if (options.linked && !g.template) throw new PluginCliError("Only a template's clone can be linked.", { code: "not_template" });
 					const id = (options.vmid as number | undefined) ?? (await api.nextId(c));
-					const upid = await api.clone(c, g, id, (options.name as string) ?? "", !options.linked, options.node as string | undefined);
-					const code = await runTask(c, upid, `Made ${options.name ?? id} (${id}) from ${api.guestName(g)}`, !options["no-wait"], io);
+					const upid = await api.clone(c, g, id, (options.name as string) ?? "", !options.linked, options.node as string | undefined, TASK_POLL.every);
+					const done = `Made ${options.name ?? id} (${id}) from ${api.guestName(g)}`;
+					// Null: a running container's copy, followed to its end already.
+					const code = upid ? await runTask(c, upid, done, !options["no-wait"], io) : (io.print(`${done}.`), 0);
 					if (code === 0 && !options["no-wait"]) io.print(`It's stopped: swarm proxmox start ${id}`);
 					return code;
 				}),
@@ -329,7 +340,7 @@ export function registerCli() {
 				positionals: [guestArg],
 				options: {
 					name: { type: "string", description: "Its new name" },
-					cores: { type: "number", description: "How many cores" },
+					cores: { type: "number", description: "How many cores (per socket for a VM); 0 for a container takes its limit off, to use all its node's" },
 					memory: { type: "number", description: "Its memory, in MiB" },
 					"min-memory": { type: "number", description: "A VM's memory floor, in MiB: ballooning gives the host back memory down to it, no further; 0 turns ballooning off" },
 					onboot: { type: "enum", values: ["yes", "no"], description: "Whether it starts as its node does" },
@@ -354,7 +365,11 @@ export function registerCli() {
 					const g = await guestOf(c, positionals.guest as string);
 					const ch: api.Changes = {};
 					if (options.name !== undefined) ch.name = options.name as string;
-					if (options.cores !== undefined) ch.cores = options.cores as number;
+					if (options.cores !== undefined) {
+						const n = options.cores as number;
+						if (!Number.isInteger(n) || n < (g.type === "lxc" ? 0 : 1)) throw new PluginCliError(g.type === "lxc" ? "Cores are a whole number: 0 for all its node's." : "Cores are a whole number, 1 or more.", { code: "bad_cores" });
+						ch.cores = n;
+					}
 					if (options.memory !== undefined) ch.memory = options.memory as number;
 					if (options["min-memory"] !== undefined) {
 						if (g.type !== "qemu") throw new PluginCliError(`${api.guestName(g)} is a container: only a VM balloons.`, { code: "container" });
@@ -639,7 +654,8 @@ export function registerCli() {
 					...noWait,
 					template: { type: "string", description: "A container's template: its volume ID, or part of its file name (debian-12); swarm proxmox templates lists them" },
 					iso: { type: "string", description: "A VM's ISO to boot: its volume ID, or part of its file name" },
-					ostype: { type: "enum", values: ["l26", "win11", "win10", "other"], default: "l26", description: "A VM's system: Linux, Windows 11 or 10, or other" },
+					ostype: { type: "enum", values: ["l26", "win11", "win10", "other"], description: "A VM's system: Linux, Windows 11 or 10, or other; Windows when its ISO's name says so, else Linux. Windows boots by UEFI, with a TPM for 11" },
+					drivers: { type: "string", description: "A Windows VM's VirtIO drivers' ISO, in a second CD/DVD drive: its volume ID or part of its file name; virtio-win's where the node has it" },
 					node: { type: "string", description: "The node to make it on; the first online when left out" },
 					vmid: { type: "number", description: "Its vmid; the next free one when left out" },
 					cores: { type: "number", description: "Cores; 1 for a container, 2 for a VM when left out" },
@@ -680,7 +696,15 @@ export function registerCli() {
 						if (!pw && !options["ssh-key"]) throw new PluginCliError("Give its root password (--password) or SSH key (--ssh-key): it can't be logged into otherwise.", { code: "no_login" });
 						if (pw && pw.length < 5) throw new PluginCliError("Its password needs 5 characters at least.", { code: "bad_password" });
 						upid = await api.createContainer(c, node, { ...base, hostname: name, template: await find("vztmpl", String(options.template)), password: pw, sshKeys: options["ssh-key"] as string | undefined });
-					} else upid = await api.createVm(c, node, { ...base, name, iso: options.iso ? await find("iso", String(options.iso)) : "", ostype: (options.ostype as api.NewVm["ostype"]) ?? "l26" });
+					} else {
+						const iso = options.iso ? await find("iso", String(options.iso)) : "";
+						const ostype = (options.ostype as api.NewVm["ostype"] | undefined) ?? api.isoSystem(iso) ?? "l26";
+						let drivers = "";
+						if (options.drivers) drivers = await find("iso", String(options.drivers));
+						else if (api.windows(ostype)) drivers = await find("iso", "virtio-win").catch(() => "");
+						upid = await api.createVm(c, node, { ...base, name, iso, ostype, drivers });
+						if (api.windows(ostype) && !drivers) io.print("No VirtIO drivers' ISO: Windows' setup can't see its disk without them. Download virtio-win's ISO, then: swarm proxmox cdrom " + name + " virtio-win --add");
+					}
 					return runTask(c, upid, `Made ${name} (${vmid}) on ${node}${options.start ? ", and started it" : ""}`, !options["no-wait"], io);
 				}),
 			}),
@@ -726,7 +750,7 @@ export function registerCli() {
 					const on = String(positionals.state);
 					if (on !== "on" && on !== "off") throw new PluginCliError(`${on} isn't on or off.`, { code: "bad_state" });
 					const of = await fwOf(c, positionals.guest as string | undefined);
-					if (options.rule !== undefined) await api.setRule(c, of, options.rule as number, on === "on");
+					if (options.rule !== undefined) await api.setRule(c, of, await ruleAt(c, of, options.rule as number), on === "on");
 					else await api.setFirewall(c, of, on === "on");
 					io.print(`Turned ${options.rule !== undefined ? `rule ${options.rule}` : "the firewall"} ${on}.`);
 				}),
@@ -763,8 +787,9 @@ export function registerCli() {
 					const of = await fwOf(c, positionals.guest as string | undefined);
 					const pos = Number(positionals.pos);
 					if (!Number.isInteger(pos) || pos < 0) throw new PluginCliError(`${positionals.pos} isn't a rule's position.`, { code: "bad_pos" });
-					await api.deleteRule(c, of, pos);
-					io.print(`Deleted rule ${pos}.`);
+					const r = await ruleAt(c, of, pos);
+					await api.deleteRule(c, of, r);
+					io.print(`Deleted rule ${pos}: ${api.ruleText(r)}${r.comment ? ` # ${r.comment}` : ""}. Those after it moved up one: list them again before deleting another by its position.`);
 				}),
 			}),
 			ha: cliCommand({

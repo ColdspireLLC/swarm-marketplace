@@ -401,12 +401,24 @@ export async function addresses(c: Conn, g: Guest): Promise<Address[]> {
 	return out;
 }
 
-/** Waits for a task to end: its exit status, OK or why it failed. */
+/** How long a task's status may go unread (the link down, Proxmox restarting its API) before following it gives up: the task runs on. */
+export const TASK_UNREAD = { ms: 120_000 };
+
+/** Waits for a task to end: its exit status, OK or why it failed. A read that fails is tried again, for TASK_UNREAD, unless Proxmox refused it. */
 export async function waitTask(c: Conn, upid: string, signal?: AbortSignal, every = 1000): Promise<string> {
+	let failing = 0;
 	for (;;) {
 		if (signal?.aborted) throw new PveError("Stopped waiting.", 0);
-		const s = await taskStatus(c, upid);
-		if (s.status === "stopped") return s.exitstatus ?? "OK";
+		try {
+			const s = await taskStatus(c, upid);
+			failing = 0;
+			if (s.status === "stopped") return s.exitstatus ?? "OK";
+		} catch (e) {
+			// Refused (signed out, no right to it, no such task): asking again won't change it.
+			const refused = e instanceof PveError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+			failing ||= Date.now();
+			if (refused || Date.now() - failing >= TASK_UNREAD.ms) throw e;
+		}
 		await new Promise((done) => setTimeout(done, every));
 	}
 }
@@ -466,6 +478,9 @@ export function taskLabel(type: string): string {
 /** Whether a task ended well: none while it runs. */
 export const taskOk = (t: { status?: string }) => (t.status === undefined ? undefined : t.status === "OK" || /^WARNINGS/.test(t.status));
 
+/** MiB as GiB to show in a field, to four places: 1000 MiB is 0.9766 GiB, which is 1000 again as Math.round(gib * 1024), as any MiB is. */
+export const gibOf = (mib: number) => Math.round((mib / 1024) * 10000) / 10000;
+
 export function bytes(n: number | undefined): string {
 	if (n === undefined || !isFinite(n)) return "—";
 	const u = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -510,7 +525,10 @@ export function took(t: { starttime: number; endtime?: number }): string {
 	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-/** The guest a name or vmid names: one, or a PveError naming those it could be. */
+/**
+ * The guest a vmid or whole name names: one, or a PveError naming those it could be. Never part of a name: what names a guest
+ * names the one to stop, roll back or destroy, and "test" mustn't be test-db because it's the only one with test in its name.
+ */
 export function findGuest(list: Resource[], what: string): Guest {
 	const guests = list.filter(isGuest);
 	const w = what.trim();
@@ -522,8 +540,7 @@ export function findGuest(list: Resource[], what: string): Guest {
 	if (exact.length === 1) return exact[0]!;
 	if (exact.length > 1) throw new PveError(`${exact.length} guests are named ${w}: give the vmid, one of ${exact.map((g) => g.vmid).join(", ")}.`, 0);
 	const near = guests.filter((g) => (g.name ?? "").toLowerCase().includes(w.toLowerCase()));
-	if (near.length === 1) return near[0]!;
-	if (near.length > 1) throw new PveError(`${w} could be ${near.map((g) => `${g.name} (${g.vmid})`).join(", ")}: give the vmid or the whole name.`, 0);
+	if (near.length) throw new PveError(`No VM or container is named ${w}: it could be ${near.map((g) => `${g.name} (${g.vmid})`).join(", ")}. Give its vmid or whole name.`, 404);
 	throw new PveError(`No VM or container is ${w}.`, 404);
 }
 
@@ -559,7 +576,9 @@ export function configRows(type: GuestType, cfg: Record<string, string | number>
 	const rows: { label: string; value: string }[] = [];
 	const s = (k: string) => (cfg[k] === undefined ? "" : String(cfg[k]));
 	const cores = Number(cfg.cores ?? 1) * Number(cfg.sockets ?? 1);
-	rows.push({ label: "CPU", value: `${cores} ${cores === 1 ? "core" : "cores"}${cfg.sockets && Number(cfg.sockets) > 1 ? ` (${cfg.sockets} sockets)` : ""}${s("cpu") ? `, ${parseOpts(s("cpu")).head}` : ""}${s("cpulimit") ? `, limit ${s("cpulimit")}` : ""}` });
+	// A container with no cores set may use all its node's.
+	const all = type === "lxc" && cfg.cores === undefined;
+	rows.push({ label: "CPU", value: `${all ? "All its node's cores" : `${cores} ${cores === 1 ? "core" : "cores"}`}${cfg.sockets && Number(cfg.sockets) > 1 ? ` (${cfg.sockets} sockets)` : ""}${s("cpu") ? `, ${parseOpts(s("cpu")).head}` : ""}${s("cpulimit") ? `, limit ${s("cpulimit")}` : ""}` });
 	const mem = Number(cfg.memory ?? 512);
 	rows.push({ label: "Memory", value: `${bytes(mem * 1024 * 1024)}${type === "qemu" && cfg.balloon !== undefined && Number(cfg.balloon) > 0 && Number(cfg.balloon) !== mem ? `, ballooning from ${bytes(Number(cfg.balloon) * 1024 * 1024)}` : ""}${type === "lxc" && cfg.swap !== undefined ? `, ${bytes(Number(cfg.swap) * 1024 * 1024)} swap` : ""}` });
 	const diskKeys = Object.keys(cfg).filter((k) => /^(rootfs|mp\d+|scsi\d+|virtio\d+|sata\d+|ide\d+|efidisk\d+|tpmstate\d+|unused\d+)$/.test(k)).sort(diskOrder);
@@ -728,9 +747,27 @@ export function restore(c: Conn, node: string, type: GuestType, volid: string, v
 /** Deletes a backup: a task's UPID, or null where Proxmox does it at once. */
 export const deleteBackup = (c: Conn, b: Backup) => req<string | null>(c, "DELETE", `/nodes/${enc(b.node)}/storage/${enc(b.storage)}/content/${enc(b.volid)}`);
 
-/** Clones a guest to a new vmid: a full copy, or linked to a template's disks. */
-export const clone = (c: Conn, g: Guest, newid: number, name: string, full: boolean, target?: string) =>
-	req<string>(c, "POST", `${guestPath(g)}/clone`, { newid, [g.type === "qemu" ? "name" : "hostname"]: name || undefined, full: full ? 1 : 0, target: target && target !== g.node ? target : undefined });
+/**
+ * Clones a guest to a new vmid: a full copy, or linked to a template's disks; its task's UPID, or null once it's done.
+ * Proxmox copies a running container only from a snapshot: one is taken for it, the copy made from it, and it's deleted
+ * after, all followed here (every is how often its tasks are read).
+ */
+export async function clone(c: Conn, g: Guest, newid: number, name: string, full: boolean, target?: string, every = 1000): Promise<string | null> {
+	const form = { newid, [g.type === "qemu" ? "name" : "hostname"]: name || undefined, full: full ? 1 : 0, target: target && target !== g.node ? target : undefined };
+	if (g.type !== "lxc" || g.status !== "running" || g.template) return req<string>(c, "POST", `${guestPath(g)}/clone`, form);
+	const snap = `clone-${newid}`;
+	const must = async (upid: string | null, what: string) => {
+		const exit = upid ? await waitTask(c, upid, undefined, every) : "OK";
+		if (exit !== "OK") throw new PveError(`${what}: ${exit}`, 0);
+	};
+	await must(await req<string | null>(c, "POST", `${guestPath(g)}/snapshot`, { snapname: snap, description: `For clone ${newid}: deleted once it's made.` }), `Couldn't take a snapshot to copy ${guestName(g)} from as it runs`);
+	try {
+		await must(await req<string>(c, "POST", `${guestPath(g)}/clone`, { ...form, snapname: snap }), `Couldn't clone ${guestName(g)}`);
+	} finally {
+		await must(await req<string | null>(c, "DELETE", `${guestPath(g)}/snapshot/${enc(snap)}`), `Cloned, but couldn't delete its snapshot ${snap}`).catch(() => undefined);
+	}
+	return null;
+}
 
 /** Moves a guest to another node: a running VM live, a running container by restarting it there. */
 export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
@@ -738,6 +775,7 @@ export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
 
 /** What can be changed of a guest here. A string given empty ("") takes the setting out, back to Proxmox's default. */
 export interface Changes {
+	/** Cores: per socket for a VM; 0 takes a container's off, so it may use all its node's. */
 	cores?: number;
 	/** A VM's sockets: its cores are cores × sockets. */
 	sockets?: number;
@@ -799,6 +837,11 @@ export function setConfig(c: Conn, g: Guest, ch: Changes) {
 		form.cpulimit = undefined;
 		del.push("cpulimit");
 	}
+	// A container's cores taken off: it may use all its node's.
+	if (!vm && ch.cores === 0) {
+		form.cores = undefined;
+		del.push("cores");
+	}
 	for (const k of ["cpu", "startup", "agent", "boot", "features", "description", "ostype"] as const) {
 		if (form[k] === "") {
 			form[k] = undefined;
@@ -821,10 +864,11 @@ export function sizeBytes(s: string): number {
 
 /** The disks of a guest that hold data (not CD/DVD drives, cloud-init, EFI or TPM state), the boot disk first. */
 export function dataDisks(type: GuestType, cfg: Record<string, string | number>): { key: string; volume: string; size: number }[] {
+	// Not a host's folder bind-mounted, nor a device passed through: those are on no storage, to grow.
 	const keys = Object.keys(cfg).filter((k) => (type === "lxc" ? /^(rootfs|mp\d+)$/ : /^(scsi|virtio|sata|ide)\d+$/).test(k));
 	const disks = keys
 		.map((key) => ({ key, ...parseOpts(String(cfg[key])) }))
-		.filter((d) => d.opts.media !== "cdrom" && d.head !== "none" && !/cloudinit/.test(d.head))
+		.filter((d) => d.opts.media !== "cdrom" && d.head !== "none" && !/cloudinit/.test(d.head) && !d.head.startsWith("/"))
 		.map((d) => ({ key: d.key, volume: d.head, size: sizeBytes(d.opts.size ?? "") }));
 	const order = String(cfg.boot ?? "").replace(/^order=/, "").split(";");
 	const rank = (k: string) => (k === "rootfs" ? -1 : order.includes(k) ? order.indexOf(k) : 99);
@@ -1073,11 +1117,27 @@ export interface NewVm {
 	disk: number;
 	bridge: string;
 	start: boolean;
+	/** Windows' VirtIO drivers' ISO (virtio-win), in a second CD/DVD drive, or "" for none. */
+	drivers?: string;
 }
 
-/** Makes a VM as Proxmox's wizard would by default: VirtIO SCSI, its disk with an I/O thread, a VirtIO network, the guest agent on. */
-export const createVm = (c: Conn, node: string, n: NewVm) =>
-	req<string>(c, "POST", `/nodes/${enc(node)}/qemu`, {
+/** Whether a VM's system is Windows, which boots by UEFI and wants VirtIO's drivers from an ISO. */
+export const windows = (ostype: string) => /^win/.test(ostype);
+
+/** The system an ISO's file name says it installs: Windows 10 or 11, else undefined. */
+export function isoSystem(volid: string): NewVm["ostype"] | undefined {
+	const n = volumeName(volid).toLowerCase();
+	if (/virtio/.test(n) || !/(^|[^a-z])win(dows)?([^a-z]|$)|windows/.test(n)) return undefined;
+	return /win(dows)?[ _.-]?10|w10/.test(n) ? "win10" : "win11";
+}
+
+/**
+ * Makes a VM as Proxmox's wizard would by default: VirtIO SCSI, its disk with an I/O thread, a VirtIO network, the guest agent on.
+ * Windows as the wizard makes it too: UEFI (OVMF) on q35 with an EFI disk, and a TPM for Windows 11, which its setup refuses to install without.
+ */
+export function createVm(c: Conn, node: string, n: NewVm) {
+	const win = windows(n.ostype);
+	return req<string>(c, "POST", `/nodes/${enc(node)}/qemu`, {
 		vmid: n.vmid,
 		name: n.name,
 		ostype: n.ostype,
@@ -1088,11 +1148,17 @@ export const createVm = (c: Conn, node: string, n: NewVm) =>
 		scsihw: "virtio-scsi-single",
 		scsi0: `${n.storage}:${n.disk},iothread=1`,
 		ide2: n.iso ? `${n.iso},media=cdrom` : "none,media=cdrom",
+		ide0: win && n.drivers ? `${n.drivers},media=cdrom` : undefined,
+		bios: win ? "ovmf" : undefined,
+		machine: win ? "q35" : undefined,
+		efidisk0: win ? `${n.storage}:1,efitype=4m,pre-enrolled-keys=1` : undefined,
+		tpmstate0: n.ostype === "win11" ? `${n.storage}:1,version=v2.0` : undefined,
 		net0: `virtio,bridge=${n.bridge},firewall=1`,
 		boot: "order=scsi0;ide2;net0",
 		agent: 1,
 		start: n.start ? 1 : undefined,
 	});
+}
 
 // ---- Firewall ----
 
@@ -1197,6 +1263,8 @@ export interface FirewallRule {
 	dest?: string;
 	iface?: string;
 	comment?: string;
+	/** The rules' digest as this was read: a change sent with it is refused once they've changed since, as positions move. */
+	digest?: string;
 }
 
 export interface FirewallOptions {
@@ -1209,8 +1277,10 @@ const fwBase = (of: FirewallOf) => (of.kind === "cluster" ? "/cluster/firewall" 
 export const firewallRules = (c: Conn, of: FirewallOf) => req<FirewallRule[]>(c, "GET", `${fwBase(of)}/rules`);
 export const firewallOptions = (c: Conn, of: FirewallOf) => req<FirewallOptions>(c, "GET", `${fwBase(of)}/options`);
 export const setFirewall = (c: Conn, of: FirewallOf, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/options`, { enable: enable ? 1 : 0 });
-export const setRule = (c: Conn, of: FirewallOf, pos: number, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/rules/${pos}`, { enable: enable ? 1 : 0 });
-export const deleteRule = (c: Conn, of: FirewallOf, pos: number) => req<null>(c, "DELETE", `${fwBase(of)}/rules/${pos}`);
+/** Turns a rule on or off, by its position: refused where the rules changed since it was read (its digest). */
+export const setRule = (c: Conn, of: FirewallOf, r: Pick<FirewallRule, "pos" | "digest">, enable: boolean) => req<null>(c, "PUT", `${fwBase(of)}/rules/${r.pos}`, { enable: enable ? 1 : 0, digest: r.digest });
+/** Deletes a rule, by its position: refused where the rules changed since it was read (its digest), so it's never the one moved into its place. */
+export const deleteRule = (c: Conn, of: FirewallOf, r: Pick<FirewallRule, "pos" | "digest">) => req<null>(c, "DELETE", `${fwBase(of)}/rules/${r.pos}${r.digest ? `?digest=${enc(r.digest)}` : ""}`);
 export const addRule = (c: Conn, of: FirewallOf, r: { type: "in" | "out"; action: "ACCEPT" | "DROP" | "REJECT"; proto?: string; dport?: string; source?: string; comment?: string }) =>
 	req<null>(c, "POST", `${fwBase(of)}/rules`, { type: r.type, action: r.action, enable: 1, proto: r.proto || undefined, dport: r.dport || undefined, source: r.source || undefined, comment: r.comment || undefined });
 

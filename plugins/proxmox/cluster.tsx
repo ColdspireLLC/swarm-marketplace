@@ -47,9 +47,9 @@ function addRuleDialog(of: api.FirewallOf) {
 			title: of.kind === "cluster" ? "Add a rule to the datacenter" : `Add a rule to ${api.guestName(of.g)}`,
 			body: [
 				<ui.box key="row1" style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
-					{labelled("Direction", <ui.select label="Direction" value={r.type} options={[{ value: "in", label: "Incoming" }, { value: "out", label: "Outgoing" }]} onChange={(v) => void (r.type = v as "in" | "out")} style={{ marginLeft: -8 }} />)}
-					{labelled("Action", <ui.select label="Action" value={r.action} options={[{ value: "ACCEPT", label: "Allow" }, { value: "DROP", label: "Drop" }, { value: "REJECT", label: "Reject" }]} onChange={(v) => void (r.action = v as typeof r.action)} style={{ marginLeft: -8 }} />)}
-					{labelled("Protocol", <ui.select label="Protocol" value={r.proto} options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }, { value: "icmp", label: "ICMP" }, { value: "", label: "Any" }]} onChange={(v) => void (r.proto = v)} style={{ marginLeft: -8 }} />)}
+					{labelled("Direction", <ui.select kind="field" label="Direction" value={r.type} options={[{ value: "in", label: "Incoming" }, { value: "out", label: "Outgoing" }]} onChange={(v) => void (r.type = v as "in" | "out")} />)}
+					{labelled("Action", <ui.select kind="field" label="Action" value={r.action} options={[{ value: "ACCEPT", label: "Allow" }, { value: "DROP", label: "Drop" }, { value: "REJECT", label: "Reject" }]} onChange={(v) => void (r.action = v as typeof r.action)} />)}
+					{labelled("Protocol", <ui.select kind="field" label="Protocol" value={r.proto} options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }, { value: "icmp", label: "ICMP" }, { value: "", label: "Any" }]} onChange={(v) => void (r.proto = v)} />)}
 				</ui.box>,
 				portless ? null : labelled("Port", <ui.field key="dport" value={r.dport} placeholder="22, 80,443 or 8000:8080 (any if empty)" onChange={(v) => void (r.dport = v)} onSubmit={go} />, portsBad ? "Ports are numbers: 22, 80,443, or a range, 8000:8080." : undefined),
 				labelled("From", <ui.field key="source" value={r.source} placeholder="Anywhere, or 192.168.1.0/24" onChange={(v) => void (r.source = v)} onSubmit={go} />),
@@ -109,9 +109,9 @@ export function firewallSection(of: api.FirewallOf): Child {
 								<ui.text style={{ fontWeight: 500, ...line, color: r.enable ? "text" : "text3" }}>{api.ruleText(r)}</ui.text>
 								{r.comment ? <ui.text style={{ ...faint, ...line }}>{r.comment}</ui.text> : null}
 							</ui.box>
-							<ui.toggle tooltip={`${r.enable ? "Turn off" : "Turn on"} ${api.ruleText(r)}`} checked={!!r.enable} disabled={!!f.busy} onChange={(v) => void fwAct(of, `rule:${r.pos}`, (c) => api.setRule(c, of, r.pos, v), v ? "Turned the rule on" : "Turned the rule off")} />
+							<ui.toggle tooltip={`${r.enable ? "Turn off" : "Turn on"} ${api.ruleText(r)}`} checked={!!r.enable} disabled={!!f.busy} onChange={(v) => void fwAct(of, `rule:${r.pos}`, (c) => api.setRule(c, of, r, v), v ? "Turned the rule on" : "Turned the rule off")} />
 							<ui.menu label="" icon="more" kind="ghost" tooltip={`Act on ${api.ruleText(r)}`}>
-								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r.pos), "Deleted the rule"), { keep: "Keep it" })} />
+								<ui.item icon="trash" label="Delete…" danger onClick={() => confirmDialog("Delete this rule?", `${api.ruleText(r)}${r.comment ? ` (${r.comment})` : ""}: it stops applying at once.`, "Delete rule", () => void fwAct(of, `delete:${r.pos}`, (c) => api.deleteRule(c, of, r), "Deleted the rule"), { keep: "Keep it" })} />
 							</ui.menu>
 						</ui.box>
 					)),
@@ -166,7 +166,7 @@ function addToHaDialog() {
 			body: left.length
 				? [
 						<ui.text key="what" style={{ color: "text2" }}>If its node fails, HA starts it on another one. Its disks must be on shared storage (or replicated) for that.</ui.text>,
-						labelled("Guest", <ui.select label="Guest" value={pick.id} options={left.map((g) => ({ value: g.id, label: `${api.guestName(g)} (${g.vmid}, ${g.node})` }))} onChange={(v) => void (pick.id = v)} style={{ marginLeft: -8, alignSelf: "flex-start" }} />),
+						labelled("Guest", <ui.select kind="field" label="Guest" value={pick.id} options={left.map((g) => ({ value: g.id, label: `${api.guestName(g)} (${g.vmid}, ${g.node})` }))} onChange={(v) => void (pick.id = v)} />),
 					]
 				: [<ui.text key="none" style={{ color: "text2" }}>Every guest is managed already.</ui.text>],
 			actions: [

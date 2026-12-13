@@ -31,7 +31,8 @@ export type GuestForm =
 	| { kind: "backup"; storage: string; mode: BackupMode }
 	| { kind: "clone"; newid: string; name: string; full: boolean; target: string }
 	| { kind: "migrate"; target: string }
-	| { kind: "edit"; name: string; cores: string; memory: string; onboot: boolean; tags: string }
+	/** Filled from its configuration once that's read: what it starts with is what Save compares against. Memory in GiB. */
+	| { kind: "edit"; filled: boolean; name: string; cores: number; memory: number; onboot: boolean; tags: string }
 	| { kind: "restore"; volid: string; asNew: boolean; newid: string };
 
 export interface OpenedGuest {
@@ -147,14 +148,23 @@ export const guestById = (id: string) => guests().find((g) => g.id === id);
 export const nodeByName = (n: string) => nodes().find((r) => r.node === n);
 export const clusterName = () => state.cluster.find((c) => c.type === "cluster")?.name ?? "";
 
+/**
+ * Counts the servers shown, as forget() lets one go: a read begun on one that's done once another shows keeps nothing,
+ * or the list would be the last server's guests while what's done on them goes to the new one (two homelabs' nodes are
+ * both pve, and their vmids the same).
+ */
+let epoch = 0;
+
 /** Reads the resources, the cluster's status and its version. */
 export async function readList() {
 	const c = conn();
 	if (!c || state.reading) return;
+	const mine = epoch;
 	state.reading = true;
 	state.at = Date.now();
 	try {
 		const [list, cluster, v] = await Promise.all([api.resources(c), api.clusterStatus(c).catch(() => state.cluster), state.version ? Promise.resolve({ version: state.version }) : api.version(c).catch(() => ({ version: "" }))]);
+		if (mine !== epoch) return;
 		state.list = list;
 		state.cluster = cluster;
 		state.version = v.version;
@@ -165,6 +175,7 @@ export async function readList() {
 		if (!state.ceph.at) void readCeph();
 		if (!state.ha.at) void readHa();
 	} catch (e) {
+		if (mine !== epoch) return;
 		state.err = message(e);
 		state.certificate = e instanceof api.PveError ? e.certificate : "";
 		state.needsCode = e instanceof api.PveError && e.code === "tfa";
@@ -217,11 +228,15 @@ export function stopAll() {
 export async function readTasks() {
 	const c = conn();
 	if (!c) return;
+	const mine = epoch;
 	state.tasksAt = Date.now();
 	try {
-		state.tasks = (await api.tasks(c)).sort((a, b) => b.starttime - a.starttime);
+		const ts = (await api.tasks(c)).sort((a, b) => b.starttime - a.starttime);
+		if (mine !== epoch) return;
+		state.tasks = ts;
 		state.tasksErr = "";
 	} catch (e) {
+		if (mine !== epoch) return;
 		state.tasksErr = message(e);
 	}
 	ui.update();
@@ -639,6 +654,9 @@ export function syncNav() {
 }
 
 export function forget() {
+	epoch++;
+	// What's being read is the last server's: the new one's read starts at once.
+	state.reading = false;
 	state.list = undefined;
 	state.cluster = [];
 	state.version = "";

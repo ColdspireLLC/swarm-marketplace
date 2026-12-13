@@ -1,4 +1,5 @@
 import { expect, test, type Request, type T } from "swarm/test";
+import { configRows } from "./pve";
 
 const TOKEN_ID = "root@pam!swarm";
 const SECRET = "11111111-2222-3333-4444-555555555555";
@@ -46,7 +47,7 @@ async function proxmox(t: T, cluster = "homelab") {
 	const tasks = new Map<string, string>();
 	// Its own copy: a clone adds a guest.
 	const resources = RESOURCES.map((r) => ({ ...r }));
-	const firewalls: Record<string, { enable: number; rules: { type: string; action: string; enable: number; proto?: string; dport?: string; source?: string; comment?: string }[] }> = {};
+	const firewalls: Record<string, { enable: number; rev?: number; rules: { type: string; action: string; enable: number; proto?: string; dport?: string; source?: string; comment?: string }[] }> = {};
 	const ha: { sid: string; state: string }[] = [];
 	// The disks' temperature, as SMART reads it: a test warms them.
 	const heat = { c: 41 };
@@ -107,10 +108,15 @@ async function proxmox(t: T, cluster = "homelab") {
 				if (req.method === "PUT") f.enable = Number(form.get("enable"));
 				return { json: { data: req.method === "PUT" ? null : { enable: f.enable, policy_in: "DROP", policy_out: "ACCEPT" } } };
 			}
+			// As Proxmox: a change sent with the rules' digest is refused once they've changed since.
+			const digest = `rev${f.rev ?? 0}`;
+			const sent = req.method === "DELETE" ? new URLSearchParams(req.query).get("digest") : form.get("digest");
+			if (sent && sent !== digest) return { status: 500, body: "" };
+			if (req.method !== "GET") f.rev = (f.rev ?? 0) + 1;
 			if (req.method === "POST") f.rules.unshift({ type: form.get("type")!, action: form.get("action")!, enable: 1, proto: form.get("proto") ?? undefined, dport: form.get("dport") ?? undefined, source: form.get("source") ?? undefined, comment: form.get("comment") ?? undefined });
 			if (req.method === "PUT") f.rules[Number(fw[3])]!.enable = Number(form.get("enable"));
 			if (req.method === "DELETE") f.rules.splice(Number(fw[3]), 1);
-			return { json: { data: req.method === "GET" ? f.rules.map((r, pos) => ({ ...r, pos })) : null } };
+			return { json: { data: req.method === "GET" ? f.rules.map((r, pos) => ({ ...r, pos, digest })) : null } };
 		}
 		if (p === "/cluster/ha/status/current") return { json: { data: [{ id: "quorum", type: "quorum", quorate: 1, status: "OK" }, { id: "master", type: "master", node: "pve1", status: "pve1 (active)" }, { id: "lrm:pve1", type: "lrm", node: "pve1", status: "active" }, ...ha.map((r) => ({ id: `service:${r.sid}`, type: "service", sid: r.sid, node: "pve1", state: r.state }))] } };
 		if (p === "/cluster/ha/resources") {
@@ -134,7 +140,7 @@ async function proxmox(t: T, cluster = "homelab") {
 			}
 			const kind = new URLSearchParams(req.query).get("content");
 			if (kind === "vztmpl") return { json: { data: content[1] === "local" ? [{ volid: "local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst", size: 120e6, content: "vztmpl" }, { volid: "local:vztmpl/alpine-3.20-default_20240908_amd64.tar.xz", size: 3e6, content: "vztmpl" }] : [] } };
-			if (kind === "iso") return { json: { data: content[1] === "local" ? [{ volid: "local:iso/debian-12.7.0-amd64-netinst.iso", size: 6.5e8, content: "iso" }] : [] } };
+			if (kind === "iso") return { json: { data: content[1] === "local" ? [{ volid: "local:iso/debian-12.7.0-amd64-netinst.iso", size: 6.5e8, content: "iso" }, { volid: "local:iso/Win11_24H2_English_x64.iso", size: 5.8e9, content: "iso" }, { volid: "local:iso/virtio-win-0.1.266.iso", size: 7.1e8, content: "iso" }] : [] } };
 			const vmid = new URLSearchParams(req.query).get("vmid");
 			return { json: { data: list.filter((b) => !vmid || String(b.vmid) === vmid).map((b) => ({ ...b, content: "backup", format: "vma.zst" })) } };
 		}
@@ -155,6 +161,8 @@ async function proxmox(t: T, cluster = "homelab") {
 		const cl = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/clone$/.exec(p);
 		if (cl && req.method === "POST") {
 			const from = resources.find((r) => r.vmid === Number(cl[2]))!;
+			// As Proxmox: a running container's full copy only from a snapshot.
+			if (cl[1] === "lxc" && from.status === "running" && form.get("full") === "1" && !form.get("snapname")) return { status: 500, json: { data: null, message: "Cannot do full clones on a running container without snapshots" } };
 			resources.push({ ...from, id: `${cl[1]}/${form.get("newid")}`, vmid: Number(form.get("newid")), name: form.get("name") ?? form.get("hostname") ?? "", template: 0, status: "stopped" } as (typeof resources)[number]);
 			return started(cl[1] === "qemu" ? "qmclone" : "vzclone", cl[2]!);
 		}
@@ -175,7 +183,8 @@ async function proxmox(t: T, cluster = "homelab") {
 				});
 				for (const k of (form.get("delete") ?? "").split(",").filter(Boolean)) {
 					const v = String(cfg[k] ?? "");
-					if (/^(scsi|virtio|sata|ide|mp)\d+$/.test(k) && !/media=cdrom|cloudinit/.test(v)) cfg[`unused${Object.keys(cfg).filter((x) => /^unused/.test(x)).length}`] = v.split(",")[0]!;
+					// The host's own (a bind mount, a device passed through) leaves nothing behind.
+					if (/^(scsi|virtio|sata|ide|mp)\d+$/.test(k) && !/media=cdrom|cloudinit/.test(v) && !v.startsWith("/")) cfg[`unused${Object.keys(cfg).filter((x) => /^unused/.test(x)).length}`] = v.split(",")[0]!;
 					delete cfg[k];
 				}
 				return req.method === "POST" ? started("qmconfig", "103") : { json: { data: null } };
@@ -252,6 +261,8 @@ async function proxmox(t: T, cluster = "homelab") {
 			if (cmd[0] === "false") return { json: { data: { exited: 1, exitcode: 1, "err-data": "it failed\n" } } };
 			return { json: { data: { exited: 1, exitcode: 0, "out-data": `ran ${cmd.join(" ")}\n` } } };
 		}
+		if (p === "/nodes/pve1/lxc/101/snapshot" && req.method === "POST") return started("vzsnapshot", "101");
+		if (/^\/nodes\/pve1\/lxc\/101\/snapshot\/[^/]+$/.test(p) && req.method === "DELETE") return started("vzdelsnapshot", "101");
 		const rb = /^\/nodes\/pve1\/qemu\/100\/snapshot\/([^/]+)\/rollback$/.exec(p);
 		if (rb && req.method === "POST") return started("qmrollback", "100");
 		const power = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/status\/(start|stop|shutdown|reboot|suspend|resume|reset)$/.exec(p);
@@ -299,8 +310,10 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	expect(show.stdout).toContain("Network (net0): virtio, on vmbr0, firewall");
 	expect(show.stdout).toContain("Snapshots: before-upgrade");
 
-	// A name that's part of two asks which; a whole one doesn't.
+	// Part of a name names none, even where it's part of one alone: it says which it could be.
 	expect((await t.run("show", "we")).stderr).toContain("could be web (100), web-staging (103)");
+	const part = await t.run("show", "staging");
+	expect([part.code, part.stderr.includes("No VM or container is named staging: it could be web-staging (103).")]).toEqual([1, true]);
 
 	const start = await t.run("start", "103");
 	expect(start.code).toBe(0);
@@ -334,6 +347,11 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	const cl = new URLSearchParams(srv.requests.find((r) => r.path.endsWith("/clone"))!.body);
 	expect([cl.get("newid"), cl.get("name"), cl.get("full")]).toEqual(["104", "app", "0"]);
 	expect((await t.run("clone", "web", "--linked")).stderr).toContain("Only a template's clone can be linked.");
+	// A running container, copied from a snapshot taken for it and deleted after.
+	expect((await t.run("clone", "db", "--name", "db2", "--vmid", "120")).stdout).toContain("Made db2 (120) from db.");
+	const ctClone = srv.requests.filter((r) => r.path.includes("/lxc/101/"));
+	expect(ctClone.map((r) => `${r.method} ${r.path.replace(/^.*\/lxc\/101/, "")}`).filter((x) => !x.startsWith("GET"))).toEqual(["POST /snapshot", "POST /clone", "DELETE /snapshot/clone-120"]);
+	expect(new URLSearchParams(ctClone.find((r) => r.path.endsWith("/clone"))!.body).get("snapname")).toBe("clone-120");
 
 	const set = await t.run("set", "web", "--cores", "2", "--tags", "prod, api");
 	expect(set.stdout).toContain("new cores and memory take hold at its next start");
@@ -362,6 +380,14 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	await t.run("firewall-add", "web", "--proto", "tcp", "--port", "443", "--comment", "https");
 	expect((await t.run("firewall", "web")).stdout).toContain("0  on   In ACCEPT tcp port 443  # https");
 	expect((await t.run("firewall-add", "web", "--port", "443")).stderr).toContain("needs its protocol");
+	// One deleted by its position says which it was, read with the rules' digest so it's never one moved into its place.
+	await t.run("firewall-add", "web", "--proto", "udp", "--port", "53");
+	expect((await t.run("firewall-delete", "1", "web")).stdout).toContain("Deleted rule 1: In ACCEPT tcp port 443 # https.");
+	expect(srv.requests.filter((r) => r.method === "DELETE" && r.path.endsWith("/firewall/rules/1")).at(-1)!.query).toContain("digest=rev");
+	expect((await t.run("firewall-delete", "9", "web")).stderr).toContain("No rule is at 9: 0 to 0.");
+	await t.run("firewall-delete", "0", "web");
+	await t.run("firewall-add", "web", "--proto", "tcp", "--port", "443", "--comment", "https");
+	expect((await t.run("suspend", "db")).stderr).toContain("db is a container: only a VM pauses.");
 
 	await t.run("ha-add", "web");
 	expect((await t.run("ha")).stdout).toMatch(/vm:100 +web +started +pve1/);
@@ -476,6 +502,10 @@ test("a guest's hardware from the command line: disks, drives, networks, boot or
 	expect(st.ide0).toBe("local:iso/debian-12.7.0-amd64-netinst.iso,media=cdrom");
 	await t.run("cdrom", "web-staging", "eject");
 	expect(st.ide0).toBe("none,media=cdrom");
+	// Another drive beside it, for a second ISO, leaving it as it was.
+	expect((await t.run("cdrom", "web-staging", "debian", "--add")).stdout).toContain("in web-staging's ide1.");
+	expect([st.ide0, st.ide1]).toEqual(["none,media=cdrom", "local:iso/debian-12.7.0-amd64-netinst.iso,media=cdrom"]);
+	await t.run("drive-remove", "web-staging", "ide1");
 
 	// Networks: one added on another bridge and VLAN; one disconnected and limited, its MAC kept; bad values refused.
 	await t.run("net-add", "web-staging", "--bridge", "vmbr1", "--vlan", "20");
@@ -495,6 +525,17 @@ test("a guest's hardware from the command line: disks, drives, networks, boot or
 	expect(srv.dbCfg.mp0).toBe("local-lvm:vm-101-disk-3,size=16G,mp=/srv/data,backup=1");
 	await t.run("set", "db", "--keyctl", "yes", "--swap", "1024");
 	expect([srv.dbCfg.features, srv.dbCfg.swap]).toEqual(["nesting=1,keyctl=1", "1024"]);
+	// A folder of the host's, bind-mounted: on no storage, it neither grows nor moves, and taking it out leaves nothing.
+	srv.dbCfg.mp5 = "/mnt/media,mp=/media";
+	expect((await t.run("disk-move", "db", "mp5", "local-lvm")).stderr).toContain("the host's /mnt/media, on no storage");
+	expect((await t.run("resize-disk", "db", "+1G", "--disk", "mp5")).stderr).toContain("has no disk mp5");
+	expect((await t.run("disk-detach", "db", "mp5")).stdout).toContain("the host's /mnt/media stays as it is.");
+	expect(Object.keys(srv.dbCfg).filter((k) => /^(mp5|unused)/.test(k))).toEqual([]);
+	// Its cores' limit taken off: it may use all its node's.
+	await t.run("set", "db", "--cores", "0");
+	expect("cores" in srv.dbCfg).toBe(false);
+	expect(configRows("lxc", srv.dbCfg)[0]).toEqual({ label: "CPU", value: "All its node's cores" });
+	srv.dbCfg.cores = 2;
 
 	// The boot order, read and set.
 	expect((await t.run("boot-order", "web-staging")).stdout).toContain("web-staging boots from: scsi0, net0");
@@ -1044,4 +1085,90 @@ test("a lapsed sign-in asks for a code on the page", async (t) => {
 	await w.see("Nodes of lab");
 	// Its new ticket is kept, not asked for again.
 	expect((await t.run("status")).stdout).toContain("cluster lab.");
+});
+
+// A Windows VM, from its ISO: made as Proxmox's wizard makes one, UEFI on q35 with an EFI disk and a TPM, which
+// Windows 11's setup refuses to install without, and virtio-win's ISO beside it for the disk's driver.
+test("a Windows VM from its ISO: UEFI, a TPM, its drivers", async (t) => {
+	const srv = await proxmox(t);
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	await w.resize(1440, 1000);
+	await w.click("Proxmox");
+	await w.see("Nodes of homelab");
+	await w.click("New");
+	await w.click("New virtual machine…");
+	// Its name has the keyboard as it opens.
+	await w.see("No ISO yet");
+	await w.type("win11");
+	await w.click("No ISO yet");
+	await w.click("Win11_24H2_English_x64.iso");
+	// Windows: 4 GiB and 64 GiB at least, its drivers' ISO found, and more disk than its thin storage has free said.
+	await w.see("In a second CD/DVD drive: Windows' setup sees the disk once it loads the driver from it (vioscsi).");
+	await w.see("local-lvm has 5.0 GiB free: the disk is made, but the storage fills once more than that is written to it.");
+	await w.screenshot("proxmox-new-windows");
+	await w.click("Create");
+	await w.see("Created win11 (104), and started it.");
+	const vm = new URLSearchParams(srv.requests.find((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu"))!.body);
+	expect(Object.fromEntries(["ostype", "bios", "machine", "efidisk0", "tpmstate0", "ide0", "ide2", "memory", "scsi0"].map((k) => [k, vm.get(k)]))).toEqual({
+		ostype: "win11",
+		bios: "ovmf",
+		machine: "q35",
+		efidisk0: "local-lvm:1,efitype=4m,pre-enrolled-keys=1",
+		tpmstate0: "local-lvm:1,version=v2.0",
+		ide0: "local:iso/virtio-win-0.1.266.iso,media=cdrom",
+		ide2: "local:iso/Win11_24H2_English_x64.iso,media=cdrom",
+		memory: "4096",
+		scsi0: "local-lvm:64,iothread=1",
+	});
+
+	// The same from the command line: Windows as its ISO's name says, its drivers found; Linux none of it.
+	expect((await t.run("create", "vm", "win2", "--iso", "Win11", "--vmid", "110")).stdout).toContain("Made win2 (110) on pve1.");
+	const cli = new URLSearchParams(srv.requests.filter((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu")).at(-1)!.body);
+	expect([cli.get("ostype"), cli.get("bios"), cli.get("tpmstate0"), cli.get("ide0")]).toEqual(["win11", "ovmf", "local-lvm:1,version=v2.0", "local:iso/virtio-win-0.1.266.iso,media=cdrom"]);
+	await t.run("create", "vm", "deb", "--iso", "debian", "--vmid", "111");
+	const linux = new URLSearchParams(srv.requests.filter((r) => r.method === "POST" && r.path.endsWith("/nodes/pve1/qemu")).at(-1)!.body);
+	expect([linux.get("ostype"), linux.get("bios"), linux.get("efidisk0"), linux.get("ide0")]).toEqual(["l26", null, null, null]);
+});
+
+// A container's Hardware: a folder of the host's bind-mounted, which neither grows nor moves and is only taken out,
+// and no cores set, which is all its node's, set back to some and to all again.
+test("a container's bind mount, and all its node's cores", async (t) => {
+	const srv = await proxmox(t);
+	srv.dbCfg.mp0 = "/mnt/media,mp=/media";
+	delete srv.dbCfg.cores;
+	await t.set("servers", JSON.stringify([tokenServer("s1", "homelab", srv.url)]));
+	await t.set("secrets", JSON.stringify({ s1: { secret: SECRET } }));
+	const w = await t.window();
+	await w.resize(1440, 1000);
+	await w.click("Proxmox");
+	await w.click("VMs & containers");
+	await w.click("db, Running");
+	await w.click("Hardware");
+	await w.see("All pve1's cores");
+	await w.see("The host's /mnt/media · at /media");
+	await w.click("Act on mp0");
+	await w.see("Remove…");
+	expect(await w.has("Grow…")).toBe(false);
+	await w.screenshot("proxmox-bind-mount");
+	await w.click("Remove…");
+	await w.see("The host's folder /mnt/media stays as it is, with what's in it: only db's mount of it goes. It's running: it lets go of it when it can.");
+	await w.click("Remove");
+	await w.see("Took mp0 out of db.");
+	expect(Object.keys(srv.dbCfg).filter((k) => /^(mp0|unused)/.test(k))).toEqual([]);
+
+	await w.click("Edit processor and memory");
+	await w.click("All pve1's cores, as many as it has");
+	await w.see("Cores");
+	await w.screenshot("proxmox-container-cores");
+	await w.click("Save");
+	await w.see("Saved db's processor and memory.");
+	expect(srv.dbCfg.cores).toBe("16");
+	await w.click("Edit processor and memory");
+	await w.click("All pve1's cores, as many as it has");
+	await w.click("Save");
+	await t.until(() => !("cores" in srv.dbCfg), { what: "its cores taken off" });
+	await w.gone("All pve1's cores, as many as it has");
+	await w.see("All pve1's cores");
 });
