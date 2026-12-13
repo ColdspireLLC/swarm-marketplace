@@ -111,7 +111,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/proxmox",
-          "range": "^0.6.0",
+          "range": "^0.7.0",
           "tagPrefix": "proxmox/"
         }
       },
