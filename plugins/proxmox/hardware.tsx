@@ -270,6 +270,7 @@ function growDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 	const known = Number.isFinite(d.size);
 	// Grown by so much, or to a size: the size it ends at, the math done.
 	const f = { how: "by" as "by" | "to", by: 8, to: known ? Math.ceil(d.size / GiB) + 8 : 8 };
+	void readOffer(g.node);
 	hwDialog("hw-grow", o, () => {
 		const to = f.how === "to";
 		const n = to ? f.to : f.by;
@@ -279,12 +280,20 @@ function growDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 		const end = "error" in grow ? NaN : grow.bytes;
 		const hint = "error" in grow ? (intIn(n, 1, 1024 * 1024) ? `It's ${api.bytes(d.size)} already: say a bigger size.` : undefined) : !known ? undefined : to ? `${api.bytes(end - d.size)} more than its ${api.bytes(d.size)}.` : `From ${api.bytes(d.size)} to ${api.bytes(end)}.`;
 		const label = to ? "Its new size" : "Grow it by";
+		// More than its storage has free: thin storage takes it, and fills
+		// once that much is written; thick storage refuses it.
+		const r = offerOf(g);
+		const store = ((g.type === "lxc" ? r?.rootDisks : r?.imageDisks) ?? []).find((s) => s.storage === d.storage);
+		const short = ok && known && store?.avail !== undefined && end - d.size > store.avail;
+		const thin = /^(lvmthin|zfspool|rbd|dir|nfs|cifs|glusterfs|btrfs)$/.test(store?.type ?? "");
+		const room = short ? note(thin ? `${d.storage} has ${api.bytes(store!.avail)} free: the disk grows, but the storage fills once more than that is written to it.` : `${d.storage} has ${api.bytes(store!.avail)} free: Proxmox refuses to grow it past that.`, thin ? "amber" : "red") : null;
 		return {
-			title: `Grow ${hw.driveName(d)}`,
+			title: `Grow ${d.kind === "root" ? "the root disk" : d.key}`,
 			body: [
 				<ui.segmented key="how" label="Grow it" value={f.how} options={[{ value: "by", label: "By an amount" }, { value: "to", label: "To a size" }]} onChange={(v) => void (f.how = v as typeof f.how)} style={{ alignSelf: "flex-start" }} />,
 				// Whole GiB, any of them: the arrows step one.
 				labelled(label, <ui.number key={f.how} label={to ? `${d.key}'s new size` : `Grow ${d.key} by`} value={n} min={to && known ? Math.floor(d.size / GiB) + 1 : 1} step={1} unit="GiB" onChange={(v) => void (to ? (f.to = v) : (f.by = v))} />, hint, !ok && !!hint),
+				room,
 				note("A disk only grows: it can't be made smaller after."),
 				g.type === "qemu" ? note("Its partition and filesystem grow too where cloud-init's growpart runs, at its next boot; else grow them inside it (growpart, resize2fs).") : note("Its filesystem grows with it."),
 			],

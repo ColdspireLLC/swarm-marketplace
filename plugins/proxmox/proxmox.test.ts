@@ -746,7 +746,12 @@ test("a VM's hardware, changed on its page, and the VM deleted", async (t) => {
 	await w.type("512");
 	await w.key("Enter");
 	await w.see("404 GiB more than its 108 GiB.");
+	// More than its thin storage has free: it says so, and still grows it.
+	await w.see("local-lvm has 5.0 GiB free: the disk grows, but the storage fills once more than that is written to it.");
 	await w.screenshot("proxmox-grow-disk-to");
+	await w.resize(390, 844);
+	await w.screenshot("proxmox-grow-disk-to-phone");
+	await w.resize(1440, 1800);
 	await w.click("Grow");
 	await w.see("Grew web-staging's scsi1 to 512 GiB.");
 	expect(st.scsi1).toBe("local-lvm:vm-103-disk-1,size=512G");
