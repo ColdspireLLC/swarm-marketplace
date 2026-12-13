@@ -7,34 +7,16 @@
 // its crew show once, in their place; turned off, the plugin's claim runs
 // out, and they're threads in the list again.
 import { rpc, ui, type Child } from "swarm";
-import { crew, needsYou, own, standing, type Member } from "./crew";
+import { crew, learnWakes, needsYou, type Member } from "./crew";
 import { openForm } from "./form";
 import { needCount } from "./page";
-import { BotAvatar, crewLine, line, moodOf, NAV, setPhone } from "./parts";
+import { BotAvatar, Dot, line, moodOf, NAV, setPhone, statusLine, tagOf, toneColor } from "./parts";
 import { bots, type Bot } from "./store";
 
 /** How often the claim on the bots' threads is made again: well within the list's CLAIM_FOR. */
 export const CLAIM_EVERY = 60_000;
 
 const view = ui.store({ folded: false });
-
-/** What a bot is up to, in a few words, and its colour. */
-function doing(b: Bot): { text: string; color: "amber" | "accent" | "text3" | "red" } {
-	const mood = moodOf(b);
-	if (mood === "gone") return { text: "Its thread is gone", color: "red" };
-	if (mood === "needs") {
-		const n = needCount(b);
-		return { text: n === 1 ? "Needs you" : `${n} things need you`, color: "amber" };
-	}
-	const list = crew.get(b.id) ?? [];
-	if (mood === "working") {
-		const o = own.get(b.id);
-		const busy = list.filter((m) => !m.archived && standing(m).tone === "accent").length;
-		return { text: busy ? `${busy} crew working` : o && standing(o).tone === "accent" ? "Thinking…" : crewLine(list), color: "accent" };
-	}
-	const open = list.filter((m) => !m.archived).length;
-	return { text: [b.role, open ? `${open} crew` : ""].filter(Boolean).join(" · ") || "Idle", color: "text3" };
-}
 
 function rank(b: Bot): number {
 	const m = moodOf(b);
@@ -43,8 +25,9 @@ function rank(b: Bot): number {
 
 function row(b: Bot, selected: string, compact: boolean): Child {
 	const on = selected === b.thread;
-	const d = doing(b);
+	const d = statusLine(b, true);
 	const n = needCount(b);
+	void learnWakes(b);
 	return (
 		<ui.pressable
 			key={b.id}
@@ -66,11 +49,11 @@ function row(b: Bot, selected: string, compact: boolean): Child {
 			<BotAvatar avatar={b.avatar} size={compact ? 36 : 30} mood={moodOf(b)} hold={"b:" + b.id} />
 			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 }}>
 				<ui.text style={{ fontWeight: 500, ...line }}>{b.name}</ui.text>
-				<ui.text style={{ fontSize: "small", color: d.color, ...line }}>{d.text}</ui.text>
+				<ui.text style={{ fontSize: "small", color: toneColor(d.tone), ...line }}>{d.text}</ui.text>
 			</ui.box>
-			{n > 1 ? (
+			{n ? (
 				<ui.box style={{ minWidth: 18, height: 18, borderRadius: 9, paddingLeft: 5, paddingRight: 5, backgroundColor: "amber", alignItems: "center", justifyContent: "center" }}>
-					<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "#1a1206" }}>{String(n)}</ui.text>
+					<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "bg" }}>{String(n)}</ui.text>
 				</ui.box>
 			) : null}
 		</ui.pressable>
@@ -80,21 +63,20 @@ function row(b: Bot, selected: string, compact: boolean): Child {
 /** The crew a bot's row shows under it, the rest a "more" that opens its page. */
 export const CREW_SHOWN = 5;
 
-const rankMember = (m: Member) => (needsYou(m) ? 0 : standing(m).tone === "accent" ? 1 : 2);
+const rankMember = (m: Member) => ["amber", "red", "accent", "green", "muted"].indexOf(tagOf(m).tone);
 
 /** A crew thread under its bot: how it stands, as a dot (a spinner while it works), and its title; it opens the thread. */
 function crewRow(m: Member, selected: string, compact: boolean): Child {
-	const s = standing(m);
-	const dot = s.tone === "amber" ? "amber" : s.tone === "red" ? "red" : s.tone === "green" ? "green" : "text3";
+	const s = tagOf(m);
 	return (
 		<ui.pressable
 			key={m.id}
-			label={`${m.title}: ${s.label}`}
+			label={`${m.title}: ${s.text}`}
 			checked={selected === m.id}
 			onClick={() => ui.openThread(m.id)}
 			style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: compact ? 44 : 28, paddingLeft: compact ? 60 : 48, paddingRight: 8, borderRadius: compact ? 10 : "control", hover: { backgroundColor: "hover" }, active: { backgroundColor: "hover" }, checked: { backgroundColor: "selected" }, transition: { duration: 110, colors: true } }}>
 			<ui.box style={{ width: 12, alignItems: "center", flexShrink: 0 }}>
-				{s.tone === "accent" ? <ui.spinner tone="accent" /> : <ui.box style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot }} />}
+				<Dot tone={s.tone === "muted" ? "idle" : s.tone} size={6} />
 			</ui.box>
 			<ui.text style={{ fontSize: "small", color: needsYou(m) ? "text" : "text2", fontWeight: needsYou(m) ? 500 : 400, ...line }}>{m.title}</ui.text>
 		</ui.pressable>

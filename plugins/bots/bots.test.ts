@@ -172,8 +172,8 @@ test("who may do what, and the webhook", async (t) => {
 // its page then shows it, and the sidebar lists it over the threads, once:
 // the thread list leaves its thread out of its own rows. Customize
 // changes its name, role and look; Chat opens its thread.
-// About 20 s: the harness's scroll and drag are tens of frames of the whole
-// studio each, and the colour's drag is what shows the picker works.
+// About 20 s: the harness's drag is tens of frames of the whole studio,
+// and the colour's drag is what shows the picker works.
 test("making a bot on the page, and the sidebar", async (t) => {
 	const other = await t.thread("say Here.");
 	await other.idle();
@@ -186,14 +186,16 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await w.see("What it's for");
 	// Its look is made in the studio, and handed back to the form on Done. Each choice waits for what it changes: the plugin draws avatars in the background, and a click lands a moment later.
 	await w.click("Customize");
-	await w.see("At rest, between jobs");
+	await w.see("Resting");
 	await w.click("Star");
 	await w.see("A plush star with a beanie");
+	await w.click("Colour and finish");
+	await w.see("Tone");
 	await w.click("Pink");
 	await w.see("A plush pink star with a beanie");
 	await w.screenshot("bots-studio", { delay: 800 });
 	await w.click("Done");
-	await t.until(async () => !(await w.texts()).includes("At rest, between jobs"), { what: "the studio closed" });
+	await t.until(async () => !(await w.texts()).includes("Resting"), { what: "the studio closed" });
 	await w.see("A plush pink star with a beanie");
 	await w.screenshot("bots-form");
 	await w.click("Make Sweep");
@@ -214,8 +216,9 @@ test("making a bot on the page, and the sidebar", async (t) => {
 	await t.until(async () => !(await w.texts()).includes("A plush pink ghost with a beanie"), { what: "the ghost undone" });
 	await w.click("Redo");
 	await w.see("A plush pink ghost with a beanie");
-	// A colour of its own: one scroll brings its swatch and its picker into view (a scroll is forty frames of the whole studio); the hue dragged along its bar, chosen as it lets go.
-	await w.scroll("Shape", 0, 400);
+	// A colour of its own, on the colour's tab: the hue dragged along its bar, chosen as it lets go.
+	await w.click("Colour and finish");
+	await w.see("Tone");
 	await w.click("A colour of its own");
 	await w.see("Drag, or type a hex");
 	await w.drag("Hue", "Saturation and brightness");
@@ -229,7 +232,6 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	// In the sidebar, over the threads: once, as itself.
 	await w.show(other);
-	await w.see("Janitor");
 	await t.until(async () => (await w.texts()).filter((x) => x === "Sweep").length === 1, { what: "Sweep listed once" });
 	await w.screenshot("bots-sidebar");
 	await w.dark(true);
@@ -238,7 +240,7 @@ test("making a bot on the page, and the sidebar", async (t) => {
 
 	await w.click("Sweep");
 	await w.panel(b.thread, "crew");
-	await w.see("None at work");
+	await w.see("No crew yet");
 	await w.screenshot("bots-panel");
 });
 

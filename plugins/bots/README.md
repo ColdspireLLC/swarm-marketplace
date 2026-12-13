@@ -87,14 +87,14 @@ work, and keeps rules and notes on how it's done.
 
   It's made in a studio (`look.tsx`), a dialog the bot's page (Customize)
   and the form that makes one both open: the character on a stage beside
-  its choices, so what a choice does shows as it's made; the stage also
-  shows it at work, needing you or asleep, as Bots will (round buttons on
-  its floor). Shuffle makes a whole new look, each part's dice a new one
-  of that part (`shuffled`); Undo, Redo, and back to how it was. Its
-  choices are one scroll beside the stage, in five parts (shape, colour
-  and finish, head, face, what it wears), every one a picture of what it
-  is, named under it where the picture can't say (tone, material, fur):
-  no pills of words.
+  its choices, so what a choice does shows as it's made; the stage, a
+  light of its colour from above, also shows it working, needing you or
+  asleep, as Bots will (named under it). Shuffle makes a whole new look,
+  each part's dice a new one of that part (`shuffled`); Undo, Redo, and
+  back to how it was. Its choices are beside the stage, a part at a time
+  (shape, colour and finish, head, face, what it wears: tabs), every one
+  a picture of what it is, named under it where the picture can't say
+  (tone, material, fur): no pills of words.
 
   Nothing in it waits, and nothing in it is soft:
 
@@ -226,6 +226,20 @@ work, and keeps rules and notes on how it's done.
   out of its own rows and never archives them by itself. A bot shows
   once, as itself. Turned off, the claim runs out within three minutes,
   and they're threads in the list again.
+- **What a bot is up to is what Swarm tells of its threads** (`statusLine`,
+  `tagOf` in `parts.tsx`): a thread's state, what it waits on the user
+  for (`waiting`: permission, a question, a plan), its title, its
+  request, and when Automations next wakes the bot. Never a count or a
+  sentence the plugin can't stand behind. "Needs you", over the bots,
+  names the kind of wait and the thread, never what it asks: that's the
+  thread's to show. A crew row has one tag; green is only a request left
+  to merge. A bot's chat says only how many of its threads need you, and
+  only while some do (its Crew panel has the rest).
+- **A bot's page** (`page.tsx`): who it is, a line of counts, Chat and
+  Customize; then its tabs: Crew, Rules & notes, Schedules, Ways in.
+  The form that makes one (`form.tsx`) is one column that fits a
+  laptop's screen: its look on a stage, the personas under it (named on
+  hover), its name, what it's for, and where and how it works.
 - **A bot is a thread** (`bots.ts`). Making one spawns a thread in its own
   worktree, marked with the bot's id in its metadata. Its first message
   is what it's for, which is what the timeline shows. A thread you have
