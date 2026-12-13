@@ -105,7 +105,6 @@ const labelled = (label: string, child: Child, hint?: string): Child => (
 );
 
 /** A select at the start of its line, its words in line with its label. */
-const pick = { alignSelf: "flex-start" as const, marginLeft: -8 };
 
 const fieldError = (text: string): Child => <ui.text style={{ fontSize: "small", color: "red" }}>{text}</ui.text>;
 
@@ -129,11 +128,10 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				: read && !stores.length
 					? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
 					: [
-						labelled("To", read ? <ui.select style={pick} label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
+						labelled("To", read ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
 						labelled(
 							"Mode",
-							<ui.select
-								style={pick}
+							<ui.select kind="field"
 								label="Mode"
 								value={f.mode}
 								options={[
@@ -163,7 +161,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				</ui.box>,
 				idErr ? fieldError(idErr) : null,
 				nameErr ? fieldError(nameErr) : null,
-				targets.length > 1 ? labelled("On", <ui.select style={pick} label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n === g.node ? `${n} (where it is)` : n }))} onChange={(v) => void (f.target = v)} />) : null,
+				targets.length > 1 ? labelled("On", <ui.select kind="field" label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n === g.node ? `${n} (where it is)` : n }))} onChange={(v) => void (f.target = v)} />) : null,
 				g.template
 					? <ui.checkbox key="full" label="A full copy, apart from the template's disks" checked={f.full} onChange={(v) => void (f.full = v)} />
 					: <ui.text key="full" style={{ fontSize: "small", color: "text3" }}>{running && g.type === "lxc" ? "A full copy of its disks, from a snapshot taken for it as it runs and deleted after: it takes as long as copying them." : `A full copy of its disks${running ? ", taken as it runs" : ""}: it takes as long as copying them.`}</ui.text>,
@@ -188,7 +186,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		return formCard(
 			`Move ${name} to another node`,
 			[
-				labelled("To", <ui.select style={pick} label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n }))} onChange={(v) => void (f.target = v)} />),
+				labelled("To", <ui.select kind="field" label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n }))} onChange={(v) => void (f.target = v)} />),
 				<ui.text key="how" style={{ fontSize: "small", color: "text3" }}>
 					{running ? (g.type === "qemu" ? "It moves as it runs: its memory, then its local disks, are copied over while it keeps serving." : "It stops, moves, and starts again there.") : "Its configuration and local disks are copied over."}
 				</ui.text>,

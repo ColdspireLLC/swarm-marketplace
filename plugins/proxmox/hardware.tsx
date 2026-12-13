@@ -36,7 +36,6 @@ const pair = (...kids: Child[]): Child => (
 		))}
 	</ui.box>
 );
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 const note = (text: string, tone: "amber" | "text3" | "red" = "text3"): Child => <ui.text key={text} style={{ fontSize: "small", color: tone }}>{text}</ui.text>;
 const intIn = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
 
@@ -193,7 +192,7 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 						)
 					: null,
 				vm
-					? labelled("CPU type", <ui.select label="CPU type" value={f.cpu} options={[...new Set([...CPU_TYPES, cpu0])].map((t) => ({ value: t, label: t === "host" ? "host (all the node's CPU has)" : t }))} onChange={(v) => void (f.cpu = v)} style={pick} />, f.cpu === "host" ? "Fastest, but it can't move live to a node with another CPU." : "x86-64-v2-AES moves between most nodes; host is fastest.")
+					? labelled("CPU type", <ui.select kind="field" label="CPU type" value={f.cpu} options={[...new Set([...CPU_TYPES, cpu0])].map((t) => ({ value: t, label: t === "host" ? "host (all the node's CPU has)" : t }))} onChange={(v) => void (f.cpu = v)} />, f.cpu === "host" ? "Fastest, but it can't move live to a node with another CPU." : "x86-64-v2-AES moves between most nodes; host is fastest.")
 					: null,
 				labelled("CPU limit", <ui.number label="CPU limit" value={f.limit} min={0} max={most} step={0.5} unit="cores" onChange={(v) => void (f.limit = v)} />, "0 for none: it may use all its cores."),
 				labelled("Memory", <ui.number label="Memory" value={f.memory} min={0.25} step={0.25} unit="GiB" onChange={(v) => void (f.memory = v)} />),
@@ -250,13 +249,13 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 			title: lxc ? `Add a mount point to ${api.guestName(g)}` : `Add a disk to ${api.guestName(g)}`,
 			body: [
 				pair(
-					labelled("Storage", r ? <ui.select label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone(), r && !stores.length ? `${g.node} has no storage for ${lxc ? "containers" : "VM disks"}.` : undefined, !!r && !stores.length),
+					labelled("Storage", r ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone(), r && !stores.length ? `${g.node} has no storage for ${lxc ? "containers" : "VM disks"}.` : undefined, !!r && !stores.length),
 					labelled("Size", <ui.number label="Size" value={f.gib} min={1} step={1} unit="GiB" onChange={(v) => void (f.gib = v)} />),
 				),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
 				lxc
 					? labelled("Mount it at", <ui.field key="mp" value={f.path} placeholder="/mnt/data" onChange={(v) => void (f.path = v)} />, slot ? `As ${slot}.` : undefined)
-					: labelled("Bus", <ui.select label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} style={pick} />, slot ? `As ${slot}.` : undefined),
+					: labelled("Bus", <ui.select kind="field" label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} />, slot ? `As ${slot}.` : undefined),
 				!lxc && f.bus !== "virtio" ? <ui.checkbox key="ssd" label="Say it's an SSD" checked={f.ssd} onChange={(v) => void (f.ssd = v)} /> : null,
 				!lxc ? <ui.checkbox key="discard" label="Pass TRIM on (discard), so thin storage frees what it deletes" checked={f.discard} onChange={(v) => void (f.discard = v)} /> : null,
 				ioOk ? <ui.checkbox key="io" label="An I/O thread of its own" checked={f.iothread} onChange={(v) => void (f.iothread = v)} /> : null,
@@ -324,7 +323,7 @@ function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 		return {
 			title: `Move ${hw.driveName(d)}`,
 			body: [
-				labelled("To", r ? <ui.select label="To" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone(), r && !stores.length ? `${g.node} has no other storage for it.` : `From ${d.storage}${Number.isFinite(d.size) ? `, ${api.bytes(d.size)}` : ""}.`, !!r && !stores.length),
+				labelled("To", r ? <ui.select kind="field" label="To" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone(), r && !stores.length ? `${g.node} has no other storage for it.` : `From ${d.storage}${Number.isFinite(d.size) ? `, ${api.bytes(d.size)}` : ""}.`, !!r && !stores.length),
 				<ui.checkbox key="del" label={`Delete the copy left on ${d.storage}`} checked={f.del} onChange={(v) => void (f.del = v)} />,
 				!f.del ? note("It's kept as an unused disk, to attach again or delete.") : null,
 				!stopped ? note(`${api.guestName(g)} is running: a container's volumes move only while it's stopped.`, "red") : g.type === "qemu" && g.status === "running" ? note("It moves as the VM runs.") : null,
@@ -368,7 +367,7 @@ function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 				!lxc ? <ui.checkbox key="discard" label="Pass TRIM on (discard)" checked={f.discard} onChange={(v) => void (f.discard = v)} /> : null,
 				!lxc && hw.iothreadOk(cfg, bus) ? <ui.checkbox key="io" label="An I/O thread of its own" checked={f.iothread} onChange={(v) => void (f.iothread = v)} /> : null,
 				!lxc
-					? labelled("Cache", <ui.select label="Cache" value={f.cache} options={[{ value: "none", label: "None (safest)" }, { value: "writeback", label: "Write back (faster; a power cut can lose the last writes)" }, { value: "writethrough", label: "Write through" }, { value: "directsync", label: "Direct sync" }, { value: "unsafe", label: "Unsafe (fastest; for scratch disks)" }]} onChange={(v) => void (f.cache = v as typeof f.cache)} style={pick} />)
+					? labelled("Cache", <ui.select kind="field" label="Cache" value={f.cache} options={[{ value: "none", label: "None (safest)" }, { value: "writeback", label: "Write back (faster; a power cut can lose the last writes)" }, { value: "writethrough", label: "Write through" }, { value: "directsync", label: "Direct sync" }, { value: "unsafe", label: "Unsafe (fastest; for scratch disks)" }]} onChange={(v) => void (f.cache = v as typeof f.cache)} />)
 					: null,
 				err ? note(err, "red") : null,
 				!lxc && g.status === "running" && Object.keys(o2).length ? note("It's running: these take hold at its next start.", "amber") : null,
@@ -390,7 +389,7 @@ function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 			body: [
 				lxc
 					? labelled("Mount it at", <ui.field key="mp" value={f.path} placeholder="/mnt/data" onChange={(v) => void (f.path = v)} />, bad ? "A path is absolute, as /mnt/data." : slot ? `As ${slot}.` : undefined, bad)
-					: labelled("Bus", <ui.select label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} style={pick} />, slot ? `As ${slot}.` : `Every ${f.bus.toUpperCase()} slot is taken.`, !slot),
+					: labelled("Bus", <ui.select kind="field" label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} />, slot ? `As ${slot}.` : `Every ${f.bus.toUpperCase()} slot is taken.`, !slot),
 			],
 			submit: { label: "Attach", busy: "Attaching…", disabled: !slot || (lxc && (!f.path.trim() || bad)), run: () => void change(g, o, d.key, `Attaching ${d.key}`, (c) => hw.attachUnused(c, g, cfg, d, { bus: f.bus, path: f.path }), `Attached ${d.volume} as ${slot}`, () => closeDialog("hw-attach")) },
 		};
@@ -408,7 +407,7 @@ function isoDialog(g: Guest, o: OpenedGuest, d?: hw.Drive) {
 		return {
 			title: d ? `Put an ISO in ${d.key}` : `Add a CD/DVD drive to ${api.guestName(g)}`,
 			body: [
-				labelled("ISO", r ? <ui.select label="ISO" value={f.iso} options={isos.map((v) => ({ value: v.volid, label: `${api.volumeName(v.volid)}${v.size ? ` (${api.bytes(v.size)})` : ""}` }))} onChange={(v) => void (f.iso = v)} style={pick} /> : pickBone(260), r && !isos.length ? `${g.node} has no ISO images: upload one in Proxmox, or download one to its storage.` : undefined, !!r && !isos.length),
+				labelled("ISO", r ? <ui.select kind="field" label="ISO" value={f.iso} options={isos.map((v) => ({ value: v.volid, label: `${api.volumeName(v.volid)}${v.size ? ` (${api.bytes(v.size)})` : ""}` }))} onChange={(v) => void (f.iso = v)} /> : pickBone(260), r && !isos.length ? `${g.node} has no ISO images: upload one in Proxmox, or download one to its storage.` : undefined, !!r && !isos.length),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
 				g.status === "running" ? note(d ? "It shows in the VM at once, as a disc put in." : "The drive is added at its next start: a running VM takes no new IDE or SATA drive.") : null,
 			],
@@ -427,7 +426,7 @@ function cloudInitDriveDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Add a cloud-init drive to ${api.guestName(g)}`,
 			body: [
-				labelled("Storage", r ? <ui.select label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone()),
+				labelled("Storage", r ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone()),
 				note("A cloud image reads its user, SSH keys and network from it as it boots: set them under Cloud-init, once it's added."),
 			],
 			submit: { label: "Add drive", busy: "Adding…", disabled: !f.storage, run: () => void change(g, o, "cloudinit", "Adding the cloud-init drive", (c) => hw.addCloudInitDrive(c, g, o.config ?? {}, f.storage), `Gave ${api.guestName(g)} a cloud-init drive`, () => closeDialog("hw-ci-drive")) },
@@ -564,8 +563,8 @@ function netDialog(g: Guest, o: OpenedGuest, n?: hw.Net) {
 			title: n ? `${n.key} of ${api.guestName(g)}` : `Add a network to ${api.guestName(g)}`,
 			body: [
 				pair(
-					lxc ? labelled("Name", <ui.field key="name" value={f.name} placeholder="eth0" onChange={(v) => void (f.name = v)} />) : labelled("Card", <ui.select label="Card" value={f.model} options={hw.MODELS} onChange={(v) => void (f.model = v)} style={pick} />),
-					labelled("Bridge", r ? <ui.select label="Bridge" value={f.bridge} options={bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} style={pick} /> : pickBone(90)),
+					lxc ? labelled("Name", <ui.field key="name" value={f.name} placeholder="eth0" onChange={(v) => void (f.name = v)} />) : labelled("Card", <ui.select kind="field" label="Card" value={f.model} options={hw.MODELS} onChange={(v) => void (f.model = v)} />),
+					labelled("Bridge", r ? <ui.select kind="field" label="Bridge" value={f.bridge} options={bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} /> : pickBone(90)),
 				),
 				pair(labelled("VLAN", <ui.field key="vlan" value={f.tag} placeholder="None" onChange={(v) => void (f.tag = v.trim())} />), labelled("Rate limit", <ui.field key="rate" value={f.rate} placeholder="None (MB/s)" onChange={(v) => void (f.rate = v.trim())} />)),
 				lxc
@@ -659,7 +658,7 @@ function pciDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Pass a PCI device through to ${api.guestName(g)}`,
 			body: [
-				labelled("Device", p?.rows ? <ui.select label="Device" value={f.device} options={choices.map((r) => ({ value: r.id, label: label(r) }))} onChange={(v) => void (f.device = v)} style={pick} /> : pickBone(280), p?.rows && !choices.length ? `${g.node} has no device to pass through: its IOMMU may be off (intel_iommu=on or amd_iommu=on).` : dev ? `${dev.vendor_name ?? ""}, IOMMU group ${dev.iommugroup}${dev.mapping ? `, mapping ${dev.mapping}` : ""}.` : undefined, !!p?.rows && !choices.length),
+				labelled("Device", p?.rows ? <ui.select kind="field" label="Device" value={f.device} options={choices.map((r) => ({ value: r.id, label: label(r) }))} onChange={(v) => void (f.device = v)} /> : pickBone(280), p?.rows && !choices.length ? `${g.node} has no device to pass through: its IOMMU may be off (intel_iommu=on or amd_iommu=on).` : dev ? `${dev.vendor_name ?? ""}, IOMMU group ${dev.iommugroup}${dev.mapping ? `, mapping ${dev.mapping}` : ""}.` : undefined, !!p?.rows && !choices.length),
 				p?.err ? problem(p.err) : null,
 				<ui.checkbox key="all" label="Every function of it (a GPU's audio beside it)" checked={f.all} onChange={(v) => void (f.all = v)} />,
 				<ui.checkbox key="pcie" label="As PCI-Express" checked={f.pcie} onChange={(v) => void (f.pcie = v)} />,
@@ -851,13 +850,13 @@ function optionsDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Options of ${api.guestName(g)}`,
 			body: [
-				labelled("It runs", <ui.select label="It runs" value={f.ostype} options={[...api.osTypes(g.type), ...(api.osTypes(g.type).some((x) => x.value === was.ostype) ? [] : [{ value: was.ostype, label: was.ostype }])]} onChange={(v) => void (f.ostype = v)} style={pick} />, "Proxmox tunes what it emulates for it."),
+				labelled("It runs", <ui.select kind="field" label="It runs" value={f.ostype} options={[...api.osTypes(g.type), ...(api.osTypes(g.type).some((x) => x.value === was.ostype) ? [] : [{ value: was.ostype, label: was.ostype }])]} onChange={(v) => void (f.ostype = v)} />, "Proxmox tunes what it emulates for it."),
 				pair(
 					labelled("Start order", <ui.number label="Start order" value={f.order} min={0} step={1} onChange={(v) => void (f.order = v)} />, "1 first; 0 for any."),
 					labelled("Wait after", <ui.number label="Wait after" value={f.up} min={0} step={5} unit="s" onChange={(v) => void (f.up = v)} />, "Before the next starts."),
 				),
 				labelled("Time to shut down", <ui.number label="Time to shut down" value={f.down} min={0} step={30} unit="s" onChange={(v) => void (f.down = v)} />, "As its node shuts down, before it's stopped; 0 for Proxmox's own."),
-				vm ? labelled("Machine", <ui.select label="Machine" value={f.machine} options={[{ value: "q35", label: "q35 (PCI-Express)" }, { value: "i440fx", label: "i440fx" }]} onChange={(v) => void (f.machine = v)} style={pick} />, machine && g.status === "running" ? "It changes when it's next shut down and started." : machine && /windows|win/.test(String(cfg.ostype ?? "")) ? "Windows may see new hardware, and ask to be activated again." : undefined) : null,
+				vm ? labelled("Machine", <ui.select kind="field" label="Machine" value={f.machine} options={[{ value: "q35", label: "q35 (PCI-Express)" }, { value: "i440fx", label: "i440fx" }]} onChange={(v) => void (f.machine = v)} />, machine && g.status === "running" ? "It changes when it's next shut down and started." : machine && /windows|win/.test(String(cfg.ostype ?? "")) ? "Windows may see new hardware, and ask to be activated again." : undefined) : null,
 				!vm ? <ui.checkbox key="nest" label="Nesting: containers (Docker) and systemd's sandboxing in it" checked={f.nesting} onChange={(v) => void (f.nesting = v)} /> : null,
 				!vm ? <ui.checkbox key="keyctl" label="keyctl: the kernel's keyring (Docker in an unprivileged one needs it)" checked={f.keyctl} onChange={(v) => void (f.keyctl = v)} /> : null,
 				!vm ? <ui.checkbox key="fuse" label="FUSE filesystems" checked={f.fuse} onChange={(v) => void (f.fuse = v)} /> : null,

@@ -47,9 +47,9 @@ function addRuleDialog(of: api.FirewallOf) {
 			title: of.kind === "cluster" ? "Add a rule to the datacenter" : `Add a rule to ${api.guestName(of.g)}`,
 			body: [
 				<ui.box key="row1" style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>
-					{labelled("Direction", <ui.select label="Direction" value={r.type} options={[{ value: "in", label: "Incoming" }, { value: "out", label: "Outgoing" }]} onChange={(v) => void (r.type = v as "in" | "out")} style={{ marginLeft: -8 }} />)}
-					{labelled("Action", <ui.select label="Action" value={r.action} options={[{ value: "ACCEPT", label: "Allow" }, { value: "DROP", label: "Drop" }, { value: "REJECT", label: "Reject" }]} onChange={(v) => void (r.action = v as typeof r.action)} style={{ marginLeft: -8 }} />)}
-					{labelled("Protocol", <ui.select label="Protocol" value={r.proto} options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }, { value: "icmp", label: "ICMP" }, { value: "", label: "Any" }]} onChange={(v) => void (r.proto = v)} style={{ marginLeft: -8 }} />)}
+					{labelled("Direction", <ui.select kind="field" label="Direction" value={r.type} options={[{ value: "in", label: "Incoming" }, { value: "out", label: "Outgoing" }]} onChange={(v) => void (r.type = v as "in" | "out")} />)}
+					{labelled("Action", <ui.select kind="field" label="Action" value={r.action} options={[{ value: "ACCEPT", label: "Allow" }, { value: "DROP", label: "Drop" }, { value: "REJECT", label: "Reject" }]} onChange={(v) => void (r.action = v as typeof r.action)} />)}
+					{labelled("Protocol", <ui.select kind="field" label="Protocol" value={r.proto} options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }, { value: "icmp", label: "ICMP" }, { value: "", label: "Any" }]} onChange={(v) => void (r.proto = v)} />)}
 				</ui.box>,
 				portless ? null : labelled("Port", <ui.field key="dport" value={r.dport} placeholder="22, 80,443 or 8000:8080 (any if empty)" onChange={(v) => void (r.dport = v)} onSubmit={go} />, portsBad ? "Ports are numbers: 22, 80,443, or a range, 8000:8080." : undefined),
 				labelled("From", <ui.field key="source" value={r.source} placeholder="Anywhere, or 192.168.1.0/24" onChange={(v) => void (r.source = v)} onSubmit={go} />),
@@ -166,7 +166,7 @@ function addToHaDialog() {
 			body: left.length
 				? [
 						<ui.text key="what" style={{ color: "text2" }}>If its node fails, HA starts it on another one. Its disks must be on shared storage (or replicated) for that.</ui.text>,
-						labelled("Guest", <ui.select label="Guest" value={pick.id} options={left.map((g) => ({ value: g.id, label: `${api.guestName(g)} (${g.vmid}, ${g.node})` }))} onChange={(v) => void (pick.id = v)} style={{ marginLeft: -8, alignSelf: "flex-start" }} />),
+						labelled("Guest", <ui.select kind="field" label="Guest" value={pick.id} options={left.map((g) => ({ value: g.id, label: `${api.guestName(g)} (${g.vmid}, ${g.node})` }))} onChange={(v) => void (pick.id = v)} />),
 					]
 				: [<ui.text key="none" style={{ color: "text2" }}>Every guest is managed already.</ui.text>],
 			actions: [

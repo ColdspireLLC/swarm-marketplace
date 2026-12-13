@@ -358,7 +358,6 @@ const labelled = (label: string, child: Child, hint?: string, bad = false): Chil
 		{hint ? <ui.text style={{ fontSize: "small", color: bad ? "red" : "text3" }}>{hint}</ui.text> : null}
 	</ui.box>
 );
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
 /** How long the URL rests, as it's typed, before its server is asked its file's name and size. */
 export const ASK_AFTER = { ms: 400 };
@@ -426,7 +425,7 @@ function downloadDialog(node: string, storage: string, kinds: ("iso" | "vztmpl")
 					kinds.length > 1 ? tabs("kind", "What it is", f.kind, [{ value: "iso", label: "ISO image" }, { value: "vztmpl", label: "Container template" }], (v) => { f.kind = v as "iso" | "vztmpl"; f.kindChosen = true; }, { fill: true }) : null,
 					labelled("Save as", <ui.field key="name" value={f.filename} placeholder={f.kind === "iso" ? "name.iso" : "name.tar.zst"} onChange={(v) => { f.filename = v; f.named = !!v; guessKind(); }} onSubmit={start} />, nameBad || undefined, !!nameBad),
 					<ui.box key="sum" style={{ flexDirection: "row", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-						<ui.box style={{ flexShrink: 0 }}>{labelled("Checksum", <ui.select label="Checksum" value={f.algorithm} options={[{ value: "", label: "None" }, ...vol.ALGORITHMS.map((a) => ({ value: a, label: a.toUpperCase().replace(/^SHA/, "SHA-") }))]} onChange={(v) => void (f.algorithm = v as typeof f.algorithm)} style={pick} />)}</ui.box>
+						<ui.box style={{ flexShrink: 0 }}>{labelled("Checksum", <ui.select kind="field" label="Checksum" value={f.algorithm} options={[{ value: "", label: "None" }, ...vol.ALGORITHMS.map((a) => ({ value: a, label: a.toUpperCase().replace(/^SHA/, "SHA-") }))]} onChange={(v) => void (f.algorithm = v as typeof f.algorithm)} />)}</ui.box>
 						{f.algorithm ? <ui.box style={{ flex: 1, minWidth: 160 }}><ui.field key="hex" value={f.checksum} placeholder="Its hex digits, from where you got it" onChange={(v) => void (f.checksum = v)} onSubmit={start} style={{ fontFamily: "mono" }} /></ui.box> : null}
 					</ui.box>,
 					sumBad ? <ui.text key="sumbad" style={{ fontSize: "small", color: "red" }}>{sumBad}</ui.text> : null,

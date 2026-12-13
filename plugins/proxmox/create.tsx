@@ -47,7 +47,6 @@ const labelled = (label: string, child: Child, hint?: string, bad = false): Chil
 	</ui.box>
 );
 const row = (...kids: Child[]): Child => <ui.box style={{ flexDirection: "row", gap: 12, flexWrap: "wrap" }}>{kids}</ui.box>;
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
 /** The storages of what was read that hold this kind's disk. */
 const disksOf = (f: Form) => {
@@ -153,7 +152,7 @@ function render(f: Form, online: string[]): Child {
 			labelled("Name", <ui.field key="name" autoFocus value={f.name} placeholder={lxc ? "app" : "web"} onChange={set("name")} onSubmit={create} />, errs.name || undefined, !!errs.name),
 			<ui.box key="vmidbox" style={{ width: 110 }}>{labelled("vmid", <ui.field key="vmid" value={f.vmid} placeholder="Next free" onChange={set("vmid")} onSubmit={create} />, errs.vmid || undefined, !!errs.vmid)}</ui.box>,
 		),
-		online.length > 1 ? labelled("Node", <ui.select label="Node" value={f.node} options={online.map((n) => ({ value: n, label: n }))} onChange={(v) => { f.node = v; onNode(f); }} style={pick} />) : null,
+		online.length > 1 ? labelled("Node", <ui.select kind="field" label="Node" value={f.node} options={online.map((n) => ({ value: n, label: n }))} onChange={(v) => { f.node = v; onNode(f); }} />) : null,
 	];
 	// The whole form from the first, a bone where a choice is still being
 	// read: it's the size it will be as it opens, and what doesn't wait
@@ -165,18 +164,18 @@ function render(f: Form, online: string[]): Child {
 		body.push(
 			r && !r.templates.length
 				? problem(`${f.node} has no container templates: download one in Storage (a storage that holds them, Templates from Proxmox).`)
-				: choice("Template", (r) => <ui.select label="Template" value={f.template} options={r.templates.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))} onChange={(v) => void (f.template = v)} style={pick} />, undefined, 240),
+				: choice("Template", (r) => <ui.select kind="field" label="Template" value={f.template} options={r.templates.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))} onChange={(v) => void (f.template = v)} />, undefined, 240),
 		);
 	else
 		body.push(
 			row(
-				choice("Boot from", (r) => <ui.select label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; const sys = api.isoSystem(v); if (sys) pickSystem(f, sys); }} style={pick} />, r && !r.isos.length ? "No ISOs on its storage: download one in Storage, or boot it from the network." : undefined, 110),
-				labelled("System", <ui.select label="System" value={f.ostype} options={[{ value: "l26", label: "Linux" }, { value: "win11", label: "Windows 11" }, { value: "win10", label: "Windows 10" }, { value: "other", label: "Other" }]} onChange={(v) => pickSystem(f, v as Form["ostype"])} style={pick} />),
+				choice("Boot from", (r) => <ui.select kind="field" label="ISO" value={f.iso} options={[{ value: "", label: "No ISO yet" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => { f.iso = v; const sys = api.isoSystem(v); if (sys) pickSystem(f, sys); }} />, r && !r.isos.length ? "No ISOs on its storage: download one in Storage, or boot it from the network." : undefined, 110),
+				labelled("System", <ui.select kind="field" label="System" value={f.ostype} options={[{ value: "l26", label: "Linux" }, { value: "win11", label: "Windows 11" }, { value: "win10", label: "Windows 10" }, { value: "other", label: "Other" }]} onChange={(v) => pickSystem(f, v as Form["ostype"])} />),
 			),
 			win
 				? choice(
 						"Windows' VirtIO drivers",
-						(r) => <ui.select label="Drivers ISO" value={f.drivers} options={[{ value: "", label: "None" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => void (f.drivers = v)} style={pick} />,
+						(r) => <ui.select kind="field" label="Drivers ISO" value={f.drivers} options={[{ value: "", label: "None" }, ...r.isos.map((t) => ({ value: t.volid, label: api.volumeName(t.volid) }))]} onChange={(v) => void (f.drivers = v)} />,
 						f.drivers ? "In a second CD/DVD drive: Windows' setup sees the disk once it loads the driver from it (vioscsi)." : "Windows' setup can't see a VirtIO disk without them: download virtio-win's ISO in Storage.",
 						110,
 					)
@@ -191,8 +190,8 @@ function render(f: Form, online: string[]): Child {
 		r && !disks.length
 			? problem(`No storage of ${f.node} holds ${lxc ? "containers" : "VM disks"}.`)
 			: row(
-					choice("Disk on", () => <ui.select label="Storage" value={f.storage} options={disks.map((s) => ({ value: s.storage, label: `${s.storage}${s.avail !== undefined ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} style={pick} />),
-					choice("Network", (r) => <ui.select label="Bridge" value={f.bridge} options={r.bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} style={pick} />, "By DHCP.", 60),
+					choice("Disk on", () => <ui.select kind="field" label="Storage" value={f.storage} options={disks.map((s) => ({ value: s.storage, label: `${s.storage}${s.avail !== undefined ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} />),
+					choice("Network", (r) => <ui.select kind="field" label="Bridge" value={f.bridge} options={r.bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} />, "By DHCP.", 60),
 				),
 		room(f, disks, win),
 	);

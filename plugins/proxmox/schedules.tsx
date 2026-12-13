@@ -185,7 +185,6 @@ function grid(key: string, cells: Child[], per: number, gap = 12): Child {
 		);
 	return <ui.box key={key} style={{ gap: 6 }}>{rows}</ui.box>;
 }
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
 /** The storages backups can go to, each once: a Proxmox Backup Server's first. */
 function backupTargets(): { name: string; pbs: boolean; label: string }[] {
@@ -229,7 +228,7 @@ function jobDialog(was?: jobs.Job) {
 				? labelled("Calendar event", <ui.field key="text" value={f.text} placeholder="mon..fri 21:00" onChange={(v) => void (f.text = v)} onSubmit={save} style={{ fontFamily: "mono" }} />, f.text.trim() && words !== f.text.trim() ? `${words}.` : "As Proxmox writes one: mon..fri 21:00, */6:00, sat 03:30.")
 				: row(
 						"when",
-						f.preset === "weekly" ? <ui.box key="day" style={{ width: 150, flexShrink: 0 }}>{labelled("On", <ui.select label="Day" value={f.day} options={(Object.keys(jobs.DAY_NAMES) as jobs.Day[]).map((x) => ({ value: x, label: `${jobs.DAY_NAMES[x]}s` }))} onChange={(v) => void (f.day = v as jobs.Day)} style={pick} />)}</ui.box> : null,
+						f.preset === "weekly" ? <ui.box key="day" style={{ width: 150, flexShrink: 0 }}>{labelled("On", <ui.select kind="field" label="Day" value={f.day} options={(Object.keys(jobs.DAY_NAMES) as jobs.Day[]).map((x) => ({ value: x, label: `${jobs.DAY_NAMES[x]}s` }))} onChange={(v) => void (f.day = v as jobs.Day)} />)}</ui.box> : null,
 						<ui.box key="at" style={{ width: 120 }}>{labelled("At", <ui.field key="time" value={f.time} placeholder="02:00" onChange={(v) => void (f.time = v)} onSubmit={save} />, timeBad ? "A time: 02:00." : undefined, timeBad)}</ui.box>,
 						timeBad ? null : <ui.box key="words" style={{ flex: 1, minWidth: 120, justifyContent: "flex-end", paddingBottom: 8 }}><ui.text style={faint}>{`${words}.`}</ui.text></ui.box>,
 					);
@@ -263,8 +262,8 @@ function jobDialog(was?: jobs.Job) {
 				),
 				grid(
 					"where",
-					[labelled("To", targets.length ? <ui.select label="Storage" value={d.storage} options={targets.map((t) => ({ value: t.name, label: t.label }))} onChange={(v) => void (d.storage = v)} style={pick} /> : <ui.text style={{ color: "text2" }}>No storage takes backups.</ui.text>),
-					labelled("Mode", <ui.select label="Mode" value={d.mode} options={[{ value: "snapshot", label: "Snapshot: they keep running" }, { value: "suspend", label: "Suspend: each paused a while" }, { value: "stop", label: "Stop: each shut down a while" }]} onChange={(v) => void (d.mode = v as api.BackupMode)} style={pick} />)],
+					[labelled("To", targets.length ? <ui.select kind="field" label="Storage" value={d.storage} options={targets.map((t) => ({ value: t.name, label: t.label }))} onChange={(v) => void (d.storage = v)} /> : <ui.text style={{ color: "text2" }}>No storage takes backups.</ui.text>),
+					labelled("Mode", <ui.select kind="field" label="Mode" value={d.mode} options={[{ value: "snapshot", label: "Snapshot: they keep running" }, { value: "suspend", label: "Suspend: each paused a while" }, { value: "stop", label: "Stop: each shut down a while" }]} onChange={(v) => void (d.mode = v as api.BackupMode)} />)],
 					phone.on ? 1 : 2,
 				),
 				labelled(
