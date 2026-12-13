@@ -305,8 +305,10 @@ export function registerCli() {
 					const g = await guestOf(c, positionals.guest as string);
 					if (options.linked && !g.template) throw new PluginCliError("Only a template's clone can be linked.", { code: "not_template" });
 					const id = (options.vmid as number | undefined) ?? (await api.nextId(c));
-					const upid = await api.clone(c, g, id, (options.name as string) ?? "", !options.linked, options.node as string | undefined);
-					const code = await runTask(c, upid, `Made ${options.name ?? id} (${id}) from ${api.guestName(g)}`, !options["no-wait"], io);
+					const upid = await api.clone(c, g, id, (options.name as string) ?? "", !options.linked, options.node as string | undefined, TASK_POLL.every);
+					const done = `Made ${options.name ?? id} (${id}) from ${api.guestName(g)}`;
+					// Null: a running container's copy, followed to its end already.
+					const code = upid ? await runTask(c, upid, done, !options["no-wait"], io) : (io.print(`${done}.`), 0);
 					if (code === 0 && !options["no-wait"]) io.print(`It's stopped: swarm proxmox start ${id}`);
 					return code;
 				}),
@@ -639,7 +641,8 @@ export function registerCli() {
 					...noWait,
 					template: { type: "string", description: "A container's template: its volume ID, or part of its file name (debian-12); swarm proxmox templates lists them" },
 					iso: { type: "string", description: "A VM's ISO to boot: its volume ID, or part of its file name" },
-					ostype: { type: "enum", values: ["l26", "win11", "win10", "other"], default: "l26", description: "A VM's system: Linux, Windows 11 or 10, or other" },
+					ostype: { type: "enum", values: ["l26", "win11", "win10", "other"], description: "A VM's system: Linux, Windows 11 or 10, or other; Windows when its ISO's name says so, else Linux. Windows boots by UEFI, with a TPM for 11" },
+					drivers: { type: "string", description: "A Windows VM's VirtIO drivers' ISO, in a second CD/DVD drive: its volume ID or part of its file name; virtio-win's where the node has it" },
 					node: { type: "string", description: "The node to make it on; the first online when left out" },
 					vmid: { type: "number", description: "Its vmid; the next free one when left out" },
 					cores: { type: "number", description: "Cores; 1 for a container, 2 for a VM when left out" },
@@ -680,7 +683,15 @@ export function registerCli() {
 						if (!pw && !options["ssh-key"]) throw new PluginCliError("Give its root password (--password) or SSH key (--ssh-key): it can't be logged into otherwise.", { code: "no_login" });
 						if (pw && pw.length < 5) throw new PluginCliError("Its password needs 5 characters at least.", { code: "bad_password" });
 						upid = await api.createContainer(c, node, { ...base, hostname: name, template: await find("vztmpl", String(options.template)), password: pw, sshKeys: options["ssh-key"] as string | undefined });
-					} else upid = await api.createVm(c, node, { ...base, name, iso: options.iso ? await find("iso", String(options.iso)) : "", ostype: (options.ostype as api.NewVm["ostype"]) ?? "l26" });
+					} else {
+						const iso = options.iso ? await find("iso", String(options.iso)) : "";
+						const ostype = (options.ostype as api.NewVm["ostype"] | undefined) ?? api.isoSystem(iso) ?? "l26";
+						let drivers = "";
+						if (options.drivers) drivers = await find("iso", String(options.drivers));
+						else if (api.windows(ostype)) drivers = await find("iso", "virtio-win").catch(() => "");
+						upid = await api.createVm(c, node, { ...base, name, iso, ostype, drivers });
+						if (api.windows(ostype) && !drivers) io.print("No VirtIO drivers' ISO: Windows' setup can't see its disk without them. Download virtio-win's ISO, then: swarm proxmox cdrom " + name + " virtio-win --add");
+					}
 					return runTask(c, upid, `Made ${name} (${vmid}) on ${node}${options.start ? ", and started it" : ""}`, !options["no-wait"], io);
 				}),
 			}),

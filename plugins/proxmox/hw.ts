@@ -302,11 +302,14 @@ export const setDiskOptions = (c: Conn, g: Guest, cfg: Cfg, d: Drive, o: DiskOpt
 /** A CD/DVD drive's line: an ISO in it, or none. */
 export const cdromLine = (iso: string) => `${iso || "none"},media=cdrom`;
 
-/** Puts an ISO in a VM's CD/DVD drive, or takes it out (""): a drive is added where it has none (its first free IDE, then SATA). The drive's key is said. */
-export async function setCdrom(c: Conn, g: Guest, cfg: Cfg, iso: string, key?: string): Promise<string> {
+/**
+ * Puts an ISO in a VM's CD/DVD drive, or takes it out (""): a drive is added where it has none, or where add says to beside
+ * those it has (ide2 where it's free, else its first free IDE, then SATA). The drive's key is said.
+ */
+export async function setCdrom(c: Conn, g: Guest, cfg: Cfg, iso: string, key?: string, add = false): Promise<string> {
 	if (g.type !== "qemu") throw new HwError(`${api.guestName(g)} is a container: only a VM has a CD/DVD drive.`, "container");
 	const cds = drives("qemu", cfg).filter((d) => d.kind === "cdrom");
-	let k = key ?? cds[0]?.key;
+	let k = add ? undefined : (key ?? cds[0]?.key);
 	if (k && !cds.some((d) => d.key === k)) throw new HwError(`${api.guestName(g)} has no CD/DVD drive ${k}${cds.length ? `: ${cds.map((d) => d.key).join(", ")}` : ""}.`, "no_drive");
 	if (!k) {
 		if (!iso) throw new HwError(`${api.guestName(g)} has no CD/DVD drive to empty.`, "no_drive");

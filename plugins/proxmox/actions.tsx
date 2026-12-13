@@ -5,7 +5,7 @@
 import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
-import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
+import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, TASK_POLL, type GuestForm, type OpenedGuest } from "./store";
 import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { bone, pickBone, rowBones } from "./bones";
@@ -151,7 +151,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				targets.length > 1 ? labelled("On", <ui.select style={pick} label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n === g.node ? `${n} (where it is)` : n }))} onChange={(v) => void (f.target = v)} />) : null,
 				g.template
 					? <ui.checkbox key="full" label="A full copy, apart from the template's disks" checked={f.full} onChange={(v) => void (f.full = v)} />
-					: <ui.text key="full" style={{ fontSize: "small", color: "text3" }}>A full copy of its disks{running ? ", taken as it runs" : ""}: it takes as long as copying them.</ui.text>,
+					: <ui.text key="full" style={{ fontSize: "small", color: "text3" }}>{running && g.type === "lxc" ? "A full copy of its disks, from a snapshot taken for it as it runs and deleted after: it takes as long as copying them." : `A full copy of its disks${running ? ", taken as it runs" : ""}: it takes as long as copying them.`}</ui.text>,
 			],
 			{
 				label: g.template ? "Create" : "Clone",
@@ -159,7 +159,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				disabled: !vmidOk(f.newid) || !!nameErr,
 				run: () => {
 					const id = Number(f.newid);
-					void act(g, o, "clone", (c) => api.clone(c, g, id, f.name, f.full, f.target), `${g.template ? "Created" : "Cloned to"} ${f.name || id} (${id})`, undefined, () => {
+					void act(g, o, "clone", (c) => api.clone(c, g, id, f.name, f.full, f.target, TASK_POLL.every), `${g.template ? "Created" : "Cloned to"} ${f.name || id} (${id})`, undefined, () => {
 						o.form = undefined;
 						go(`${g.type}/${id}`);
 					});

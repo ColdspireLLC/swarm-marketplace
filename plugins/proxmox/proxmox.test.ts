@@ -155,6 +155,8 @@ async function proxmox(t: T, cluster = "homelab") {
 		const cl = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/clone$/.exec(p);
 		if (cl && req.method === "POST") {
 			const from = resources.find((r) => r.vmid === Number(cl[2]))!;
+			// As Proxmox: a running container's full copy only from a snapshot.
+			if (cl[1] === "lxc" && from.status === "running" && form.get("full") === "1" && !form.get("snapname")) return { status: 500, json: { data: null, message: "Cannot do full clones on a running container without snapshots" } };
 			resources.push({ ...from, id: `${cl[1]}/${form.get("newid")}`, vmid: Number(form.get("newid")), name: form.get("name") ?? form.get("hostname") ?? "", template: 0, status: "stopped" } as (typeof resources)[number]);
 			return started(cl[1] === "qemu" ? "qmclone" : "vzclone", cl[2]!);
 		}
@@ -252,6 +254,8 @@ async function proxmox(t: T, cluster = "homelab") {
 			if (cmd[0] === "false") return { json: { data: { exited: 1, exitcode: 1, "err-data": "it failed\n" } } };
 			return { json: { data: { exited: 1, exitcode: 0, "out-data": `ran ${cmd.join(" ")}\n` } } };
 		}
+		if (p === "/nodes/pve1/lxc/101/snapshot" && req.method === "POST") return started("vzsnapshot", "101");
+		if (/^\/nodes\/pve1\/lxc\/101\/snapshot\/[^/]+$/.test(p) && req.method === "DELETE") return started("vzdelsnapshot", "101");
 		const rb = /^\/nodes\/pve1\/qemu\/100\/snapshot\/([^/]+)\/rollback$/.exec(p);
 		if (rb && req.method === "POST") return started("qmrollback", "100");
 		const power = /^\/nodes\/pve1\/(qemu|lxc)\/(\d+)\/status\/(start|stop|shutdown|reboot|suspend|resume|reset)$/.exec(p);
@@ -299,8 +303,10 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	expect(show.stdout).toContain("Network (net0): virtio, on vmbr0, firewall");
 	expect(show.stdout).toContain("Snapshots: before-upgrade");
 
-	// A name that's part of two asks which; a whole one doesn't.
+	// Part of a name names none, even where it's part of one alone: it says which it could be.
 	expect((await t.run("show", "we")).stderr).toContain("could be web (100), web-staging (103)");
+	const part = await t.run("show", "staging");
+	expect([part.code, part.stderr.includes("No VM or container is named staging: it could be web-staging (103).")]).toEqual([1, true]);
 
 	const start = await t.run("start", "103");
 	expect(start.code).toBe(0);
@@ -334,6 +340,11 @@ test("the command line: lists, shows, and runs actions to their task's end", asy
 	const cl = new URLSearchParams(srv.requests.find((r) => r.path.endsWith("/clone"))!.body);
 	expect([cl.get("newid"), cl.get("name"), cl.get("full")]).toEqual(["104", "app", "0"]);
 	expect((await t.run("clone", "web", "--linked")).stderr).toContain("Only a template's clone can be linked.");
+	// A running container, copied from a snapshot taken for it and deleted after.
+	expect((await t.run("clone", "db", "--name", "db2", "--vmid", "120")).stdout).toContain("Made db2 (120) from db.");
+	const ctClone = srv.requests.filter((r) => r.path.includes("/lxc/101/"));
+	expect(ctClone.map((r) => `${r.method} ${r.path.replace(/^.*\/lxc\/101/, "")}`).filter((x) => !x.startsWith("GET"))).toEqual(["POST /snapshot", "POST /clone", "DELETE /snapshot/clone-120"]);
+	expect(new URLSearchParams(ctClone.find((r) => r.path.endsWith("/clone"))!.body).get("snapname")).toBe("clone-120");
 
 	const set = await t.run("set", "web", "--cores", "2", "--tags", "prod, api");
 	expect(set.stdout).toContain("new cores and memory take hold at its next start");
@@ -476,6 +487,10 @@ test("a guest's hardware from the command line: disks, drives, networks, boot or
 	expect(st.ide0).toBe("local:iso/debian-12.7.0-amd64-netinst.iso,media=cdrom");
 	await t.run("cdrom", "web-staging", "eject");
 	expect(st.ide0).toBe("none,media=cdrom");
+	// Another drive beside it, for a second ISO, leaving it as it was.
+	expect((await t.run("cdrom", "web-staging", "debian", "--add")).stdout).toContain("in web-staging's ide1.");
+	expect([st.ide0, st.ide1]).toEqual(["none,media=cdrom", "local:iso/debian-12.7.0-amd64-netinst.iso,media=cdrom"]);
+	await t.run("drive-remove", "web-staging", "ide1");
 
 	// Networks: one added on another bridge and VLAN; one disconnected and limited, its MAC kept; bad values refused.
 	await t.run("net-add", "web-staging", "--bridge", "vmbr1", "--vlan", "20");

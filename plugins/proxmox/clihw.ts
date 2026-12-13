@@ -194,9 +194,9 @@ export function hardwareCommands(k: CliKit): Record<string, ReturnType<typeof cl
 			}),
 		}),
 		cdrom: cliCommand({
-			summary: "Put an ISO in a VM's CD/DVD drive (one's added where it has none), or eject it",
+			summary: "Put an ISO in a VM's CD/DVD drive (one's added where it has none, or with --add beside those it has), or eject it",
 			positionals: [guestArg, { name: "iso", description: "The ISO: its volume ID or part of its file name (swarm proxmox templates lists them), or eject", required: true }],
-			options: { drive: { type: "string", description: "Which drive (ide2); its first when left out" } },
+			options: { drive: { type: "string", description: "Which drive (ide2); its first when left out" }, add: { type: "boolean", description: "Add a drive for it, beside those it has (a second ISO: Windows' VirtIO drivers)" } },
 			run: guard(async ({ positionals, options }, io, need) => {
 				const c = need();
 				const g = await guestOf(c, positionals.guest as string);
@@ -208,7 +208,9 @@ export function hardwareCommands(k: CliKit): Record<string, ReturnType<typeof cl
 					if (!hit) throw new PluginCliError(`No ISO on ${g.node} is ${what}: ${isos.map((v) => api.volumeName(v.volid)).join(", ") || "none"}.`, { code: "not_found" });
 					iso = hit.volid;
 				}
-				const key = await hw.setCdrom(c, g, await api.guestConfig(c, g), iso, options.drive as string | undefined);
+				if (options.add && !iso) throw new PluginCliError("An added drive holds an ISO: give it, not eject.", { code: "bad_iso" });
+				if (options.add && options.drive) throw new PluginCliError("Give --drive or --add, not both.", { code: "bad_options" });
+				const key = await hw.setCdrom(c, g, await api.guestConfig(c, g), iso, options.drive as string | undefined, !!options.add);
 				io.print(iso ? `Put ${api.volumeName(iso)} in ${api.guestName(g)}'s ${key}.` : `Ejected ${api.guestName(g)}'s ${key}.`);
 			}),
 		}),

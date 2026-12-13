@@ -400,9 +400,9 @@ function isoDialog(g: Guest, o: OpenedGuest, d?: hw.Drive) {
 			body: [
 				labelled("ISO", r ? <ui.select label="ISO" value={f.iso} options={isos.map((v) => ({ value: v.volid, label: `${api.volumeName(v.volid)}${v.size ? ` (${api.bytes(v.size)})` : ""}` }))} onChange={(v) => void (f.iso = v)} style={pick} /> : pickBone(260), r && !isos.length ? `${g.node} has no ISO images: upload one in Proxmox, or download one to its storage.` : undefined, !!r && !isos.length),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
-				g.status === "running" ? note("It shows in the VM at once, as a disc put in.") : null,
+				g.status === "running" ? note(d ? "It shows in the VM at once, as a disc put in." : "The drive is added at its next start: a running VM takes no new IDE or SATA drive.") : null,
 			],
-			submit: { label: d ? "Put it in" : "Add drive", busy: "Saving…", disabled: !f.iso, run: () => void change(g, o, d?.key ?? "cdrom", "Saving", (c) => hw.setCdrom(c, g, o.config ?? {}, f.iso, d?.key), d ? `Put ${api.volumeName(f.iso)} in ${d.key}` : `Added a CD/DVD drive with ${api.volumeName(f.iso)}`, () => closeDialog("hw-iso")) },
+			submit: { label: d ? "Put it in" : "Add drive", busy: "Saving…", disabled: !f.iso, run: () => void change(g, o, d?.key ?? "cdrom", "Saving", (c) => hw.setCdrom(c, g, o.config ?? {}, f.iso, d?.key, !d), d ? `Put ${api.volumeName(f.iso)} in ${d.key}` : `Added a CD/DVD drive with ${api.volumeName(f.iso)}`, () => closeDialog("hw-iso")) },
 		};
 	});
 }

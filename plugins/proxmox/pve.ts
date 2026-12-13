@@ -401,12 +401,24 @@ export async function addresses(c: Conn, g: Guest): Promise<Address[]> {
 	return out;
 }
 
-/** Waits for a task to end: its exit status, OK or why it failed. */
+/** How long a task's status may go unread (the link down, Proxmox restarting its API) before following it gives up: the task runs on. */
+export const TASK_UNREAD = { ms: 120_000 };
+
+/** Waits for a task to end: its exit status, OK or why it failed. A read that fails is tried again, for TASK_UNREAD, unless Proxmox refused it. */
 export async function waitTask(c: Conn, upid: string, signal?: AbortSignal, every = 1000): Promise<string> {
+	let failing = 0;
 	for (;;) {
 		if (signal?.aborted) throw new PveError("Stopped waiting.", 0);
-		const s = await taskStatus(c, upid);
-		if (s.status === "stopped") return s.exitstatus ?? "OK";
+		try {
+			const s = await taskStatus(c, upid);
+			failing = 0;
+			if (s.status === "stopped") return s.exitstatus ?? "OK";
+		} catch (e) {
+			// Refused (signed out, no right to it, no such task): asking again won't change it.
+			const refused = e instanceof PveError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+			failing ||= Date.now();
+			if (refused || Date.now() - failing >= TASK_UNREAD.ms) throw e;
+		}
 		await new Promise((done) => setTimeout(done, every));
 	}
 }
@@ -510,7 +522,10 @@ export function took(t: { starttime: number; endtime?: number }): string {
 	return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-/** The guest a name or vmid names: one, or a PveError naming those it could be. */
+/**
+ * The guest a vmid or whole name names: one, or a PveError naming those it could be. Never part of a name: what names a guest
+ * names the one to stop, roll back or destroy, and "test" mustn't be test-db because it's the only one with test in its name.
+ */
 export function findGuest(list: Resource[], what: string): Guest {
 	const guests = list.filter(isGuest);
 	const w = what.trim();
@@ -522,8 +537,7 @@ export function findGuest(list: Resource[], what: string): Guest {
 	if (exact.length === 1) return exact[0]!;
 	if (exact.length > 1) throw new PveError(`${exact.length} guests are named ${w}: give the vmid, one of ${exact.map((g) => g.vmid).join(", ")}.`, 0);
 	const near = guests.filter((g) => (g.name ?? "").toLowerCase().includes(w.toLowerCase()));
-	if (near.length === 1) return near[0]!;
-	if (near.length > 1) throw new PveError(`${w} could be ${near.map((g) => `${g.name} (${g.vmid})`).join(", ")}: give the vmid or the whole name.`, 0);
+	if (near.length) throw new PveError(`No VM or container is named ${w}: it could be ${near.map((g) => `${g.name} (${g.vmid})`).join(", ")}. Give its vmid or whole name.`, 404);
 	throw new PveError(`No VM or container is ${w}.`, 404);
 }
 
@@ -728,9 +742,27 @@ export function restore(c: Conn, node: string, type: GuestType, volid: string, v
 /** Deletes a backup: a task's UPID, or null where Proxmox does it at once. */
 export const deleteBackup = (c: Conn, b: Backup) => req<string | null>(c, "DELETE", `/nodes/${enc(b.node)}/storage/${enc(b.storage)}/content/${enc(b.volid)}`);
 
-/** Clones a guest to a new vmid: a full copy, or linked to a template's disks. */
-export const clone = (c: Conn, g: Guest, newid: number, name: string, full: boolean, target?: string) =>
-	req<string>(c, "POST", `${guestPath(g)}/clone`, { newid, [g.type === "qemu" ? "name" : "hostname"]: name || undefined, full: full ? 1 : 0, target: target && target !== g.node ? target : undefined });
+/**
+ * Clones a guest to a new vmid: a full copy, or linked to a template's disks; its task's UPID, or null once it's done.
+ * Proxmox copies a running container only from a snapshot: one is taken for it, the copy made from it, and it's deleted
+ * after, all followed here (every is how often its tasks are read).
+ */
+export async function clone(c: Conn, g: Guest, newid: number, name: string, full: boolean, target?: string, every = 1000): Promise<string | null> {
+	const form = { newid, [g.type === "qemu" ? "name" : "hostname"]: name || undefined, full: full ? 1 : 0, target: target && target !== g.node ? target : undefined };
+	if (g.type !== "lxc" || g.status !== "running" || g.template) return req<string>(c, "POST", `${guestPath(g)}/clone`, form);
+	const snap = `clone-${newid}`;
+	const must = async (upid: string | null, what: string) => {
+		const exit = upid ? await waitTask(c, upid, undefined, every) : "OK";
+		if (exit !== "OK") throw new PveError(`${what}: ${exit}`, 0);
+	};
+	await must(await req<string | null>(c, "POST", `${guestPath(g)}/snapshot`, { snapname: snap, description: `For clone ${newid}: deleted once it's made.` }), `Couldn't take a snapshot to copy ${guestName(g)} from as it runs`);
+	try {
+		await must(await req<string>(c, "POST", `${guestPath(g)}/clone`, { ...form, snapname: snap }), `Couldn't clone ${guestName(g)}`);
+	} finally {
+		await must(await req<string | null>(c, "DELETE", `${guestPath(g)}/snapshot/${enc(snap)}`), `Cloned, but couldn't delete its snapshot ${snap}`).catch(() => undefined);
+	}
+	return null;
+}
 
 /** Moves a guest to another node: a running VM live, a running container by restarting it there. */
 export const migrate = (c: Conn, g: Guest, target: string, running: boolean) =>
@@ -1073,11 +1105,27 @@ export interface NewVm {
 	disk: number;
 	bridge: string;
 	start: boolean;
+	/** Windows' VirtIO drivers' ISO (virtio-win), in a second CD/DVD drive, or "" for none. */
+	drivers?: string;
 }
 
-/** Makes a VM as Proxmox's wizard would by default: VirtIO SCSI, its disk with an I/O thread, a VirtIO network, the guest agent on. */
-export const createVm = (c: Conn, node: string, n: NewVm) =>
-	req<string>(c, "POST", `/nodes/${enc(node)}/qemu`, {
+/** Whether a VM's system is Windows, which boots by UEFI and wants VirtIO's drivers from an ISO. */
+export const windows = (ostype: string) => /^win/.test(ostype);
+
+/** The system an ISO's file name says it installs: Windows 10 or 11, else undefined. */
+export function isoSystem(volid: string): NewVm["ostype"] | undefined {
+	const n = volumeName(volid).toLowerCase();
+	if (/virtio/.test(n) || !/(^|[^a-z])win(dows)?([^a-z]|$)|windows/.test(n)) return undefined;
+	return /win(dows)?[ _.-]?10|w10/.test(n) ? "win10" : "win11";
+}
+
+/**
+ * Makes a VM as Proxmox's wizard would by default: VirtIO SCSI, its disk with an I/O thread, a VirtIO network, the guest agent on.
+ * Windows as the wizard makes it too: UEFI (OVMF) on q35 with an EFI disk, and a TPM for Windows 11, which its setup refuses to install without.
+ */
+export function createVm(c: Conn, node: string, n: NewVm) {
+	const win = windows(n.ostype);
+	return req<string>(c, "POST", `/nodes/${enc(node)}/qemu`, {
 		vmid: n.vmid,
 		name: n.name,
 		ostype: n.ostype,
@@ -1088,11 +1136,17 @@ export const createVm = (c: Conn, node: string, n: NewVm) =>
 		scsihw: "virtio-scsi-single",
 		scsi0: `${n.storage}:${n.disk},iothread=1`,
 		ide2: n.iso ? `${n.iso},media=cdrom` : "none,media=cdrom",
+		ide0: win && n.drivers ? `${n.drivers},media=cdrom` : undefined,
+		bios: win ? "ovmf" : undefined,
+		machine: win ? "q35" : undefined,
+		efidisk0: win ? `${n.storage}:1,efitype=4m,pre-enrolled-keys=1` : undefined,
+		tpmstate0: n.ostype === "win11" ? `${n.storage}:1,version=v2.0` : undefined,
 		net0: `virtio,bridge=${n.bridge},firewall=1`,
 		boot: "order=scsi0;ide2;net0",
 		agent: 1,
 		start: n.start ? 1 : undefined,
 	});
+}
 
 // ---- Firewall ----
 
