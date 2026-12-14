@@ -274,13 +274,16 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 	});
 }
 
-function growDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function growDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	const GiB = 1024 ** 3;
-	const known = Number.isFinite(d.size);
-	// Grown by so much, or to a size: the size it ends at, the math done.
-	const f = { how: "by" as "by" | "to", by: 8, to: known ? Math.ceil(d.size / GiB) + 8 : 8 };
+	// Grown by so much, or to a size: the size it ends at, the math done. Its size to start from is the one it has as the dialog first draws.
+	const f = { how: "by" as "by" | "to", by: 8, to: 0 };
 	void readOffer(g.node);
 	hwDialog("hw-grow", o, () => {
+		// The drive as its guest's config has it now: the menu it was chosen from may have been drawn before the last change landed.
+		const d = (o.config && hw.drives(g.type, o.config).find((x) => x.key === shown.key)) || shown;
+		const known = Number.isFinite(d.size);
+		if (!f.to) f.to = known ? Math.ceil(d.size / GiB) + 8 : 8;
 		const to = f.how === "to";
 		const n = to ? f.to : f.by;
 		const want = `${to ? "" : "+"}${n}G`;
