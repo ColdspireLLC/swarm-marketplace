@@ -274,14 +274,16 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 	});
 }
 
+/** The drive as its guest's config has it now: the menu it was chosen from may have been drawn before the last change landed. */
+const liveDrive = (g: Guest, o: OpenedGuest, shown: hw.Drive) => (o.config && hw.drives(g.type, o.config).find((x) => x.key === shown.key)) || shown;
+
 function growDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	const GiB = 1024 ** 3;
 	// Grown by so much, or to a size: the size it ends at, the math done. Its size to start from is the one it has as the dialog first draws.
 	const f = { how: "by" as "by" | "to", by: 8, to: 0 };
 	void readOffer(g.node);
 	hwDialog("hw-grow", o, () => {
-		// The drive as its guest's config has it now: the menu it was chosen from may have been drawn before the last change landed.
-		const d = (o.config && hw.drives(g.type, o.config).find((x) => x.key === shown.key)) || shown;
+		const d = liveDrive(g, o, shown);
 		const known = Number.isFinite(d.size);
 		if (!f.to) f.to = known ? Math.ceil(d.size / GiB) + 8 : 8;
 		const to = f.how === "to";
@@ -314,11 +316,12 @@ function growDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	});
 }
 
-function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function moveDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	void readOffer(g.node);
 	const lxc = g.type === "lxc";
 	const f = { storage: "", del: true };
 	hwDialog("hw-move", o, () => {
+		const d = liveDrive(g, o, shown);
 		const r = offerOf(g);
 		const stores = ((lxc ? r?.rootDisks : r?.imageDisks) ?? []).filter((s) => s.storage !== d.storage);
 		if (stores.length && !stores.some((s) => s.storage === f.storage)) f.storage = stores[0]!.storage;
@@ -336,12 +339,14 @@ function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 	});
 }
 
-function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function diskOptionsDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
+	const d0 = liveDrive(g, o, shown);
 	const lxc = g.type === "lxc";
-	const bus = d.key.replace(/\d+$/, "") as hw.Bus;
-	const was = { backup: d.opts.backup !== "0", ssd: d.opts.ssd === "1", discard: d.opts.discard === "on", iothread: d.opts.iothread === "1", cache: (d.opts.cache ?? "none") as NonNullable<hw.DiskOptions["cache"]>, readOnly: d.opts.ro === "1", path: d.opts.mp ?? "" };
+	const bus = d0.key.replace(/\d+$/, "") as hw.Bus;
+	const was = { backup: d0.opts.backup !== "0", ssd: d0.opts.ssd === "1", discard: d0.opts.discard === "on", iothread: d0.opts.iothread === "1", cache: (d0.opts.cache ?? "none") as NonNullable<hw.DiskOptions["cache"]>, readOnly: d0.opts.ro === "1", path: d0.opts.mp ?? "" };
 	const f = { ...was };
 	hwDialog("hw-disk-options", o, () => {
+		const d = liveDrive(g, o, shown);
 		const cfg = o.config ?? {};
 		const o2: hw.DiskOptions = {};
 		if (f.backup !== was.backup) o2.backup = f.backup;
@@ -380,10 +385,11 @@ function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 	});
 }
 
-function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function attachDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	const lxc = g.type === "lxc";
 	const f = { bus: "scsi" as hw.Bus, path: "" };
 	hwDialog("hw-attach", o, () => {
+		const d = liveDrive(g, o, shown);
 		const cfg = o.config ?? {};
 		const slot = hw.freeSlot(cfg, lxc ? "mp" : f.bus);
 		const bad = lxc && !!f.path && !hw.mountPathOk(f.path);
@@ -400,10 +406,11 @@ function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 }
 
 /** Puts an ISO in a CD/DVD drive: the one given, or a new one where key is undefined. */
-function isoDialog(g: Guest, o: OpenedGuest, d?: hw.Drive) {
+function isoDialog(g: Guest, o: OpenedGuest, shown?: hw.Drive) {
 	void readOffer(g.node);
-	const f = { iso: d?.volume ?? "" };
+	const f = { iso: (shown && liveDrive(g, o, shown).volume) ?? "" };
 	hwDialog("hw-iso", o, () => {
+		const d = shown && liveDrive(g, o, shown);
 		const r = offerOf(g);
 		const isos = r?.isos ?? [];
 		if (isos.length && !isos.some((v) => v.volid === f.iso)) f.iso = isos[0]!.volid;
