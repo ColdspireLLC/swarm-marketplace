@@ -3,7 +3,7 @@
 // agent started, and those the user gave it). Read from Swarm's Threads
 // for the bot's project, again a moment after anything of theirs changes,
 // and kept slim: what a row shows, never a reply or a timeline.
-import { call, on, ui, type ThreadInfo } from "swarm";
+import { call, on, rpc, ui, type ThreadInfo } from "swarm";
 import { bots, type Bot } from "./store";
 
 export interface Member {
@@ -131,6 +131,8 @@ export function touched(thread: string | undefined) {
 export function forget(b: Bot) {
 	crew.delete(b.id);
 	own.delete(b.id);
+	wakes.delete(b.id);
+	wakesAsked.delete(b.id);
 	for (const [t, id] of known) if (id === b.id) known.delete(t);
 }
 
@@ -182,3 +184,43 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
+
+/** What wakes a bot, as Automations lists the automations that re-prompt its thread; null where Automations can't say (not installed, or one before it could). */
+export interface Wake {
+	id: string;
+	name: string;
+	schedule: string;
+	state: string;
+	nextAt: number | null;
+	href: string;
+}
+export const wakes = ui.store(new Map<string, Wake[] | null>(), { shallow: true });
+const wakesAsked = new Map<string, number>();
+/** Asks Automations what wakes b, at most once a minute unless forced. */
+export async function learnWakes(b: Bot, force = false) {
+	if (!force && Date.now() - (wakesAsked.get(b.id) ?? 0) < 60_000) return;
+	wakesAsked.set(b.id, Date.now());
+	try {
+		const list = (await rpc.call("automations", "list", { target: b.thread })) as Wake[];
+		const next = Array.isArray(list) ? list : null;
+		if (JSON.stringify(wakes.get(b.id)) !== JSON.stringify(next)) wakes.set(b.id, next);
+	} catch {
+		if (wakes.get(b.id) !== null) wakes.set(b.id, null);
+	}
+}
+
+/** The next time something wakes b on a schedule, if Automations has said. */
+export function nextWake(b: Bot): number | null {
+	const at = (wakes.get(b.id) ?? []).filter((w) => w.state !== "paused" && w.nextAt).map((w) => w.nextAt!);
+	return at.length ? Math.min(...at) : null;
+}
+
+/** A request's short name from its address: !418 for GitLab's, #418 for GitHub's and others'. */
+export function requestName(url: string): string {
+	const n = /(merge_requests|pull|pulls)\/(\d+)/.exec(url);
+	if (!n) return "Its request";
+	return (n[1] === "merge_requests" ? "!" : "#") + n[2];
+}
+
+/** Whether a member has a request open: what's left of it is the user's merge. */
+export const requestOpen = (m: Member) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";

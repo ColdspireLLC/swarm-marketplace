@@ -1,14 +1,16 @@
-// Bots in a thread: the row above a bot's composer (its crew, and what
-// needs the user) and above a crew thread's (whose crew it's on); a Crew
+// Bots in a thread: above a bot's composer, how many of its threads need
+// the user, only while some do (the rest is in its Crew panel); above a
+// crew thread's, whose crew it's on; a Crew
 // tab beside a bot's thread, as Capy opens the crew beside the Captain's
 // chat; a mark on its thread's row in the sidebar, where the list shows it, and its crew's;
 // and "Make this thread a bot…" and "Give to a bot" in each thread's menu.
 import { ui, type Child, type Remove } from "swarm";
 import { adopt, BotError, threadInfo, USER } from "./bots";
-import { botIdOf, crew, needsYou, own, standing } from "./crew";
+import { botIdOf, crew, needsYou, own } from "./crew";
 import { fillThread, openForm } from "./form";
 import { needCount } from "./page";
-import { BotAvatar, cardStyle, crewLine, empty, faint, heading, line, memberRow, moodOf, NAV, phone, setPhone, soft } from "./parts";
+import { BotAvatar, cardStyle, empty, heading, line, memberRow, moodOf, NAV, needsWords, setPhone, soft, stageWash, tagOf } from "./parts";
+import { tint } from "./avatar";
 import { botOfThread, bots, type Bot } from "./store";
 
 /** The bot whose crew a thread is on, as we follow it. */
@@ -39,31 +41,35 @@ function crewPanel(b: Bot): Child {
 	const list = crew.get(b.id) ?? [];
 	const open = list.filter((m) => !m.archived);
 	const need = open.filter(needsYou);
+	const working = open.filter((m) => !needsYou(m) && tagOf(m).tone === "accent");
+	const ready = open.filter((m) => !needsYou(m) && tagOf(m).tone === "green");
+	const rest = open.filter((m) => !need.includes(m) && !working.includes(m) && !ready.includes(m));
+	const group = (name: string, ms: typeof open) =>
+		ms.length ? (
+			<ui.box key={name} style={{ gap: 6 }}>
+				{heading(name)}
+				<ui.box style={cardStyle()}>{ms.map((m, i) => memberRow(m, i > 0))}</ui.box>
+			</ui.box>
+		) : null;
 	return (
 		<ui.scroll style={{ flexGrow: 1 }}>
-			<ui.box style={{ padding: 12, gap: 14 }}>
-				<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-					<BotAvatar avatar={b.avatar} size={40} mood={moodOf(b)} hold={"b:" + b.id} />
+			<ui.box style={{ padding: 12, gap: 16 }}>
+				<ui.pressable label={`Open ${b.name}'s page`} href={`swarm://plugin/${NAV}/b/${b.id}`} style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "10 12", borderRadius: 14, backgroundImage: stageWash(tint(b.avatar)), hover: { opacity: 0.92 } }}>
+					<BotAvatar avatar={b.avatar} size={44} mood={moodOf(b)} hold={"b:" + b.id} bare />
 					<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 						<ui.text style={{ fontWeight: 600, ...line }}>{b.name}</ui.text>
-						{b.role ? <ui.text style={{ ...faint, ...line, color: "text2" }}>{b.role}</ui.text> : null}
-						<ui.text style={{ ...faint, ...line }}>{crewLine(list)}</ui.text>
+						{b.role ? <ui.text style={{ ...soft, ...line }}>{b.role}</ui.text> : null}
 					</ui.box>
-					<ui.iconButton icon="arrow-right" label={`Open ${b.name}'s page`} href={`swarm://plugin/${NAV}/b/${b.id}`} />
-				</ui.box>
-				{need.length ? (
-					<ui.box style={{ gap: 6 }}>
-						{heading("Needs you")}
-						<ui.box style={cardStyle()}>{need.map((m, i) => memberRow(m, i > 0))}</ui.box>
-					</ui.box>
-				) : null}
-				<ui.box style={{ gap: 6 }}>
-					{heading("Crew")}
-					{open.length ? <ui.box style={cardStyle()}>{open.filter((m) => !needsYou(m)).map((m, i) => memberRow(m, i > 0))}</ui.box> : <ui.text style={{ ...soft, color: "text3" }}>None at work. Ask it for something and it starts threads for it.</ui.text>}
-				</ui.box>
+					<ui.icon icon="arrow-right" style={{ width: 14, height: 14, color: "text2" }} />
+				</ui.pressable>
+				{open.length ? null : <ui.box style={cardStyle()}>{empty("users", "No crew yet", "Ask it for something and it starts threads for it.")}</ui.box>}
+				{group("Needs you", need)}
+				{group("At work", working)}
+				{group("To merge", ready)}
+				{group("Idle", rest)}
 				<ui.box style={{ gap: 6 }}>
 					{heading("Notes")}
-					<ui.box style={{ ...cardStyle(), padding: "8 12" }}>{b.notes.trim() ? <ui.markdown>{b.notes}</ui.markdown> : <ui.text style={{ ...soft, color: "text3" }}>Nothing yet: it keeps its plan here.</ui.text>}</ui.box>
+					<ui.box style={{ borderLeft: "2px solid border", paddingLeft: 10 }}>{b.notes.trim() ? <ui.markdown>{b.notes}</ui.markdown> : <ui.text style={{ ...soft, color: "text3" }}>Nothing yet: it keeps its plan here.</ui.text>}</ui.box>
 				</ui.box>
 			</ui.box>
 		</ui.scroll>
@@ -109,13 +115,14 @@ export function registerThread() {
 		summary: ({ thread }): Child => {
 			const b = botOfThread(thread);
 			if (b) {
+				// Only what needs the user, and only while something does: its crew is a click away, in the Crew panel.
 				const n = needCount(b) - (own.get(b.id) && needsYou(own.get(b.id)!) ? 1 : 0);
+				if (!n) return null;
 				return (
-					<ui.box label={`Bot ${b.name}`} style={{ flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0 }}>
-						<BotAvatar avatar={b.avatar} size={16} />
-						<ui.text style={{ fontWeight: 500, color: "text2", flexShrink: 0 }}>{b.name}</ui.text>
-						<ui.text style={{ color: n ? "amber" : "text3", ...line }}>{crewLine(crew.get(b.id))}</ui.text>
-					</ui.box>
+					<ui.pressable label={`${needsWords(n)}: show ${b.name}'s crew`} onClick={() => void ui.showPanel(thread, "crew")} style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 22, padding: "0 9 0 8", borderRadius: 11, backgroundColor: "amberSoft", hover: { opacity: 0.85 } }}>
+						<ui.icon icon="users" style={{ width: 11, height: 11, color: "amber" }} />
+						<ui.text style={{ fontSize: "caption", fontWeight: 600, color: "amber", whiteSpace: "nowrap" }}>{needsWords(n)}</ui.text>
+					</ui.pressable>
 				);
 			}
 			const boss = bossOf(thread);
@@ -131,7 +138,7 @@ export function registerThread() {
 		badge: ({ thread, args }) => {
 			setPhone(args);
 			const b = botOfThread(thread);
-			return b && (crew.get(b.id) ?? []).some((m) => standing(m).tone === "accent") ? <ui.box label="Crew at work" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "accent", animation: { name: "pulse" } }} /> : null;
+			return b && (crew.get(b.id) ?? []).some((m) => tagOf(m).tone === "accent") ? <ui.box label="Crew at work" style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "accent", animation: { name: "pulse" } }} /> : null;
 		},
 		action: ({ thread }) => {
 			const b = botOfThread(thread) ?? bossOf(thread);

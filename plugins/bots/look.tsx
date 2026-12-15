@@ -1,10 +1,11 @@
 // A bot's look, made in a studio: a dialog with the character on a stage
 // beside its choices, so what a choice does shows as it's made. The stage
-// holds it at rest (or at work, needing the user, asleep: each
-// as Bots will show it, chosen on its floor), with Shuffle, Undo, Redo and
-// Reset under it. Beside it, one scroll of every choice, each a picture of
-// what it is (a cell of a sheet that ships drawn: choices.ts), in five
-// parts, each with its own dice: Shape
+// holds it under a light of its colour, resting (or working, needing the
+// user, asleep: each as Bots will show it, named under the stage), with
+// Shuffle, Undo, Redo and Reset under that. Beside it, a part's choices at
+// a time, each a picture of what it is (a cell of a sheet that ships
+// drawn: choices.ts), the five parts as tabs with a dice for the one
+// shown: Shape
 // (its body, of 58), Colour and finish (its colour, tone, material, fur,
 // its markings and their colour), Head (ears, what's on top), Face (its
 // expression, eyes' ink, a nose, cheeks, brows, lashes, fangs or a
@@ -26,7 +27,7 @@ import { BROWS, CHEEKS, COLORS, colour, describe, EARS, FACES, FURS, generate, G
 import { CHOICES, SHAPES } from "./bundled";
 import { FACE, FEATURE, NAMED, TILE } from "./choices";
 import { ColorPicker, RAINBOW } from "./colorpicker";
-import { BotAvatar, faint, line, phone, wash, WOBBLE, type Mood } from "./parts";
+import { BotAvatar, faint, line, phone, stageWash, wash, WOBBLE, type Mood } from "./parts";
 import { ahead, HOP_ORIGIN, hopMotion, markColour, OVERSCAN, picture, silhouette, SIZES, stage as askStage, staged } from "./render";
 import { bots } from "./store";
 
@@ -43,6 +44,8 @@ const editing = ui.store({
 	/** The colour a thumb of the picker drags through, shown on the stage before it's chosen. */
 	color: "",
 	mood: "idle" as Mood,
+	/** The part whose choices show. */
+	part: "shape" as Part,
 });
 /** Where the draft's look goes on Done: the form's. */
 let handBack: ((o: { name: string; role: string; avatar: Avatar }) => void) | null = null;
@@ -51,7 +54,7 @@ let handBack: ((o: { name: string; role: string; avatar: Avatar }) => void) | nu
 const UNDO = 60;
 
 function open(o: { bot: string; name: string; role: string; avatar: Avatar }) {
-	Object.assign(editing, { ...o, avatar: { ...o.avatar }, start: { ...o.avatar }, past: [], future: [], error: "", color: "", mood: "idle" });
+	Object.assign(editing, { ...o, avatar: { ...o.avatar }, start: { ...o.avatar }, past: [], future: [], error: "", color: "", mood: "idle", part: "shape" });
 	// Another bot's last picture isn't this one's.
 	last = null;
 	// Its picture is there where its page or the form had it made ahead (readyLook); where it isn't yet, it's asked for first of all.
@@ -218,29 +221,26 @@ async function done() {
 // ---- The stage ----
 
 
-const MOODS: { id: Mood; name: string; icon: string; says: string }[] = [
-	{ id: "idle", name: "At rest", icon: "coffee", says: "At rest, between jobs" },
-	{ id: "working", name: "At work", icon: "bolt", says: "At work: it hops as it goes" },
-	{ id: "needs", name: "Needs you", icon: "bell", says: "Waiting on you: it frets" },
-	{ id: "gone", name: "Asleep", icon: "moon", says: "Its thread gone: asleep" },
+const MOODS: { id: Mood; name: string }[] = [
+	{ id: "idle", name: "Resting" },
+	{ id: "working", name: "Working" },
+	{ id: "needs", name: "Needs you" },
+	{ id: "gone", name: "Asleep" },
 ];
 
-/** The moods to show it in, as round buttons: the one shown lifted, in the page's colour. */
-function moodButtons(): Child {
+/** The moods to show it in, named, under its stage: as Bots will show it at rest, at work, waiting on the user, its thread gone. */
+function moodRow(): Child {
 	return (
-		<ui.box key="moodButtons" style={{ flexDirection: "row", gap: 6 }}>
-			{MOODS.map((m) => {
-				const on = editing.mood === m.id;
-				return (
-					<ui.pressable key={m.id} label={m.name} tooltip={m.name} role="radio" checked={on} onClick={() => {
-						editing.mood = m.id;
-						stageNow();
-					}} style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: on ? "bg" : undefined, boxShadow: on ? "0 1px 3px rgba(0,0,0,0.14)" : undefined, hover: { backgroundColor: on ? "bg" : "hover" }, transition: { duration: 140, colors: true } }}>
-						<ui.icon icon={m.icon as never} style={{ width: 15, height: 15, color: on ? "text" : "text2" }} />
-					</ui.pressable>
-				);
-			})}
-		</ui.box>
+		<ui.segmented
+			key="moods"
+			label="Show it"
+			value={editing.mood}
+			options={MOODS.map((m) => ({ value: m.id, label: m.name }))}
+			onChange={(v) => {
+				editing.mood = v as Mood;
+				stageNow();
+			}}
+		/>
 	);
 }
 
@@ -248,8 +248,8 @@ function moodButtons(): Child {
 const BREATHE = { keyframes: { "0%": { transform: "translate(0px, 0px)" }, "50%": { transform: "translate(0px, -3px)" }, "100%": { transform: "translate(0px, 0px)" } }, duration: 3200, iterationCount: "infinite", easing: "ease-in-out" } as const;
 const SHADOW = { keyframes: { "0%": { transform: "scale(1)", opacity: 1 }, "50%": { transform: "scale(0.9)", opacity: 0.75 }, "100%": { transform: "scale(1)", opacity: 1 } }, duration: 3200, iterationCount: "infinite", easing: "ease-in-out" } as const;
 
-/** The character on a wash of its colour, on a soft floor, in the mood chosen; the moods on its floor where it's large enough. */
-function Stage({ a, side }: { a: Avatar; side: number }) {
+/** The character under a light of its colour, its shadow under it, in the mood chosen. */
+function Stage({ a, width, height }: { a: Avatar; width: number | "100%"; height: number }) {
 	const hex = colour(a).hex;
 	stage = stageOf();
 	const { size, dpr } = stage;
@@ -261,14 +261,13 @@ function Stage({ a, side }: { a: Avatar; side: number }) {
 	const src = p?.src ?? last ?? silhouette(a);
 	const cell = Math.round(size * OVERSCAN), off = Math.round((size - cell) / 2);
 	const moves = editing.mood === "working" ? hopMotion(size) : editing.mood === "needs" ? WOBBLE : editing.mood === "idle" ? BREATHE : undefined;
+	// The figure a little above the middle; its shadow where its body ends.
+	const topAt = Math.round((height - size) / 2 - height * 0.03);
+	const shadow = Math.round(size * 0.62);
 	return (
-		<ui.box style={{ width: side, height: side, borderRadius: Math.round(side * 0.16), backgroundColor: wash(hex, 18), alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0, position: "relative", transition: { duration: 220, colors: true } }}>
-			{/* A pool of light behind it (lighter than its stage in either theme), and the floor it stands on. */}
-			<ui.box style={{ position: "absolute", left: Math.round(side * 0.14), top: Math.round(side * 0.08), width: Math.round(side * 0.72), height: Math.round(side * 0.72), borderRadius: side, backgroundColor: wash(hex, 8), dark: { backgroundColor: wash(hex, 30) } }} />
-			<ui.box style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: Math.round(side * 0.27), backgroundColor: wash(hex, 26) }} />
-			<ui.box style={{ position: "absolute", left: Math.round((side - size * 0.7) / 2), top: Math.round(side / 2 - side * 0.04 + size * 0.42), width: Math.round(size * 0.7), height: Math.max(6, Math.round(size * 0.1)), borderRadius: size, backgroundColor: "rgba(0,0,0,0.13)", animation: editing.mood === "idle" ? SHADOW : undefined }} />
-			{/* Placed as the floor and the light are, after them: drawn over them. Its picture's frame is half again its size: room for a hat. */}
-			<ui.box label="" style={{ position: "absolute", left: Math.round((side - size) / 2) + off, top: Math.round((side - size) / 2 - side * 0.04) + off, width: cell, height: cell, transformOrigin: editing.mood === "working" ? HOP_ORIGIN : "50% 80%", animation: moves as Style["animation"], opacity: editing.mood === "gone" ? 0.85 : undefined }}>
+		<ui.box style={{ width, height, borderRadius: Math.round(height * 0.1), backgroundImage: stageWash(hex), overflow: "hidden", flexShrink: 0, position: "relative" }}>
+			<ui.box style={{ position: "absolute", left: "50%", marginLeft: -Math.round(shadow / 2), top: topAt + Math.round(size * 0.9), width: shadow, height: Math.max(6, Math.round(size * 0.09)), borderRadius: size, backgroundColor: "rgba(0,0,0,0.13)", animation: editing.mood === "idle" ? SHADOW : undefined }} />
+			<ui.box label="" style={{ position: "absolute", left: "50%", marginLeft: -Math.round(size / 2) + off, top: topAt + off, width: cell, height: cell, transformOrigin: editing.mood === "working" ? HOP_ORIGIN : "50% 80%", animation: moves as Style["animation"], opacity: editing.mood === "gone" ? 0.85 : undefined }}>
 				<ui.image src={src} alt="" style={{ width: cell, height: cell }} />
 			</ui.box>
 			{p?.warm ? (
@@ -277,7 +276,6 @@ function Stage({ a, side }: { a: Avatar; side: number }) {
 					<ui.image src={p.warm} alt="" style={{ width: cell, height: cell }} />
 				</ui.box>
 			) : null}
-			{side >= 200 ? <ui.box style={{ position: "absolute", left: 0, right: 0, bottom: 12, alignItems: "center" }}>{moodButtons()}</ui.box> : null}
 		</ui.box>
 	);
 }
@@ -374,16 +372,10 @@ const PARTS: { id: Part; name: string; says: string }[] = [
 	{ id: "wear", name: "Wear", says: "what it wears" },
 ];
 
-/** A part's section: its name, a dice for it, and its rows. */
+/** A part's choices, row under row: the tabs over them name it. */
 function section(part: Part, rows: Child[]): Child {
-	const p = PARTS.find((x) => x.id === part)!;
 	return (
-		<ui.box key={part} style={{ gap: 14, paddingTop: part === "shape" ? 0 : 18, borderTop: part === "shape" ? undefined : "1px solid divider" }}>
-			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 }}>
-				<ui.text style={{ fontWeight: 600 }}>{p.name}</ui.text>
-				<ui.spacer />
-				<ui.iconButton icon="dice" label={`Shuffle ${p.says}`} onClick={() => change((b) => shuffled(b, part, Math.floor(Math.random() * 1e9)))} />
-			</ui.box>
+		<ui.box key={part} style={{ gap: 16 }}>
 			{rows}
 		</ui.box>
 	);
@@ -519,7 +511,7 @@ function Studio(): Child {
 	const shown = editing.color ? { ...a, color: editing.color } : a;
 	const draft = !!handBack;
 	const small = phone.on;
-	const mood = MOODS.find((m) => m.id === editing.mood) ?? MOODS[0]!;
+	const part = PARTS.find((p) => p.id === editing.part) ?? PARTS[0]!;
 	const tools = (
 		<ui.box key="tools" style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
 			<ui.button kind="secondary" size="sm" icon="dice" onClick={() => change(() => generate(editing.name || "bot", Math.floor(Math.random() * 1e9)))}>
@@ -531,7 +523,6 @@ function Studio(): Child {
 			<ui.iconButton icon="history" label="Back to how it was" disabled={!editing.start || same(editing.start, a)} onClick={() => editing.start && change(() => ({ ...editing.start! }))} />
 		</ui.box>
 	);
-	const moods = <ui.text key="moods" style={{ ...faint, alignSelf: small ? "flex-start" : "center" }}>{mood.says}</ui.text>;
 	const who = (
 		<ui.box key="who" style={{ gap: 10 }}>
 			<ui.box style={{ gap: 6 }}>
@@ -544,9 +535,21 @@ function Studio(): Child {
 			</ui.box>
 		</ui.box>
 	);
+	// The parts as tabs, with a dice for the one shown.
+	const parts = (
+		<ui.box key="parts" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+			<ui.box style={{ flexShrink: 1, flexGrow: small ? 1 : 0, minWidth: 0 }}>
+				<ui.segmented label="Part" value={part.id} options={PARTS.map((p) => ({ value: p.id, label: small && p.id === "colour" ? "Colour" : p.name }))} onChange={(v) => void (editing.part = v as Part)} />
+			</ui.box>
+			{/* On a phone there's no room for it beside them: Shuffle shuffles the whole look. */}
+			{small ? null : <ui.spacer />}
+			{small ? null : <ui.iconButton icon="dice" label={`Shuffle ${part.says}`} onClick={() => change((b) => shuffled(b, part.id, Math.floor(Math.random() * 1e9)))} />}
+		</ui.box>
+	);
+	const all = choices(a);
 	const list = (
-		<ui.scroll key="choices" style={{ flexGrow: 1, flexShrink: 1, minHeight: 0, maxHeight: small ? "38vh" : "62vh" }}>
-			<ui.box style={{ gap: 18, paddingRight: small ? 0 : 8, paddingTop: 4, paddingBottom: 8 }}>{choices(a)}</ui.box>
+		<ui.scroll key={"choices-" + part.id} style={{ flexGrow: 1, flexShrink: 1, minHeight: 0, maxHeight: small ? "36vh" : 440 }}>
+			<ui.box style={{ paddingRight: small ? 0 : 8, paddingTop: 2, paddingBottom: 8 }}>{all[PARTS.indexOf(part)]}</ui.box>
 		</ui.scroll>
 	);
 	const footer = (
@@ -564,16 +567,11 @@ function Studio(): Child {
 	);
 	if (small)
 		return (
-			<ui.box style={{ gap: 14, padding: "4 4 0 4" }}>
-				<ui.box style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-					<Stage a={shown} side={132} />
-					<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 10 }}>
-						{moodButtons()}
-						{moods}
-					</ui.box>
-				</ui.box>
-				{/* Under them, the screen's width: beside the stage its last button (back to how it was) was past the screen's edge. */}
+			<ui.box style={{ gap: 12, padding: "4 0 0 0" }}>
+				<Stage a={shown} width="100%" height={196} />
+				{moodRow()}
 				{tools}
+				{parts}
 				{list}
 				{draft ? null : who}
 				{footer}
@@ -581,15 +579,18 @@ function Studio(): Child {
 		);
 	return (
 		<ui.box style={{ gap: 16, padding: "4 4 0 4" }}>
-			<ui.box style={{ flexDirection: "row", gap: 24, alignItems: "stretch" }}>
+			<ui.box style={{ flexDirection: "row", gap: 24, alignItems: "stretch", height: 510 }}>
 				<ui.box style={{ width: 252, flexShrink: 0, gap: 14 }}>
-					<Stage a={shown} side={252} />
-					{moods}
+					<Stage a={shown} width={252} height={252} />
+					{moodRow()}
 					{tools}
 					<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 					{who}
 				</ui.box>
-				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{list}</ui.box>
+				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 16 }}>
+					{parts}
+					{list}
+				</ui.box>
 			</ui.box>
 			{footer}
 		</ui.box>

@@ -4,7 +4,7 @@
 import { call, ui, type Child, type IconName, type Style } from "swarm";
 import type { Avatar } from "./avatar";
 import { drawing, HOP_ORIGIN, hopMotion, isFresh, meanwhile, OVERSCAN, picture, silhouette } from "./render";
-import { crew, needsYou, own, standing, type Member } from "./crew";
+import { crew, needsYou, nextWake, own, requestName, requestOpen, standing, type Member } from "./crew";
 import type { Bot } from "./store";
 
 export const NAV = "bots";
@@ -16,8 +16,8 @@ export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis
 export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
-/** A card: a solid block of the page's field, no outline. */
-const desktopCard: Style = { borderRadius: 14, backgroundColor: "field", overflow: "hidden" };
+/** A card: an outline round what it groups, on the page. */
+const desktopCard: Style = { borderRadius: 12, border: "1px solid border", overflow: "hidden" };
 const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, bg)", borderRadius: 10 };
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 /** The page's column: centred on a desktop; the screen's width less 16 each side on a phone. */
@@ -131,58 +131,119 @@ export function BotAvatar({ avatar, size = 28, mood = "idle", still, bare, hold 
 /** A colour mixed into the page's, opaque: a stage or a band tinted after a bot, never see-through. */
 export const wash = (hex: string, pct = 14) => `color-mix(in srgb, ${hex} ${pct}%, bg)` as Style["backgroundColor"];
 
+/** A bot's stage: a light of its colour from above, deepening to its floor. */
+export const stageWash = (hex: string) => `linear-gradient(180deg, color-mix(in srgb, ${hex} 10%, bg), color-mix(in srgb, ${hex} 28%, bg))` as Style["backgroundImage"];
+
 export type PillTone = "accent" | "amber" | "red" | "green" | "muted";
 const PILL: { [t in PillTone]: { bg: Style["backgroundColor"]; fg: Style["color"] } } = {
-	accent: { bg: "accent", fg: "accentText" },
-	amber: { bg: "amber", fg: "#1c1404" },
-	red: { bg: "red", fg: "#ffffff" },
-	green: { bg: "green", fg: "#ffffff" },
-	// A shade darker than the cards it sits on (theirs is the field), opaque.
-	muted: { bg: "color-mix(in srgb, text 10%, bg)" as Style["backgroundColor"], fg: "text2" },
+	accent: { bg: "accentSoft", fg: "accent" },
+	amber: { bg: "amberSoft", fg: "amber" },
+	red: { bg: "redSoft", fg: "red" },
+	green: { bg: "greenSoft", fg: "green" },
+	muted: { bg: "selected", fg: "text2" },
 };
 
-/** A badge, solid: its tone's colour filled, its words on it. */
-export function Pill({ tone, text, live }: { tone: PillTone; text: string; live?: boolean }) {
+/** A tag: its tone's colour, soft, behind its words in that colour; a pulse while live, an icon before it. */
+export function Pill({ tone, text, live, icon }: { tone: PillTone; text: string; live?: boolean; icon?: IconName }) {
 	const p = PILL[tone];
 	return (
-		<ui.box label={text} style={{ flexDirection: "row", gap: 5, alignItems: "center", height: 20, paddingLeft: live ? 7 : 8, paddingRight: 8, borderRadius: 10, backgroundColor: p.bg, flexShrink: 0 }}>
+		<ui.box label={text} style={{ flexDirection: "row", gap: 5, alignItems: "center", height: phone.on ? 24 : 20, paddingLeft: live || icon ? 7 : 8, paddingRight: 8, borderRadius: 12, backgroundColor: p.bg, flexShrink: 0 }}>
 			{live ? <ui.box style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: p.fg as Style["backgroundColor"], animation: { name: "pulse" } }} /> : null}
+			{icon ? <ui.icon icon={icon} style={{ width: 11, height: 11, color: p.fg }} /> : null}
 			<ui.text style={{ fontSize: "caption", fontWeight: 600, color: p.fg, whiteSpace: "nowrap" }}>{text}</ui.text>
 		</ui.box>
 	);
 }
 
-/** A number and what it counts, on a solid block of the page's field. */
-export function Stat({ value, label, tone }: { value: number; label: string; tone?: "accent" | "amber" | "green" }) {
-	return (
-		<ui.box key={label} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 2, padding: "10 12", borderRadius: 12, backgroundColor: "field" }}>
-			<ui.text style={{ fontSize: 20, fontWeight: 600, color: value && tone ? tone : "text" }}>{String(value)}</ui.text>
-			<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{label}</ui.text>
-		</ui.box>
-	);
+/** A dot of a tone: how a thread stands, at a glance. */
+export function Dot({ tone, size = 7 }: { tone: PillTone | "idle"; size?: number }) {
+	const c = tone === "accent" ? "accent" : tone === "amber" ? "amber" : tone === "red" ? "red" : tone === "green" ? "green" : "text3";
+	return <ui.box style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c, flexShrink: 0, opacity: tone === "idle" || tone === "muted" ? 0.6 : 1, boxShadow: tone === "accent" ? "0 0 0 3px accentSoft" : undefined }} />;
 }
 
+/** "1 needs you", "2 need you". */
+export const needsWords = (n: number) => (n === 1 ? "1 needs you" : `${n} need you`);
 
+/** What a member waits on the user for, in words: the kind of wait, never what it asks. */
+export function waitWords(m: Member): string {
+	if (m.status === "error") return "failed";
+	return m.waiting === "question" ? "has a question" : m.waiting === "plan" ? "has a plan to approve" : "wants permission";
+}
 
-/** A crew thread's row: how it stands, its title, its request; it opens the thread. */
+/** A crew thread's one tag, and the dot before it. */
+export function tagOf(m: Member): { tone: PillTone; text: string; live?: boolean; request?: string } {
+	if (m.archived) return { tone: "muted", text: m.requestState === "merged" ? "Merged" : "Done" };
+	if (needsYou(m)) {
+		const w = waitWords(m);
+		return { tone: m.status === "error" ? "red" : "amber", text: w.charAt(0).toUpperCase() + w.slice(1) };
+	}
+	if (m.status === "starting" || m.status === "running") return { tone: "accent", text: "Working", live: true };
+	if (m.requestState === "merged") return { tone: "muted", text: `${requestName(m.request!)} merged`, request: m.request };
+	if (requestOpen(m)) return { tone: "green", text: `${requestName(m.request!)} to merge`, request: m.request };
+	return { tone: "muted", text: "Idle" };
+}
+
+/** A time to come, short: 9:00 today, Mon 9:00 this week, Dec 20 past that. */
+export function clock(t: number): string {
+	const d = new Date(t), now = new Date(ui.now(60_000));
+	const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+	if (d.toDateString() === now.toDateString()) return hm;
+	if (t - now.getTime() < 6 * 86_400_000) return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${hm}`;
+	return `${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]} ${d.getDate()}`;
+}
+
+/** What a bot is up to, from what Swarm tells of its threads and what Automations says wakes it: long for its row on the Bots page, short for the sidebar. */
+export function statusLine(b: Bot, short = false): { text: string; tone: "amber" | "accent" | "red" | "idle" } {
+	const o = own.get(b.id);
+	if (o === null) return { text: "Its thread is gone", tone: "red" };
+	const open = (crew.get(b.id) ?? []).filter((m) => !m.archived);
+	const need = open.filter(needsYou);
+	const busy = open.filter((m) => tagOf(m).tone === "accent");
+	const working = busy.length ? `${busy.length} working` : o && (o.status === "running" || o.status === "starting") ? "Working" : "";
+	if ((o && needsYou(o)) || need.length) {
+		const n = need.length + (o && needsYou(o) ? 1 : 0);
+		if (short) return { text: [needsWords(n), working].filter(Boolean).join(" · "), tone: "amber" };
+		if (o && needsYou(o)) {
+			const w = waitWords(o);
+			return { text: w === "failed" ? "Its last turn failed" : w.charAt(0).toUpperCase() + w.slice(1) + (o.waiting === "question" ? " for you" : ""), tone: "amber" };
+		}
+		return { text: n === 1 ? `${need[0]!.title} needs you` : `${n} threads need you`, tone: "amber" };
+	}
+	if (working) return { text: !short && busy.length === 1 ? `${working} · ${busy[0]!.title}` : working, tone: "accent" };
+	const ready = open.filter(requestOpen).length;
+	const next = nextWake(b);
+	const parts = ["Idle", ready ? `${ready} to merge` : "", next ? `next ${short ? "" : "run "}${clock(next)}` : ""];
+	return { text: parts.filter(Boolean).join(" · "), tone: "idle" };
+}
+
+/** The colour a status line's words take. */
+export const toneColor = (t: "amber" | "accent" | "red" | "idle") => (t === "idle" ? "text3" : t);
+
+/** A crew thread's row: a dot of how it stands, its title and branch, one tag (its request's, which opens it); it opens the thread. */
 export function memberRow(m: Member, divided: boolean, menu?: Child): Child {
-	const s = standing(m);
-	const working = s.tone === "accent";
+	const t = tagOf(m);
+	const tag = <Pill tone={t.tone} text={t.text} icon={t.request ? "pr" : undefined} />;
 	return (
 		<ui.box key={m.id} style={{ borderTop: divided && !phone.on ? "1px solid divider" : undefined }}>
-			{insetLine(divided, 38)}
+			{insetLine(divided, 33)}
 			<ui.pressable
-				label={`${m.title}: ${s.label}`}
+				label={`${m.title}: ${t.text}`}
 				onClick={() => ui.openThread(m.id)}
-				style={{ flexDirection: "row", minHeight: phone.on ? 52 : 40, gap: 10, alignItems: "center", padding: phone.on ? "8 8 8 14" : "6 6 6 12", hover: { backgroundColor: "hover" }, active: { backgroundColor: "hover" }, transition: { duration: 110, colors: true } }}>
-				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-					<ui.text style={{ ...line, color: m.archived ? "text2" : "text", fontWeight: needsYou(m) ? 500 : 400 }}>{m.title}</ui.text>
-					{m.branch && phone.on ? <ui.text style={{ ...faint, ...line }}>{m.branch}</ui.text> : null}
+				style={{ flexDirection: "row", minHeight: phone.on ? 60 : 52, gap: 12, alignItems: "center", padding: phone.on ? "10 10 10 14" : "8 8 8 14", hover: { backgroundColor: "hover" }, active: { backgroundColor: "hover" }, transition: { duration: 110, colors: true } }}>
+				<Dot tone={t.tone === "muted" ? "idle" : t.tone} />
+				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: phone.on ? 4 : 2 }}>
+					<ui.text style={{ ...line, color: m.archived ? "text2" : "text", fontWeight: 500 }}>{m.title}</ui.text>
+					{phone.on ? <ui.box style={{ flexDirection: "row" }}>{tag}</ui.box> : m.branch ? <ui.text style={{ ...faint, ...line, fontFamily: "mono" }}>{m.branch}</ui.text> : null}
 				</ui.box>
-				{m.branch && !phone.on ? <ui.text style={{ ...faint, ...line, maxWidth: 160, fontFamily: "mono" }}>{m.branch}</ui.text> : null}
-				{s.tone === "muted" ? <ui.text style={{ ...faint }}>{s.label}</ui.text> : <Pill tone={s.tone} text={s.label} live={working} />}
-				{m.request ? <ui.iconButton icon="pr" label="Open its request" href={m.request} /> : null}
+				{phone.on ? null : t.request ? (
+					<ui.pressable label={`Open ${t.text.split(" ")[0]}`} href={t.request} style={{ borderRadius: 12, hover: { opacity: 0.8 } }}>
+						{tag}
+					</ui.pressable>
+				) : (
+					tag
+				)}
 				{menu}
+				{phone.on ? <ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} /> : null}
 			</ui.pressable>
 		</ui.box>
 	);
@@ -239,16 +300,6 @@ export function project(id: string): Child {
 			<ui.text style={{ fontSize: "small", color: "text2", whiteSpace: "nowrap" }}>{projectNames.get(id) ?? "A project"}</ui.text>
 		</ui.box>
 	);
-}
-
-/** What a bot's crew is up to, in a few words: "2 working · 1 needs you". */
-export function crewLine(list: Member[] | undefined): string {
-	const open = (list ?? []).filter((m) => !m.archived);
-	if (!open.length) return "No crew at work";
-	const working = open.filter((m) => standing(m).tone === "accent").length;
-	const need = open.filter(needsYou).length;
-	const rest = open.length - working - need;
-	return [working && `${working} working`, need && `${need} need${need === 1 ? "s" : ""} you`, rest && `${rest} idle`].filter(Boolean).join(" · ");
 }
 
 export const APPROVAL_NAMES: { [k: string]: string } = { ask: "Ask first", edits: "Accept edits", auto: "Auto", all: "Full access" };

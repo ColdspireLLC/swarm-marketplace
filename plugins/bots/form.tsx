@@ -1,14 +1,14 @@
-// The form that makes a bot, or a bot of a thread you have: who it starts
-// as (a persona of the templates, or one of its own), its name, role and
-// avatar, its project and agent, and what it's for, its first message.
+// The form that makes a bot, or a bot of a thread you have, in one column
+// that fits a laptop's screen: its look on a stage, the personas to start
+// from under it, its name and role, what it's for (its first message), and
+// where and how it works: its project, agent and permission.
 // Who it is and how it works it's told by itself; what it's for, it
 // writes into its rules.
-import { ui, type Child } from "swarm";
+import { ui, type Child, type IconName, type Style } from "swarm";
 import { describe, generate, tint, type Avatar } from "./avatar";
 import { BotError, make, promote, USER } from "./bots";
 import { openDraftLook, readyLook } from "./look";
-import { SIZES } from "./render";
-import { BotAvatar, columnStyle, faint, line, NAV, phone, projectNames, soft, title, top, wash } from "./parts";
+import { BotAvatar, columnStyle, faint, NAV, phone, projectNames, soft, stageWash, top, wash } from "./parts";
 import { TEMPLATES, template } from "./templates";
 
 interface Draft {
@@ -91,36 +91,29 @@ function labelled(label: string, children: Child, hint?: string): Child {
 	);
 }
 
-function section(name: string, ...children: Child[]): Child {
-	return (
-		<ui.box key={name || "first"} style={{ gap: 14, paddingTop: name ? 20 : 0, borderTop: name ? "1px solid divider" : undefined }}>
-			{name ? <ui.text style={{ fontWeight: 600 }}>{name}</ui.text> : null}
-			{children}
-		</ui.box>
-	);
-}
-
-/** A persona to start from, as a card that's chosen or not: its avatar, name and role. */
+/** A persona to start from: its avatar, named on hover, ringed in its colour while chosen. */
 function persona(id: string, name: string, role: string, avatar: Avatar): Child {
 	const on = draft.template === id;
+	const hex = tint(avatar);
+	const side = phone.on ? 40 : 34;
 	return (
 		<ui.pressable
 			key={id || "blank"}
 			label={`${name}, ${role}`}
+			tooltip={`${name} · ${role}`}
+			role="radio"
 			checked={on}
 			onClick={() => pick(id)}
-			style={{ position: "relative", alignItems: "center", gap: 6, padding: "14 6 12 6", borderRadius: 14, flexBasis: "30%", flexGrow: 1, minWidth: 96, backgroundColor: on ? wash(tint(avatar), 26) : "field", hover: { backgroundColor: on ? wash(tint(avatar), 26) : wash(tint(avatar), 8) }, transition: { duration: 140, colors: true } }}>
-			<BotAvatar avatar={avatar} size={SIZES.pick} mood={on ? "working" : "idle"} />
-			<ui.box style={{ alignItems: "center", gap: 1, alignSelf: "stretch" }}>
-				<ui.text style={{ fontWeight: 500, ...line, textAlign: "center" }}>{name}</ui.text>
-				<ui.text style={{ ...faint, ...line, textAlign: "center" }}>{role}</ui.text>
+			style={{ width: side + 6, height: side + 6, borderRadius: side, alignItems: "center", justifyContent: "center", border: on ? `2px solid ${hex}` as Style["border"] : "2px solid transparent", hover: { backgroundColor: "hover" }, transition: { duration: 140, colors: true } }}>
+			<ui.box style={{ width: side, height: side, borderRadius: side, backgroundColor: wash(hex, 20), alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+				<BotAvatar avatar={avatar} size={side - 4} still bare />
 			</ui.box>
 		</ui.pressable>
 	);
 }
 
-/** Its look: the character, what it is, and the studio to change it in (or a shuffle). */
-function lookCard(): Child {
+/** Its look on a stage of its colour: the character, what it is, and the studio to change it in (or a shuffle). */
+function stage(): Child {
 	const d = draft;
 	const customize = () =>
 		openDraftLook({ name: d.name, role: d.role, avatar: d.avatar }, (o) => {
@@ -131,21 +124,33 @@ function lookCard(): Child {
 		});
 	// Its studio opens from here: its picture there made ahead.
 	readyLook(d.avatar);
+	const hex = tint(d.avatar);
+	const h = phone.on ? 168 : 188;
+	const size = phone.on ? 128 : 148;
 	return (
-		<ui.box key="look" style={{ flexDirection: "row", gap: 14, alignItems: "center", padding: "10 14 10 10", borderRadius: 18, backgroundColor: wash(tint(d.avatar), 12), transition: { duration: 220, colors: true } }}>
-			<ui.pressable label="Customize its look" tooltip="Customize" onClick={customize} style={{ borderRadius: 14, padding: 4, hover: { opacity: 0.9 } }}>
-				<BotAvatar avatar={d.avatar} size={SIZES.card} hold="form" />
+		<ui.box key="stage" style={{ height: h, borderRadius: 20, backgroundImage: stageWash(hex), position: "relative", overflow: "hidden", transition: { duration: 220, colors: true } }}>
+			<ui.box style={{ position: "absolute", left: "50%", marginLeft: -Math.round(size * 0.36), top: h - size - 22 + Math.round(size * 0.9), width: Math.round(size * 0.72), height: 12, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.12)" }} />
+			<ui.pressable label="Customize its look" onClick={customize} style={{ position: "absolute", left: "50%", marginLeft: -size / 2, top: h - size - 22, width: size, height: size }}>
+				<BotAvatar avatar={d.avatar} size={size} hold="form" bare />
 			</ui.pressable>
-			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-				<ui.text style={{ fontWeight: 600, ...line }}>{d.name.trim() || "Your bot"}</ui.text>
-				<ui.text style={{ ...soft, whiteSpace: "normal" }}>{describe(d.avatar)}</ui.text>
-			</ui.box>
-			<ui.box style={{ flexDirection: phone.on ? "column" : "row", gap: 6, flexShrink: 0 }}>
-				<ui.iconButton icon="dice" label="Shuffle its look" onClick={() => ((d.avatar = generate(d.name || "bot", Math.floor(Math.random() * 1e9))), (d.styled = true))} />
+			<ui.box style={{ position: "absolute", left: 12, bottom: 12, flexDirection: "row", gap: 6 }}>
 				<ui.button kind="secondary" size="sm" icon="wand" onClick={customize}>
 					Customize
 				</ui.button>
+				<ui.iconButton icon="dice" label="Shuffle its look" tooltip="Shuffle its look" onClick={() => ((d.avatar = generate(d.name || "bot", Math.floor(Math.random() * 1e9))), (d.styled = true))} style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: "raised", border: "1px solid border" }} />
 			</ui.box>
+			{phone.on ? null : <ui.text style={{ position: "absolute", right: 14, bottom: 18, maxWidth: 220, fontSize: "small", color: "text2", textAlign: "right" }}>{describe(d.avatar)}</ui.text>}
+		</ui.box>
+	);
+}
+
+/** A line of the card that says where it works and how: its icon, its name, its control. */
+function setting(icon: IconName, name: string, control: Child, divided: boolean): Child {
+	return (
+		<ui.box key={name} style={{ flexDirection: "row", gap: 10, alignItems: "center", minHeight: 44, padding: "4 10 4 14", borderTop: divided ? "1px solid divider" : undefined }}>
+			<ui.icon icon={icon} style={{ width: 14, height: 14, color: "text2", flexShrink: 0 }} />
+			<ui.text style={{ color: "text2", width: phone.on ? 88 : 96, flexShrink: 0 }}>{name}</ui.text>
+			<ui.box style={{ flexDirection: "row", flexGrow: 1, flexShrink: 1, minWidth: 0, justifyContent: "flex-end" }}>{control}</ui.box>
 		</ui.box>
 	);
 }
@@ -155,65 +160,58 @@ export function Form(): Child {
 	const promoting = !!d.thread;
 	const close = () => ui.navTo(NAV, "", { replace: true });
 	const projects = [...projectNames].map(([value, label]) => ({ value, label }));
-	const t = template(d.template);
 	const sentence = promoting
 		? `${d.threadTitle || "The thread"} becomes ${d.name || "a bot"}: its conversation stays, the threads it started become its crew, and it's told what it's for.`
 		: `${d.name || "The bot"} starts in a thread of its own, in its own worktree${projectNames.size > 1 && projectNames.get(d.project) ? ` of ${projectNames.get(d.project)}` : ""}, and is told what it's for.`;
+	const rows: Child[] = [];
+	if (!promoting && projects.length > 1) rows.push(setting("folder", "Project", <ui.select key="project" value={d.project} options={projects} onChange={(v) => (d.project = v)} />, rows.length > 0));
+	if (!promoting) {
+		rows.push(setting("robot", "Agent", <ui.agentPicker key="agent" provider={d.provider} value={d.model} effort={d.effort} onChange={(v) => ((d.provider = v.provider), (d.model = v.model), (d.effort = v.effort ?? ""))} />, rows.length > 0));
+		rows.push(setting("hand", "Permission", <ui.modePicker key="mode" provider={d.provider} value={d.approval} onChange={(v) => (d.approval = v)} />, rows.length > 0));
+	}
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			{phone.on ? null : (
-				<ui.box dragWindow style={{ ...top, justifyContent: "flex-end" }}>
+				<ui.box dragWindow style={top}>
+					<ui.link label="Bots" size="sm" onClick={close} />
+					<ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} />
+					<ui.text style={{ fontSize: "small", fontWeight: 500 }}>{promoting ? "Make it a bot" : "New bot"}</ui.text>
+					<ui.spacer />
 					<ui.iconButton icon="x" label="Close" onClick={close} />
 				</ui.box>
 			)}
 			<ui.scroll style={{ flexGrow: 1 }}>
-				<ui.box style={{ ...columnStyle(), gap: 20, paddingBottom: 32, paddingTop: phone.on ? 12 : 0 }}>
-					{phone.on ? null : <ui.text style={title}>{promoting ? "Make it a bot" : "New bot"}</ui.text>}
-					{section(
-						"",
-						labelled(
-							"Start from",
-							<ui.box key="personas" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-								{persona("", "Your own", "Blank", d.template ? generate(d.name) : d.avatar)}
-								{TEMPLATES.map((x) => persona(x.id, x.name, x.role, x.avatar))}
-							</ui.box>,
-							t ? t.blurb : "A bot of your own: tell it what it's for.",
-						),
-					)}
-					{section(
-						"Identity",
-						<ui.box key="who" style={{ flexDirection: phone.on ? "column" : "row", gap: 10 }}>
-							<ui.box style={phone.on ? {} : { flexGrow: 1, flexBasis: 0 }}>{labelled("Name", <ui.field key="name" value={d.name} placeholder="Atlas, Scout, Nova…" autoFocus onChange={rename} />)}</ui.box>
-							<ui.box style={phone.on ? {} : { flexGrow: 1.4, flexBasis: 0 }}>{labelled("Role", <ui.field key="role" value={d.role} placeholder="Keeps the apps healthy" onChange={(v) => (d.role = v)} />)}</ui.box>
-						</ui.box>,
-						lookCard(),
-					)}
-					{section(
-						"Work",
-						!promoting && projects.length > 1 ? labelled("Project", <ui.select key="project" value={d.project} options={projects} onChange={(v) => (d.project = v)} />) : null,
-						labelled(
-							"What it's for",
-							<ui.field key="purpose" multiline value={d.purpose} placeholder="Own the iOS and Android apps: triage crash reports, fix what's clear, and keep me posted on releases." onChange={(v) => (d.purpose = v)} style={{ minHeight: 96 }} />,
-							"Its first message. It writes this into its rules and plans from it; tell it more as you go.",
-						),
-						promoting ? null : (
-							<ui.box key="agent" style={{ gap: 6 }}>
-								<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-									<ui.agentPicker provider={d.provider} value={d.model} effort={d.effort} onChange={(v) => ((d.provider = v.provider), (d.model = v.model), (d.effort = v.effort ?? ""))} />
-									<ui.modePicker provider={d.provider} value={d.approval} onChange={(v) => (d.approval = v)} />
-								</ui.box>
-								<ui.text style={{ ...faint, whiteSpace: "normal" }}>Its crew start with its agent, and may do no more without asking than it may.</ui.text>
+				<ui.box style={{ ...(phone.on ? columnStyle() : { width: "100%", maxWidth: 640, alignSelf: "center", paddingLeft: 20, paddingRight: 20 }), gap: 16, paddingBottom: 24, paddingTop: phone.on ? 12 : 4 }}>
+					{stage()}
+					<ui.box style={{ flexDirection: "row", gap: phone.on ? 6 : 8, alignItems: "center", flexWrap: "wrap" }}>
+						<ui.text style={{ ...faint, marginRight: 4 }}>Start from</ui.text>
+						{TEMPLATES.map((x) => persona(x.id, x.name, x.role, x.avatar))}
+						<ui.pressable key="blank" label="Your own, blank" tooltip="Your own · Blank" role="radio" checked={!d.template} onClick={() => pick("")} style={{ width: (phone.on ? 40 : 34) + 6, height: (phone.on ? 40 : 34) + 6, borderRadius: 40, alignItems: "center", justifyContent: "center", border: !d.template ? "2px solid borderStrong" : "2px solid transparent", hover: { backgroundColor: "hover" } }}>
+							<ui.box style={{ width: phone.on ? 40 : 34, height: phone.on ? 40 : 34, borderRadius: 40, border: "1.5px solid borderStrong", alignItems: "center", justifyContent: "center" }}>
+								<ui.icon icon="plus" style={{ width: 14, height: 14, color: "text2" }} />
 							</ui.box>
-						),
+						</ui.pressable>
+					</ui.box>
+					<ui.box key="who" style={{ flexDirection: phone.on ? "column" : "row", gap: 12 }}>
+						<ui.box style={phone.on ? {} : { flexGrow: 1, flexBasis: 0 }}>{labelled("Name", <ui.field key="name" value={d.name} placeholder="Atlas, Scout, Nova…" autoFocus onChange={rename} />)}</ui.box>
+						<ui.box style={phone.on ? {} : { flexGrow: 1, flexBasis: 0 }}>{labelled("Role", <ui.field key="role" value={d.role} placeholder="Keeps the apps healthy" onChange={(v) => (d.role = v)} />)}</ui.box>
+					</ui.box>
+					{labelled(
+						"What it's for",
+						<ui.field key="purpose" multiline value={d.purpose} placeholder="Own the iOS and Android apps: triage crash reports, fix what's clear, and keep me posted on releases." onChange={(v) => (d.purpose = v)} style={{ minHeight: 84 }} />,
+						"Its first message. It writes this into its rules and plans from it; tell it more as you go.",
 					)}
+					{rows.length ? (
+						<ui.box key="settings" style={{ gap: 6 }}>
+							<ui.box style={{ borderRadius: 12, border: "1px solid border" }}>{rows}</ui.box>
+							<ui.text style={{ ...faint, whiteSpace: "normal" }}>Its crew start with its agent, and may do no more without asking than it may.</ui.text>
+						</ui.box>
+					) : null}
 				</ui.box>
 			</ui.scroll>
-			<ui.box style={{ borderTop: "1px solid divider", flexShrink: 0 }}>
-				<ui.box style={{ ...columnStyle(), flexDirection: phone.on ? "column" : "row", gap: phone.on ? 10 : 12, alignItems: phone.on ? "stretch" : "center", paddingTop: 12, paddingBottom: 12 }}>
-					<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center", flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
-						<BotAvatar avatar={d.avatar} size={SIZES.chip} />
-						{d.error ? <ui.text style={{ fontSize: "small", color: "red", flexShrink: 1 }}>{d.error}</ui.text> : <ui.text style={{ ...soft, flexShrink: 1 }}>{sentence}</ui.text>}
-					</ui.box>
+			<ui.box style={{ ...(phone.on ? columnStyle() : { width: "100%", maxWidth: 640, alignSelf: "center", paddingLeft: 20, paddingRight: 20 }), flexShrink: 0 }}>
+				<ui.box style={{ flexDirection: phone.on ? "column" : "row", gap: phone.on ? 10 : 12, alignItems: phone.on ? "stretch" : "center", paddingTop: 12, paddingBottom: 12, borderTop: "1px solid divider" }}>
+					{d.error ? <ui.text style={{ fontSize: "small", color: "red", flexShrink: 1, flexGrow: 1 }}>{d.error}</ui.text> : <ui.text style={{ ...soft, flexShrink: 1, flexGrow: 1 }}>{sentence}</ui.text>}
 					<ui.box style={{ flexDirection: "row", gap: 8 }}>
 						<ui.button kind={phone.on ? "secondary" : "ghost"} size={phone.on ? "md" : "sm"} onClick={close} style={phone.on ? { flex: 1 } : undefined}>
 							Cancel

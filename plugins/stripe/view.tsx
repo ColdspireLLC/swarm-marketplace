@@ -203,6 +203,27 @@ export function tabs(key: string, label: string, value: string, options: { value
 	return <ui.segmented key={key} label={label} value={value} options={options} onChange={onChange} style={{ alignSelf: "flex-start" }} />;
 }
 
+/**
+ * A list's filters on a phone, as Stripe's app and Flux's have them: a
+ * strip of chips, each as wide as its label, scrolled across where the
+ * screen is too narrow for them, from one edge of it to the other. Six
+ * shared out in a segmented control cut their labels short.
+ */
+export function chips(key: string, label: string, value: string, options: { value: string; label: string }[], onChange: (v: string) => void): Child {
+	return (
+		<ui.box key={key} label={label} role="tablist" style={{ flexDirection: "row", gap: 8, flexShrink: 0, overflowX: "auto", overflowY: "hidden", marginLeft: -16, marginRight: -16, paddingLeft: 16, paddingRight: 16 }}>
+			{options.map((o) => {
+				const on = o.value === value;
+				return (
+					<ui.pressable key={o.value || "all"} label={o.label} role="tab" checked={on} onClick={() => onChange(o.value)} style={{ height: 34, flexShrink: 0, paddingLeft: 14, paddingRight: 14, justifyContent: "center", borderRadius: "full", color: on ? "text" : "text2", backgroundColor: on ? "color-mix(in srgb, text 14%, transparent)" : "color-mix(in srgb, text 5%, transparent)", active: { backgroundColor: "color-mix(in srgb, text 18%, transparent)" }, transition: { duration: 120, colors: true } }}>
+						<ui.text style={{ fontWeight: on ? 600 : 400, color: "currentColor" }} maxLines={1}>{o.label}</ui.text>
+					</ui.pressable>
+				);
+			})}
+		</ui.box>
+	);
+}
+
 // ---- Stripe's ----
 
 /** A figure's tile: what it is, its value, its change against the range before, and a line under. */
