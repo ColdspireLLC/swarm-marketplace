@@ -1,15 +1,18 @@
-// The Automations page, as Swarm's Pull requests page is laid out: the
-// list in one island, the automation opened beside it while there's room
-// (alone in a narrow window), and its form in that place. The list groups
-// them by how they stand, a strip of each one's latest runs on its row,
-// and offers ideas to start from. Paths: "" the list, "a/ID" one,
-// "new" and "edit/ID" the form.
+// The Automations page, one pane split by a line as the new shell has
+// it: the list at its start, the automation opened beside it while
+// there's room (alone in a narrow window), and its form in that place.
+// The window's top row is the page's head, split as the page is: the
+// list's title and New over the list, the opened one's name and its More
+// over it. The list groups them by how they stand, a strip of each one's
+// latest runs on its row; ideas to start from fill the pane beside it
+// until there's one. Paths: "" the list, "a/ID" one, "new" and "edit/ID"
+// the form.
 import { ui, type Child, type Style } from "swarm";
 import { describeCron, formatDuration, nextCron, parseCron, stamp } from "./cron";
 import { EditError, setEnabled } from "./edit";
 import { draft, fill, Form, openForm } from "./form";
 import { askAgent, IDEAS, type Idea } from "./ideas";
-import { card, cardStyle, column, columnStyle, doing, empty, fact, faint, heading, insetLine, line, mark, NAV, phone, project, projectNames, relative, RUN, setPhone, upcoming, runMark, runTip, soft, state, STATE, strip, title, top, type State } from "./parts";
+import { card, cardStyle, columnStyle, doing, empty, fact, faint, heading, insetLine, line, LIST, mark, NAV, paneStyle, phone, project, projectNames, relative, RUN, setPhone, upcoming, runMark, runTip, soft, state, STATE, strip, WIDE, type State } from "./parts";
 import { start } from "./runner";
 import { activeRun, automations, remove, runs, type Automation, type Run } from "./store";
 
@@ -53,9 +56,9 @@ function row(a: Automation, chosen: boolean, divided: boolean): Child {
 			label={a.name}
 			checked={chosen}
 			onClick={() => ui.navTo(NAV, chosen ? "" : "a/" + a.id, { title: a.name })}
-			style={{ minHeight: 60, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: "8 8 8 12", borderTop: divided ? "1px solid divider" : undefined, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "selected" }, transition: { duration: 110, colors: true } }}>
-			{mark(a, 16, 26)}
-			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 }}>
+			style={{ minHeight: 58, width: "100%", flexDirection: "row", gap: 12, alignItems: "center", padding: "10 12", borderTop: divided ? "1px solid divider" : undefined, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" }, transition: { duration: 110, colors: true } }}>
+			{mark(a, 16, 20)}
+			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 				<ui.text style={{ fontWeight: 500, ...line }}>{a.name}</ui.text>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }}>
 					{many ? project(a.project) : null}
@@ -102,7 +105,7 @@ function ideaCard(i: Idea): Child {
 			key={i.id}
 			label={`${i.title}: ${i.blurb}`}
 			onClick={() => openForm({ idea: i })}
-			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: "color-mix(in srgb, text 8%, transparent)" }, transition: { duration: 110, colors: true } }}>
+			style={{ ...cardStyle(), flexDirection: "column", alignItems: "stretch", flexGrow: 1, flexBasis: phone.on ? "100%" : 0, minWidth: 220, gap: 8, padding: 14, hover: { backgroundColor: phone.on ? "color-mix(in srgb, text 8%, transparent)" : "hover" }, transition: { duration: 110, colors: true } }}>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 				<ui.icon icon={i.icon} style={{ width: 16, height: 16, color: "text2", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 				<ui.text style={{ fontWeight: 500, ...line }}>{i.title}</ui.text>
@@ -163,31 +166,42 @@ function list(open: string): Child {
 	const groups = GROUPS.map((g) => ({ ...g, items: shown.filter((a) => g.states.includes(state(a))).sort((x, y) => (x.nextAt ?? Infinity) - (y.nextAt ?? Infinity) || x.name.localeCompare(y.name)) }));
 	let body: Child;
 	if (!all.length) {
-		body = (
+		const none = empty("clock", "No automations yet", "Have an agent work on a prompt, or a script check on something, every morning, every hour, or once at a time you pick.");
+		// A desktop's ideas fill the pane beside the list (beside()).
+		body = phone.on ? (
 			<ui.box style={{ gap: 24 }}>
-				{empty("clock", "No automations yet", "Have an agent work on a prompt, or a script check on something, every morning, every hour, or once at a time you pick.")}
+				{none}
 				{ideas()}
 			</ui.box>
+		) : (
+			none
 		);
 	} else if (!shown.length) {
 		body = empty("search", "No automation matches");
 	} else {
 		const first = groups.findIndex((g) => g.items.length);
 		body = (
-			<ui.box style={{ gap: 4 }}>
+			<ui.box style={{ gap: phone.on ? 4 : 6 }}>
 				{groups.map((g, gi) => {
 					if (!g.items.length) return null;
 					const folded = !!view.folded[g.name];
+					const red = g.name === "Needs a look";
 					return [
 						<ui.pressable
 							key={"head-" + g.name}
 							label={g.name}
 							checked={!folded}
 							onClick={() => void (view.folded[g.name] = !folded)}
-							style={{ flexDirection: "row", height: phone.on ? 36 : 28, gap: 4, alignItems: "center", paddingLeft: 4, paddingRight: phone.on ? 8 : 4, borderRadius: "control", alignSelf: "flex-start", marginTop: gi > first ? (phone.on ? 12 : 16) : 0, hover: { backgroundColor: "hover" } }}>
-							<ui.icon icon={folded ? "chevron-right" : "chevron-down"} style={{ width: 12, height: 12, color: "text3" }} />
-							<ui.text style={phone.on ? { fontSize: "small", fontWeight: 500, color: g.name === "Needs a look" ? "red" : "text3", whiteSpace: "nowrap" } : { fontSize: "small", fontWeight: 600, color: g.name === "Needs a look" ? "red" : "text2", whiteSpace: "nowrap" }}>{g.name}</ui.text>
+							style={
+								phone.on
+									? { flexDirection: "row", height: 36, gap: 4, alignItems: "center", paddingLeft: 4, paddingRight: 8, borderRadius: "control", alignSelf: "flex-start", marginTop: gi > first ? 12 : 0, hover: { backgroundColor: "hover" } }
+									: { flexDirection: "row", height: 24, gap: 6, alignItems: "center", paddingLeft: 2, paddingRight: 4, borderRadius: "control", alignSelf: "flex-start", marginTop: gi > first ? 10 : 0 }
+							}>
+							{phone.on ? <ui.icon icon={folded ? "chevron-right" : "chevron-down"} style={{ width: 12, height: 12, color: "text3" }} /> : null}
+							<ui.text style={{ fontSize: "small", fontWeight: 500, color: red ? "red" : phone.on ? "text3" : "text2", whiteSpace: "nowrap" }}>{g.name}</ui.text>
 							<ui.text style={faint}>{String(g.items.length)}</ui.text>
+							{/* A desktop's: the fold's chevron as the sidebar's sections have it, shown on hover, or while folded. */}
+							{phone.on ? null : <ui.icon icon={folded ? "chevron-right" : "chevron-down"} style={{ width: 11, height: 11, color: "text3", opacity: folded ? 1 : 0, groupHover: { opacity: 1 } }} />}
 						</ui.pressable>,
 						folded ? null : (
 							<ui.box key={"rows-" + g.name} style={cardStyle()}>
@@ -199,25 +213,18 @@ function list(open: string): Child {
 			</ui.box>
 		);
 	}
+	// A desktop's list: its title and New are the page's head, over it.
+	const col: Style = phone.on ? columnStyle() : { width: "100%", paddingLeft: 22, paddingRight: 22 };
+	const searching = all.length >= SEARCH_FROM || !!view.search;
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-			{phone.on ? null : <ui.box dragWindow style={top} />}
-			<ui.box style={{ ...columnStyle(), flexShrink: 0, paddingBottom: 12, paddingTop: phone.on ? 8 : 0, gap: 10 }}>
-				{/* A phone's bar has the title, and New at its end (the nav's head). */}
-				{phone.on ? null : <ui.box style={{ flexDirection: "row", minHeight: 28, gap: 8, alignItems: "center" }}>
-					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline", flexShrink: 1, minWidth: 0 }}>
-						<ui.text style={title}>Automations</ui.text>
-						{all.length ? <ui.text style={{ fontSize: "body", color: "text3", whiteSpace: "nowrap" }}>{String(all.length)}</ui.text> : null}
-					</ui.box>
-					<ui.spacer />
-					{newMenu()}
-				</ui.box>}
-				{all.length >= SEARCH_FROM || view.search ? (
+			{searching ? (
+				<ui.box style={{ ...col, flexShrink: 0, paddingTop: phone.on ? 8 : 16 }}>
 					<ui.search key="search" value={view.search} placeholder="Search automations" onChange={(v) => (view.search = v)} />
-				) : null}
-			</ui.box>
+				</ui.box>
+			) : null}
 			<ui.scroll key="list" style={{ flexGrow: 1 }}>
-				<ui.box style={{ ...columnStyle(), paddingBottom: phone.on ? 32 : 24 }}>{body}</ui.box>
+				<ui.box style={{ ...col, paddingTop: phone.on ? (searching ? 12 : 20) : searching ? 12 : 16, paddingBottom: phone.on ? 32 : 22 }}>{body}</ui.box>
 			</ui.scroll>
 		</ui.box>
 	);
@@ -257,6 +264,8 @@ function nextRow(a: Automation): Child[] {
 function summary(a: Automation): Child {
 	const agentish = a.mode === "agent" || !!a.prompt;
 	const rows: [string, Child[]][] = [
+		// A phone says its project under its name.
+		...(phone.on ? [] : [["Project", [<ui.projectIcon key="i" project={a.project} />, <ui.text key="t" style={line}>{projectNames.get(a.project) ?? "A project"}</ui.text>]] as [string, Child[]]]),
 		["Next run", nextRow(a)],
 		["Schedule", [<ui.text key="w">{scheduleText(a)}</ui.text>, a.cron && describeCron(a.cron) !== a.cron ? <ui.text key="c" style={{ ...faint, fontFamily: "mono" }}>{a.cron}</ui.text> : null]],
 		["Does", [<ui.icon key="i" icon={a.mode === "script" ? "terminal" : "bot"} style={{ width: 14, height: 14, color: "text2" }} />, <ui.text key="t">{doing(a)}</ui.text>]],
@@ -316,12 +325,14 @@ function phoneRunRow(r: Run, divided: boolean): Child {
 	);
 }
 
+/** A run on a desktop: when, over what it said, how long it took and who started it; its thread at its end, and its output opens under it. */
 function runRow(r: Run, divided: boolean): Child {
 	if (phone.on) return phoneRunRow(r, divided);
 	const out = [r.stdout, r.stderr].filter((x) => x?.trim()).join("\n").trim();
 	const more = !!out && out !== (r.summary ?? "").trim();
 	const opened = !!view.open[r.id];
 	const took = r.ended ? formatDuration(Math.max(1000, r.ended - r.started)) : "";
+	const said = r.summary ?? (r.status === "running" ? "Running…" : RUN[r.status].label);
 	return (
 		<ui.box key={r.id} style={{ borderTop: divided ? "1px solid divider" : undefined }}>
 			<ui.pressable
@@ -329,18 +340,18 @@ function runRow(r: Run, divided: boolean): Child {
 				disabled={!more}
 				checked={opened}
 				onClick={() => void (view.open[r.id] = !opened)}
-				style={{ flexDirection: "row", minHeight: 40, gap: 10, alignItems: "center", padding: "6 8 6 12", hover: more ? { backgroundColor: "hover" } : undefined }}>
-				{runMark(r)}
-				<ui.text tooltip={relative(r.started)} style={{ fontWeight: 500, whiteSpace: "nowrap", flexShrink: 0, width: 118 }}>{stamp(r.started)}</ui.text>
-				<ui.text style={{ ...line, flexGrow: 1, fontSize: "small", color: r.status === "failed" ? "red" : "text2" }}>{r.summary ?? (r.status === "running" ? "Running…" : RUN[r.status].label)}</ui.text>
-				{r.trigger !== "schedule" ? <ui.icon icon={r.trigger === "manual" ? "hand" : "refresh"} tooltip={r.trigger === "manual" ? "Run by hand" : "A retry"} style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} /> : null}
-				{took ? <ui.text style={{ ...faint, width: 40, textAlign: "right" }}>{took}</ui.text> : null}
-				{r.thread ? <ui.iconButton icon="message" label="Open its thread" onClick={() => ui.openThread(r.thread!)} /> : <ui.box style={{ width: 28 }} />}
-				{more ? <ui.icon icon={opened ? "chevron-down" : "chevron-right"} style={{ width: 12, height: 12, color: "text3" }} /> : <ui.box style={{ width: 12 }} />}
+				style={{ flexDirection: "row", minHeight: 56, gap: 12, alignItems: "center", padding: "9 12", hover: more ? { backgroundColor: "hover" } : undefined }}>
+				<ui.box style={{ width: 16, height: 18, alignSelf: "flex-start", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{runMark(r)}</ui.box>
+				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+					<ui.text tooltip={relative(r.started)} style={{ fontWeight: 500, ...line }}>{stamp(r.started)}</ui.text>
+					<ui.text style={{ ...line, fontSize: "small", color: r.status === "failed" ? "red" : "text3" }}>{[said, took, r.trigger === "manual" ? "by hand" : r.trigger === "retry" ? "a retry" : ""].filter(Boolean).join(" · ")}</ui.text>
+				</ui.box>
+				{r.thread ? <ui.iconButton icon="message" label="Open its thread" onClick={() => ui.openThread(r.thread!)} /> : null}
+				{more ? <ui.icon icon={opened ? "chevron-down" : "chevron-right"} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : null}
 			</ui.pressable>
 			{opened && more ? (
-				<ui.box style={{ padding: "0 12 12 36" }}>
-					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "bg", borderRadius: "card", padding: 10 }}>
+				<ui.box style={{ padding: "0 12 12 40" }}>
+					<ui.text selectable style={{ fontFamily: "mono", fontSize: "small", color: "text2", backgroundColor: "color-mix(in srgb, text 4%, transparent)", borderRadius: "card", padding: 10 }}>
 						{out}
 					</ui.text>
 				</ui.box>
@@ -364,9 +375,10 @@ function askDelete(a: Automation) {
 	});
 }
 
+/** Its menu: on a desktop the quiet More at the end of its head; on a phone beside its buttons. */
 function moreMenu(a: Automation): Child {
 	return (
-		<ui.menu label={phone.on ? "" : "More"} icon="more" kind={phone.on ? "secondary" : "ghost"} size={phone.on ? "md" : "sm"} tooltip="More">
+		<ui.menu label="" icon="more" kind={phone.on ? "secondary" : "ghost"} size={phone.on ? "md" : "sm"} tooltip="More">
 			<ui.item icon="pencil" label="Edit" onClick={() => openForm({ a })} />
 			<ui.item icon="copy" label="Duplicate" onClick={() => openForm({ a, copy: true })} />
 			<ui.item icon="copy" label="Copy its id" detail={a.id} onClick={() => (ui.copy(a.id), ui.toast("Copied its id"))} />
@@ -398,19 +410,28 @@ function phoneActions(a: Automation, s: State): Child {
 	);
 }
 
+/** A desktop's actions, in the pane under its head: Run now, Edit, and Pause or Resume. */
+function actions(a: Automation, s: State): Child {
+	return (
+		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+			<ui.button kind="primary" size="sm" icon="play" disabled={s === "running"} onClick={() => void start(a, "manual")}>
+				{s === "running" ? "Running…" : "Run now"}
+			</ui.button>
+			<ui.button kind="secondary" size="sm" icon="pencil" onClick={() => openForm({ a })}>
+				Edit
+			</ui.button>
+			{s === "done" ? null : (
+				<ui.button kind="secondary" size="sm" icon={a.enabled ? "pause" : "play"} onClick={() => toggle(a, !a.enabled)}>
+					{a.enabled ? "Pause" : "Resume"}
+				</ui.button>
+			)}
+		</ui.box>
+	);
+}
+
 function detail(a: Automation | undefined): Child {
 	const close = () => ui.navTo(NAV, "");
-	if (!a)
-		return (
-			<ui.box style={{ flexGrow: 1 }}>
-				{phone.on ? null : (
-					<ui.box dragWindow style={{ ...top, justifyContent: "flex-end" }}>
-						<ui.iconButton icon="x" label="Close" onClick={close} />
-					</ui.box>
-				)}
-				{empty("clock", "That automation was deleted")}
-			</ui.box>
-		);
+	if (!a) return <ui.box style={{ flexGrow: 1, paddingTop: phone.on ? 0 : 22 }}>{empty("clock", "That automation was deleted")}</ui.box>;
 	const s = state(a);
 	const rs = runs.get(a.id) ?? [];
 	const count = (st: Run["status"]) => rs.filter((r) => r.status === st).length;
@@ -418,41 +439,22 @@ function detail(a: Automation | undefined): Child {
 	const size = phone.on ? "md" : "sm";
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-			{/* A phone's bar has Back, which closes it. */}
-			{phone.on ? null : (
-				<ui.box dragWindow style={{ ...top, justifyContent: "flex-end" }}>
-					<ui.iconButton icon="x" label="Close" onClick={close} />
-				</ui.box>
-			)}
 			<ui.scroll key={"a-" + a.id} style={{ flexGrow: 1 }}>
-				<ui.box style={{ ...columnStyle(), gap: 16, paddingBottom: phone.on ? 32 : 24, paddingTop: phone.on ? 8 : 0 }}>
-					<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
-						{mark(a, 20, 28)}
-						<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
-							<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-								<ui.text style={{ ...title, ...line }}>{a.name}</ui.text>
-								{s === "on" ? null : <ui.tag tone={STATE[s].tone}>{STATE[s].label}</ui.tag>}
+				<ui.box style={{ ...paneStyle(), gap: 16, paddingBottom: phone.on ? 32 : 24, paddingTop: phone.on ? 8 : 22 }}>
+					{/* A desktop's name and More are the page's head, over the pane (head()); a phone's bar has its name, and Back. */}
+					{phone.on ? (
+						<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "flex-start" }}>
+							{mark(a, 20, 28)}
+							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
+								<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+									<ui.text style={{ fontSize: 20, fontWeight: 600, ...line }}>{a.name}</ui.text>
+									{s === "on" ? null : <ui.tag tone={STATE[s].tone}>{STATE[s].label}</ui.tag>}
+								</ui.box>
+								{project(a.project)}
 							</ui.box>
-							{project(a.project)}
 						</ui.box>
-					</ui.box>
-					{phone.on ? phoneActions(a, s) : (
-					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-						<ui.button kind="primary" size="sm" icon="play" disabled={s === "running"} onClick={() => void start(a, "manual")}>
-							{s === "running" ? "Running…" : "Run now"}
-						</ui.button>
-						<ui.button kind="secondary" size="sm" icon="pencil" onClick={() => openForm({ a })}>
-							Edit
-						</ui.button>
-						{s === "done" ? null : (
-							<ui.button kind="secondary" size="sm" icon={a.enabled ? "pause" : "play"} onClick={() => toggle(a, !a.enabled)}>
-								{a.enabled ? "Pause" : "Resume"}
-							</ui.button>
-						)}
-						<ui.spacer />
-						{moreMenu(a)}
-					</ui.box>
-					)}
+					) : null}
+					{phone.on ? phoneActions(a, s) : actions(a, s)}
 					{view.deleting === a.id ? (
 						<ui.card tone="red" icon="trash" title={`Delete ${a.name}?`}>
 							<ui.text style={soft}>{`It and its ${rs.length === 1 ? "run" : `${rs.length} runs`} go; the threads it started stay.`}</ui.text>
@@ -511,6 +513,22 @@ function detail(a: Automation | undefined): Child {
 	);
 }
 
+/** The pane beside the list while none is opened: ideas to start from while there are none, else what opening one shows. */
+function beside(): Child {
+	const style: Style = { flexGrow: 1, minHeight: 0, display: "none", media: [{ minWidth: WIDE, style: { display: "flex" } }] };
+	if (automations.size)
+		return (
+			<ui.box style={{ ...style, justifyContent: "center" }}>
+				{empty("clock", "Open an automation", "Its schedule, what it does and its runs show here.")}
+			</ui.box>
+		);
+	return (
+		<ui.scroll style={style}>
+			<ui.box style={{ ...paneStyle(), paddingTop: 22, paddingBottom: 24 }}>{ideas()}</ui.box>
+		</ui.scroll>
+	);
+}
+
 /** The count of failing ones, on the page's row. */
 export function syncNav() {
 	const failing = [...automations.values()].filter((a) => state(a) === "failing").length;
@@ -522,42 +540,112 @@ const bone = (width: number | `${number}%`, height = 10, style?: Style): Child =
 	<ui.box style={{ width, height, flexShrink: 0, borderRadius: 4, backgroundColor: "hover", animation: { name: "shimmer" }, ...style }} />
 );
 
-/** The page's shape before Swarm has its first render (ui.nav's skeleton): the list's island as list() lays it out, its title and New, then groups of rows in cards. */
+/** The page's shape before Swarm has its first render (ui.nav's skeleton), under its head: the list as list() lays it out, groups of rows in cards, and the pane beside it. */
 function pageBones(): Child {
 	return (
-		<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, gap: 6, alignItems: "stretch" }}>
-			<ui.island key="list" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0 }}>
-				<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-					<ui.box style={top} />
-					<ui.box style={{ ...column, flexShrink: 0, paddingBottom: 12 }}>
-						<ui.box style={{ flexDirection: "row", minHeight: 28, alignItems: "center" }}>
-							{bone(140, 18)}
-							<ui.spacer />
-							{bone(62, 24)}
-						</ui.box>
-					</ui.box>
-					<ui.box style={{ ...column, gap: 4, overflow: "hidden" }}>
-						{[[58], [44, 66]].map((rows, g) => [
-							<ui.box key={"head-" + g} style={{ flexDirection: "row", height: 28, alignItems: "center", paddingLeft: 4, marginTop: g ? 16 : 0 }}>
-								{bone(84)}
-							</ui.box>,
-							<ui.box key={"rows-" + g} style={card}>
-								{rows.map((w, i) => (
-									<ui.box key={i} style={{ minHeight: 60, flexDirection: "row", gap: 12, alignItems: "center", padding: "8 14 8 12", borderTop: i ? "1px solid divider" : undefined }}>
-										{bone(16, 16, { marginLeft: 5, marginRight: 5 })}
-										<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 8 }}>
-											{bone(`${w / 2}%`)}
-											{bone(`${w}%`)}
-										</ui.box>
-										{bone(40, 12)}
-										{bone(30, 18, { borderRadius: 9, marginLeft: 36 })}
-									</ui.box>
-								))}
-							</ui.box>,
-						])}
-					</ui.box>
-				</ui.box>
-			</ui.island>
+		<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, borderTop: "1px solid divider" }}>
+			<ui.box style={{ width: LIST, flexShrink: 0, minHeight: 0, borderRight: "1px solid divider", paddingLeft: 22, paddingRight: 22, paddingTop: 16, gap: 6, overflow: "hidden" }}>
+				{[[58], [44, 66]].map((rows, g) => [
+					<ui.box key={"head-" + g} style={{ flexDirection: "row", height: 24, alignItems: "center", paddingLeft: 2, marginTop: g ? 10 : 0 }}>
+						{bone(84)}
+					</ui.box>,
+					<ui.box key={"rows-" + g} style={card}>
+						{rows.map((w, i) => (
+							<ui.box key={i} style={{ minHeight: 58, flexDirection: "row", gap: 12, alignItems: "center", padding: "10 12", borderTop: i ? "1px solid divider" : undefined }}>
+								{bone(16, 16)}
+								<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 8 }}>
+									{bone(`${w / 2}%`)}
+									{bone(`${w}%`)}
+								</ui.box>
+								{bone(28, 12)}
+								{bone(34, 20, { borderRadius: 10 })}
+							</ui.box>
+						))}
+					</ui.box>,
+				])}
+			</ui.box>
+		</ui.box>
+	);
+}
+
+/** What a path opens: the list alone, an automation, or the form. */
+type Route = { kind: "list" | "a" | "new" | "edit"; open: string; a?: Automation };
+
+function route(path: string): Route {
+	if (path === "new") return { kind: "new", open: "" };
+	if (path.startsWith("edit/")) {
+		const a = automations.get(path.slice(5));
+		return a ? { kind: "edit", open: a.id, a } : { kind: "a", open: "" };
+	}
+	if (path.startsWith("a/")) return { kind: "a", open: path.slice(2), a: automations.get(path.slice(2)) };
+	return { kind: "list", open: "" };
+}
+
+/**
+ * How wide the head is, at the least, for the list's title over the list:
+ * as the page's WIDE, less the window's buttons at the end of the top row
+ * the head shares, which the page under it doesn't have beside it. Swarm
+ * doesn't tell how wide they are (Windows', Linux's own, none on macOS), so
+ * this is Linux's; within that, the head may split a little off the page.
+ */
+const HEAD_WIDE = WIDE - 88;
+
+/**
+ * The page's head, the window's top row, split as the page under it is: the
+ * list's title, its count and New over the list; over the pane beside it,
+ * the automation opened, its icon and name, and its More, or the form's
+ * title. Narrow, where the opened one takes the list's place, the list's
+ * name leads its head, a way back to it.
+ */
+function head(r: Route): Child {
+	const opened = r.kind !== "list";
+	const side: Style = { flexGrow: 1, flexShrink: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 22, paddingRight: 6 };
+	const title: Style = { fontSize: "prose", fontWeight: 600, ...line };
+	const back = opened ? (
+		<ui.pressable
+			key="back"
+			label="Back to Automations"
+			tooltip="Back to Automations"
+			onClick={() => ui.navTo(NAV, r.kind === "edit" ? "a/" + r.open : "")}
+			style={{ flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0, height: 28, padding: "0 6", marginLeft: -6, borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: HEAD_WIDE, style: { display: "none" } }] }}>
+			<ui.text style={{ fontSize: "prose", color: "currentColor", whiteSpace: "nowrap" }}>Automations</ui.text>
+			<ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} />
+		</ui.pressable>
+	) : null;
+	let over: Child = <ui.box key="side" dragWindow style={side} />;
+	if (r.kind === "new" || r.kind === "edit")
+		over = (
+			<ui.box key="side" dragWindow style={side}>
+				{back}
+				<ui.text style={title}>{r.a ? `Edit ${r.a.name}` : "New automation"}</ui.text>
+			</ui.box>
+		);
+	else if (r.a) {
+		const s = state(r.a);
+		over = (
+			<ui.box key="side" dragWindow style={side}>
+				{back}
+				<ui.box style={{ flexShrink: 0 }}>{mark(r.a, 18, 20)}</ui.box>
+				<ui.text style={title}>{r.a.name}</ui.text>
+				{s === "on" ? null : <ui.tag tone={STATE[s].tone}>{STATE[s].label}</ui.tag>}
+				<ui.spacer />
+				{moreMenu(r.a)}
+			</ui.box>
+		);
+	} else if (opened) over = <ui.box key="side" dragWindow style={side}>{back}</ui.box>;
+	const n = automations.size;
+	return (
+		<ui.box style={{ flexDirection: "row", flexGrow: 1, minWidth: 0, alignSelf: "stretch" }}>
+			<ui.box
+				key="list"
+				dragWindow
+				style={{ width: LIST, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 22, paddingRight: 12, borderRight: "1px solid divider", display: opened ? "none" : "flex", media: [{ minWidth: HEAD_WIDE, style: { display: "flex" } }] }}>
+				<ui.text style={{ fontSize: "prose", fontWeight: 600, whiteSpace: "nowrap" }}>Automations</ui.text>
+				{n ? <ui.text style={{ color: "text3", whiteSpace: "nowrap" }}>{String(n)}</ui.text> : null}
+				<ui.spacer />
+				{newMenu()}
+			</ui.box>
+			{over}
 		</ui.box>
 	);
 }
@@ -567,36 +655,28 @@ export function registerPage() {
 		id: NAV,
 		title: "Automations",
 		icon: "clock",
-		islands: true,
+		// The window's top row is its head (head()), split as the page is.
+		fill: true,
+		bare: true,
 		skeleton: pageBones(),
-		// On a phone, New is a plus at the end of the bar over the page.
-		head: true,
 		render: ({ args }) => {
 			setPhone(args);
 			const path = String(args.path || "");
-			if (args.slot === "head") return phone.on && path === "" ? newMenu() : null;
-			let side: Child = null;
-			let open = "";
-			if (path === "new") side = Form();
-			else if (path.startsWith("edit/")) {
-				const a = automations.get(path.slice(5));
-				if (a && ui.untracked(() => draft.id) !== a.id) ui.untracked(() => fill({ a }));
-				side = a ? Form() : detail(undefined);
-				open = a?.id ?? "";
-			} else if (path.startsWith("a/")) {
-				open = path.slice(2);
-				side = detail(automations.get(open));
-			}
+			const r = route(path);
+			// On a phone, New is a plus at the end of the bar over the list.
+			if (args.slot === "head") return phone.on ? (path === "" ? newMenu() : null) : head(r);
+			if (r.kind === "edit" && ui.untracked(() => draft.id) !== r.a!.id) ui.untracked(() => fill({ a: r.a! }));
+			const side: Child = r.kind === "new" || r.kind === "edit" ? Form() : r.kind === "a" ? detail(r.a) : null;
+			// A phone's page is one or the other, each a page of its own.
+			if (phone.on) return <ui.box style={{ flexGrow: 1, minHeight: 0 }}>{side ?? list("")}</ui.box>;
 			return (
-				<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, gap: 6, alignItems: "stretch" }}>
-					<ui.island key="list" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, display: side ? "none" : "flex", media: [{ minWidth: 900, style: { display: "flex" } }] }}>
-						{list(open)}
-					</ui.island>
-					{side ? (
-						<ui.island key="side" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, media: [{ minWidth: 900, style: { flexGrow: 0, flexBasis: "56%" } }] }}>
-							{side}
-						</ui.island>
-					) : null}
+				<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, borderTop: "1px solid divider" }}>
+					<ui.box key="list" style={{ width: LIST, flexShrink: 0, minHeight: 0, borderRight: "1px solid divider", display: side ? "none" : "flex", media: [{ minWidth: WIDE, style: { display: "flex" } }] }}>
+						{list(r.open)}
+					</ui.box>
+					<ui.box key="side" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0 }}>
+						{side ?? beside()}
+					</ui.box>
 				</ui.box>
 			);
 		},

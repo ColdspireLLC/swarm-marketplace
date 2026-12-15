@@ -166,7 +166,15 @@ test("the page", async (t) => {
 	await w.screenshot("detail-dark");
 	await w.dark(false);
 
-	await w.click("Close");
+	// Narrow, the one opened takes the list's place, and its head leads back to it.
+	await w.resize(900, 820);
+	await w.see("Back to Automations");
+	await w.screenshot("detail-narrow");
+	await w.click("Back to Automations");
+	await w.see("Needs a look");
+	await w.resize(1280, 820);
+
+	// New, in the head over the list, opens the form beside it.
 	await w.click("New");
 	await w.click("CI failure watch");
 	await w.see("New automation");
