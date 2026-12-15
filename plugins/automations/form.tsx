@@ -6,7 +6,7 @@ import { call, ui, type Child, type ThreadInfo } from "swarm";
 import { describeCron, formatDuration, nextCron, parseCron, parseDuration, stamp } from "./cron";
 import { apply, EditError, INTERPRETERS, type Spec } from "./edit";
 import { askAgent, type Idea } from "./ideas";
-import { columnStyle, faint, line, NAV, phone, projectNames, soft, title, top } from "./parts";
+import { faint, line, NAV, paneStyle, phone, projectNames, soft } from "./parts";
 import { automations, type Automation } from "./store";
 
 const USER = { user: true } as const;
@@ -345,30 +345,13 @@ export function Form(): Child {
 	const projectOptions = [...projectNames].map(([value, label]) => ({ value, label }));
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-			{/* A phone's bar has the page's title and Back, which closes the form. */}
-			{phone.on ? null : (
-				<ui.box dragWindow style={{ ...top, justifyContent: "flex-end" }}>
-					<ui.iconButton icon="x" label="Close" onClick={close} />
-				</ui.box>
-			)}
+			{/* Its title is the page's head over it (a phone's bar), and Cancel under it closes it. */}
 			<ui.scroll style={{ flexGrow: 1 }}>
-				<ui.box style={{ ...columnStyle(), gap: 20, paddingBottom: 32, paddingTop: phone.on ? 12 : 0 }}>
-					{phone.on ? (
-						was ? null : (
-							<ui.button kind="secondary" icon="sparkle" onClick={() => ui.prefill({ project: d.project || undefined, prompt: askAgent(d.prompt || "") })}>
-								Ask an agent to set it up
-							</ui.button>
-						)
-					) : (
-						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-							<ui.text style={title}>{was ? `Edit ${was.name}` : "New automation"}</ui.text>
-							<ui.spacer />
-							{was ? null : (
-								<ui.button kind="ghost" size="sm" icon="sparkle" onClick={() => ui.prefill({ project: d.project || undefined, prompt: askAgent(d.prompt || "") })}>
-									Ask an agent to set it up
-								</ui.button>
-							)}
-						</ui.box>
+				<ui.box style={{ ...paneStyle(), gap: 20, paddingBottom: 32, paddingTop: phone.on ? 12 : 22 }}>
+					{was ? null : (
+						<ui.button kind="secondary" size={phone.on ? "md" : "sm"} icon="sparkle" onClick={() => ui.prefill({ project: d.project || undefined, prompt: askAgent(d.prompt || "") })} style={phone.on ? undefined : { alignSelf: "flex-start" }}>
+							Ask an agent to set it up
+						</ui.button>
 					)}
 					{section(
 						"",
@@ -400,7 +383,7 @@ export function Form(): Child {
 			<ui.box style={{ borderTop: "1px solid divider", flexShrink: 0 }}>
 				{phone.on ? (
 					// On a phone: what it will do over Cancel and Make it, each half the row.
-					<ui.box style={{ ...columnStyle(), gap: 10, paddingTop: 12, paddingBottom: 12 }}>
+					<ui.box style={{ ...paneStyle(), gap: 10, paddingTop: 12, paddingBottom: 12 }}>
 						{d.error ? <ui.text style={{ fontSize: "small", color: "red" }}>{d.error}</ui.text> : <ui.text style={{ ...soft }}>{sentence()}</ui.text>}
 						<ui.box style={{ flexDirection: "row", gap: 8 }}>
 							<ui.button kind="secondary" onClick={close} style={{ flex: 1 }}>
@@ -412,7 +395,7 @@ export function Form(): Child {
 						</ui.box>
 					</ui.box>
 				) : (
-					<ui.box style={{ ...columnStyle(), flexDirection: "row", gap: 8, alignItems: "center", paddingTop: 12, paddingBottom: 12 }}>
+					<ui.box style={{ ...paneStyle(), flexDirection: "row", gap: 8, alignItems: "center", paddingTop: 12, paddingBottom: 12 }}>
 						<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 							{d.error ? <ui.text style={{ fontSize: "small", color: "red" }}>{d.error}</ui.text> : <ui.text style={{ ...soft }}>{sentence()}</ui.text>}
 						</ui.box>

@@ -378,7 +378,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/automations",
-          "range": "^0.1.0",
+          "range": "^0.2.0",
           "tagPrefix": "automations/"
         }
       },

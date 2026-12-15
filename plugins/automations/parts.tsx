@@ -1,4 +1,4 @@
-// What the page's views share: Swarm's page column and cards (as
+// What the page's views share: the page's columns and cards (as
 // Requests draws them), the marks of an automation's state and of a run's,
 // and the strip of its latest runs.
 import { ui, type Child, type IconName, type Style, type Tone } from "swarm";
@@ -19,22 +19,25 @@ export const line: Style = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis
 export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
-/** A card, as Swarm's: tonal (the text a little into the page's), no outline, panel-rounded. */
-const desktopCard: Style = { borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 4%, transparent)", overflow: "hidden" };
+/** A card on a desktop, as the new shell's: an outline on the page, nothing filled. */
+const desktopCard: Style = { borderRadius: 12, border: "1px solid divider", overflow: "hidden" };
 /** A phone's card: a shade off the page, rounded, no border, and no clip (a clip under Android's stretch costs a mask pass a frame). */
 const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 export const card: Style = desktopCard;
 export const cardStyle = (): Style => (phone.on ? phoneCard : desktopCard);
 const desktopColumn: Style = { maxWidth: 760, width: "100%", alignSelf: "center", paddingLeft: 32, paddingRight: 32 };
-export const column: Style = desktopColumn;
 /** The page's column: centred on a desktop; the screen's width less 16 each side on a phone. */
 export const columnStyle = (): Style => (phone.on ? { width: "100%", paddingLeft: 16, paddingRight: 16 } : desktopColumn);
+/** The list's width beside what's opened, the same in the page's head over it. */
+export const LIST = 384;
+/** How wide the page is, at the least, for the list beside what's opened; narrower, what's opened takes its place. */
+export const WIDE = 860;
+/** A pane's column beside the list: from its start, as its head's title is. */
+export const paneStyle = (): Style => (phone.on ? { width: "100%", paddingLeft: 16, paddingRight: 16 } : { width: "100%", maxWidth: 760, paddingLeft: 28, paddingRight: 28 });
 /** A line between a card's rows: across on a desktop, inset on a phone. */
 export const divide = (divided: boolean): Style => (!divided ? {} : phone.on ? {} : { borderTop: "1px solid divider" });
 /** On a phone, the inset line above a row of a card. */
 export const insetLine = (divided: boolean, inset = 14): Child => (divided && phone.on ? <ui.box style={{ height: 1, marginLeft: inset, backgroundColor: "divider" }} /> : null);
-export const top: Style = { flexDirection: "row", height: 44, flexShrink: 0, alignItems: "center", gap: 6, paddingLeft: 12, paddingRight: 8 };
-export const title: Style = { fontSize: 20, fontWeight: 600, whiteSpace: "nowrap" };
 
 /** The projects' names, as Projects last said. */
 export const projectNames = ui.store(new Map<string, string>());
@@ -118,16 +121,16 @@ export function runTip(r: Run): string {
 }
 
 /** The latest runs, oldest at the left, a bar each in its outcome's colour, in slots of a fixed width so the rows' strips line up; slots not yet run are faint. */
-export function strip(list: Run[], n = 8, height = 14): Child {
+export function strip(list: Run[], n = 6, height = 16): Child {
 	const shown = list.slice(0, n).reverse();
 	const slots = [...Array(n - shown.length).fill(null), ...shown] as (Run | null)[];
 	return (
 		<ui.box label={shown.length ? (shown.length === 1 ? "Its last run" : `Its last ${shown.length} runs`) : "No runs yet"} style={{ flexDirection: "row", gap: 2, alignItems: "flex-end", height, flexShrink: 0 }}>
 			{slots.map((r, i) =>
 				r ? (
-					<ui.box key={r.id} tooltip={runTip(r)} style={{ width: 3, height: r.status === "skipped" ? height / 2 : height, borderRadius: 2, backgroundColor: (r.status === "skipped" ? "text3" : toneColor(RUN[r.status].tone)) as Style["backgroundColor"], opacity: r.status === "running" ? 0.6 : r.status === "skipped" ? 0.5 : 1 }} />
+					<ui.box key={r.id} tooltip={runTip(r)} style={{ width: 3, height: r.status === "skipped" ? 5 : r.status === "running" ? height - 4 : height - 2, borderRadius: 1, backgroundColor: (r.status === "skipped" ? "text3" : toneColor(RUN[r.status].tone)) as Style["backgroundColor"], opacity: r.status === "skipped" ? 0.5 : 1 }} />
 				) : (
-					<ui.box key={"e" + i} style={{ width: 3, height: height / 2, borderRadius: 2, backgroundColor: "divider" }} />
+					<ui.box key={"e" + i} style={{ width: 3, height: 5, borderRadius: 1, backgroundColor: "border" }} />
 				),
 			)}
 		</ui.box>
@@ -160,7 +163,7 @@ export function fact(label: string, divided: boolean, ...value: Child[]): Child 
 			</ui.box>
 		);
 	return (
-		<ui.box key={label} style={{ flexDirection: "row", minHeight: 36, gap: 8, alignItems: "center", padding: "6 12", borderTop: divided ? "1px solid divider" : undefined }}>
+		<ui.box key={label} style={{ flexDirection: "row", minHeight: 38, gap: 8, alignItems: "center", padding: "8 14", borderTop: divided ? "1px solid divider" : undefined }}>
 			<ui.text style={{ ...faint, width: 96, flexShrink: 0 }}>{label}</ui.text>
 			<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", flexGrow: 1, flexShrink: 1, minWidth: 0 }}>{value}</ui.box>
 		</ui.box>
