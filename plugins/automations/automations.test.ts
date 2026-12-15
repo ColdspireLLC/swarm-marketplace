@@ -104,6 +104,12 @@ test("agent and script runs", async (t) => {
 	expect((await t.run("create", "--name", "Bad", "--cron", "9 9 9")).stderr).toContain("five fields");
 	expect((await t.run("delete", "Bad", "--yes")).code).toBe(1);
 	expect((await t.run("delete", "Soon", "--yes")).stdout).toBe("Deleted Soon.\n");
+
+	// Answering other plugins is optional: not granted (an update from a
+	// release that didn't ask for it), Automations still starts and runs.
+	await t.revoke("rpc");
+	await t.reload();
+	expect((await t.run("list")).stdout).toContain("Report  [on]");
 });
 
 // What an agent makes runs with no more than the agent may do: no scripts
