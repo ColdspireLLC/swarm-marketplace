@@ -5,6 +5,7 @@
 import { ui, type Child } from "swarm";
 import { bump } from "./engine";
 import * as ops from "./ops";
+import type { Gradient, HSVA } from "./color";
 import type { Comment } from "./store";
 
 // ---- what the window keeps of each design it shows ----
@@ -19,23 +20,30 @@ export type View = {
 	renaming: boolean;
 	/** The page being renamed in the layers, by its id; null for none. */
 	renamingPage: string | null;
-	/** An export being made, and one made, waiting to be saved. */
+	/** An export being made, and one made, waiting to be saved or copied, with what of the frame it couldn't keep. */
 	exporting: string;
-	ready: { name: string; data: Uint8Array | string; copy?: boolean } | null;
+	ready: { name: string; data: Uint8Array | string; copy?: boolean; notes?: string[] } | null;
 	comments: Comment[] | null;
 	commentsRev: number;
 	/** The layers folded shut, each as frame/element. */
 	folded: Set<string>;
 	color: string;
-	/** The style whose colors are offered under its field, "" for none. */
+	/** The color field whose picker is open, "" for none. */
 	swatches: string;
+	/** The open picker's color, as hue, saturation and brightness (a grey keeps its hue). */
+	pick: { key: string; hsv: HSVA } | null;
+	/** A gradient as it's dragged, before it's kept; the stop in hand. */
+	grad: { key: string; g: Gradient } | null;
+	stop: number;
+	/** The font picker: open, what it's searched for, the kind shown. */
+	fonts: { open: boolean; query: string; category: string };
 };
 
 const views = new Map<string, View>();
 
 export function viewOf(work: string): View {
 	let v = views.get(work);
-	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "" }));
+	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
 	return v;
 }
 
@@ -111,12 +119,15 @@ export type Field = {
 };
 
 /** A property's field: what it is, then its value, which Enter applies. */
+/** What a field shows for elements whose values differ: left as it is, it changes none of them. */
+export const MIXED = "Mixed";
+
 export function propField(f: Field): Child {
 	return (
 		<ui.box key={f.id} tooltip={f.name} style={fieldBox}>
 			{f.before}
 			{f.icon ? <ui.icon icon={f.icon as never} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : f.letter ? <ui.text style={{ fontSize: 11, color: "text3", flexShrink: 0, minWidth: 9 }}>{f.letter}</ui.text> : null}
-			<ui.field key={f.id} value={f.value} placeholder={f.name} onSubmit={f.onSubmit} style={{ ...bare, color: f.dim ? "text2" : "text" }} />
+			<ui.field key={f.id} value={f.value} placeholder={f.name} onSubmit={(t) => (f.value === MIXED && t.trim() === MIXED ? undefined : f.onSubmit(t))} style={{ ...bare, color: f.dim ? "text2" : "text" }} />
 		</ui.box>
 	);
 }

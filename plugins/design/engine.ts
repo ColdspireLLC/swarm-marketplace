@@ -18,6 +18,7 @@ import { Cdp, CdpError } from "./cdp";
 import { ChromiumError, launch, type Running } from "./chromium";
 import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
 import { keyEvent, parseKey } from "./keys";
+import EXPORT from "./export.txt";
 import STAGE from "./stage.txt";
 import * as store from "./store";
 import type { Comment, FrameDoc } from "./store";
@@ -60,10 +61,29 @@ export type Picked = {
 	styles: Record<string, string>;
 	inline: Record<string, string>;
 	path: { id: string; tag: string }[];
+	/** The color behind it: its own fill, else the nearest of what holds it that has one. */
+	ground?: string;
+	/** How it's sized across and down: at a length, as its content, or filling what holds it. Not the frame's body. */
+	sizing?: { w: Sizing; h: Sizing } | null;
+	/** Placed by its insets: how it keeps its place across and down as what holds it changes size. */
+	pins?: { h: Pin; v: Pin } | null;
+	/** It's a component's main, or an instance of one (gone: its main isn't in the design anymore). */
+	component?: { id: string; name: string; main: boolean; gone?: boolean } | null;
+	/** It's inside an instance of this component: its texts and styles change here, what it holds in the main. */
+	partOf?: { id: string; name: string } | null;
+	/** A drawing's paint: the fill and stroke of its shapes, and the stroke's width. */
+	paints?: { fill: string; stroke: string; strokeWidth: string } | null;
+	/** Where it goes as it's played (data-goto), and how: its trigger, transition, duration and easing as written; null for nowhere. */
+	link: Link | null;
 };
+export type Sizing = "fixed" | "hug" | "fill";
+export type Pin = "start" | "end" | "both" | "center" | "scale";
+
+/** An element's link to another frame, as its attributes say it. */
+export type Link = { to: string; trigger: string; transition: string; duration: string; easing: string };
 
 export type Selection =
-	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string; tweaks?: Tweak[]; lively?: boolean; playing?: boolean }
+	| { kind: "frame"; frame: string; title: string; ids: string[]; w: number; h: number; x: number; y: number; contentHeight: number; background: string; backgroundImage?: string; tweaks?: Tweak[]; lively?: boolean; playing?: boolean }
 	| { kind: "element"; frame: string; title: string; ids: string[]; items: Picked[] };
 
 /** A control an agent gave a frame, which sets its CSS variable --id: the inspector shows it, for the user to try. */
@@ -83,13 +103,52 @@ export async function setTweak(s: Session, frame: string, id: string, value: unk
 }
 
 /** An element as a row of the layers' tree. */
-export type Layer = { id: string; tag: string; kind: Kind; label: string; depth: number; kids: number; hidden: boolean; locked: boolean };
+export type Layer = { id: string; tag: string; kind: Kind; label: string; depth: number; kids: number; hidden: boolean; locked: boolean; comp?: "main" | "instance" | "" };
+
+/** A component of the design: its main's name and where it is, and how many instances it has. */
+export type Component = { id: string; name: string; frame: string; el: string; page: string; instances: number; main: boolean };
+
+/** The design's components, as last read: read again, for the next render, when the design changed. */
+export function componentList(s: Session): Component[] {
+	const have = s.comps;
+	if (have && have.rev === s.rev) return have.list;
+	if (!s.compsBusy) {
+		s.compsBusy = true;
+		const rev = s.rev;
+		void stage<Component[]>(s, "components")
+			.then((list) => (s.comps = { rev, list }))
+			.catch(() => (s.comps = { rev, list: [] }))
+			.finally(() => {
+				s.compsBusy = false;
+				bump();
+			});
+	}
+	return have?.list ?? [];
+}
+
+/** Selects a component's main, on its page: the canvas goes there. */
+export async function goToMain(s: Session, cid: string): Promise<void> {
+	const c = (await stage<Component[]>(s, "components")).find((x) => x.id === cid);
+	if (!c || !c.main) throw new Error("Its main component isn't in this design anymore: detach the instance, or make another main.");
+	await showPage(s, c.page);
+	await stage(s, "select", c.frame, [c.el]);
+	await stage(s, "zoom", "selection").catch(() => {});
+}
 
 /** Where the user pointed to comment. */
 export type CommentAt = { frame: string; el: string; x: number; y: number; ex: number; ey: number };
 
 type Change = { id: string; before: FrameDoc | null; after: FrameDoc | null };
 type Step = { label: string; changes: Change[]; bytes: number };
+
+/** The canvas's tools: select, the hand, comment, the ones that draw, the eyedropper, and placing a picture. */
+export type Tool = "select" | "hand" | "comment" | "frame" | "rect" | "ellipse" | "text" | "pick" | "image";
+
+/** What becomes of a color the eyedropper picks off the canvas: the inspector's field that asked for it. */
+export const eyedropper: { done: ((color: string) => void) | null } = { done: null };
+
+/** What the canvas asks of the design that it can't do itself: a frame drawn, a picture placed. ops.ts sets these. */
+export const asks: { frame: ((s: Session, r: { x: number; y: number; w: number; h: number; page: string }) => Promise<unknown>) | null; picture: ((s: Session, p: { name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }) => Promise<unknown>) | null } = { frame: null, picture: null };
 
 export type Session = {
 	work: string;
@@ -130,9 +189,9 @@ export type Session = {
 	rev: number;
 	layers: { frame: string; rev: number; rows: Layer[] } | null;
 	layersBusy: boolean;
-	colors: { frame: string; rev: number; list: string[] } | null;
+	colors: { frame: string; rev: number; list: string[]; vars: { name: string; value: string }[]; fonts: string[] } | null;
 	colorsBusy: boolean;
-	tool: "select" | "hand" | "comment";
+	tool: Tool;
 	/** The frame the user plays on the canvas, and what its scripts said wrong while it played (errors, warnings), the latest last. */
 	playing: string | null;
 	playLog: PlayLine[];
@@ -150,8 +209,15 @@ export type Session = {
 	sizing: ReturnType<typeof setTimeout> | null;
 	/** The page being sized to its place, while it is: the window's pointer and keys wait for it (input). */
 	resizing: Promise<void> | null;
+	/** From the page taking its new size until the stage has its scale: the canvas's calls wait it out (stage). */
+	scaling: Promise<void> | null;
 	/** The window's pointer and keys, sent to the page in the order they came. */
 	inputs: Promise<void>;
+	/** The design's components as last read, at the change they were read at. */
+	comps: { rev: number; list: Component[] } | null;
+	/** The parts of the canvas's page put in it on first use (the exporter): whether each is there. */
+	parts: Partial<Record<Part, Promise<boolean>>>;
+	compsBusy: boolean;
 	settling: ReturnType<typeof setTimeout> | null;
 	chain: Promise<unknown>;
 	closed: boolean;
@@ -357,7 +423,7 @@ export function retry() {
 // ---- a design's page ----
 
 function fresh(work: string): Session {
-	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
+	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, comps: null, compsBusy: false, parts: {}, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, scaling: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
 }
 
 /** The open canvas of a design, if it has one that's ready. */
@@ -679,10 +745,48 @@ async function evaluate<T>(s: Session, expr: string, timeout = 60_000): Promise<
 	return JSON.parse(String(r.result?.value ?? "null")) as T;
 }
 
+/**
+ * Parts of the canvas's page put in it only when first used, once a page, each as a function's body (no page's
+ * policy on eval stands in its way): the exporter, of SVGs and an element's code (130 KB), which a canvas only
+ * looked at never needs.
+ */
+export type Part = "export";
+const PARTS: Record<Part, string> = { export: `(function () {\n${EXPORT}\n;return true;})()` };
+/** The canvas's calls that need a part. */
+const NEEDS: Record<string, Part> = { svg: "export", code: "export" };
+/** Puts a part in the canvas's page, if it isn't there: whether it is. One that failed is tried again when next asked for. */
+function part(s: Session, name: Part): Promise<boolean> {
+	return (s.parts[name] ??= evaluate(s, PARTS[name], 120_000).then(
+		() => true,
+		(e) => {
+			delete s.parts[name];
+			console.warn(`putting ${name} in the canvas: ${message(e)}`);
+			return false;
+		},
+	));
+}
+
 /** Calls the canvas: window.__design[method](...args), what it returns. What it throws is the caller's to read. */
 export function stage<T = unknown>(s: Session, method: string, ...args: unknown[]): Promise<T> {
 	s.usedAt = Date.now();
-	return evaluate<T>(s, `window.__design.${method}(...${JSON.stringify(args)})`);
+	const call = () => evaluate<T>(s, `window.__design.${method}(...${JSON.stringify(args)})`);
+	// Between the page's new size and the stage's scale for it, what the stage measures is of neither: a play
+	// asked for then fitted the frame to a scale twice the size.
+	const run = () => (s.scaling ? s.scaling.then(call) : call());
+	const needs = NEEDS[method];
+	if (!needs) return run();
+	return part(s, needs).then((ok) => (ok ? run() : Promise.reject(new StageError(`The canvas couldn't load what ${method} needs: try again.`))));
+}
+
+/** Switches the canvas's tool ahead of the window's next pointer: an evaluate and an input reach the page by
+ *  different ways, so a click right after a tool's button would otherwise land before the tool does. */
+export function useTool(s: Session, tool: Tool): Promise<unknown> {
+	const done = s.inputs.then(() => stage(s, "tool", tool));
+	s.inputs = done.then(
+		() => {},
+		() => {},
+	);
+	return done;
 }
 
 /** Runs one thing at a time on a canvas: what keeps a change after what made it. */
@@ -712,20 +816,97 @@ export function layers(s: Session, frame: string): Layer[] {
 
 /** The colors a frame uses, the most used first, as last read: read again, for the next render, when the frame changed. */
 export function palette(s: Session, frame: string): string[] {
+	return tokens(s, frame).list;
+}
+
+/** A frame's colors, its color variables and the fonts it loads, as last read: read again, for the next render, when the frame changed. */
+export function tokens(s: Session, frame: string): { list: string[]; vars: { name: string; value: string }[]; fonts: string[] } {
 	const have = s.colors;
-	if (have && have.frame === frame && have.rev === s.rev) return have.list;
+	if (have && have.frame === frame && have.rev === s.rev) return have;
 	if (!s.colorsBusy) {
 		s.colorsBusy = true;
 		const rev = s.rev;
-		void stage<string[]>(s, "palette", frame)
-			.then((list) => (s.colors = { frame, rev, list }))
-			.catch(() => (s.colors = { frame, rev, list: [] }))
+		void stage<{ colors: string[]; vars: { name: string; value: string }[]; fonts: string[] }>(s, "palette", frame)
+			.then((t) => (s.colors = { frame, rev, list: t.colors, vars: t.vars, fonts: t.fonts }))
+			.catch(() => (s.colors = { frame, rev, list: [], vars: [], fonts: [] }))
 			.finally(() => {
 				s.colorsBusy = false;
 				bump();
 			});
 	}
-	return have && have.frame === frame ? have.list : [];
+	return have && have.frame === frame ? have : { list: [], vars: [], fonts: [] };
+}
+
+/** Shows styles on elements while the inspector drags them, keeping nothing, one call at a time: the latest waiting is the one sent next. */
+const previews = new WeakMap<Session, { busy: boolean; next: unknown[] | null; idle: Promise<void>; done: () => void }>();
+export function preview(s: Session, frame: string, ids: string[], styles: Record<string, string | null>) {
+	previewCall(s, "preview", frame, ids, styles);
+}
+/** As preview, for any of the canvas's calls that shows a change live and keeps nothing (a drawing's paint). */
+export function previewCall(s: Session, fn: string, ...args: unknown[]) {
+	let q = previews.get(s);
+	if (!q) {
+		q = { busy: false, next: null, idle: Promise.resolve(), done: () => {} };
+		previews.set(s, q);
+	}
+	q.next = [fn, ...args];
+	if (q.busy) return;
+	const queue = q;
+	queue.busy = true;
+	queue.idle = new Promise((r) => (queue.done = r));
+	void (async () => {
+		while (queue.next) {
+			const [name, ...rest] = queue.next as [string, ...unknown[]];
+			queue.next = null;
+			await stage(s, name, ...rest).catch(() => {});
+		}
+		queue.busy = false;
+		queue.done();
+	})();
+}
+/** Waits for the previews sent to be shown, dropping any not yet sent: what's kept next comes after them. */
+export function previewed(s: Session): Promise<void> {
+	const q = previews.get(s);
+	if (!q) return Promise.resolve();
+	q.next = null;
+	return q.idle;
+}
+
+/** An element's code: its CSS rule and its HTML, to paste. */
+export type Code = { css: string; html: string };
+const codes = new WeakMap<Session, { frame: string; id: string; rev: number; seen: string; code: Code | null; busy: boolean; failed: number; error: string }>();
+
+/**
+ * The code of an element, as last read, and whether it's of the element as it is now: read again, for the next
+ * render, when the frame changed, the element as the canvas last told it (seen) did, or another is asked for;
+ * null until it's read. A read that fails is tried again, three times, keeping what was read before; then error
+ * says why, until the element or its frame changes.
+ */
+export function code(s: Session, frame: string, id: string, seen: string): { code: Code | null; fresh: boolean; error: string } {
+	let have = codes.get(s);
+	const same = !!have && have.frame === frame && have.id === id;
+	const current = same && have!.rev === s.rev && have!.seen === seen;
+	if (current && !have!.busy && (!have!.failed || have!.failed >= 3)) return { code: have!.code, fresh: !have!.failed, error: have!.failed ? have!.error : "" };
+	if (!have?.busy) {
+		const was = same ? have!.code : null;
+		codes.set(s, (have = { frame, id, rev: s.rev, seen, code: was, busy: true, failed: current ? have!.failed : 0, error: "" }));
+		const mine = have;
+		void stage<Code>(s, "code", frame, id)
+			.then((c) => {
+				mine.code = c;
+				mine.failed = 0;
+			})
+			.catch((e) => {
+				mine.failed++;
+				mine.error = message(e);
+				console.warn(`reading #${id}'s code: ${mine.error}`);
+			})
+			.finally(() => {
+				mine.busy = false;
+				bump();
+			});
+	}
+	return { code: same ? have!.code : null, fresh: false, error: "" };
 }
 
 // ---- what the canvas tells ----
@@ -744,7 +925,12 @@ type Told =
 	| { t: "play"; frame: string | null }
 	| { t: "playlog"; frame: string; level: "error" | "warn"; text: string }
 	| { t: "goto"; frame: string; page: string }
-	| { t: "scheme"; dark: boolean };
+	| { t: "scheme"; dark: boolean }
+	| { t: "picked"; color: string }
+	| { t: "drawframe"; x: number; y: number; w: number; h: number; page: string }
+	| { t: "picture"; name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }
+	| { t: "hint"; text: string }
+	| { t: "main"; component: string };
 
 function told(s: Session, m: Told) {
 	s.usedAt = Date.now();
@@ -754,6 +940,7 @@ function told(s: Session, m: Told) {
 			break;
 		case "tool":
 			s.tool = m.tool;
+			if (m.tool !== "pick") eyedropper.done = null;
 			if (m.tool !== "comment") s.draft = null;
 			break;
 		case "editing":
@@ -785,14 +972,32 @@ function told(s: Session, m: Told) {
 			if (s.playLog.length > 30) s.playLog.splice(0, s.playLog.length - 30);
 			break;
 		case "goto":
-			// A link to a frame of another page: the canvas goes there, and plays it.
+			// A link to a frame of another page: the canvas goes there, and plays it by the link's transition.
 			void serial(s, async () => {
 				await showPage(s, m.page);
-				await stage(s, "play", m.frame);
+				await stage(s, "follow");
 			}).catch(() => {});
 			break;
 		case "redo":
 			void redo(s);
+			break;
+		case "picked": {
+			const done = eyedropper.done;
+			eyedropper.done = null;
+			if (done && m.color) done(String(m.color).toUpperCase());
+			break;
+		}
+		case "drawframe":
+			if (asks.frame) void asks.frame(s, m).catch((e) => ui.toast(`Couldn't draw the frame: ${message(e)}`));
+			break;
+		case "picture":
+			if (asks.picture) void asks.picture(s, m).catch((e) => ui.toast(`Couldn't place the picture: ${message(e)}`));
+			break;
+		case "hint":
+			ui.toast(String(m.text).slice(0, 240));
+			break;
+		case "main":
+			void serial(s, () => goToMain(s, String(m.component))).catch((e) => ui.toast(message(e)));
 			break;
 		case "scheme":
 			// Chromium's page has a scheme of its own, not the window's.
@@ -1042,9 +1247,16 @@ function resize(s: Session): Promise<void> {
 		}
 		if (!running) return;
 		const { cdp } = running;
-		const z = await applySize(cdp, s);
-		const cam = await stage<{ z: number }>(s, "scale", z.k);
-		s.zoom = cam.z;
+		let scaled = () => {};
+		s.scaling = new Promise<void>((done) => (scaled = done));
+		let z: ReturnType<typeof sizeOf>;
+		try {
+			z = await applySize(cdp, s);
+			s.zoom = (await evaluate<{ z: number }>(s, `window.__design.scale(${z.k})`)).z;
+		} finally {
+			s.scaling = null;
+			scaled();
+		}
 		if (!s.casting) return;
 		// A cast keeps the size it began at: begun again at the new one.
 		await cdp.send("Page.stopScreencast", {}, s.sid).catch(() => {});
@@ -1298,7 +1510,8 @@ async function shotPage(cdp: Cdp): Promise<Shot> {
 	return (shot = { target: targetId, sid: sessionId, frame: tree.frameTree.frame.id });
 }
 
-export type Capture = { scale?: number; element?: string; format?: "png" | "jpeg" | "pdf"; quality?: number };
+/** How a frame's picture is taken: at what scale, of which element (with pad of what's around it, 12 when left out), in what format. */
+export type Capture = { scale?: number; element?: string; pad?: number; format?: "png" | "jpeg" | "pdf"; quality?: number };
 
 /**
  * Chromium for a frame drawn alone, offscreen work that doesn't show on
@@ -1350,8 +1563,8 @@ export function capture(doc: { html: string; w: number; h: number }, o: Capture 
 			const r = await cdp.send<Evaluated>("Runtime.evaluate", { expression: `(() => { const el = document.querySelector('[data-d="' + ${JSON.stringify(id)} + '"]'); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify({ x: r.x, y: r.y, width: r.width, height: r.height }); })()`, returnByValue: true }, p.sid);
 			if (!r.result?.value) throw new StageError(`There's no element #${id} in that frame.`);
 			const b = JSON.parse(String(r.result.value)) as typeof clip;
-			// A margin around it, kept inside the frame, so it's seen where it sits.
-			const pad = 12;
+			// A margin around it, kept inside the frame, so it's seen where it sits; none for an export of it.
+			const pad = o.pad ?? 12;
 			const x = Math.max(0, Math.floor(b.x - pad));
 			const y = Math.max(0, Math.floor(b.y - pad));
 			clip = { x, y, width: Math.max(1, Math.min(w, Math.ceil(b.x + b.width + pad)) - x), height: Math.max(1, Math.min(h, Math.ceil(b.y + b.height + pad)) - y) };
@@ -1370,9 +1583,9 @@ export function capture(doc: { html: string; w: number; h: number }, o: Capture 
 
 /** A step of an agent's play: what it clicks, types or waits for, and when it looks. */
 export type PlayStep = { click?: string; hover?: string; type?: string; into?: string; key?: string; wait?: number; scroll?: number; at?: string; shot?: boolean };
-/** A played frame's document, as the canvas gives it. */
-export type PlayDoc = { id: string; title: string; html: string; w: number; h: number };
-export type Played = { shots: { bytes: Uint8Array; label: string }[]; lines: string[]; log: { level: string; text: string }[]; at: PlayDoc; kept: { html: string; css: string } | null };
+/** A frame of a play, as the prototype's page tells it. */
+export type PlayFrame = { id: string; title: string; w: number; h: number };
+export type Played = { shots: { bytes: Uint8Array; label: string }[]; lines: string[]; log: { level: string; text: string }[]; at: PlayFrame; kept: { html: string; css: string } | null };
 
 /** Where a played frame may load from: its fonts and the CDNs' libraries. Everything else is refused, its navigation too. */
 const PLAY_LOADS = ["data:", "blob:", "https://fonts.googleapis.com/", "https://fonts.gstatic.com/", "https://cdn.jsdelivr.net/", "https://unpkg.com/", "https://cdnjs.cloudflare.com/", "https://esm.sh/"];
@@ -1395,13 +1608,17 @@ const FIND = `((ref) => {
 	return JSON.stringify({ x: r.x + r.width / 2, y: r.y + r.height / 2, tag: el.localName, id: el.getAttribute("data-d") || "" });
 })`;
 
+/** A link followed in a play, as the prototype's page tells it. */
+type Went = { id?: string; title?: string; back?: boolean; said?: string; matched?: number | null; state?: Record<string, string>; to?: string; missing?: boolean };
+
 /**
- * Plays a frame as the user would on the canvas, in a page of Chromium's with its scripts on: clicks,
- * types, keys, scrolls and waits, a picture where a step asks and one at the end. A link to another frame
- * (data-goto, design.goto) loads that frame's document, as the canvas would. The page loads nothing but
- * fonts and the CDNs' libraries: every other request, a navigation too, is refused.
+ * Plays a design as the user would on the canvas, from a frame: the prototype's page (deck, in the canvas's
+ * page) in a page of Chromium's with scripts on, each frame's document asked of frameDoc as a link goes to it,
+ * by its transition, which a step waits out. Clicks, types, keys, scrolls and waits, a picture where a step asks
+ * and one at the end. The page loads nothing but fonts and the CDNs' libraries: every other request, a
+ * navigation too, is refused.
  */
-export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: string) => Promise<PlayDoc | null>, o: { scale?: number; keep?: boolean } = {}): Promise<Played> {
+export function playRun(deck: string, start: PlayFrame, steps: PlayStep[], frameDoc: (id: string) => Promise<string | null>, o: { scale?: number; keep?: boolean } = {}): Promise<Played> {
 	const run = async (): Promise<Played> => {
 		const { cdp } = await offscreen();
 		const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
@@ -1417,27 +1634,49 @@ export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: strin
 					if (!ok && out.log.length < 50) out.log.push({ level: "warn", text: `Refused to load ${p.request.url.slice(0, 120)}: a frame loads only fonts, the CDNs' libraries and its own pictures.` });
 					void cdp.send(ok ? "Fetch.continueRequest" : "Fetch.failRequest", ok ? { requestId: p.requestId } : { requestId: p.requestId, errorReason: "BlockedByClient" }, sid).catch(() => {});
 				}),
+				// The page asks for a frame's document as a link goes to it.
+				cdp.on("Runtime.bindingCalled", (p: { name: string; payload: string }, session) => {
+					if (session !== sid || p.name !== "__designNeed") return;
+					void (async () => {
+						const doc = await frameDoc(p.payload).catch(() => null);
+						await cdp.send("Runtime.evaluate", { expression: `window.__deck.have(${JSON.stringify(p.payload)}, ${JSON.stringify(doc)})` }, sid).catch(() => {});
+					})();
+				}),
 			);
-			await Promise.all([cdp.send("Page.enable", {}, sid), cdp.send("Runtime.enable", {}, sid), cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sid)]);
+			await Promise.all([cdp.send("Page.enable", {}, sid), cdp.send("Runtime.enable", {}, sid), cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sid), cdp.send("Runtime.addBinding", { name: "__designNeed" }, sid)]);
 			const tree = await cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree", {}, sid);
 			const frameId = tree.frameTree.frame.id;
 			const scale = Math.max(1, Math.min(2, o.scale ?? 1));
 			const evaluate = async <T>(expression: string): Promise<T | null> => {
 				const r = await cdp.send<Evaluated>("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sid, 15_000);
+				if (r.exceptionDetails) throw new StageError(thrown(r));
 				return (r.result?.value ?? null) as T | null;
 			};
-			const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, Math.min(ms, until - Date.now()))));
-			const logs = async () => {
-				const l = await evaluate<string>("JSON.stringify(window.__designLog || [])").catch(() => null);
-				for (const x of l ? (JSON.parse(l) as { level: string; text: string }[]) : []) if (out.log.length < 50) out.log.push({ level: x.level, text: `${out.at.title}: ${x.text}` });
+			/** Runs an expression in the frame shown, through its runtime. */
+			const inFrame = async <T>(js: string): Promise<T | null> => {
+				const r = await evaluate<{ v?: T; error?: string }>(`window.__deck.eval(${JSON.stringify(js)})`);
+				if (r?.error) throw new StageError(`Frame ${out.at.id} "${out.at.title}" couldn't be read: ${r.error}`);
+				return (r?.v ?? null) as T | null;
 			};
-			const load = async (d: PlayDoc) => {
-				out.at = d;
-				await cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round(d.w), height: Math.round(d.h), deviceScaleFactor: scale, mobile: false }, sid);
-				await cdp.send("Page.setDocumentContent", { frameId, html: d.html }, sid);
+			const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, Math.max(0, Math.min(ms, until - Date.now()))));
+			const size = async (f: PlayFrame) => cdp.send("Emulation.setDeviceMetricsOverride", { width: Math.round(f.w), height: Math.round(f.h), deviceScaleFactor: scale, mobile: false }, sid);
+			/** What came of the step: the links it followed, their transitions waited out, and the frame it went to loaded. */
+			const settle = async (first = false) => {
+				await evaluate("window.__deck.idle()");
+				const d = await evaluate<{ went: Went[]; log: { level: string; text: string }[] }>("window.__deck.drain()");
+				for (const x of d?.log ?? []) if (out.log.length < 50) out.log.push(x);
+				for (const g of d?.went ?? []) {
+					if (g.missing) out.lines.push(`  a link went to "${g.to}": ${g.to === "back" ? "there's no frame before this one" : "there's no frame of that id or title"}`);
+					else out.lines.push(`  → went ${g.back ? "back " : ""}to frame ${g.id} "${g.title}"${g.said ? ` by ${g.said}` : ""}${typeof g.matched === "number" ? `, ${g.matched} element${g.matched === 1 ? "" : "s"} matched by data-name or id` : ""}${g.state && Object.keys(g.state).length ? `, state ${Object.entries(g.state).map(([k, v]) => `${k}=${v}`).join(" ")}` : ""}`);
+				}
+				if (!first && !(d?.went ?? []).some((g) => !g.missing)) return;
+				const at = await evaluate<PlayFrame>("window.__deck.at()");
+				if (!at) return;
+				if (at.w !== out.at.w || at.h !== out.at.h) await size(at);
+				out.at = at;
 				// Its stylesheets, fonts, pictures and libraries come; then its scripts' first drawing.
 				for (let ready = 0, end = Date.now() + 6000; ready < 2 && Date.now() < end; ) {
-					const r = await evaluate<string>(`document.readyState === "complete" ? ${SETTLED} : "loading"`).catch(() => null);
+					const r = await inFrame<string>(`document.readyState === "complete" ? ${SETTLED} : "loading"`).catch(() => null);
 					ready = r === "ok" ? ready + 1 : 0;
 					if (ready < 2) await pause(40);
 				}
@@ -1448,27 +1687,8 @@ export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: strin
 				const r = await cdp.send<{ data: string }>("Page.captureScreenshot", { format: "png", captureBeyondViewport: false }, sid, 30_000);
 				out.shots.push({ bytes: fromBase64(r.data), label });
 			};
-			const back: PlayDoc[] = [];
-			/** A link followed since the last step: the frame it goes to loaded, as on the canvas. */
-			const followed = async () => {
-				const to = await evaluate<string>("(() => { const t = window.__designGo; window.__designGo = undefined; return t ?? null; })()");
-				if (to === null || to === undefined) return;
-				await logs();
-				let next: PlayDoc | null = null;
-				if (to === "back") next = back.pop() ?? null;
-				else {
-					next = await frameDoc(to);
-					if (next) back.push(out.at);
-				}
-				if (!next) {
-					out.lines.push(`  a link went to "${to}": ${to === "back" ? "there's no frame before this one" : "there's no frame of that id or title"}`);
-					return;
-				}
-				out.lines.push(`  → went to frame ${next.id} "${next.title}"`);
-				await load(next);
-			};
 			const point = async (ref: string) => {
-				const r = await evaluate<string>(`${FIND}(${JSON.stringify(ref)})`);
+				const r = await inFrame<string>(`${FIND}(${JSON.stringify(ref)})`);
 				if (!r) throw new StageError(`Nothing in frame ${out.at.id} "${out.at.title}" is ${JSON.stringify(ref)}: name an element by its id (e12), a CSS selector, or its text.`);
 				return JSON.parse(r) as { x: number; y: number; tag: string; id: string };
 			};
@@ -1480,7 +1700,10 @@ export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: strin
 				await cdp.send("Input.dispatchKeyEvent", keyEvent({ ...k, down: false, code: "" }, process.platform), sid);
 			};
 
-			await load(start);
+			await size(start);
+			await cdp.send("Page.setDocumentContent", { frameId, html: deck }, sid);
+			for (const end = Date.now() + 5000; !(await evaluate<boolean>("!!window.__deck")); await pause(20)) if (Date.now() > end) throw new StageError("The play's page didn't start.");
+			await settle(true);
 			if (steps.length > PLAY_LIMITS.steps) throw new StageError(`${PLAY_LIMITS.steps} steps at most in a play.`);
 			for (let i = 0; i < steps.length; i++) {
 				if (Date.now() > until) {
@@ -1521,17 +1744,17 @@ export function playRun(start: PlayDoc, steps: PlayStep[], frameDoc: (ref: strin
 				} else if (!st.shot) {
 					throw new StageError(`steps[${i}] does nothing: a step is one of click, hover, type (with into), key, scroll (with at) or wait, and shot to look.`);
 				}
-				// What the step began (a transition, a script's work) has a moment to show.
+				// What the step began (a script's work, a link's transition) has a moment to start.
 				if (st.wait === undefined && did) await pause(120);
 				if (did) out.lines.push(`${i + 1}. ${did}`);
-				await followed();
+				await settle();
 				if (st.shot) await shoot(`after step ${i + 1}${did ? ` (${did})` : ""}`);
 			}
-			await logs();
+			await settle();
 			const last = steps[steps.length - 1];
 			if (!last?.shot || !out.shots.length) await shoot("at the end");
 			if (o.keep) {
-				const k = await evaluate<string>(`JSON.stringify((() => {
+				const k = await inFrame<string>(`JSON.stringify((() => {
 					const body = document.body.cloneNode(true);
 					for (const s of body.querySelectorAll("script:not([data-tweaks])")) s.remove();
 					const css = [...document.querySelectorAll("style")].filter((s) => s.id !== "design-base" && s.id !== "design-tweaks").map((s) => s.textContent).join("\\n");
