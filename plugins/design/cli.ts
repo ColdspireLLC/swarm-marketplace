@@ -11,7 +11,8 @@ import { DesignError } from "./store";
 
 async function act(fn: () => Promise<ops.Out> | ops.Out): Promise<CliResult> {
 	try {
-		return { stdout: (await fn()).text + "\n" };
+		const o = await fn();
+		return { stdout: o.text + "\n", stderr: o.notes?.length ? o.notes.join("\n") + "\n" : undefined };
 	} catch (e) {
 		if (e instanceof DesignError) throw new PluginCliError(e.message, { code: "design", hint: "swarm design status says what this thread's design is." });
 		if (e instanceof StageError) throw new PluginCliError(e.message, { code: "canvas" });
@@ -109,11 +110,12 @@ export function registerCli() {
 				options: {
 					element: { type: "string", description: "Only the part under this element (#e12)" },
 					html: { type: "boolean", description: "As HTML, with its stylesheet, instead of an outline" },
+					css: { type: "boolean", description: "The element's CSS rule instead: what its styles set beyond the browser's own, to paste" },
 					depth: { type: "number", description: "How deep the outline goes: 1 to 20, 6 when left out" },
 					styles: { type: "string", repeatable: true, placeholder: "ID", description: "Instead: the box and computed styles of these elements, 20 at most" },
 					...design,
 				},
-				run: ({ positionals, options }, io) => act(() => ops.read(io.thread, { frame: text(positionals.frame), element: text(options.element), format: options.html ? "html" : "tree", depth: number(options.depth), styles: options.styles as string[] | undefined, design: text(options.design) })),
+				run: ({ positionals, options }, io) => act(() => ops.read(io.thread, { frame: text(positionals.frame), element: text(options.element), format: options.css ? "css" : options.html ? "html" : "tree", depth: number(options.depth), styles: options.styles as string[] | undefined, design: text(options.design) })),
 			}),
 			edit: cliCommand({
 				summary: "Apply edits to a frame's elements from a JSON file of operations, all or none",
@@ -308,10 +310,15 @@ export function registerCli() {
 				run: ({ positionals, options }, io) => act(() => ops.asset(io.thread, { path: words(positionals.path), name: text(options.name), design: text(options.design) }, io.cwd)),
 			}),
 			export: cliCommand({
-				summary: "Write a frame to a file: a PNG, a one-page PDF, a self-contained HTML page, or the whole design as one page that plays",
+				summary: "Write a frame to a file: a PNG, a vector SVG, a one-page PDF, a self-contained HTML page, or the whole design as one page that plays",
 				positionals: [frameArg],
-				options: { format: { type: "enum", values: ["png", "pdf", "html", "prototype"], description: "The path's extension when left out, else png; prototype: every frame in one HTML page that plays, from this one" }, out: { type: "string", short: "o", placeholder: "PATH", description: "Where; the frame's name in this folder when left out" }, ...design },
-				run: ({ positionals, options }, io) => act(() => ops.exportFrame(io.thread, { frame: text(positionals.frame), format: text(options.format), path: text(options.out), design: text(options.design) }, io.cwd)),
+				options: {
+					format: { type: "enum", values: ["png", "svg", "pdf", "html", "prototype"], description: "The path's extension when left out, else png; prototype: every frame in one HTML page that plays, from this one" },
+					element: { type: "string", description: "Only this element (#e12), as an SVG or a PNG" },
+					out: { type: "string", short: "o", placeholder: "PATH", description: "Where; the frame's name in this folder when left out; - writes an SVG or HTML to the output" },
+					...design,
+				},
+				run: ({ positionals, options }, io) => act(() => ops.exportFrame(io.thread, { frame: text(positionals.frame), element: text(options.element), format: text(options.format), path: text(options.out), design: text(options.design) }, io.cwd, true)),
 			}),
 			"help-ops": cliCommand({
 				summary: "The operations swarm design edit takes",

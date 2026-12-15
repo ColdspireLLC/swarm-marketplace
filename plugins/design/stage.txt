@@ -380,12 +380,242 @@
 	// ---- a frame played: its scripts run, apart from the canvas ----
 
 	/**
-	 * What a played frame runs first: \`design.goto("Checkout")\` and elements with data-goto go to another
-	 * frame, \`design.back()\` to the one before; \`design.tweaks\` are the tweaks' values, and a "tweak" event
-	 * says they changed; errors and console.error go to the canvas, which tells the agent. Written as a
-	 * function to keep it readable; it runs as its text, in the played frame alone.
+	 * An easing by its name (ease-out, ease-in-out, linear, ease-in-back, …, spring, or cubic-bezier(x1, y1, x2,
+	 * y2)): {fn: from the time gone, 0 to 1, to how far along; css: as CSS has it, null for a spring}; null for one
+	 * there isn't. A spring settles by the end. Whole in itself: played frames and a prototype's page run its text.
 	 */
-	function runtime(initial) {
+	function easing(name) {
+		const CURVES = { linear: [0, 0, 1, 1], ease: [0.25, 0.1, 0.25, 1], "ease-in": [0.42, 0, 1, 1], "ease-out": [0, 0, 0.58, 1], "ease-in-out": [0.42, 0, 0.58, 1], "ease-in-back": [0.3, -0.05, 0.7, -0.5], "ease-out-back": [0.45, 1.45, 0.8, 1], "ease-in-out-back": [0.7, -0.4, 0.4, 1.4] };
+		name = String(name == null ? "" : name).trim().toLowerCase().replace(/\s+/g, "");
+		if (name === "spring") return { fn: (t) => (t >= 1 ? 1 : 1 - Math.exp(-6.9 * t) * (Math.cos(8.7 * t) + (6.9 / 8.7) * Math.sin(8.7 * t))), css: null };
+		const m = /^cubic-bezier\((-?[\d.]+),(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)\)$/.exec(name);
+		const n = CURVES[name] || (m ? m.slice(1).map(Number) : null);
+		if (!n || !n.every(Number.isFinite) || n[0] < 0 || n[0] > 1 || n[2] < 0 || n[2] > 1) return null;
+		const [x1, y1, x2, y2] = n;
+		const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+		const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+		const X = (t) => ((ax * t + bx) * t + cx) * t;
+		const Y = (t) => ((ay * t + by) * t + cy) * t;
+		const fn = (x) => {
+			if (x <= 0) return 0;
+			if (x >= 1) return 1;
+			let t = x;
+			for (let i = 0; i < 8; i++) {
+				const err = X(t) - x;
+				if (Math.abs(err) < 1e-6) return Y(t);
+				const slope = (3 * ax * t + 2 * bx) * t + cx;
+				if (Math.abs(slope) < 1e-6) break;
+				t -= err / slope;
+			}
+			let lo = 0, hi = 1;
+			t = x;
+			for (let i = 0; i < 40 && Math.abs(X(t) - x) > 1e-6; i++) {
+				if (X(t) < x) lo = t;
+				else hi = t;
+				t = (lo + hi) / 2;
+			}
+			return Y(t);
+		};
+		return { fn, css: `cubic-bezier(${n.join(",")})` };
+	}
+
+	/**
+	 * How a link between frames goes as it's played, as a prototype's: its transition (instant, dissolve, smart
+	 * animate, or the next frame moving in, the one shown moving out, pushing or sliding, each one of four ways),
+	 * how long it takes and its easing, read from the link's data-transition, data-duration and data-easing or
+	 * design.goto's options; and the moves that play it. Written as a function to keep it readable, and whole in
+	 * itself but for easing: the canvas and a prototype's page run its text.
+	 */
+	function motion() {
+		const DIRS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+		const OPPOSITE = { left: "right", right: "left", up: "down", down: "up" };
+		const BACK = { "move-in": "move-out", "move-out": "move-in", push: "push", "slide-in": "slide-out", "slide-out": "slide-in" };
+		const KINDS = ["instant", "dissolve", "smart", ...Object.keys(BACK)];
+		const ALIAS = { "": "instant", none: "instant", fade: "dissolve", "smart-animate": "smart", move: "move-in", slide: "slide-in" };
+		const WORDS = { dissolve: "dissolve", smart: "smart animate", "move-in": "move in", "move-out": "move out", push: "push", "slide-in": "slide in", "slide-out": "slide out" };
+		const INSTANT = { kind: "instant", dir: "", ms: 0, easing: "linear" };
+		/** How far the frame behind moves as another slides over it, of the whole way. */
+		const PARALLAX = 0.3;
+
+		/** A link's transition from what it says ({transition, duration, easing}, each text or missing), and in warn what it says wrong. */
+		function spec(o) {
+			o = o || {};
+			const warn = [];
+			const name = String(o.transition == null ? "" : o.transition).trim().toLowerCase();
+			const parts = /^(.*?)(?:-(left|right|up|down))?$/.exec(name);
+			let kind = ALIAS[parts[1]] === undefined ? parts[1] : ALIAS[parts[1]];
+			if (!KINDS.includes(kind)) {
+				warn.push(`data-transition="${name.slice(0, 40)}" isn't a transition: instant, dissolve, smart, or move-in, move-out, push, slide-in or slide-out with -left, -right, -up or -down`);
+				kind = "instant";
+			}
+			let ms = 300;
+			const d = String(o.duration == null ? "" : o.duration).trim();
+			if (d) {
+				const m = /^(\d*\.?\d+)\s*(ms|s)?$/i.exec(d);
+				if (m) ms = Math.min(10000, Math.round(Number(m[1]) * (m[2] && m[2].toLowerCase() === "s" ? 1000 : 1)));
+				else warn.push(`data-duration="${d.slice(0, 40)}" isn't a duration: milliseconds, as 300`);
+			}
+			let ease = "ease-out";
+			const e = String(o.easing == null ? "" : o.easing).trim().toLowerCase().replace(/\s+/g, "");
+			if (e && easing(e)) ease = e;
+			else if (e) warn.push(`data-easing="${e.slice(0, 40)}" isn't an easing: ease-out, ease-in, ease-in-out, linear, ease-in-back, ease-out-back, ease-in-out-back, spring or cubic-bezier(x1, y1, x2, y2)`);
+			if (kind === "instant") return Object.assign({ warn }, INSTANT);
+			return { kind, dir: BACK[kind] ? parts[2] || "left" : "", ms, easing: ease, warn };
+		}
+
+		/** The way back by a transition: a push left comes back pushing right, a frame that moved in moves out. */
+		const reverse = (sp) => (sp && BACK[sp.kind] ? Object.assign({}, sp, { kind: BACK[sp.kind], dir: OPPOSITE[sp.dir], warn: [] }) : Object.assign({}, sp || INSTANT, { warn: [] }));
+
+		/** A transition as it's said: "push left, 300 ms ease-out"; "" for instant. */
+		const said = (sp) => (!sp || sp.kind === "instant" ? "" : `${WORDS[sp.kind]}${sp.dir ? " " + sp.dir : ""}, ${sp.ms} ms ${sp.easing}`);
+
+		// What a frame's window says, waited for by its kind.
+		const waits = new Set();
+		let listening = false;
+		const heard = (win, t, ms, mine) =>
+			new Promise((done) => {
+				if (!listening) {
+					listening = true;
+					addEventListener("message", (e) => {
+						const m = e.data;
+						if (!m || m.design !== 1) return;
+						for (const w of [...waits]) if (w.win === e.source && w.t === m.t) w.end(m);
+					});
+				}
+				const w = { win, t };
+				w.end = (m) => {
+					clearTimeout(w.timer);
+					waits.delete(w);
+					mine.delete(w);
+					done(m);
+				};
+				w.timer = setTimeout(() => w.end(null), ms);
+				waits.add(w);
+				mine.add(w);
+			});
+		const send = (ifr, m) => {
+			try {
+				if (ifr && ifr.contentWindow) ifr.contentWindow.postMessage(Object.assign({ design: 1 }, m), "*");
+			} catch (e) {
+				// gone
+			}
+		};
+
+		/**
+		 * Plays a transition in box from the frame shown (from: an iframe of box's, or null) to the next (to: an iframe
+		 * just put in box, its document loading), across the next one's size {w, h}. The next one is shown once its
+		 * document is drawn (onShow then), so nothing blank comes between them; the one before goes at the end. A
+		 * smart animate moves on from snap, what the one before measured of itself as its link was followed. With
+		 * prefers-reduced-motion, it's instant. Gives {done: a promise of what it did ({matched}: what a smart animate
+		 * paired), finish(): ends it at once}.
+		 */
+		function swap(box, from, to, sp, size, onShow, snap) {
+			if (!from || !sp || !(sp.ms > 0) || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches)) sp = INSTANT;
+			const mine = new Set();
+			const anims = [];
+			let ended = false;
+			let shown = false;
+			const reveal = () => {
+				if (shown) return;
+				shown = true;
+				to.style.removeProperty("opacity");
+				if (onShow) onShow();
+			};
+			const end = () => {
+				if (ended) return;
+				ended = true;
+				// Its frame's side of a smart animate ends with it, before anything asked of that frame next.
+				if (sp.kind === "smart") send(to, { t: "finish" });
+				for (const w of [...mine]) w.end(null);
+				reveal();
+				for (const a of anims) a.cancel();
+				if (from) from.remove();
+				for (const p of ["pointer-events", "z-index"]) to.style.removeProperty(p);
+			};
+			// Hidden by its opacity, not its visibility: an engine draws nothing of a frame of another origin it can't see.
+			to.style.opacity = "0";
+			to.style.pointerEvents = "none";
+			if (from) from.style.pointerEvents = "none";
+			const done = (async () => {
+				let matched = 0;
+				// A frame that can't say it's drawn (a library that never comes) is shown all the same, a moment on.
+				await heard(to.contentWindow, "shown", 2500, mine);
+				if (ended || sp.kind === "instant") {
+					end();
+					return { matched };
+				}
+				const { fn, css } = easing(sp.easing) || easing("ease-out");
+				const move = (el, a, b) => {
+					const at = (p) => ({ transform: `translate(${a.x + (b.x - a.x) * p}px, ${a.y + (b.y - a.y) * p}px)`, opacity: Math.max(0, Math.min(1, a.o + (b.o - a.o) * p)) });
+					const frames = css ? [at(0), at(1)] : Array.from({ length: 41 }, (_, i) => Object.assign({ offset: i / 40 }, at(fn(i / 40))));
+					anims.push(el.animate(frames, { duration: sp.ms, easing: css || "linear", fill: "both" }));
+				};
+				const [dx, dy] = DIRS[sp.dir] || [0, 0];
+				const way = (k, o) => ({ x: dx * size.w * k, y: dy * size.h * k, o: o === undefined ? 1 : o });
+				const over = (top) => {
+					top.style.zIndex = "2";
+					(top === to ? from : to).style.zIndex = "1";
+				};
+				if (sp.kind === "smart") {
+					// The next frame moves what it shares with this one from where it was; this one's other parts fade over it.
+					send(to, { t: "enter", snap: snap || null, ms: sp.ms, easing: sp.easing });
+					const entered = await heard(to.contentWindow, "entered", 2500, mine);
+					if (ended) {
+						end();
+						return { matched };
+					}
+					matched = entered ? entered.matched : 0;
+					send(from, { t: "leave", keys: entered ? entered.keys : [] });
+					over(from);
+					from.style.background = "transparent";
+					move(from, way(0, 1), way(0, 0));
+				} else if (sp.kind === "dissolve") {
+					over(to);
+					move(to, way(0, 0), way(0, 1));
+				} else if (sp.kind === "move-in") {
+					over(to);
+					move(to, way(-1), way(0));
+				} else if (sp.kind === "push") {
+					move(to, way(-1), way(0));
+					move(from, way(0), way(1));
+				} else if (sp.kind === "slide-in") {
+					over(to);
+					move(to, way(-1), way(0));
+					move(from, way(0), way(PARALLAX));
+				} else if (sp.kind === "move-out") {
+					over(from);
+					move(from, way(0), way(1));
+				} else if (sp.kind === "slide-out") {
+					over(from);
+					move(from, way(0), way(1));
+					move(to, way(-PARALLAX), way(0));
+				}
+				reveal();
+				await Promise.all(anims.map((a) => a.finished.catch(() => {})));
+				end();
+				return { matched };
+			})();
+			return {
+				done,
+				finish() {
+					if (ended) return;
+					end();
+				},
+			};
+		}
+
+		return { spec, reverse, said, swap, INSTANT };
+	}
+
+	/**
+	 * What a played frame runs first: elements with data-goto go to another frame as they're clicked (or as
+	 * their data-trigger says: hover, press, after:MS, key:KEY), by their data-transition; \`design.goto("Checkout",
+	 * {transition})\` too, and \`design.back()\` to the one before. \`design.tweaks\` are the tweaks' values, and
+	 * a "tweak" event says they changed; errors and console.error go to the canvas, which tells the agent. It
+	 * says when it's drawn, and plays its side of a smart animate. agent: an agent's play, which reads the frame
+	 * through it. Written as a function to keep it readable; it runs as its text, in the played frame alone.
+	 */
+	function runtime(initial, easing, agent) {
 		const top = parent === window;
 		const post = (m) => {
 			if (top) return;
@@ -395,20 +625,57 @@
 				// gone
 			}
 		};
-		const go = (to) => {
+		const text = (v) => (v == null ? null : String(v));
+		const go = (to, how) => {
 			to = String(to == null ? "" : to);
 			if (top) window.__designGo = to;
-			post({ t: "goto", to });
+			how = how && typeof how === "object" ? how : {};
+			// What a smart animate moves on from, measured as the link's followed: by a smart one, or back, which
+			// may go back smart.
+			const smart = to === "back" || /^\s*smart/i.test(String(how.transition || ""));
+			post({ t: "goto", to, how: { transition: text(how.transition), duration: text(how.duration), easing: text(how.easing) }, snap: smart && !top ? snapshot() : null });
 		};
 		const tweaks = Object.assign({}, initial);
-		window.design = { goto: go, back: () => go("back"), tweaks, playing: true };
-		addEventListener("click", (e) => {
+		window.design = { goto: go, back: (how) => go("back", how), tweaks, playing: true };
+
+		// Links, each by its trigger.
+		const triggerOf = (el) => (el.getAttribute("data-trigger") || "click").trim().toLowerCase();
+		const follow = (el) => go(el.getAttribute("data-goto"), { transition: el.getAttribute("data-transition"), duration: el.getAttribute("data-duration"), easing: el.getAttribute("data-easing") });
+		const linkOf = (e, trigger) => {
 			const el = e.target && e.target.closest ? e.target.closest("[data-goto]") : null;
+			return el && triggerOf(el) === trigger ? el : null;
+		};
+		addEventListener("click", (e) => {
+			const el = linkOf(e, "click");
 			if (!el || e.defaultPrevented) return;
 			e.preventDefault();
-			go(el.getAttribute("data-goto"));
+			follow(el);
 		});
-		const log = (top ? (window.__designLog = []) : null);
+		addEventListener("pointerdown", (e) => {
+			const el = linkOf(e, "press");
+			if (!el) return;
+			e.preventDefault();
+			follow(el);
+		});
+		addEventListener("pointerover", (e) => {
+			const el = linkOf(e, "hover");
+			if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) follow(el);
+		});
+		addEventListener("keydown", (e) => {
+			if (e.defaultPrevented || e.repeat) return;
+			// A letter typed into a field is the field's.
+			if (e.key.length === 1 && e.target && e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+			for (const el of document.querySelectorAll("[data-goto][data-trigger]")) {
+				const t = triggerOf(el);
+				if (!t.startsWith("key:")) continue;
+				const key = t.slice(4).trim() === "space" ? " " : t.slice(4).trim();
+				if (key !== e.key.toLowerCase()) continue;
+				e.preventDefault();
+				return follow(el);
+			}
+		});
+
+		const log = top ? (window.__designLog = []) : null;
 		const say = (level, args) => {
 			const text = Array.prototype.map
 				.call(args, (a) => {
@@ -434,23 +701,524 @@
 		}
 		addEventListener("error", (e) => say("error", [(e.message || "Error") + (e.lineno ? ` (line ${e.lineno})` : "")]));
 		addEventListener("unhandledrejection", (e) => say("error", ["Unhandled rejection: " + ((e.reason && e.reason.message) || e.reason)]));
+
+		// Drawn: its stylesheets, pictures, libraries and fonts in (a font a moment at most), its layout done. Then
+		// the links that go by themselves start their time.
+		const drawn = () => {
+			const fonts = document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 500))]) : Promise.resolve();
+			fonts.then(() => {
+				if (document.body) document.body.offsetHeight;
+				post({ t: "shown" });
+				for (const el of document.querySelectorAll("[data-goto][data-trigger]")) {
+					const t = triggerOf(el);
+					const after = /^after:\s*(\d*\.?\d+)\s*(ms)?$/.exec(t);
+					if (after) setTimeout(() => el.isConnected && follow(el), Math.min(60000, Number(after[1])));
+					else if (!/^(click|hover|press|key:.+)$/.test(t)) say("warn", [`data-trigger="${t.slice(0, 40)}" isn't a trigger: click, hover, press, after:MS or key:KEY`]);
+				}
+			});
+		};
+		if (document.readyState === "complete") drawn();
+		else addEventListener("load", drawn, { once: true });
+
+		// ---- smart animate: what two frames share moves from where it was in the one before ----
+
+		/** The elements a smart animate pairs between two frames: by data-name, else by id (a frame duplicated keeps its ids) and tag. */
+		const keyed = () => {
+			const out = new Map();
+			const seen = {};
+			for (const el of document.body ? document.body.querySelectorAll("[data-name], [data-d]") : []) {
+				if (out.size >= 1500) break;
+				const name = el.getAttribute("data-name");
+				let k = name ? "n:" + name : `d:${el.getAttribute("data-d")}:${el.localName}`;
+				seen[k] = (seen[k] || 0) + 1;
+				if (seen[k] > 1) k += "#" + seen[k];
+				out.set(k, el);
+			}
+			return out;
+		};
+		const looks = (el) => {
+			const cs = getComputedStyle(el);
+			const r = el.getBoundingClientRect();
+			return { x: r.left, y: r.top, w: r.width, h: r.height, o: Number(cs.opacity), bg: cs.backgroundColor, fg: cs.color, r: cs.borderRadius, fs: parseFloat(cs.fontSize) || 0 };
+		};
+		const clear = (c) => c === "transparent" || /^rgba\(.*,\s*0\)$/.test(c);
+		/** What paints the page's ground: its root, else its body. */
+		const ground = () => (clear(getComputedStyle(document.documentElement).backgroundColor) && document.body ? document.body : document.documentElement);
+		/** Whether it lays out lines of words of its own: text of its own, or in a run of its lines (a link, a bold part; not a box in a line, as a button). */
+		const words = (el) => [...el.childNodes].some((n) => (n.nodeType === 3 ? n.data.trim() : n.nodeType === 1 && getComputedStyle(n).display === "inline" && n.textContent.trim()));
+		/** How many lines its words take. */
+		const lines = (el) => {
+			const r = document.createRange();
+			r.selectNodeContents(el);
+			return new Set([...r.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.bottom))).size;
+		};
+		/** Its words, as they read. */
+		const reads = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 2000);
+		const snapshot = () => {
+			const items = [];
+			// What a text's words were, for the next frame to fade out as its own come: 400 KB of them at most.
+			let room = 400000;
+			for (const [k, el] of keyed()) {
+				const l = looks(el);
+				if (!l.w && !l.h) continue;
+				if (words(el)) {
+					l.tx = reads(el);
+					l.ln = lines(el);
+					const html = el.innerHTML;
+					if (html.length <= Math.min(room, 20000)) (l.html = html), (room -= html.length);
+				}
+				items.push([k, l]);
+			}
+			return { items, page: getComputedStyle(ground()).backgroundColor };
+		};
+
+		let smart = null;
+		function enter(m) {
+			const was = new Map((m.snap && m.snap.items) || []);
+			const held = [];
+			const set = (el, prop, v) => {
+				if (!el.__held) el.__held = new Set();
+				if (!el.__held.has(prop)) {
+					el.__held.add(prop);
+					held.push([el, prop, el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+				}
+				el.style.setProperty(prop, v, "important");
+			};
+			// Whether a transform moves it whole, and by what its own CSS already shifts it: not one its own CSS
+			// turns or scales, nor a run of text across lines. A run in one line can be made a box of its own for the
+			// while (runs), which it already looks like.
+			const runs = new Set();
+			const movable = (el, cs) => {
+				if (cs.display === "none") return null;
+				if (cs.display === "inline" && !/^(img|svg|video|canvas|input|select|textarea|button)$/.test(el.localName)) {
+					if (el.getClientRects().length !== 1) return null;
+					runs.add(el);
+				}
+				const shift = /^matrix\(1, 0, 0, 1, (-?[\d.e+-]+), (-?[\d.e+-]+)\)$/.exec(cs.transform);
+				if ((cs.transform !== "none" && !shift) || (cs.rotate || "none") !== "none" || (cs.scale || "none") !== "none") return null;
+				return shift ? [Number(shift[1]), Number(shift[2])] : [0, 0];
+			};
+			const pairs = [];
+			const byEl = new Map();
+			// Paired but not movable (a run of text across lines): it stays, and goes with what holds it.
+			const kept = new Set();
+			for (const [k, el] of keyed()) {
+				const a = was.get(k);
+				if (!a) continue;
+				const cs = getComputedStyle(el);
+				const e = movable(el, cs);
+				if (!e) {
+					if (cs.display !== "none") kept.add(el);
+					continue;
+				}
+				// A text with nothing around it to see (no fill, stroke or shadow) grows as its type does, evenly, from
+				// where it's aligned; anything else takes the other's box.
+				const bare = clear(cs.backgroundColor) && cs.backgroundImage === "none" && cs.boxShadow === "none" && !parseFloat(cs.borderTopWidth) && !parseFloat(cs.borderBottomWidth) && !parseFloat(cs.borderLeftWidth) && !parseFloat(cs.borderRightWidth);
+				const text = bare && el.textContent.trim() && [...el.children].every((c) => getComputedStyle(c).display.startsWith("inline"));
+				const align = cs.textAlign === "center" ? 0.5 : cs.textAlign === "right" || (cs.textAlign === "end" && cs.direction !== "rtl") || (cs.textAlign === "start" && cs.direction === "rtl") ? 1 : 0;
+				// Its words changed: the ones it had go as its own come.
+				const said = words(el) && (a.tx === undefined ? !!reads(el) : a.tx !== reads(el));
+				const p = { k, el, a, b: looks(el), e, up: null, ks: [1, 1], cs: [0, 0], text: !!text, align, said, role: "move", kind: "" };
+				pairs.push(p);
+				byEl.set(el, p);
+			}
+			for (const p of pairs) for (let n = p.el.parentElement; n && !p.up; n = n.parentElement) if (byEl.has(n)) p.up = byEl.get(n);
+			const lerp = (a, b, t) => a + (b - a) * t;
+			const mix = (a, b, t) => (a === b ? b : `color-mix(in srgb, ${a} ${((1 - t) * 100).toFixed(2)}%, ${b})`);
+			const px = (r) => (/^\d*\.?\d+px$/.test(r) ? parseFloat(r) : null);
+			// What would show stretched if its box took another's shape: its edges, its shadow, a picture behind it.
+			const framed = (cs) => cs.boxShadow !== "none" || cs.backgroundImage !== "none" || (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || ["Top", "Right", "Bottom", "Left"].some((s) => parseFloat(cs[`border${s}Width`]) > 0 && cs[`border${s}Style`] !== "none" && !clear(cs[`border${s}Color`]));
+			/** Whether it's laid out as it goes, rather than scaled: "text" (it lays out lines of words of its own), "box" (its edges would stretch), else "". */
+			const live = (p) => {
+				const cs = getComputedStyle(p.el);
+				if (cs.display === "inline" || /^(contents|none|table|inline-table)/.test(cs.display)) return "";
+				const { a, b } = p;
+				const grows = Math.abs(a.w - b.w) > 0.5 || Math.abs(a.h - b.h) > 0.5;
+				if (words(p.el)) return grows || (a.fs && a.fs !== b.fs) || p.said ? "text" : "";
+				return grows && b.w > 0 && b.h > 0 && Math.abs(a.w / b.w - a.h / b.h) > 0.01 && framed(cs) ? "box" : "";
+			};
+			// Not set off by its own CSS transitions while it moves.
+			const still = (el) => {
+				set(el, "transition", "none");
+				set(el, "animation", "none");
+			};
+			for (const p of pairs) {
+				still(p.el);
+				// Already what holds what's placed in it, as it will be while it moves.
+				set(p.el, "transform", "translate(0px, 0px)");
+			}
+			// What this adds to the page for the while (stand-ins, the words a text had): none of it is paired or faded.
+			const ours = new Set();
+			/** The words a text had, as the one before had them, in a copy of its box laid where it is; over it, going as its own come. */
+			const ghost = (p) => {
+				const el = p.el;
+				const g = el.cloneNode(false);
+				const strip = (n) => {
+					for (const at of [...n.attributes]) if (/^(id|name|for|data-name|data-d|data-goto|on.*)$/i.test(at.name)) n.removeAttribute(at.name);
+				};
+				const tpl = document.createElement("template");
+				tpl.innerHTML = typeof p.a.html === "string" ? p.a.html : "";
+				for (const n of tpl.content.querySelectorAll("*")) /^(script|iframe|object|embed|frame)$/.test(n.localName) ? n.remove() : strip(n);
+				strip(g);
+				g.append(tpl.content);
+				g.setAttribute("aria-hidden", "true");
+				g.inert = true;
+				// Its look as computed where it is, whatever selected it there.
+				const cs = getComputedStyle(el);
+				for (const prop of cs) g.style.setProperty(prop, cs.getPropertyValue(prop));
+				// A box that hides what's behind it covers its new words until its old ones are gone; one that doesn't
+				// shows its words alone, the others fading in under them.
+				const cover = cs.backgroundImage !== "none" || /^rgb\(/.test(cs.backgroundColor);
+				const fix = { position: "absolute", "transform-origin": "0 0", transition: "none", animation: "none", "pointer-events": "none" };
+				if (!cover) Object.assign(fix, { background: "none", "box-shadow": "none", outline: "none", "border-color": "transparent" });
+				for (const [prop, v] of Object.entries(fix)) g.style.setProperty(prop, v, "important");
+				ours.add(g);
+				return { el: g, cover };
+			};
+			/**
+			 * Lays one out apart for the while: out of the flow, where it is, with a stand-in of its size keeping its
+			 * place, so its box takes any size as it goes and nothing around it moves. Null where that would change
+			 * how it, or anything around it, looks; else what puts it back.
+			 */
+			function flow(p) {
+				const el = p.el;
+				const parent = el.parentElement;
+				const cs = getComputedStyle(el);
+				if (cs.position === "sticky" || !parent) return null;
+				const look = (n) => {
+					const c = getComputedStyle(n);
+					const r = n.getBoundingClientRect();
+					return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2)).join() + [c.font, c.color, c.backgroundColor, c.lineHeight, c.letterSpacing, c.textAlign, c.whiteSpace, c.padding, c.borderWidth, c.borderRadius, c.opacity].join("|");
+				};
+				const lines = () => {
+					const r = document.createRange();
+					r.selectNodeContents(el);
+					return [...r.getClientRects()].map((q) => [q.left, q.top, q.width, q.height].map((v) => Math.round(v * 2)).join()).join(";");
+				};
+				let ph = null;
+				let g = null;
+				const seen = () => [el, parent, ...parent.children].filter((n) => n !== ph && (!g || n !== g.el)).map(look).join("\n") + lines();
+				const before = seen();
+				const mine = [];
+				const put = (prop, v) => {
+					mine.push([prop, el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]);
+					el.style.setProperty(prop, v, "important");
+				};
+				const back = () => {
+					for (const [prop, v, pr] of mine.reverse()) v ? el.style.setProperty(prop, v, pr) : el.style.removeProperty(prop);
+					if (ph) ph.remove();
+					if (g) g.el.remove();
+				};
+				const r = el.getBoundingClientRect();
+				const m = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft];
+				if (cs.position !== "absolute" && cs.position !== "fixed") {
+					// Placed in what holds it so: the nearest that's positioned or moved, else the page.
+					let cb = parent;
+					for (; cb && cb !== document.documentElement; cb = cb.parentElement) {
+						const c = getComputedStyle(cb);
+						if (c.position !== "static" || c.transform !== "none" || c.filter !== "none" || c.perspective !== "none" || /paint|layout|strict|content/.test(c.contain)) break;
+					}
+					const q = cb && cb !== document.documentElement ? cb.getBoundingClientRect() : null;
+					const ox = q ? q.left + cb.clientLeft - cb.scrollLeft : -scrollX;
+					const oy = q ? q.top + cb.clientTop - cb.scrollTop : -scrollY;
+					ph = document.createElement("design-flow");
+					ph.setAttribute("aria-hidden", "true");
+					ph.style.cssText = [`display:${cs.display.startsWith("inline") ? "inline-block" : "block"}`, "box-sizing:border-box", `width:${r.width}px`, `height:${r.height}px`, `margin:${m.join(" ")}`, "padding:0", "border:0", "flex:none", `align-self:${cs.alignSelf}`, `justify-self:${cs.justifySelf}`, `order:${cs.order}`, `grid-area:${cs.gridArea}`, `float:${cs.float}`, `clear:${cs.clear}`, `vertical-align:${cs.verticalAlign}`, "visibility:hidden", "pointer-events:none"].map((d) => d + "!important").join(";");
+					ours.add(ph);
+					el.after(ph);
+					put("position", "absolute");
+					put("left", `${r.left - ox - parseFloat(m[3])}px`);
+					put("top", `${r.top - oy - parseFloat(m[0])}px`);
+					put("right", "auto");
+					put("bottom", "auto");
+					put("margin", m.join(" "));
+				}
+				put("box-sizing", "border-box");
+				for (const prop of ["min-width", "min-height"]) put(prop, "0");
+				for (const prop of ["max-width", "max-height"]) put(prop, "none");
+				put("width", `${r.width}px`);
+				put("height", `${r.height}px`);
+				// Its words before, in a copy laid where it is now.
+				if (p.said) el.after((g = ghost(p)).el);
+				if (seen() !== before) {
+					back();
+					return null;
+				}
+				p.ghost = g;
+				return back;
+			}
+			// What's laid out as it goes, each of its kind outside any other: laid out apart (flow). In a box laid out
+			// so, each paired is laid out where the box puts it, at the size it's going through (inner); in a text,
+			// what's paired goes with its lines, its colours alone changing (paint).
+			const undo = [];
+			for (const p of pairs) {
+				const u = p.up;
+				if (u && (u.role === "paint" || u.role === "fade" || (u.kind === "text" && (u.role === "flow" || u.role === "inner")))) p.role = "paint";
+				else if (u && (u.role === "flow" || u.role === "inner")) {
+					p.role = "inner";
+					p.kind = live(p);
+					p.top = u.role === "flow" ? u : u.top;
+				} else if ((p.kind = live(p))) {
+					const back = flow(p);
+					if (back) {
+						undo.push(back);
+						p.role = "flow";
+					}
+					// A text that can't be laid out apart without moving what's around it fades in where it ends, as the
+					// one before fades out where it was; a box takes the other's shape, as anything else does.
+					else if (p.kind === "text") p.role = "fade";
+					else p.kind = "";
+				}
+				p.gone = p.role === "fade" || (u && u.gone);
+				if (p.role === "move" && runs.has(p.el)) set(p.el, "display", "inline-block");
+				// A text in one line in both keeps to one, its box narrower or not.
+				if (p.kind === "text" && (p.role === "flow" || p.role === "inner") && p.a.ln === 1 && lines(p.el) === 1) {
+					set(p.el, "white-space", "nowrap");
+					if (p.ghost) p.ghost.el.style.setProperty("white-space", "nowrap", "important");
+				}
+			}
+			const inner = pairs.filter((p) => p.role === "inner");
+			for (const p of inner) {
+				p.fin = p.b;
+				set(p.el, "box-sizing", "border-box");
+				for (const prop of ["min-width", "min-height", "flex-grow", "flex-shrink"]) set(p.el, prop, "0");
+				for (const prop of ["max-width", "max-height"]) set(p.el, prop, "none");
+				set(p.el, "flex-basis", "auto");
+				if (p.said) {
+					p.ghost = ghost(p);
+					for (const prop of ["left", "top", "right", "bottom"]) p.ghost.el.style.setProperty(prop, "auto", "important");
+					p.el.after(p.ghost.el);
+					p.ghost.e = [0, 0];
+					p.ghost.up = p.up;
+				}
+			}
+			// Each moves within the nearest of them that holds it, which comes before it.
+			const holds = new Set();
+			for (const p of pairs) if (p.role !== "paint") for (let n = p.el.parentElement; n; n = n.parentElement) holds.add(n);
+			// What's new fades in, each part that holds nothing paired whole; inside one of the pairs, it rides along
+			// at its own size, as what it's laid out in grows or shrinks; in one laid out as it goes, it's laid out too.
+			const fades = [];
+			const riders = [];
+			const walk = (n, up, laid) => {
+				for (const c of n.children) {
+					if (ours.has(c)) continue;
+					const p = byEl.get(c);
+					if (p) {
+						if (p.kind !== "text" || p.role === "move") walk(c, p, laid || p.role === "flow" || p.role === "inner");
+					} else if (holds.has(c) || kept.has(c)) walk(c, up, laid);
+					else if (!/^(script|style|template)$/.test(c.localName)) {
+						const cs = getComputedStyle(c);
+						fades.push([c, Number(cs.opacity)]);
+						still(c);
+						const e = up && !laid && movable(c, cs);
+						if (e) riders.push({ el: c, up, b: looks(c), e, ks: [1, 1], cs: [0, 0] });
+					}
+				}
+			};
+			if (document.body) walk(document.body, null, false);
+			for (const r of riders) {
+				if (runs.has(r.el)) set(r.el, "display", "inline-block");
+				set(r.el, "transform", "translate(0px, 0px)");
+			}
+			for (const p of [...pairs, ...riders]) set(p.el, "transform-origin", "0 0");
+			const root = ground();
+			const pageFrom = m.snap && m.snap.page;
+			const pageTo = getComputedStyle(root).backgroundColor;
+			/** Moves one by its map (ks, cs: from where it's laid out to where it's drawn), inside the one that holds it, as CSS from its top left corner. */
+			const place = (p) => {
+				const u = p.up;
+				const k = u ? [p.ks[0] / u.ks[0], p.ks[1] / u.ks[1]] : p.ks;
+				const c = u ? [(p.cs[0] - u.cs[0]) / u.ks[0], (p.cs[1] - u.cs[1]) / u.ks[1]] : p.cs;
+				const tx = c[0] - (1 - k[0]) * (p.b.x - p.e[0]);
+				const ty = c[1] - (1 - k[1]) * (p.b.y - p.e[1]);
+				set(p.el, "transform", `translate(${tx}px, ${ty}px) scale(${k[0]}, ${k[1]}) translate(${p.e[0]}px, ${p.e[1]}px)`);
+			};
+			const draw = (t) => {
+				const q = Math.max(0, Math.min(1, t));
+				/** Where it is by now, going to f from where it was. */
+				const at = (p, f) => ({ x: lerp(p.a.x, f.x, t), y: lerp(p.a.y, f.y, t), w: Math.max(0, lerp(p.a.w, f.w, t)), h: Math.max(0, lerp(p.a.h, f.h, t)) });
+				/** Its type's size by now, against its own. */
+				const type = (p, f) => (p.a.fs && f.fs ? Math.max(1e-3, lerp(p.a.fs, f.fs, t) / f.fs) : 1);
+				/** Its colours, its corners and how much it shows, by now; and its words before, as they go. */
+				const paint = (p) => {
+					const { a } = p;
+					const b = p.fin || p.b;
+					const g = p.ghost;
+					const o = lerp(a.o, b.o, q);
+					if (a.o !== b.o || g) set(p.el, "opacity", String(g && !g.cover ? o * q : o));
+					if (g) g.el.style.setProperty("opacity", String(o * (1 - q)), "important");
+					const each = (prop, v) => {
+						set(p.el, prop, v);
+						if (g) g.el.style.setProperty(prop, v, "important");
+					};
+					if (a.bg !== b.bg && (!g || g.cover)) each("background-color", mix(a.bg, b.bg, q));
+					if (a.fg !== b.fg) each("color", mix(a.fg, b.fg, q));
+					const ra = px(a.r);
+					const rb = px(b.r);
+					// Its corners as they look, whatever it's scaled by.
+					if (ra !== null && rb !== null && (ra || rb)) each("border-radius", `${lerp(ra, rb, q) / p.ks[0]}px / ${lerp(ra, rb, q) / p.ks[1]}px`);
+				};
+				for (const p of pairs) {
+					if (p.role === "inner") continue;
+					if (p.role === "paint") {
+						paint(p);
+						continue;
+					}
+					const { b } = p;
+					const { x, y, w, h } = at(p, b);
+					if (p.role === "fade") {
+						p.ks = [1, 1];
+						p.cs = [0, 0];
+						place(p);
+						set(p.el, "opacity", String(b.o * q));
+						continue;
+					}
+					if (p.role === "flow") {
+						// Its box as large as it is by now, at its type's size by now, what it holds laid out in it.
+						const k = type(p, b);
+						for (const el of p.ghost ? [p.el, p.ghost.el] : [p.el]) {
+							el.style.setProperty("width", `${w / k}px`, "important");
+							el.style.setProperty("height", `${h / k}px`, "important");
+						}
+						p.ks = [k, k];
+						p.cs = [x - k * b.x, y - k * b.y];
+					} else if (p.text) {
+						const s = b.h ? Math.max(1e-3, h / b.h) : b.w ? Math.max(1e-3, w / b.w) : 1;
+						p.ks = [s, s];
+						p.cs = [x + (w - s * b.w) * p.align - s * b.x, y - s * b.y];
+					} else {
+						p.ks = [b.w ? Math.max(1e-3, w / b.w) : 1, b.h ? Math.max(1e-3, h / b.h) : 1];
+						p.cs = [x - p.ks[0] * b.x, y - p.ks[1] * b.y];
+					}
+					place(p);
+					if (p.ghost) p.ghost.el.style.setProperty("transform", p.el.style.getPropertyValue("transform"), "important");
+					paint(p);
+				}
+				if (inner.length) {
+					// What's in a box laid out as it goes: each at the size it's going through, where the box and what's
+					// around it lay it out, from where it was by as much less as the transition's gone.
+					for (const p of inner) {
+						p.now = at(p, p.fin);
+						p.k = type(p, p.fin);
+						for (const el of p.ghost ? [p.el, p.ghost.el] : [p.el]) {
+							set(el, "width", `${p.now.w / p.k}px`);
+							set(el, "height", `${p.now.h / p.k}px`);
+							set(el, "transform", "none");
+						}
+					}
+					const laid = (p, el) => {
+						const r = el.getBoundingClientRect();
+						const o = p.top.el.getBoundingClientRect();
+						const k = p.top.ks[0];
+						return { x: p.top.b.x + (r.left - o.left) / k, y: p.top.b.y + (r.top - o.top) / k, w: r.width / k, h: r.height / k };
+					};
+					const where = inner.map((p) => [laid(p, p.el), p.ghost && laid(p, p.ghost.el)]);
+					inner.forEach((p, i) => {
+						const [l, gl] = where[i];
+						const at = [p.top.ks[0] * l.x + p.top.cs[0], p.top.ks[1] * l.y + p.top.cs[1]];
+						if (!p.off) p.off = [p.a.x - at[0], p.a.y - at[1]];
+						const x = at[0] + (1 - t) * p.off[0];
+						const y = at[1] + (1 - t) * p.off[1];
+						const { w, h } = p.now;
+						p.b = { x: l.x + p.e[0], y: l.y + p.e[1] };
+						p.ks = words(p.el) || !l.w || !l.h ? [p.k, p.k] : [Math.max(1e-3, w / l.w), Math.max(1e-3, h / l.h)];
+						p.cs = [x - p.ks[0] * p.b.x, y - p.ks[1] * p.b.y];
+						place(p);
+						if (p.ghost) {
+							const g = p.ghost;
+							g.b = gl;
+							g.ks = p.ks;
+							g.cs = [x - p.ks[0] * gl.x, y - p.ks[1] * gl.y];
+							place(g);
+						}
+						paint(p);
+					});
+				}
+				for (const r of riders) {
+					// Its top left corner where the one it's in takes it, at its own size.
+					r.cs = [r.up.ks[0] * r.b.x + r.up.cs[0] - r.b.x, r.up.ks[1] * r.b.y + r.up.cs[1] - r.b.y];
+					place(r);
+				}
+				for (const [el, o] of fades) set(el, "opacity", String(o * q));
+				if (pageFrom && pageFrom !== pageTo) set(root, "background-color", mix(pageFrom, pageTo, q));
+			};
+			const me = {
+				over: false,
+				stop() {
+					if (me.over) return;
+					me.over = true;
+					for (const u of undo) u();
+					for (const p of inner) if (p.ghost) p.ghost.el.remove();
+					for (const [el, prop, v, pr] of held) {
+						v ? el.style.setProperty(prop, v, pr) : el.style.removeProperty(prop);
+						delete el.__held;
+					}
+					if (smart === me) smart = null;
+				},
+			};
+			if (smart) smart.stop();
+			smart = me;
+			draw(0);
+			const { fn } = easing(m.easing) || easing("ease-out");
+			const ms = Math.max(1, Number(m.ms) || 300);
+			let start = 0;
+			const tick = (now) => {
+				if (me.over) return;
+				if (!start) start = now;
+				const t = (now - start) / ms;
+				if (t >= 1) return me.stop();
+				draw(fn(t));
+				requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+			// The one before hides what moves on from it here; what fades in, it shows as it fades out.
+			post({ t: "entered", keys: pairs.filter((p) => !p.gone).map((p) => p.k), matched: pairs.length });
+		}
+
+		/** The frame left by a smart animate: what the next one moves on from is gone from it, its ground clear, the rest fading. */
+		function leave(keys) {
+			const els = keyed();
+			for (const k of keys || []) if (els.has(k)) els.get(k).style.setProperty("visibility", "hidden", "important");
+			for (const el of [document.documentElement, document.body]) if (el) el.style.setProperty("background", "transparent", "important");
+		}
+
 		addEventListener("message", (e) => {
 			const m = e.data;
-			if (top || e.source !== parent || !m || m.design !== 1 || m.t !== "tweaks") return;
-			const style = document.getElementById("design-tweaks");
-			if (style) style.textContent = String(m.css || "");
-			for (const [name, v] of Object.entries(m.attrs || {})) {
-				if (!/^data-[\w-]+$/.test(name)) continue;
-				v === null ? document.documentElement.removeAttribute(name) : document.documentElement.setAttribute(name, String(v));
+			if (top || e.source !== parent || !m || m.design !== 1) return;
+			if (m.t === "tweaks") {
+				const style = document.getElementById("design-tweaks");
+				if (style) style.textContent = String(m.css || "");
+				for (const [name, v] of Object.entries(m.attrs || {})) {
+					if (!/^data-[\w-]+$/.test(name)) continue;
+					v === null ? document.documentElement.removeAttribute(name) : document.documentElement.setAttribute(name, String(v));
+				}
+				for (const k of Object.keys(tweaks)) if (!(k in (m.values || {}))) delete tweaks[k];
+				Object.assign(tweaks, m.values || {});
+				dispatchEvent(new CustomEvent("tweak", { detail: Object.assign({}, tweaks) }));
+			} else if (m.t === "enter") {
+				// Its elements are all there to pair once it's parsed.
+				if (document.readyState === "loading") addEventListener("DOMContentLoaded", () => enter(m), { once: true });
+				else enter(m);
 			}
-			for (const k of Object.keys(tweaks)) if (!(k in (m.values || {}))) delete tweaks[k];
-			Object.assign(tweaks, m.values || {});
-			dispatchEvent(new CustomEvent("tweak", { detail: Object.assign({}, tweaks) }));
+			else if (m.t === "leave") leave(m.keys);
+			else if (m.t === "finish") smart && smart.stop();
+			else if (m.t === "eval" && agent) {
+				// An agent's play reads the frame (finds what a step names, sees it's settled, keeps how it ended) through this.
+				Promise.resolve()
+					.then(() => (0, eval)(String(m.js)))
+					.then(
+						(v) => post({ t: "eval", n: m.n, v }),
+						(err) => post({ t: "eval", n: m.n, error: String((err && err.message) || err) }),
+					);
+			}
 		});
 		post({ t: "ready" });
 	}
 
-	/** A frame's document with its pictures in it and its tweaks set: to draw alone, or to play. */
+	/** A function of this page's as the text another page runs: its lines' indents and whole-line comments left out. */
+	const source = (fn) => fn.toString().replace(/^[ \t]+/gm, "").replace(/^\/\/.*\n/gm, "");
+
+	/** A frame's document with its pictures in it and its tweaks set: to draw alone, or to play ("agent": for an agent's play, which reads it). */
 	function finished(f, play) {
 		kept(f);
 		const doc = new DOMParser().parseFromString(compose(f, true), "text/html");
@@ -482,7 +1250,8 @@
 				}
 			}
 			const run = doc.createElement("script");
-			run.textContent = `(${runtime.toString()})(${JSON.stringify(tweakValues(list)).replace(/</g, "\\u003c")})`;
+			// One line of the document, so what a frame's scripts say wrong is at their own line, near enough.
+			run.textContent = `(0, eval)(${JSON.stringify(`(${source(runtime)})(${JSON.stringify(tweakValues(list))}, ${source(easing)}, ${play === "agent"})`).replace(/</g, "\\u003c")})`;
 			doc.querySelector('meta[http-equiv="Content-Security-Policy"]').after(run);
 		}
 		return "<!doctype html>" + doc.documentElement.outerHTML;
@@ -517,11 +1286,16 @@
 		// Lines a drag snapped to, in the screen's pixels; where the eyedropper is and the color under it; Alt held.
 		guides: [],
 		loupe: null,
+		// The pen's path being drawn, the pencil's line, a drawing whose points are being edited.
+		pen: null,
+		pencil: null,
+		vedit: null,
 		alt: false,
 		clip: "",
 		dark: false,
 		touched: false,
-		// The frame being played: {f, iframe, back: the frames gone to before it, log}.
+		// The frame being played: {f, iframe, box: what holds it over the frame, the frame before it going as its
+		// transition plays (run), back: the frames gone to before it, each with the transition it went by, log}.
 		play: null,
 	};
 
@@ -542,8 +1316,9 @@
 		#world{position:absolute;left:0;top:0;transform-origin:0 0}
 		.frame{position:absolute;background:#fff;box-shadow:0 0 0 1px var(--ring),0 1px 2px rgba(0,0,0,.04)}
 		.frame iframe{display:block;border:0;width:100%;height:100%;pointer-events:none;background:transparent}
-		.frame iframe.play{position:absolute;left:0;top:0;pointer-events:auto;background:#fff}
-		.frame.playing>iframe:not(.play){visibility:hidden}
+		.frame.playing>iframe{visibility:hidden}
+		.player{position:absolute;z-index:1;overflow:hidden;pointer-events:none}
+		.player iframe{position:absolute;left:0;top:0;display:block;border:0;background:#fff;pointer-events:auto}
 		.fp{pointer-events:auto;width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:var(--label);transform:translate(-100%,calc(-100% - 4px));cursor:default}
 		.fp::before{content:"";position:absolute;inset:-6px}
 		.fp svg{width:10px;height:10px;fill:currentColor;pointer-events:none}
@@ -573,6 +1348,14 @@
 		.mlabel{background:#f24e1e;color:#fff;font-size:10.5px;font-weight:500;line-height:16px;height:16px;padding:0 4px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-50%);font-variant-numeric:tabular-nums}
 		.box.measured{border:1px dashed #f24e1e}
 		.drawing{border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
+		.vov{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+		.vov .line{fill:none;stroke:var(--accent);stroke-width:1.5}
+		.vov .ghost{fill:none;stroke:var(--accent);stroke-width:1;stroke-dasharray:4 3;opacity:.7}
+		.vov .arm{stroke:var(--accent);stroke-width:1;opacity:.8}
+		.vov .knob{fill:#fff;stroke:var(--accent);stroke-width:1.25}
+		.vov .knob.on{fill:var(--accent)}
+		.vov .tip{fill:var(--accent)}
+		body.pen,body.pen *{cursor:crosshair}
 		.drawing.round{border-radius:50%}
 		.loupe{display:flex;align-items:center;gap:6px;transform:translate(14px,-130%);background:#fff;color:#1b1b19;border-radius:8px;padding:4px 8px 4px 4px;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:0 4px 16px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08)}
 		.loupe i{display:block;width:22px;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
@@ -685,6 +1468,10 @@
 	function place(f) {
 		// Of another page: laid out unseen while it's loaded (what reads it measures it as drawn), and not at all asleep.
 		f.el.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px${onPage(f) ? "" : f.live ? ";visibility:hidden" : ";display:none"}`;
+		if (state.play && state.play.f === f) {
+			placeBox(state.play.box, f);
+			Object.assign(state.play.iframe.style, { width: `${f.w}px`, height: `${f.h}px` });
+		}
 	}
 
 	// ---- frames loaded, and asleep ----
@@ -1017,7 +1804,8 @@
 				let last = null;
 				for (const id of s.ids) {
 					const r = rectOf(f, id);
-					if (r) box("box" + (lifted() ? " lifted" : ""), (last = r));
+					// A drawing's points being edited show in place of its box.
+					if (r && !state.vedit) box("box" + (lifted() ? " lifted" : ""), (last = r));
 				}
 				if (last && s.ids.length === 1 && !state.editing) {
 					handles(last);
@@ -1047,6 +1835,8 @@
 			box("drawing" + (drag.tool === "ellipse" ? " round" : ""), sr);
 			badge(sr, `${Math.round(r.w)} × ${Math.round(r.h)}`);
 		}
+		const vov = vectorOverlay();
+		if (vov) ov.appendChild(vov);
 		if (state.loupe) {
 			const l = document.createElement("div");
 			l.className = "loupe";
@@ -1162,7 +1952,7 @@
 
 	// ---- the selection ----
 
-	const STYLE_PROPS = ["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "padding", "margin", "width", "height", "color", "background-color", "background-image", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "border-radius", "border-top-width", "border-top-style", "border-top-color", "box-shadow", "opacity", "position", "overflow", "left", "top", "rotate", "mix-blend-mode", "filter", "backdrop-filter", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius", "object-fit"];
+	const STYLE_PROPS = ["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap", "padding", "margin", "width", "height", "color", "background-color", "background-image", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration-line", "border-radius", "border-top-width", "border-top-style", "border-top-color", "box-shadow", "opacity", "position", "overflow", "left", "top", "rotate", "mix-blend-mode", "filter", "backdrop-filter", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius", "object-fit", "fill", "stroke", "stroke-width"];
 
 	const ownText = (el) =>
 		[...el.childNodes]
@@ -1204,6 +1994,8 @@
 	};
 	/** What an element is called: its text, else its class, else what its tag says. */
 	const nameOf = (el, kind) => {
+		// A component's main and its instances go by the component's name.
+		if (el.getAttribute("data-name") && (el.hasAttribute("data-component") || el.hasAttribute("data-instance"))) return el.getAttribute("data-name").slice(0, 48);
 		if (kind === "text" || kind === "control") {
 			const text = spoken(el).replace(/\s+/g, " ").trim() || el.getAttribute("placeholder") || el.getAttribute("value") || "";
 			if (text) return short(text).slice(0, 48);
@@ -1255,7 +2047,13 @@
 			text: el.childElementCount === 0 && isText(el) ? el.textContent : null,
 			rich: el.childElementCount > 0 && isText(el),
 			positioned: cs.position === "absolute" || cs.position === "fixed",
+			sizing: el.localName === "body" ? null : sizingOf(el),
+			pins: cs.position === "absolute" || cs.position === "fixed" ? pinsOf(el) : null,
+			component: el.hasAttribute("data-component") ? { id: el.getAttribute("data-component"), name: el.getAttribute("data-name") || "", main: true } : el.hasAttribute("data-instance") ? { id: el.getAttribute("data-instance"), name: compName(el.getAttribute("data-instance")), main: false, gone: !mains.has(el.getAttribute("data-instance")) } : null,
+			partOf: instanceAround(el) ? { id: instanceAround(el).getAttribute("data-instance"), name: compName(instanceAround(el).getAttribute("data-instance")) } : null,
 			preview: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
+			paints: el.localName === "svg" ? paintsOf(el) : null,
+			points: el.localName === "svg" && onePath(el),
 			children: el.childElementCount,
 			x: Math.round(r.x),
 			y: Math.round(r.y),
@@ -1264,6 +2062,7 @@
 			styles,
 			inline,
 			path,
+			link: el.hasAttribute("data-goto") ? { to: el.getAttribute("data-goto"), trigger: el.getAttribute("data-trigger") || "", transition: el.getAttribute("data-transition") || "", duration: el.getAttribute("data-duration") || "", easing: el.getAttribute("data-easing") || "" } : null,
 		};
 	}
 
@@ -1286,6 +2085,8 @@
 	}
 
 	function select(sel, quiet) {
+		const v = state.vedit;
+		if (v && !(sel && sel.kind === "element" && sel.frame === v.f.id && sel.ids.length === 1 && sel.ids[0] === idOf(v.svg))) endVectorEdit(true);
 		state.sel = sel;
 		draw();
 		if (!quiet) tell({ t: "sel", sel: selection() });
@@ -1318,6 +2119,8 @@
 			while (el && !idOf(el)) el = el.parentElement;
 			// What's locked, and what's in it, isn't picked on the canvas: the pointer falls to what holds it.
 			for (let lock = el && el.closest("[data-locked]"); lock; lock = el && el.closest("[data-locked]")) el = lock.parentElement;
+			// A drawing is one layer, as in Figma: what's in it is reached in the layers, or by editing its points.
+			for (let svg = el && el.closest("svg"); svg && idOf(svg); svg = svg.parentElement && svg.parentElement.closest("svg")) el = svg;
 			return { frame: f.id, id: el ? idOf(el) : "body", lx: w.x - f.x, ly: w.y - f.y };
 		}
 		return null;
@@ -1328,6 +2131,8 @@
 	/** Tells the plugin the frames an act of the user's changed, to keep and to undo. */
 	function edited(label, ids, more) {
 		const frames = [];
+		// A main changed carries the change to its instances, wherever they are: the same step.
+		for (const id of syncComponents(ids)) if (!ids.includes(id)) ids = [...ids, id];
 		for (const id of ids) if (state.frames.has(id)) frames.push(kept(frame(id)));
 		tell({ t: "edit", label, frames, ...more });
 		draw();
@@ -1425,7 +2230,7 @@
 		for (const id of s.ids) {
 			try {
 				const el = elOf(f, id);
-				if (el.localName === "body") continue;
+				if (el.localName === "body" || !mayChange(el, "delete it")) continue;
 				parent = idOf(el.parentElement);
 				el.remove();
 			} catch {
@@ -1467,6 +2272,8 @@
 		} catch {
 			return;
 		}
+		if (s.kind === "element" && !mayChange(elOf(f, s.ids[s.ids.length - 1]).parentElement, "paste into it", true)) return;
+		copiesAsInstances(nodes);
 		const made = s.kind === "element" ? insertAt(f, nodes, { after: s.ids[s.ids.length - 1] }) : insertAt(f, nodes, {});
 		showCss(f);
 		if (!made.length) return;
@@ -1481,7 +2288,7 @@
 		const f = frame(s.frame);
 		const el = elOf(f, s.ids[0]);
 		const to = later ? el.nextElementSibling : el.previousElementSibling;
-		if (!to) return;
+		if (!to || !mayChange(el, "reorder it")) return;
 		later ? to.after(el) : to.before(el);
 		edited(later ? "Move later" : "Move earlier", [f.id]);
 	}
@@ -1493,8 +2300,9 @@
 		const made = [];
 		for (const id of s.ids) {
 			const el = elOf(f, id);
-			if (el.localName === "body") continue;
+			if (el.localName === "body" || !mayChange(el, "duplicate it")) continue;
 			const copy = el.cloneNode(true);
+			copiesAsInstances([copy]);
 			for (const n of [copy, ...copy.querySelectorAll("[data-d]")]) n.removeAttribute("data-d");
 			el.after(copy);
 			assignIds(f, copy);
@@ -1676,7 +2484,7 @@
 		let el = doc.elementFromPoint(lx, ly);
 		const view = doc.defaultView;
 		for (; el && el.localName !== "body" && el.localName !== "html"; el = el.parentElement) {
-			if (!idOf(el) || el.closest("[data-locked]")) continue;
+			if (!idOf(el) || el.closest("[data-locked]") || el.closest("[data-instance]")) continue;
 			if (!["box", "row", "column", "grid"].includes(kindOf(el))) continue;
 			if (view.getComputedStyle(el).position !== "static") return el;
 		}
@@ -1970,6 +2778,553 @@
 	});
 	const lastPointer = { x: innerWidth / 2, y: innerHeight / 2 };
 
+	// ---- components, from the canvas ----
+
+	/** Makes the selected element a component's main. */
+	function componentSelected() {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || s.ids.length !== 1) return void tell({ t: "hint", text: "Select one element to make a component of it." });
+		const f = frame(s.frame);
+		const el = elOf(f, s.ids[0]);
+		try {
+			makeComponent(f, el);
+		} catch (e) {
+			return void tell({ t: "hint", text: e.message });
+		}
+		edited("Create component", [f.id]);
+	}
+
+	/** Detaches the selected instances, or resets them to their mains. */
+	function instancesSelected(how) {
+		const s = state.sel;
+		if (!s || s.kind !== "element") return;
+		const f = frame(s.frame);
+		const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.hasAttribute("data-instance"));
+		if (!els.length) return void tell({ t: "hint", text: how === "detach" ? "Select an instance to detach it." : "Select an instance to reset it." });
+		const ids = [];
+		try {
+			for (const el of els) how === "detach" ? (detach(el), ids.push(idOf(el))) : ids.push(resetInstance(f, el));
+		} catch (e) {
+			tell({ t: "hint", text: e.message });
+		}
+		if (!ids.length) return;
+		state.sel = { frame: f.id, ids, kind: "element" };
+		edited(how === "detach" ? "Detach instance" : "Reset instance", [f.id]);
+	}
+
+	// ---- vectors: the pen, the pencil, a path's points edited, and booleans, on Paper.js's geometry ----
+
+	const SVG_NS = "http://www.w3.org/2000/svg";
+	/** Paper.js, which the plugin puts in this page as it starts. */
+	const geometry = () => {
+		const p = window.paper;
+		if (!p) throw new Error("The vector tools are still loading: try again in a moment");
+		if (!p.project) p.setup(new p.Size(1, 1));
+		return p;
+	};
+	/** A message of an error, as a hint: a sentence. */
+	const sentence = (m) => (/[.!?]$/.test(m) ? m : m + ".");
+	const VECTOR_STYLE = "overflow:visible;fill:none;stroke:#1e1e1e;stroke-width:2px;stroke-linecap:round;stroke-linejoin:round";
+	const fmt = (n) => String(Math.round(n * 100) / 100);
+	const localAt = (f, sx, sy) => {
+		const w = toWorld(sx, sy);
+		return { x: w.x - f.x, y: w.y - f.y };
+	};
+	const screenAt = (f, p) => ({ x: pt((f.x + p.x) * state.cam.z + state.cam.x), y: pt((f.y + p.y) * state.cam.z + state.cam.y) });
+	/** How far apart two points of a frame are on screen, in the page's pixels. */
+	const apart = (a, b) => (Math.hypot(a.x - b.x, a.y - b.y) * state.cam.z) / state.k;
+
+	/** Where a cubic segment is at t. */
+	const cubic = (a, c1, c2, b, t) => {
+		const u = 1 - t;
+		return { x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y };
+	};
+	/** The segments between points, each with the handles going out of and into it (relative to it). */
+	const segmentsOf = (pts, closed) => {
+		const out = [];
+		const n = closed && pts.length > 2 ? pts.length : pts.length - 1;
+		for (let i = 0; i < n; i++) {
+			const a = pts[i];
+			const b = pts[(i + 1) % pts.length];
+			out.push({ a, b, c1: { x: a.x + (a.out ? a.out.x : 0), y: a.y + (a.out ? a.out.y : 0) }, c2: { x: b.x + (b.in ? b.in.x : 0), y: b.y + (b.in ? b.in.y : 0) }, curve: !!(a.out || b.in) });
+		}
+		return out;
+	};
+	/** A path's data from its points, less an offset: lines where no handle bends them, curves where one does. */
+	function pathData(pts, closed, dx = 0, dy = 0) {
+		const at = (p) => `${fmt(p.x - dx)} ${fmt(p.y - dy)}`;
+		let d = `M${at(pts[0])}`;
+		for (const s of segmentsOf(pts, closed)) d += s.curve ? ` C${at(s.c1)} ${at(s.c2)} ${at(s.b)}` : ` L${at(s.b)}`;
+		return closed && pts.length > 2 ? d + " Z" : d;
+	}
+	/** The box a path's points and curves cover. */
+	function pathBox(pts, closed) {
+		let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+		const add = (p) => ((x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y)));
+		pts.forEach(add);
+		for (const s of segmentsOf(pts, closed)) if (s.curve) for (let i = 1; i < 32; i++) add(cubic(s.a, s.c1, s.c2, s.b, i / 32));
+		return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
+	}
+
+	/** Puts a drawing of one path in a box of a frame, placed by its left and top where the path is. */
+	function placeVector(f, host, d, box, style, before) {
+		const doc = docOf(f);
+		const svg = doc.createElementNS(SVG_NS, "svg");
+		svg.setAttribute("xmlns", SVG_NS);
+		svg.setAttribute("width", fmt(box.w));
+		svg.setAttribute("height", fmt(box.h));
+		svg.setAttribute("viewBox", `0 0 ${fmt(box.w)} ${fmt(box.h)}`);
+		svg.setAttribute("style", `position:absolute;left:0px;top:0px;${style}`);
+		const path = doc.createElementNS(SVG_NS, "path");
+		path.setAttribute("d", d);
+		svg.append(path);
+		if (before) before.before(svg);
+		else (host && host.isConnected ? host : doc.body).append(svg);
+		// Placed at its containing block's corner first, then by what that measured: right wherever it went.
+		const r = svg.getBoundingClientRect();
+		svg.style.left = `${fmt(box.x - r.x)}px`;
+		svg.style.top = `${fmt(box.y - r.y)}px`;
+		assignIds(f, svg);
+		return svg;
+	}
+
+	// The pen: points clicked, curves dragged out of them; the first point clicked again closes the path.
+	function penDown(e) {
+		const p = state.pen;
+		if (p) {
+			const at = localAt(p.f, e.clientX, e.clientY);
+			if (p.pts.length > 2 && apart(p.pts[0], at) <= 8) {
+				p.closed = true;
+				return finishPen(false);
+			}
+			const last = p.pts[p.pts.length - 1];
+			if (apart(last, at) <= 6) {
+				p.drag = p.pts.length - 1;
+				return;
+			}
+			p.pts.push(constrained(last, at, e.shiftKey));
+			p.drag = p.pts.length - 1;
+			return void draw();
+		}
+		const h = hit(e.clientX, e.clientY);
+		if (!h) return void tell({ t: "hint", text: "The pen draws in a frame: click in one to start a path." });
+		const f = frame(h.frame);
+		const at = localAt(f, e.clientX, e.clientY);
+		state.pen = { f, host: drawHost(f, at.x, at.y), pts: [{ x: at.x, y: at.y }], drag: 0, cursor: at, closed: false };
+		draw();
+	}
+	function penMove(e) {
+		const p = state.pen;
+		if (!p) return false;
+		const at = localAt(p.f, e.clientX, e.clientY);
+		if (p.drag !== null && e.buttons & 1) {
+			const q = p.pts[p.drag];
+			const out = { x: at.x - q.x, y: at.y - q.y };
+			if (apart(q, at) > 2) {
+				q.out = out;
+				// Alt breaks the handles apart: the one going in stays where it was.
+				if (!e.altKey) q.in = { x: -out.x, y: -out.y };
+			}
+		} else p.cursor = constrained(p.pts[p.pts.length - 1], at, e.shiftKey);
+		draw();
+		return true;
+	}
+	/** A point at a multiple of 45° from another, Shift held. */
+	const constrained = (from, at, on) => {
+		if (!on || !from) return { x: at.x, y: at.y };
+		const a = Math.round(Math.atan2(at.y - from.y, at.x - from.x) / (Math.PI / 4)) * (Math.PI / 4);
+		const r = Math.hypot(at.x - from.x, at.y - from.y);
+		return { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
+	};
+	/** Ends the pen's path, keeping it unless cancel; then the select tool, unless another tool is being taken. */
+	function finishPen(cancel, taking) {
+		const p = state.pen;
+		state.pen = null;
+		if (!p || cancel || p.pts.length < 2) return void draw();
+		const box = pathBox(p.pts, p.closed);
+		const svg = placeVector(p.f, p.host, pathData(p.pts, p.closed, box.x, box.y), box, VECTOR_STYLE);
+		state.sel = { frame: p.f.id, ids: [idOf(svg)], kind: "element" };
+		if (!taking) setTool("select");
+		edited("Draw path", [p.f.id]);
+	}
+
+	// The pencil: a line drawn freehand, made a few smooth curves.
+	function pencilDown(e) {
+		const h = hit(e.clientX, e.clientY);
+		if (!h) return void tell({ t: "hint", text: "The pencil draws in a frame." });
+		const f = frame(h.frame);
+		const at = localAt(f, e.clientX, e.clientY);
+		state.pencil = { f, host: drawHost(f, at.x, at.y), pts: [at] };
+		draw();
+	}
+	function pencilMove(e) {
+		const p = state.pencil;
+		if (!p) return false;
+		if (!(e.buttons & 1)) return true;
+		const at = localAt(p.f, e.clientX, e.clientY);
+		if (apart(p.pts[p.pts.length - 1], at) >= 1.5) p.pts.push(at);
+		draw();
+		return true;
+	}
+	function pencilUp() {
+		const p = state.pencil;
+		state.pencil = null;
+		if (!p || p.pts.length < 2) return void draw();
+		const pts = smoothed(p.pts, (1.25 * state.k) / state.cam.z);
+		const box = pathBox(pts, false);
+		const svg = placeVector(p.f, p.host, pathData(pts, false, box.x, box.y), box, VECTOR_STYLE);
+		state.sel = { frame: p.f.id, ids: [idOf(svg)], kind: "element" };
+		edited("Draw with the pencil", [p.f.id]);
+	}
+	/** A freehand line's points thinned to what keeps its shape (Douglas–Peucker), then curved through (Catmull–Rom). */
+	function smoothed(pts, tolerance) {
+		const keep = new Set([0, pts.length - 1]);
+		const thin = (i, j) => {
+			let far = -1;
+			let at = 0;
+			const a = pts[i];
+			const b = pts[j];
+			const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+			for (let k = i + 1; k < j; k++) {
+				const d = Math.abs((b.x - a.x) * (a.y - pts[k].y) - (a.x - pts[k].x) * (b.y - a.y)) / len;
+				if (d > far) (far = d), (at = k);
+			}
+			if (far > tolerance) {
+				keep.add(at);
+				thin(i, at);
+				thin(at, j);
+			}
+		};
+		thin(0, pts.length - 1);
+		const out = [...keep].sort((a, b) => a - b).map((i) => ({ x: pts[i].x, y: pts[i].y }));
+		for (let i = 0; i < out.length; i++) {
+			const prev = out[i - 1];
+			const next = out[i + 1];
+			if (!prev || !next) continue;
+			const t = { x: (next.x - prev.x) / 6, y: (next.y - prev.y) / 6 };
+			out[i].in = { x: -t.x, y: -t.y };
+			out[i].out = t;
+		}
+		if (out.length > 2) {
+			out[0].out = { x: (out[1].x + (out[1].in ? out[1].in.x : 0) - out[0].x) / 2, y: (out[1].y + (out[1].in ? out[1].in.y : 0) - out[0].y) / 2 };
+			const n = out.length - 1;
+			out[n].in = { x: (out[n - 1].x + (out[n - 1].out ? out[n - 1].out.x : 0) - out[n].x) / 2, y: (out[n - 1].y + (out[n - 1].out ? out[n - 1].out.y : 0) - out[n].y) / 2 };
+		}
+		return out;
+	}
+
+	// A drawing's points edited in place: anchors dragged, their handles dragged (Alt: one alone), a point added on
+	// the line, one deleted; Enter, Escape or a click away keeps it.
+	function startVectorEdit(f, svg) {
+		let paper;
+		try {
+			paper = geometry();
+		} catch (e) {
+			return void tell({ t: "hint", text: sentence(e.message) });
+		}
+		const paths = [...svg.querySelectorAll("path")];
+		if (!onePath(svg)) return void tell({ t: "hint", text: "Points are edited on a drawing of one path: the pen's, the pencil's, a boolean's." });
+		const cs = svg.ownerDocument.defaultView.getComputedStyle(svg);
+		if ((cs.rotate && cs.rotate !== "none") || cs.transform !== "none" || paths[0].getAttribute("transform")) return void tell({ t: "hint", text: "A turned drawing's points aren't edited in place: set its rotation to 0° first." });
+		const r = svg.getBoundingClientRect();
+		const vb = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal : null;
+		const sx = vb ? r.width / vb.width : 1;
+		const sy = vb ? r.height / vb.height : 1;
+		const item = new paper.CompoundPath({ pathData: paths[0].getAttribute("d") || "", insert: false });
+		if (!item.children.length) return void tell({ t: "hint", text: "That drawing has no points to edit." });
+		select({ frame: f.id, ids: [idOf(svg)], kind: "element" });
+		state.vedit = { f, svg, path: paths[0], item, map: { sx, sy, ox: r.x - (vb ? vb.x * sx : 0), oy: r.y - (vb ? vb.y * sy : 0) }, vb: vb ? { x: vb.x, y: vb.y, w: vb.width, h: vb.height } : null, sel: null, drag: null, before: paths[0].getAttribute("d") };
+		draw();
+	}
+	/** A point of the drawing, in its frame. */
+	const vframe = (v, p) => ({ x: v.map.ox + p.x * v.map.sx, y: v.map.oy + p.y * v.map.sy });
+	/** A point of its frame, in the drawing. */
+	const vuser = (v, p) => ({ x: (p.x - v.map.ox) / v.map.sx, y: (p.y - v.map.oy) / v.map.sy });
+	const vsegs = (v) => v.item.children.flatMap((c) => c.segments);
+	function vectorDown(e) {
+		const v = state.vedit;
+		const at = localAt(v.f, e.clientX, e.clientY);
+		const segs = vsegs(v);
+		// A handle of the point selected first, then a point, then the line.
+		if (v.sel) {
+			for (const which of ["handleIn", "handleOut"]) {
+				const hnd = v.sel[which];
+				if (hnd.isZero()) continue;
+				if (apart(vframe(v, v.sel.point.add(hnd)), at) <= 6) return void (v.drag = { seg: v.sel, which });
+			}
+		}
+		const seg = segs.find((sg) => apart(vframe(v, sg.point), at) <= 6);
+		if (seg) {
+			v.sel = seg;
+			v.drag = { seg, which: "point", from: vuser(v, at), was: seg.point.clone() };
+			return void draw();
+		}
+		const loc = v.item.getNearestLocation(new window.paper.Point(vuser(v, at).x, vuser(v, at).y));
+		if (loc && apart(vframe(v, loc.point), at) <= 6) {
+			v.sel = loc.path.divideAt(loc);
+			v.path.setAttribute("d", v.item.pathData);
+			return void draw();
+		}
+		endVectorEdit(true);
+	}
+	function vectorMove(e) {
+		const v = state.vedit;
+		if (!v || !v.drag || !(e.buttons & 1)) return !!v;
+		const at = vuser(v, localAt(v.f, e.clientX, e.clientY));
+		const P = window.paper.Point;
+		const d = v.drag;
+		if (d.which === "point") d.seg.point = d.was.add(new P(at.x - d.from.x, at.y - d.from.y));
+		else {
+			const h = new P(at.x - d.seg.point.x, at.y - d.seg.point.y);
+			d.seg[d.which] = h;
+			if (!e.altKey) d.seg[d.which === "handleIn" ? "handleOut" : "handleIn"] = h.multiply(-1);
+		}
+		v.path.setAttribute("d", v.item.pathData);
+		draw();
+		return true;
+	}
+	function vectorKey(e) {
+		const v = state.vedit;
+		if (e.key === "Escape" || e.key === "Enter") return endVectorEdit(true), true;
+		if ((e.key === "Delete" || e.key === "Backspace") && v.sel) {
+			const path = v.sel.path;
+			if (path.segments.length > 2) v.sel.remove();
+			else if (v.item.children.length > 1) path.remove();
+			v.sel = null;
+			v.path.setAttribute("d", v.item.pathData);
+			draw();
+			return true;
+		}
+		return e.key !== "Alt";
+	}
+	function endVectorEdit(keep) {
+		const v = state.vedit;
+		state.vedit = null;
+		if (!v) return;
+		const d = v.item.pathData;
+		if (!keep || d === v.before) {
+			v.path.setAttribute("d", v.before);
+			return void draw();
+		}
+		v.path.setAttribute("d", d);
+		// Its box follows its points, where it's placed by its own left and top.
+		const b = v.item.bounds;
+		const cs = v.svg.ownerDocument.defaultView.getComputedStyle(v.svg);
+		// One in the flow stays where it is, its points shown past its box where they went.
+		if (!freeOf(cs) || !v.vb) v.svg.style.overflow = "visible";
+		else {
+			const left = parseFloat(cs.left) || 0;
+			const top = parseFloat(cs.top) || 0;
+			v.svg.style.left = `${fmt(left + (b.x - v.vb.x) * v.map.sx)}px`;
+			v.svg.style.top = `${fmt(top + (b.y - v.vb.y) * v.map.sy)}px`;
+			v.svg.setAttribute("viewBox", `${fmt(b.x)} ${fmt(b.y)} ${fmt(Math.max(1, b.width))} ${fmt(Math.max(1, b.height))}`);
+			v.svg.setAttribute("width", fmt(Math.max(1, b.width) * v.map.sx));
+			v.svg.setAttribute("height", fmt(Math.max(1, b.height) * v.map.sy));
+			// A size its style gives wins over its attributes: that follows too.
+			if (v.svg.style.width) v.svg.style.width = `${fmt(Math.max(1, b.width) * v.map.sx)}px`;
+			if (v.svg.style.height) v.svg.style.height = `${fmt(Math.max(1, b.height) * v.map.sy)}px`;
+		}
+		edited("Edit points", [v.f.id]);
+	}
+
+	/** What the pen, the pencil and a drawing's points show over the canvas. */
+	function vectorOverlay() {
+		const p = state.pen;
+		const pc = state.pencil;
+		let v = state.vedit;
+		if (v && !v.svg.isConnected) v = state.vedit = null;
+		if (!p && !pc && !v) return null;
+		const parts = [];
+		const knob = (q, on) => parts.push(`<rect class="knob${on ? " on" : ""}" x="${q.x - 3.5}" y="${q.y - 3.5}" width="7" height="7" rx="1"/>`);
+		const tip = (q) => parts.push(`<circle class="knob" cx="${q.x}" cy="${q.y}" r="3"/>`);
+		const arm = (a, b) => parts.push(`<line class="arm" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`);
+		if (p) {
+			const sp = p.pts.map((q) => ({ ...screenAt(p.f, q), in: q.in && { x: (q.in.x * state.cam.z) / state.k, y: (q.in.y * state.cam.z) / state.k }, out: q.out && { x: (q.out.x * state.cam.z) / state.k, y: (q.out.y * state.cam.z) / state.k } }));
+			if (sp.length > 1) parts.push(`<path class="line" d="${pathData(sp, false)}"/>`);
+			const last = sp[sp.length - 1];
+			if (p.drag === null && p.cursor) {
+				const c = screenAt(p.f, p.cursor);
+				parts.push(`<path class="ghost" d="M${last.x} ${last.y} ${last.out ? `C${last.x + last.out.x} ${last.y + last.out.y} ${c.x} ${c.y} ` : "L"}${c.x} ${c.y}"/>`);
+			}
+			const q = sp[p.drag === null ? sp.length - 1 : p.drag];
+			if (q && q.out) {
+				arm(q, { x: q.x + q.out.x, y: q.y + q.out.y }), tip({ x: q.x + q.out.x, y: q.y + q.out.y });
+				if (q.in) arm(q, { x: q.x + q.in.x, y: q.y + q.in.y }), tip({ x: q.x + q.in.x, y: q.y + q.in.y });
+			}
+			sp.forEach((s, i) => knob(s, i === sp.length - 1));
+		}
+		if (pc && pc.pts.length > 1) parts.push(`<path class="line" d="${pc.pts.map((q, i) => `${i ? "L" : "M"}${screenAt(pc.f, q).x} ${screenAt(pc.f, q).y}`).join(" ")}"/>`);
+		if (v) {
+			const s = (q) => screenAt(v.f, vframe(v, q));
+			for (const c of v.item.children) {
+				let d = "";
+				for (const curve of c.curves) {
+					const a = s(curve.point1);
+					const c1 = s(curve.point1.add(curve.handle1));
+					const c2 = s(curve.point2.add(curve.handle2));
+					const b = s(curve.point2);
+					d += `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y} `;
+				}
+				parts.push(`<path class="line" d="${d}"/>`);
+			}
+			if (v.sel) {
+				const at = s(v.sel.point);
+				for (const which of ["handleIn", "handleOut"]) {
+					if (v.sel[which].isZero()) continue;
+					const h = s(v.sel.point.add(v.sel[which]));
+					arm(at, h), tip(h);
+				}
+			}
+			for (const sg of vsegs(v)) knob(s(sg.point), sg === v.sel);
+		}
+		const svg = document.createElementNS(SVG_NS, "svg");
+		svg.setAttribute("class", "vov");
+		svg.innerHTML = parts.join("");
+		return svg;
+	}
+
+	// Booleans, as Figma's: the selected shapes made one drawing, their union, the first less the others, where they
+	// all meet, or where an odd number of them do. Curves stay curves.
+	const BOOLEANS = { union: ["unite", "Union"], subtract: ["subtract", "Subtract"], intersect: ["intersect", "Intersect"], exclude: ["exclude", "Exclude"] };
+	/** An element as Paper's shape, in its frame: a drawing's paths, or a box with its corners rounded as CSS has them. */
+	function shapeOf(paper, el) {
+		const view = el.ownerDocument.defaultView;
+		const cs = view.getComputedStyle(el);
+		const r = el.getBoundingClientRect();
+		if (el.localName === "svg") {
+			const vb = el.viewBox && el.viewBox.baseVal && el.viewBox.baseVal.width ? el.viewBox.baseVal : null;
+			const imported = paper.project.importSVG(`<svg xmlns="${SVG_NS}">${el.innerHTML}</svg>`, { insert: false, expandShapes: true });
+			const parts = imported.getItems({ match: (i) => (i instanceof paper.Path || i instanceof paper.CompoundPath) && !(i.parent instanceof paper.CompoundPath) });
+			let item = null;
+			for (const part of parts) item = item ? item.unite(part, { insert: false }) : part.clone({ insert: false });
+			if (!item) return null;
+			const sx = vb ? r.width / vb.width : 1;
+			const sy = vb ? r.height / vb.height : 1;
+			item.transform(new paper.Matrix(sx, 0, 0, sy, r.x - (vb ? vb.x * sx : 0), r.y - (vb ? vb.y * sy : 0)));
+			return item;
+		}
+		if (!(el instanceof view.HTMLElement) || isText(el)) return null;
+		const w = el.offsetWidth;
+		const h = el.offsetHeight;
+		const radius = (p) => {
+			const [a, b = a] = cs.getPropertyValue(p).split(/\s+/);
+			const len = (v, of) => (v && v.endsWith("%") ? (parseFloat(v) / 100) * of : parseFloat(v) || 0);
+			return [len(a, w), len(b, h)];
+		};
+		const c = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map(radius);
+		// As CSS does: corners too large for their side shrink together.
+		let k = 1;
+		for (const [sum, side] of [[c[0][0] + c[1][0], w], [c[3][0] + c[2][0], w], [c[0][1] + c[3][1], h], [c[1][1] + c[2][1], h]]) if (sum > side) k = Math.min(k, side / sum);
+		const [tl, tr, br, bl] = c.map(([a, b]) => [a * k, b * k]);
+		const K = 0.5522847498;
+		const x = -w / 2;
+		const y = -h / 2;
+		const P = (px, py) => new paper.Point(px, py);
+		const item = new paper.Path({ insert: false, closed: true });
+		item.add(new paper.Segment(P(x + tl[0], y), P(-tl[0] * K, 0), null));
+		item.add(new paper.Segment(P(x + w - tr[0], y), null, P(tr[0] * K, 0)));
+		item.add(new paper.Segment(P(x + w, y + tr[1]), P(0, -tr[1] * K), null));
+		item.add(new paper.Segment(P(x + w, y + h - br[1]), null, P(0, br[1] * K)));
+		item.add(new paper.Segment(P(x + w - br[0], y + h), P(br[0] * K, 0), null));
+		item.add(new paper.Segment(P(x + bl[0], y + h), null, P(-bl[0] * K, 0)));
+		item.add(new paper.Segment(P(x, y + h - bl[1]), P(0, bl[1] * K), null));
+		item.add(new paper.Segment(P(x, y + tl[1]), null, P(0, -tl[1] * K)));
+		item.reduce();
+		const turn = parseFloat(cs.rotate) || 0;
+		if (turn) item.rotate(turn, P(0, 0));
+		if (cs.transform && cs.transform !== "none") {
+			const m = new view.DOMMatrix(cs.transform);
+			// Its offset is in where its box is already: only its turn, scale and skew.
+			item.transform(new paper.Matrix(m.a, m.b, m.c, m.d, 0, 0));
+		}
+		item.translate(P(r.x + r.width / 2, r.y + r.height / 2));
+		return item;
+	}
+	/** The color a shape is filled with, for what's made of it. */
+	function fillOf(el) {
+		const view = el.ownerDocument.defaultView;
+		if (el.localName === "svg") {
+			const path = el.querySelector("path, rect, circle, ellipse, polygon");
+			const fill = path ? view.getComputedStyle(path).fill : view.getComputedStyle(el).fill;
+			if (fill && fill !== "none" && hexOf(fill)) return fill;
+			const stroke = path ? view.getComputedStyle(path).stroke : "";
+			return stroke && stroke !== "none" && hexOf(stroke) ? stroke : "#d9d9d9";
+		}
+		const bg = view.getComputedStyle(el).backgroundColor;
+		return hexOf(bg) ? bg : "#d9d9d9";
+	}
+	const SHAPES = "path, rect, circle, ellipse, line, polyline, polygon, text";
+	/** Whether a drawing is one path, whose points can be edited. */
+	const onePath = (svg) => svg.querySelectorAll(SHAPES + ", image, use").length === 1 && !!svg.querySelector("path");
+	/** What paints a drawing: the fill and the stroke of its first shape that has one, and its stroke's width. */
+	function paintsOf(svg) {
+		const view = svg.ownerDocument.defaultView;
+		const shapes = [...svg.querySelectorAll(SHAPES)];
+		const first = (prop) => {
+			for (const el of shapes) {
+				const v = view.getComputedStyle(el).getPropertyValue(prop);
+				if (v && v !== "none") return v;
+			}
+			return "none";
+		};
+		const stroked = shapes.find((el) => view.getComputedStyle(el).stroke !== "none");
+		return { fill: first("fill"), stroke: first("stroke"), strokeWidth: stroked ? view.getComputedStyle(stroked).strokeWidth : "0px" };
+	}
+	/**
+	 * Paints a drawing as Figma paints a vector: the fill or the stroke (or its width) set on the drawing, and taken
+	 * off the shapes in it that paint their own, but for those that paint none (an outline's inside stays empty).
+	 */
+	function paintDrawing(svg, prop, value) {
+		if (value === null || value === "") svg.style.removeProperty(prop);
+		else svg.style.setProperty(prop, value);
+		if (!svg.getAttribute("style")) svg.removeAttribute("style");
+		svg.removeAttribute(prop);
+		for (const el of svg.querySelectorAll(SHAPES)) {
+			const own = el.style.getPropertyValue(prop) || el.getAttribute(prop);
+			if (!own || (prop !== "stroke-width" && own === "none")) continue;
+			el.style.removeProperty(prop);
+			if (!el.getAttribute("style")) el.removeAttribute("style");
+			el.removeAttribute(prop);
+		}
+	}
+
+	/** Combines elements of a frame into one drawing, where the first of them was; says why not by throwing. */
+	function combine(f, ids, how) {
+		const [op, label] = BOOLEANS[how] || [];
+		if (!op) throw new Error(`a boolean is union, subtract, intersect or exclude, not ${JSON.stringify(how)}`);
+		const paper = geometry();
+		const els = [...new Set(ids || [])].map((id) => elOf(f, id)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+		if (els.length < 2) throw new Error("Combine two shapes or more");
+		if (els.some((el) => el.localName === "body")) throw new Error("A frame doesn't combine: combine what's in it");
+		for (const el of els) structureOf(el, "combine it");
+		if (els.some((a) => els.some((b) => a !== b && a.contains(b)))) throw new Error("Combine shapes side by side, not one with what holds it");
+		const shapes = els.map((el) => shapeOf(paper, el));
+		if (shapes.some((x) => !x)) throw new Error("Only shapes combine: boxes, ellipses and drawings, not texts or pictures");
+		let out = shapes[0];
+		for (const x of shapes.slice(1)) out = out[op](x, { insert: false });
+		const b = out.bounds;
+		if (!(b.width > 0.5 && b.height > 0.5)) throw new Error(how === "intersect" ? "Nothing is left where they meet: they don't overlap" : "Nothing is left of them that way");
+		out.translate(new paper.Point(-b.x, -b.y));
+		const svg = placeVector(f, null, out.pathData, { x: b.x, y: b.y, w: b.width, h: b.height }, `overflow:visible;fill:${fillOf(els[0])};fill-rule:evenodd`, els[0]);
+		svg.setAttribute("aria-label", label);
+		for (const el of els) el.remove();
+		return { svg, label };
+	}
+	function booleanSelected(how) {
+		const s = state.sel;
+		if (!s || s.kind !== "element" || s.ids.length < 2) return void tell({ t: "hint", text: "Select two shapes or more to combine them." });
+		const f = frame(s.frame);
+		if (!s.ids.every((id) => mayChange(elOf(f, id), "combine it"))) return;
+		try {
+			const { svg, label } = combine(f, s.ids, how);
+			state.sel = { frame: f.id, ids: [idOf(svg)], kind: "element" };
+			edited(label, [f.id]);
+			return true;
+		} catch (e) {
+			tell({ t: "hint", text: sentence(e.message) });
+		}
+	}
+
 	// ---- arranging: groups, auto layout, alignment ----
 
 	/** Wraps the selected elements in a box of their own, where the first of them was. */
@@ -1978,7 +3333,7 @@
 		if (!s || s.kind !== "element" || !s.ids.length) return;
 		const f = frame(s.frame);
 		const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
-		if (!els.length) return;
+		if (!els.length || !els.every((el) => mayChange(el, "group them"))) return;
 		// In the order they come in the document, under what holds the first.
 		const parent = els[0].parentElement;
 		const all = els.filter((el) => el.parentElement === parent).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
@@ -1996,7 +3351,8 @@
 		if (!s || s.kind !== "element" || s.ids.length !== 1) return;
 		const f = frame(s.frame);
 		const g = elOf(f, s.ids[0]);
-		if (g.localName === "body" || !g.children.length || isText(g)) return;
+		if (g.localName === "body" || !g.children.length || isText(g) || !mayChange(g, "ungroup it")) return;
+		if (g.hasAttribute("data-instance") || g.hasAttribute("data-component")) return void tell({ t: "hint", text: g.hasAttribute("data-instance") ? "An instance ungroups once it's detached from its main (Mod+Alt+B)." : "A component's main doesn't ungroup: its instances follow it." });
 		const kids = [...g.children];
 		g.before(...g.childNodes);
 		g.remove();
@@ -2016,6 +3372,7 @@
 		if (s.ids.length === 1 && elOf(f, s.ids[0]).children.length && !isText(elOf(f, s.ids[0]))) box = elOf(f, s.ids[0]);
 		else {
 			const els = s.ids.map((id) => elOf(f, id)).filter((el) => el.localName !== "body");
+			if (!els.length || !els.every((el) => mayChange(el, "wrap it in auto layout"))) return;
 			const parent = els[0].parentElement;
 			const all = els.filter((el) => el.parentElement === parent).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
 			box = docOf(f).createElement("div");
@@ -2065,8 +3422,12 @@
 			ref = { x: r.left, y: r.top, w: r.width, h: r.height };
 		} else ref = union(items.map((i) => ({ x: i.r.x, y: i.r.y, w: i.r.width, h: i.r.height })));
 		const put = (i, x, y) => {
-			if (x !== null) i.el.style.left = `${Math.round(i.left + x - i.r.x)}px`;
-			if (y !== null) i.el.style.top = `${Math.round(i.top + y - i.r.y)}px`;
+			const pins = unpin(i.el);
+			i.el.style.left = `${Math.round(i.left + (x === null ? 0 : x - i.r.x))}px`;
+			i.el.style.top = `${Math.round(i.top + (y === null ? 0 : y - i.r.y))}px`;
+			i.el.style.removeProperty("right");
+			i.el.style.removeProperty("bottom");
+			pinAs(i.el, pins);
 		};
 		if (how === "spread-x" || how === "spread-y") {
 			const x = how === "spread-x";
@@ -2096,6 +3457,474 @@
 		return true;
 	}
 
+	// ---- sizing and constraints, as Figma has them, read from and written as the element's own CSS ----
+
+	const LAYOUT_BLOCKS = /^(block|flex|grid|table|list-item|flow-root)$/;
+	const freeOf = (cs) => cs.position === "absolute" || cs.position === "fixed";
+	/**
+	 * Whether a size is set by the frame's stylesheet rather than inline (or by its width or height attribute, a
+	 * picture's or a drawing's): read from the rules that match it, writing nothing, so a read leaves no trace.
+	 */
+	function authored(el, size) {
+		if (/^(img|svg|video|canvas|iframe)$/.test(el.localName) && el.hasAttribute(size)) return true;
+		const win = el.ownerDocument.defaultView;
+		const sets = (rules) => {
+			for (const r of rules) {
+				try {
+					if (r.media && !win.matchMedia(r.media.mediaText).matches) continue;
+					if (r.cssRules && !r.selectorText) {
+						if (sets(r.cssRules)) return true;
+						continue;
+					}
+					const v = r.selectorText && r.style.getPropertyValue(size);
+					if (v && v !== "auto" && el.matches(r.selectorText)) return true;
+				} catch {
+					// A rule this browser can't match (a selector of another's): not this element's.
+				}
+			}
+			return false;
+		};
+		for (const sheet of el.ownerDocument.styleSheets) {
+			try {
+				if (sets(sheet.cssRules)) return true;
+			} catch {
+				// Another origin's sheet (a font's): it sizes nothing.
+			}
+		}
+		return false;
+	}
+
+	/** How an element is sized on each axis: fixed (a length), hug (as its content), or fill (what holds it). */
+	function sizingOf(el) {
+		const win = el.ownerDocument.defaultView;
+		const cs = win.getComputedStyle(el);
+		const up = el.parentElement;
+		const pcs = up && win.getComputedStyle(up);
+		const flex = !!pcs && /flex/.test(pcs.display);
+		const row = flex && /row/.test(pcs.flexDirection);
+		const one = (axis) => {
+			const size = axis === "w" ? "width" : "height";
+			const v = el.style.getPropertyValue(size).trim();
+			if (/(fit|max|min)-content/.test(v)) return "hug";
+			const main = flex && (axis === "w") === row;
+			if (main && parseFloat(cs.flexGrow) > 0) return "fill";
+			if (v === "100%" || v === "stretch" || v === "-webkit-fill-available") return "fill";
+			if ((v && v !== "auto") || (!v && authored(el, size))) return "fixed";
+			if (main || freeOf(cs)) return "hug";
+			if (flex) {
+				const along = cs.alignSelf === "auto" ? pcs.alignItems : cs.alignSelf;
+				return along === "stretch" || along === "normal" ? "fill" : "hug";
+			}
+			return axis === "w" && LAYOUT_BLOCKS.test(cs.display) && cs.float === "none" ? "fill" : "hug";
+		};
+		return { w: one("w"), h: one("h") };
+	}
+
+	/** Sizes an element on one axis as fixed (at the size it is), hug or fill, taking off what the other ways wrote. */
+	function sizeAs(el, axis, mode) {
+		const win = el.ownerDocument.defaultView;
+		const cs = win.getComputedStyle(el);
+		const size = axis === "w" ? "width" : "height";
+		const now = cs.getPropertyValue(size);
+		const up = el.parentElement;
+		const pcs = up && win.getComputedStyle(up);
+		const flex = !!pcs && /flex/.test(pcs.display);
+		const main = flex && (axis === "w") === /row/.test(pcs.flexDirection);
+		if (main) for (const p of ["flex", "flex-grow", "flex-basis", axis === "w" ? "min-width" : "min-height"]) el.style.removeProperty(p);
+		if (flex && !main) el.style.removeProperty("align-self");
+		if (mode === "fixed") el.style.setProperty(size, now);
+		else if (mode === "hug") el.style.setProperty(size, "fit-content");
+		else if (mode === "fill") {
+			el.style.removeProperty(size);
+			if (main) {
+				el.style.setProperty("flex", "1 1 0");
+				el.style.setProperty(axis === "w" ? "min-width" : "min-height", "0");
+			} else if (flex) el.style.setProperty("align-self", "stretch");
+			else if (!(axis === "w" && LAYOUT_BLOCKS.test(cs.display) && cs.float === "none" && !freeOf(cs)) || authored(el, size)) el.style.setProperty(size, "100%");
+		}
+		if (!el.getAttribute("style")) el.removeAttribute("style");
+	}
+
+	/** How an element placed by its own insets keeps its place as what holds it changes size, read from its CSS:
+	 *  start (left/top), end (right/bottom), both, center, or scale (in percents). With the sizes it had, to keep. */
+	function pinsOf(el) {
+		const st = el.style;
+		const has = (v) => !!v && v !== "auto";
+		const axis = (a, b, size) => {
+			const A = st.getPropertyValue(a).trim();
+			const B = st.getPropertyValue(b).trim();
+			const S = st.getPropertyValue(size).trim();
+			if (/^calc\(50%/.test(A)) return "center";
+			if (/^[\d.]+%$/.test(A) && /^[\d.]+%$/.test(S)) return "scale";
+			if (has(A) && has(B)) return "both";
+			if (has(B) && !has(A)) return "end";
+			return "start";
+		};
+		return { h: axis("left", "right", "width"), v: axis("top", "bottom", "height"), width: st.getPropertyValue("width").trim(), height: st.getPropertyValue("height").trim() };
+	}
+
+	/** Writes where a placed element is now as its constraints keep it: what Figma's constraints are, in CSS. */
+	function pinAs(el, pins, was = pins) {
+		const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+		if (!freeOf(cs)) return;
+		const round = (n) => Math.round(n * 100) / 100;
+		const axis = (mode, a, b, size, margin1, margin2, outer, had, wasMode) => {
+			const A = parseFloat(cs.getPropertyValue(a)) || 0;
+			const B = parseFloat(cs.getPropertyValue(b)) || 0;
+			const S = parseFloat(cs.getPropertyValue(size)) || 0;
+			const box = (parseFloat(cs.getPropertyValue(margin1)) || 0) + outer + (parseFloat(cs.getPropertyValue(margin2)) || 0);
+			const C = A + box + B;
+			const keepSize = () => {
+				if (wasMode === "both" || wasMode === "scale" || /px$/.test(had)) el.style.setProperty(size, `${Math.round(S)}px`);
+				else if (had) el.style.setProperty(size, had);
+				else el.style.removeProperty(size);
+			};
+			el.style.removeProperty(a);
+			el.style.removeProperty(b);
+			if (mode === "end") el.style.setProperty(b, `${Math.round(B)}px`), keepSize();
+			else if (mode === "both") el.style.setProperty(a, `${Math.round(A)}px`), el.style.setProperty(b, `${Math.round(B)}px`), el.style.removeProperty(size);
+			else if (mode === "center") {
+				const d = Math.round(A - C / 2);
+				el.style.setProperty(a, d < 0 ? `calc(50% - ${-d}px)` : `calc(50% + ${d}px)`);
+				keepSize();
+			}
+			else if (mode === "scale" && C > 0) el.style.setProperty(a, `${round((A / C) * 100)}%`), el.style.setProperty(size, `${round((S / C) * 100)}%`);
+			else el.style.setProperty(a, `${Math.round(A)}px`), keepSize();
+		};
+		axis(pins.h, "left", "right", "width", "margin-left", "margin-right", el.offsetWidth, was.width, was.h);
+		axis(pins.v, "top", "bottom", "height", "margin-top", "margin-bottom", el.offsetHeight, was.height, was.v);
+	}
+
+	/** Before a placed element is moved by its left and top: its sizes made lengths where its insets set them, so it
+	 *  keeps its size as it moves; pinAs then writes it back as its constraints keep it. */
+	function unpin(el) {
+		const pins = pinsOf(el);
+		const cs = el.ownerDocument.defaultView.getComputedStyle(el);
+		if (pins.h === "both") el.style.width = cs.width;
+		if (pins.v === "both") el.style.height = cs.height;
+		return pins;
+	}
+
+	// ---- components: a main and its instances, which follow it, keeping what's changed in each ----
+	//
+	// A main is an element marked data-component (its id) and data-name. An instance is a copy of it marked
+	// data-instance, each of its elements pointing at the main's one it copies (data-of, the main's data-d).
+	// When a main changes, every instance of it, on any page, is made again from it, keeping what was changed in
+	// that instance (its texts, styles and attributes, where they differ from the main as it was) and its own
+	// place. All in the same step of undo as the change.
+
+	/** Styles of an instance's own element that place it, never taken from its main. */
+	const PLACING = /^(position|left|top|right|bottom|inset.*|margin.*|z-index|order|align-self|justify-self|flex|flex-grow|flex-shrink|flex-basis|grid-.*|translate|float)$/;
+	/** Attributes a component's own bookkeeping, never an instance's change. */
+	const BOOKKEEPING = new Set(["data-d", "data-of", "style", "data-component", "data-instance", "data-name", "contenteditable", "data-asset"]);
+	/** Each main as it was last seen: its HTML as kept (ids and all), its name, where it is. */
+	const mains = new Map();
+	const parser = new DOMParser();
+	const parseBody = (html) => parser.parseFromString(`<!doctype html><html><body>${html}</body></html>`, "text/html").body;
+
+	/** An element as kept: the canvas's marks off (an asset's name back where its bytes were shown). */
+	function plain(el) {
+		const c = el.cloneNode(true);
+		for (const n of [c, ...c.querySelectorAll("[data-asset], [contenteditable]")]) {
+			if (n.hasAttribute("data-asset")) {
+				n.setAttribute(n.localName === "img" ? "src" : "href", n.getAttribute("data-asset"));
+				n.removeAttribute("data-asset");
+			}
+			n.removeAttribute("contenteditable");
+		}
+		return c;
+	}
+	/** What an element holds, without ids: to compare a text's or a drawing's insides. */
+	function bare(el) {
+		const c = el.cloneNode(true);
+		for (const n of c.querySelectorAll("[data-d], [data-of]")) n.removeAttribute("data-d"), n.removeAttribute("data-of");
+		return c.innerHTML;
+	}
+	const styleMap = (el) => {
+		const m = {};
+		for (let i = 0; i < el.style.length; i++) {
+			const k = el.style[i];
+			m[k] = el.style.getPropertyValue(k) + (el.style.getPropertyPriority(k) ? " !important" : "");
+		}
+		return m;
+	};
+	const setStyle = (el, k, v) => (v === null || v === undefined ? el.style.removeProperty(k) : el.style.setProperty(k, v.replace(/\s*!important$/, ""), /!important$/.test(v) ? "important" : ""));
+	/** Whether an element's insides are one thing to an instance: a text with styled parts, or a drawing. */
+	const whole = (el) => el.localName === "svg" || (el.childElementCount > 0 && [...el.querySelectorAll("*")].every((n) => INLINE.has(n.localName)) && !!el.textContent.trim());
+	/** The instance that holds an element, inside it (not the instance itself): what of it follows its main. */
+	const instanceAround = (el) => (el && el.parentElement ? el.parentElement.closest("[data-instance]") : null);
+	const compName = (cid) => (mains.get(cid) || {}).name || "a component";
+
+	/** What an instance changed of its main: by the main's element each is, its styles, attributes, text. */
+	function overridesOf(inst, main) {
+		const out = new Map();
+		const byId = new Map();
+		for (const n of [main, ...main.querySelectorAll("[data-d]")]) byId.set(n.getAttribute("data-d"), n);
+		const walk = (a, root) => {
+			const of = root ? main.getAttribute("data-d") : a.getAttribute("data-of");
+			const b = of && byId.get(of);
+			if (b && b.localName === a.localName) {
+				const o = { style: {}, attrs: {} };
+				let any = false;
+				const sa = styleMap(a);
+				const sb = styleMap(b);
+				for (const k of new Set([...Object.keys(sa), ...Object.keys(sb)])) {
+					if (root && PLACING.test(k)) continue;
+					if (sa[k] !== sb[k]) (o.style[k] = sa[k] ?? null), (any = true);
+				}
+				for (const k of new Set([...a.getAttributeNames(), ...b.getAttributeNames()])) {
+					if (BOOKKEEPING.has(k)) continue;
+					if (a.getAttribute(k) !== b.getAttribute(k)) (o.attrs[k] = a.getAttribute(k)), (any = true);
+				}
+				if (a.childElementCount === 0 && b.childElementCount === 0) {
+					if (a.textContent !== b.textContent) (o.text = a.textContent), (any = true);
+					if (any) out.set(of, o);
+					return;
+				}
+				if (whole(a) || whole(b)) {
+					if (bare(a) !== bare(b)) (o.html = bare(a)), (any = true);
+					if (any) out.set(of, o);
+					return;
+				}
+				if (any) out.set(of, o);
+			}
+			for (const c of a.children) walk(c, false);
+		};
+		walk(inst, true);
+		return out;
+	}
+
+	/** An instance made from a main (as kept), its changes put back, in its old one's place and with its ids. */
+	function instanceFrom(cid, main, doc, overrides, old) {
+		const n = doc.importNode(main, true);
+		const nodes = [n, ...n.querySelectorAll("*")];
+		for (const x of nodes) {
+			const id = x.getAttribute("data-d");
+			x.removeAttribute("data-d");
+			x.removeAttribute("data-of");
+			if (id) x.setAttribute("data-of", id);
+		}
+		n.removeAttribute("data-component");
+		n.setAttribute("data-instance", cid);
+		for (const x of nodes) {
+			const o = overrides && overrides.get(x.getAttribute("data-of"));
+			if (!o) continue;
+			for (const [k, v] of Object.entries(o.style)) setStyle(x, k, v);
+			for (const [k, v] of Object.entries(o.attrs)) v === null ? x.removeAttribute(k) : x.setAttribute(k, v);
+			if (o.text !== undefined) x.textContent = o.text;
+			if (o.html !== undefined) x.innerHTML = o.html;
+		}
+		if (old) {
+			// Its place is its own: the old instance's, not the main's.
+			const was = styleMap(old);
+			for (const k of Object.keys(styleMap(n))) if (PLACING.test(k) && !(k in was)) n.style.removeProperty(k);
+			for (const [k, v] of Object.entries(was)) if (PLACING.test(k)) setStyle(n, k, v);
+			const ids = new Map();
+			for (const x of [old, ...old.querySelectorAll("[data-of]")]) if (x.getAttribute("data-of") && x.getAttribute("data-d")) ids.set(x.getAttribute("data-of"), x.getAttribute("data-d"));
+			for (const x of nodes) {
+				const id = x === n ? old.getAttribute("data-d") : ids.get(x.getAttribute("data-of"));
+				if (id) x.setAttribute("data-d", id);
+			}
+		}
+		if (!n.getAttribute("style")) n.removeAttribute("style");
+		return n;
+	}
+
+	/** Ids for what an instance made again holds new, in a frame asleep: the numbers its frame gives next. */
+	function idsAsleep(f, body) {
+		const taken = new Set([...body.querySelectorAll("[data-d]")].map((x) => x.getAttribute("data-d")));
+		for (const x of body.querySelectorAll("*")) {
+			if (x.getAttribute("data-d")) continue;
+			let id;
+			do id = `e${f.next++}`;
+			while (taken.has(id));
+			x.setAttribute("data-d", id);
+			taken.add(id);
+		}
+	}
+
+	/** The mains a frame holds, as kept. */
+	function mainsIn(f) {
+		if (f.live && !f.loading && docOf(f)) return [...docOf(f).body.querySelectorAll("[data-component]")].map((el) => ({ el, html: plain(el).outerHTML }));
+		if (!(f.html || "").includes("data-component=")) return [];
+		return [...parseBody(f.html).querySelectorAll("[data-component]")].map((el) => ({ el, html: el.outerHTML }));
+	}
+
+	/** Sees the mains of frames again: those changed, as they were and are; a new one is only noted. */
+	function mainsChanged(ids) {
+		const out = [];
+		for (const id of ids) {
+			const f = state.frames.get(id);
+			if (!f) continue;
+			for (const m of mainsIn(f)) {
+				const cid = m.el.getAttribute("data-component");
+				const was = mains.get(cid);
+				const name = m.el.getAttribute("data-name") || nameOf(m.el, "box");
+				mains.set(cid, { html: m.html, name, frame: f.id, id: m.el.getAttribute("data-d") || "" });
+				if (was && was.html !== m.html) out.push({ cid, before: was.html, after: m.html });
+			}
+		}
+		return out;
+	}
+
+	/** Makes a frame's instances of a main again from it as it is now; whether there were any. */
+	function syncFrame(f, change) {
+		const mark = `data-instance="${change.cid}"`;
+		const live = f.live && !f.loading && docOf(f);
+		if (!(live ? docOf(f).body.innerHTML : f.html || "").includes(mark)) return false;
+		const before = parseBody(change.before).firstElementChild;
+		const after = parseBody(change.after).firstElementChild;
+		if (!before || !after) return false;
+		const body = live ? docOf(f).body : parseBody(f.html);
+		const doc = body.ownerDocument;
+		let any = false;
+		for (const inst of [...body.querySelectorAll(`[${mark}]`)]) {
+			// One inside another instance follows that one's main, which holds it.
+			if (instanceAround(inst)) continue;
+			const next = instanceFrom(change.cid, after, doc, overridesOf(live ? plain(inst) : inst, before), inst);
+			inst.replaceWith(next);
+			if (live) {
+				assignIds(f, next);
+				showAssets(f, next);
+			}
+			any = true;
+		}
+		if (any && !live) {
+			idsAsleep(f, body);
+			f.html = body.innerHTML;
+		}
+		return any;
+	}
+
+	/**
+	 * After frames changed: each main among them that changed carries the change to its instances, in every frame,
+	 * and so on to the mains that hold those. The frames changed by that, beside the ones given.
+	 */
+	function syncComponents(ids) {
+		const touched = new Set();
+		let queue = mainsChanged(ids);
+		const seen = new Set();
+		for (let round = 0; queue.length && round < 8; round++) {
+			const now = new Set();
+			for (const change of queue) {
+				if (seen.has(change.cid)) continue;
+				seen.add(change.cid);
+				for (const f of state.frames.values()) if (syncFrame(f, change)) now.add(f.id), touched.add(f.id);
+			}
+			queue = mainsChanged([...now]);
+		}
+		return [...touched];
+	}
+
+	/** Whether a component's main holds an instance of another, however deep: so it can't go inside that one. */
+	function holds(cid, other, depth = 0) {
+		const m = mains.get(cid);
+		if (!m || depth > 8) return false;
+		const found = [...m.html.matchAll(/data-instance="([^"]+)"/g)].map((x) => x[1]);
+		return found.includes(other) || found.some((c) => c !== cid && holds(c, other, depth + 1));
+	}
+
+	/** Copies of mains, in what's being put in (a paste, a duplicate, a copied frame), made instances of them. */
+	function copiesAsInstances(roots, keep) {
+		for (const root of roots) {
+			if (root.nodeType !== 1) continue;
+			for (const el of [root, ...root.querySelectorAll("[data-component]")]) {
+				const cid = el.getAttribute && el.getAttribute("data-component");
+				if (!cid || cid === keep || !mains.has(cid)) continue;
+				for (const x of [el, ...el.querySelectorAll("*")]) {
+					const id = x.getAttribute("data-d");
+					x.removeAttribute("data-of");
+					if (id) x.setAttribute("data-of", id);
+				}
+				el.removeAttribute("data-component");
+				el.setAttribute("data-instance", cid);
+			}
+		}
+	}
+
+	/** Refuses a change of what an instance holds, which follows its main: said, for the user or the agent. */
+	function structureOf(el, what, into = false) {
+		const inst = !el ? null : into ? el.closest("[data-instance]") : instanceAround(el);
+		if (!inst) return;
+		throw new Error(`#${idOf(el)} is ${el === inst ? "" : "inside "}an instance of "${compName(inst.getAttribute("data-instance"))}": what it holds follows its main, so ${what} there (design_read finds it), or detach the instance first`);
+	}
+	/** As structureOf, for the user's act on the canvas: told as a hint, and whether it may go on. */
+	function mayChange(el, what, into = false) {
+		try {
+			structureOf(el, what, into);
+			return true;
+		} catch (e) {
+			tell({ t: "hint", text: e.message.replace(/ \(design_read finds it\)/, "") });
+			return false;
+		}
+	}
+
+	/** Makes an element a component's main: its id made here, its name the one given or its own. */
+	function makeComponent(f, el, name) {
+		if (el.localName === "body") throw new Error("a frame can't be a component: make one of an element in it");
+		if (el.closest("[data-instance]")) throw new Error(`#${idOf(el)} is part of an instance: detach it first, or make the component of its main`);
+		if (el.closest("[data-component]")) throw new Error(`#${idOf(el)} is ${el.hasAttribute("data-component") ? "already a component" : "inside a component's main"}`);
+		if (el.querySelector("[data-component]")) throw new Error(`#${idOf(el)} holds a component's main: make that one an instance first`);
+		let cid;
+		do cid = `c${Math.random().toString(36).slice(2, 8)}`;
+		while (mains.has(cid));
+		el.setAttribute("data-component", cid);
+		el.setAttribute("data-name", String(name || nameOf(el, kindOf(el))).trim().slice(0, 60) || "Component");
+		mains.set(cid, { html: plain(el).outerHTML, name: el.getAttribute("data-name"), frame: f.id, id: idOf(el) });
+		return cid;
+	}
+
+	/** A new instance of a component, put where op says (parent, before or after), as insert_html does. */
+	function newInstance(f, cid, op) {
+		const m = mains.get(cid);
+		if (!m) throw new Error(`no component ${cid}: design_read lists the design's components`);
+		const where = op.before || op.after ? elOf(f, op.before || op.after).parentElement : op.parent ? elOf(f, op.parent) : docOf(f).body;
+		structureOf(where.localName === "body" ? null : where, "put it in", true);
+		const host = where.closest("[data-component]");
+		if (host && (host.getAttribute("data-component") === cid || holds(cid, host.getAttribute("data-component")))) throw new Error(`an instance of "${m.name}" can't go inside "${compName(host.getAttribute("data-component"))}": one would hold itself`);
+		const node = instanceFrom(cid, parseBody(m.html).firstElementChild, docOf(f), null, null);
+		// Put in a box, it flows there: the main's own place is the main's.
+		if (where.localName !== "body") {
+			for (const k of Object.keys(styleMap(node))) if (PLACING.test(k)) node.style.removeProperty(k);
+			if (!node.getAttribute("style")) node.removeAttribute("style");
+		}
+		return insertAt(f, [node], op)[0];
+	}
+
+	/** An instance made a plain copy: it follows its main no more. */
+	function detach(el) {
+		if (!el.hasAttribute("data-instance")) throw new Error(`#${idOf(el)} isn't an instance`);
+		el.removeAttribute("data-instance");
+		for (const x of [el, ...el.querySelectorAll("[data-of]")]) x.removeAttribute("data-of");
+		el.removeAttribute("data-name");
+	}
+
+	/** An instance made again from its main with nothing of its own changed, but its place. */
+	function resetInstance(f, el) {
+		const cid = el.getAttribute("data-instance");
+		const m = cid && mains.get(cid);
+		if (!m) throw new Error(`#${idOf(el)} ${cid ? "has no main component left: detach it" : "isn't an instance"}`);
+		const next = instanceFrom(cid, parseBody(m.html).firstElementChild, docOf(f), null, el);
+		el.replaceWith(next);
+		assignIds(f, next);
+		showAssets(f, next);
+		return idOf(next);
+	}
+
+	/** The design's components: each main's name, where it is, and how many instances it has. */
+	function components() {
+		return [...mains.entries()].map(([cid, m]) => {
+			let instances = 0;
+			for (const f of state.frames.values()) {
+				const html = f.live && !f.loading && docOf(f) ? docOf(f).body.innerHTML : f.html || "";
+				instances += html.split(`data-instance="${cid}"`).length - 1;
+			}
+			const f = state.frames.get(m.frame);
+			const here = !!f && mainsIn(f).some((x) => x.el.getAttribute("data-component") === cid);
+			return { id: cid, name: m.name, frame: m.frame, el: m.id, page: f ? f.page || "" : "", instances, main: here };
+		});
+	}
+
 	/** Moves the selected elements placed by their own left and top by a few pixels: an arrow key's nudge. */
 	function nudgeSelected(dx, dy) {
 		const s = state.sel;
@@ -2106,10 +3935,14 @@
 			const el = elOf(f, id);
 			const cs = el.ownerDocument.defaultView.getComputedStyle(el);
 			if (cs.position !== "absolute" && cs.position !== "fixed") continue;
-			el.style.left = `${Math.round((Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft) + dx)}px`;
-			el.style.top = `${Math.round((Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop) + dy)}px`;
-			if (el.style.right) el.style.right = "auto";
-			if (el.style.bottom) el.style.bottom = "auto";
+			const left = Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft;
+			const top = Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop;
+			const pins = unpin(el);
+			el.style.left = `${Math.round(left + dx)}px`;
+			el.style.top = `${Math.round(top + dy)}px`;
+			el.style.removeProperty("right");
+			el.style.removeProperty("bottom");
+			pinAs(el, pins);
 			moved = true;
 		}
 		if (!moved) return false;
@@ -2172,6 +4005,23 @@
 			add("ungroup", "Ungroup", "Mod Shift G", !many);
 			add("autolayout", "Add auto layout", "Shift A");
 			rule();
+			{
+				const one = !many && elOf(frame(s.frame), s.ids[0]);
+				if (one && one.hasAttribute("data-instance")) {
+					add("detach", "Detach instance", "Mod Alt B");
+					add("reset", "Reset instance", "", mains.has(one.getAttribute("data-instance")));
+					add("main", "Go to main component", "", mains.has(one.getAttribute("data-instance")));
+				} else add("component", "Create component", "Mod Alt K", !many && !!one && !one.closest("[data-component], [data-instance]"));
+				if (one && drawingOf(one)) add("points", "Edit points", "Enter");
+			}
+			if (many) {
+				rule();
+				add("union", "Union", "Alt Shift U");
+				add("subtract", "Subtract", "Alt Shift S");
+				add("intersect", "Intersect", "Alt Shift I");
+				add("exclude", "Exclude", "Alt Shift X");
+			}
+			rule();
 			add("later", "Bring forward", "Mod ]", !many);
 			add("earlier", "Send backward", "Mod [", !many);
 			rule();
@@ -2215,6 +4065,21 @@
 			group: groupSelected,
 			ungroup: ungroupSelected,
 			autolayout: autoLayout,
+			component: componentSelected,
+			points: () => {
+				const el = s && s.kind === "element" && drawingOf(elOf(frame(s.frame), s.ids[0]));
+				if (el && mayChange(el, "edit its points")) startVectorEdit(frame(s.frame), el);
+			},
+			union: () => booleanSelected("union"),
+			subtract: () => booleanSelected("subtract"),
+			intersect: () => booleanSelected("intersect"),
+			exclude: () => booleanSelected("exclude"),
+			detach: () => instancesSelected("detach"),
+			reset: () => instancesSelected("reset"),
+			main: () => {
+				const el = s && s.kind === "element" && elOf(frame(s.frame), s.ids[0]);
+				if (el) tell({ t: "main", component: el.getAttribute("data-instance") });
+			},
 			later: () => reorderSelected(true),
 			earlier: () => reorderSelected(false),
 			hide: () => toggleSelected("hide"),
@@ -2266,6 +4131,9 @@
 			return;
 		}
 		if (e.button !== 0) return;
+		if (state.vedit) return void vectorDown(e);
+		if (state.tool === "pen") return void penDown(e);
+		if (state.tool === "pencil") return void pencilDown(e);
 		if (DRAWS.has(state.tool) && !(t && t.dataset.play)) {
 			startDraw(e);
 			return;
@@ -2318,7 +4186,7 @@
 				// What a width or height in its style adds to its box: its padding and border, where it's sized content-box.
 				const offW = r.width - (parseFloat(cs.width) || r.width);
 				const offH = r.height - (parseFloat(cs.height) || r.height);
-				drag = { kind: "elsize", dir: t.dataset.handle, f, el, sx: e.clientX, sy: e.clientY, x: r.x, y: r.y, w: r.width, h: r.height, offW: cs.boxSizing === "border-box" ? 0 : offW, offH: cs.boxSizing === "border-box" ? 0 : offH, free, left: Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft, top: Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop, lines: siblingLines(f, el) };
+				drag = { kind: "elsize", dir: t.dataset.handle, f, el, sx: e.clientX, sy: e.clientY, x: r.x, y: r.y, w: r.width, h: r.height, offW: cs.boxSizing === "border-box" ? 0 : offW, offH: cs.boxSizing === "border-box" ? 0 : offH, free, left: Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft, top: Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop, lines: siblingLines(f, el), pins: free ? unpin(el) : null };
 			}
 			return;
 		}
@@ -2419,6 +4287,7 @@
 	addEventListener("pointermove", (e) => {
 		lastPointer.x = e.clientX;
 		lastPointer.y = e.clientY;
+		if (!drag && (vectorMove(e) || penMove(e) || pencilMove(e))) return;
 		if (e.pointerType === "touch") {
 			const at = fingers.get(e.pointerId);
 			if (!at) return;
@@ -2506,8 +4375,10 @@
 			if (/[ns]/.test(d.dir) || e.shiftKey) d.el.style.height = `${Math.max(1, Math.round(r.h - d.offH))}px`;
 			// Placed by its left and top: sized from its left or top edge, it moves with that edge.
 			if (d.free) {
-				if (r.x !== d.x) d.el.style.left = `${Math.round(d.left + r.x - d.x)}px`;
-				if (r.y !== d.y) d.el.style.top = `${Math.round(d.top + r.y - d.y)}px`;
+				d.el.style.left = `${Math.round(d.left + r.x - d.x)}px`;
+				d.el.style.top = `${Math.round(d.top + r.y - d.y)}px`;
+				d.el.style.removeProperty("right");
+				d.el.style.removeProperty("bottom");
 			}
 			state.guides = r.sn ? guidesFor(r.sn, r, (x, y) => ({ x: (d.f.x + x) * z + state.cam.x, y: (d.f.y + y) * z + state.cam.y })) : [];
 			d.changed = true;
@@ -2529,6 +4400,7 @@
 				drag.free = cs.position === "absolute" || cs.position === "fixed";
 				drag.left = Number.isFinite(parseFloat(cs.left)) ? parseFloat(cs.left) : el.offsetLeft;
 				drag.top = Number.isFinite(parseFloat(cs.top)) ? parseFloat(cs.top) : el.offsetTop;
+				if (drag.free) drag.pins = unpin(el);
 				const r = el.getBoundingClientRect();
 				drag.rect = { x: r.x, y: r.y, w: r.width, h: r.height };
 				if (drag.free) drag.lines = siblingLines(drag.f, el);
@@ -2545,8 +4417,8 @@
 				state.guides = sn ? guidesFor(sn, { x: drag.rect.x + mx, y: drag.rect.y + my, w: r.w, h: r.h }, (x, y) => ({ x: (f.x + x) * z + state.cam.x, y: (f.y + y) * z + state.cam.y })) : [];
 				drag.el.style.left = `${Math.round(drag.left + mx)}px`;
 				drag.el.style.top = `${Math.round(drag.top + my)}px`;
-				if (drag.el.style.right) drag.el.style.right = "auto";
-				if (drag.el.style.bottom) drag.el.style.bottom = "auto";
+				drag.el.style.removeProperty("right");
+				drag.el.style.removeProperty("bottom");
 				drag.changed = true;
 			} else {
 				const w = toWorld(e.clientX, e.clientY);
@@ -2565,16 +4437,23 @@
 		if (d.kind === "draw") return endDraw(d);
 		if (d.kind === "move" && d.moved) edited("Move frame", [d.f.id]);
 		if (d.kind === "size" && d.changed) edited("Resize frame", [d.f.id]);
-		if (d.kind === "elsize" && d.changed) edited("Resize", [d.f.id]);
+		if (d.kind === "elsize" && d.changed) {
+			if (d.pins) pinAs(d.el, { ...d.pins, width: d.el.style.width, height: d.el.style.height }, { ...d.pins, width: d.el.style.width, height: d.el.style.height });
+			edited("Resize", [d.f.id]);
+		}
 		if (d.kind === "el" && d.started) {
+			if (d.free && d.pins) pinAs(d.el, d.pins);
 			if (d.free && d.changed) edited("Move", [d.f.id]);
-			else if (d.drop && !(d.drop.parent === d.el.parentElement && d.drop.before === d.el.nextElementSibling)) {
+			else if (d.drop && !(d.drop.parent === d.el.parentElement && d.drop.before === d.el.nextElementSibling) && mayChange(d.el, "move it") && mayChange(d.drop.parent, "move into it", true)) {
 				d.drop.before ? d.drop.before.before(d.el) : d.drop.parent.append(d.el);
 				edited("Move", [d.f.id]);
 			} else draw();
 		}
 	}
 	addEventListener("pointerup", (e) => {
+		if (state.vedit && state.vedit.drag) state.vedit.drag = null;
+		if (state.pen) state.pen.drag = null;
+		if (state.pencil) return void pencilUp();
 		if (e.pointerType !== "touch") return endDrag();
 		fingers.delete(e.pointerId);
 		if (pinch) {
@@ -2613,7 +4492,27 @@
 		else if (!pinch) endDrag();
 	});
 
-	addEventListener("dblclick", (e) => editTextAt(e.clientX, e.clientY));
+	addEventListener("dblclick", (e) => {
+		if (state.pen || state.vedit) return;
+		if (!editVectorAt(e.clientX, e.clientY)) editTextAt(e.clientX, e.clientY);
+	});
+
+	/** The drawing an element is, or is in. */
+	const drawingOf = (el) => (el && el.localName === "svg" ? el : el && el.closest ? el.closest("svg") : null);
+
+	/** Edits the points of the drawing at a point of the canvas, on a double click. */
+	function editVectorAt(x, y) {
+		if (state.tool !== "select" || state.editing) return false;
+		const h = hit(x, y);
+		if (!h || h.id === "body") return false;
+		const f = frame(h.frame);
+		const el = elOf(f, h.id);
+		const svg = drawingOf(el);
+		if (!svg || !idOf(svg) || !mayChange(svg, "edit its points")) return false;
+		drag = null;
+		startVectorEdit(f, svg);
+		return true;
+	}
 
 	/** Writes in the text at a point of the canvas, in place: a double click's, or a finger's double tap. */
 	function editTextAt(x, y) {
@@ -2643,6 +4542,30 @@
 
 	addEventListener("keydown", (e) => {
 		if (state.editing) return;
+		const held = e.ctrlKey || e.metaKey;
+		if (state.vedit) {
+			if (!held) {
+				if (vectorKey(e)) e.preventDefault();
+				return;
+			}
+			// Undo and the rest act on the drawing as edited so far.
+			if (e.key !== "Control" && e.key !== "Meta") endVectorEdit(true);
+		}
+		if (state.pen) {
+			const undoing = held && !e.shiftKey && e.key.toLowerCase() === "z";
+			if (!held || undoing) {
+				if (e.key === "Enter" || e.key === "Escape") finishPen(false);
+				else if (undoing || e.key === "Backspace" || e.key === "Delete") {
+					// A point at a time, as the pen goes back.
+					state.pen.pts.pop();
+					if (!state.pen.pts.length) state.pen = null;
+					draw();
+				}
+				if (e.key !== "Shift" && e.key !== "Alt") e.preventDefault();
+				return;
+			}
+			if (e.key !== "Control" && e.key !== "Meta") finishPen(false, true);
+		}
 		if (state.play && e.key === "Escape") {
 			stop();
 			return;
@@ -2696,6 +4619,15 @@
 		} else if (mod && e.shiftKey && k.toLowerCase() === "l") {
 			e.preventDefault();
 			toggleSelected("lock");
+		} else if (mod && e.altKey && e.code === "KeyK") {
+			e.preventDefault();
+			componentSelected();
+		} else if (mod && e.altKey && e.code === "KeyB") {
+			e.preventDefault();
+			instancesSelected("detach");
+		} else if (e.altKey && e.shiftKey && !mod && BOOLEAN_KEYS[e.code]) {
+			e.preventDefault();
+			booleanSelected(BOOLEAN_KEYS[e.code]);
 		} else if (mod && e.shiftKey && k.toLowerCase() === "k") {
 			e.preventDefault();
 			chooseImage(lastPointer.x, lastPointer.y);
@@ -2732,6 +4664,9 @@
 				if (isText(el)) {
 					e.preventDefault();
 					startText(f, textHost(el));
+				} else if (drawingOf(el) && mayChange(drawingOf(el), "edit its points")) {
+					e.preventDefault();
+					startVectorEdit(f, drawingOf(el));
 				}
 			}
 		} else if (k === "1") fit();
@@ -2747,6 +4682,8 @@
 		else if (k.toLowerCase() === "o") setTool("ellipse");
 		else if (k.toLowerCase() === "t") setTool("text");
 		else if (k.toLowerCase() === "i") setTool("pick");
+		else if (k === "P" && e.shiftKey) setTool("pencil");
+		else if (k === "p") setTool("pen");
 		else if (k === "A" && e.shiftKey) autoLayout();
 		else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "element") {
 			const by = e.shiftKey ? 10 : 1;
@@ -2797,9 +4734,14 @@
 		showMenu(e.clientX, e.clientY);
 	});
 
-	const TOOL_NAMES = new Set(["select", "hand", "comment", "frame", "rect", "ellipse", "text", "pick", "image"]);
+	const TOOL_NAMES = new Set(["select", "hand", "comment", "frame", "rect", "ellipse", "text", "pen", "pencil", "pick", "image"]);
+	const BOOLEAN_KEYS = { KeyU: "union", KeyS: "subtract", KeyI: "intersect", KeyX: "exclude" };
 	function setTool(tool) {
+		const was = state.tool;
 		state.tool = TOOL_NAMES.has(tool) ? tool : "select";
+		// A path being drawn is kept as the pen is put down; a drawing's points as another tool is taken.
+		if (was === "pen" && state.tool !== "pen" && state.pen) finishPen(false, true);
+		if (state.vedit) endVectorEdit(true);
 		if (state.tool !== "select") state.hover = null;
 		if (state.tool !== "comment") state.draft = null;
 		if (state.tool !== "pick") state.loupe = null;
@@ -2808,32 +4750,68 @@
 		document.body.classList.toggle("text", state.tool === "text");
 		document.body.classList.toggle("hand", state.tool === "hand");
 		document.body.classList.toggle("pick", state.tool === "pick");
+		document.body.classList.toggle("pen", state.tool === "pen" || state.tool === "pencil");
 		draw();
 		tell({ t: "tool", tool: state.tool });
 	}
 
 	// ---- playing ----
 
+	const M = motion();
+
 	/**
-	 * Plays a frame: a second iframe over it, of the same document with its scripts and handlers live, in
-	 * a frame of no origin that reaches nothing of this page's but the messages it posts. how: "goto"
-	 * keeps the frame played before to go back to, "back" goes back, "again" plays it from the start.
+	 * Plays a frame: a box over it, holding an iframe of the same document with its scripts and handlers live, in
+	 * a frame of no origin that reaches nothing of this page's but the messages it posts. how: "goto" keeps the
+	 * frame played before to go back to, "back" goes back, "again" plays it from the start. A link's transition
+	 * (sp) plays in the box, from the frame played before, which goes as it ends; without one, the next shows as
+	 * soon as it's drawn.
 	 */
-	function play(id, how) {
+	function play(id, how, sp, snap) {
 		const f = frame(id);
 		if (state.editing) endText(true);
 		const was = state.play;
-		const back = !was ? [] : how === "goto" ? [...was.back, was.f.id].slice(-30) : how === "back" ? was.back.slice(0, -1) : how === "again" ? was.back : [];
+		const back = !was ? [] : how === "goto" ? [...was.back, { id: was.f.id, sp: sp || M.INSTANT }].slice(-30) : how === "back" ? was.back.slice(0, -1) : how === "again" ? was.back : [];
 		const log = was && how === "again" ? was.log : [];
-		stop(true);
+		let box = null;
+		let from = null;
+		if (was && how) {
+			if (was.run) was.run.finish();
+			was.f.el.classList.remove("playing");
+			box = was.box;
+			from = was.iframe;
+		} else stop(true);
+		if (!box) {
+			box = document.createElement("div");
+			box.className = "player";
+			world.appendChild(box);
+		}
+		placeBox(box, f);
 		const ifr = document.createElement("iframe");
-		ifr.className = "play";
 		ifr.setAttribute("sandbox", "allow-scripts allow-forms");
 		ifr.title = `${f.title}, playing`;
+		ifr.style.cssText = `width:${f.w}px;height:${f.h}px`;
 		ifr.srcdoc = finished(f, true);
-		f.el.classList.add("playing");
-		f.el.appendChild(ifr);
-		state.play = { f, iframe: ifr, back, log };
+		box.appendChild(ifr);
+		const run = M.swap(
+			box,
+			from,
+			ifr,
+			sp,
+			f,
+			() => {
+				if (state.play && state.play.iframe === ifr) f.el.classList.add("playing");
+				try {
+					ifr.focus();
+				} catch {
+					// a window that won't
+				}
+			},
+			snap,
+		);
+		state.play = { f, iframe: ifr, box, run, back, log };
+		void run.done.then(() => {
+			if (state.play && state.play.run === run) state.play.run = null;
+		});
 		state.hover = null;
 		select({ frame: f.id, ids: [], kind: "frame" }, true);
 		const r = frameRect(f);
@@ -2841,17 +4819,16 @@
 		draw();
 		tell({ t: "play", frame: f.id });
 		tell({ t: "sel", sel: selection() });
-		try {
-			ifr.focus();
-		} catch {
-			// a window that won't
-		}
 	}
+
+	/** The played frame's box, over the frame where it is on the world. */
+	const placeBox = (box, f) => (box.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px`);
 
 	function stop(quiet) {
 		const p = state.play;
 		if (!p) return;
-		p.iframe.remove();
+		if (p.run) p.run.finish();
+		p.box.remove();
 		p.f.el.classList.remove("playing");
 		state.play = null;
 		if (quiet) return;
@@ -2893,23 +4870,39 @@
 		else if (m.t === "log") playLog(m.level, m.text);
 		else if (m.t === "goto") {
 			const to = String(m.to || "");
+			const how = m.how || {};
+			const sp = M.spec(how);
+			for (const w of sp.warn) playLog("warn", w);
 			if (to === "back") {
 				const prev = p.back[p.back.length - 1];
-				if (prev && state.frames.has(prev)) play(prev, "back");
+				// Back the way it came, unless the link says its own way.
+				if (prev && state.frames.has(prev.id)) follow(frame(prev.id), "back", how.transition ? sp : M.reverse(prev.sp), m.snap);
 				return;
 			}
 			const f = named(to);
 			if (!f) return playLog("warn", `A link went to "${to.slice(0, 80)}": there's no frame of that id or title.`);
-			if (f === p.f) return play(f.id, "again");
-			if (!onPage(f)) {
-				// On another page: the plugin shows it, and plays the frame there.
-				stop();
-				tell({ t: "goto", frame: f.id, page: f.page || "" });
-				return;
-			}
-			play(f.id, "goto");
+			if (f === p.f) return play(f.id, "again", sp, m.snap);
+			follow(f, "goto", sp, m.snap);
 		}
 	});
+
+	/**
+	 * Follows a link to a frame: played here, or on another page, once the plugin has shown it (page), by the
+	 * same transition, from the frame played until then, which stays meanwhile.
+	 */
+	function follow(f, how, sp, snap) {
+		if (onPage(f)) return play(f.id, how, sp, snap);
+		state.play.crossing = { id: f.id, how, sp, snap };
+		tell({ t: "goto", frame: f.id, page: f.page || "" });
+	}
+
+	/** Plays the frame a link went to on the page just shown, as it went: true if one did. */
+	function crossed() {
+		const c = state.play && state.play.crossing;
+		if (!c || !state.frames.has(c.id) || !onPage(frame(c.id))) return false;
+		play(c.id, c.how, c.sp, c.snap);
+		return true;
+	}
 
 	// ---- what an agent's edit is ----
 
@@ -3029,6 +5022,7 @@
 		const doc = docOf(f);
 		const before = { html: doc.body.innerHTML, css: f.css, fonts: f.fonts, next: f.next, bodyClass: doc.body.getAttribute("class"), bodyStyle: doc.body.getAttribute("style") };
 		const out = { created: [], duplicates: [], dropped: [], changed: [], fonts: [], css: "" };
+		const mainsBefore = new Map(mains);
 		let i = 0;
 		try {
 			if (!Array.isArray(ops) || !ops.length) throw new Error("give at least one operation");
@@ -3060,15 +5054,22 @@
 						break;
 					}
 					case "insert_html": {
-						const made = insertAt(f, fragment(f, op.html, out), op);
+						structureOf(op.before || op.after ? elOf(f, op.before || op.after).parentElement : op.parent ? elOf(f, op.parent) : null, "put something in it", true);
+						const nodes = fragment(f, op.html, out);
+						copiesAsInstances(nodes);
+						const made = insertAt(f, nodes, op);
 						out.created.push(...made);
 						break;
 					}
 					case "replace_html": {
 						const el = elOf(f, op.id);
 						if (el.localName === "body") throw new Error("replace the whole frame with design_frame");
+						// In an instance, a drawing (an icon) may be swapped, as Figma's instance swap: the rest follows its main.
+						if (el.localName !== "svg") structureOf(el, "replace it");
 						const nodes = fragment(f, op.html, out);
+						copiesAsInstances(nodes, el.getAttribute("data-component"));
 						const first = nodes.find((n) => n.nodeType === 1);
+						if (el.hasAttribute("data-of") && first && !first.hasAttribute("data-of")) first.setAttribute("data-of", el.getAttribute("data-of"));
 						// The first element takes the old one's place and its id, so what points at it (a comment) still does.
 						if (!first.getAttribute("data-d")) first.setAttribute("data-d", idOf(el));
 						el.removeAttribute("data-d");
@@ -3085,12 +5086,15 @@
 					case "delete": {
 						const el = elOf(f, op.id);
 						if (el.localName === "body") throw new Error("delete a frame with design_layout");
+						structureOf(el, "delete it");
 						el.remove();
 						break;
 					}
 					case "move": {
 						const el = elOf(f, op.id);
 						if (el.localName === "body") throw new Error("move a frame with design_layout");
+						structureOf(el, "move it");
+						structureOf(op.before || op.after ? elOf(f, op.before || op.after).parentElement : op.parent ? elOf(f, op.parent) : null, "move into it", true);
 						if (op.before || op.after) {
 							const ref = elOf(f, op.before || op.after);
 							if (el.contains(ref)) throw new Error("an element can't move into itself");
@@ -3106,10 +5110,12 @@
 					case "duplicate": {
 						const el = elOf(f, op.id);
 						if (el.localName === "body") throw new Error("duplicate a frame with design_layout");
+						structureOf(el, "duplicate it");
 						const count = Math.max(1, Math.min(50, Math.floor(Number(op.count) || 1)));
 						let last = el;
 						for (let n = 0; n < count; n++) {
 							const copy = el.cloneNode(true);
+							copiesAsInstances([copy]);
 							for (const x of [copy, ...copy.querySelectorAll("[data-d]")]) x.removeAttribute("data-d");
 							last.after(copy);
 							assignIds(f, copy);
@@ -3132,6 +5138,31 @@
 					case "set_tweaks":
 						writeTweaks(f, cleanTweaks(op.tweaks, true));
 						break;
+					case "make_component": {
+						const el = elOf(f, op.id);
+						out.components = [...(out.components || []), { id: makeComponent(f, el, op.name), el: idOf(el) }];
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "insert_instance": {
+						const id = newInstance(f, String(op.component || ""), op);
+						out.created.push(id);
+						break;
+					}
+					case "detach": {
+						const el = elOf(f, op.id);
+						detach(el);
+						out.changed.push(idOf(el));
+						break;
+					}
+					case "reset_instance":
+						out.changed.push(resetInstance(f, elOf(f, op.id)));
+						break;
+					case "boolean": {
+						const { svg } = combine(f, Array.isArray(op.ids) ? op.ids.map(String) : [], String(op.how || ""));
+						out.created.push(idOf(svg));
+						break;
+					}
 					case "set_tweak": {
 						const list = tweaksIn(doc);
 						const t = list.find((x) => x.id === String(op.id || "").replace(/^--/, ""));
@@ -3143,7 +5174,7 @@
 						break;
 					}
 					default:
-						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks, set_tweak, insert_icon or set_icon`);
+						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks, set_tweak, insert_icon, set_icon, make_component, insert_instance, detach, reset_instance or boolean`);
 				}
 			}
 			for (const u of out.fonts) addFont(f, u);
@@ -3159,6 +5190,8 @@
 			return out;
 		} catch (e) {
 			doc.body.innerHTML = before.html;
+			mains.clear();
+			for (const [k, v] of mainsBefore) mains.set(k, v);
 			f.css = before.css;
 			f.next = before.next;
 			if (f.fonts !== before.fonts) {
@@ -3199,6 +5232,8 @@
 			const kids = [...el.children];
 			let line = `${"  ".repeat(level)}#${idOf(el) || "?"} ${el.localName}${cls.length ? "." + cls.join(".") : ""} ${Math.round(r.width)}×${Math.round(r.height)} at ${Math.round(r.x)},${Math.round(r.y)}`;
 			if (text) line += ` "${short(text)}"`;
+			if (el.hasAttribute("data-component")) line += ` [component "${el.getAttribute("data-name") || ""}" ${el.getAttribute("data-component")}: its instances follow it]`;
+			else if (el.hasAttribute("data-instance") && !instanceAround(el)) line += ` [instance of "${compName(el.getAttribute("data-instance"))}" ${el.getAttribute("data-instance")}: texts, styles and icons change here, what it holds in its main]`;
 			if (el.localName === "svg" && !(o && o.id)) {
 				lines.push(`${line} (svg, ${el.querySelectorAll("*").length} shapes inside)`);
 				return;
@@ -3234,59 +5269,156 @@
 		return ids.slice(0, 20).map((id) => describe(f, elOf(f, id)));
 	}
 
-	/** A frame's document with its pictures in it, to draw alone (a screenshot, an export); played, its scripts live. */
+	/** A frame's document with its pictures in it, to draw alone (a screenshot, an export); played, its scripts live ("agent": for an agent's play). */
 	function documentOf(frameId, play) {
 		const f = frame(frameId);
-		return { html: finished(f, !!play), w: f.w, h: f.h, title: f.title, lively: lively(f) };
+		return { html: finished(f, play === "agent" ? "agent" : !!play), w: f.w, h: f.h, title: f.title, lively: lively(f) };
 	}
 
 	/**
-	 * The design's frames as one page that plays: the first shown, each link and design.goto() going to
-	 * another. Each frame a document of its own in a frame of no origin, as on the canvas.
+	 * A prototype's page: one frame shown at a time, each a document of its own in a frame of no origin as on the
+	 * canvas, going to another as its links go, by their transitions; back goes back the way it came. d: {start,
+	 * frames: {id: {title, w, h, doc}}, fit: scaled to fit the window, centred}. Where a frame's document isn't in
+	 * d (an agent's play), it's asked of window.__designNeed(id) and given to window.__deck.have. What an agent's
+	 * play reads is window.__deck's. Written as a function to keep it readable; the page runs its text.
 	 */
-	function prototypeOf(startId) {
+	function deck(d, M) {
+		const box = document.getElementById("deck");
+		const back = [];
+		const went = [];
+		const log = [];
+		const asked = {};
+		const answers = new Map();
+		let cur = null;
+		let run = null;
+		let chain = Promise.resolve();
+		let asks = 0;
+		const need = (id) => (d.frames[id].doc != null ? Promise.resolve(d.frames[id].doc) : new Promise((done) => ((asked[id] = done), window.__designNeed(id))));
+		const find = (to) => {
+			to = String(to == null ? "" : to).trim().replace(/^#/, "");
+			if (d.frames[to]) return to;
+			const low = to.toLowerCase();
+			return Object.keys(d.frames).find((id) => d.frames[id].title.toLowerCase() === low) || "";
+		};
+		const fitIt = () => {
+			if (!cur) return;
+			const f = d.frames[cur.id];
+			const z = Math.min(1, (innerWidth - 32) / f.w, (innerHeight - 32) / f.h);
+			box.style.cssText = `width:${f.w}px;height:${f.h}px` + (d.fit ? `;transform:scale(${z})` : "");
+		};
+		const say = (level, text) => log.length < 50 && log.push({ level, text });
+		/** Shows a frame by a transition, once its document's there: how is "goto" or "back" for a link followed, "" for the first. */
+		const show = (id, sp, how, snap) =>
+			(chain = chain.then(async () => {
+				const f = d.frames[id];
+				const doc = await need(id);
+				if (doc == null) {
+					if (how === "goto") back.pop();
+					return went.push({ to: f.title, missing: true });
+				}
+				if (run) run.finish();
+				const from = cur ? cur.ifr : null;
+				const ifr = document.createElement("iframe");
+				ifr.setAttribute("sandbox", "allow-scripts allow-forms");
+				ifr.title = f.title;
+				ifr.style.cssText = `width:${f.w}px;height:${f.h}px`;
+				ifr.srcdoc = doc;
+				box.appendChild(ifr);
+				cur = { id, ifr };
+				document.title = f.title;
+				fitIt();
+				const focus = () => {
+					try {
+						ifr.focus();
+					} catch (e) {
+						// a window that won't
+					}
+				};
+				const r = (run = M.swap(box, from, ifr, sp, f, focus, snap));
+				void r.done.then((did) => {
+					if (run === r) run = null;
+					if (how) went.push({ id, title: f.title, back: how === "back", said: M.said(sp), matched: sp.kind === "smart" ? did.matched : null });
+				});
+			}));
+		addEventListener("resize", fitIt);
+		addEventListener("message", (e) => {
+			const m = e.data;
+			if (!cur || e.source !== cur.ifr.contentWindow || !m || m.design !== 1) return;
+			if (m.t === "log") say(m.level === "warn" ? "warn" : "error", `${d.frames[cur.id].title}: ${String(m.text || "").slice(0, 500)}`);
+			else if (m.t === "eval" && answers.has(m.n)) answers.get(m.n)(m);
+			else if (m.t === "goto") {
+				const how = m.how || {};
+				const sp = M.spec(how);
+				for (const w of sp.warn) say("warn", `${d.frames[cur.id].title}: ${w}`);
+				if (m.to === "back") {
+					const prev = back.pop();
+					if (!prev) return went.push({ to: "back", missing: true });
+					return show(prev.id, how.transition ? sp : M.reverse(prev.sp), "back", m.snap);
+				}
+				const id = find(m.to);
+				if (!id) return went.push({ to: String(m.to).slice(0, 80), missing: true });
+				// A link to the frame shown plays it again, keeping the way back.
+				if (id !== cur.id) back.push({ id: cur.id, sp });
+				if (back.length > 30) back.shift();
+				show(id, sp, "goto", m.snap);
+			}
+		});
+		window.__deck = {
+			/** The frame shown. */
+			at: () => (cur ? { id: cur.id, title: d.frames[cur.id].title, w: d.frames[cur.id].w, h: d.frames[cur.id].h } : null),
+			/** Done once nothing's on its way: no frame's document awaited, no transition playing. */
+			async idle() {
+				for (;;) {
+					const c = chain;
+					await c;
+					const r = run;
+					if (r) await r.done;
+					if (c === chain && !run) return true;
+				}
+			},
+			/** The links followed and what the frames said since last asked. */
+			drain: () => ({ went: went.splice(0), log: log.splice(0) }),
+			/** Runs an expression in the frame shown, for an agent's play, and gives {v} or {error}. */
+			eval: (js) =>
+				new Promise((done) => {
+					const n = ++asks;
+					answers.set(n, (m) => {
+						answers.delete(n);
+						done(m.error ? { error: m.error } : { v: m.v });
+					});
+					cur.ifr.contentWindow.postMessage({ design: 1, t: "eval", n, js }, "*");
+				}),
+			have(id, doc) {
+				d.frames[id].doc = doc;
+				const done = asked[id];
+				delete asked[id];
+				if (done) done(doc);
+			},
+		};
+		show(d.start, M.INSTANT, "");
+	}
+
+	/**
+	 * The design's frames as one page that plays (deck), from one: each link and design.goto() going to another
+	 * by its transition. agent: for an agent's play, laid out at the frame's own size, each frame's document
+	 * asked for as it's gone to.
+	 */
+	function prototypeOf(startId, agent) {
 		const start = frame(startId);
 		const frames = {};
 		for (const id of state.order) {
 			const f = state.frames.get(id);
-			frames[f.id] = { title: f.title, w: f.w, h: f.h, doc: finished(f, true) };
+			frames[f.id] = { title: f.title, w: f.w, h: f.h, doc: agent ? null : finished(f, true) };
 		}
-		const data = JSON.stringify({ start: start.id, frames }).replace(/</g, "\\u003c");
-		const run = function (d) {
-			const ifr = document.querySelector("iframe");
-			const back = [];
-			let cur = "";
-			const find = (to) => {
-				to = String(to).trim().replace(/^#/, "");
-				if (d.frames[to]) return to;
-				return Object.keys(d.frames).find((id) => d.frames[id].title.toLowerCase() === to.toLowerCase()) || "";
-			};
-			const fitIt = () => {
-				const f = d.frames[cur];
-				const z = Math.min(1, (innerWidth - 32) / f.w, (innerHeight - 32) / f.h);
-				ifr.style.cssText = `width:${f.w}px;height:${f.h}px;transform:scale(${z})`;
-			};
-			const show = (id, how) => {
-				if (how === "goto" && cur) back.push(cur);
-				cur = id;
-				document.title = d.frames[id].title;
-				ifr.srcdoc = d.frames[id].doc;
-				fitIt();
-			};
-			addEventListener("resize", fitIt);
-			addEventListener("message", (e) => {
-				const m = e.data;
-				if (e.source !== ifr.contentWindow || !m || m.design !== 1 || m.t !== "goto") return;
-				if (m.to === "back") back.length && show(back.pop(), "back");
-				else if (find(m.to)) show(find(m.to), "goto");
-			});
-			show(d.start, "");
-		};
+		const data = JSON.stringify({ start: start.id, frames, fit: !agent }).replace(/</g, "\\u003c");
+		const look = agent
+			? "html,body{margin:0;overflow:hidden;background:#fff}#deck{position:relative;overflow:hidden}"
+			: "html,body{margin:0;height:100%;overflow:hidden;background:#e9e8e4}body{display:flex;align-items:center;justify-content:center}#deck{position:relative;flex:none;overflow:hidden;background:#fff;box-shadow:0 2px 24px rgba(0,0,0,.12);transform-origin:center}";
 		return {
 			html:
 				`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(start.title)}</title>` +
-				`<style>html,body{margin:0;height:100%;overflow:hidden;background:#e9e8e4}body{display:flex;align-items:center;justify-content:center}iframe{flex:none;border:0;background:#fff;box-shadow:0 2px 24px rgba(0,0,0,.12);transform-origin:center}</style></head>` +
-				`<body><iframe sandbox="allow-scripts allow-forms" title="Prototype"></iframe><script>(${run.toString()})(${data})</script></body></html>`,
+				`<style>${look}#deck iframe{position:absolute;left:0;top:0;display:block;border:0;background:#fff}</style></head>` +
+				`<body><div id="deck" role="region" aria-label="Prototype"></div><script>${source(easing)};\n(${source(deck)})(${data}, (${source(motion)})())</script></body></html>`,
 			title: start.title,
 		};
 	}
@@ -3294,6 +5426,8 @@
 	// ---- what the plugin calls ----
 
 	window.__design = {
+		/** What export.txt, loaded after this, builds on. */
+		__parts: { awake, frame, elOf, finished, INERT, HANDLER },
 		sanitize,
 		/** Shows a design: its frames, the pictures they name, its comments, where the camera was. */
 		async load(d) {
@@ -3308,6 +5442,8 @@
 			state.sel = null;
 			state.hover = null;
 			const fs = (d.frames || []).map(addFrame);
+			mains.clear();
+			mainsChanged(fs.map((f) => f.id));
 			// The page shown's frames are loaded; the others wait asleep until something needs them.
 			await Promise.all(fs.filter(onPage).map(wake));
 			if (d.cam && Number.isFinite(d.cam.z)) setCam(d.cam.x * state.k, d.cam.y * state.k, d.cam.z * state.k, true);
@@ -3362,7 +5498,8 @@
 			state.flashes.push({ frame: f.id, id: "", at: performance.now() });
 			if (!state.touched && onPage(f)) fit(null);
 			draw();
-			return { frame: kept(f), dropped: part.dropped, lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
+			const also = syncComponents([f.id]).filter((id) => id !== f.id).map((id) => kept(frame(id)));
+			return { frame: kept(f), also, dropped: part.dropped, lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
 		},
 		/** Puts a frame back as it was kept: an undo, a restore. */
 		async restore(data) {
@@ -3373,10 +5510,18 @@
 			// One asleep takes its data and stays asleep; one loaded, or of the page shown, loads it.
 			if (f.live) await loadFrame(f);
 			else if (onPage(f)) await wake(f);
+			mainsChanged([f.id]);
 			if (state.play && state.play.f === f) play(f.id, "again");
 			draw();
 			tell({ t: "sel", sel: selection() });
 			return true;
+		},
+		/** A frame's data as a copy of it is kept: copies of mains in it made instances of them. */
+		asCopy(data) {
+			if (!(data.html || "").includes("data-component=")) return data;
+			const body = parseBody(data.html);
+			copiesAsInstances([...body.children]);
+			return { ...data, html: body.innerHTML };
 		},
 		remove(id) {
 			dropFrame(id);
@@ -3401,6 +5546,9 @@
 		}),
 		apply: awake((frameId, ops, who) => {
 			const out = apply(frameId, ops);
+			const also = syncComponents([frameId]);
+			if (also.includes(frameId)) out.frame = kept(frame(frameId));
+			out.also = also.filter((id) => id !== frameId).map((id) => kept(frame(id)));
 			out.lively = lively(frame(frameId));
 			if (who === "agent") {
 				const at = performance.now();
@@ -3422,6 +5570,11 @@
 		play(id) {
 			if (!id) stop();
 			else play(id);
+			return state.play ? state.play.f.id : null;
+		},
+		/** Plays the frame a link went to, on its page now shown, by the link's transition, unless showing the page did. */
+		follow() {
+			crossed();
 			return state.play ? state.play.f.id : null;
 		},
 		playing: () => (state.play ? { frame: state.play.f.id, log: state.play.log } : null),
@@ -3491,7 +5644,9 @@
 			// Another page was asked for meanwhile: that one's shown.
 			if (mine !== paging) return camera();
 			if (state.editing) endText(true);
-			stop();
+			// What's played stays while a link takes it to a frame of this page, which then plays by the link's transition.
+			const c = state.play && state.play.crossing;
+			if (!c || !state.frames.has(c.id) || (frame(c.id).page || "") !== to) stop();
 			state.page = to;
 			state.hover = null;
 			state.draft = null;
@@ -3499,6 +5654,7 @@
 			for (const f of state.frames.values()) place(f);
 			if (cam && Number.isFinite(cam.z)) setCam(cam.x * state.k, cam.y * state.k, cam.z * state.k, true);
 			else fit(null, true);
+			crossed();
 			draw();
 			rest();
 			return camera();
@@ -3540,6 +5696,16 @@
 		ungroupSelected,
 		autoLayout,
 		arrange,
+		/** Paints drawings: fill, stroke or stroke-width; live shows it and keeps nothing, as preview does. */
+		paint: awake((frameId, ids, prop, value, live) => {
+			if (!["fill", "stroke", "stroke-width"].includes(prop)) return false;
+			const f = frame(frameId);
+			const svgs = (ids || []).map((id) => drawingOf(elOf(f, id))).filter(Boolean);
+			for (const svg of svgs) paintDrawing(svg, prop, value);
+			if (live) draw();
+			else edited(prop === "fill" ? "Fill" : "Stroke", [f.id]);
+			return true;
+		}),
 		/** Shows styles on elements as they're dragged in the inspector (a color, a gradient), keeping nothing: the edit that follows keeps them. */
 		preview(frameId, ids, styles) {
 			const f = state.frames.get(frameId);
@@ -3582,6 +5748,105 @@
 			edited("Position", [f.id]);
 			return true;
 		}),
+		/** The design's components, for the inspector and the agents. */
+		components,
+		/** Combines the selected shapes: union, subtract, intersect or exclude. */
+		boolean: (how) => !!booleanSelected(how),
+		/** Edits the points of the drawing selected, as a double click on it does. */
+		editPoints: () => {
+			const s = state.sel;
+			if (!s || s.kind !== "element" || s.ids.length !== 1) return false;
+			const f = frame(s.frame);
+			const el = drawingOf(elOf(f, s.ids[0]));
+			if (!el || !mayChange(el, "edit its points")) return false;
+			startVectorEdit(f, el);
+			return !!state.vedit;
+		},
+		/** Makes the selected element a component's main (Figma's Mod+Alt+K). */
+		makeComponent: awake((frameId, id, name) => {
+			const f = frame(frameId);
+			const el = elOf(f, id);
+			if (!mayChange(el, "make a component of it")) return "";
+			try {
+				const cid = makeComponent(f, el, name);
+				edited("Create component", [f.id]);
+				return cid;
+			} catch (e) {
+				tell({ t: "hint", text: e.message });
+				return "";
+			}
+		}),
+		/** Renames a component: its main's name, which its instances take. */
+		renameComponent(cid, name) {
+			const m = mains.get(cid);
+			const f = m && state.frames.get(m.frame);
+			const text = String(name || "").trim().slice(0, 60);
+			if (!f || !text) return false;
+			return awake(() => {
+				const el = docOf(f).body.querySelector(`[data-component="${CSS.escape(cid)}"]`);
+				if (!el) return false;
+				el.setAttribute("data-name", text);
+				edited("Rename component", [f.id]);
+				return true;
+			})(f.id);
+		},
+		/** Puts an instance of a component in a frame: after the element given, or at the end of the frame. */
+		insertInstance: awake((frameId, cid, after) => {
+			const f = frame(frameId);
+			try {
+				const id = newInstance(f, cid, after ? { after } : {});
+				state.sel = { frame: f.id, ids: [id], kind: "element" };
+				edited("Insert instance", [f.id]);
+				return id;
+			} catch (e) {
+				tell({ t: "hint", text: e.message });
+				return "";
+			}
+		}),
+		/** Detaches instances from their mains, or makes them again from their mains (reset). */
+		instances: awake((frameId, ids, how) => {
+			const f = frame(frameId);
+			const made = [];
+			try {
+				for (const id of ids || []) {
+					const el = elOf(f, id);
+					if (how === "detach") detach(el), made.push(id);
+					else made.push(resetInstance(f, el));
+				}
+			} catch (e) {
+				tell({ t: "hint", text: e.message });
+			}
+			if (!made.length) return false;
+			state.sel = { frame: f.id, ids: made, kind: "element" };
+			edited(how === "detach" ? "Detach instance" : "Reset instance", [f.id]);
+			return true;
+		}),
+		/** Sizes elements on an axis ("w" or "h") as fixed, hug or fill. */
+		sizeAs: awake((frameId, ids, axis, mode) => {
+			if (!["w", "h"].includes(axis) || !["fixed", "hug", "fill"].includes(mode)) return false;
+			const f = frame(frameId);
+			for (const id of ids || []) {
+				const el = elOf(f, id);
+				if (el.localName !== "body") sizeAs(el, axis, mode);
+			}
+			edited("Size", [f.id]);
+			return true;
+		}),
+		/** Constrains placed elements on an axis ("h" or "v"): start, end, both, center or scale, keeping where they are. */
+		pinAs: awake((frameId, ids, axis, mode) => {
+			if (!["h", "v"].includes(axis) || !["start", "end", "both", "center", "scale"].includes(mode)) return false;
+			const f = frame(frameId);
+			let done = false;
+			for (const id of ids || []) {
+				const el = elOf(f, id);
+				if (!freeOf(el.ownerDocument.defaultView.getComputedStyle(el))) continue;
+				const was = pinsOf(el);
+				pinAs(el, { ...was, [axis]: mode }, was);
+				done = true;
+			}
+			if (done) edited("Constraints", [f.id]);
+			return done;
+		}),
 		/** Places a picture of the design's on a frame, at a place and size: one dropped or pasted on the canvas. */
 		placePicture: awake((frameId, ref, x, y, w, h, alt) => {
 			const f = frame(frameId);
@@ -3608,7 +5873,7 @@
 				if (rows.length >= 1500 || el.localName === "script") return;
 				const kind = kindOf(el);
 				const leaf = kind === "vector" || kind === "text" || kind === "picture";
-				rows.push({ id: idOf(el), tag: el.localName, kind, label: nameOf(el, kind), depth, kids: leaf ? 0 : el.childElementCount, hidden: el.style.display === "none", locked: el.hasAttribute("data-locked") });
+				rows.push({ id: idOf(el), tag: el.localName, kind, label: nameOf(el, kind), depth, kids: leaf ? 0 : el.childElementCount, hidden: el.style.display === "none", locked: el.hasAttribute("data-locked"), comp: el.hasAttribute("data-component") ? "main" : el.hasAttribute("data-instance") ? "instance" : "" });
 				if (!leaf) for (const c of el.children) walk(c, depth + 1);
 			};
 			for (const c of docOf(f).body.children) walk(c, 0);
@@ -3678,7 +5943,22 @@
 		format(command, value) {
 			const e = state.editing;
 			if (!e || !["bold", "italic", "underline", "strikeThrough", "foreColor", "removeFormat"].includes(command)) return false;
-			docOf(e.f).execCommand(command, false, value === undefined ? null : String(value));
+			const doc = docOf(e.f);
+			if (command === "foreColor") {
+				// The browser's command takes only a plain color: it colors with a mark no text has, and the spans it
+				// made then get the color asked for, a variable (var(--accent)) as well.
+				const want = String(value || "");
+				if (!want) return false;
+				const MARK = "rgb(1, 2, 3)";
+				doc.execCommand("foreColor", false, MARK);
+				for (const el of doc.querySelectorAll("[style]")) if (el.style.color === MARK) el.style.color = want;
+				for (const el of doc.querySelectorAll("font[color]")) if (/^#010203$/i.test(el.getAttribute("color"))) {
+					const span = doc.createElement("span");
+					span.style.color = want;
+					while (el.firstChild) span.appendChild(el.firstChild);
+					el.replaceWith(span);
+				}
+			} else doc.execCommand(command, false, value === undefined ? null : String(value));
 			draw();
 			return true;
 		},

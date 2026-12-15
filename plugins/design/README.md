@@ -39,7 +39,8 @@ the lists' small pictures) is always Chromium's.
   top to where it goes; edits a text in place, a part of it styled
   (bold, italic, underline, a color) as a span; copies, cuts, pastes,
   duplicates and reorders elements from the keys. Its drawing tools
-  (frame, rectangle, ellipse, text, picture) make elements placed by
+  (frame, rectangle, ellipse, text, picture; the pen and the pencil
+  below) make elements placed by
   their left and top in the frame they're drawn in, or a frame of their
   own off every frame; dragging and sizing snaps to the frames', the
   siblings' and the parent's edges and centres (`snapRect`, Ctrl or Cmd
@@ -50,6 +51,26 @@ the lists' small pictures) is always Chromium's.
   plugin as a data URL, to be kept as an asset (`asks.picture`). Its
   context menu is HTML drawn in the page, so it's the same in the
   window's web view and in Chromium.
+- **Components** (`stage.txt`, the components' part): a main is an
+  element marked `data-component` and named by `data-name`; each node
+  of an instance names the main's node it follows (`data-of`). As any
+  edit is kept (`edited`, an agent's `apply`, `put`), the mains it
+  changed are compared with what they were (`syncComponents`), and each
+  instance on every page, asleep or not, is made again from its main,
+  keeping what differs in it from the main as it was (its styles,
+  attributes and texts; its place). An instance's structure is locked
+  but for an icon swapped.
+- **Vectors** (`stage.txt`, the vectors' part, on Paper.js 0.17,
+  `paper.txt`, MIT, `paper.LICENSE.txt`): the plugin puts Paper.js in
+  the canvas's page once its frames load, as a function's body (no
+  eval). The pen and the pencil make an `<svg>` of one path, placed by
+  its left and top; a drawing's points are edited over it (handles
+  mirrored but with Alt, a point added on the line), and its box and
+  viewBox follow; the booleans turn boxes (their corners as CSS rounds
+  them, turned as they're turned), ellipses and drawings into Paper's
+  shapes and combine them, the result one path. A drawing's fill and
+  stroke are painted on it and taken off its shapes that paint their
+  own (`paintDrawing`), as Figma paints a vector.
 - **The inspector** (`inspector.tsx`, `picker.tsx`, `fontpicker.tsx`):
   native rows over the selection's computed styles. The color picker
   (`color.ts` parses and writes CSS colors, gradients and shadows)
@@ -82,19 +103,49 @@ the lists' small pictures) is always Chromium's.
   A still picture or export is cleaned a second time and keeps that
   policy; its finite CSS animations are finished before it's taken, the
   endless ones paused.
-- **Played** (`play` in `stage.txt`): a second iframe over the frame,
+- **Played** (`play` in `stage.txt`): an iframe in a box over the frame,
   of its document with the scripts' types and the handlers back, under
   a policy that runs inline scripts and the CDNs' and loads nothing
   else (`connect-src` data and blob only, `form-action 'none'`), and
   sandboxed `allow-scripts allow-forms` without `allow-same-origin`: a
   frame of no origin, which reaches nothing of the canvas's and has no
-  storage. A runtime runs first in it: `data-goto` and `design.goto()`
-  post a message the canvas acts on (another frame played, the camera
-  following; one on another page through the plugin, `goto`), its
+  storage. A runtime runs first in it: `data-goto` (on a click, or as
+  its `data-trigger` says: hover, press, a delay, a key) and
+  `design.goto()` post a message the canvas acts on (another frame
+  played, the camera following; one on another page through the
+  plugin, `goto`, which shows that page and has the canvas play it from
+  the one played, by the link's transition, `follow`), its
   errors and `console.error`s are posted to the canvas, which tells the
   plugin (`playlog`; the agent hears them once in `design_status`, the
   inspector shows the last), and the tweaks come to it as messages. The
-  canvas takes messages from the played frame's window alone. Esc, the
+  canvas takes messages from the played frame's window alone.
+- **Transitions** (`motion` in `stage.txt`, run by the canvas, the
+  prototype's page and each played frame): a link's `data-transition`,
+  `data-duration` and `data-easing` (or `design.goto`'s options) are
+  read into one (unknown ones said as warnings), and `back` reverses the
+  one it came by. The next frame's iframe goes into the box beside the
+  one shown, hidden by its opacity until its runtime says it's drawn,
+  so nothing blank comes between; the two are then moved by the
+  browser's own animations (a spring's sampled into keyframes), and the
+  one before goes at the end. Smart animate is played inside the frames,
+  across their origins by messages: the one shown measures what it has
+  of a `data-name` or an id, the next pairs its own with those and moves
+  each from there (a transform from its top left, nested ones
+  compensated, colours mixed), fading what's new, while the one before
+  fades its other parts over it. What would show stretched is laid out
+  as it goes instead: what lays out lines of words itself (a paragraph,
+  a card's text, a label) and changes size, its type or its words, and a
+  box whose edges, shadow or picture would stretch as it changes shape.
+  It's laid out apart for the while (out of the flow where it is, a
+  stand-in of its size keeping its place): its box takes each size as
+  it goes, its lines reflow at their own size, its type grows or shrinks
+  evenly, and in a box, what's paired is laid out by it, each at the
+  size it's going through, moving from where it was as the layout puts
+  it. Words that changed cross-fade: the old ones, from the one before,
+  in a copy of the box laid where it is. Where laying out apart would
+  change how it or what's around it looks, a text fades in where it
+  ends and a box is scaled. All of it is put back as it ends. Reduced
+  motion makes each instant. Esc, the
   frame's ▶ (■ while played), the tools' Play and the inspector stop
   and start it; an agent's change to the frame plays it again from the
   start.
@@ -105,17 +156,40 @@ the lists' small pictures) is always Chromium's.
   reads is refused). Values are cleaned for CSS (colors by pattern,
   numbers clamped, text quoted). The inspector's change is shown at
   once and kept as one edit 400 ms after the last.
-- **An agent's play** (`playRun`, `design_play`): Chromium's page of its
-  own, scripts on, the frame's played document loaded at its size;
+- **An agent's play** (`playRun`, `design_play`): the prototype's page
+  in Chromium's page of its own, scripts on, at the frame's size, each
+  frame's played document asked for (a binding) as a link goes to it;
   `Fetch` intercepts every request and fails what isn't a font, a CDN's
   library or `data:`/`blob:` (a navigation too). Steps go in as real
   input (`Input.dispatchMouseEvent`, `insertText`, keys), each found by
-  id, CSS selector or text; a followed link loads that frame's played
-  document. What the runtime logged, pictures where asked and at the
-  end, and with `keep` the document as it ended (scripts taken out) as
-  a new frame. 40 steps, 8 pictures, 90 s at most.
-- **Prototype export**: every frame's played document in one page, each
-  shown in turn in a sandboxed iframe as its links go, scaled to fit.
+  id, CSS selector or text in the frame shown, read through its runtime
+  (which answers that page alone); a step waits out the transition it
+  set off. Each link followed and its transition (and what a smart
+  animate matched), what the runtime logged, pictures where asked and
+  at the end, and with `keep` the document as it ended (scripts taken
+  out) as a new frame. 40 steps, 8 pictures, 90 s at most.
+- **Prototype export**: the prototype's page (`deck`): every frame's
+  played document in one page, each shown in a sandboxed iframe as its
+  links go, by their transitions, scaled to fit.
+- **SVG export** (`export.txt`, the canvas page's too): the frame's
+  document loaded alone in a hidden iframe of the page, its animations
+  settled and fonts loaded, then walked in paint order and written as
+  SVG: texts as `<text>` line by line where the browser broke them,
+  boxes as shapes, gradients as SVG's own, shadows as the filters Figma
+  writes, pictures inline. Its transforms are drawn as matrices, its
+  pseudo-elements as elements. Form controls are drawn as Chromium's
+  theme draws them, light or dark (its colors and sizes read off its own
+  print of them to PDF), and dashed and dotted borders have their dashes
+  where Chromium puts them at the PNG export's scale: from each side's
+  corner on square boxes, along Skia's measure of the loop on rounded
+  ones. What SVG can't draw as the frame does (a
+  backdrop blur, a mask, a conic gradient as a picture) is said with
+  it. An element's export is cut to what it draws.
+- **Copy CSS and HTML**: an element's computed styles against the same
+  tag's own in a shadow root under its parent, kept where they differ
+  or the frame's CSS wrote them (as written: `-0.02em`, `1fr`),
+  shorthands put back together; its HTML without the canvas's ids. Read
+  again as the frame changes; the buttons wait for it.
 - **In the window** (`engine.ts`): a page of the plugin's own
   (`swarm.webview.open`, its session `design`), in the window the user
   used last; the panel places it with `ui.webview`, and the tools and
@@ -216,7 +290,9 @@ the lists' small pictures) is always Chromium's.
   double tap edits a text in place, which is the only time the keyboard
   comes up, and two fingers pinch to zoom and pan together. The inspector goes group
   by group: Layout (size, how what it holds is laid out, gap, padding),
-  Type, Fill, Stroke, Effects, and any CSS. A field shows a style as a
+  Type, Fill, Stroke, Effects, Prototype (where it goes as it's played:
+  its trigger, transition, duration and easing, written on it as
+  `data-` attributes), and any CSS. A field shows a style as a
   designer reads it and takes it as one types it (`values.ts`: lengths
   without their px, colors as hex, an opacity as a percentage), and a
   color's swatch offers the colors the frame already uses. A turn's

@@ -186,7 +186,7 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	expect(outline).toContain('#e5 button');
 
 	// Edits by id, all or none: one that can't be applied leaves the frame as it was.
-	const edited = await tool(thread, "edit", { operations: [{ op: "set_text", id: "e2", text: "Ship three times as fast" }, { op: "set_style", id: "e2", style: { color: "#e2572c", fontSize: "64px" } }, { op: "duplicate", id: "e5" }, { op: "insert_html", parent: "e1", html: '<p class="note" onclick="x()">Free for small teams</p>' }] });
+	const edited = await tool(thread, "edit", { operations: [{ op: "set_text", id: "e2", text: "Ship three times as fast" }, { op: "set_style", id: "e2", style: { color: "#e2572c", fontSize: "64px" } }, { op: "duplicate", id: "e5" }, { op: "insert_html", parent: "e1", html: '<p class="note" onclick="x()" style="background:linear-gradient(90deg,#ffd27a,#e2572c)">Free for small teams</p>' }] });
 	expect(edited).toContain("4 operations applied");
 	expect(edited).toContain('Copy of #e5: #e9, its texts #e9 "Get started"');
 	expect(edited).toContain("Made: #e9, #e10");
@@ -207,6 +207,17 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	expect(await tool(thread, "export", { frame: "f1", path: "home.png" })).toContain("home.png");
 	expect(await tool(thread, "export", { frame: "f1", format: "pdf" })).toContain("Home.pdf");
 	expect(await tool(thread, "export", { frame: "f1", path: "home.html" })).toContain("one self-contained page");
+	// As a vector drawing for Figma: its texts as text in their font, its boxes as shapes in their fills.
+	const svg = (await t.runIn(thread, "export", "f1", "--format", "svg", "-o", "-")).stdout;
+	expect(svg).toMatch(/<text fill="#e2572c" font-family="system-ui, sans-serif" font-size="64"[^>]*><tspan [^>]*>Ship three times as fast<\/tspan>/);
+	expect(svg).toMatch(/<rect [^>]*rx="10" fill="#1d1b16"\/>/);
+	expect(svg).toMatch(/<linearGradient [^>]*><stop offset="0" stop-color="#ffd27a"\/><stop offset="1" stop-color="#e2572c"\/><\/linearGradient>/);
+	expect(await tool(thread, "export", { frame: "f1", element: "e5", format: "svg" })).toContain("Home-e5.svg");
+	expect(await tool(thread, "export", { frame: "f1", element: "e5", format: "pdf" })).toContain("An element exports as svg or png");
+	// Its CSS to paste: what was set on it, none of what every element has.
+	const css = (await t.runIn(thread, "read", "f1", "--element", "e2", "--css")).stdout;
+	for (const set of ["font-size: 64px;", "line-height: 60px;", "letter-spacing: -0.02em;", "margin: 0;", "color: #e2572c;"]) expect(css).toContain(set);
+	for (const plain of ["display", "width", "font-style", "position"]) expect(css).not.toContain(`${plain}:`);
 	expect(await tool(thread, "asset", { path: "home.png", name: "Shot.PNG" })).toContain("as asset:shot.png");
 	expect(await tool(thread, "asset", { path: "home.pdf" })).toContain("isn't a picture a design takes");
 	expect(await tool(thread, "edit", { frame: "f1", operations: [{ op: "insert_html", html: '<img src="asset:shot.png" alt="The page">' }] })).toContain("1 operation applied");
@@ -237,10 +248,10 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	expect(await tool(thread, "status")).toContain('- f2 "Home / signed in" 1440×');
 });
 
-const COUNTER = `<style>output{font:600 24px system-ui} html[data-size=large] output{font-size:48px} #add{background:var(--accent);color:#fff}</style>
-<output id="n">0</output>
+const COUNTER = `<style>output{display:block;font:600 24px system-ui} html[data-size=large] output{font-size:48px} #add{background:var(--accent);color:#fff}</style>
+<output id="n" data-name="total">0</output>
 <button id="add" onclick="const n = document.getElementById('n'); n.textContent = Number(n.textContent) + 1">Add</button>
-<button data-goto="Done">Finish</button>`;
+<button data-goto="Done" data-transition="push-left" data-duration="200">Finish</button>`;
 
 test("a frame plays: its scripts run apart from the canvas, its links go to the frame they name, its tweaks reach it", async (t) => {
 	await t.set("sandbox", false);
@@ -254,7 +265,9 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 		return;
 	}
 	expect(said).toContain("Its 2 tweaks show in the inspector");
-	await tool(thread, "frame", { title: "Done", width: 400, height: 300, html: "<h1>Done</h1><script>nope()</script>" });
+	const done = `<h1 data-name="total">Done</h1><button data-goto="back">Back</button><a data-goto="Count" data-trigger="key:Escape" data-transition="smart" data-easing="spring">Again</a><script>nope()</script>`;
+	// On a page of its own: links cross pages as they go within one.
+	await tool(thread, "frame", { title: "Done", width: 400, height: 300, page: "Ending", html: done });
 	// Drawn and edited, nothing ran.
 	expect(await tool(thread, "read", { frame: "f1", format: "html" })).toContain(">0</output>");
 
@@ -267,9 +280,24 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">2</output>");
 	// A link goes to the frame it names, and what that frame's script said wrong is told.
 	const went = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }] });
-	expect(went).toContain('→ went to frame f2 "Done"');
+	expect(went).toContain('→ went to frame f2 "Done" by push left, 200 ms ease-out');
 	expect(went).toContain('It ended on frame f2 "Done".');
 	expect(went).toContain("nope is not defined");
+	// Each link by its trigger and transition, which the step waits out: a smart animate moves what the frames share
+	// (by data-name, else by id), and back goes back the way it came.
+	const flow = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }, { key: "Escape" }, { click: "Finish" }, { click: "Back", shot: true }] });
+	expect(flow).toContain('→ went to frame f1 "Count" by smart animate, 300 ms spring, 2 elements matched by data-name or id');
+	expect(flow).toContain('→ went back to frame f1 "Count" by push right, 200 ms ease-out');
+	expect(flow).not.toContain("It ended on");
+	// What a smart animate lays out for the while (its texts reflowing, apart, the words they had fading out) is
+	// all put back as it ends: a frame kept just after has nothing of it.
+	const again = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }, { key: "Escape" }], keep: "Count / again" });
+	const kept = /Drew frame (f\d+) "Count \/ again"/.exec(again)![1]!;
+	const html = await tool(thread, "read", { frame: kept, format: "html" });
+	expect(html).toContain(">0</output>");
+	expect(html).not.toContain("design-flow");
+	expect(html).not.toContain("important");
+	expect(html).not.toContain(">Done<");
 	expect(await tool(thread, "play", { frame: "f1", steps: [{ click: "Nothing like it" }] })).toContain('Nothing in frame f1 "Count" is "Nothing like it"');
 
 	// Its tweaks set its CSS variables, and a choice the attribute its CSS selects by.
@@ -354,6 +382,38 @@ test("the user selects, edits and comments on the canvas, and the agent hears of
 	await w.click("Space Grotesk");
 	await t.until(async () => (await styles()).includes('font-family: "Space Grotesk", ui-sans-serif'), { what: "the picked font" });
 	expect((await t.run("read", "f1", "--html", "--design", id)).stdout).toContain("fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700");
+	// Its code to paste, as the inspector shows it: the CSS set on it, the font just picked too, once the
+	// inspector shows that font and has read its code (the Copy buttons wait for it to be read again).
+	await w.see("Font: Space Grotesk");
+	await w.gone("Reading its styles…");
+	await w.scroll("Font: Space Grotesk", 0, 2000);
+	await w.click("Copy CSS");
+	await t.until(async () => (await w.clipboard()).startsWith("h1 {"), { what: "the CSS copied" });
+	const copied = await w.clipboard();
+	for (const set of ['font-family: "Space Grotesk"', "font-size: 56px;", "letter-spacing: -0.02em;", "color: #5b5648;"]) expect(copied).toContain(set);
+	expect(copied).not.toContain("display:");
+	await w.click("Copy HTML");
+	await t.until(async () => (await w.clipboard()).startsWith("<h1"), { what: "the HTML copied" });
+	const markup = await w.clipboard();
+	expect(markup).toMatch(/^<h1[^>]*>Ship twice as fast<\/h1>$/);
+	expect(markup).not.toContain("data-d");
+
+	// Its link, as played: where it goes and by which transition, written on it as an agent would write it. Its
+	// section is a little above its code, once that's read.
+	await w.scroll("Copy CSS", 0, -3000);
+	await t.run("select", "f1", "e5", "--design", id);
+	// The inspector shows the button (its path over it), and its code read: only then is its height what it stays.
+	await w.see("Select the button #e5");
+	await w.see("Where it goes as it's played");
+	await w.gone("Reading its styles…");
+	await w.scroll("Layout", 0, 3000);
+	await w.scroll("Copy CSS", 0, -250);
+	await w.click("Where it goes as it's played");
+	await w.click("Back, the way it came");
+	await w.click("Its transition");
+	await w.click("Push");
+	const html = async () => (await t.run("read", "f1", "--html", "--design", id)).stdout;
+	await t.until(async () => (await html()).includes('data-goto="back" data-transition="push-left" data-duration="300" data-easing="ease-out"'), { what: "the link set" });
 
 	// A comment where the comment tool points: pinned, read by the agent, answered and resolved. With
 	// nothing selected, no bar of the selection's floats over the canvas's middle, where the clicks go.
@@ -494,6 +554,59 @@ test(
 	},
 	{ timeout: 600_000 },
 );
+
+test("a component's instances follow its main on every page, keeping their own changes, and one undo takes it back", async (t) => {
+	await t.set("sandbox", false);
+	const o = await drawn(t);
+	if (!o) return;
+	const { thread } = o;
+	const id = await designId(t, "Launch page");
+	await tool(thread, "frame", { title: "Cards", width: 800, height: 400, html: `<div class="card" style="width:240px;padding:16px"><h3 style="margin:0">Plan</h3><p>Ten dollars</p></div>` });
+	const made = await tool(thread, "edit", { frame: "f2", operations: [{ op: "make_component", id: "e1", name: "Plan card" }] });
+	const cid = /#e1 is component (c\w+)'s main now/.exec(made)?.[1];
+	expect(cid).toBeTruthy();
+	// A duplicate of the main is an instance of it, and so is one put on another page.
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "duplicate", id: "e1" }] })).toContain("Copy of #e1: #e4");
+	await tool(thread, "frame", { title: "Pricing", width: 800, height: 400, page: "Elsewhere", html: "<main></main>" });
+	expect(await tool(thread, "edit", { frame: "f3", operations: [{ op: "insert_instance", component: cid, parent: "e1" }] })).toContain("Made: #e2");
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "set_text", id: "e5", text: "Pro" }] })).toContain("1 operation applied");
+
+	// The main changes: every instance follows, the one renamed keeping its name, in the same step.
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "set_text", id: "e3", text: "Twelve dollars" }, { op: "set_style", id: "e1", style: { padding: "24px" } }] })).toContain('Its instances followed, in frame f3 "Pricing"');
+	const cards = await tool(thread, "read", { frame: "f2", format: "html" });
+	expect(cards).toMatch(/padding: 24px;[^>]*data-instance="c\w+" data-d="e4"><h3[^>]*data-of="e2" data-d="e5">Pro<\/h3><p[^>]*data-of="e3" data-d="e6">Twelve dollars<\/p>/);
+	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">Twelve dollars</p>");
+	expect(await tool(thread, "read", { frame: "f2" })).toContain(`${cid} "Plan card" (main #e1 in frame f2, 2 instances)`);
+	// What an instance holds is its main's.
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "delete", id: "e6" }] })).toContain('#e6 is inside an instance of "Plan card"');
+
+	// One undo takes the main's change back, and its instances' on the other page with it.
+	expect((await t.run("undo", "--design", id)).stdout).toContain("Undid");
+	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">Ten dollars</p>");
+	expect(await tool(thread, "read", { frame: "f2", format: "html" })).toContain('data-of="e2" data-d="e5">Pro</h3>');
+});
+
+test("shapes combine into one drawing, curves exact, and what doesn't combine is refused whole", async (t) => {
+	await t.set("sandbox", false);
+	const o = await drawn(t);
+	if (!o) return;
+	const { thread } = o;
+	await tool(thread, "frame", {
+		title: "Mark",
+		width: 400,
+		height: 300,
+		html: `<div style="position:absolute;left:20px;top:20px;width:200px;height:120px;background:#2f6bea;border-radius:16px"></div><div style="position:absolute;left:140px;top:80px;width:140px;height:140px;background:#d4572a;border-radius:50%"></div><p style="position:absolute;left:20px;top:240px">Mark</p>`,
+	});
+	// A text isn't a shape: nothing of the edit is applied.
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "boolean", ids: ["e1", "e3"], how: "union" }] })).toContain("Only shapes combine");
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "boolean", ids: ["e1", "e2"], how: "subtract" }] })).toContain("Made: #e4");
+	// The box less the circle: the box's place and size, its fill, its rounded corners and the circle's bite as curves.
+	const html = await tool(thread, "read", { frame: "f2", format: "html" });
+	expect(html).toMatch(/<svg[^>]*width="200" height="120" viewBox="0 0 200 120" style="position: absolute; left: 20px; top: 20px; overflow: visible; fill: rgb\(47, 107, 234\); fill-rule: evenodd;"[^>]*aria-label="Subtract"><path d="M16,0h168c/);
+	expect(html).toMatch(/<path d="[^"]*c[^"]*"/);
+	expect(html).not.toContain("border-radius:50%");
+	expect(html).not.toContain("border-radius: 50%");
+});
 
 test("frames on pages not shown wait unloaded, and are read, changed, measured, exported and commented all the same", async (t) => {
 	await t.set("sandbox", false);

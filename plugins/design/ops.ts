@@ -6,11 +6,11 @@
 import { call, fetch, fs, ui } from "swarm";
 import { ICON_NAME, ICON_SETS, iconSvg, iconUrl } from "./icons";
 import { ChromiumError } from "./chromium";
-import { asks, bump, cantDraw, capture, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type PlayDoc, type PlayStep, type Selection, type Session } from "./engine";
+import { asks, bump, cantDraw, capture, type Code, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Component, type PlayStep, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
 
-export type Out = { text: string; image?: Uint8Array; images?: Uint8Array[] };
+export type Out = { text: string; image?: Uint8Array; images?: Uint8Array[]; /** Said beside the text, where the text is a file's content (written to a shell's standard output). */ notes?: string[] };
 
 const DEVICES: Record<string, [number, number]> = { desktop: [1440, 900], laptop: [1280, 800], tablet: [768, 1024], phone: [390, 844] };
 
@@ -243,7 +243,7 @@ export async function status(thread: string, all = false, design?: string): Prom
 	return { text: lines.join("\n") };
 }
 
-export type Read = { design?: string; frame?: string; element?: string; format?: "tree" | "html"; depth?: number; styles?: string[] };
+export type Read = { design?: string; frame?: string; element?: string; format?: "tree" | "html" | "css"; depth?: number; styles?: string[] };
 
 export async function read(thread: string, o: Read): Promise<Out> {
 	const w = workOf(thread, o.design);
@@ -252,6 +252,11 @@ export async function read(thread: string, o: Read): Promise<Out> {
 	if (o.styles?.length) {
 		const items = await stage<{ id: string; tag: string; x: number; y: number; w: number; h: number; styles: Record<string, string>; inline: Record<string, string> }[]>(s, "styles", f.id, o.styles);
 		return { text: items.map((i) => `#${i.id} <${i.tag}> ${i.w}×${i.h} at ${i.x},${i.y}\n` + Object.entries(i.styles).map(([k, v]) => `  ${k}: ${v}`).join("\n") + (Object.keys(i.inline).length ? `\n  set on it: ${Object.entries(i.inline).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "")).join("\n\n") };
+	}
+	if (o.format === "css") {
+		const id = String(o.element ?? "").replace(/^#/, "");
+		if (!id || id === "body") throw new DesignError('format "css" is of an element: give its element (e12).');
+		return { text: (await stage<Code>(s, "code", f.id, id)).css };
 	}
 	if (o.format === "html") {
 		const r = await stage<{ html: string; css?: string; fonts?: string[] }>(s, "html", f.id, o.element ?? "");
@@ -263,7 +268,9 @@ export async function read(thread: string, o: Read): Promise<Out> {
 	}
 	const r = await stage<{ text: string; contentHeight: number; elements: number }>(s, "outline", f.id, { id: o.element, depth: o.depth });
 	const head = `Frame ${f.id} "${f.title}" ${size(f)}, ${r.elements} elements${r.contentHeight > f.h + 1 ? `; its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - f.h)} past the frame (design_layout height: "fit")` : ""}. Each line: #id tag.classes width×height at x,y "its own text".`;
-	return { text: `${head}\n${r.text || "(empty)"}` };
+	const comps = await stage<Component[]>(s, "components");
+	const list = comps.length ? `\nThe design's components (insert_instance puts one; an instance follows its main, keeping its own texts and styles): ${comps.map((c) => `${c.id} "${c.name}" (${c.main ? `main #${c.el} in frame ${c.frame}` : "its main deleted"}, ${c.instances} instance${c.instances === 1 ? "" : "s"})`).join("; ")}.` : "";
+	return { text: `${head}\n${r.text || "(empty)"}${list}` };
 }
 
 // ---- writing ----
@@ -297,7 +304,7 @@ function sizeFrom(o: { device?: string; width?: number; height?: number | string
 	return { w, h };
 }
 
-type PutResult = { frame: FrameDoc; dropped: string[]; lively: boolean; tweaks: number; contentHeight: number; top: { id: string; tag: string; text: string }[] };
+type PutResult = { frame: FrameDoc; also?: FrameDoc[]; dropped: string[]; lively: boolean; tweaks: number; contentHeight: number; top: { id: string; tag: string; text: string }[] };
 
 const droppedLines = (dropped: string[]) => (dropped.length ? ["Left out (nothing else changed):", ...dropped.map((d) => `- ${d}`)] : []);
 
@@ -318,15 +325,17 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 		const page = have && !o.page ? have.page : await pageFor(w, o.page, s.pageId);
 		const at = have ? null : await store.nextPlace(w.id, page);
 		const r = await stage<PutResult>(s, "put", { id, page, title: o.title ? store.cleanTitle(o.title, "") : undefined, html: o.html, fonts: o.fonts, tweaks: o.tweaks, w: z?.w ?? have?.w, h: z?.h ?? have?.h, x: o.x ?? at?.x, y: o.y ?? at?.y });
+		const also = r.also ?? [];
+		if (t) for (const d of also) await store.noteBefore(t, d.id, await store.frame(w.id, d.id));
 		try {
-			await record(s, have ? `Agent: redraw ${r.frame.title}` : `Agent: draw ${r.frame.title}`, [r.frame]);
+			await record(s, have ? `Agent: redraw ${r.frame.title}` : `Agent: draw ${r.frame.title}`, [r.frame, ...also]);
 		} catch (e) {
 			// It couldn't be kept (a limit): the canvas shows what's kept.
 			if (!have) await stage(s, "remove", id).catch(() => {});
 			throw e;
 		}
 		if (!have && t) await store.noteBefore(t, id, null);
-		await after(t, have ? [] : [id], have ? [id] : []);
+		await after(t, have ? [] : [id], [...(have ? [id] : []), ...also.map((d) => d.id)]);
 		await showPage(s, page);
 		if (!have && w.frames.filter((f) => f.page === page).length > 1) await stage(s, "reveal", id).catch(() => {});
 		bump();
@@ -349,7 +358,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 	});
 }
 
-type Applied = { frame: FrameDoc; created: string[]; changed: string[]; dropped: string[]; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
+type Applied = { frame: FrameDoc; also?: FrameDoc[]; components?: { id: string; el: string }[]; created: string[]; changed: string[]; dropped: string[]; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
 
 // ---- icons ----
 
@@ -428,14 +437,21 @@ export async function edit(thread: string, o: { design?: string; frame?: string;
 	const f = frameOf(w, o.frame);
 	o = { ...o, operations: await withIcons(o.operations) };
 	const s = await session(w.id);
+	// A boolean's geometry is Paper.js's, which the canvas gets as it starts.
+	if (o.operations.some((x) => (x as { op?: unknown })?.op === "boolean") && !(await s.paper)) throw new DesignError("The vector geometry couldn't be loaded in the canvas, so shapes can't be combined: write the combined shape's SVG path with insert_html instead.");
 	return serial(s, async () => {
 		const t = who === "agent" ? await before(thread, w, [f.id]) : null;
 		const r = await stage<Applied>(s, "apply", f.id, o.operations, who);
-		await record(s, who === "agent" ? `Agent: edit ${f.title}` : "Edit", [r.frame]);
-		await after(t, [], [f.id]);
+		// Instances elsewhere follow a main this changed: kept in the same step, and told to the agent.
+		const also = r.also ?? [];
+		if (t) for (const d of also) await store.noteBefore(t, d.id, await store.frame(w.id, d.id));
+		await record(s, who === "agent" ? `Agent: edit ${f.title}` : "Edit", [r.frame, ...also]);
+		await after(t, [], [f.id, ...also.map((d) => d.id)]);
 		bump();
 		const lines = [`Edited frame ${f.id} "${f.title}": ${o.operations.length} operation${o.operations.length === 1 ? "" : "s"} applied.`];
 		if (r.created.length) lines.push(`Made: ${r.created.map((id) => `#${id}`).join(", ")}.`);
+		for (const c of r.components ?? []) lines.push(`#${c.el} is component ${c.id}'s main now: put instances with insert_instance {component: "${c.id}"}; they follow it.`);
+		if (also.length) lines.push(`Its instances followed, in ${also.map((d) => `frame ${d.id} "${d.title}"`).join(", ")}.`);
 		for (const d of r.duplicates) lines.push(`Copy of #${d.source}: #${d.id}${d.texts.length ? `, its texts ${d.texts.map((x) => `#${x.id} "${x.text}"`).join(", ")}` : ""}.`);
 		if (r.contentHeight > r.frame.h + 1) lines.push(`Its content is now ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame: design_layout with height "fit".`);
 		lines.push(...droppedLines(r.dropped));
@@ -476,7 +492,8 @@ export async function layout(thread: string, o: Layout, who: "agent" | "user" = 
 			const t = agent ? await before(thread, w, []) : null;
 			const page = await pageFor(w, o.page, doc.page);
 			const at = await store.nextPlace(w.id, page);
-			const copy: FrameDoc = { ...doc, id, page, title: store.cleanTitle(o.title ?? `${doc.title} copy`, "Frame"), x: o.x ?? at.x, y: o.y ?? at.y };
+			// Copies of a component's main in it are instances of it: one main to a component.
+			const copy = await stage<FrameDoc>(s, "asCopy", { ...doc, id, page, title: store.cleanTitle(o.title ?? `${doc.title} copy`, "Frame"), x: o.x ?? at.x, y: o.y ?? at.y } satisfies FrameDoc);
 			await stage(s, "restore", copy);
 			try {
 				await record(s, agent ? `Agent: copy ${f.title}` : "Duplicate frame", [copy]);
@@ -610,7 +627,7 @@ export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" 
 		const made: FrameDoc[] = [];
 		for (const d of docs) {
 			const to = onto.get(d.page)!;
-			made.push({ ...d, id: await store.nextFrameId(w.id), page: to.page, x: Math.round(d.x + to.dx), y: Math.round(d.y + to.dy) });
+			made.push(await stage<FrameDoc>(s, "asCopy", { ...d, id: await store.nextFrameId(w.id), page: to.page, x: Math.round(d.x + to.dx), y: Math.round(d.y + to.dy) } satisfies FrameDoc));
 		}
 		// Onto the canvas, where those of a page not shown wait asleep, then kept: one step that undo takes back.
 		for (const f of made) await stage(s, "restore", f);
@@ -697,25 +714,15 @@ export async function screenshot(thread: string, o: { design?: string; frame?: s
 
 export type Play = { design?: string; frame?: string; steps?: PlayStep[]; scale?: number; show?: boolean; keep?: string };
 
-/** Plays a frame as the user would, in Chromium: its scripts run, the steps clicked and typed, pictures as it goes. */
+/** Plays a frame as the user would, in Chromium: its scripts run, the steps clicked and typed, its links going by their transitions, pictures as it goes. */
 export async function play(thread: string, o: Play): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
 	const s = await session(w.id);
-	const docOf = async (ref: string): Promise<PlayDoc | null> => {
-		let m;
-		try {
-			m = frameOf(w, ref);
-		} catch {
-			return null;
-		}
-		const d = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", m.id, true);
-		return { id: m.id, title: d.title, html: d.html, w: d.w, h: d.h };
-	};
-	const start = await docOf(f.id);
-	if (!start) throw new DesignError(`There's no frame ${f.id}.`);
 	if (!Array.isArray(o.steps ?? [])) throw new DesignError("steps is a list: [{click: \"e12\"}, {wait: 300, shot: true}]");
-	const r = await playRun(start, o.steps ?? [], docOf, { scale: o.scale === 2 ? 2 : 1, keep: !!o.keep });
+	const deck = await stage<{ html: string }>(s, "prototype", f.id, true);
+	const docOf = (id: string) => stage<{ html: string }>(s, "document", id, "agent").then((d) => d.html);
+	const r = await playRun(deck.html, { id: f.id, title: f.title, w: f.w, h: f.h }, o.steps ?? [], docOf, { scale: o.scale === 2 ? 2 : 1, keep: !!o.keep });
 	const lines = [`Played frame ${f.id} "${f.title}" ${size(f)}, its scripts running.`, ...r.lines];
 	if (r.at.id !== f.id) lines.push(`It ended on frame ${r.at.id} "${r.at.title}".`);
 	lines.push(r.log.length ? "What its scripts said wrong (fix these):" : "Its scripts said nothing wrong.", ...r.log.map((l) => `- ${l.level}: ${l.text}`));
@@ -758,11 +765,20 @@ export async function asset(thread: string, o: { design?: string; path: string; 
 	return { text: `Added ${base} to "${w.title}" as ${ref}: name it in a frame's <img src="${ref}">, or in its stylesheet as url(${ref}).` };
 }
 
-export type Export = { design?: string; frame?: string; format?: string; path?: string };
+export type Export = { design?: string; frame?: string; element?: string; format?: string; path?: string };
 
-/** A frame's bytes in a format: what an export writes, or the window saves. */
-export async function exported(w: Work, frame: string, format: string): Promise<{ bytes: Uint8Array | string; ext: string; title: string }> {
+/** What an export is: its bytes, its file's extension, its frame's title, and what of the frame it couldn't keep. */
+export type Exported = { bytes: Uint8Array | string; ext: string; title: string; notes?: string[] };
+
+/** A frame's bytes in a format, or an element's in PNG and SVG: what an export writes, or the window saves. */
+export async function exported(w: Work, frame: string, format: string, element?: string): Promise<Exported> {
 	const s = await session(w.id);
+	const el = String(element ?? "").replace(/^#/, "");
+	if (el && el !== "body" && format !== "svg" && format !== "png") throw new DesignError(`An element exports as svg or png; ${format} is of a whole frame (design_read with format "html" gives an element's HTML).`);
+	if (format === "svg") {
+		const r = await stage<{ svg: string; title: string; notes: string[] }>(s, "svg", frame, el);
+		return { bytes: r.svg, ext: "svg", title: r.title, notes: r.notes };
+	}
 	if (format === "prototype") {
 		const p = await stage<{ html: string; title: string }>(s, "prototype", frame);
 		return { bytes: p.html, ext: "html", title: p.title };
@@ -771,29 +787,37 @@ export async function exported(w: Work, frame: string, format: string): Promise<
 	// A page that does something keeps doing it: its scripts and handlers live, as when it's played.
 	if (format === "html") return { bytes: doc.lively ? (await stage<{ html: string }>(s, "document", frame, true)).html : doc.html, ext: "html", title: doc.title };
 	if (format === "pdf") return { bytes: await capture(doc, { format: "pdf" }), ext: "pdf", title: doc.title };
-	if (format !== "png") throw new DesignError(`${format} isn't a format a frame exports as: png, pdf, html, or prototype (every frame of the design in one page that plays, from this one).`);
+	if (format !== "png") throw new DesignError(`${format} isn't a format a frame exports as: png, svg, pdf, html, or prototype (every frame of the design in one page that plays, from this one).`);
 	const scale = doc.w * doc.h * 4 > 24_000_000 ? 1 : 2;
-	return { bytes: await capture(doc, { scale, format: "png" }), ext: "png", title: doc.title };
+	return { bytes: await capture(doc, { scale, format: "png", element: el && el !== "body" ? el : undefined, pad: 0 }), ext: "png", title: doc.title };
 }
 
 export const fileName = (title: string) => title.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "frame";
 
-/** Writes a frame to a file, in the thread's folder unless the path says elsewhere. */
-export async function exportFrame(thread: string, o: Export, dir: string): Promise<Out> {
+/** Writes a frame, or an element of it, to a file, in the thread's folder unless the path says elsewhere; from a shell, "-" gives a text format as the command's output. */
+export async function exportFrame(thread: string, o: Export, dir: string, shell = false): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
 	const format = String(o.format ?? (o.path?.split(".").pop() ?? "png")).toLowerCase();
 	if (format === "prototype" && o.path && !/\.html?$/i.test(o.path)) throw new DesignError("A prototype is an HTML page: give a path ending in .html.");
-	const out = await exported(w, f.id, format);
-	const path = join(dir, o.path?.trim() || `${fileName(f.title)}.${out.ext}`);
+	const el = String(o.element ?? "").replace(/^#/, "");
+	const out = await exported(w, f.id, format, el);
+	const what = format === "prototype" ? `the design, from frame ${f.id} "${f.title}", as one page that plays (its links go from frame to frame)` : el ? `#${el} of frame ${f.id} "${f.title}"` : `frame ${f.id} "${f.title}"`;
+	const lines: string[] = [];
+	if (format === "svg") lines.push("Its texts are text, its boxes shapes with their fills, strokes and shadows, its pictures and drawings in it: it opens in Figma, Illustrator or a browser, and needs the frame's Google Fonts where it's opened.");
+	if (out.notes?.length) lines.push(`What SVG can't draw as the frame does: ${out.notes.join("; ")}.`);
+	if (shell && o.path?.trim() === "-") {
+		if (typeof out.bytes !== "string") throw new DesignError(`A ${format} isn't text: give a path to write it to.`);
+		return { text: out.bytes, notes: lines };
+	}
+	const path = join(dir, o.path?.trim() || `${fileName(el ? `${f.title}-${el}` : f.title)}.${out.ext}`);
 	try {
 		if (typeof out.bytes === "string") await fs.writeText(path, out.bytes);
 		else await fs.writeBytes(path, out.bytes);
 	} catch (e) {
 		throw new DesignError(`Couldn't write ${path}: ${message(e)}`);
 	}
-	const what = format === "prototype" ? `the design, from frame ${f.id} "${f.title}", as one page that plays (its links go from frame to frame)` : `frame ${f.id} "${f.title}"`;
-	return { text: `Wrote ${what} to ${path}${format === "html" ? ": one self-contained page, its element ids kept as data-d" : ""}.` };
+	return { text: [`Wrote ${what} to ${path}${format === "html" ? ": one self-contained page, its element ids kept as data-d" : ""}.`, ...lines].join("\n") };
 }
 
 // ---- comments ----

@@ -5,10 +5,10 @@
 // the design itself).
 import { call, ui, type Child } from "swarm";
 import { contrast, gradientCss, parse, parseGradient, parseShadows, shadowsCss, toHex } from "./color";
-import { bump, eyedropper, layers, message, palette, preview, previewed, repin, setTweak, showPage, stage, tokens, useTool, type Kind, type Layer, type Picked, type Selection, type Session, type Tweak } from "./engine";
+import { bump, code, componentList, eyedropper, goToMain, layers, message, palette, preview, previewCall, previewed, repin, setTweak, showPage, stage, tokens, useTool, type Kind, type Layer, type Link, type Picked, type Selection, type Session, type Tweak } from "./engine";
 import { fontButton, fontPicker } from "./fontpicker";
 import { cssUrl, familyOf, find, stack } from "./fonts";
-import { act, ago, choice, confirm, heading, iconPress, line, pair, pick, propField, section, small, swatch, viewOf, type View } from "./kit";
+import { act, ago, choice, confirm, heading, iconPress, line, MIXED, pair, pick, propField, section, small, swatch, viewOf, type View } from "./kit";
 import { gradientEditor, picker } from "./picker";
 import * as ops from "./ops";
 import * as store from "./store";
@@ -50,6 +50,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 	const at = s?.sel?.frame ?? frames[0]?.id ?? "";
 	const picked = new Set(s?.sel?.kind === "element" ? s.sel.ids : []);
 	const all: Layer[] = s && at ? layers(s, at) : [];
+	const comps = s ? componentList(s) : [];
 	// What's under a folded row stays out.
 	const rows: Layer[] = [];
 	let under = -1;
@@ -73,8 +74,8 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					checked={on}
 					onClick={() => act(() => s && stage(s, "select", at, [r.id]))}
 					style={{ alignSelf: "stretch", height: 26, marginTop: 1, flexDirection: "row", gap: 7, paddingLeft: indent + 22, paddingRight: on ? 54 : r.hidden && r.locked ? 54 : r.hidden || r.locked ? 30 : 6, borderRadius: "control", justifyContent: "flex-start", color: "text2", opacity: r.hidden ? 0.45 : 1, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "accentSoft", color: "text" } }}>
-					<ui.icon icon={KIND_ICON[r.kind] as never} style={{ width: 14, height: 14, color: on ? "accent" : "text3", flexShrink: 0 }} />
-					<ui.text style={{ fontSize: 12, color: on ? "text" : "text2", fontWeight: on ? 500 : 400, flex: 1, ...line }}>{r.label}</ui.text>
+					<ui.icon icon={(r.comp === "main" ? "icons/component.svg" : r.comp === "instance" ? "icons/instance.svg" : KIND_ICON[r.kind]) as never} style={{ width: 14, height: 14, color: r.comp ? "violet" : on ? "accent" : "text3", flexShrink: 0 }} />
+					<ui.text style={{ fontSize: 12, color: r.comp ? "violet" : on ? "text" : "text2", fontWeight: on ? 500 : 400, flex: 1, ...line }}>{r.label}</ui.text>
 				</ui.pressable>
 				{r.kids ? (
 					<ui.pressable label={shut ? `Unfold ${r.label}` : `Fold ${r.label}`} onClick={() => void (shut ? v.folded.delete(key) : v.folded.add(key))} style={{ position: "absolute", left: 8 + indent, top: 2, width: 18, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 4, color: "text3", hover: { color: "text" } }}>
@@ -162,6 +163,26 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					</ui.pressable>
 				))}
 			</ui.box>
+			{comps.length ? (
+				<ui.box style={{ padding: `10px ${pad}px 6px`, gap: 1, flexShrink: 0, borderTop: "1px solid divider" }}>
+					<ui.text style={{ ...heading, paddingLeft: fill ? 6 : 0, paddingBottom: 4 }}>Components</ui.text>
+					{comps.map((c) => (
+						<ui.box key={c.id} style={{ position: "relative", height: 28 }}>
+							<ui.pressable
+								label={`Insert an instance of ${c.name}`}
+								tooltip={at ? `An instance of ${c.name}, ${picked.size ? "after what's selected" : "at the end of the frame"}` : "Select a frame to put it in"}
+								disabled={!at || !s}
+								onClick={() => act(() => s && stage(s, "insertInstance", at, c.id, s.sel?.kind === "element" ? s.sel.ids[s.sel.ids.length - 1] : ""))}
+								style={{ alignSelf: "stretch", flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: 34, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" } }}>
+								<ui.icon icon="icons/component.svg" style={{ width: 14, height: 14, color: "violet", flexShrink: 0 }} />
+								<ui.text style={{ fontSize: 12, flex: 1, color: "text2", ...line }}>{c.name}</ui.text>
+								<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{c.main ? String(c.instances) : "No main"}</ui.text>
+							</ui.pressable>
+							{c.main ? <ui.box style={{ position: "absolute", right: 3, top: 2 }}>{iconPress("icons/target.svg", `Go to the main of ${c.name}`, () => act(() => s && goToMain(s, c.id)), { size: 24 })}</ui.box> : null}
+						</ui.box>
+					))}
+				</ui.box>
+			) : null}
 			{at ? (
 				<ui.box style={{ padding: `10px ${pad}px 4px`, flexShrink: 0, borderTop: "1px solid divider" }}>
 					<ui.text style={{ ...heading, paddingLeft: fill ? 6 : 0 }}>Layers</ui.text>
@@ -203,18 +224,18 @@ function head(icon: string, title: string, sub: Child, acts: Child): Child {
 function saving(v: View): Child {
 	const r = v.ready;
 	return (
-		<ui.box key="saving" style={{ padding: "10px 12px 0" }}>
+		<ui.box key="saving" style={{ padding: "10px 12px 0", gap: 6 }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "6px 6px 6px 10px", borderRadius: "control", backgroundColor: r ? "greenSoft" : "field" }}>
 				{r ? <ui.icon icon="check" tone="green" size="sm" /> : <ui.spinner />}
-				<ui.text style={{ flex: 1, fontSize: 12, ...line }}>{r ? (r.copy ? "The picture is ready" : `${r.name} is ready`) : `Making ${v.exporting}…`}</ui.text>
+				<ui.text style={{ flex: 1, fontSize: 12, ...line }}>{r ? (r.copy ? (typeof r.data === "string" ? "The SVG is ready" : "The picture is ready") : `${r.name} is ready`) : `Making ${v.exporting}…`}</ui.text>
 				{r ? (
 					<ui.button
 						label={r.copy ? "Copy" : "Save"}
 						kind="primary"
 						size="sm"
 						onClick={() => {
-							// The window saves only while a click is being handled: the bytes were made before it.
-							if (r.copy && typeof r.data !== "string") ui.copyImage(r.data);
+							// The window saves and copies only while a click is being handled: what it takes was made before it.
+							if (r.copy) typeof r.data === "string" ? ui.copy(r.data) : ui.copyImage(r.data);
 							else ui.saveFile(r.name, r.data);
 							v.ready = null;
 						}}
@@ -222,19 +243,30 @@ function saving(v: View): Child {
 				) : null}
 				{r ? iconPress("x", "Never mind", () => void (v.ready = null), { size: 24 }) : null}
 			</ui.box>
+			{r?.notes?.length ? (
+				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "flex-start", paddingLeft: 2 }}>
+					<ui.icon icon="alert" style={{ width: 14, height: 14, flexShrink: 0, color: "amber" }} />
+					<ui.text style={{ ...small, flexShrink: 1 }}>{`SVG can't draw all of it as the frame does: ${r.notes.join("; ")}.`}</ui.text>
+				</ui.box>
+			) : null}
 		</ui.box>
 	);
 }
 
-function exportAs(w: Work, v: View, frame: string, format: "png" | "pdf" | "html" | "prototype" | "copy") {
+type ExportAs = "png" | "pdf" | "svg" | "html" | "prototype" | "copy" | "copy-svg";
+
+/** Makes an export of a frame, or of an element of it, for the window to save or copy once it's ready. */
+function exportAs(w: Work, v: View, frame: string, format: ExportAs, element?: string) {
 	const f = w.frames.find((m) => m.id === frame);
 	if (!f || v.exporting) return;
+	const as = format === "copy" ? "png" : format === "copy-svg" ? "svg" : format;
+	const name = ops.fileName(element ? `${f.title}-${element}` : f.title);
 	v.ready = null;
-	v.exporting = format === "copy" ? "a picture to copy" : `${ops.fileName(f.title)}.${format === "prototype" ? "html" : format}`;
+	v.exporting = format === "copy" ? "a picture to copy" : format === "copy-svg" ? "an SVG to copy" : `${name}.${as === "prototype" ? "html" : as}`;
 	act(async () => {
 		try {
-			const out = await ops.exported(w, frame, format === "copy" ? "png" : format);
-			v.ready = { name: `${ops.fileName(f.title)}.${out.ext}`, data: out.bytes, copy: format === "copy" };
+			const out = await ops.exported(w, frame, as, element);
+			v.ready = { name: `${name}.${out.ext}`, data: out.bytes, copy: format === "copy" || format === "copy-svg", notes: out.notes };
 		} finally {
 			v.exporting = "";
 		}
@@ -257,9 +289,15 @@ const KEYS = [
 	["R", "Draw a rectangle"],
 	["O", "Draw an ellipse"],
 	["T", "Write a text"],
+	["P", "Draw a path"],
+	["Shift P", "Draw freehand"],
+	["Enter", "Edit a drawing's points"],
+	["Alt Shift U", "Union"],
 	["I", "Pick a color"],
 	["Shift A", "Auto layout"],
 	["Mod G", "Group"],
+	["Mod Alt K", "Create component"],
+	["Mod Alt B", "Detach instance"],
 	["Alt", "Measure distances"],
 ] as const;
 
@@ -396,10 +434,12 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 				"Export",
 				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
 					<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "png")} />
+					<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "svg")} />
 					<ui.button label="PDF" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "pdf")} />
 					<ui.button label="HTML" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "html")} />
 					{w.frames.length > 1 || sel.lively ? <ui.button label="Prototype" tooltip="Every frame in one page that plays, from this one" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "prototype")} /> : null}
-					<ui.button label="Copy" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy")} />
+					<ui.button label="Copy PNG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy")} />
+					<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy-svg")} />
 				</ui.box>,
 			)}
 		</ui.box>
@@ -522,7 +562,11 @@ function eyedrop(s: Session, done: (color: string) => void) {
 }
 
 /** A color's row: its swatch and value, which open the picker under it. */
-function colorRow(t: Target, prop: string, name: string, value: string, o: { none?: boolean } = {}): Child {
+/**
+ * A color of an element's: its swatch and value, its picker open below it. none: it can be taken off. apply: how
+ * it's shown live and kept, where it isn't one style of the elements' (a drawing's paint, kept by the canvas).
+ */
+function colorRow(t: Target, prop: string, name: string, value: string, o: { none?: boolean; mixed?: boolean; apply?: { live: (css: string) => void; commit: (css: string | null) => void } } = {}): Child {
 	const key = `${t.frame}-${t.ids[0]}-${prop}`;
 	const write = prop === "border-top-color" ? "border-color" : prop;
 	const now = shown(prop, value);
@@ -532,7 +576,8 @@ function colorRow(t: Target, prop: string, name: string, value: string, o: { non
 		t.v.pick = null;
 		bump();
 	};
-	const commit = (css: string) => keepStyles(t, { [write]: css === "transparent" && o.none ? null : (typed(prop, css) ?? css) });
+	const off = (css: string | null) => (o.apply ? o.apply.commit(css) : keepStyles(t, { [write]: css }));
+	const commit = (css: string) => off(css === "transparent" && o.none ? null : (typed(prop, css) ?? css));
 	const c = parse(value);
 	const pct = c && c.a > 0 && c.a < 1 ? `${Math.round(c.a * 100)}%` : "";
 	const tok = t.s && tokens(t.s, t.frame);
@@ -541,10 +586,10 @@ function colorRow(t: Target, prop: string, name: string, value: string, o: { non
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 				<ui.pressable label={open ? `Close ${name}'s picker` : `Pick ${name}`} tooltip={name} role="button" checked={open} onClick={toggle} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", backgroundColor: "field", justifyContent: "flex-start", hover: { boxShadow: "inset 0 0 0 1px border" }, checked: { boxShadow: "inset 0 0 0 1px accent" } }}>
 					{swatch(now.startsWith("#") || !now ? now : value, { size: 18 })}
-					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", color: now ? "text" : "text3", ...line }}>{now ? (now.startsWith("#") ? now.slice(0, 7) : now) : "None"}</ui.text>
-					{pct ? <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{pct}</ui.text> : null}
+					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", color: now || o.mixed ? "text" : "text3", ...line }}>{o.mixed ? MIXED : now ? (now.startsWith("#") ? now.slice(0, 7) : now) : "None"}</ui.text>
+					{pct && !o.mixed ? <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{pct}</ui.text> : null}
 				</ui.pressable>
-				{o.none && now ? iconPress("icons/minus.svg", `Take ${name} off`, () => keepStyles(t, { [write]: null }), { size: 26 }) : null}
+				{o.none && now ? iconPress("icons/minus.svg", `Take ${name} off`, () => off(null), { size: 26 }) : null}
 			</ui.box>
 			{open
 				? picker({
@@ -553,7 +598,7 @@ function colorRow(t: Target, prop: string, name: string, value: string, o: { non
 						v: t.v,
 						palette: tok?.list ?? palette(t.s, t.frame),
 						vars: tok?.vars,
-						live: (css) => preview(t.s, t.frame, t.ids, { [write]: css }),
+						live: (css) => (o.apply ? o.apply.live(css) : preview(t.s, t.frame, t.ids, { [write]: css })),
 						commit,
 						eyedrop: () => eyedrop(t.s, commit),
 					})
@@ -563,7 +608,7 @@ function colorRow(t: Target, prop: string, name: string, value: string, o: { non
 }
 
 /** A fill: a solid color or a gradient, chosen above its editor. */
-function fillRows(t: Target, color: string, image: string): Child {
+function fillRows(t: Target, color: string, image: string, mixed = false): Child {
 	const g = parseGradient(image);
 	const pictured = !g && image && image !== "none";
 	const key = `${t.frame}-${t.ids[0]}-fill`;
@@ -583,7 +628,7 @@ function fillRows(t: Target, color: string, image: string): Child {
 			{words("Fill kind", kind, [["solid", "Solid", "A solid color"], ["gradient", "Gradient", "A gradient"]], toKind)}
 			{g
 				? gradientEditor({ key, g, v: t.v, palette: tok.list, live: (css) => preview(t.s, t.frame, t.ids, { "background-image": css }), commit: (css) => keepStyles(t, { "background-image": css }), eyedrop: (apply) => eyedrop(t.s, apply) })
-				: colorRow(t, "background-color", "Fill", color, { none: true })}
+				: colorRow(t, "background-color", "Fill", color, { none: true, mixed })}
 			{pictured ? (
 				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 					<ui.icon icon="image" style={{ width: 14, height: 14, color: "text3" }} />
@@ -689,6 +734,25 @@ const ARRANGE = [
 	["middle", "icons/align-v-middle.svg", "Align middles"],
 	["bottom", "icons/align-v-bottom.svg", "Align bottom edges"],
 ] as const;
+const SIZINGS = [
+	["fixed", "Fixed"],
+	["hug", "Hug contents"],
+	["fill", "Fill container"],
+] as const;
+const PINS_H = [
+	["start", "Left"],
+	["end", "Right"],
+	["both", "Left and right"],
+	["center", "Center"],
+	["scale", "Scale"],
+] as const;
+const PINS_V = [
+	["start", "Top"],
+	["end", "Bottom"],
+	["both", "Top and bottom"],
+	["center", "Center"],
+	["scale", "Scale"],
+] as const;
 const CASES = [
 	["none", "Aa", "As typed"],
 	["uppercase", "AB", "Uppercase"],
@@ -722,7 +786,21 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 	const edit = (operations: unknown[]) => act(() => ops.edit("", { design: w.id, frame: sel.frame, operations }, "user"));
 	const styles = (style: Record<string, string | null>) => edit(ids.map((id) => ({ op: "set_style", id, style })));
 	const set = (prop: string, text: string) => styles({ [prop]: typed(prop, text) });
-	const val = (prop: string) => shown(prop, one.inline[prop] ?? one.styles[prop]);
+	const raw = (i: Picked, prop: string) => i.inline[prop] ?? i.styles[prop];
+	/** Whether the elements selected differ in a style: the inspector says "Mixed" for it, as Figma does. */
+	const differ = (prop: string) => many && new Set(sel.items.map((i) => shown(prop, raw(i, prop)))).size > 1;
+	const val = (prop: string) => (differ(prop) ? MIXED : shown(prop, raw(one, prop)));
+	/** A select's options, with "Mixed" first where the elements differ in it, which changes nothing chosen. */
+	const opts = (prop: string, list: { value: string; label: string }[]) => (differ(prop) ? [{ value: MIXED, label: MIXED }, ...list] : list);
+	const chosen = (prop: string, value: string) => (differ(prop) ? MIXED : value);
+	/** A select over a value of each element's, not a style: sizing and constraints. */
+	const across = <K extends string>(key: string, label: string, get: (i: Picked) => K | undefined, list: readonly (readonly [K, string])[], apply: (to: K) => void) => {
+		const vals = new Set(sel.items.map(get));
+		const mixedHere = vals.size > 1;
+		return <ui.select key={key} style={pick} label={label} value={mixedHere ? MIXED : (get(one) ?? list[0]![0])} options={[...(mixedHere ? [{ value: MIXED, label: MIXED }] : []), ...list.map(([value, name]) => ({ value, label: name }))]} onChange={(to) => void (to !== MIXED && apply(to as K))} />;
+	};
+	const placed = sel.items.every((i) => i.positioned);
+	const onPick = (prop: string, fn: (to: string) => void) => (to: string) => void (to !== MIXED && fn(to));
 	const field = (prop: string, name: string, look: { icon?: string; letter?: string; dim?: boolean }) => propField({ id: `${one.id}-${prop}`, value: val(prop), name, ...look, onSubmit: (t) => set(prop, t) });
 	const flex = one.kind === "row" || one.kind === "column";
 	const holds = one.children > 0 || flex || one.kind === "grid";
@@ -730,11 +808,15 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 	const stroked = parseFloat(one.styles["border-top-width"] ?? "0") > 0 && one.styles["border-top-style"] !== "none";
 	const free = sel.items.some((i) => i.positioned);
 	const family = familyOf(one.styles["font-family"] ?? "");
+	const italic = sel.items.every((i) => i.styles["font-style"] === "italic");
+	const families = new Set(sel.items.map((i) => familyOf(i.styles["font-family"] ?? "")));
 	const font = find(family);
 	const tok = tokens(s, sel.frame);
-	const corners = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map((p) => shown("border-radius", one.styles[p]));
+	const corners = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map((p) => (val(p) === MIXED ? MIXED : shown("border-radius", one.styles[p])));
 	const mixed = new Set(corners).size > 1;
 	const rotation = parseFloat(one.styles.rotate ?? "") || 0;
+	/** Drawings all: painted with a fill and a stroke, as Figma's vectors, not a box's background and border. */
+	const drawn = sel.items.every((i) => !!i.paints);
 	return (
 		<ui.box key={`el-${sel.frame}-${one.id}`}>
 			{head(
@@ -742,12 +824,14 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 				many ? `${sel.items.length} elements` : one.name,
 				many ? null : crumbs(s, sel, one),
 				<ui.box style={{ flexDirection: "row", gap: 2 }}>
+					{!many && !one.component && !one.partOf ? iconPress("icons/component.svg", "Create component (Mod+Alt+K)", () => act(() => stage(s, "makeComponent", sel.frame, one.id, "")), { size: 26 }) : null}
 					{iconPress("message", "Comment on it", () => void ((s.draft = { frame: sel.frame, el: one.id, x: one.x, y: one.y, ex: 0, ey: 0 }), (s.pin = "")), { size: 26 })}
 					{iconPress("copy", "Duplicate it", () => act(() => stage(s, "duplicateSelected")), { size: 26 })}
 					{iconPress("trash", "Delete it", () => act(() => stage(s, "removeSelected")), { size: 26, danger: true })}
 				</ui.box>,
 			)}
 			{s.editing ? <ui.box style={{ padding: "0 12px 12px" }}>{formatting(s, v)}</ui.box> : null}
+			{!many ? componentRows(s, sel, one) : null}
 			{!many && !s.editing && (one.text !== null || one.rich)
 				? section(
 						"Content",
@@ -768,22 +852,29 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 						</ui.box>
 					) : null}
 					{one.positioned ? pair("xy", field("left", "X, from what holds it", { letter: "X" }), field("top", "Y, from what holds it", { letter: "Y" })) : null}
+					{placed
+						? pair(
+								"pins",
+								across("pin-h", "Keeps its place across", (i) => i.pins?.h, PINS_H, (to) => act(() => stage(s, "pinAs", sel.frame, ids, "h", to))),
+								across("pin-v", "Keeps its place down", (i) => i.pins?.v, PINS_V, (to) => act(() => stage(s, "pinAs", sel.frame, ids, "v", to))),
+							)
+						: null}
 					{pair(
 						"place",
 						<ui.select
 							key="position"
 							style={pick}
 							label="How it's placed"
-							value={one.positioned ? "absolute" : one.styles.position === "relative" || one.styles.position === "sticky" ? one.styles.position : "static"}
-							options={[
+							value={chosen("position", one.positioned ? "absolute" : one.styles.position === "relative" || one.styles.position === "sticky" ? one.styles.position : "static")}
+							options={opts("position", [
 								{ value: "static", label: "In the flow" },
 								{ value: "relative", label: "In the flow, nudged" },
 								{ value: "absolute", label: "Absolute" },
 								{ value: "sticky", label: "Sticky" },
-							]}
-							onChange={(to) => act(() => stage(s, "placeAs", sel.frame, ids, to))}
+							])}
+							onChange={onPick("position", (to) => act(() => stage(s, "placeAs", sel.frame, ids, to)))}
 						/>,
-						propField({ id: `${one.id}-rotate`, icon: "icons/rotate.svg", value: rotation ? `${Math.round(rotation * 10) / 10}°` : "0°", name: "Rotation", onSubmit: (t) => styles({ rotate: Number.isFinite(parseFloat(t)) && parseFloat(t) !== 0 ? `${parseFloat(t)}deg` : null }) }),
+						propField({ id: `${one.id}-rotate`, icon: "icons/rotate.svg", value: differ("rotate") ? MIXED : rotation ? `${Math.round(rotation * 10) / 10}°` : "0°", name: "Rotation", onSubmit: (t) => styles({ rotate: Number.isFinite(parseFloat(t)) && parseFloat(t) !== 0 ? `${parseFloat(t)}deg` : null }) }),
 					)}
 				</ui.box>,
 			)}
@@ -791,17 +882,24 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 				"Layout",
 				<ui.box style={{ gap: 8 }}>
 					{pair("size", field("width", "Width", { letter: "W", dim: !("width" in one.inline) }), field("height", "Height", { letter: "H", dim: !("height" in one.inline) }))}
+					{one.sizing
+						? pair(
+								"sizing",
+								across("size-w", "Width is", (i) => i.sizing?.w, SIZINGS, (to) => act(() => stage(s, "sizeAs", sel.frame, ids, "w", to))),
+								across("size-h", "Height is", (i) => i.sizing?.h, SIZINGS, (to) => act(() => stage(s, "sizeAs", sel.frame, ids, "h", to))),
+							)
+						: null}
 					{holds && one.kind !== "grid"
-						? choice("How what it holds is laid out", flex ? one.kind : "block", FLOWS, (to) => styles(to === "block" ? { display: "block", "flex-direction": null } : { display: "flex", "flex-direction": to }))
+						? choice("How what it holds is laid out", differ("display") || differ("flex-direction") ? MIXED : flex ? one.kind : "block", FLOWS, (to) => styles(to === "block" ? { display: "block", "flex-direction": null } : { display: "flex", "flex-direction": to }))
 						: null}
 					{flex
 						? pair(
 								"flex",
 								field("gap", "Gap between what it holds", { icon: "icons/gap.svg" }),
-								<ui.select key="across" style={pick} label="Across" value={one.styles["align-items"] === "normal" ? "stretch" : (one.styles["align-items"] ?? "stretch")} options={ACROSS.map(([value, label]) => ({ value, label }))} onChange={(to) => styles({ "align-items": to })} />,
+								<ui.select key="across" style={pick} label="Across" value={chosen("align-items", one.styles["align-items"] === "normal" ? "stretch" : (one.styles["align-items"] ?? "stretch"))} options={opts("align-items", ACROSS.map(([value, label]) => ({ value, label })))} onChange={onPick("align-items", (to) => styles({ "align-items": to }))} />,
 							)
 						: null}
-					{flex ? <ui.select key="along" style={pick} label="Along" value={one.styles["justify-content"] === "normal" ? "flex-start" : (one.styles["justify-content"] ?? "flex-start")} options={ALONG.map(([value, label]) => ({ value, label }))} onChange={(to) => styles({ "justify-content": to })} /> : null}
+					{flex ? <ui.select key="along" style={pick} label="Along" value={chosen("justify-content", one.styles["justify-content"] === "normal" ? "flex-start" : (one.styles["justify-content"] ?? "flex-start"))} options={opts("justify-content", ALONG.map(([value, label]) => ({ value, label })))} onChange={onPick("justify-content", (to) => styles({ "justify-content": to }))} /> : null}
 					{pair("space", field("padding", "Padding", { icon: "icons/padding.svg" }), field("margin", "Margin", { icon: "icons/margin.svg" }))}
 					{holds ? <ui.toggle key="clip" label="Clip what overflows it" checked={one.styles.overflow === "hidden" || one.styles.overflow === "clip"} onChange={(on) => styles({ overflow: on ? "hidden" : null })} /> : null}
 				</ui.box>,
@@ -810,7 +908,7 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 				? section(
 						"Type",
 						<ui.box style={{ gap: 8 }}>
-							{fontButton(v, family)}
+							{fontButton(v, families.size > 1 ? MIXED : family)}
 							{v.fonts.open
 								? fontPicker({
 										v,
@@ -829,45 +927,47 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 								: null}
 							{pair(
 								"weight",
-								<ui.select key="weight" style={pick} label="Weight" value={WEIGHTS.some(([n]) => n === one.styles["font-weight"]) ? one.styles["font-weight"]! : "400"} options={WEIGHTS.filter(([n]) => !font || font.weights.includes(Number(n)) || n === one.styles["font-weight"]).map(([value, label]) => ({ value, label: `${label}` }))} onChange={(to) => styles({ "font-weight": to })} />,
+								<ui.select key="weight" style={pick} label="Weight" value={chosen("font-weight", WEIGHTS.some(([n]) => n === one.styles["font-weight"]) ? one.styles["font-weight"]! : "400")} options={opts("font-weight", WEIGHTS.filter(([n]) => families.size > 1 || !font || font.weights.includes(Number(n)) || n === one.styles["font-weight"]).map(([value, label]) => ({ value, label: `${label}` })))} onChange={onPick("font-weight", (to) => styles({ "font-weight": to }))} />,
 								field("font-size", "Font size", { icon: "icons/font-size.svg" }),
 							)}
 							{pair("lines", field("line-height", "Line height", { icon: "icons/line-height.svg" }), field("letter-spacing", "Letter spacing", { icon: "icons/letter-spacing.svg" }))}
 							<ui.box style={{ flexDirection: "row", gap: 6 }}>
-								<ui.box style={{ flex: 1, minWidth: 0 }}>{choice("Alignment", one.styles["text-align"] === "start" ? "left" : one.styles["text-align"] === "end" ? "right" : (one.styles["text-align"] ?? "left"), ALIGNS, (to) => styles({ "text-align": to }))}</ui.box>
-								{iconPress("icons/italic.svg", one.styles["font-style"] === "italic" ? "Upright" : "Italic", () => styles({ "font-style": one.styles["font-style"] === "italic" ? null : "italic" }), { size: 28, on: one.styles["font-style"] === "italic", role: "radio" })}
+								<ui.box style={{ flex: 1, minWidth: 0 }}>{choice("Alignment", chosen("text-align", one.styles["text-align"] === "start" ? "left" : one.styles["text-align"] === "end" ? "right" : (one.styles["text-align"] ?? "left")), ALIGNS, (to) => styles({ "text-align": to }))}</ui.box>
+								{iconPress("icons/italic.svg", italic ? "Upright" : "Italic", () => styles({ "font-style": italic ? null : "italic" }), { size: 28, on: italic, role: "radio" })}
 							</ui.box>
 							{pair(
 								"case",
-								words("Case", one.styles["text-transform"] && one.styles["text-transform"] !== "none" ? one.styles["text-transform"] : "none", CASES, (to) => styles({ "text-transform": to === "none" ? null : to })),
-								words("Line", (one.styles["text-decoration-line"] ?? "none").split(" ")[0] ?? "none", LINES, (to) => styles({ "text-decoration-line": to === "none" ? null : to })),
+								words("Case", chosen("text-transform", one.styles["text-transform"] && one.styles["text-transform"] !== "none" ? one.styles["text-transform"] : "none"), CASES, (to) => styles({ "text-transform": to === "none" ? null : to })),
+								words("Line", chosen("text-decoration-line", (one.styles["text-decoration-line"] ?? "none").split(" ")[0] ?? "none"), LINES, (to) => styles({ "text-decoration-line": to === "none" ? null : to })),
 							)}
-							{colorRow(t, "color", "Text color", one.styles.color ?? "")}
-							{contrastNote(one)}
+							{colorRow(t, "color", "Text color", one.styles.color ?? "", { mixed: differ("color") })}
+							{many ? null : contrastNote(one)}
 						</ui.box>,
 					)
 				: null}
-			{section("Fill", fillRows(t, one.styles["background-color"] ?? "", one.styles["background-image"] ?? ""))}
-			{section(
+			{many && sel.items.every((i) => BOOLEAN_KINDS.has(i.kind)) ? booleanRows(s) : null}
+			{drawn ? vectorRows(t, sel, one) : null}
+			{drawn ? null : section("Fill", fillRows(t, one.styles["background-color"] ?? "", one.styles["background-image"] ?? "", differ("background-color") || differ("background-image")))}
+			{drawn ? null : section(
 				"Stroke",
 				<ui.box style={{ gap: 8 }}>
-					{colorRow(t, "border-top-color", "Stroke color", stroked ? (one.styles["border-top-color"] ?? "") : "")}
+					{colorRow(t, "border-top-color", "Stroke color", stroked ? (one.styles["border-top-color"] ?? "") : "", { mixed: differ("border-top-color") })}
 					{pair(
 						"stroke",
 						propField({
 							id: `${one.id}-border-width`,
 							icon: "icons/stroke.svg",
-							value: stroked ? shown("border-top-width", one.styles["border-top-width"]) : "",
+							value: differ("border-top-width") ? MIXED : stroked ? shown("border-top-width", one.styles["border-top-width"]) : "",
 							name: "Stroke width",
 							onSubmit: (t) => {
 								const width = typed("border-width", t);
 								styles(width === null || parseFloat(width) === 0 ? { "border-width": null, "border-style": null } : { "border-width": width, "border-style": stroked ? one.styles["border-top-style"]! : "solid" });
 							},
 						}),
-						<ui.select key="stroke-style" style={pick} label="Stroke style" value={stroked ? (one.styles["border-top-style"] ?? "solid") : "solid"} options={["solid", "dashed", "dotted", "double"].map((x) => ({ value: x, label: x[0]!.toUpperCase() + x.slice(1) }))} onChange={(to) => styles({ "border-style": to, ...(stroked ? {} : { "border-width": "1px" }) })} />,
+						<ui.select key="stroke-style" style={pick} label="Stroke style" value={chosen("border-top-style", stroked ? (one.styles["border-top-style"] ?? "solid") : "solid")} options={opts("border-top-style", ["solid", "dashed", "dotted", "double"].map((x) => ({ value: x, label: x[0]!.toUpperCase() + x.slice(1) })))} onChange={(to) => to !== MIXED && styles({ "border-style": to, ...(stroked ? {} : { "border-width": "1px" }) })} />,
 					)}
 					<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-						<ui.box style={{ flex: 1, minWidth: 0 }}>{propField({ id: `${one.id}-radius`, icon: "icons/radius.svg", value: mixed ? "Mixed" : corners[0]!, name: "Corner radius", onSubmit: (t) => set("border-radius", t) })}</ui.box>
+						<ui.box style={{ flex: 1, minWidth: 0 }}>{propField({ id: `${one.id}-radius`, icon: "icons/radius.svg", value: mixed ? MIXED : corners[0]!, name: "Corner radius", onSubmit: (t) => set("border-radius", t) })}</ui.box>
 						{iconPress("icons/corners.svg", v.prop === "corners" ? "One radius for every corner" : "A radius for each corner", () => void ((v.prop = v.prop === "corners" ? "" : "corners"), bump()), { size: 28, on: v.prop === "corners" || mixed, role: "radio" })}
 					</ui.box>
 					{v.prop === "corners" || mixed
@@ -884,19 +984,20 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 					{pair(
 						"looks",
 						field("opacity", "Opacity", { icon: "icons/opacity.svg" }),
-						<ui.select key="blend" style={pick} label="Blend mode" value={one.styles["mix-blend-mode"] || "normal"} options={BLENDS.map((b) => ({ value: b, label: b === "normal" ? "Normal blend" : blendName(b) }))} onChange={(to) => styles({ "mix-blend-mode": to === "normal" ? null : to })} />,
+						<ui.select key="blend" style={pick} label="Blend mode" value={chosen("mix-blend-mode", one.styles["mix-blend-mode"] || "normal")} options={opts("mix-blend-mode", BLENDS.map((b) => ({ value: b, label: b === "normal" ? "Normal blend" : blendName(b) })))} onChange={(to) => to !== MIXED && styles({ "mix-blend-mode": to === "normal" ? null : to })} />,
 					)}
 					{shadowRows(t, one.styles["box-shadow"] ?? "")}
 					{pair(
 						"blurs",
-						propField({ id: `${one.id}-blur`, icon: "icons/blur.svg", value: blurOf(one.styles.filter) ? String(blurOf(one.styles.filter)) : "", name: "Blur", onSubmit: (x) => styles({ filter: parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
-						propField({ id: `${one.id}-backdrop`, icon: "icons/backdrop.svg", value: blurOf(one.styles["backdrop-filter"]) ? String(blurOf(one.styles["backdrop-filter"])) : "", name: "Backdrop blur", onSubmit: (x) => styles({ "backdrop-filter": parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
+						propField({ id: `${one.id}-blur`, icon: "icons/blur.svg", value: differ("filter") ? MIXED : blurOf(one.styles.filter) ? String(blurOf(one.styles.filter)) : "", name: "Blur", onSubmit: (x) => styles({ filter: parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
+						propField({ id: `${one.id}-backdrop`, icon: "icons/backdrop.svg", value: differ("backdrop-filter") ? MIXED : blurOf(one.styles["backdrop-filter"]) ? String(blurOf(one.styles["backdrop-filter"])) : "", name: "Backdrop blur", onSubmit: (x) => styles({ "backdrop-filter": parseFloat(x) > 0 ? `blur(${parseFloat(x)}px)` : null }) }),
 					)}
 				</ui.box>,
 				<ui.box style={{ flexDirection: "row", gap: 2 }}>
 					{iconPress("plus", "Add a shadow", () => keepStyles(t, { "box-shadow": shadowsCss([...parseShadows(one.styles["box-shadow"] ?? ""), { x: 0, y: 4, blur: 12, spread: 0, color: "#00000026", inset: false }]) }), { size: 24 })}
 				</ui.box>,
 			)}
+			{link(w, sel, one, ids, edit)}
 			{section(
 				"Any CSS",
 				<ui.box style={{ gap: 6 }}>
@@ -917,7 +1018,239 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 					<ui.text style={{ ...small, flexShrink: 1 }}>Enter applies a field. An empty value takes the style off.</ui.text>
 				</ui.box>,
 			)}
+			{many ? null : handoff(w, s, sel.frame, one, v)}
 		</ui.box>
+	);
+}
+
+/** What combines into one drawing: boxes, ellipses and drawings. */
+const BOOLEAN_KINDS = new Set<Kind>(["box", "row", "column", "grid", "vector"]);
+const BOOLEANS = [
+	["union", "icons/union.svg", "Union (Alt+Shift+U)"],
+	["subtract", "icons/subtract.svg", "Subtract (Alt+Shift+S)"],
+	["intersect", "icons/intersect.svg", "Intersect (Alt+Shift+I)"],
+	["exclude", "icons/exclude.svg", "Exclude (Alt+Shift+X)"],
+] as const;
+
+/** Shapes selected: combined into one drawing, as Figma's booleans. */
+function booleanRows(s: Session): Child {
+	return section(
+		"Boolean",
+		<ui.box style={{ flexDirection: "row", gap: 2 }}>
+			{BOOLEANS.map(([how, icon, name]) => iconPress(icon, name, () => act(() => stage(s, "boolean", how)), { size: 28 }))}
+		</ui.box>,
+	);
+}
+
+/** Drawings selected: their fill, their stroke and its width, kept by the canvas on each shape that paints; and their points. */
+function vectorRows(t: Target, sel: Extract<Selection, { kind: "element" }>, one: Picked): Child {
+	const { s } = t;
+	const paint = (prop: "fill" | "stroke" | "stroke-width", value: string | null, live = false) => (live ? previewCall(s, "paint", sel.frame, t.ids, prop, value, true) : act(async () => (await previewed(s), stage(s, "paint", sel.frame, t.ids, prop, value, false))));
+	const of = (k: "fill" | "stroke" | "strokeWidth") => sel.items.map((i) => i.paints?.[k] ?? "none");
+	const differs = (k: "fill" | "stroke" | "strokeWidth") => new Set(of(k)).size > 1;
+	const shownPaint = (v: string) => (v === "none" ? "" : v);
+	const width = one.paints?.strokeWidth ?? "0px";
+	return (
+		<ui.box key="vector">
+			{section(
+				"Fill",
+				colorRow(t, "fill", "Fill", shownPaint(one.paints?.fill ?? "none"), { none: true, mixed: differs("fill"), apply: { live: (css) => paint("fill", css, true), commit: (css) => paint("fill", css ?? "none") } }),
+			)}
+			{section(
+				"Stroke",
+				<ui.box style={{ gap: 8 }}>
+					{colorRow(t, "stroke", "Stroke", shownPaint(one.paints?.stroke ?? "none"), { none: true, mixed: differs("stroke"), apply: { live: (css) => paint("stroke", css, true), commit: (css) => paint("stroke", css ?? "none") } })}
+					{propField({
+						id: `${one.id}-stroke-width`,
+						icon: "icons/stroke.svg",
+						value: differs("strokeWidth") ? MIXED : parseFloat(width) > 0 && one.paints?.stroke !== "none" ? shown("stroke-width", width) : "",
+						name: "Stroke width",
+						onSubmit: (x) => {
+							const n = parseFloat(x);
+							if (!Number.isFinite(n) || n < 0) return;
+							paint("stroke-width", `${n}px`);
+							// A width given to a drawing with no stroke gives it one to show.
+							if (n > 0 && sel.items.some((i) => i.paints?.stroke === "none")) paint("stroke", "#1e1e1e");
+						},
+					})}
+				</ui.box>,
+			)}
+			{sel.items.length === 1
+				? section(
+						"Vector",
+						<ui.box style={{ gap: 6 }}>
+							<ui.button label="Edit points" icon="icons/vector.svg" kind="secondary" size="sm" disabled={!one.points} onClick={() => act(() => stage(s, "editPoints"))} style={{ alignSelf: "flex-start" }} />
+							<ui.text style={{ ...small, flexShrink: 1 }}>{one.points ? "Or double-click it on the canvas. Drag a point or its handles (Alt: one alone), click the line to add one, Delete takes one off, Enter keeps it." : "Its points are edited where it's one path: combine its shapes into one first."}</ui.text>
+						</ui.box>,
+					)
+				: null}
+		</ui.box>
+	);
+}
+
+/** What the element is of a component: its main (named, and its instances put from it), an instance of one, or part of one. */
+function componentRows(s: Session, sel: Extract<Selection, { kind: "element" }>, one: Picked): Child {
+	const c = one.component;
+	if (one.partOf && !c) {
+		const part = one.partOf;
+		return (
+			<ui.box key="part-of" style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, padding: "0 12px 10px" }}>
+				<ui.icon icon="icons/instance.svg" style={{ width: 14, height: 14, color: "violet", flexShrink: 0, marginTop: 1 }} />
+				<ui.text style={{ ...small, flex: 1, flexShrink: 1 }}>{`Part of an instance of ${part.name}: its texts, styles and icons change here; what it holds, in the main.`}</ui.text>
+				<ui.pressable label={`Go to the main of ${part.name}`} onClick={() => act(() => goToMain(s, part.id))} style={{ flexShrink: 0, padding: "0 4px", borderRadius: 4, hover: { backgroundColor: "hover" } }}>
+					<ui.text style={{ fontSize: 11.5, color: "accent", fontWeight: 500 }}>Main</ui.text>
+				</ui.pressable>
+			</ui.box>
+		);
+	}
+	if (!c) return null;
+	const count = componentList(s).find((x) => x.id === c.id)?.instances ?? 0;
+	if (c.main) {
+		return section(
+			"Component",
+			<ui.box style={{ gap: 8 }}>
+				{propField({ id: `${c.id}-name`, icon: "icons/component.svg", value: c.name, name: "The component's name", onSubmit: (t) => void (t.trim() && act(() => stage(s, "renameComponent", c.id, t))) })}
+				<ui.text style={{ ...small, flexShrink: 1 }}>{count ? `${count} instance${count === 1 ? "" : "s"} follow it: what changes here changes in them, but for what was changed in each.` : "Its main: instances of it follow what changes here. Duplicate or copy it to make one."}</ui.text>
+				<ui.box style={{ flexDirection: "row", gap: 6 }}>
+					<ui.button label="Insert an instance" kind="secondary" size="sm" onClick={() => act(() => stage(s, "insertInstance", sel.frame, c.id, one.id))} />
+				</ui.box>
+			</ui.box>,
+		);
+	}
+	return section(
+		"Instance",
+		<ui.box style={{ gap: 8 }}>
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+				<ui.icon icon="icons/instance.svg" style={{ width: 14, height: 14, color: "violet", flexShrink: 0 }} />
+				<ui.text style={{ fontSize: 12.5, fontWeight: 500, flex: 1, ...line }}>{c.name}</ui.text>
+				{c.gone ? null : iconPress("icons/target.svg", "Go to main component", () => act(() => goToMain(s, c.id)), { size: 26 })}
+			</ui.box>
+			<ui.text style={{ ...small, flexShrink: 1, ...(c.gone ? { color: "amber" } : {}) }}>{c.gone ? "Its main component was deleted: detach it to make it a plain copy." : "It follows its main. Its texts, styles and icons change here and stay its own."}</ui.text>
+			<ui.box style={{ flexDirection: "row", gap: 6 }}>
+				{c.gone ? null : <ui.button label="Reset" kind="secondary" size="sm" onClick={() => act(() => stage(s, "instances", sel.frame, [one.id], "reset"))} />}
+				<ui.button label="Detach" kind="ghost" size="sm" onClick={() => act(() => stage(s, "instances", sel.frame, [one.id], "detach"))} />
+			</ui.box>
+		</ui.box>,
+	);
+}
+
+const TRIGGERS = [
+	["click", "On click"],
+	["hover", "On hover"],
+	["press", "On press"],
+	["after", "After a delay"],
+	["key", "On a key"],
+] as const;
+const TRANSITIONS = [
+	["instant", "Instant"],
+	["dissolve", "Dissolve"],
+	["smart", "Smart animate"],
+	["move-in", "Move in"],
+	["move-out", "Move out"],
+	["push", "Push"],
+	["slide-in", "Slide in"],
+	["slide-out", "Slide out"],
+] as const;
+const DIRECTIONS = [
+	["left", "icons/arrow-left.svg", "Going left"],
+	["right", "icons/arrow-right.svg", "Going right"],
+	["up", "icons/arrow-up.svg", "Going up"],
+	["down", "icons/arrow-down.svg", "Going down"],
+] as const;
+const EASINGS = [
+	["ease-out", "Ease out"],
+	["ease-in", "Ease in"],
+	["ease-in-out", "Ease in and out"],
+	["linear", "Linear"],
+	["ease-in-back", "Ease in back"],
+	["ease-out-back", "Ease out back"],
+	["ease-in-out-back", "Ease in and out back"],
+	["spring", "Spring"],
+] as const;
+/** What a link's transition may be written as, beside its own names (the canvas reads it the same). */
+const ALIASES: Record<string, string> = { "": "instant", none: "instant", fade: "dissolve", "smart-animate": "smart", move: "move-in", slide: "slide-in" };
+const LINK_ATTRS = ["data-goto", "data-trigger", "data-transition", "data-duration", "data-easing"] as const;
+
+/** An element's link as played, to set: where it goes, on what, and by which transition, how long and how eased. */
+function link(w: Work, sel: Extract<Selection, { kind: "element" }>, one: Picked, ids: string[], edit: (operations: unknown[]) => void): Child {
+	const set = (attrs: Record<string, string | null>) => edit(ids.map((id) => ({ op: "set_attr", id, attrs })));
+	const l: Link | null = one.link ?? null;
+	const here = w.frames.find((f) => f.id === sel.frame);
+	const pageOf = (f: { page: string }) => (w.pages.length > 1 && f.page !== here?.page ? ` · ${w.pages.find((p) => p.id === f.page)?.title ?? ""}` : "");
+	const options = [{ value: "", label: "No link" }, { value: "back", label: "Back, the way it came" }, ...w.frames.map((f) => ({ value: f.id, label: `To ${f.title}${f.id === sel.frame ? " (this frame, again)" : pageOf(f)}` }))];
+	const target = !l ? "" : l.to.trim() === "back" ? "back" : (w.frames.find((f) => f.id === l.to.trim().replace(/^#/, "")) ?? w.frames.find((f) => f.title.toLowerCase() === l.to.trim().toLowerCase()))?.id ?? l.to;
+	if (l && !options.some((o) => o.value === target)) options.push({ value: target, label: `To "${l.to}", no frame of that name` });
+	const goes = (
+		<ui.select
+			key="goto"
+			style={pick}
+			label="Where it goes as it's played"
+			value={target}
+			options={options}
+			onChange={(to) => set(to ? { "data-goto": to } : Object.fromEntries(LINK_ATTRS.map((a) => [a, null])))}
+		/>
+	);
+	if (!l) return section("Prototype", <ui.box style={{ gap: 8 }}>{goes}</ui.box>);
+
+	const trig = l.trigger.trim();
+	const on = trig.toLowerCase().startsWith("after:") ? "after" : trig.toLowerCase().startsWith("key:") ? "key" : TRIGGERS.some(([t]) => t === trig.toLowerCase()) ? trig.toLowerCase() : "click";
+	const [, name = "", way] = /^(.*?)(?:-(left|right|up|down))?$/.exec(l.transition.trim().toLowerCase()) ?? [];
+	const kind = ALIASES[name] ?? name;
+	const known = TRANSITIONS.some(([t]) => t === kind);
+	const moves = ["move-in", "move-out", "push", "slide-in", "slide-out"].includes(kind);
+	const dir = way ?? "left";
+	const ms = l.duration.trim() || "300";
+	const easing = l.easing.trim().toLowerCase().replace(/\s+/g, "") || "ease-out";
+	const timed = (to: string) => ({ "data-transition": to, "data-duration": ms.replace(/\s*ms$/i, ""), "data-easing": easing });
+	const trigger = (
+		<ui.select
+			key="trigger"
+			style={pick}
+			label="What sets it off"
+			value={on}
+			options={TRIGGERS.map(([value, label]) => ({ value, label }))}
+			onChange={(to) => set({ "data-trigger": to === "click" ? null : to === "after" ? "after:800" : to === "key" ? "key:Enter" : to })}
+		/>
+	);
+	const detail =
+		on === "after"
+			? propField({ id: `${one.id}-after`, letter: "ms", value: trig.slice(6).trim().replace(/ms$/i, ""), name: "Its delay, in milliseconds", onSubmit: (t) => Number.isFinite(parseFloat(t)) && set({ "data-trigger": `after:${Math.max(0, Math.round(parseFloat(t)))}` }) })
+			: on === "key"
+				? propField({ id: `${one.id}-key`, icon: "keyboard", value: trig.slice(4).trim(), name: "Its key: Enter, Escape, ArrowRight, a, Space…", onSubmit: (t) => t.trim() && set({ "data-trigger": `key:${t.trim()}` }) })
+				: null;
+	const transition = (
+		<ui.select
+			key="transition"
+			style={pick}
+			label="Its transition"
+			value={known ? kind : l.transition}
+			options={[...TRANSITIONS.map(([value, label]) => ({ value, label })), ...(known ? [] : [{ value: l.transition, label: `"${l.transition}", not one there is` }])]}
+			onChange={(to) => set(to === "instant" ? { "data-transition": null, "data-duration": null, "data-easing": null } : timed(["move-in", "move-out", "push", "slide-in", "slide-out"].includes(to) ? `${to}-${dir}` : to))}
+		/>
+	);
+	const timing =
+		known && kind !== "instant"
+			? pair(
+					"timing",
+					propField({ id: `${one.id}-duration`, letter: "ms", value: ms.replace(/\s*ms$/i, ""), name: "How long it takes, in milliseconds", onSubmit: (t) => Number.isFinite(parseFloat(t)) && set({ "data-duration": String(Math.max(0, Math.min(10000, Math.round(parseFloat(t))))) }) }),
+					<ui.select
+						key="easing"
+						style={pick}
+						label="Its easing"
+						value={easing}
+						options={[...EASINGS.map(([value, label]) => ({ value, label })), ...(EASINGS.some(([e]) => e === easing) ? [] : [{ value: easing, label: easing.startsWith("cubic-bezier") ? "Its own curve" : `"${easing}", not one there is` }])]}
+						onChange={(to) => set({ "data-easing": to })}
+					/>,
+				)
+			: null;
+	return section(
+		"Prototype",
+		<ui.box style={{ gap: 8 }}>
+			{goes}
+			{detail ? pair("trigger", trigger, detail) : trigger}
+			{moves ? pair("transition", transition, choice("Which way it goes", dir, DIRECTIONS, (d) => set({ "data-transition": `${kind}-${d}` }))) : transition}
+			{timing}
+		</ui.box>,
 	);
 }
 
@@ -935,6 +1268,44 @@ function contrastNote(one: Picked): Child {
 			<ui.text style={{ ...small, color: ratio >= need ? "text3" : "amber" }}>{`Contrast ${ratio.toFixed(2)}:1 on its ground${ratio >= need ? "" : `: ${need}:1 reads for everyone`}`}</ui.text>
 		</ui.box>
 	);
+}
+
+/** What an element is taken on as: its code to paste (its CSS rule, its HTML), and its export as a vector or a picture. */
+function handoff(w: Work, s: Session, frame: string, one: Picked, v: View): Child[] {
+	// Copied only once it's of the element as the inspector shows it: a style just changed is in it.
+	const { code: c, fresh, error } = code(s, frame, one.id, JSON.stringify([one.styles, one.inline, one.text, one.classes, one.w, one.h]));
+	const copy = (text: string, what: string) => {
+		ui.copy(text);
+		ui.toast(`Copied its ${what}`);
+	};
+	return [
+		section(
+			"Code",
+			c ? (
+				<ui.box style={{ gap: 6 }}>
+					<ui.source key={`css-${frame}-${one.id}`} text={c.css} language="css" style={{ maxHeight: 240 }} />
+					{error ? <ui.text style={{ ...small, color: "amber", flexShrink: 1 }}>{`Its styles changed, and couldn't be read again: ${error}`}</ui.text> : null}
+				</ui.box>
+			) : (
+				<ui.text style={{ ...small, flexShrink: 1, color: error ? "amber" : "text3" }}>{error ? `Its styles couldn't be read: ${error}` : "Reading its styles…"}</ui.text>
+			),
+			// Over the code, as Figma's Dev Mode has them: where they are whatever length the code grows to.
+			c ? (
+				<ui.box style={{ flexDirection: "row", gap: 6 }}>
+					<ui.button label="Copy CSS" icon="copy" kind="secondary" size="sm" disabled={!fresh} onClick={() => copy(c.css, "CSS")} />
+					<ui.button label="Copy HTML" icon="copy" kind="secondary" size="sm" disabled={!fresh} onClick={() => copy(c.html, "HTML")} />
+				</ui.box>
+			) : null,
+		),
+		section(
+			"Export",
+			<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+				<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "png", one.id)} />
+				<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "svg", one.id)} />
+				<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, frame, "copy-svg", one.id)} />
+			</ui.box>,
+		),
+	];
 }
 
 /** Where the element is in its frame: each of what holds it, to select instead. */
@@ -970,24 +1341,40 @@ const formats = [
 
 /** While a text is edited on the canvas: styles for the part of it that's selected there. */
 function formatting(s: Session, v: View): Child {
+	const open = v.swatches === "format-color";
+	const toggle = () => {
+		v.swatches = open ? "" : "format-color";
+		v.pick = null;
+		bump();
+	};
+	const frame = s.sel?.frame;
+	const tok = frame ? tokens(s, frame) : null;
 	return (
 		<ui.box key="formatting" style={{ gap: 8, padding: 10, borderRadius: "card", backgroundColor: "accentSoft" }}>
 			<ui.text style={{ fontSize: 12, color: "text2" }}>Editing its text. Select a part of it on the canvas to style it.</ui.text>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
 				{formats.map(([name, command, icon]) => iconPress(icon, name, () => act(() => stage(s, "format", command)), { size: 28 }))}
-				<ui.box style={{ flex: 1, minWidth: 80, marginLeft: 6 }}>
-					{propField({
-						id: "format-color",
-						icon: "palette",
-						value: v.color,
-						name: "A color for it: #e2572c",
-						onSubmit: (t) => {
-							v.color = t;
-							if (t.trim()) act(() => stage(s, "format", "foreColor", typed("color", t)));
-						},
-					})}
-				</ui.box>
+				<ui.box style={{ flex: 1 }} />
+				<ui.pressable label={open ? "Close the text color's picker" : "Pick a color for it"} tooltip="A color for the part selected" role="button" checked={open} onClick={toggle} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", backgroundColor: "field", hover: { boxShadow: "inset 0 0 0 1px border" }, checked: { boxShadow: "inset 0 0 0 1px accent" } }}>
+					{swatch(v.color || "#000000", { size: 18 })}
+					<ui.text style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{v.color ? v.color.slice(0, 7).toUpperCase() : "Color"}</ui.text>
+				</ui.pressable>
 			</ui.box>
+			{open
+				? picker({
+						key: "format-color",
+						value: v.color || "#000000",
+						v,
+						palette: tok?.list ?? [],
+						vars: tok?.vars,
+						solid: true,
+						live: (css) => void stage(s, "format", "foreColor", css).catch(() => {}),
+						commit: (css) => {
+							v.color = css;
+							act(() => stage(s, "format", "foreColor", css));
+						},
+					})
+				: null}
 			<ui.box style={{ flexDirection: "row", gap: 6 }}>
 				<ui.button label="Done" kind="primary" size="sm" onClick={() => act(() => stage(s, "endText", true))} />
 				<ui.button label="Plain again" kind="ghost" size="sm" onClick={() => act(() => stage(s, "format", "removeFormat"))} />

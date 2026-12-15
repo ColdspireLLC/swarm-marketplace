@@ -106,6 +106,34 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
   the same. Don't start a second design for more of the same product;
   `swarm design copy --from DESIGN` brings another design's pages in.
 
+## Components
+
+What repeats (a button, a card, a nav bar, a list row) is a
+**component**: draw it once, `design_edit` with `make_component {id,
+name}`, then place it with `insert_instance {component, parent | before
+| after}` (or `duplicate` it: a copy of a main is an instance). An
+instance follows its main: change the main and every instance changes,
+on any page, keeping what was changed in each (`set_text`, `set_style`,
+`set_icon` on its parts are its own). What an instance holds is the
+main's: add, remove or move parts in the main, or `detach` the instance
+first. `design_read` lists the components and marks mains and
+instances; `reset_instance` puts an instance back as its main. Build a
+screen's repeated parts as components before the third copy, so a
+change the user asks for is one edit.
+
+## Shapes and drawings
+
+A logo mark, a blob, a badge's cut-out, a chart's area: draw it as an
+inline `<svg>` with a `viewBox` and a `<path>`, placed like any element.
+To make one of shapes, place the shapes (boxes with their `border-radius`,
+ellipses, other drawings) where they overlap and `design_edit` with
+`boolean {ids: [first, …], how}`: `union`, `subtract` (the first less
+the rest), `intersect` or `exclude`. They become one `<svg>` path where
+the first was, filled as it was, curves exact; change its fill, stroke
+and `stroke-width` with `set_style` on the svg. The user draws them too:
+the pen (P), the pencil (Shift+P), a drawing's points edited with a
+double click, and the booleans in the menu and the inspector.
+
 ## Motion and interaction
 
 - **Animation**: CSS transitions and `@keyframes`, and SVG's own
@@ -133,9 +161,27 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
   physics toy), draw a still of it in the markup too.
 - **Links between frames**: `data-goto="Checkout"` on any element (a
   frame's title or id) goes to that frame when it's clicked in play;
-  `data-goto="back"` goes back. From a script: `design.goto("Checkout")`
-  and `design.back()`. Draw a flow as one frame per screen, linked, and
-  the user clicks through it from the first; the camera follows.
+  `data-goto="back"` goes back, the way it came. From a script:
+  `design.goto("Checkout")` and `design.back()`. Draw a flow as one
+  frame per screen, linked, and the user clicks through it from the
+  first; the camera follows.
+- **Transitions**, as a prototype's: `data-transition` on the link,
+  `instant` when left out: `dissolve`; `smart` (smart animate: what both
+  frames have of the same `data-name`, else the same id, moves, sizes
+  and recolours from where it was, its text reflowing and changed
+  words cross-fading, and the rest fades; duplicate the
+  frame with `design_layout` and change the copy, and its ids match);
+  or `move-in`, `move-out`, `push`, `slide-in`, `slide-out`, each
+  `-left`, `-right`, `-up` or `-down`, the way it moves (`push-left`
+  goes forward; back comes `push-right` by itself). `data-duration`
+  in ms (300) and `data-easing` (`ease-out`, `ease-in-out`, `linear`,
+  `ease-out-back`, `spring`, `cubic-bezier(…)`); from a script,
+  `design.goto("Checkout", {transition: "smart", duration: 400})`.
+  A link to a frame on another page goes there by its transition too.
+  `data-trigger` for other than a click: `hover`, `press`, `after:800`
+  (ms after the frame shows), `key:Escape`. With reduced motion, each
+  is instant. `design_play` says which went and what a smart animate
+  matched.
 - **States side by side, or played**: draw states (empty, loading,
   error, filled) as frames of their own when the user should compare
   them (`design_layout`'s `duplicate` as the start); make them one
@@ -219,7 +265,7 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 | `design_create` | a new design, as this thread's |
 | `design_open` | take a design from the library |
 | `design_frame` | draw a frame from HTML, or replace one's document (`frame`); `page` for the page it goes on |
-| `design_read` | a frame's outline with ids; `format: "html"`; `styles` of elements |
+| `design_read` | a frame's outline with ids; `format: "html"`; `styles` of elements; `format: "css"` an element's CSS rule |
 | `design_edit` | operations on elements, all or none |
 | `design_layout` | a frame's name, place, size (`height: "fit"`), `page`, `duplicate`, `delete`; `rename_design` |
 | `swarm design copy` | another design's pages (`--page`) or frames into this one, onto pages of the same titles |
@@ -228,11 +274,13 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 | `design_comments` | list, `reply`, `resolve`, add |
 | `design_icons` | find icons by a word, to place with `insert_icon` |
 | `design_asset` | add a picture file, named `asset:NAME` |
-| `design_export` | a frame as PNG, PDF or HTML in the thread's folder; `prototype`: every frame as one page that plays |
+| `design_export` | a frame as PNG, SVG, PDF or HTML in the thread's folder, or an `element` as PNG or SVG; `prototype`: every frame as one page that plays |
 
 `design_edit`'s operations: `set_text`, `set_style`, `set_attr`,
 `insert_html`, `replace_html`, `delete`, `move`, `duplicate`,
-`add_css`, `set_css`, `add_font`, `insert_icon`, `set_icon`, `set_tweaks` (`{tweaks: […]}`, the
+`add_css`, `set_css`, `add_font`, `insert_icon`, `set_icon`,
+`make_component`, `insert_instance`, `detach`, `reset_instance`,
+`boolean`, `set_tweaks` (`{tweaks: […]}`, the
 frame's tweaks replaced) and `set_tweak` (`{id, value}`). A script is an
 element of its own (`#e7 script` in the outline): change it with
 `replace_html`.
@@ -243,5 +291,11 @@ When asked to build what was designed, `design_export` the frame as
 HTML (or `design_read` with `format: "html"`) and build it in the
 project's own stack and components: the frame says what it should look
 like and how it behaves, not how the code is written. Its scripts are a
-prototype's: rewrite them in the project's way. Check the built screen
-against the frame's picture, and its behaviour against `design_play`.
+prototype's: rewrite them in the project's way. `design_read` with
+`format: "css"` gives an element's own CSS, as the user's Copy CSS
+does. Check the built screen against the frame's picture, and its
+behaviour against `design_play`.
+
+For Figma or Illustrator, export as SVG: its texts stay text and its
+boxes shapes, gradients and shadows as theirs. What SVG can't draw as
+the frame does (a backdrop blur, a mask) the export says.

@@ -1,0 +1,2468 @@
+// What a frame becomes for the tools it's taken to: an SVG of a frame or
+// of one of its elements, a vector drawing Figma, Illustrator or a
+// browser opens (its texts texts, its boxes shapes, its gradients
+// gradients), made by walking the laid-out boxes and texts of the frame's
+// document; and an element's CSS and HTML, to paste into code. This file
+// is JavaScript, loaded as text after stage.txt (engine.ts) and evaluated
+// in the canvas's page, never in the plugin's engine; it builds on the
+// stage's own parts (window.__design.__parts).
+(() => {
+	"use strict";
+	const design = window.__design;
+	if (!design || !design.__parts || design.svg) return;
+	const { awake, frame, elOf, finished, INERT, HANDLER } = design.__parts;
+
+	const SVGNS = "http://www.w3.org/2000/svg";
+	const XLINK = "http://www.w3.org/1999/xlink";
+	const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+	const px = (v) => parseFloat(v) || 0;
+	/** A number as an attribute has it: two decimals at most. */
+	const num = (v) => {
+		const r = Math.round(v * 100) / 100;
+		return r === 0 ? "0" : String(r);
+	};
+	const xml = (s) =>
+		String(s)
+			.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;");
+	function attrs(a) {
+		let s = "";
+		for (const k in a) {
+			const v = a[k];
+			if (v === undefined || v === null || v === "" || v === false) continue;
+			s += ` ${k}="${typeof v === "number" ? num(v) : xml(v)}"`;
+		}
+		return s;
+	}
+	/** An element's markup: what it holds is markup already. */
+	const tag = (name, a, inner) => `<${name}${attrs(a)}${inner === undefined ? "/>" : `>${inner}</${name}>`}`;
+
+	/** A list split at its top level, outside parentheses and quotes: at commas (a background's layers), or at spaces (a shadow's parts). */
+	function split(s, by) {
+		const out = [];
+		let depth = 0;
+		let quote = "";
+		let cur = "";
+		for (let i = 0; i < s.length; i++) {
+			const ch = s[i];
+			if (quote) {
+				cur += ch;
+				if (ch === "\\" && i + 1 < s.length) cur += s[++i];
+				else if (ch === quote) quote = "";
+				continue;
+			}
+			if (ch === '"' || ch === "'") quote = ch;
+			else if (ch === "(") depth++;
+			else if (ch === ")") depth--;
+			else if (depth === 0 && (by === "," ? ch === "," : /\s/.test(ch))) {
+				if (cur.trim()) out.push(cur.trim());
+				cur = "";
+				continue;
+			}
+			cur += ch;
+		}
+		if (cur.trim()) out.push(cur.trim());
+		return out;
+	}
+
+	/** A length or place as computed, of the length it's a part of: 10px, 50%, calc(100% - 10px). */
+	function lp(v, of) {
+		v = String(v || "").trim();
+		if (v.startsWith("calc(")) {
+			let t = 0;
+			for (const m of v.slice(5, -1).matchAll(/([+-]?)\s*([\d.]+)(%|px)/g)) {
+				const n = (m[1] === "-" ? -1 : 1) * Number(m[2]);
+				t += m[3] === "%" ? (n / 100) * of : n;
+			}
+			return t;
+		}
+		if (v.endsWith("%")) return (parseFloat(v) / 100) * of;
+		return parseFloat(v) || 0;
+	}
+
+	// ---- colors ----
+
+	let pixel = null;
+	/** A color as SVG paints it: its sRGB channels, hex and alpha; null where nothing shows. */
+	function color(c) {
+		c = String(c || "").trim().toLowerCase();
+		if (!c || c === "transparent" || c === "none" || c === "currentcolor") return null;
+		let r;
+		let g;
+		let b;
+		let a = 1;
+		let m;
+		if ((m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/.exec(c))) {
+			[r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])];
+			if (m[4] !== undefined) a = m[5] ? Number(m[4]) / 100 : Number(m[4]);
+		} else if ((m = /^color\(srgb\s+([\d.e+-]+)\s+([\d.e+-]+)\s+([\d.e+-]+)(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/.exec(c))) {
+			[r, g, b] = [m[1] * 255, m[2] * 255, m[3] * 255];
+			if (m[4] !== undefined) a = m[5] ? Number(m[4]) / 100 : Number(m[4]);
+		} else if ((m = /^#([0-9a-f]{3,8})$/.exec(c))) {
+			let h = m[1];
+			if (h.length <= 4) h = [...h].map((x) => x + x).join("");
+			[r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+			if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255;
+		} else {
+			// Another space (oklch, lab, display-p3, a name): the browser's own conversion, on a pixel.
+			if (!pixel) {
+				const cv = document.createElement("canvas");
+				cv.width = cv.height = 1;
+				pixel = cv.getContext("2d", { willReadFrequently: true });
+			}
+			pixel.clearRect(0, 0, 1, 1);
+			pixel.fillStyle = "#000";
+			pixel.fillStyle = c;
+			pixel.fillRect(0, 0, 1, 1);
+			const d = pixel.getImageData(0, 0, 1, 1).data;
+			[r, g, b] = [d[0], d[1], d[2]];
+			a = d[3] / 255;
+		}
+		if (!(a > 0.001)) return null;
+		const clamp = (n) => Math.round(Math.max(0, Math.min(255, n)));
+		[r, g, b] = [clamp(r), clamp(g), clamp(b)];
+		const h = (n) => n.toString(16).padStart(2, "0");
+		return { r, g, b, hex: `#${h(r)}${h(g)}${h(b)}`, a: Math.round(Math.min(1, a) * 1000) / 1000 };
+	}
+	/** A fill's or a stroke's color, its opacity beside it. */
+	const paintOf = (c, k = "fill") => (c ? { [k]: c.hex, [`${k}-opacity`]: c.a < 1 ? c.a : undefined } : { [k]: "none" });
+
+	// ---- boxes ----
+
+	/** An element's border box in the document, with its borders' and padding's widths. */
+	function boxOf(x, cs, r) {
+		return {
+			x: r.left + x.sx,
+			y: r.top + x.sy,
+			w: r.width,
+			h: r.height,
+			bt: px(cs.borderTopWidth),
+			br: px(cs.borderRightWidth),
+			bb: px(cs.borderBottomWidth),
+			bl: px(cs.borderLeftWidth),
+			pt: px(cs.paddingTop),
+			pr: px(cs.paddingRight),
+			pb: px(cs.paddingBottom),
+			pl: px(cs.paddingLeft),
+		};
+	}
+	const inset = (b, t, r, bo, l) => ({ x: b.x + l, y: b.y + t, w: Math.max(0, b.w - l - r), h: Math.max(0, b.h - t - bo) });
+	const paddingBox = (b) => inset(b, b.bt, b.br, b.bb, b.bl);
+	const contentBox = (b) => inset(b, b.bt + b.pt, b.br + b.pr, b.bb + b.pb, b.bl + b.pl);
+	const grown = (b, d) => ({ x: b.x - d, y: b.y - d, w: b.w + 2 * d, h: b.h + 2 * d });
+
+	/** Its corners' radii, [horizontal, vertical] from the top left clockwise, scaled down together where they'd overlap, as CSS does. */
+	function radiiOf(cs, w, h) {
+		const one = (p) => {
+			const [a, b = a] = cs.getPropertyValue(p).trim().split(/\s+/);
+			return [lp(a, w), lp(b, h)];
+		};
+		const r = [one("border-top-left-radius"), one("border-top-right-radius"), one("border-bottom-right-radius"), one("border-bottom-left-radius")];
+		const f = Math.min(1, w / (r[0][0] + r[1][0]) || 1, w / (r[3][0] + r[2][0]) || 1, h / (r[0][1] + r[3][1]) || 1, h / (r[1][1] + r[2][1]) || 1);
+		return r.map(([a, b]) => [a * f, b * f]);
+	}
+	/** The radii of a box inside another, by how far in each side is. */
+	const shrink = (R, t, r, b, l) => [
+		[Math.max(0, R[0][0] - l), Math.max(0, R[0][1] - t)],
+		[Math.max(0, R[1][0] - r), Math.max(0, R[1][1] - t)],
+		[Math.max(0, R[2][0] - r), Math.max(0, R[2][1] - b)],
+		[Math.max(0, R[3][0] - l), Math.max(0, R[3][1] - b)],
+	];
+	const grow = (R, d) => R.map(([a, b]) => [a > 0 ? Math.max(0, a + d) : 0, b > 0 ? Math.max(0, b + d) : 0]);
+	const square = (R) => R.every(([a, b]) => a < 0.01 || b < 0.01);
+	const even = (R) => R.every(([a, b]) => Math.abs(a - R[0][0]) < 0.01 && Math.abs(b - R[0][1]) < 0.01);
+	const arc = (r, ex, ey) => (r[0] > 0.01 && r[1] > 0.01 ? `A${num(r[0])} ${num(r[1])} 0 0 1 ${num(ex)} ${num(ey)}` : r[0] > 0.01 || r[1] > 0.01 ? `L${num(ex)} ${num(ey)}` : "");
+	/** A box with its corners rounded, as a path's data. */
+	function pathOf(b, R) {
+		const { x, y, w, h } = b;
+		const [tl, tr, br, bl] = R;
+		return `M${num(x + tl[0])} ${num(y)}H${num(x + w - tr[0])}${arc(tr, x + w, y + tr[1])}V${num(y + h - br[1])}${arc(br, x + w - br[0], y + h)}H${num(x + bl[0])}${arc(bl, x, y + h - bl[1])}V${num(y + tl[1])}${arc(tl, x + tl[0], y)}Z`;
+	}
+	/** A box with its corners rounded, as the simplest shape that draws it: a rect where it can be one. */
+	function shape(b, R, a) {
+		if (square(R)) return tag("rect", { x: b.x, y: b.y, width: b.w, height: b.h, ...a });
+		if (even(R)) return tag("rect", { x: b.x, y: b.y, width: b.w, height: b.h, rx: R[0][0], ry: Math.abs(R[0][1] - R[0][0]) > 0.01 ? R[0][1] : undefined, ...a });
+		return tag("path", { d: pathOf(b, R), ...a });
+	}
+
+	// ---- what the drawing defines ----
+
+	const uid = (x, kind) => `${x.prefix}${kind}${++x.n}`;
+	const def = (x, markup) => void x.defs.push(markup);
+	/** Says what the SVG couldn't draw as the frame does, once for each kind, counting the elements. */
+	const note = (x, what) => x.notes.set(what, (x.notes.get(what) || 0) + 1);
+	function clipTo(x, b, R) {
+		const id = uid(x, "clip");
+		def(x, tag("clipPath", { id }, shape(b, R, {})));
+		return `url(#${id})`;
+	}
+
+	// ---- gradients ----
+
+	/** A gradient's stops, each a color and a place on its line from 0 to 1: the places left out spread evenly between those given, as CSS does. */
+	function stopsOf(parts, len) {
+		const s = [];
+		for (const p of parts) {
+			const toks = split(p, " ");
+			// A lone place is a hint of where the middle of two colors is: drawn as the even middle.
+			if (toks.length === 1 && !CSS.supports("color", toks[0])) continue;
+			const at = (v) => (v === undefined ? null : v.endsWith("%") ? parseFloat(v) / 100 : v.endsWith("deg") ? parseFloat(v) / 360 : v.endsWith("turn") ? parseFloat(v) : px(v) / (len || 1));
+			s.push({ c: toks[0], at: at(toks[1]) });
+			if (toks[2] !== undefined) s.push({ c: toks[0], at: at(toks[2]) });
+		}
+		if (!s.length) return s;
+		if (s[0].at === null) s[0].at = 0;
+		if (s[s.length - 1].at === null) s[s.length - 1].at = Math.max(1, ...s.map((p) => p.at ?? 0));
+		let most = -Infinity;
+		for (const p of s) if (p.at !== null) most = p.at = Math.max(most, p.at);
+		for (let i = 1; i < s.length; i++) {
+			if (s[i].at !== null) continue;
+			let j = i;
+			while (s[j].at === null) j++;
+			const from = s[i - 1].at;
+			for (let k = i; k < j; k++) s[k].at = from + ((s[j].at - from) * (k - i + 1)) / (j - i + 1);
+		}
+		return s;
+	}
+
+	/** SVG's stops for a gradient's: a transparent one takes its neighbours' colors, as CSS's premultiplied blend shows it, never a grey. */
+	function stopTags(s) {
+		const out = [];
+		s.forEach((p, i) => {
+			const c = color(p.c);
+			const at = Math.round(p.at * 10000) / 10000;
+			if (c) return out.push(tag("stop", { offset: at, "stop-color": c.hex, "stop-opacity": c.a < 1 ? c.a : undefined }));
+			const before = i > 0 ? color(s[i - 1].c) : null;
+			const after = i < s.length - 1 ? color(s[i + 1].c) : null;
+			for (const n of before && after && before.hex !== after.hex ? [before, after] : [before || after]) out.push(tag("stop", { offset: at, "stop-color": n ? n.hex : "#000000", "stop-opacity": 0 }));
+		});
+		return out.join("");
+	}
+
+	/** Stops past the line's ends, or of a repeating gradient: the line made to span them, and the stops placed again on it. */
+	function spanned(s, repeat) {
+		const lo = repeat ? s[0].at : Math.min(0, s[0].at);
+		const hi = repeat ? s[s.length - 1].at : Math.max(1, s[s.length - 1].at);
+		if (hi - lo < 1e-6) return { lo: 0, hi: 1, s };
+		return { lo, hi, s: s.map((p) => ({ c: p.c, at: (p.at - lo) / (hi - lo) })) };
+	}
+
+	const ANGLE = /^([-\d.]+)(deg|grad|rad|turn)$/;
+	const degrees = (m) => (m[2] === "deg" ? Number(m[1]) : m[2] === "turn" ? m[1] * 360 : m[2] === "rad" ? (m[1] * 180) / Math.PI : m[1] * 0.9);
+
+	/** A CSS gradient as an SVG paint server over a tile: its url, or null where SVG has none (a conic one, drawn as a picture instead). */
+	function gradient(x, g, t) {
+		const m = /^(repeating-)?(linear|radial|conic)-gradient\(([\s\S]*)\)$/.exec(g.trim());
+		if (!m) return null;
+		const repeat = !!m[1];
+		const kind = m[2];
+		const parts = split(m[3], ",");
+		const first = split(parts[0] || "", " ")[0] || "";
+		let lead = CSS.supports("color", first) ? "" : parts.shift();
+		// The space colors blend in is the browser's to choose; SVG blends in sRGB.
+		lead = (lead || "").replace(/(^|\s)in\s+[\w-]+(\s+(shorter|longer|increasing|decreasing)\s+hue)?/, "").trim();
+		const id = uid(x, "grad");
+		if (kind === "linear") {
+			let ang = 180;
+			const a = ANGLE.exec(lead);
+			if (a) ang = degrees(a);
+			else if (lead.startsWith("to ")) {
+				const s = lead.slice(3).split(/\s+/);
+				const hz = s.includes("left") ? -1 : s.includes("right") ? 1 : 0;
+				const vt = s.includes("top") ? -1 : s.includes("bottom") ? 1 : 0;
+				ang = (Math.atan2(hz * (vt ? t.h : 1), -vt * (hz ? t.w : 1)) * 180) / Math.PI;
+			}
+			const rad = (ang * Math.PI) / 180;
+			const sx = Math.sin(rad);
+			const sy = -Math.cos(rad);
+			const len = Math.abs(t.w * Math.sin(rad)) + Math.abs(t.h * Math.cos(rad));
+			const stops = stopsOf(parts, len);
+			if (!stops.length) return null;
+			const sp = spanned(stops, repeat);
+			const cx = t.x + t.w / 2;
+			const cy = t.y + t.h / 2;
+			const at = (k) => [cx + sx * len * (k - 0.5), cy + sy * len * (k - 0.5)];
+			const [x1, y1] = at(sp.lo);
+			const [x2, y2] = at(sp.hi);
+			def(x, tag("linearGradient", { id, gradientUnits: "userSpaceOnUse", x1, y1, x2, y2, spreadMethod: repeat ? "repeat" : undefined }, stopTags(sp.s)));
+			return `url(#${id})`;
+		}
+		if (kind === "radial") {
+			let shapeOf = "ellipse";
+			let size = [];
+			let at = "50% 50%";
+			const i = lead.search(/(^|\s)at\s/);
+			if (i >= 0) {
+				at = lead.slice(i).replace(/^\s*at\s+/, "");
+				lead = lead.slice(0, i).trim();
+			}
+			for (const tk of lead.split(/\s+/).filter(Boolean)) {
+				if (tk === "circle" || tk === "ellipse") shapeOf = tk;
+				else size.push(tk);
+			}
+			if (size.length === 1 && /\d/.test(size[0])) shapeOf = "circle";
+			const place = placeOf(at);
+			const cx = t.x + lp(place[0], t.w);
+			const cy = t.y + lp(place[1], t.h);
+			const dl = cx - t.x;
+			const dr = t.x + t.w - cx;
+			const dt = cy - t.y;
+			const db = t.y + t.h - cy;
+			const keyword = size.length === 1 && !/\d/.test(size[0]) ? size[0] : !size.length ? "farthest-corner" : "";
+			let rx;
+			let ry;
+			const corners = [Math.hypot(dl, dt), Math.hypot(dr, dt), Math.hypot(dl, db), Math.hypot(dr, db)];
+			if (keyword === "closest-side") [rx, ry] = shapeOf === "circle" ? Array(2).fill(Math.min(dl, dr, dt, db)) : [Math.min(dl, dr), Math.min(dt, db)];
+			else if (keyword === "farthest-side") [rx, ry] = shapeOf === "circle" ? Array(2).fill(Math.max(dl, dr, dt, db)) : [Math.max(dl, dr), Math.max(dt, db)];
+			else if (keyword === "closest-corner") [rx, ry] = shapeOf === "circle" ? Array(2).fill(Math.min(...corners)) : [Math.min(dl, dr) * Math.SQRT2, Math.min(dt, db) * Math.SQRT2];
+			else if (keyword) [rx, ry] = shapeOf === "circle" ? Array(2).fill(Math.max(...corners)) : [Math.max(dl, dr) * Math.SQRT2, Math.max(dt, db) * Math.SQRT2];
+			else if (shapeOf === "circle") rx = ry = lp(size[0], Math.hypot(t.w, t.h) / Math.SQRT2);
+			else [rx, ry] = [lp(size[0], t.w), lp(size[1] ?? size[0], t.h)];
+			if (!(rx > 0) || !(ry > 0)) return null;
+			const stops = stopsOf(parts, rx);
+			if (!stops.length) return null;
+			const sp = spanned(stops.map((p) => ({ c: p.c, at: Math.max(0, p.at) })), repeat);
+			const r = rx * sp.hi;
+			const squash = Math.abs(ry - rx) > 0.01 ? `translate(${num(cx)} ${num(cy)}) scale(1 ${+(ry / rx).toFixed(5)}) translate(${num(-cx)} ${num(-cy)})` : undefined;
+			const stopsAt = sp.lo > 0 ? sp.s.map((p) => ({ c: p.c, at: sp.lo + p.at * (1 - sp.lo) })) : sp.s;
+			def(x, tag("radialGradient", { id, gradientUnits: "userSpaceOnUse", cx, cy, r, gradientTransform: squash, spreadMethod: repeat ? "repeat" : undefined }, stopTags(stopsAt)));
+			return `url(#${id})`;
+		}
+		return null;
+	}
+
+	/** A place as CSS writes it (50% 0%, left top, right 10px bottom), as its horizontal and vertical parts. */
+	function placeOf(v) {
+		const k = { left: "0%", center: "50%", right: "100%", top: "0%", bottom: "100%" };
+		const toks = String(v || "").trim().split(/\s+/).filter(Boolean);
+		if (toks.length === 4) {
+			const [a, b, c, d] = toks;
+			const side = (s, len) => (s === "right" || s === "bottom" ? `calc(100% - ${len})` : len);
+			return a === "top" || a === "bottom" ? [side(c, d), side(a, b)] : [side(a, b), side(c, d)];
+		}
+		if (toks.length === 1) return toks[0] === "top" || toks[0] === "bottom" ? ["50%", k[toks[0]]] : [k[toks[0]] ?? toks[0], "50%"];
+		let [a, b] = toks;
+		if (a === "top" || a === "bottom" || b === "left" || b === "right") [a, b] = [b, a];
+		return [k[a] ?? a, k[b] ?? b];
+	}
+
+	/** A conic gradient, which SVG has no paint for, drawn as a picture of the tile at twice its size. */
+	function conic(x, g, t) {
+		const m = /^(repeating-)?conic-gradient\(([\s\S]*)\)$/.exec(g.trim());
+		const probe = document.createElement("canvas").getContext("2d");
+		if (!m || !probe.createConicGradient) return null;
+		const parts = split(m[2], ",");
+		const first = split(parts[0] || "", " ")[0] || "";
+		let lead = CSS.supports("color", first) ? "" : parts.shift();
+		lead = lead.replace(/(^|\s)in\s+[\w-]+(\s+\w+\s+hue)?/, "").trim();
+		let from = 0;
+		let at = "50% 50%";
+		const fm = /from\s+(\S+)/.exec(lead);
+		if (fm && ANGLE.test(fm[1])) from = degrees(ANGLE.exec(fm[1]));
+		const am = /(?:^|\s)at\s+(.+)$/.exec(lead);
+		if (am) at = am[1];
+		const k = Math.min(2, 4096 / Math.max(t.w, t.h, 1));
+		const cv = document.createElement("canvas");
+		cv.width = Math.max(1, Math.round(t.w * k));
+		cv.height = Math.max(1, Math.round(t.h * k));
+		const c = cv.getContext("2d");
+		const place = placeOf(at);
+		const cg = c.createConicGradient(((from - 90) * Math.PI) / 180, lp(place[0], cv.width), lp(place[1], cv.height));
+		const stops = stopsOf(parts, 1);
+		if (!stops.length) return null;
+		for (const s of stops) {
+			const col = color(s.c);
+			cg.addColorStop(Math.max(0, Math.min(1, s.at)), col ? `rgba(${col.r},${col.g},${col.b},${col.a})` : "rgba(0,0,0,0)");
+		}
+		c.fillStyle = cg;
+		c.fillRect(0, 0, cv.width, cv.height);
+		return cv.toDataURL("image/png");
+	}
+
+	// ---- backgrounds ----
+
+	const boxFor = (b, k) => (k === "content-box" ? contentBox(b) : k === "padding-box" ? paddingBox(b) : b);
+	const radiiFor = (b, R, k) => (k === "content-box" ? shrink(R, b.bt + b.pt, b.br + b.pr, b.bb + b.pb, b.bl + b.pl) : k === "padding-box" ? shrink(R, b.bt, b.br, b.bb, b.bl) : R);
+	const URL_RE = /^url\(\s*(['"]?)([\s\S]*?)\1\s*\)$/;
+	const image = (href, t) => tag("image", { x: t.x, y: t.y, width: t.w, height: t.h, preserveAspectRatio: "none", "xlink:href": href });
+
+	/** A layer's tile: its size from background-size, of the area it's placed in, and the picture's own size where it has one. */
+	function tileSize(s, area, nat) {
+		const iw = nat ? nat.w : 0;
+		const ih = nat ? nat.h : 0;
+		const ratio = iw && ih ? iw / ih : 0;
+		if (s === "cover" || s === "contain") {
+			if (!ratio) return { w: area.w, h: area.h };
+			const k = (s === "cover" ? Math.max : Math.min)(area.w / iw, area.h / ih);
+			return { w: iw * k, h: ih * k };
+		}
+		const [a = "auto", b = "auto"] = String(s || "auto").split(/\s+/);
+		let w = a === "auto" ? null : lp(a, area.w);
+		let h = b === "auto" ? null : lp(b, area.h);
+		if (w === null && h === null) [w, h] = [iw || area.w, ih || area.h];
+		else if (w === null) w = ratio ? h * ratio : iw || area.w;
+		else if (h === null) h = ratio ? w / ratio : ih || area.h;
+		return { w, h };
+	}
+	function repeatOf(v) {
+		if (v === "repeat-x") return { x: true, y: false };
+		if (v === "repeat-y") return { x: false, y: true };
+		const [a, b = a] = String(v || "repeat").split(/\s+/);
+		return { x: a !== "no-repeat", y: b !== "no-repeat" };
+	}
+	/** A tile repeated across a box, or along one side only: a pattern too large to repeat the other way. */
+	function pattern(x, t, rep, clip, inner) {
+		const id = uid(x, "pat");
+		const w = rep.x ? t.w : t.w + clip.w + Math.abs(t.x - clip.x) + 1;
+		const h = rep.y ? t.h : t.h + clip.h + Math.abs(t.y - clip.y) + 1;
+		def(x, tag("pattern", { id, patternUnits: "userSpaceOnUse", x: t.x, y: t.y, width: w, height: h }, inner));
+		return `url(#${id})`;
+	}
+
+	/** The layers of an element's background-image, the bottom one first: gradients as SVG's, pictures as images, each in its box and clipped to its clip box. */
+	function layers(x, cs, b, R, out, over) {
+		if (!cs.backgroundImage || cs.backgroundImage === "none") return;
+		const list = split(cs.backgroundImage, ",");
+		const at = (v, i) => {
+			const l = split(v || "", ",");
+			return l.length ? l[i % l.length] : "";
+		};
+		for (let i = list.length - 1; i >= 0; i--) {
+			const one = list[i];
+			const clipK = at(cs.backgroundClip, i);
+			// One clipped to the text is the text's paint (textPaint).
+			if (clipK === "text") continue;
+			const area = boxFor(b, at(cs.backgroundOrigin, i) || "padding-box");
+			const clip = over || boxFor(b, clipK || "border-box");
+			const clipR = over ? [[0, 0], [0, 0], [0, 0], [0, 0]] : radiiFor(b, R, clipK);
+			const u = URL_RE.exec(one);
+			const nat = u ? x.images.get(u[2]) : null;
+			if (u && !nat) {
+				note(x, "a background picture that isn't in the design, left out");
+				continue;
+			}
+			const size = tileSize(at(cs.backgroundSize, i), area, nat);
+			if (!(size.w > 0.01) || !(size.h > 0.01)) continue;
+			const t = { x: area.x + lp(at(cs.backgroundPositionX, i), area.w - size.w), y: area.y + lp(at(cs.backgroundPositionY, i), area.h - size.h), w: size.w, h: size.h };
+			const rep = repeatOf(at(cs.backgroundRepeat, i));
+			const covers = t.x <= clip.x + 0.5 && t.y <= clip.y + 0.5 && t.x + t.w >= clip.x + clip.w - 0.5 && t.y + t.h >= clip.y + clip.h - 0.5;
+			// A tile that covers the clip box is drawn once, whether it repeats or not.
+			const once = (!rep.x && !rep.y) || covers;
+			let href = u ? u[2] : null;
+			if (!u && /conic-gradient\(/.test(one)) {
+				href = conic(x, one, once ? t : { x: 0, y: 0, w: t.w, h: t.h });
+				if (!href) {
+					note(x, "a conic gradient, left out");
+					continue;
+				}
+				note(x, "a conic gradient, drawn as a picture (SVG has none)");
+			}
+			if (href) {
+				if (once) out.push(tag("g", { "clip-path": clipTo(x, clip, clipR) }, image(href, t)));
+				else out.push(shape(clip, clipR, { fill: pattern(x, t, rep, clip, image(href, { x: 0, y: 0, w: t.w, h: t.h })) }));
+				continue;
+			}
+			if (once) {
+				const paint = gradient(x, one, t);
+				if (!paint) continue;
+				if (covers) out.push(shape(clip, clipR, { fill: paint }));
+				else out.push(tag("g", { "clip-path": clipTo(x, clip, clipR) }, tag("rect", { x: t.x, y: t.y, width: t.w, height: t.h, fill: paint })));
+				continue;
+			}
+			const paint = gradient(x, one, { x: 0, y: 0, w: t.w, h: t.h });
+			if (paint) out.push(shape(clip, clipR, { fill: pattern(x, t, rep, clip, tag("rect", { width: t.w, height: t.h, fill: paint })) }));
+		}
+	}
+
+	// ---- shadows and borders ----
+
+	/** A list of shadows as computed: each its color, offsets, blur and spread, and whether it's inside the box. */
+	function shadowsOf(v) {
+		if (!v || v === "none") return [];
+		return split(v, ",")
+			.map((s) => {
+				const toks = split(s, " ");
+				const lens = toks.filter((t) => /^-?[\d.]/.test(t)).map(px);
+				const c = color(toks.find((t) => t !== "inset" && !/^-?[\d.]/.test(t)) || "");
+				return { inset: toks.includes("inset"), dx: lens[0] || 0, dy: lens[1] || 0, blur: lens[2] || 0, spread: lens[3] || 0, c };
+			})
+			.filter((s) => s.c);
+	}
+	const HARD = "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0";
+	const tint = (c) => `0 0 0 0 ${+(c.r / 255).toFixed(4)} 0 0 0 0 ${+(c.g / 255).toFixed(4)} 0 0 0 0 ${+(c.b / 255).toFixed(4)} 0 0 0 ${c.a} 0`;
+	/**
+	 * A box's shadows as one filter on its shape, laid out as Figma writes its drop and inner shadows, so it
+	 * takes them back as effects: each the shape's alpha, spread, moved, blurred, cut to outside the shape
+	 * (or inside, for an inner one) and tinted. With source, the shape is drawn over its drop shadows and
+	 * under its inner ones; without, the shadows alone, for a box that has no fill of its own.
+	 */
+	function shadowFilter(x, list, region, source) {
+		const id = uid(x, "shadow");
+		let f = tag("feFlood", { "flood-opacity": 0, result: "bg" });
+		let prev = "bg";
+		let n = 0;
+		const add = (s) => {
+			const k = ++n;
+			f += tag("feColorMatrix", { in: "SourceAlpha", type: "matrix", values: HARD, result: `hard${k}` });
+			if (s.spread) f += tag("feMorphology", { radius: Math.abs(s.spread), operator: s.spread > 0 === !s.inset ? "dilate" : "erode", in: "SourceAlpha" });
+			f += tag("feOffset", { dx: s.dx || undefined, dy: s.dy || undefined });
+			if (s.blur) f += tag("feGaussianBlur", { stdDeviation: s.blur / 2 });
+			f += s.inset ? tag("feComposite", { in2: `hard${k}`, operator: "arithmetic", k2: -1, k3: 1 }) : tag("feComposite", { in2: `hard${k}`, operator: "out" });
+			f += tag("feColorMatrix", { type: "matrix", values: tint(s.c) });
+			f += tag("feBlend", { mode: "normal", in2: prev, result: `fx${k}` });
+			prev = `fx${k}`;
+		};
+		// CSS draws the first of a list on top: the last goes down first.
+		list.filter((s) => !s.inset).reverse().forEach(add);
+		if (source) {
+			f += tag("feBlend", { mode: "normal", in: "SourceGraphic", in2: prev, result: "shape" });
+			prev = "shape";
+		}
+		list.filter((s) => s.inset).reverse().forEach(add);
+		def(x, tag("filter", { id, x: region.x, y: region.y, width: region.w, height: region.h, filterUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, f));
+		return `url(#${id})`;
+	}
+	/** How far a box's shadows reach past it. */
+	const reach = (list) => list.reduce((m, s) => Math.max(m, Math.abs(s.dx) + Math.abs(s.dy) + s.blur * 1.5 + Math.max(0, s.spread)), 0) + 2;
+
+	/** A box's borders: one stroke where every side is alike, else each side by itself. */
+	function bordersOf(cs, b) {
+		const side = (s, w) => ({ w, s: cs[`border${s}Style`], c: color(cs[`border${s}Color`]) });
+		const sides = { t: side("Top", b.bt), r: side("Right", b.br), b: side("Bottom", b.bb), l: side("Left", b.bl) };
+		const shown = (d) => d.w > 0 && !!d.c && d.s !== "none" && d.s !== "hidden";
+		const list = Object.values(sides);
+		if (!list.some(shown)) return null;
+		const t = sides.t;
+		const alike = list.every((d) => shown(d) && d.w === t.w && d.s === t.s && d.c.hex === t.c.hex && d.c.a === t.c.a);
+		return { uniform: alike ? t : null, sides, shown };
+	}
+	function strokeOf(d) {
+		return { ...paintOf(d.c, "stroke"), "stroke-width": d.w };
+	}
+
+	// ---- dashed and dotted lines, where Chromium puts their dashes ----
+
+	const BROKEN = new Set(["dashed", "dotted"]);
+	/** The scale Chromium draws at for the PNG export and on a HiDPI screen: a border's dashes are laid out in its pixels, so their sizes and gaps are that screen's. */
+	const DSF = 2;
+	/** Chromium's gap between dashes (SelectBestDashGap): of the two numbers of dashes nearest the gap asked, the one whose gap is nearer, so a line starts and ends on a dash, and a loop closes on one. */
+	function bestGap(L, dash, gap, closed) {
+		const lo = Math.floor((L + gap) / (dash + gap));
+		const loGap = (L - lo * dash) / (closed ? lo : lo - 1);
+		const hiGap = (L - (lo + 1) * dash) / (closed ? lo + 1 : lo);
+		return hiGap <= 0 || Math.abs(loGap - gap) < Math.abs(hiGap - gap) ? loGap : hiGap;
+	}
+	/** A dash's length and its gap's, in device pixels, by the line's thickness: three times it and twice it, or twice and once from 3 pixels. */
+	const dashOf = (T) => (T >= 3 ? [T * 2, T] : [T * 3, T * 2]);
+	/**
+	 * What a straight side of a border draws, along it from its top or left end, in CSS pixels: its dashes, and its
+	 * dots, round ones by their centres and a thin line's square ones as dashes.
+	 */
+	function sideMarks(len, w, style) {
+		const T = w * DSF;
+		const L = len * DSF;
+		const dashes = [];
+		const dots = [];
+		const back = (v) => v / DSF;
+		if (style === "dotted" && T > 3) {
+			// Round dots: the line is drawn in by half a dot at each end, which the dots' round ends reach out to.
+			if (L < 2 * T) dots.push(back(T / 2));
+			else for (let c = T / 2, step = bestGap(L, T, T, false) + T - 0.01; c <= L - T / 2 + 1e-6; c += step) dots.push(back(c));
+		} else if (style === "dotted") {
+			// A thin line's dots are squares: one at each end, the rest centred between them, a dot apart.
+			if (L <= 2 * T) dashes.push([0, len]);
+			else {
+				dashes.push([0, back(T)], [back(L - T), len]);
+				const inner = L - 2 * T;
+				const n = Math.floor((inner - T) / (2 * T)) + 1;
+				const off = T + (inner - (2 * n - 1) * T) / 2;
+				for (let k = 0; k < n; k++) dashes.push([back(off + 2 * k * T), back(off + 2 * k * T + T)]);
+			}
+		} else {
+			const [dash, gap] = dashOf(T);
+			if (L <= dash * 2) dashes.push([0, len]);
+			else for (let a = 0, step = dash + bestGap(L, dash, gap, false); a < L - 1e-6; a += step) dashes.push([back(a), back(Math.min(a + dash, L))]);
+		}
+		return { dashes, dots };
+	}
+	/** One side of a box's border, dashed or dotted, as one path of its marks: the side runs the box's whole length, corners and all, as Chromium draws it. */
+	function sideTag(b, k, d) {
+		const across = k === "t" || k === "b";
+		const len = across ? b.w : b.h;
+		const at = k === "t" ? b.y : k === "b" ? b.y + b.h - d.w : k === "l" ? b.x : b.x + b.w - d.w;
+		const { dashes, dots } = sideMarks(len, d.w, d.s);
+		let path = "";
+		for (const [a, z] of dashes) path += across ? `M${num(b.x + a)} ${num(at)}H${num(b.x + z)}V${num(at + d.w)}H${num(b.x + a)}Z` : `M${num(at)} ${num(b.y + a)}H${num(at + d.w)}V${num(b.y + z)}H${num(at)}Z`;
+		const r = d.w / 2;
+		for (const c of dots) {
+			const [cx, cy] = across ? [b.x + c, at + r] : [at + r, b.y + c];
+			path += `M${num(cx - r)} ${num(cy)}a${num(r)} ${num(r)} 0 1 0 ${num(2 * r)} 0a${num(r)} ${num(r)} 0 1 0 ${num(-2 * r)} 0Z`;
+		}
+		return path ? tag("path", { d: path, ...paintOf(d.c) }) : "";
+	}
+	/** A quarter ellipse as Skia keeps it, a conic of weight √½ from its start through the corner to its end, at a point along it from 0 to 1. */
+	function conicAt([a, c, z], t) {
+		const u = 1 - t;
+		const k = 2 * Math.SQRT1_2 * t * u;
+		const den = u * u + k + t * t;
+		return [(u * u * a[0] + k * c[0] + t * t * z[0]) / den, (u * u * a[1] + k * c[1] + t * t * z[1]) / den];
+	}
+	/** A conic cut as Skia's measure cuts it (SkContourMeasure): halved while its middle strays over half a pixel from the chord's, each piece measured as its chord. */
+	function chords(conic, t0, p0, t1, p1, out) {
+		const tm = (t0 + t1) / 2;
+		const pm = conicAt(conic, tm);
+		if (t1 - t0 > 2 ** -20 && Math.max(Math.abs(pm[0] - (p0[0] + p1[0]) / 2), Math.abs(pm[1] - (p0[1] + p1[1]) / 2)) > 0.5) {
+			chords(conic, t0, p0, tm, pm, out);
+			chords(conic, tm, pm, t1, p1, out);
+		} else out.push({ conic, t0, t1, len: Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) });
+	}
+	/**
+	 * A rounded rectangle's outline as Skia measures it, in device pixels: from the top side's start clockwise, its
+	 * sides as lines and its corners as the chords of their conics. Chromium lays a loop's dashes out along this.
+	 */
+	function loopOf(b, R) {
+		const { x, y, w, h } = b;
+		const [tl, tr, br, bl] = R;
+		const segs = [];
+		const line = (a, z) => {
+			const len = Math.hypot(z[0] - a[0], z[1] - a[1]);
+			if (len > 0) segs.push({ a, z, len });
+		};
+		const arc = (a, c, z, r) => {
+			if (r[0] < 0.01 || r[1] < 0.01) return;
+			const list = [];
+			chords([a, c, z], 0, a, 1, z, list);
+			for (const piece of list) segs.push({ ...piece, r });
+		};
+		line([x + tl[0], y], [x + w - tr[0], y]);
+		arc([x + w - tr[0], y], [x + w, y], [x + w, y + tr[1]], tr);
+		line([x + w, y + tr[1]], [x + w, y + h - br[1]]);
+		arc([x + w, y + h - br[1]], [x + w, y + h], [x + w - br[0], y + h], br);
+		line([x + w - br[0], y + h], [x + bl[0], y + h]);
+		arc([x + bl[0], y + h], [x, y + h], [x, y + h - bl[1]], bl);
+		line([x, y + h - bl[1]], [x, y + tl[1]]);
+		arc([x, y + tl[1]], [x, y], [x + tl[0], y], tl);
+		let at = 0;
+		for (const sg of segs) [sg.from, at] = [at, at + sg.len];
+		return { segs, length: at };
+	}
+	/** Where a loop is at a distance along it, as Skia finds it: along the chord's share of its piece, on the curve itself. */
+	function loopAt(sg, d) {
+		const f = sg.len ? Math.min(1, Math.max(0, (d - sg.from) / sg.len)) : 0;
+		if (!sg.conic) return [sg.a[0] + (sg.z[0] - sg.a[0]) * f, sg.a[1] + (sg.z[1] - sg.a[1]) * f];
+		return conicAt(sg.conic, sg.t0 + (sg.t1 - sg.t0) * f);
+	}
+	/** A stretch of a loop, from one distance to another, as path data in CSS pixels: lines, and the corners' own arcs. */
+	function loopPart(loop, d0, d1) {
+		const pt = (p) => `${num(p[0] / DSF)} ${num(p[1] / DSF)}`;
+		let d = "";
+		for (const sg of loop.segs) {
+			const end = sg.from + sg.len;
+			if (end <= d0 || sg.from >= d1) continue;
+			if (!d) d = `M${pt(loopAt(sg, d0))}`;
+			const p = loopAt(sg, Math.min(d1, end));
+			d += sg.conic ? `A${num(sg.r[0] / DSF)} ${num(sg.r[1] / DSF)} 0 0 1 ${pt(p)}` : `L${pt(p)}`;
+		}
+		return d;
+	}
+	/**
+	 * A dashed or dotted line round a rounded box, along the border's middle, as Chromium strokes it: its dashes from
+	 * the top side's start, clockwise, spaced to close the loop on one (round dots on a thick line, a thin line's as short dashes).
+	 */
+	function loopTag(b, R, d) {
+		const loop = loopOf({ x: b.x * DSF, y: b.y * DSF, w: b.w * DSF, h: b.h * DSF }, R.map(([p, q]) => [p * DSF, q * DSF]));
+		const L = loop.length;
+		const T = d.w * DSF;
+		if (d.s === "dotted" && T > 3) {
+			let path = "";
+			const r = d.w / 2;
+			for (let at = 0, step = bestGap(L, T, T, true) + T - 0.01; at < L - 1e-6; at += step) {
+				const sg = loop.segs.find((q) => at < q.from + q.len) || loop.segs[loop.segs.length - 1];
+				const [cx, cy] = loopAt(sg, at).map((v) => v / DSF);
+				path += `M${num(cx - r)} ${num(cy)}a${num(r)} ${num(r)} 0 1 0 ${num(2 * r)} 0a${num(r)} ${num(r)} 0 1 0 ${num(-2 * r)} 0Z`;
+			}
+			return path ? tag("path", { d: path, ...paintOf(d.c) }) : "";
+		}
+		const [dash, gap] = d.s === "dotted" ? [T, T] : dashOf(T);
+		let path = "";
+		if (d.s === "dashed" && L <= dash * 2) path = loopPart(loop, 0, L) + "Z";
+		else for (let at = 0, step = dash + (d.s === "dashed" ? bestGap(L, dash, gap, true) : gap); at < L - 1e-6; at += step) path += loopPart(loop, at, Math.min(at + dash, L));
+		return path ? tag("path", { d: path, fill: "none", ...strokeOf(d) }) : "";
+	}
+	/**
+	 * Each side's part of a box's border: from its outer edge to the line from the outer corner through the inner one,
+	 * carried on past the inner corner's curve so the side's own color fills it (the ring's clip cuts off the rest).
+	 */
+	function quadsOf(b, s, innerR) {
+		const { x: X, y: Y, w: W, h: H } = b;
+		const join = (cx, cy, dx, dy, w1, w2, r) => {
+			const f = Math.min(Math.max(w1 ? (w1 + r[0]) / w1 : 1, w2 ? (w2 + r[1]) / w2 : 1), w1 ? W / 2 / w1 : Infinity, w2 ? H / 2 / w2 : Infinity);
+			return [cx + dx * w1 * f, cy + dy * w2 * f];
+		};
+		const [tl, tr, br, bl] = [
+			join(X, Y, 1, 1, s.l.w, s.t.w, innerR[0]),
+			join(X + W, Y, -1, 1, s.r.w, s.t.w, innerR[1]),
+			join(X + W, Y + H, -1, -1, s.r.w, s.b.w, innerR[2]),
+			join(X, Y + H, 1, -1, s.l.w, s.b.w, innerR[3]),
+		];
+		return {
+			t: [X, Y, X + W, Y, ...tr, ...tl],
+			r: [X + W, Y, X + W, Y + H, ...br, ...tr],
+			b: [X + W, Y + H, X, Y + H, ...bl, ...br],
+			l: [X, Y + H, X, Y, ...tl, ...bl],
+		};
+	}
+	/**
+	 * A border with dashed or dotted sides. Square corners: each side a line of its own, corner to corner, its dashes
+	 * from the top or left end. Rounded: a loop along the border's middle. Where the sides differ, each keeps to its part.
+	 */
+	function brokenBorder(x, b, R, bd) {
+		const s = bd.sides;
+		const keys = ["t", "r", "b", "l"].filter((k) => bd.shown(s[k]));
+		const one = s[keys[0]];
+		const uniform = keys.length === 4 && keys.every((k) => s[k].w === one.w && s[k].s === one.s);
+		const oneColor = keys.every((k) => s[k].c.hex === one.c.hex && s[k].c.a === one.c.a);
+		const inner = inset(b, s.t.w, s.r.w, s.b.w, s.l.w);
+		const innerR = shrink(R, s.t.w, s.r.w, s.b.w, s.l.w);
+		const quads = quadsOf(b, s, innerR);
+		const own = (k, markup) => {
+			const id = uid(x, "clip");
+			def(x, tag("clipPath", { id }, tag("polygon", { points: quads[k].map(num).join(" ") })));
+			return tag("g", { "clip-path": `url(#${id})` }, markup);
+		};
+		const plain = (k) => tag("polygon", { points: quads[k].map(num).join(" "), ...paintOf(s[k].c) });
+		if (square(R)) return keys.map((k) => (!BROKEN.has(s[k].s) ? plain(k) : uniform && oneColor ? sideTag(b, k, s[k]) : own(k, sideTag(b, k, s[k])))).join("");
+		const half = [s.t.w / 2, s.r.w / 2, s.b.w / 2, s.l.w / 2];
+		const middle = inset(b, ...half);
+		const middleR = shrink(R, ...half);
+		const loop = (k) => loopTag(middle, middleR, s[k]);
+		if (uniform && oneColor) return loop(keys[0]);
+		const parts = keys.map((k) => (BROKEN.has(s[k].s) ? own(k, loop(k)) : plain(k))).join("");
+		const id = uid(x, "clip");
+		def(x, tag("clipPath", { id }, tag("path", { d: pathOf(b, R) + pathOf(inner, innerR), "clip-rule": "evenodd" })));
+		return tag("g", { "clip-path": `url(#${id})` }, parts);
+	}
+	/** Chromium's Color::Dark and Color::Light: the color scaled to its brightest channel less, or more, a third. */
+	function shade(c, light) {
+		const made = (r, g, b) => ({ r, g, b, a: c.a, hex: "#" + [r, g, b].map((k) => k.toString(16).padStart(2, "0")).join("") });
+		const v = Math.max(c.r, c.g, c.b) / 255;
+		if (light && v === 0) return made(84, 84, 84);
+		if (!light && c.r === 255 && c.g === 255 && c.b === 255) return made(171, 171, 171);
+		const m = light ? Math.min(1, v + 0.33) / v : v ? Math.max(0, (v - 0.33) / v) : 0;
+		const ch = (k) => Math.min(255, Math.floor((k / 255) * m * 255.99998));
+		return made(ch(c.r), ch(c.g), ch(c.b));
+	}
+	/** A side's color in an inset or outset border (CalculateBorderStyleColor): the lit sides lighter, the others darker, but for a color already that dark or light. */
+	function lit(c, k, style) {
+		const darken = (k === "t" || k === "l") === (style === "inset");
+		const far = (q, v) => (q.r - v) ** 2 + (q.g - v) ** 2 + (q.b - v) ** 2;
+		if (darken) return far(c, 0) > 3 * 0x20 ** 2 ? shade(c, false) : c;
+		return far(c, 255) > 3 * (255 - 0xeb) ** 2 ? shade(c, true) : c;
+	}
+	const SHADED = new Set(["inset", "outset", "groove", "ridge"]);
+	/** A border with inset, outset, groove or ridge sides: each side solid in its lit or shaded color, a groove or a ridge as two such borders, an outer half and an inner. */
+	function shadedBorder(x, b, R, bd) {
+		const ring = (box, radii, half, outer) => {
+			const sides = {};
+			for (const [k, d] of Object.entries(bd.sides)) {
+				const style = d.s === "groove" ? (outer ? "inset" : "outset") : d.s === "ridge" ? (outer ? "outset" : "inset") : d.s;
+				const w = half && (d.s === "groove" || d.s === "ridge") ? d.w / 2 : d.w;
+				sides[k] = SHADED.has(d.s) && d.c ? { w, s: "solid", c: lit(d.c, k, style) } : { ...d, w: half ? (outer ? d.w : 0) : d.w };
+			}
+			return borderTags(x, box, radii, { sides, shown: bd.shown, uniform: null });
+		};
+		if (!Object.values(bd.sides).some((d) => bd.shown(d) && (d.s === "groove" || d.s === "ridge"))) return ring(b, R, false, true);
+		const h = (k) => (bd.sides[k].s === "groove" || bd.sides[k].s === "ridge" ? bd.sides[k].w / 2 : 0);
+		return ring(b, R, true, true) + ring(inset(b, h("t"), h("r"), h("b"), h("l")), shrink(R, h("t"), h("r"), h("b"), h("l")), true, false);
+	}
+	function borderTags(x, b, R, bd) {
+		if (Object.values(bd.sides).some((d) => bd.shown(d) && BROKEN.has(d.s))) return brokenBorder(x, b, R, bd);
+		if (Object.values(bd.sides).some((d) => bd.shown(d) && SHADED.has(d.s))) return shadedBorder(x, b, R, bd);
+		const u = bd.uniform;
+		if (u) {
+			if (u.s === "double" && u.w >= 3) {
+				const t = u.w / 3;
+				return [t / 2, u.w - t / 2].map((d) => shape(inset(b, d, d, d, d), shrink(R, d, d, d, d), { fill: "none", ...strokeOf({ ...u, w: t, s: "solid" }) })).join("");
+			}
+			const d = u.w / 2;
+			return shape(inset(b, d, d, d, d), shrink(R, d, d, d, d), { fill: "none", ...strokeOf(u) });
+		}
+		const s = bd.sides;
+		const inner = inset(b, s.t.w, s.r.w, s.b.w, s.l.w);
+		const innerR = shrink(R, s.t.w, s.r.w, s.b.w, s.l.w);
+		const drawn = Object.values(s).filter((d) => d.w > 0);
+		const c = drawn[0].c;
+		const alike = drawn.every((d) => bd.shown(d) && d.c.hex === c.hex && d.c.a === c.a);
+		const { x: X, y: Y, w: W, h: H } = b;
+		// Square corners: each side a rect of its own, as a designer draws a rule (a divider under a heading).
+		if (square(R) && alike) {
+			const rects = { t: [X, Y, W, s.t.w], b: [X, Y + H - s.b.w, W, s.b.w], l: [X, Y + s.t.w, s.l.w, H - s.t.w - s.b.w], r: [X + W - s.r.w, Y + s.t.w, s.r.w, H - s.t.w - s.b.w] };
+			return Object.keys(rects)
+				.filter((k) => s[k].w > 0)
+				.map((k) => tag("rect", { x: rects[k][0], y: rects[k][1], width: rects[k][2], height: rects[k][3], ...paintOf(c) }))
+				.join("");
+		}
+		// One color all round a rounded box: the ring between the outer and the inner edge, as one shape.
+		if (alike) return tag("path", { d: pathOf(b, R) + pathOf(inner, innerR), "fill-rule": "evenodd", ...paintOf(c) });
+		const quads = quadsOf(b, s, innerR);
+		const parts = Object.keys(quads)
+			.filter((k) => bd.shown(s[k]))
+			.map((k) => tag("polygon", { points: quads[k].map(num).join(" "), ...paintOf(s[k].c) }))
+			.join("");
+		if (square(R)) return parts;
+		const id = uid(x, "clip");
+		def(x, tag("clipPath", { id }, tag("path", { d: pathOf(b, R) + pathOf(inner, innerR), "clip-rule": "evenodd" })));
+		return tag("g", { "clip-path": `url(#${id})` }, parts);
+	}
+
+	/** An element's own box: its shadows, its background (a color, gradients, pictures), its inner shadows, its border and its outline. */
+	function paintBox(x, cs, b, R, out) {
+		const bg = color(cs.backgroundColor);
+		const clips = split(cs.backgroundClip || "border-box", ",");
+		const bgClip = clips[clips.length - 1] === "text" ? "text" : clips[clips.length - 1];
+		const fill = bgClip === "text" ? null : bg;
+		const sh = shadowsOf(cs.boxShadow);
+		const outer = sh.filter((s) => !s.inset);
+		const innerS = sh.filter((s) => s.inset);
+		const bd = bordersOf(cs, b);
+		const pictured = !!cs.backgroundImage && cs.backgroundImage !== "none";
+		const region = grown(b, reach(sh));
+		// The drop shadows go with the fill where it covers the border box; a box without one casts them alone.
+		const ride = fill && bgClip === "border-box";
+		if (outer.length && !ride) out.push(shape(b, R, { fill: "#000000", filter: shadowFilter(x, outer, region, false) }));
+		if (fill) {
+			const a = { ...paintOf(fill), filter: ride && outer.length ? shadowFilter(x, outer, region, true) : undefined };
+			if (bd && bd.uniform && bd.uniform.s === "solid" && ride && !pictured && !innerS.length) {
+				const d = bd.uniform.w / 2;
+				out.push(shape(inset(b, d, d, d, d), shrink(R, d, d, d, d), { ...a, ...strokeOf(bd.uniform) }));
+				outline(x, cs, b, R, out);
+				return;
+			}
+			out.push(shape(boxFor(b, bgClip), radiiFor(b, R, bgClip), a));
+		}
+		if (pictured) layers(x, cs, b, R, out);
+		if (innerS.length) out.push(shape(paddingBox(b), shrink(R, b.bt, b.br, b.bb, b.bl), { fill: "#000000", filter: shadowFilter(x, innerS, region, false) }));
+		if (bd) out.push(borderTags(x, b, R, bd));
+		outline(x, cs, b, R, out);
+	}
+	function outline(x, cs, b, R, out) {
+		const w = px(cs.outlineWidth);
+		const c = color(cs.outlineColor);
+		if (!w || !c || cs.outlineStyle === "none") return;
+		const style = cs.outlineStyle === "auto" ? "solid" : cs.outlineStyle;
+		if (BROKEN.has(style)) {
+			// Drawn as a border of its own, round the box it rings.
+			const o = px(cs.outlineOffset) + w;
+			const side = { w, s: style, c };
+			out.push(brokenBorder(x, grown(b, o), grow(R, o), { sides: { t: side, r: side, b: side, l: side }, shown: () => true }));
+			return;
+		}
+		const d = px(cs.outlineOffset) + w / 2;
+		out.push(shape(grown(b, d), grow(R, d), { fill: "none", ...strokeOf({ w, s: style, c }) }));
+	}
+
+	// ---- what's done to an element and all it holds ----
+
+	/** Its transform, as the matrix that moves its box in the document: translate, rotate, scale and transform, about its origin. */
+	function matrixOf(x, el, b) {
+		const r = x.moved.get(el);
+		if (!r) return null;
+		let m = new DOMMatrix();
+		if (r.translate && r.translate !== "none") {
+			const [a, c = "0px", z] = r.translate.split(/\s+/);
+			if (z && px(z)) note(x, "a 3D transform, drawn flat");
+			m = m.translate(lp(a, b.w), lp(c, b.h));
+		}
+		if (r.rotate && r.rotate !== "none") {
+			const toks = r.rotate.split(/\s+/);
+			const a = ANGLE.exec(toks[toks.length - 1]);
+			const flat = toks.length === 1 || toks[0] === "z" || (toks.length === 4 && Number(toks[0]) === 0 && Number(toks[1]) === 0);
+			if (a && flat) m = m.rotate(degrees(a) * (toks.length === 4 && Number(toks[2]) < 0 ? -1 : 1));
+			else note(x, "a 3D transform, drawn flat");
+		}
+		if (r.scale && r.scale !== "none") {
+			const [sx, sy = sx] = r.scale.split(/\s+/).map((v) => (v.endsWith("%") ? parseFloat(v) / 100 : parseFloat(v)));
+			m = m.scale(sx, sy);
+		}
+		if (r.transform && r.transform !== "none") {
+			const t = new DOMMatrix(r.transform);
+			if (!t.is2D) note(x, "a 3D transform, drawn flat");
+			m = m.multiply(new DOMMatrix([t.a, t.b, t.c, t.d, t.e, t.f]));
+		}
+		const [ox, oy] = r.origin.split(/\s+/).map(px);
+		const X = b.x + ox;
+		const Y = b.y + oy;
+		const full = new DOMMatrix().translate(X, Y).multiply(m).translate(-X, -Y);
+		return full.isIdentity ? null : full;
+	}
+	const matrixAttr = (m) => `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].map((v) => +v.toFixed(5)).join(" ")})`;
+
+	/** CSS's filter functions as SVG's filter primitives, which the Filter Effects spec defines them by, each taking what the one before made. */
+	function filterOf(x, cs) {
+		const v = cs.filter;
+		if (!v || v === "none") return null;
+		let f = "";
+		let pad = 0;
+		let prev = "SourceGraphic";
+		let n = 0;
+		const step = (name, a, inner) => {
+			const result = `f${++n}`;
+			f += tag(name, { in: prev, ...a, result }, inner);
+			prev = result;
+		};
+		const table = (fn) => ["R", "G", "B"].map((ch) => tag(`feFunc${ch}`, fn)).join("");
+		for (const [, name, arg] of v.matchAll(/([a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/g)) {
+			const amount = (d) => {
+				const a = arg.trim();
+				return a === "" ? d : a.endsWith("%") ? parseFloat(a) / 100 : parseFloat(a);
+			};
+			if (name === "blur") {
+				const r = px(arg);
+				step("feGaussianBlur", { stdDeviation: r });
+				pad += r * 3;
+			} else if (name === "brightness") step("feComponentTransfer", {}, table({ type: "linear", slope: amount(1) }));
+			else if (name === "contrast") {
+				const k = amount(1);
+				step("feComponentTransfer", {}, table({ type: "linear", slope: k, intercept: 0.5 - 0.5 * k }));
+			} else if (name === "grayscale") step("feColorMatrix", { type: "saturate", values: 1 - Math.min(1, amount(1)) });
+			else if (name === "saturate") step("feColorMatrix", { type: "saturate", values: amount(1) });
+			else if (name === "hue-rotate") step("feColorMatrix", { type: "hueRotate", values: ANGLE.test(arg.trim()) ? degrees(ANGLE.exec(arg.trim())) : 0 });
+			else if (name === "invert") {
+				const k = Math.min(1, amount(1));
+				step("feComponentTransfer", {}, table({ type: "table", tableValues: `${k} ${1 - k}` }));
+			} else if (name === "opacity") step("feComponentTransfer", {}, tag("feFuncA", { type: "table", tableValues: `0 ${Math.min(1, amount(1))}` }));
+			else if (name === "sepia") {
+				const k = Math.min(1, amount(1));
+				const mix = (a, b) => +(a + (b - a) * k).toFixed(4);
+				step("feColorMatrix", { type: "matrix", values: [mix(1, 0.393), mix(0, 0.769), mix(0, 0.189), 0, 0, mix(0, 0.349), mix(1, 0.686), mix(0, 0.168), 0, 0, mix(0, 0.272), mix(0, 0.534), mix(1, 0.131), 0, 0, 0, 0, 0, 1, 0].join(" ") });
+			} else if (name === "drop-shadow") {
+				const s = shadowsOf(arg)[0];
+				if (!s) continue;
+				// What's drawn so far, with its shadow under it: its alpha blurred, moved and tinted.
+				const under = prev;
+				const k = ++n;
+				f += tag("feGaussianBlur", { in: under, stdDeviation: s.blur / 2 }) + tag("feOffset", { dx: s.dx, dy: s.dy, result: `o${k}` });
+				f += tag("feFlood", { "flood-color": s.c.hex, "flood-opacity": s.c.a }) + tag("feComposite", { in2: `o${k}`, operator: "in", result: `d${k}` });
+				f += tag("feMerge", { result: `f${k}` }, tag("feMergeNode", { in: `d${k}` }) + tag("feMergeNode", { in: under }));
+				prev = `f${k}`;
+				pad += Math.abs(s.dx) + Math.abs(s.dy) + s.blur * 1.5;
+			} else note(x, `a filter of ${name}(), left out`);
+		}
+		if (!f) return null;
+		const id = uid(x, "filter");
+		const r = grown(x.bounds, pad + 4);
+		def(x, tag("filter", { id, x: r.x, y: r.y, width: r.w, height: r.h, filterUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, f));
+		return `url(#${id})`;
+	}
+
+	/** CSS's clip-path of a basic shape, in the element's border box, as an SVG clip path. */
+	function clipPathOf(x, cs, b) {
+		const v = cs.clipPath;
+		if (!v || v === "none") return null;
+		const m = /^(inset|circle|ellipse|polygon|path|rect|xywh)\(([\s\S]*)\)(?:\s+([\w-]+))?$/.exec(v.trim());
+		if (!m) {
+			note(x, "a clip-path that names an SVG shape, drawn unclipped");
+			return null;
+		}
+		const ref = boxFor(b, m[3] || "border-box");
+		const [, kind, arg] = m;
+		let inner = "";
+		if (kind === "inset") {
+			const [sides, round] = arg.split(/\s+round\s+/);
+			const t = sides.trim().split(/\s+/);
+			const [top, right = top, bottom = top, left = right] = t;
+			const box = inset(ref, lp(top, ref.h), lp(right, ref.w), lp(bottom, ref.h), lp(left, ref.w));
+			const rr = round ? round.trim().split(/\s+/).map((r) => lp(r, Math.min(box.w, box.h))) : [0];
+			const R = [0, 1, 2, 3].map((i) => {
+				const r = rr[i] ?? rr[i - 2] ?? rr[0];
+				return [r, r];
+			});
+			inner = shape(box, R, {});
+		} else if (kind === "circle" || kind === "ellipse") {
+			const [size, at = "50% 50%"] = arg.split(/\s*\bat\b\s*/);
+			const place = placeOf(at);
+			const cx = ref.x + lp(place[0], ref.w);
+			const cy = ref.y + lp(place[1], ref.h);
+			const sides = (k, d1, d2) => (k === "farthest-side" ? Math.max(d1, d2) : Math.min(d1, d2));
+			const toks = size.trim().split(/\s+/).filter(Boolean);
+			if (kind === "circle") {
+				const tk = toks[0] || "closest-side";
+				const r = /side$/.test(tk) ? sides(tk, Math.min(cx - ref.x, ref.x + ref.w - cx, cy - ref.y, ref.y + ref.h - cy), tk === "farthest-side" ? Math.max(cx - ref.x, ref.x + ref.w - cx, cy - ref.y, ref.y + ref.h - cy) : Infinity) : lp(tk, Math.hypot(ref.w, ref.h) / Math.SQRT2);
+				inner = tag("circle", { cx, cy, r });
+			} else {
+				const rx = /side$/.test(toks[0] || "closest-side") ? sides(toks[0] || "closest-side", cx - ref.x, ref.x + ref.w - cx) : lp(toks[0], ref.w);
+				const ry = /side$/.test(toks[1] || "closest-side") ? sides(toks[1] || "closest-side", cy - ref.y, ref.y + ref.h - cy) : lp(toks[1], ref.h);
+				inner = tag("ellipse", { cx, cy, rx, ry });
+			}
+		} else if (kind === "polygon") {
+			const list = split(arg, ",");
+			let rule;
+			if (/^(nonzero|evenodd)$/.test(list[0])) rule = list.shift();
+			inner = tag("polygon", { points: list.map((p) => { const [a, c] = split(p, " "); return `${num(ref.x + lp(a, ref.w))} ${num(ref.y + lp(c, ref.h))}`; }).join(" "), "clip-rule": rule });
+		} else if (kind === "path") {
+			const list = split(arg, ",");
+			let rule;
+			if (list.length > 1) rule = list.shift();
+			inner = tag("path", { d: list[0].replace(/^['"]|['"]$/g, ""), transform: `translate(${num(ref.x)} ${num(ref.y)})`, "clip-rule": rule });
+		} else {
+			note(x, `a clip-path of ${kind}(), drawn unclipped`);
+			return null;
+		}
+		const id = uid(x, "clip");
+		def(x, tag("clipPath", { id }, inner));
+		return `url(#${id})`;
+	}
+
+	// ---- texts ----
+
+	/** A font's ascent, as a part of the height of its text's boxes, and a space's width: what puts a line's baseline where the browser drew it. */
+	function metrics(x, cs) {
+		const font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+		let m = x.metrics.get(font);
+		if (m) return m;
+		const g = x.measure;
+		g.font = font;
+		const t = g.measureText("Hg");
+		const asc = t.fontBoundingBoxAscent;
+		const desc = t.fontBoundingBoxDescent;
+		const fs = px(cs.fontSize);
+		const known = asc > 0 && desc >= 0;
+		m = { ratio: known ? asc / (asc + desc) : 0.8, asc: known ? asc : fs * 0.8, desc: known ? desc : fs * 0.2, space: g.measureText(" ").width + px(cs.letterSpacing) + px(cs.wordSpacing), font };
+		x.metrics.set(font, m);
+		return m;
+	}
+	const width = (x, font, text) => {
+		x.measure.font = font;
+		return x.measure.measureText(text).width;
+	};
+
+	/** Whether there's more than CSS's white space (a no-break space is a letter here). */
+	const SPACED = /[^ \t\n\r\f]/;
+	const graphemes = (s) => {
+		if (typeof Intl !== "undefined" && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((g) => ({ at: g.index, s: g.segment }));
+		const out = [];
+		let at = 0;
+		for (const ch of s) {
+			out.push({ at, s: ch });
+			at += ch.length;
+		}
+		return out;
+	};
+
+	/** A text node's lines as the browser broke them: each its top, its height and its pieces (words, and the spaces between), each where it was drawn. */
+	function linesOf(x, node, keep) {
+		const s = node.nodeValue;
+		const range = x.doc.createRange();
+		const rectsOf = (a, z) => {
+			range.setStart(node, a);
+			range.setEnd(node, z);
+			return [...range.getClientRects()].filter((q) => q.width > 0.01 || q.height > 0.01);
+		};
+		const pieces = [];
+		const push = (t, ws, q, a, z) => pieces.push({ t, ws, l: q.left + x.sx, r: q.right + x.sx, top: q.top + x.sy, h: q.height, a, z });
+		for (const m of s.matchAll(keep ? /\n|[ \t\r\f]+|[^ \t\n\r\f]+/g : /[ \t\n\r\f]+|[^ \t\n\r\f]+/g)) {
+			if (m[0] === "\n") continue;
+			const a = m.index;
+			const z = a + m[0].length;
+			const ws = !SPACED.test(m[0]);
+			const rs = rectsOf(a, z);
+			if (!rs.length) continue;
+			if (ws) {
+				if (rs[0].width > 0.01) push(keep ? m[0] : " ", true, rs[0], a, z);
+				continue;
+			}
+			if (rs.every((q) => Math.abs(q.top - rs[0].top) < rs[0].height / 2)) {
+				push(m[0], false, { left: Math.min(...rs.map((q) => q.left)), right: Math.max(...rs.map((q) => q.right)), top: rs[0].top, height: rs[0].height }, a, z);
+				continue;
+			}
+			// A word broken across lines: letter by letter.
+			for (const g of graphemes(m[0])) {
+				const q = rectsOf(a + g.at, a + g.at + g.s.length)[0];
+				if (!q) continue;
+				const last = pieces[pieces.length - 1];
+				if (last && !last.ws && last.z === a + g.at && Math.abs(last.top - (q.top + x.sy)) < q.height / 2) {
+					last.t += g.s;
+					last.r = q.right + x.sx;
+					last.z += g.s.length;
+				} else push(g.s, false, q, a + g.at, a + g.at + g.s.length);
+			}
+		}
+		const lines = [];
+		let cur = null;
+		for (const p of pieces) {
+			if (!cur || Math.abs(p.top - cur.top) > cur.h / 2) lines.push((cur = { top: p.top, h: p.h, pieces: [] }));
+			cur.pieces.push(p);
+		}
+		for (const l of lines) {
+			while (!keep && l.pieces.length && l.pieces[0].ws) l.pieces.shift();
+			while (l.pieces.length && l.pieces[l.pieces.length - 1].ws) l.pieces.pop();
+		}
+		return lines.filter((l) => l.pieces.length);
+	}
+
+	/** A line's runs, each drawn from where its first word is: one run, unless a space isn't as wide as the font's (justified text, a tab), where the next word starts a run of its own. */
+	function runsOf(line, mt) {
+		const runs = [];
+		let cur = null;
+		for (const p of line.pieces) {
+			if (!cur) {
+				runs.push((cur = { l: p.l, t: p.t }));
+				continue;
+			}
+			if (p.ws) {
+				const natural = mt.space * p.t.length;
+				if (Math.abs(p.r - p.l - natural) > 0.5 || p.t.includes("\t")) {
+					cur = null;
+					continue;
+				}
+			}
+			cur.t += p.t;
+		}
+		return runs;
+	}
+
+	const cased = (t, how) => (how === "uppercase" ? t.toUpperCase() : how === "lowercase" ? t.toLowerCase() : how === "capitalize" ? t.replace(/(^|[\s\-–—(["'“‘])(\p{L})/gu, (_, a, c) => a + c.toUpperCase()) : t);
+
+	/** A text's font as SVG's attributes, and what of it only CSS says. */
+	function fontAttrs(cs) {
+		const style = [];
+		if (cs.fontFeatureSettings && cs.fontFeatureSettings !== "normal") style.push(`font-feature-settings:${cs.fontFeatureSettings}`);
+		if (cs.fontVariationSettings && cs.fontVariationSettings !== "normal") style.push(`font-variation-settings:${cs.fontVariationSettings}`);
+		if (cs.fontVariantNumeric && cs.fontVariantNumeric !== "normal") style.push(`font-variant-numeric:${cs.fontVariantNumeric}`);
+		const ls = px(cs.letterSpacing);
+		const ws = px(cs.wordSpacing);
+		const deco = cs.textDecorationLine && cs.textDecorationLine !== "none" ? cs.textDecorationLine : undefined;
+		return {
+			"font-family": cs.fontFamily,
+			"font-size": px(cs.fontSize),
+			"font-weight": cs.fontWeight !== "400" ? cs.fontWeight : undefined,
+			"font-style": cs.fontStyle !== "normal" ? cs.fontStyle : undefined,
+			"font-stretch": cs.fontStretch && cs.fontStretch !== "100%" && cs.fontStretch !== "normal" ? cs.fontStretch : undefined,
+			"font-variant": cs.fontVariantCaps && cs.fontVariantCaps !== "normal" ? cs.fontVariantCaps : undefined,
+			"letter-spacing": ls ? ls : undefined,
+			"word-spacing": ws ? ws : undefined,
+			"text-decoration": deco,
+			style: ["white-space:pre", ...style].join(";"),
+		};
+	}
+
+	/** What a text is painted with: its color; for transparent text over a background clipped to it, that background. */
+	function textPaint(x, host, cs) {
+		const c = color(cs.webkitTextFillColor || cs.color);
+		if (c) return paintOf(c);
+		for (let e = host; e && e.nodeType === 1; e = e.parentElement) {
+			const ecs = x.win.getComputedStyle(e);
+			if (!/text/.test(ecs.backgroundClip || "") && !/text/.test(ecs.webkitBackgroundClip || "")) continue;
+			if (!x.clipped.has(e)) x.clipped.set(e, clippedPaint(x, e, ecs));
+			return x.clipped.get(e);
+		}
+		return null;
+	}
+	/** An element's background clipped to its text, as a paint for the text: its top layer, else its color. */
+	function clippedPaint(x, e, cs) {
+		const b = boxOf(x, cs, e.getBoundingClientRect());
+		const list = cs.backgroundImage && cs.backgroundImage !== "none" ? split(cs.backgroundImage, ",") : [];
+		const one = list[0];
+		if (one && /gradient\(/.test(one) && !/conic/.test(one)) {
+			const pick = (v) => split(v || "", ",")[0] || "";
+			const area = boxFor(b, pick(cs.backgroundOrigin) || "padding-box");
+			const size = tileSize(pick(cs.backgroundSize), area, null);
+			const t = { x: area.x + lp(pick(cs.backgroundPositionX), area.w - size.w), y: area.y + lp(pick(cs.backgroundPositionY), area.h - size.h), w: size.w, h: size.h };
+			const g = gradient(x, one, t);
+			if (g) return { fill: g };
+		} else if (one) {
+			const u = URL_RE.exec(one);
+			const nat = u && x.images.get(u[2]);
+			if (nat) return { fill: pattern(x, { x: b.x, y: b.y, w: nat.w, h: nat.h }, { x: true, y: true }, b, image(u[2], { x: 0, y: 0, w: nat.w, h: nat.h })) };
+		}
+		const c = color(cs.backgroundColor);
+		return c ? paintOf(c) : null;
+	}
+
+	/** Text shadows: each the text's alpha moved, blurred and tinted, under the text. */
+	function textShadow(x, list, region) {
+		const id = uid(x, "shadow");
+		let f = "";
+		const names = [];
+		list.forEach((s, i) => {
+			f += tag("feOffset", { in: "SourceAlpha", dx: s.dx, dy: s.dy });
+			if (s.blur) f += tag("feGaussianBlur", { stdDeviation: s.blur / 2 });
+			f += tag("feColorMatrix", { type: "matrix", values: tint(s.c), result: `ts${i}` });
+			names.push(`ts${i}`);
+		});
+		f += tag("feMerge", {}, [...names.reverse(), "SourceGraphic"].map((n) => tag("feMergeNode", { in: n })).join(""));
+		def(x, tag("filter", { id, x: region.x, y: region.y, width: region.w, height: region.h, filterUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, f));
+		return `url(#${id})`;
+	}
+
+	/** Where a text is cut off with an ellipsis: the right edge of what it's in, where that ends what overflows with one. */
+	function ellipsisEdge(x, node) {
+		for (let e = node.parentElement; e; e = e.parentElement) {
+			const cs = x.win.getComputedStyle(e);
+			if (cs.display === "inline" || cs.display === "contents") continue;
+			if (cs.textOverflow !== "ellipsis" || cs.overflowX === "visible") return null;
+			const r = e.getBoundingClientRect();
+			return r.right + x.sx - px(cs.borderRightWidth) - px(cs.paddingRight);
+		}
+		return null;
+	}
+
+	/** A text node: one SVG text, a tspan for each run of each line, at the baseline the browser drew it on. */
+	function text(x, node, out) {
+		const raw = node.nodeValue;
+		const host = node.parentElement;
+		if (!raw || !host) return;
+		const cs = x.win.getComputedStyle(host);
+		if (cs.visibility !== "visible") return;
+		const collapse = cs.whiteSpaceCollapse || "";
+		const keep = collapse ? collapse === "preserve" || collapse === "break-spaces" || collapse === "preserve-spaces" : /^(pre|pre-wrap|break-spaces)$/.test(cs.whiteSpace);
+		if (!keep && !SPACED.test(raw)) return;
+		const lines = linesOf(x, node, keep);
+		if (!lines.length) return;
+		const fill = textPaint(x, host, cs);
+		if (!fill) return;
+		const mt = metrics(x, cs);
+		const edge = ellipsisEdge(x, node);
+		const spans = [];
+		for (const line of lines) {
+			const base = line.top + line.h * mt.ratio;
+			let runs = runsOf(line, mt);
+			const right = line.pieces[line.pieces.length - 1].r;
+			if (edge !== null && right > edge + 0.5) runs = cut(x, node, line, runs, edge, mt);
+			for (const r of runs) spans.push(tag("tspan", { x: r.l, y: base }, xml(cased(r.t, cs.textTransform))));
+		}
+		if (!spans.length) return;
+		const a = { ...fill, ...fontAttrs(cs), "xml:space": "preserve" };
+		const sh = shadowsOf(cs.textShadow);
+		if (sh.length) {
+			const l = Math.min(...lines.map((q) => q.pieces[0].l));
+			const r = Math.max(...lines.map((q) => q.pieces[q.pieces.length - 1].r));
+			const t = lines[0].top;
+			const bo = lines[lines.length - 1].top + lines[lines.length - 1].h;
+			a.filter = textShadow(x, sh, grown({ x: l, y: t, w: r - l, h: bo - t }, reach(sh) + px(cs.fontSize) * 0.25));
+		}
+		const sw = px(cs.webkitTextStrokeWidth);
+		const sc = sw ? color(cs.webkitTextStrokeColor) : null;
+		if (sc) Object.assign(a, paintOf(sc, "stroke"), { "stroke-width": sw });
+		out.push(tag("text", a, spans.join("")));
+	}
+
+	/** A line that overflows what ends it with an ellipsis: what's past the edge taken off, and the ellipsis after what's left. */
+	function cut(x, node, line, runs, edge, mt) {
+		const ell = "…";
+		const room = edge - width(x, mt.font, ell);
+		const range = x.doc.createRange();
+		let kept = "";
+		let start = null;
+		for (const p of line.pieces) {
+			if (p.r <= room) {
+				if (start === null) start = p.l;
+				kept += p.t;
+				continue;
+			}
+			if (p.l >= room) break;
+			for (const g of graphemes(node.nodeValue.slice(p.a, p.z))) {
+				range.setStart(node, p.a + g.at);
+				range.setEnd(node, p.a + g.at + g.s.length);
+				const q = range.getBoundingClientRect();
+				if (q.right + x.sx > room) break;
+				if (start === null) start = q.left + x.sx;
+				kept += p.ws ? " " : g.s;
+			}
+			break;
+		}
+		const first = line.pieces[0].l;
+		if (first >= edge) return [];
+		return [{ l: start ?? first, t: kept.replace(/\s+$/, "") + ell }];
+	}
+
+	// ---- pictures, drawings and controls ----
+
+	function picture(x, el, cs, b, R, out) {
+		const href = el.currentSrc || el.getAttribute("src") || "";
+		if (!href) return;
+		if (!/^data:/i.test(href)) {
+			note(x, "a picture that isn't in the design, left out");
+			return;
+		}
+		const cb = contentBox(b);
+		const nw = el.naturalWidth;
+		const nh = el.naturalHeight;
+		const fit = cs.objectFit;
+		let d = cb;
+		if (nw && nh && fit && fit !== "fill") {
+			const k = fit === "contain" ? Math.min(cb.w / nw, cb.h / nh) : fit === "cover" ? Math.max(cb.w / nw, cb.h / nh) : fit === "none" ? 1 : Math.min(1, cb.w / nw, cb.h / nh);
+			const [a, c = "50%"] = split(cs.objectPosition || "50% 50%", " ");
+			d = { x: cb.x + lp(a, cb.w - nw * k), y: cb.y + lp(c, cb.h - nh * k), w: nw * k, h: nh * k };
+		}
+		const img = image(href, d);
+		const innerR = shrink(R, b.bt + b.pt, b.br + b.pr, b.bb + b.pb, b.bl + b.pl);
+		const spills = d.x < cb.x - 0.5 || d.y < cb.y - 0.5 || d.x + d.w > cb.x + cb.w + 0.5 || d.y + d.h > cb.y + cb.h + 0.5;
+		out.push(spills || !square(innerR) ? tag("g", { "clip-path": clipTo(x, cb, innerR) }, img) : img);
+	}
+
+	const PAINT = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "clip-rule", "paint-order", "vector-effect"];
+	const TEXT = ["font-family", "font-size", "font-weight", "font-style", "letter-spacing", "text-anchor", "dominant-baseline", "text-decoration"];
+	const INITIAL = { fill: "rgb(0, 0, 0)", "fill-opacity": "1", "fill-rule": "nonzero", stroke: "none", "stroke-width": "1px", "stroke-opacity": "1", "stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-miterlimit": "4", "stroke-dasharray": "none", "stroke-dashoffset": "0px", "clip-rule": "nonzero", "paint-order": "normal", "vector-effect": "none" };
+	const SHAPES = new Set(["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan", "textPath", "use", "symbol", "a", "switch", "marker", "pattern", "clipPath", "mask"]);
+
+	/** An inline SVG (an icon, a logo, a chart) as it is, its styles from the frame's CSS written on it: what it draws doesn't need the frame. */
+	function drawing(x, el, b) {
+		const cb = contentBox(b);
+		const copy = el.cloneNode(true);
+		const src = [el, ...el.querySelectorAll("*")];
+		const dst = [copy, ...copy.querySelectorAll("*")];
+		const ref = (v) => String(v).replace(/url\(\s*["']?[^#"')]*#([^"')]+)["']?\s*\)/g, "url(#$1)");
+		for (let i = 0; i < src.length; i++) {
+			const s = src[i];
+			const d = dst[i];
+			for (const a of ["data-d", "data-locked", "data-asset", "class", "style", "contenteditable"]) d.removeAttribute(a);
+			const scs = x.win.getComputedStyle(s);
+			const pcs = i ? x.win.getComputedStyle(s.parentElement) : null;
+			const name = s.localName;
+			const set = (p, v) => {
+				if (/^(fill|stroke)$/.test(p)) {
+					v = ref(v);
+					if (/currentcolor/i.test(v)) v = scs.color;
+					const c = /^url\(/.test(v) || v === "none" || v === "context-fill" || v === "context-stroke" ? null : color(v);
+					if (c) {
+						d.setAttribute(p, c.hex);
+						const o = px(scs.getPropertyValue(`${p}-opacity`) || "1") * c.a;
+						if (o < 1) d.setAttribute(`${p}-opacity`, String(+o.toFixed(3)));
+						return;
+					}
+				}
+				if (p === "flood-color") {
+					const c = color(/currentcolor/i.test(v) ? scs.color : v);
+					if (c) {
+						d.setAttribute(p, c.hex);
+						if (c.a < 1) d.setAttribute("flood-opacity", String(+(c.a * px(scs.floodOpacity || "1")).toFixed(3)));
+						return;
+					}
+				}
+				// Lengths as SVG 1.1 writes them, in user units.
+				d.setAttribute(p, v.replace(/(\d)px\b/g, "$1"));
+			};
+			if (SHAPES.has(name)) {
+				for (const p of PAINT) {
+					const v = scs.getPropertyValue(p);
+					if (!v) continue;
+					if (i === 0 ? v === INITIAL[p] : v === pcs.getPropertyValue(p) && !s.hasAttribute(p)) continue;
+					if (/-opacity$/.test(p) && d.hasAttribute(p)) continue;
+					set(p, v);
+				}
+			}
+			if (name === "text" || name === "tspan" || name === "textPath") for (const p of TEXT) {
+				const v = scs.getPropertyValue(p);
+				if (v && (i === 0 || v !== pcs.getPropertyValue(p) || s.hasAttribute(p))) set(p, v);
+			}
+			if (name === "stop") {
+				const c = color(/currentcolor/i.test(scs.stopColor) ? scs.color : scs.stopColor);
+				const o = (c ? c.a : 0) * px(scs.stopOpacity || "1");
+				d.setAttribute("stop-color", c ? c.hex : "#000000");
+				if (o < 1) d.setAttribute("stop-opacity", String(+o.toFixed(3)));
+				else d.removeAttribute("stop-opacity");
+			}
+			if (/^fe(Flood|DropShadow)$/.test(s.localName)) {
+				d.setAttribute("flood-opacity", scs.floodOpacity);
+				set("flood-color", scs.floodColor);
+			}
+			if (i && scs.opacity !== "1") d.setAttribute("opacity", scs.opacity);
+			if (i && scs.display === "none" && !/^(defs|clipPath|mask|symbol|linearGradient|radialGradient|pattern|filter|marker)$/.test(name) && !s.closest("defs,clipPath,mask,symbol,pattern,marker")) d.setAttribute("display", "none");
+			if (i && scs.visibility === "hidden" && pcs.visibility !== "hidden") d.setAttribute("visibility", "hidden");
+			// A transform set by the frame's CSS rather than the drawing's own attribute.
+			if (i && scs.transform && scs.transform !== "none" && !s.hasAttribute("transform")) d.setAttribute("style", `transform:${scs.transform};transform-origin:${scs.transformOrigin};transform-box:${scs.transformBox || "view-box"}`);
+		}
+		// Its own stylesheet and scripts would reach the whole drawing: what they set is written on its parts above.
+		for (const n of copy.querySelectorAll("style, script")) n.remove();
+		copy.setAttribute("x", num(cb.x));
+		copy.setAttribute("y", num(cb.y));
+		copy.setAttribute("width", num(cb.w));
+		copy.setAttribute("height", num(cb.h));
+		if (x.win.getComputedStyle(el).overflow === "visible") copy.setAttribute("overflow", "visible");
+		// What it points to elsewhere in the frame (a sprite's symbol, a shared gradient) comes with it.
+		const own = new Set([...copy.querySelectorAll("[id]")].map((n) => n.id));
+		const wanted = new Set();
+		for (const n of [copy, ...copy.querySelectorAll("*")]) {
+			for (const a of n.attributes) {
+				const m = a.name.endsWith("href") ? /^#(.+)$/.exec(a.value) : null;
+				if (m) wanted.add(m[1]);
+				for (const u of a.value.matchAll(/url\(#([^)]+)\)/g)) wanted.add(u[1]);
+			}
+		}
+		for (const id of wanted) {
+			if (own.has(id)) continue;
+			const there = x.doc.getElementById(id);
+			if (there && there instanceof x.win.SVGElement) def(x, new XMLSerializer().serializeToString(there.cloneNode(true)));
+		}
+		return new XMLSerializer().serializeToString(copy);
+	}
+
+	// ---- form controls, as Chromium's theme draws them ----
+
+	/**
+	 * Chromium's colors for its controls (its "refresh" theme, read off its own print of them), light and dark, and
+	 * a disabled control's. Two layers Chromium paints for a disabled field are written as the one color they make.
+	 */
+	const THEMES = {
+		light: {
+			field: "#ffffff", border: "#767676", face: "#efefef", faceBorder: "#767676", accent: "#0075ff", mark: "#ffffff",
+			track: "#efefef", trackBorder: "rgba(118, 118, 118, 0.502)", swatch: "#777777", icon: "#000000",
+			meterBar: "#efefef", meterBorder: "rgba(118, 118, 118, 0.3)", meter: ["#107c10", "#ffb900", "#d83b01"],
+			off: { field: "rgba(245, 245, 245, 0.68)", face: "rgba(217, 217, 217, 0.442)", border: "rgba(118, 118, 118, 0.302)", on: "rgba(118, 118, 118, 0.302)", mark: "rgba(255, 255, 255, 0.6)", track: "rgba(239, 239, 239, 0.302)", value: "#cbcbcb" },
+		},
+		dark: {
+			field: "#3b3b3b", border: "#858585", face: "#6b6b6b", faceBorder: "#6b6b6b", accent: "#99c8ff", mark: "#3b3b3b",
+			track: "#3b3b3b", trackBorder: "#858585", swatch: "#777777", icon: "#ffffff",
+			meterBar: "#3b3b3b", meterBorder: "#858585", meter: ["#74b374", "#f2c812", "#e98f6d"],
+			off: { field: "#3b3b3b", face: "#363636", border: "#626262", on: "#757575", mark: "#3b3b3b", track: "#363636", value: "#757575" },
+		},
+	};
+	/** The theme a control is drawn in: dark where its color scheme says dark (or the page's, by its meta tag), and the screen prefers it where it says both. */
+	function themeOf(x, cs) {
+		let scheme = cs.colorScheme || "normal";
+		if (scheme === "normal") scheme = x.doc.querySelector('meta[name="color-scheme" i]')?.getAttribute("content") || "normal";
+		const dark = /\bdark\b/.test(scheme) && (!/\blight\b/.test(scheme) || x.win.matchMedia("(prefers-color-scheme: dark)").matches);
+		return dark ? THEMES.dark : THEMES.light;
+	}
+	/** What of a control's look the frame's CSS sets: a background, a border, its corners or a shadow, which have Chromium draw its box from the CSS instead. */
+	const STYLED = /^(background-(color|image)|border-(top|right|bottom|left)-(width|style|color)|border-(top|bottom)-(left|right)-radius|box-shadow)$/;
+	const styled = (el) => [...authored(el).keys()].some((p) => STYLED.test(p));
+	/**
+	 * How Chromium's theme draws a control, or null where it's the CSS's alone: "check", "range", "field" (a text
+	 * field's box), "button", "color", "file", "menu" (a drop-down; "menu-css" with its box from the CSS), "list",
+	 * "progress" ("progress-css"), "meter".
+	 */
+	function themed(el, cs) {
+		const auto = cs.appearance !== "none" && cs.webkitAppearance !== "none";
+		const tagName = el.localName;
+		if (tagName === "meter") return auto ? "meter" : "meter-css";
+		if (tagName === "progress") return auto && !styled(el) ? "progress" : "progress-css";
+		// A file field's own box is the CSS's; its button is the theme's.
+		if (tagName === "input" && (el.getAttribute("type") || "").toLowerCase() === "file") return "file";
+		if (!auto) return null;
+		if (tagName === "input") {
+			const type = (el.getAttribute("type") || "text").toLowerCase();
+			if (type === "checkbox" || type === "radio") return "check";
+			if (type === "range") return "range";
+			if (type === "color") return styled(el) ? "color-css" : "color";
+			if (/^(button|submit|reset)$/.test(type)) return styled(el) ? null : "button";
+			if (type === "hidden" || type === "image") return null;
+			return styled(el) ? null : "field";
+		}
+		if (tagName === "textarea") return styled(el) ? null : "field";
+		if (tagName === "button") return styled(el) ? null : "button";
+		if (tagName === "select") {
+			if (el.multiple || el.size > 1) return styled(el) ? "list-css" : "list";
+			return styled(el) ? "menu-css" : "menu";
+		}
+		return null;
+	}
+	/** Chromium's box for a text field, a drop-down or a button: a 2-pixel corner, a 1-pixel line. */
+	function themedBox(x, el, cs, b, kind) {
+		const t = themeOf(x, cs);
+		const off = el.matches(":disabled");
+		const face = kind === "button" || kind === "color" || kind === "file";
+		const fill = off ? (face ? t.off.face : t.off.field) : face ? t.face : t.field;
+		const line = off ? t.off.border : face ? t.faceBorder : t.border;
+		b = snapped(b);
+		return shape(inset(b, 0.5, 0.5, 0.5, 0.5), [[2, 2], [2, 2], [2, 2], [2, 2]], { ...paintOf(color(fill)), ...strokeOf({ w: 1, c: color(line) }) });
+	}
+	/** In device pixels and back, where Chromium snaps a part to them. */
+	const snap = (v, how = Math.round) => how(v * DSF) / DSF;
+	/** A control's box as the theme gets it: its edges on the screen's pixels. */
+	function snapped(b) {
+		const x = snap(b.x);
+		const y = snap(b.y);
+		return { ...b, x, y, w: snap(b.x + b.w) - x, h: snap(b.y + b.h) - y };
+	}
+
+	/** A checkbox or a radio button: Chromium's box or circle, its check mark, its dot, or an indeterminate checkbox's bar. */
+	function check(x, el, cs, b, out) {
+		const t = themeOf(x, cs);
+		const radio = el.type === "radio";
+		const off = el.matches(":disabled");
+		b = snapped(b);
+		const s = Math.min(b.w, b.h);
+		if (s <= 0) return;
+		const box = { x: b.x + (b.w - s) / 2, y: b.y + (b.h - s) / 2, w: s, h: s };
+		const accent = color(cs.accentColor && cs.accentColor !== "auto" ? cs.accentColor : t.accent);
+		const mixed = !radio && el.indeterminate;
+		const on = mixed || el.checked;
+		const r = radio ? s / 2 : 2;
+		const round = (q, k) => (radio ? tag("circle", { cx: box.x + s / 2, cy: box.y + s / 2, r: s / 2 - q, ...k }) : shape(inset(box, q, q, q, q), [[r, r], [r, r], [r, r], [r, r]], k));
+		out.push(round(0.2, paintOf(color(off ? t.off.field : t.field))));
+		if (!radio && on) out.push(round(0, paintOf(off ? color(t.off.on) : accent)));
+		else out.push(round(0.5, { fill: "none", ...strokeOf({ w: 1, c: radio && on && !off ? accent : color(radio && on ? t.off.on : off ? t.off.border : t.border) }) }));
+		const mark = color(off ? t.off.mark : t.mark);
+		if (mixed) {
+			const h = (s * 2) / 13;
+			out.push(shape({ x: box.x + (s * 5) / 26, y: box.y + s / 2 - h / 2, w: (s * 8) / 13, h }, [[h / 2, h / 2], [h / 2, h / 2], [h / 2, h / 2], [h / 2, h / 2]], paintOf(mark)));
+		} else if (!radio && on) {
+			const d = `M${num(box.x + s * 0.2)} ${num(box.y + s * 0.5)}L${num(box.x + s * 0.4)} ${num(box.y + s * 0.7)}L${num(box.x + s * 0.8)} ${num(box.y + s * 0.2)}`;
+			out.push(tag("path", { d, fill: "none", ...strokeOf({ w: s * 0.16, c: mark }) }));
+		} else if (radio && on) out.push(tag("circle", { cx: box.x + s / 2, cy: box.y + s / 2, r: s * 0.3, ...paintOf(off ? color(t.off.on) : accent) }));
+	}
+
+	/** Where along a bar a control's value is, from 0 to 1, and which way the bar runs. */
+	function axis(cs, b) {
+		const vertical = /^vertical|^sideways/.test(cs.writingMode);
+		const back = cs.direction === "rtl";
+		return { vertical, back, len: vertical ? b.h : b.w, at: (f, len) => (back ? 1 - f : f) * len };
+	}
+	/** A bar along a box's middle, of a thickness across it, as a box. */
+	const bar = (b, ax, along0, along1, thick) => (ax.vertical ? { x: b.x + b.w / 2 - thick / 2, y: b.y + along0, w: thick, h: along1 - along0 } : { x: b.x + along0, y: b.y + b.h / 2 - thick / 2, w: along1 - along0, h: thick });
+	const pill = (b) => {
+		const r = Math.min(b.w, b.h) / 2;
+		return [[r, r], [r, r], [r, r], [r, r]];
+	};
+	/** A range: Chromium's 8-pixel track, filled to the thumb with the accent color, and its round thumb. */
+	function slider(x, el, cs, b, out) {
+		const t = themeOf(x, cs);
+		const off = el.matches(":disabled");
+		const cb = snapped(contentBox(b));
+		const ax = axis(cs, cb);
+		const min = parseFloat(el.min) || 0;
+		const max = el.max === "" ? 100 : parseFloat(el.max);
+		const f = max > min ? Math.min(1, Math.max(0, (el.valueAsNumber - min) / (max - min))) : 0;
+		const track = bar(cb, ax, 1, ax.len - 1, 8);
+		const R = pill(track);
+		const accent = off ? color(t.off.value) : color(cs.accentColor && cs.accentColor !== "auto" ? cs.accentColor : t.accent);
+		out.push(shape(track, R, paintOf(color(off ? t.off.track : t.track))));
+		// The thumb's start, snapped to the screen's pixels; the value's fill reaches half the track's thickness past it.
+		const start = snap(ax.at(f, ax.len - 16));
+		const reach = ax.back ? [start + 12, ax.len] : [0, start + 4];
+		const fill = ax.vertical ? { x: cb.x, y: cb.y + reach[0], w: cb.w, h: reach[1] - reach[0] } : { x: cb.x + reach[0], y: cb.y, w: reach[1] - reach[0], h: cb.h };
+		if (fill.w > 0 && fill.h > 0) out.push(tag("g", { "clip-path": clipTo(x, fill, [[0, 0], [0, 0], [0, 0], [0, 0]]) }, shape(track, R, paintOf(accent))));
+		out.push(shape(inset(track, 0.5, 0.5, 0.5, 0.5), pill(inset(track, 0.5, 0.5, 0.5, 0.5)), { fill: "none", ...strokeOf({ w: 1, c: color(off ? t.off.border : t.trackBorder) }) }));
+		const thumb = ax.vertical ? { cx: cb.x + cb.w / 2, cy: cb.y + start + 8 } : { cx: cb.x + start + 8, cy: cb.y + cb.h / 2 };
+		out.push(tag("circle", { ...thumb, r: 7.5, ...paintOf(accent) }));
+	}
+
+	/** A progress bar: Chromium's track half the box thick, filled with the accent color to its value (a fifth of it while indeterminate), or the CSS's gray and green. */
+	function progress(x, el, cs, b, kind, out) {
+		const cb = snapped(contentBox(b));
+		const ax = axis(cs, cb);
+		const f = el.position;
+		const done = f < 0 ? snap(ax.len / 5, Math.floor) : snap(ax.len * f, Math.floor);
+		const [a, z] = ax.back ? [ax.len - done, ax.len] : [0, done];
+		if (kind === "progress-css") {
+			out.push(shape(cb, [[0, 0], [0, 0], [0, 0], [0, 0]], paintOf(color("gray"))));
+			if (z > a) out.push(tag("rect", { ...(ax.vertical ? { x: cb.x, y: cb.y + a, width: cb.w, height: z - a } : { x: cb.x + a, y: cb.y, width: z - a, height: cb.h }), ...paintOf(color("green")) }));
+			return;
+		}
+		const t = themeOf(x, cs);
+		const track = bar(cb, ax, 0, ax.len, (ax.vertical ? cb.w : cb.h) / 2);
+		const R = pill(track);
+		out.push(shape(track, R, paintOf(color(t.track))));
+		if (z > a) {
+			const fill = ax.vertical ? { x: cb.x, y: cb.y + a, w: cb.w, h: z - a } : { x: cb.x + a, y: cb.y, w: z - a, h: cb.h };
+			out.push(tag("g", { "clip-path": clipTo(x, track, R) }, tag("rect", { x: fill.x, y: fill.y, width: fill.w, height: fill.h, ...paintOf(color(cs.accentColor && cs.accentColor !== "auto" ? cs.accentColor : t.accent)) })));
+		}
+		out.push(shape(inset(track, 0.5, 0.5, 0.5, 0.5), pill(inset(track, 0.5, 0.5, 0.5, 0.5)), { fill: "none", ...strokeOf({ w: 1, c: color(t.trackBorder) }) }));
+	}
+
+	/** Which of a meter's three colors its value takes: good, not so good, or bad, by where its optimum is (HTMLMeterElement's gauge region). */
+	function gauge(el) {
+		const { low, high, optimum, value } = el;
+		if (optimum > high) return value > high ? 0 : value > low ? 1 : 2;
+		if (optimum < low) return value < low ? 0 : value < high ? 1 : 2;
+		return low <= value && value <= high ? 0 : 1;
+	}
+	const METER_CSS = {
+		bar: ["#dddddd", "#eeeeee", "#cccccc"],
+		value: [["#aadd77", "#cceeaa", "#77aa33"], ["#ffee77", "#ffffcc", "#ddbb33"], ["#ff7777", "#ffcccc", "#dd4444"]],
+	};
+	/** A meter: its bar half the box thick, its value filling it in the gauge's color; with no theme, the bar's and the value's old gradients. */
+	function meter(x, el, cs, b, kind, out) {
+		const cb = contentBox(b);
+		const ax = axis(cs, cb);
+		const f = el.max > el.min ? Math.min(1, Math.max(0, (el.value - el.min) / (el.max - el.min))) : 0;
+		const region = gauge(el);
+		const track = ax.vertical ? { x: cb.x + cb.w / 4, y: cb.y, w: cb.w / 2, h: cb.h } : { x: cb.x, y: cb.y + cb.h / 4, w: cb.w, h: cb.h / 2 };
+		const along = (box) => {
+			const len = ax.vertical ? box.h : box.w;
+			const [a, z] = ax.back ? [len - len * f, len] : [0, len * f];
+			return ax.vertical ? { x: box.x, y: box.y + a, w: box.w, h: z - a } : { x: box.x + a, y: box.y, w: z - a, h: box.h };
+		};
+		if (kind === "meter-css") {
+			const shine = (stops) => {
+				const id = uid(x, "grad");
+				const at = [0, 0.2, 0.45, 0.55, 1];
+				const list = [stops[0], stops[1], stops[2], stops[2], stops[0]];
+				def(x, tag("linearGradient", { id, x1: 0, y1: 0, x2: ax.vertical ? 1 : 0, y2: ax.vertical ? 0 : 1 }, list.map((c, i) => tag("stop", { offset: at[i], "stop-color": c })).join("")));
+				return `url(#${id})`;
+			};
+			out.push(tag("rect", { x: track.x, y: track.y, width: track.w, height: track.h, fill: shine(METER_CSS.bar) }));
+			const v = along(track);
+			if (v.w > 0 && v.h > 0) out.push(tag("rect", { x: v.x, y: v.y, width: v.w, height: v.h, fill: shine(METER_CSS.value[region]) }));
+			return;
+		}
+		const t = themeOf(x, cs);
+		const r = Math.min(20, Math.min(track.w, track.h) / 2);
+		const R = [[r, r], [r, r], [r, r], [r, r]];
+		out.push(shape(inset(track, 0.5, 0.5, 0.5, 0.5), shrink(R, 0.5, 0.5, 0.5, 0.5), { ...paintOf(color(t.meterBar)), ...strokeOf({ w: 1, c: color(t.meterBorder) }) }));
+		const inner = inset(track, 1, 1, 1, 1);
+		const v = along(inner);
+		if (v.w > 0 && v.h > 0) out.push(tag("g", { "clip-path": clipTo(x, inner, shrink(R, 1, 1, 1, 1)) }, tag("rect", { x: v.x, y: v.y, width: v.w, height: v.h, ...paintOf(color(t.meter[region])) })));
+	}
+
+	/** A select's arrow: Chromium's chevron, 8 by 4, two of the screen's pixels thick, in the text's color, at the box's end. */
+	function chevron(cs, b) {
+		const cx = cs.direction === "rtl" ? b.x + b.bl + 7 : b.x + b.w - b.br - 8;
+		const cy = b.y + snap(b.h / 2, Math.floor);
+		return tag("path", { d: `M${num(cx - 4)} ${num(cy - 2)}L${num(cx)} ${num(cy + 2)}L${num(cx + 4)} ${num(cy - 2)}`, fill: "none", ...strokeOf({ w: 2 / DSF, c: color(cs.color) || color("#000000") }) });
+	}
+
+	/** Chromium's date and time pickers' icons, from its own stylesheet: a calendar and a clock, on a 24-unit square. */
+	const CALENDAR = "M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z";
+	const CLOCK = "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zM12.5 7H11v6l5.25 3.15.75-1.23-4.5-2.67z";
+	/**
+	 * A date or time field's text as Chromium lays it out: its fields (the month, the day, the hour…, each a pixel of
+	 * padding either side) between the locale's own literals, its value's or the placeholders' ("mm", "--").
+	 */
+	function dateParts(el, type) {
+		const lang = el.ownerDocument.defaultView.navigator.language || "en-US";
+		const v = el.value;
+		if (type === "week") {
+			const m = /^(\d{4,})-W(\d{2})$/.exec(v);
+			return [{ text: "Week " }, { text: m ? m[2] : "--", field: true }, { text: ", " }, { text: m ? m[1] : "----", field: true }];
+		}
+		const step = parseFloat(el.step);
+		const [day, time] = type === "datetime-local" ? v.split("T") : type === "time" ? ["", v] : [v, ""];
+		const [h = 0, mi = 0, sec = "0"] = (time || "").split(":");
+		const [s0, ms = "0"] = String(sec).split(".");
+		const showSeconds = Number(s0) > 0 || Number(ms) > 0 || (step > 0 && step % 60 !== 0);
+		const showMs = Number(ms) > 0 || (step > 0 && step % 1 !== 0);
+		const opts = { timeZone: "UTC" };
+		if (type !== "time") Object.assign(opts, type === "month" ? { year: "numeric", month: "long" } : { year: "numeric", month: "2-digit", day: "2-digit" });
+		if (type === "time" || type === "datetime-local") Object.assign(opts, { hour: "2-digit", minute: "2-digit" }, showSeconds || showMs ? { second: "2-digit" } : {}, showMs ? { fractionalSecondDigits: 3 } : {});
+		const [y = 2000, mo = 1, d = 1] = (day || "").split("-").map(Number);
+		const date = new Date(Date.UTC(0, mo - 1, type === "month" ? 1 : d, Number(h), Number(mi), Number(s0), Number(ms.padEnd(3, "0").slice(0, 3))));
+		date.setUTCFullYear(y);
+		const parts = new Intl.DateTimeFormat(lang, opts).formatToParts(date);
+		const empty = !v;
+		const longest = () => Math.max(...Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(lang, { month: "long", timeZone: "UTC" }).format(Date.UTC(2000, i, 1)).length));
+		const PLACE = { month: type === "month" ? "-".repeat(longest()) : "mm", day: "dd", year: type === "month" ? "----" : "yyyy", hour: "--", minute: "--", second: "--", dayPeriod: "--", fractionalSecond: "---" };
+		return parts.map((p) => (p.type === "literal" ? { text: p.value } : { text: empty ? PLACE[p.type] || p.value : p.value, field: true }));
+	}
+	/** A date or time field's content: its fields' text, clipped to the room its picker's icon leaves, and the icon. */
+	function dateField(x, el, cs, b, type, out) {
+		const t = themeOf(x, cs);
+		const cb = contentBox(b);
+		const fs = px(cs.fontSize);
+		const clock = type === "time";
+		const size = clock ? fs * 1.05 : fs;
+		const pad = clock ? 3 : 2;
+		const box = size + 2 * pad;
+		const ix = cb.x + cb.w - box;
+		const iy = cb.y + (cb.h - box) / 2;
+		const mt = metrics(x, cs);
+		const c = color(cs.color);
+		const y = cb.y + (cb.h - (mt.asc + mt.desc)) / 2 + mt.asc;
+		let at = cb.x;
+		const spans = [];
+		for (const p of dateParts(el, type)) {
+			if (p.field) at += 1;
+			if (p.text) spans.push(tag("tspan", { x: at, y }, xml(p.text)));
+			at += width(x, mt.font, p.text) + (p.field ? 1 : 0);
+		}
+		const room = ix - (clock ? 8 : 0) - cb.x;
+		if (c && spans.length && room > 0) out.push(tag("g", { "clip-path": clipTo(x, { x: cb.x, y: b.y, w: room, h: b.h }, [[0, 0], [0, 0], [0, 0], [0, 0]]) }, tag("text", { ...paintOf(c), ...fontAttrs(cs), "xml:space": "preserve" }, spans.join(""))));
+		// The icon fills its box's width (a calendar a little less tall), from its top left, as the stylesheet's background does.
+		const h = clock ? size : (size * 15) / 16;
+		out.push(tag("svg", { x: ix + pad, y: iy + pad, width: size, height: h, viewBox: "0 0 24 24" }, tag("path", { d: clock ? CLOCK : CALENDAR, fill: t.icon })));
+	}
+
+	/** Text set in a control's box: a line, left, right or centred, or a text area's lines wrapped to its width. */
+	function fieldText(x, el, cs, b, value, c, centered, out) {
+		const cb = contentBox(b);
+		const mt = metrics(x, cs);
+		const lh = cs.lineHeight === "normal" ? (mt.asc + mt.desc) : px(cs.lineHeight);
+		const height = mt.asc + mt.desc;
+		const area = el.localName === "textarea";
+		const lines = [];
+		if (area) {
+			for (const para of value.split("\n")) {
+				let line = "";
+				for (const word of para.split(/(?<= )/)) {
+					if (line && width(x, mt.font, (line + word).trimEnd()) > cb.w) {
+						lines.push(line);
+						line = word;
+					} else line += word;
+				}
+				lines.push(line);
+			}
+		} else lines.push(value);
+		const spans = lines.map((line, i) => {
+			const w = width(x, mt.font, line);
+			const align = cs.textAlign;
+			const left = centered || align === "center" ? cb.x + (cb.w - w) / 2 : align === "right" || align === "end" ? cb.x + cb.w - w : cb.x;
+			const top = area ? cb.y + i * lh + (lh - height) / 2 : cb.y + (cb.h - height) / 2;
+			return tag("tspan", { x: left, y: top + mt.asc }, xml(line));
+		});
+		out.push(tag("g", { "clip-path": clipTo(x, paddingBox(b), [[0, 0], [0, 0], [0, 0], [0, 0]]) }, tag("text", { ...paintOf(c), ...fontAttrs(cs), "xml:space": "preserve" }, spans.join(""))));
+	}
+
+	/** A file field: Chromium's button with "Choose File" and, after it, that none is chosen. */
+	function fileField(x, el, cs, b, out) {
+		const cb = contentBox(b);
+		const mt = metrics(x, cs);
+		const many = el.multiple;
+		const label = many ? "Choose Files" : "Choose File";
+		const button = { x: cb.x, y: cb.y, w: width(x, mt.font, label) + 16, h: cb.h, bt: 2, br: 2, bb: 2, bl: 2, pt: 1, pr: 6, pb: 1, pl: 6 };
+		out.push(themedBox(x, el, cs, button, "button"));
+		const c = color(cs.color);
+		if (!c) return;
+		const y = cb.y + (cb.h - (mt.asc + mt.desc)) / 2 + mt.asc;
+		out.push(tag("text", { ...paintOf(c), ...fontAttrs(cs), "xml:space": "preserve" }, tag("tspan", { x: button.x + 8, y }, xml(label)) + tag("tspan", { x: button.x + button.w + 4, y }, xml(many ? "No files chosen" : "No file chosen"))));
+	}
+
+	/** A box's resizer, where it can be resized: Chromium's grip of two pairs of lines in its bottom corner. */
+	function grip(b, cs, out) {
+		const p = paddingBox(b);
+		const [rx, by] = cs.direction === "rtl" ? [p.x + 2, p.y + p.h - 2] : [p.x + p.w - 2, p.y + p.h - 2];
+		const dir = cs.direction === "rtl" ? -1 : 1;
+		const line = (a, z) => `M${num(rx)} ${num(by - a)}L${num(rx - dir * a)} ${num(by)}` + `M${num(rx)} ${num(by - z)}L${num(rx - dir * z)} ${num(by)}`;
+		out.push(tag("path", { d: line(7, 3), fill: "none", stroke: "#000000", "stroke-opacity": 0.6, "stroke-width": 1 }));
+		out.push(tag("path", { d: line(6, 2), fill: "none", stroke: "#ffffff", "stroke-opacity": 0.6, "stroke-width": 1 }));
+	}
+
+	/** What a control shows in its box, which isn't the document's text: its value or placeholder, its check mark, its track and thumb, its arrow, its swatch. */
+	function control(x, el, cs, b, kind, out) {
+		const type = (el.getAttribute("type") || "text").toLowerCase();
+		const tagName = el.localName;
+		if (kind === "check") return check(x, el, cs, b, out);
+		if (kind === "range") return slider(x, el, cs, b, out);
+		if (kind === "progress" || kind === "progress-css") return progress(x, el, cs, b, kind, out);
+		if (kind === "meter" || kind === "meter-css") return meter(x, el, cs, b, kind, out);
+		if (kind === "file") return fileField(x, el, cs, b, out);
+		// A button's text is its own children's, which are drawn as any element's.
+		if (tagName === "button") return;
+		if (tagName === "input" && type === "range") return note(x, "a range drawn by its own CSS (::-webkit-slider-thumb), drawn as its box");
+		if (tagName === "input" && type === "color") {
+			// The swatch, inside the swatch wrapper's padding: drawn by the stylesheet, whatever draws the box.
+			const sw = inset(contentBox(b), 4, 2, 4, 2);
+			if (sw.w > 0 && sw.h > 0) out.push(tag("rect", { x: sw.x + 0.5, y: sw.y + 0.5, width: Math.max(0, sw.w - 1), height: Math.max(0, sw.h - 1), ...paintOf(color(el.value) || color("#000000")), ...strokeOf({ w: 1, c: color(THEMES.light.swatch) }) }));
+			return;
+		}
+		if (tagName === "input" && (type === "checkbox" || type === "radio" || type === "hidden" || type === "file")) return;
+		if (tagName === "input" && type === "image") return note(x, "an image button (input type=image), left out");
+		if (tagName === "input" && /^(date|datetime-local|month|week|time)$/.test(type)) return dateField(x, el, cs, b, type, out);
+		if (tagName === "select" && (el.multiple || el.size > 1)) {
+			// A list box's options are boxes of their own, the chosen ones highlighted by the stylesheet; their labels set in them.
+			const kids = [];
+			for (const o of el.querySelectorAll("option, optgroup")) {
+				const ocs = x.win.getComputedStyle(o);
+				const rect = o.getBoundingClientRect();
+				if (ocs.display === "none" || !rect.width || !rect.height) continue;
+				const ob = boxOf(x, ocs, rect);
+				paintBox(x, ocs, ob, radiiOf(ocs, ob.w, ob.h), kids);
+				const label = o.localName === "optgroup" ? o.label : o.label || o.textContent.trim();
+				const oc = color(ocs.color);
+				if (label && oc) fieldText(x, o, ocs, ob, label, oc, false, kids);
+			}
+			if (kids.length) out.push(tag("g", { "clip-path": clipTo(x, paddingBox(b), shrink(radiiOf(cs, b.w, b.h), b.bt, b.br, b.bb, b.bl)) }, kids.join("")));
+			return;
+		}
+		let value = "";
+		let ph = false;
+		if (tagName === "select") {
+			const o = el.selectedOptions && el.selectedOptions[0];
+			value = o ? o.label || o.textContent.trim() : "";
+		} else if (tagName === "input" && /^(submit|button|reset)$/.test(type)) value = el.value || (type === "submit" ? "Submit" : type === "reset" ? "Reset" : "");
+		else {
+			value = el.value || "";
+			if (!value) [value, ph] = [el.getAttribute("placeholder") || "", true];
+			else if (type === "password") value = "•".repeat(value.length);
+		}
+		const c = color((ph ? x.win.getComputedStyle(el, "::placeholder") : cs).color);
+		// A drop-down's text sits in its inner box, 4 pixels in from its start and 16 from its end, past the arrow.
+		const room = tagName === "select" && cs.appearance !== "none" ? (cs.direction === "rtl" ? { ...b, pl: b.pl + 16, pr: b.pr + 4 } : { ...b, pl: b.pl + 4, pr: b.pr + 16 }) : b;
+		if (value && c) fieldText(x, el, cs, room, value, c, tagName === "input" && /^(submit|button|reset)$/.test(type), out);
+		if (tagName === "select" && cs.appearance !== "none") out.push(chevron(cs, b));
+	}
+
+	// ---- lists' markers ----
+
+	const BULLETS = { disc: "•", circle: "◦", square: "▪" };
+	const ROMAN = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+	function counter(n, type) {
+		if (type === "decimal") return String(n);
+		if (type === "decimal-leading-zero") return String(n).padStart(2, "0");
+		if (/^(lower|upper)-(alpha|latin)$/.test(type)) {
+			let s = "";
+			for (let k = n; k > 0; k = Math.floor((k - 1) / 26)) s = String.fromCharCode(97 + ((k - 1) % 26)) + s;
+			return type.startsWith("upper") ? s.toUpperCase() : s;
+		}
+		if (/^(lower|upper)-roman$/.test(type) && n > 0 && n < 4000) {
+			let s = "";
+			let k = n;
+			for (const [v, r] of ROMAN) while (k >= v) [s, k] = [s + r, k - v];
+			return type.startsWith("upper") ? s.toUpperCase() : s;
+		}
+		return null;
+	}
+	/** A list item's number, as its list counts. */
+	function ordinal(el) {
+		if (el.hasAttribute("value")) return parseInt(el.getAttribute("value"), 10) || 0;
+		const list = el.parentElement;
+		const items = [...(list ? list.children : [])].filter((c) => c.localName === "li");
+		const reversed = list && list.localName === "ol" && list.hasAttribute("reversed");
+		const start = list && list.hasAttribute("start") ? parseInt(list.getAttribute("start"), 10) : reversed ? items.length : 1;
+		const i = Math.max(0, items.indexOf(el));
+		return reversed ? start - i : start + i;
+	}
+	/** A list item's marker (a bullet, its number), beside its first line. */
+	function marker(x, el, cs, b, out) {
+		const type = cs.listStyleType;
+		if (!type || type === "none") return;
+		if (cs.listStyleImage && cs.listStyleImage !== "none") note(x, "a list's picture markers, drawn as bullets");
+		const mcs = x.win.getComputedStyle(el, "::marker");
+		const own = mcs.content && mcs.content !== "normal" && mcs.content !== "none" ? contentOf(mcs.content, el) : null;
+		let label = own && own.text !== undefined ? own.text : BULLETS[type] ? `${BULLETS[type]} ` : null;
+		if (label === null) {
+			const c = counter(ordinal(el), type);
+			if (c === null) {
+				note(x, `a list's ${type} numbers, left out`);
+				return;
+			}
+			label = `${c}. `;
+		}
+		const c = color(mcs.color || cs.color);
+		if (!c || !label.trim()) return;
+		const walk = x.doc.createTreeWalker(el, 4);
+		let first = null;
+		for (let n = walk.nextNode(); n && !first; n = walk.nextNode()) if (n.nodeValue.trim()) first = linesOf(x, n, false)[0] || null;
+		const mt = metrics(x, mcs.fontSize ? mcs : cs);
+		const cb = contentBox(b);
+		const base = first ? first.top + first.h * mt.ratio : cb.y + (cs.lineHeight === "normal" ? px(cs.fontSize) * 1.2 : px(cs.lineHeight)) * 0.75;
+		const w = width(x, mt.font, label);
+		// Outside, a number ends where the item's content starts; a bullet sits a little further out, as the browser places it (two thirds of the font's ascent, and 8 px).
+		const symbol = !own && !!BULLETS[type];
+		const left = cs.listStylePosition === "inside" ? cb.x : symbol ? cb.x - (Math.trunc((Math.round(mt.asc) * 2) / 3) + 8) : cb.x - w;
+		out.push(tag("text", { ...paintOf(c), ...fontAttrs(mcs.fontSize ? mcs : cs), "xml:space": "preserve" }, tag("tspan", { x: left, y: base }, xml(label))));
+	}
+
+	// ---- generated content ----
+
+	const unescapeCss = (s) => s.replace(/\\([0-9a-fA-F]{1,6})\s?|\\([\s\S])/g, (_, h, c) => (h ? String.fromCodePoint(parseInt(h, 16)) : c));
+	/** What a ::before, ::after or ::marker shows: text (its strings, attributes and quotes), a picture, or null where it counts or is otherwise made. */
+	function contentOf(v, el) {
+		const u = URL_RE.exec(v.trim());
+		if (u) return { url: u[2] };
+		let text = "";
+		for (const m of v.matchAll(/"((?:[^"\\]|\\[\s\S])*)"|'((?:[^'\\]|\\[\s\S])*)'|attr\(\s*([\w-]+)\s*\)|(open-quote|close-quote|no-open-quote|no-close-quote)|(\/)|(\S+)/g)) {
+			if (m[1] !== undefined || m[2] !== undefined) text += unescapeCss(m[1] ?? m[2]);
+			else if (m[3]) text += el.getAttribute(m[3]) || "";
+			else if (m[4]) text += m[4] === "open-quote" ? "“" : m[4] === "close-quote" ? "”" : "";
+			else if (m[5]) break;
+			else return null;
+		}
+		return { text };
+	}
+
+	/** The elements a control's theme may draw, and its kinds that draw the box. */
+	const FORM = new Set(["input", "textarea", "select", "button", "progress", "meter"]);
+	const BOXED = new Set(["field", "button", "color", "menu", "list"]);
+	const BARE = new Set(["check", "range", "progress"]);
+	const REPLACED = new Set(["img", "svg", "input", "textarea", "select", "canvas", "video", "audio", "iframe", "object", "embed", "br", "hr", "wbr"]);
+	const PSEUDO = "design-pseudo";
+
+	/** What a box's children look like: where each is and how it's colored, to see a change to them. */
+	const look = (x, el) =>
+		[...el.children]
+			.map((c) => {
+				const r = c.getBoundingClientRect();
+				const s = x.win.getComputedStyle(c);
+				return `${r.left},${r.top},${r.width},${r.height},${s.color},${s.backgroundColor},${s.borderTopWidth},${s.display}`;
+			})
+			.join("|");
+
+	/**
+	 * The ::before and ::after of the elements, which have no box a script can read, made real elements of
+	 * the document drawn alone, their computed styles written on them and the pseudo-elements hidden: drawn
+	 * then as any element. One whose making moves what's beside it (a :first-child rule) is put back, and said.
+	 */
+	function materialise(x, root) {
+		const sheet = x.doc.createElement("style");
+		sheet.textContent = "[data-x-before]::before{content:none!important}[data-x-after]::after{content:none!important}";
+		x.doc.head.appendChild(sheet);
+		const hosts = [root, ...root.querySelectorAll("*")].filter((el) => !(el instanceof x.win.SVGElement) && !REPLACED.has(el.localName));
+		for (const el of hosts) {
+			const made = [];
+			for (const which of ["::before", "::after"]) {
+				const pcs = x.win.getComputedStyle(el, which);
+				const content = pcs.content;
+				if (!content || content === "none" || content === "normal" || pcs.display === "none") continue;
+				const what = contentOf(content, el);
+				if (!what) {
+					note(x, `generated text of a ${which} (a counter), left out`);
+					continue;
+				}
+				made.push({ which, pcs, what });
+			}
+			if (!made.length) continue;
+			const before = look(x, el);
+			const nodes = made.map(({ which, pcs, what }) => {
+				const m = x.doc.createElement(what.url ? "img" : PSEUDO);
+				for (let i = 0; i < pcs.length; i++) {
+					const p = pcs[i];
+					if (p !== "content" && !p.startsWith("--")) m.style.setProperty(p, pcs.getPropertyValue(p));
+				}
+				if (what.url) m.setAttribute("src", what.url);
+				else m.textContent = what.text;
+				if (which === "::before") el.insertBefore(m, el.firstChild);
+				else el.appendChild(m);
+				el.setAttribute(which === "::before" ? "data-x-before" : "data-x-after", "");
+				return m;
+			});
+			const after = look(x, el)
+				.split("|")
+				.filter((_, i) => !(made[0].which === "::before" && i === 0) && !(made[made.length - 1].which === "::after" && i === el.children.length - 1))
+				.join("|");
+			if (after !== before) {
+				for (const n of nodes) n.remove();
+				el.removeAttribute("data-x-before");
+				el.removeAttribute("data-x-after");
+				note(x, "a ::before or ::after whose content moves what's beside it, left out");
+			}
+		}
+	}
+
+	// ---- the walk ----
+
+	const SKIP = new Set(["script", "style", "template", "head", "title", "meta", "link", "noscript"]);
+	const clips = (cs) => cs.overflowX !== "visible" || cs.overflowY !== "visible";
+
+	/** An element's children in the order CSS paints them: those stacked below, those in the flow, those placed, those stacked above. */
+	function order(x, el) {
+		const neg = [];
+		const flow = [];
+		const placed = [];
+		const top = [];
+		const flexy = /flex|grid/.test(x.win.getComputedStyle(el).display);
+		for (const n of el.childNodes) {
+			if (n.nodeType === 3) {
+				flow.push(n);
+				continue;
+			}
+			if (n.nodeType !== 1 || SKIP.has(n.localName)) continue;
+			const cs = x.win.getComputedStyle(n);
+			if (cs.display === "none") continue;
+			const positioned = cs.position !== "static";
+			const z = cs.zIndex === "auto" ? NaN : parseInt(cs.zIndex, 10);
+			const stacked = !isNaN(z) && (positioned || flexy);
+			if (stacked && z < 0) neg.push([z, n]);
+			else if (stacked && z > 0) top.push([z, n]);
+			else if (positioned || stacked) placed.push(n);
+			else flow.push(n);
+		}
+		const byZ = (a, b) => a[0] - b[0];
+		return [...neg.sort(byZ).map((p) => p[1]), ...flow, ...placed, ...top.sort(byZ).map((p) => p[1])];
+	}
+
+	/** An element and all it holds, as SVG: its box, what it shows itself (a picture, a drawing, a control's text), then its children, in a group for what's done to it all. */
+	function paint(x, el, out) {
+		if (SKIP.has(el.localName)) return;
+		const cs = x.win.getComputedStyle(el);
+		if (cs.display === "none") return;
+		const opacity = parseFloat(cs.opacity);
+		if (!(opacity > 0)) return;
+		const contents = cs.display === "contents";
+		const b = boxOf(x, cs, el.getBoundingClientRect());
+		const R = radiiOf(cs, b.w, b.h);
+		const g = {};
+		const m = contents ? null : matrixOf(x, el, b);
+		if (m) g.transform = matrixAttr(m);
+		if (opacity < 1) g.opacity = Math.round(opacity * 1000) / 1000;
+		if (cs.mixBlendMode && cs.mixBlendMode !== "normal") g.style = `mix-blend-mode:${cs.mixBlendMode}`;
+		const fl = filterOf(x, cs);
+		if (fl) g.filter = fl;
+		const cp = contents ? null : clipPathOf(x, cs, b);
+		if (cp) g["clip-path"] = cp;
+		const backdrop = cs.backdropFilter || cs.webkitBackdropFilter;
+		if (backdrop && backdrop !== "none") note(x, "the blur behind it (backdrop-filter): SVG can't see behind a shape, so it's drawn without");
+		const mask = cs.maskImage || cs.webkitMaskImage;
+		if (mask && mask !== "none") note(x, "a mask (mask-image), drawn unmasked");
+		const mine = [];
+		const tagName = el.localName;
+		const kind = FORM.has(tagName) ? themed(el, cs) : null;
+		if (cs.visibility === "visible" && !contents && tagName !== "html" && el !== x.canvasFrom) {
+			const rects = cs.display === "inline" ? [...el.getClientRects()] : [];
+			if (rects.length > 1) {
+				// An inline box broken across lines: each piece its background, the start's and the end's sides only at the ends.
+				rects.forEach((q, i) => {
+					const fb = boxOf(x, cs, q);
+					const head = i === 0;
+					const tail = i === rects.length - 1;
+					if (!head) fb.bl = fb.pl = 0;
+					if (!tail) fb.br = fb.pr = 0;
+					const fr = radiiOf(cs, fb.w, fb.h).map((r, k) => ((k === 0 || k === 3) && !head) || ((k === 1 || k === 2) && !tail) ? [0, 0] : r);
+					paintBox(x, cs, fb, fr, mine);
+				});
+			} else if (kind && (BOXED.has(kind) || BARE.has(kind))) {
+				// Chromium's theme draws the box (or the whole control), whatever the CSS's border and background say.
+				if (BOXED.has(kind)) mine.push(themedBox(x, el, cs, b, kind));
+				outline(x, cs, b, R, mine);
+			} else paintBox(x, cs, b, R, mine);
+			if (tagName === "img") picture(x, el, cs, b, R, mine);
+			else if (FORM.has(tagName)) control(x, el, cs, b, kind, mine);
+			else if (tagName === "canvas") note(x, "a canvas, which a script draws only when the frame plays, left out");
+			if (cs.display === "list-item") marker(x, el, cs, b, mine);
+		}
+		if (tagName === "svg") {
+			if (cs.visibility === "visible") mine.push(drawing(x, el, b));
+		} else if (!REPLACED.has(tagName)) {
+			const kids = [];
+			for (const k of order(x, el)) k.nodeType === 3 ? text(x, k, kids) : paint(x, k, kids);
+			if (kids.length) {
+				if (clips(cs) && !contents && tagName !== "html" && tagName !== "body") mine.push(tag("g", { "clip-path": clipTo(x, paddingBox(b), shrink(R, b.bt, b.br, b.bb, b.bl)) }, kids.join("")));
+				else mine.push(...kids);
+			}
+		}
+		if (cs.resize && cs.resize !== "none" && cs.overflow !== "visible" && cs.visibility === "visible") grip(b, cs, mine);
+		if (!mine.length) return;
+		out.push(Object.keys(g).length ? tag("g", g, mine.join("")) : mine.join(""));
+	}
+
+	/** The pictures the backgrounds name, with their own sizes, which a layer's tile is sized by. */
+	async function pictures(doc, root) {
+		const win = doc.defaultView;
+		const urls = new Set();
+		const seen = (v) => {
+			for (const m of String(v || "").matchAll(/url\(\s*(['"]?)([\s\S]*?)\1\s*\)/g)) if (/^data:image\//i.test(m[2])) urls.add(m[2]);
+		};
+		for (const el of [root, ...root.querySelectorAll("*")]) {
+			seen(win.getComputedStyle(el).backgroundImage);
+			for (const p of ["::before", "::after"]) seen(win.getComputedStyle(el, p).backgroundImage);
+		}
+		if (root === doc.body) seen(win.getComputedStyle(doc.documentElement).backgroundImage);
+		const out = new Map();
+		await Promise.race([
+			Promise.all(
+				[...urls].map(async (u) => {
+					const img = new Image();
+					img.src = u;
+					try {
+						await img.decode();
+					} catch {
+						return;
+					}
+					out.set(u, { w: img.naturalWidth || 0, h: img.naturalHeight || 0 });
+				}),
+			),
+			wait(4000),
+		]);
+		return out;
+	}
+
+	/** A frame's document drawn alone, as a picture of it is (its tweaks set, its animations ended), unseen in this page: what the SVG is made from, and changed freely. */
+	async function scratch(f) {
+		const ifr = document.createElement("iframe");
+		ifr.setAttribute("sandbox", "allow-same-origin");
+		ifr.setAttribute("aria-hidden", "true");
+		ifr.tabIndex = -1;
+		ifr.style.cssText = `position:fixed;left:0;top:0;width:${f.w}px;height:${f.h}px;border:0;visibility:hidden;pointer-events:none;z-index:-1`;
+		const loaded = new Promise((done) => ifr.addEventListener("load", done, { once: true }));
+		ifr.srcdoc = finished(f, false);
+		document.body.appendChild(ifr);
+		try {
+			await Promise.race([loaded, wait(15000)]);
+			const doc = ifr.contentDocument;
+			if (!doc || !doc.body) throw new Error("the frame's document didn't load");
+			// Laying the text out is what asks for its fonts: asked twice, as a picture's are.
+			for (let i = 0; i < 2; i++) {
+				void doc.body.offsetHeight;
+				if (doc.fonts && doc.fonts.status !== "loaded") await Promise.race([doc.fonts.ready, wait(4000)]);
+			}
+			await Promise.race([Promise.all([...doc.images].map((img) => (img.complete ? null : img.decode().catch(() => {})))), wait(4000)]);
+			for (const a of doc.getAnimations ? doc.getAnimations() : []) {
+				try {
+					const t = a.effect && a.effect.getComputedTiming();
+					if (t && Number.isFinite(t.endTime)) a.finish();
+					else {
+						a.pause();
+						a.currentTime = 0;
+					}
+				} catch {
+					// one that can't be held is drawn as it is
+				}
+			}
+			return { doc, done: () => ifr.remove() };
+		} catch (e) {
+			ifr.remove();
+			throw e;
+		}
+	}
+
+	/** A frame, or one of its elements, as an SVG document: its text, its size, and what it couldn't draw as the frame does. */
+	async function svgOf(frameId, id) {
+		const f = frame(frameId);
+		const s = await scratch(f);
+		try {
+			const doc = s.doc;
+			const win = doc.defaultView;
+			const key = String(id || "").replace(/^#/, "");
+			const root = key && key !== "body" ? doc.querySelector(`[data-d="${CSS.escape(key)}"]`) : null;
+			if (key && key !== "body" && !root) throw new Error(`no element #${key} in frame ${f.id}`);
+			const images = await pictures(doc, root || doc.body);
+			const x = { doc, win, sx: win.scrollX, sy: win.scrollY, defs: [], n: 0, prefix: `${f.id}${key && key !== "body" ? "-" + key : ""}-`, notes: new Map(), images, metrics: new Map(), clipped: new Map(), moved: new Map(), measure: doc.createElement("canvas").getContext("2d"), canvasFrom: null, bounds: { x: 0, y: 0, w: f.w, h: f.h } };
+			const top = root || doc.documentElement;
+			materialise(x, root || doc.body);
+			// Transforms are read, then taken off: the boxes are measured as laid out, and each is drawn in a group that moves it.
+			for (const el of [top, ...top.querySelectorAll("*")]) {
+				if (el instanceof win.SVGElement && el.localName !== "svg") continue;
+				const cs = win.getComputedStyle(el);
+				const has = (v) => v && v !== "none";
+				if (has(cs.transform) || has(cs.translate) || has(cs.rotate) || has(cs.scale)) x.moved.set(el, { transform: cs.transform, translate: cs.translate, rotate: cs.rotate, scale: cs.scale, origin: cs.transformOrigin });
+			}
+			const flat = doc.createElement("style");
+			flat.textContent = "*:not(svg *),*::before,*::after{transform:none!important;translate:none!important;rotate:none!important;scale:none!important;transition:none!important}";
+			doc.head.appendChild(flat);
+			const out = [];
+			let bounds = x.bounds;
+			if (!root) {
+				// The canvas: the root's background, else the body's, over the whole frame, on the white a frame has behind it.
+				const hcs = win.getComputedStyle(doc.documentElement);
+				const bcs = win.getComputedStyle(doc.body);
+				const has = (cs) => !!color(cs.backgroundColor) || (cs.backgroundImage && cs.backgroundImage !== "none");
+				const from = has(hcs) ? doc.documentElement : has(bcs) ? doc.body : null;
+				const fcs = from === doc.body ? bcs : hcs;
+				x.canvasFrom = from === doc.body ? doc.body : null;
+				const bg = from ? color(fcs.backgroundColor) : null;
+				if (!bg || bg.a < 1) out.push(tag("rect", { width: f.w, height: f.h, fill: "#ffffff" }));
+				if (bg) out.push(tag("rect", { width: f.w, height: f.h, ...paintOf(bg) }));
+				if (from) layers(x, fcs, boxOf(x, fcs, from.getBoundingClientRect()), [[0, 0], [0, 0], [0, 0], [0, 0]], out, x.bounds);
+				paint(x, doc.documentElement, out);
+			} else {
+				// An element alone: its box, its shadows and what of it spills past it, moved as it's moved.
+				const cs = win.getComputedStyle(root);
+				const b = boxOf(x, cs, root.getBoundingClientRect());
+				let box = grown(b, reach(shadowsOf(cs.boxShadow).filter((q) => !q.inset)) - 2);
+				const w = px(cs.outlineWidth);
+				if (w && cs.outlineStyle !== "none") box = union(box, grown(b, px(cs.outlineOffset) + w));
+				if (!clips(cs)) for (const el of root.querySelectorAll("*")) {
+					const r = el.getBoundingClientRect();
+					if (r.width || r.height) box = union(box, { x: r.left + x.sx, y: r.top + x.sy, w: r.width, h: r.height });
+				}
+				const m = matrixOf(x, root, b);
+				if (m) {
+					const pts = [[box.x, box.y], [box.x + box.w, box.y], [box.x, box.y + box.h], [box.x + box.w, box.y + box.h]].map(([px0, py0]) => m.transformPoint(new DOMPoint(px0, py0)));
+					const xs = pts.map((p) => p.x);
+					const ys = pts.map((p) => p.y);
+					box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+				}
+				bounds = { x: Math.floor(box.x), y: Math.floor(box.y), w: Math.ceil(box.x + box.w) - Math.floor(box.x), h: Math.ceil(box.y + box.h) - Math.floor(box.y) };
+				x.bounds = bounds;
+				paint(x, root, out);
+			}
+			const W = Math.max(1, bounds.w);
+			const H = Math.max(1, bounds.h);
+			const fonts = (f.fonts || []).filter((u) => /^https:\/\/fonts\.googleapis\.com\//.test(u));
+			let body = out.join("");
+			if (!root) {
+				const clipId = uid(x, "frame");
+				def(x, tag("clipPath", { id: clipId }, tag("rect", { width: W, height: H })));
+				body = tag("g", { "clip-path": `url(#${clipId})` }, body);
+			} else body = tag("g", { transform: `translate(${num(-bounds.x)} ${num(-bounds.y)})` }, body);
+			const title = root ? `${f.title}: ${root.localName}` : f.title;
+			const svg =
+				`<svg xmlns="${SVGNS}" xmlns:xlink="${XLINK}" width="${num(W)}" height="${num(H)}" viewBox="0 0 ${num(W)} ${num(H)}">` +
+				tag("title", {}, xml(title)) +
+				(fonts.length ? tag("style", {}, xml(fonts.map((u) => `@import url("${u}");`).join("\n"))) : "") +
+				(x.defs.length ? tag("defs", {}, x.defs.join("")) : "") +
+				body +
+				"</svg>";
+			return { svg, w: W, h: H, title: f.title, notes: [...x.notes].map(([what, n]) => `${what}${n > 1 ? ` (${n} times)` : ""}`) };
+		} finally {
+			s.done();
+		}
+	}
+	const union = (a, b) => {
+		const x0 = Math.min(a.x, b.x);
+		const y0 = Math.min(a.y, b.y);
+		return { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0 };
+	};
+
+	// ---- an element's code ----
+
+	/** Properties another says better, or that only follow another (a logical side, a color taken from the text's). */
+	const LOGICAL = /(^|-)(block|inline)(-|$)|^border-(start|end)-(start|end)-/;
+	/** Computed as laid out, not as written: shown only where the frame's CSS sets them. */
+	const RESOLVED = new Set(["width", "height", "min-width", "min-height", "top", "right", "bottom", "left", "margin-top", "margin-right", "margin-bottom", "margin-left", "transform-origin", "perspective-origin", "grid-template-columns", "grid-template-rows"]);
+	const FOLLOWS = new Set(["caret-color", "column-rule-color", "text-decoration-color", "text-emphasis-color", "outline-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color"]);
+	const TYPE = ["font-family", "font-size", "font-weight", "line-height", "color"];
+	const SIDES = ["top", "right", "bottom", "left"];
+	/** The longhands that make a shorthand. */
+	const GROUPS = [
+		["flex-grow", "flex-shrink", "flex-basis"],
+		SIDES.map((s) => `margin-${s}`),
+		SIDES.map((s) => `padding-${s}`),
+		SIDES,
+		["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+		["row-gap", "column-gap"],
+		["overflow-x", "overflow-y"],
+		["grid-row-start", "grid-row-end"],
+		["grid-column-start", "grid-column-end"],
+		["background-position-x", "background-position-y"],
+		...SIDES.map((s) => [`border-${s}-width`, `border-${s}-style`, `border-${s}-color`]),
+	];
+	const ORDER = ["position", "inset", "top", "right", "bottom", "left", "z-index", "display", "flex-direction", "flex-wrap", "justify-content", "align-items", "align-content", "align-self", "justify-items", "justify-self", "order", "flex", "flex-grow", "flex-shrink", "flex-basis", "gap", "row-gap", "column-gap", "grid-template-columns", "grid-template-rows", "grid-template-areas", "grid-auto-flow", "grid-auto-columns", "grid-auto-rows", "grid-column", "grid-row", "grid-area", "box-sizing", "width", "min-width", "max-width", "height", "min-height", "max-height", "aspect-ratio", "margin", "margin-top", "margin-right", "margin-bottom", "margin-left", "padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "overflow", "overflow-x", "overflow-y", "font-family", "font-size", "font-weight", "font-style", "line-height", "letter-spacing", "text-align", "text-transform", "text-decoration", "text-decoration-line", "white-space", "text-wrap-mode", "text-wrap-style", "color", "background-color", "background-image", "background-size", "background-position", "background-repeat", "background-clip", "border", "border-top", "border-right", "border-bottom", "border-left", "border-radius", "outline", "outline-offset", "box-shadow", "opacity", "filter", "backdrop-filter", "mix-blend-mode", "transform", "transform-origin", "transition", "animation", "cursor"];
+
+	/** Colors as a stylesheet writes them: an opaque one as hex. */
+	const hexed = (v) =>
+		String(v).replace(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/g, (all, r, g, b, a) => {
+			if (a !== undefined && (a.endsWith("%") ? parseFloat(a) < 100 : parseFloat(a) < 1)) return all;
+			const h = (n) => Math.round(Number(n)).toString(16).padStart(2, "0");
+			return `#${h(r)}${h(g)}${h(b)}`;
+		});
+	const tidy = (v) => hexed(v).replace(/(^|[\s(,/])0px\b/g, "$10").trim();
+
+	/** How specific a selector is: its ids, its classes, attributes and pseudo-classes, and its types. */
+	function specificity(sel) {
+		let s = sel.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+		let best = [0, 0, 0];
+		// :is(), :not() and :has() count as their most specific argument; :where() counts nothing.
+		for (let guard = 0; guard < 20; guard++) {
+			const m = /:(is|not|has|matches|where|-webkit-any)\(((?:[^()]|\([^()]*\))*)\)/.exec(s);
+			if (!m) break;
+			const inner = m[1] === "where" ? [0, 0, 0] : split(m[2], ",").map(specificity).reduce((a, b) => (cmp(b, a) > 0 ? b : a), [0, 0, 0]);
+			best = [best[0] + inner[0], best[1] + inner[1], best[2] + inner[2]];
+			s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+		}
+		const ids = (s.match(/#[\w-]+/g) || []).length;
+		const classes = (s.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+(\([^)]*\))?/g) || []).length;
+		const types = (s.replace(/\[[^\]]*\]/g, "").match(/(^|[\s>+~(])([a-zA-Z][\w-]*)|::[\w-]+/g) || []).length;
+		return [best[0] + ids, best[1] + classes, best[2] + types];
+	}
+	const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+	/** What the frame's CSS sets on an element, as written, each property's winning declaration: its value, "" where a variable's left for the computed one. */
+	function authored(el) {
+		const doc = el.ownerDocument;
+		const win = doc.defaultView;
+		const found = [];
+		let n = 0;
+		const walk = (rules) => {
+			for (const r of rules) {
+				if (r.selectorText !== undefined && r.style) {
+					let spec = null;
+					for (const part of split(r.selectorText, ",")) {
+						try {
+							if (el.matches(part)) {
+								const sp = specificity(part);
+								if (!spec || cmp(sp, spec) > 0) spec = sp;
+							}
+						} catch {
+							// a selector this browser doesn't take
+						}
+					}
+					if (spec) found.push({ style: r.style, spec, n: n++ });
+				} else if (r.media && r.cssRules) {
+					if (win.matchMedia(r.media.mediaText).matches) walk(r.cssRules);
+				} else if (r.conditionText !== undefined && r.cssRules && r.constructor.name === "CSSSupportsRule") {
+					if (CSS.supports(r.conditionText)) walk(r.cssRules);
+				} else if (r.cssRules && r.constructor.name !== "CSSKeyframesRule") walk(r.cssRules);
+			}
+		};
+		for (const sheet of doc.styleSheets) {
+			let rules;
+			try {
+				rules = sheet.cssRules;
+			} catch {
+				continue;
+			}
+			walk(rules);
+		}
+		found.sort((a, b) => cmp(a.spec, b.spec) || a.n - b.n);
+		const decl = new Map();
+		const take = (style, reset) => {
+			for (let i = 0; i < style.length; i++) {
+				const p = style[i];
+				const important = style.getPropertyPriority(p) === "important";
+				const have = decl.get(p);
+				if (have && have.important && !important) continue;
+				decl.set(p, { value: style.getPropertyValue(p).trim(), important, reset });
+			}
+		};
+		// A rule of no specificity (* {…}, :where(…)) is the frame's reset for every element, not this one's own.
+		for (const f of found) take(f.style, f.spec.every((k) => k === 0));
+		take(el.style, false);
+		return decl;
+	}
+
+	/** An element's styles as a CSS rule to paste: what the frame's CSS gives it beyond what the browser would (a fresh element of its tag, inheriting what its parent gives), as written where that stands alone, as drawn otherwise; with its type, where it holds text. */
+	function cssOf(el) {
+		const doc = el.ownerDocument;
+		const win = doc.defaultView;
+		const cs = win.getComputedStyle(el);
+		const parent = el.parentElement || doc.documentElement;
+		// The browser's own: an element of the same tag in a shadow root, which the frame's CSS doesn't reach, under a host inheriting all its parent's.
+		const host = doc.createElement("span");
+		host.setAttribute("style", "all: inherit !important; display: none !important");
+		const fresh = el.namespaceURI === SVGNS ? doc.createElementNS(SVGNS, el.localName) : doc.createElement(el.localName);
+		if (el.hasAttribute("type")) fresh.setAttribute("type", el.getAttribute("type"));
+		host.attachShadow({ mode: "open" }).appendChild(fresh);
+		parent.appendChild(host);
+		const out = new Map();
+		try {
+			const base = win.getComputedStyle(fresh);
+			const decl = authored(el);
+			const written = (p) => {
+				const d = decl.get(p);
+				if (!d || d.reset) return null;
+				const v = d.value;
+				return !v || /var\(|env\(|attr\(/.test(v) || /^(inherit|initial|unset|revert|revert-layer)$/.test(v) ? "" : v;
+			};
+			// A flex or grid item's display is made a block's by its parent, not set on it.
+			const pd = win.getComputedStyle(parent).display;
+			const blockified = (d) => (/flex|grid/.test(pd) ? { inline: "block", "inline-block": "block", "inline-flex": "flex", "inline-grid": "grid", "inline-table": "table" }[d] || d : d);
+			const textual = [...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim()) || /^(input|textarea|select|button)$/.test(el.localName);
+			const replaced = /^(img|svg|video|canvas|picture|iframe)$/.test(el.localName);
+			for (let i = 0; i < cs.length; i++) {
+				const p = cs[i];
+				if (p.startsWith("-") || LOGICAL.test(p) || decl.get(p)?.reset) continue;
+				const now = cs.getPropertyValue(p);
+				const w = written(p);
+				let take = false;
+				if (w !== null) take = RESOLVED.has(p) || now !== base.getPropertyValue(p);
+				// What follows the text's color (a caret's, a rule's) is said by its color.
+				else if (!RESOLVED.has(p) && !FOLLOWS.has(p) && !(p.endsWith("-color") && now === cs.color) && !(p === "display" && blockified(base.display) === now)) take = now !== base.getPropertyValue(p);
+				if (!take) continue;
+				out.set(p, w || now);
+			}
+			// A shorthand written whole (flex: 1, padding: 0 8px) comes whole, its parts the browser's own too.
+			for (const group of GROUPS) {
+				if (!group.some((k) => out.has(k)) || !group.every((k) => written(k) !== null)) continue;
+				for (const k of group) if (!out.has(k)) out.set(k, written(k) || cs.getPropertyValue(k));
+			}
+			if (replaced) for (const p of ["width", "height"]) if (!out.has(p)) out.set(p, cs.getPropertyValue(p));
+			if (textual) {
+				for (const p of TYPE) if (!out.has(p) && !(p === "line-height" && cs.lineHeight === "normal")) out.set(p, written(p) || cs.getPropertyValue(p));
+				if (!out.has("letter-spacing") && cs.letterSpacing !== "normal" && px(cs.letterSpacing)) out.set("letter-spacing", cs.letterSpacing);
+			}
+			// A border or outline that isn't drawn says only that it's gone, where the CSS took it away.
+			for (const s of ["top", "right", "bottom", "left"]) {
+				const keys = [`border-${s}-width`, `border-${s}-style`, `border-${s}-color`];
+				if (cs.getPropertyValue(keys[1]) !== "none" && px(cs.getPropertyValue(keys[0])) > 0) continue;
+				const said = keys.some((k) => out.has(k));
+				keys.forEach((k) => out.delete(k));
+				if (said) out.set(`border-${s}`, "none");
+			}
+			if (cs.outlineStyle === "none" || !px(cs.outlineWidth)) {
+				const said = ["outline-width", "outline-style", "outline-color"].some((k) => out.has(k));
+				["outline-width", "outline-style", "outline-color", "outline-offset"].forEach((k) => out.delete(k));
+				if (said) out.set("outline", "none");
+			}
+		} finally {
+			host.remove();
+		}
+		for (const [k, v] of out) out.set(k, tidy(v));
+		shorthand(out);
+		const rank = (k) => {
+			const i = ORDER.indexOf(k);
+			return i < 0 ? ORDER.length : i;
+		};
+		const keys = [...out.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+		const cls = (el.getAttribute("class") || "").trim().split(/\s+/).filter(Boolean)[0];
+		const selector = cls ? `.${CSS.escape(cls)}` : el.localName;
+		return `${selector} {\n${keys.map((k) => `  ${k}: ${out.get(k)};`).join("\n")}\n}`;
+	}
+
+	/** Longhands put back together as the shorthand one writes, where all of a group are there. */
+	function shorthand(m) {
+		const has = (keys) => keys.every((k) => m.has(k));
+		const take = (keys) => {
+			const v = keys.map((k) => m.get(k));
+			keys.forEach((k) => m.delete(k));
+			return v;
+		};
+		const sides = ([t, r, b, l]) => (r === l ? (t === b ? (t === r ? t : `${t} ${r}`) : `${t} ${r} ${b}`) : `${t} ${r} ${b} ${l}`);
+		const four = (name, keys) => has(keys) && m.set(name, sides(take(keys)));
+		four("margin", ["margin-top", "margin-right", "margin-bottom", "margin-left"]);
+		four("padding", ["padding-top", "padding-right", "padding-bottom", "padding-left"]);
+		four("inset", ["top", "right", "bottom", "left"]);
+		const corners = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
+		if (has(corners)) {
+			const v = take(corners).map((c) => c.split(/\s+/));
+			const h = sides(v.map((c) => c[0]));
+			const vv = sides(v.map((c) => c[1] ?? c[0]));
+			m.set("border-radius", h === vv ? h : `${h} / ${vv}`);
+		}
+		const edges = ["top", "right", "bottom", "left"];
+		for (const s of edges) {
+			const keys = [`border-${s}-width`, `border-${s}-style`, `border-${s}-color`];
+			if (has(keys)) m.set(`border-${s}`, take(keys).join(" "));
+		}
+		const all = edges.map((s) => `border-${s}`);
+		if (has(all) && new Set(all.map((k) => m.get(k))).size === 1) m.set("border", take(all)[0]);
+		const pair = (name, keys) => {
+			if (!has(keys)) return;
+			const [a, b] = take(keys);
+			m.set(name, a === b ? a : `${a} ${b}`);
+		};
+		pair("gap", ["row-gap", "column-gap"]);
+		pair("overflow", ["overflow-x", "overflow-y"]);
+		if (has(["background-position-x", "background-position-y"])) m.set("background-position", take(["background-position-x", "background-position-y"]).join(" "));
+		if (has(["flex-grow", "flex-shrink", "flex-basis"])) m.set("flex", take(["flex-grow", "flex-shrink", "flex-basis"]).join(" "));
+		if (has(["outline-width", "outline-style", "outline-color"])) m.set("outline", take(["outline-width", "outline-style", "outline-color"]).join(" "));
+		for (const g of ["row", "column"]) if (has([`grid-${g}-start`, `grid-${g}-end`])) m.set(`grid-${g}`, take([`grid-${g}-start`, `grid-${g}-end`]).join(" / "));
+		if (m.has("text-decoration-line")) {
+			const parts = [m.get("text-decoration-line")];
+			if (m.has("text-decoration-style") && m.get("text-decoration-style") !== "solid") parts.push(m.get("text-decoration-style"));
+			if (m.has("text-decoration-color")) parts.push(m.get("text-decoration-color"));
+			take(["text-decoration-line"]);
+			m.delete("text-decoration-style");
+			m.delete("text-decoration-color");
+			m.set("text-decoration", parts.join(" "));
+		}
+		for (const [name, keys] of [
+			["transition", ["transition-property", "transition-duration", "transition-timing-function", "transition-delay"]],
+			["animation", ["animation-name", "animation-duration", "animation-timing-function", "animation-delay", "animation-iteration-count", "animation-direction", "animation-fill-mode"]],
+		]) {
+			if (!keys.some((k) => m.has(k))) continue;
+			const lists = keys.map((k) => split(m.get(k) || "", ","));
+			const count = Math.max(...lists.map((l) => l.length));
+			const items = [];
+			for (let i = 0; i < count; i++) items.push(lists.map((l) => l[i % (l.length || 1)]).filter((v) => v && v !== "normal" && v !== "none" && v !== "0s" && v !== "ease" && v !== "1" && v !== "running").join(" "));
+			keys.forEach((k) => m.delete(k));
+			m.delete(`${name}-behavior`);
+			m.delete("animation-play-state");
+			m.delete("animation-timeline");
+			m.delete("animation-range-start");
+			m.delete("animation-range-end");
+			if (items.some(Boolean)) m.set(name, items.join(", "));
+		}
+	}
+
+	/** An element's HTML as one pastes it: the canvas's marks taken off, its scripts and handlers as written. */
+	function markupOf(el) {
+		const c = el.cloneNode(true);
+		for (const n of [c, ...c.querySelectorAll("*")]) {
+			for (const a of ["data-d", "data-of", "data-component", "data-instance", "data-name", "data-asset", "data-locked", "contenteditable"]) n.removeAttribute(a);
+			for (const a of [...n.attributes]) {
+				if (!a.name.startsWith(HANDLER + "on")) continue;
+				n.removeAttribute(a.name);
+				n.setAttribute(a.name.slice(HANDLER.length), a.value);
+			}
+			if (n.localName === "script" && n.getAttribute("type") === INERT) {
+				const type = n.getAttribute("data-type");
+				n.removeAttribute("data-type");
+				type ? n.setAttribute("type", type) : n.removeAttribute("type");
+			}
+		}
+		return c.outerHTML;
+	}
+
+	/** A frame, or one of its elements, as an SVG: drawn from its document alone, so it loads no frame of the canvas's. */
+	design.svg = svgOf;
+	/** An element's CSS rule and HTML, to paste into code. */
+	design.code = awake((frameId, id) => {
+		const el = elOf(frame(frameId), id);
+		return { css: cssOf(el), html: markupOf(el) };
+	});
+})();
