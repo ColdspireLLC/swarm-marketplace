@@ -712,6 +712,9 @@
 				e.preventDefault();
 				return follow(el);
 			}
+			// Escape the frame doesn't take itself (a dialog it closes) stops the play, as it does on the canvas: the
+			// frame has the keyboard, and the canvas hears nothing of it otherwise. Asked once its own handlers ran.
+			if (e.key === "Escape") setTimeout(() => e.defaultPrevented || post({ t: "escape" }), 0);
 		});
 
 		const log = top ? (window.__designLog = []) : null;
@@ -4045,6 +4048,12 @@
 		{ passive: false },
 	);
 
+	/**
+	 * Whether a key is the letter: its code, where the keyboard tells it (Option on a Mac makes its key another
+	 * character), else its key (input that names no code: a remote desktop's, an accessibility tool's).
+	 */
+	const keyIs = (e, letter) => (e.code ? e.code === "Key" + letter.toUpperCase() : e.key.toLowerCase() === letter);
+
 	addEventListener("keydown", (e) => {
 		if (state.editing) return;
 		if (state.play && e.key === "Escape") {
@@ -4100,10 +4109,10 @@
 		} else if (mod && e.shiftKey && k.toLowerCase() === "l") {
 			e.preventDefault();
 			toggleSelected("lock");
-		} else if (mod && e.altKey && e.code === "KeyK") {
+		} else if (mod && e.altKey && keyIs(e, "k")) {
 			e.preventDefault();
 			componentSelected();
-		} else if (mod && e.altKey && e.code === "KeyB") {
+		} else if (mod && e.altKey && keyIs(e, "b")) {
 			e.preventDefault();
 			instancesSelected("detach");
 		} else if (mod && e.shiftKey && k.toLowerCase() === "k") {
@@ -4339,6 +4348,7 @@
 			sendTweaks(p.f);
 			p.iframe.contentWindow.postMessage({ design: 1, t: "state", state: p.held }, "*");
 		} else if (m.t === "state") p.held = m.state && typeof m.state === "object" ? m.state : {};
+		else if (m.t === "escape") stop();
 		else if (m.t === "log") playLog(m.level, m.text);
 		else if (m.t === "goto") {
 			const to = String(m.to || "");

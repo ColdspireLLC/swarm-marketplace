@@ -651,10 +651,11 @@ test(
 		const w = await t.window();
 		await w.resize(1400, 1800);
 		await w.panel(o.thread, "design");
-		// The card is where the turn began, above its thirty calls.
+		// The card is where the turn began, above its thirty calls: scrolled up to until it's in view, not only
+		// made (the timeline makes the rows above it ahead of the scroll). A scroll of nothing over it says.
 		const card = "Changed Page 1, Page 2, Page 3 and 27 more";
-		for (let i = 0; i < 20 && !(await w.has(card)); i++) await w.scroll("Timeline", 0, -1200);
-		await w.see(card);
+		const inView = (text: string) => w.scroll(text, 0, 0).then(() => true, () => false);
+		for (let i = 0; i < 30 && !(await inView(card)); i++) await w.scroll("Timeline", 0, -600);
 		await w.click("Restore previous version");
 		await w.click("Restore");
 		await w.see("restored to before this turn");

@@ -198,7 +198,9 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 
 export function inspector(w: Work, s: Session | undefined, v: View, o: Place): Child {
 	const parts: Child[] = [];
-	if (v.exporting || v.ready) parts.push(saving(v));
+	// An export's state shows by the buttons that made it, in an Export section; elsewhere at the top.
+	const exports = !s?.draft && !s?.pin && (s?.sel?.kind === "frame" || s?.sel?.kind === "element");
+	if ((v.exporting || v.ready) && !exports) parts.push(saving(v));
 	if (s?.draft) parts.push(composer(w, s, v));
 	else if (s?.pin) parts.push(thread(w, s, v, o));
 	else if (s?.sel?.kind === "element") parts.push(element(w, s, s.sel, v));
@@ -221,10 +223,10 @@ function head(icon: string, title: string, sub: Child, acts: Child): Child {
 	);
 }
 
-function saving(v: View): Child {
+function saving(v: View, inline = false): Child {
 	const r = v.ready;
 	return (
-		<ui.box key="saving" style={{ padding: "10px 12px 0", gap: 6 }}>
+		<ui.box key="saving" style={{ padding: inline ? 0 : "10px 12px 0", gap: 6 }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "6px 6px 6px 10px", borderRadius: "control", backgroundColor: r ? "greenSoft" : "field" }}>
 				{r ? <ui.icon icon="check" tone="green" size="sm" /> : <ui.spinner />}
 				<ui.text style={{ flex: 1, fontSize: 12, ...line }}>{r ? (r.copy ? (typeof r.data === "string" ? "The SVG is ready" : "The picture is ready") : `${r.name} is ready`) : `Making ${v.exporting}…`}</ui.text>
@@ -428,14 +430,17 @@ function frame(w: Work, s: Session, sel: Extract<Selection, { kind: "frame" }>, 
 			{variables({ w, s, v, frame: sel.frame, ids: ["body"] })}
 			{section(
 				"Export",
-				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-					<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "png")} />
-					<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "svg")} />
-					<ui.button label="PDF" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "pdf")} />
-					<ui.button label="HTML" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "html")} />
-					{w.frames.length > 1 || sel.lively ? <ui.button label="Prototype" tooltip="Every frame in one page that plays, from this one" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "prototype")} /> : null}
-					<ui.button label="Copy PNG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy")} />
-					<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy-svg")} />
+				<ui.box style={{ gap: 8 }}>
+					<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+						<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "png")} />
+						<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "svg")} />
+						<ui.button label="PDF" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "pdf")} />
+						<ui.button label="HTML" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "html")} />
+						{w.frames.length > 1 || sel.lively ? <ui.button label="Prototype" tooltip="Every frame in one page that plays, from this one" kind="secondary" size="sm" onClick={() => exportAs(w, v, sel.frame, "prototype")} /> : null}
+						<ui.button label="Copy PNG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy")} />
+						<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, sel.frame, "copy-svg")} />
+					</ui.box>
+					{v.exporting || v.ready ? saving(v, true) : null}
 				</ui.box>,
 			)}
 		</ui.box>
@@ -1266,10 +1271,13 @@ function handoff(w: Work, s: Session, frame: string, one: Picked, v: View): Chil
 		),
 		section(
 			"Export",
-			<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-				<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "png", one.id)} />
-				<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "svg", one.id)} />
-				<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, frame, "copy-svg", one.id)} />
+			<ui.box style={{ gap: 8 }}>
+				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+					<ui.button label="PNG" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "png", one.id)} />
+					<ui.button label="SVG" tooltip="A vector drawing for Figma or Illustrator: its texts text, its boxes shapes" kind="secondary" size="sm" onClick={() => exportAs(w, v, frame, "svg", one.id)} />
+					<ui.button label="Copy SVG" icon="copy" kind="ghost" size="sm" onClick={() => exportAs(w, v, frame, "copy-svg", one.id)} />
+				</ui.box>
+				{v.exporting || v.ready ? saving(v, true) : null}
 			</ui.box>,
 		),
 	];
