@@ -2,7 +2,7 @@
 	"$schema": "./plugin.schema.json",
 	"id": "bots",
 	"name": "Bots",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"author": "Coldspire",
 	"engines": {
 		"swarm": ">=0.9.0"
