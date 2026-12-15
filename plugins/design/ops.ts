@@ -437,8 +437,6 @@ export async function edit(thread: string, o: { design?: string; frame?: string;
 	const f = frameOf(w, o.frame);
 	o = { ...o, operations: await withIcons(o.operations) };
 	const s = await session(w.id);
-	// A boolean's geometry is Paper.js's, which the canvas gets as it starts.
-	if (o.operations.some((x) => (x as { op?: unknown })?.op === "boolean") && !(await s.paper)) throw new DesignError("The vector geometry couldn't be loaded in the canvas, so shapes can't be combined: write the combined shape's SVG path with insert_html instead.");
 	return serial(s, async () => {
 		const t = who === "agent" ? await before(thread, w, [f.id]) : null;
 		const r = await stage<Applied>(s, "apply", f.id, o.operations, who);

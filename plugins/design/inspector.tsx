@@ -289,10 +289,6 @@ const KEYS = [
 	["R", "Draw a rectangle"],
 	["O", "Draw an ellipse"],
 	["T", "Write a text"],
-	["P", "Draw a path"],
-	["Shift P", "Draw freehand"],
-	["Enter", "Edit a drawing's points"],
-	["Alt Shift U", "Union"],
 	["I", "Pick a color"],
 	["Shift A", "Auto layout"],
 	["Mod G", "Group"],
@@ -945,7 +941,6 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 						</ui.box>,
 					)
 				: null}
-			{many && sel.items.every((i) => BOOLEAN_KINDS.has(i.kind)) ? booleanRows(s) : null}
 			{drawn ? vectorRows(t, sel, one) : null}
 			{drawn ? null : section("Fill", fillRows(t, one.styles["background-color"] ?? "", one.styles["background-image"] ?? "", differ("background-color") || differ("background-image")))}
 			{drawn ? null : section(
@@ -1023,26 +1018,7 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 	);
 }
 
-/** What combines into one drawing: boxes, ellipses and drawings. */
-const BOOLEAN_KINDS = new Set<Kind>(["box", "row", "column", "grid", "vector"]);
-const BOOLEANS = [
-	["union", "icons/union.svg", "Union (Alt+Shift+U)"],
-	["subtract", "icons/subtract.svg", "Subtract (Alt+Shift+S)"],
-	["intersect", "icons/intersect.svg", "Intersect (Alt+Shift+I)"],
-	["exclude", "icons/exclude.svg", "Exclude (Alt+Shift+X)"],
-] as const;
-
-/** Shapes selected: combined into one drawing, as Figma's booleans. */
-function booleanRows(s: Session): Child {
-	return section(
-		"Boolean",
-		<ui.box style={{ flexDirection: "row", gap: 2 }}>
-			{BOOLEANS.map(([how, icon, name]) => iconPress(icon, name, () => act(() => stage(s, "boolean", how)), { size: 28 }))}
-		</ui.box>,
-	);
-}
-
-/** Drawings selected: their fill, their stroke and its width, kept by the canvas on each shape that paints; and their points. */
+/** Drawings selected: their fill, their stroke and its width, kept by the canvas on each shape that paints. */
 function vectorRows(t: Target, sel: Extract<Selection, { kind: "element" }>, one: Picked): Child {
 	const { s } = t;
 	const paint = (prop: "fill" | "stroke" | "stroke-width", value: string | null, live = false) => (live ? previewCall(s, "paint", sel.frame, t.ids, prop, value, true) : act(async () => (await previewed(s), stage(s, "paint", sel.frame, t.ids, prop, value, false))));
@@ -1075,15 +1051,6 @@ function vectorRows(t: Target, sel: Extract<Selection, { kind: "element" }>, one
 					})}
 				</ui.box>,
 			)}
-			{sel.items.length === 1
-				? section(
-						"Vector",
-						<ui.box style={{ gap: 6 }}>
-							<ui.button label="Edit points" icon="icons/vector.svg" kind="secondary" size="sm" disabled={!one.points} onClick={() => act(() => stage(s, "editPoints"))} style={{ alignSelf: "flex-start" }} />
-							<ui.text style={{ ...small, flexShrink: 1 }}>{one.points ? "Or double-click it on the canvas. Drag a point or its handles (Alt: one alone), click the line to add one, Delete takes one off, Enter keeps it." : "Its points are edited where it's one path: combine its shapes into one first."}</ui.text>
-						</ui.box>,
-					)
-				: null}
 		</ui.box>
 	);
 }

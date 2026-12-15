@@ -636,20 +636,59 @@
 			post({ t: "goto", to, how: { transition: text(how.transition), duration: text(how.duration), easing: text(how.easing) }, snap: smart && !top ? snapshot() : null });
 		};
 		const tweaks = Object.assign({}, initial);
-		window.design = { goto: go, back: (how) => go("back", how), tweaks, playing: true };
+		// What the prototype holds between its frames as it's played (a plan chosen, a period, a name typed): set by
+		// data-set="plan=pro period=yearly" on what's clicked, or design.set(), given to each frame it goes to, and
+		// on <html> as data-state-plan="pro", for CSS to show what fits.
+		const state = {};
+		const STATE_KEY = /^[a-z][\w-]{0,40}$/i;
+		const showState = (next) => {
+			for (const a of [...document.documentElement.attributes]) if (a.name.startsWith("data-state-")) document.documentElement.removeAttribute(a.name);
+			for (const k of Object.keys(state)) delete state[k];
+			for (const [k, v] of Object.entries(next || {})) {
+				if (!STATE_KEY.test(k) || v == null) continue;
+				state[k] = String(v).slice(0, 200);
+				document.documentElement.setAttribute("data-state-" + k.toLowerCase(), state[k]);
+			}
+			dispatchEvent(new CustomEvent("state", { detail: Object.assign({}, state) }));
+		};
+		const setState = (changes) => {
+			const next = Object.assign({}, state);
+			for (const [k, v] of Object.entries(changes || {})) v == null || v === "" ? delete next[k] : (next[k] = v);
+			showState(next);
+			post({ t: "state", state: Object.assign({}, state) });
+		};
+		/** data-set's pairs: "plan=pro period=yearly" (or with ; or , between). */
+		const pairs = (text) => {
+			const out = {};
+			for (const part of String(text || "").split(/[\s;,]+/)) {
+				const [k, ...v] = part.split("=");
+				if (k && STATE_KEY.test(k.trim())) out[k.trim()] = v.join("=").trim();
+				else if (part.trim()) say("warn", [`data-set="${String(text).slice(0, 60)}": "${part.slice(0, 40)}" isn't key=value`]);
+			}
+			return out;
+		};
+		window.design = { goto: go, back: (how) => go("back", how), tweaks, state, set: (k, v) => setState(k && typeof k === "object" ? k : { [k]: v }), playing: true };
 
 		// Links, each by its trigger.
 		const triggerOf = (el) => (el.getAttribute("data-trigger") || "click").trim().toLowerCase();
-		const follow = (el) => go(el.getAttribute("data-goto"), { transition: el.getAttribute("data-transition"), duration: el.getAttribute("data-duration"), easing: el.getAttribute("data-easing") });
+		const follow = (el) => {
+			if (el.hasAttribute("data-set")) setState(pairs(el.getAttribute("data-set")));
+			go(el.getAttribute("data-goto"), { transition: el.getAttribute("data-transition"), duration: el.getAttribute("data-duration"), easing: el.getAttribute("data-easing") });
+		};
 		const linkOf = (e, trigger) => {
 			const el = e.target && e.target.closest ? e.target.closest("[data-goto]") : null;
 			return el && triggerOf(el) === trigger ? el : null;
 		};
 		addEventListener("click", (e) => {
 			const el = linkOf(e, "click");
-			if (!el || e.defaultPrevented) return;
-			e.preventDefault();
-			follow(el);
+			if (e.defaultPrevented) return;
+			if (el) {
+				e.preventDefault();
+				return follow(el);
+			}
+			// What sets state without going anywhere: a switch, a choice.
+			const setter = e.target && e.target.closest ? e.target.closest("[data-set]:not([data-goto])") : null;
+			if (setter) setState(pairs(setter.getAttribute("data-set")));
 		});
 		addEventListener("pointerdown", (e) => {
 			const el = linkOf(e, "press");
@@ -1185,7 +1224,8 @@
 		addEventListener("message", (e) => {
 			const m = e.data;
 			if (top || e.source !== parent || !m || m.design !== 1) return;
-			if (m.t === "tweaks") {
+			if (m.t === "state") showState(m.state);
+			else if (m.t === "tweaks") {
 				const style = document.getElementById("design-tweaks");
 				if (style) style.textContent = String(m.css || "");
 				for (const [name, v] of Object.entries(m.attrs || {})) {
@@ -1286,10 +1326,6 @@
 		// Lines a drag snapped to, in the screen's pixels; where the eyedropper is and the color under it; Alt held.
 		guides: [],
 		loupe: null,
-		// The pen's path being drawn, the pencil's line, a drawing whose points are being edited.
-		pen: null,
-		pencil: null,
-		vedit: null,
 		alt: false,
 		clip: "",
 		dark: false,
@@ -1348,14 +1384,6 @@
 		.mlabel{background:#f24e1e;color:#fff;font-size:10.5px;font-weight:500;line-height:16px;height:16px;padding:0 4px;border-radius:3px;white-space:nowrap;transform:translate(-50%,-50%);font-variant-numeric:tabular-nums}
 		.box.measured{border:1px dashed #f24e1e}
 		.drawing{border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent)}
-		.vov{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-		.vov .line{fill:none;stroke:var(--accent);stroke-width:1.5}
-		.vov .ghost{fill:none;stroke:var(--accent);stroke-width:1;stroke-dasharray:4 3;opacity:.7}
-		.vov .arm{stroke:var(--accent);stroke-width:1;opacity:.8}
-		.vov .knob{fill:#fff;stroke:var(--accent);stroke-width:1.25}
-		.vov .knob.on{fill:var(--accent)}
-		.vov .tip{fill:var(--accent)}
-		body.pen,body.pen *{cursor:crosshair}
 		.drawing.round{border-radius:50%}
 		.loupe{display:flex;align-items:center;gap:6px;transform:translate(14px,-130%);background:#fff;color:#1b1b19;border-radius:8px;padding:4px 8px 4px 4px;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;box-shadow:0 4px 16px rgba(0,0,0,.18),0 0 0 1px rgba(0,0,0,.08)}
 		.loupe i{display:block;width:22px;height:22px;border-radius:5px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
@@ -1804,8 +1832,7 @@
 				let last = null;
 				for (const id of s.ids) {
 					const r = rectOf(f, id);
-					// A drawing's points being edited show in place of its box.
-					if (r && !state.vedit) box("box" + (lifted() ? " lifted" : ""), (last = r));
+					if (r) box("box" + (lifted() ? " lifted" : ""), (last = r));
 				}
 				if (last && s.ids.length === 1 && !state.editing) {
 					handles(last);
@@ -1835,8 +1862,6 @@
 			box("drawing" + (drag.tool === "ellipse" ? " round" : ""), sr);
 			badge(sr, `${Math.round(r.w)} × ${Math.round(r.h)}`);
 		}
-		const vov = vectorOverlay();
-		if (vov) ov.appendChild(vov);
 		if (state.loupe) {
 			const l = document.createElement("div");
 			l.className = "loupe";
@@ -2053,7 +2078,6 @@
 			partOf: instanceAround(el) ? { id: instanceAround(el).getAttribute("data-instance"), name: compName(instanceAround(el).getAttribute("data-instance")) } : null,
 			preview: (el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80),
 			paints: el.localName === "svg" ? paintsOf(el) : null,
-			points: el.localName === "svg" && onePath(el),
 			children: el.childElementCount,
 			x: Math.round(r.x),
 			y: Math.round(r.y),
@@ -2085,8 +2109,6 @@
 	}
 
 	function select(sel, quiet) {
-		const v = state.vedit;
-		if (v && !(sel && sel.kind === "element" && sel.frame === v.f.id && sel.ids.length === 1 && sel.ids[0] === idOf(v.svg))) endVectorEdit(true);
 		state.sel = sel;
 		draw();
 		if (!quiet) tell({ t: "sel", sel: selection() });
@@ -2812,450 +2834,9 @@
 		edited(how === "detach" ? "Detach instance" : "Reset instance", [f.id]);
 	}
 
-	// ---- vectors: the pen, the pencil, a path's points edited, and booleans, on Paper.js's geometry ----
+	// ---- drawings: painted as Figma paints a vector ----
 
-	const SVG_NS = "http://www.w3.org/2000/svg";
-	/** Paper.js, which the plugin puts in this page as it starts. */
-	const geometry = () => {
-		const p = window.paper;
-		if (!p) throw new Error("The vector tools are still loading: try again in a moment");
-		if (!p.project) p.setup(new p.Size(1, 1));
-		return p;
-	};
-	/** A message of an error, as a hint: a sentence. */
-	const sentence = (m) => (/[.!?]$/.test(m) ? m : m + ".");
-	const VECTOR_STYLE = "overflow:visible;fill:none;stroke:#1e1e1e;stroke-width:2px;stroke-linecap:round;stroke-linejoin:round";
-	const fmt = (n) => String(Math.round(n * 100) / 100);
-	const localAt = (f, sx, sy) => {
-		const w = toWorld(sx, sy);
-		return { x: w.x - f.x, y: w.y - f.y };
-	};
-	const screenAt = (f, p) => ({ x: pt((f.x + p.x) * state.cam.z + state.cam.x), y: pt((f.y + p.y) * state.cam.z + state.cam.y) });
-	/** How far apart two points of a frame are on screen, in the page's pixels. */
-	const apart = (a, b) => (Math.hypot(a.x - b.x, a.y - b.y) * state.cam.z) / state.k;
-
-	/** Where a cubic segment is at t. */
-	const cubic = (a, c1, c2, b, t) => {
-		const u = 1 - t;
-		return { x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y };
-	};
-	/** The segments between points, each with the handles going out of and into it (relative to it). */
-	const segmentsOf = (pts, closed) => {
-		const out = [];
-		const n = closed && pts.length > 2 ? pts.length : pts.length - 1;
-		for (let i = 0; i < n; i++) {
-			const a = pts[i];
-			const b = pts[(i + 1) % pts.length];
-			out.push({ a, b, c1: { x: a.x + (a.out ? a.out.x : 0), y: a.y + (a.out ? a.out.y : 0) }, c2: { x: b.x + (b.in ? b.in.x : 0), y: b.y + (b.in ? b.in.y : 0) }, curve: !!(a.out || b.in) });
-		}
-		return out;
-	};
-	/** A path's data from its points, less an offset: lines where no handle bends them, curves where one does. */
-	function pathData(pts, closed, dx = 0, dy = 0) {
-		const at = (p) => `${fmt(p.x - dx)} ${fmt(p.y - dy)}`;
-		let d = `M${at(pts[0])}`;
-		for (const s of segmentsOf(pts, closed)) d += s.curve ? ` C${at(s.c1)} ${at(s.c2)} ${at(s.b)}` : ` L${at(s.b)}`;
-		return closed && pts.length > 2 ? d + " Z" : d;
-	}
-	/** The box a path's points and curves cover. */
-	function pathBox(pts, closed) {
-		let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-		const add = (p) => ((x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y)));
-		pts.forEach(add);
-		for (const s of segmentsOf(pts, closed)) if (s.curve) for (let i = 1; i < 32; i++) add(cubic(s.a, s.c1, s.c2, s.b, i / 32));
-		return { x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) };
-	}
-
-	/** Puts a drawing of one path in a box of a frame, placed by its left and top where the path is. */
-	function placeVector(f, host, d, box, style, before) {
-		const doc = docOf(f);
-		const svg = doc.createElementNS(SVG_NS, "svg");
-		svg.setAttribute("xmlns", SVG_NS);
-		svg.setAttribute("width", fmt(box.w));
-		svg.setAttribute("height", fmt(box.h));
-		svg.setAttribute("viewBox", `0 0 ${fmt(box.w)} ${fmt(box.h)}`);
-		svg.setAttribute("style", `position:absolute;left:0px;top:0px;${style}`);
-		const path = doc.createElementNS(SVG_NS, "path");
-		path.setAttribute("d", d);
-		svg.append(path);
-		if (before) before.before(svg);
-		else (host && host.isConnected ? host : doc.body).append(svg);
-		// Placed at its containing block's corner first, then by what that measured: right wherever it went.
-		const r = svg.getBoundingClientRect();
-		svg.style.left = `${fmt(box.x - r.x)}px`;
-		svg.style.top = `${fmt(box.y - r.y)}px`;
-		assignIds(f, svg);
-		return svg;
-	}
-
-	// The pen: points clicked, curves dragged out of them; the first point clicked again closes the path.
-	function penDown(e) {
-		const p = state.pen;
-		if (p) {
-			const at = localAt(p.f, e.clientX, e.clientY);
-			if (p.pts.length > 2 && apart(p.pts[0], at) <= 8) {
-				p.closed = true;
-				return finishPen(false);
-			}
-			const last = p.pts[p.pts.length - 1];
-			if (apart(last, at) <= 6) {
-				p.drag = p.pts.length - 1;
-				return;
-			}
-			p.pts.push(constrained(last, at, e.shiftKey));
-			p.drag = p.pts.length - 1;
-			return void draw();
-		}
-		const h = hit(e.clientX, e.clientY);
-		if (!h) return void tell({ t: "hint", text: "The pen draws in a frame: click in one to start a path." });
-		const f = frame(h.frame);
-		const at = localAt(f, e.clientX, e.clientY);
-		state.pen = { f, host: drawHost(f, at.x, at.y), pts: [{ x: at.x, y: at.y }], drag: 0, cursor: at, closed: false };
-		draw();
-	}
-	function penMove(e) {
-		const p = state.pen;
-		if (!p) return false;
-		const at = localAt(p.f, e.clientX, e.clientY);
-		if (p.drag !== null && e.buttons & 1) {
-			const q = p.pts[p.drag];
-			const out = { x: at.x - q.x, y: at.y - q.y };
-			if (apart(q, at) > 2) {
-				q.out = out;
-				// Alt breaks the handles apart: the one going in stays where it was.
-				if (!e.altKey) q.in = { x: -out.x, y: -out.y };
-			}
-		} else p.cursor = constrained(p.pts[p.pts.length - 1], at, e.shiftKey);
-		draw();
-		return true;
-	}
-	/** A point at a multiple of 45° from another, Shift held. */
-	const constrained = (from, at, on) => {
-		if (!on || !from) return { x: at.x, y: at.y };
-		const a = Math.round(Math.atan2(at.y - from.y, at.x - from.x) / (Math.PI / 4)) * (Math.PI / 4);
-		const r = Math.hypot(at.x - from.x, at.y - from.y);
-		return { x: from.x + Math.cos(a) * r, y: from.y + Math.sin(a) * r };
-	};
-	/** Ends the pen's path, keeping it unless cancel; then the select tool, unless another tool is being taken. */
-	function finishPen(cancel, taking) {
-		const p = state.pen;
-		state.pen = null;
-		if (!p || cancel || p.pts.length < 2) return void draw();
-		const box = pathBox(p.pts, p.closed);
-		const svg = placeVector(p.f, p.host, pathData(p.pts, p.closed, box.x, box.y), box, VECTOR_STYLE);
-		state.sel = { frame: p.f.id, ids: [idOf(svg)], kind: "element" };
-		if (!taking) setTool("select");
-		edited("Draw path", [p.f.id]);
-	}
-
-	// The pencil: a line drawn freehand, made a few smooth curves.
-	function pencilDown(e) {
-		const h = hit(e.clientX, e.clientY);
-		if (!h) return void tell({ t: "hint", text: "The pencil draws in a frame." });
-		const f = frame(h.frame);
-		const at = localAt(f, e.clientX, e.clientY);
-		state.pencil = { f, host: drawHost(f, at.x, at.y), pts: [at] };
-		draw();
-	}
-	function pencilMove(e) {
-		const p = state.pencil;
-		if (!p) return false;
-		if (!(e.buttons & 1)) return true;
-		const at = localAt(p.f, e.clientX, e.clientY);
-		if (apart(p.pts[p.pts.length - 1], at) >= 1.5) p.pts.push(at);
-		draw();
-		return true;
-	}
-	function pencilUp() {
-		const p = state.pencil;
-		state.pencil = null;
-		if (!p || p.pts.length < 2) return void draw();
-		const pts = smoothed(p.pts, (1.25 * state.k) / state.cam.z);
-		const box = pathBox(pts, false);
-		const svg = placeVector(p.f, p.host, pathData(pts, false, box.x, box.y), box, VECTOR_STYLE);
-		state.sel = { frame: p.f.id, ids: [idOf(svg)], kind: "element" };
-		edited("Draw with the pencil", [p.f.id]);
-	}
-	/** A freehand line's points thinned to what keeps its shape (Douglas–Peucker), then curved through (Catmull–Rom). */
-	function smoothed(pts, tolerance) {
-		const keep = new Set([0, pts.length - 1]);
-		const thin = (i, j) => {
-			let far = -1;
-			let at = 0;
-			const a = pts[i];
-			const b = pts[j];
-			const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-			for (let k = i + 1; k < j; k++) {
-				const d = Math.abs((b.x - a.x) * (a.y - pts[k].y) - (a.x - pts[k].x) * (b.y - a.y)) / len;
-				if (d > far) (far = d), (at = k);
-			}
-			if (far > tolerance) {
-				keep.add(at);
-				thin(i, at);
-				thin(at, j);
-			}
-		};
-		thin(0, pts.length - 1);
-		const out = [...keep].sort((a, b) => a - b).map((i) => ({ x: pts[i].x, y: pts[i].y }));
-		for (let i = 0; i < out.length; i++) {
-			const prev = out[i - 1];
-			const next = out[i + 1];
-			if (!prev || !next) continue;
-			const t = { x: (next.x - prev.x) / 6, y: (next.y - prev.y) / 6 };
-			out[i].in = { x: -t.x, y: -t.y };
-			out[i].out = t;
-		}
-		if (out.length > 2) {
-			out[0].out = { x: (out[1].x + (out[1].in ? out[1].in.x : 0) - out[0].x) / 2, y: (out[1].y + (out[1].in ? out[1].in.y : 0) - out[0].y) / 2 };
-			const n = out.length - 1;
-			out[n].in = { x: (out[n - 1].x + (out[n - 1].out ? out[n - 1].out.x : 0) - out[n].x) / 2, y: (out[n - 1].y + (out[n - 1].out ? out[n - 1].out.y : 0) - out[n].y) / 2 };
-		}
-		return out;
-	}
-
-	// A drawing's points edited in place: anchors dragged, their handles dragged (Alt: one alone), a point added on
-	// the line, one deleted; Enter, Escape or a click away keeps it.
-	function startVectorEdit(f, svg) {
-		let paper;
-		try {
-			paper = geometry();
-		} catch (e) {
-			return void tell({ t: "hint", text: sentence(e.message) });
-		}
-		const paths = [...svg.querySelectorAll("path")];
-		if (!onePath(svg)) return void tell({ t: "hint", text: "Points are edited on a drawing of one path: the pen's, the pencil's, a boolean's." });
-		const cs = svg.ownerDocument.defaultView.getComputedStyle(svg);
-		if ((cs.rotate && cs.rotate !== "none") || cs.transform !== "none" || paths[0].getAttribute("transform")) return void tell({ t: "hint", text: "A turned drawing's points aren't edited in place: set its rotation to 0° first." });
-		const r = svg.getBoundingClientRect();
-		const vb = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width ? svg.viewBox.baseVal : null;
-		const sx = vb ? r.width / vb.width : 1;
-		const sy = vb ? r.height / vb.height : 1;
-		const item = new paper.CompoundPath({ pathData: paths[0].getAttribute("d") || "", insert: false });
-		if (!item.children.length) return void tell({ t: "hint", text: "That drawing has no points to edit." });
-		select({ frame: f.id, ids: [idOf(svg)], kind: "element" });
-		state.vedit = { f, svg, path: paths[0], item, map: { sx, sy, ox: r.x - (vb ? vb.x * sx : 0), oy: r.y - (vb ? vb.y * sy : 0) }, vb: vb ? { x: vb.x, y: vb.y, w: vb.width, h: vb.height } : null, sel: null, drag: null, before: paths[0].getAttribute("d") };
-		draw();
-	}
-	/** A point of the drawing, in its frame. */
-	const vframe = (v, p) => ({ x: v.map.ox + p.x * v.map.sx, y: v.map.oy + p.y * v.map.sy });
-	/** A point of its frame, in the drawing. */
-	const vuser = (v, p) => ({ x: (p.x - v.map.ox) / v.map.sx, y: (p.y - v.map.oy) / v.map.sy });
-	const vsegs = (v) => v.item.children.flatMap((c) => c.segments);
-	function vectorDown(e) {
-		const v = state.vedit;
-		const at = localAt(v.f, e.clientX, e.clientY);
-		const segs = vsegs(v);
-		// A handle of the point selected first, then a point, then the line.
-		if (v.sel) {
-			for (const which of ["handleIn", "handleOut"]) {
-				const hnd = v.sel[which];
-				if (hnd.isZero()) continue;
-				if (apart(vframe(v, v.sel.point.add(hnd)), at) <= 6) return void (v.drag = { seg: v.sel, which });
-			}
-		}
-		const seg = segs.find((sg) => apart(vframe(v, sg.point), at) <= 6);
-		if (seg) {
-			v.sel = seg;
-			v.drag = { seg, which: "point", from: vuser(v, at), was: seg.point.clone() };
-			return void draw();
-		}
-		const loc = v.item.getNearestLocation(new window.paper.Point(vuser(v, at).x, vuser(v, at).y));
-		if (loc && apart(vframe(v, loc.point), at) <= 6) {
-			v.sel = loc.path.divideAt(loc);
-			v.path.setAttribute("d", v.item.pathData);
-			return void draw();
-		}
-		endVectorEdit(true);
-	}
-	function vectorMove(e) {
-		const v = state.vedit;
-		if (!v || !v.drag || !(e.buttons & 1)) return !!v;
-		const at = vuser(v, localAt(v.f, e.clientX, e.clientY));
-		const P = window.paper.Point;
-		const d = v.drag;
-		if (d.which === "point") d.seg.point = d.was.add(new P(at.x - d.from.x, at.y - d.from.y));
-		else {
-			const h = new P(at.x - d.seg.point.x, at.y - d.seg.point.y);
-			d.seg[d.which] = h;
-			if (!e.altKey) d.seg[d.which === "handleIn" ? "handleOut" : "handleIn"] = h.multiply(-1);
-		}
-		v.path.setAttribute("d", v.item.pathData);
-		draw();
-		return true;
-	}
-	function vectorKey(e) {
-		const v = state.vedit;
-		if (e.key === "Escape" || e.key === "Enter") return endVectorEdit(true), true;
-		if ((e.key === "Delete" || e.key === "Backspace") && v.sel) {
-			const path = v.sel.path;
-			if (path.segments.length > 2) v.sel.remove();
-			else if (v.item.children.length > 1) path.remove();
-			v.sel = null;
-			v.path.setAttribute("d", v.item.pathData);
-			draw();
-			return true;
-		}
-		return e.key !== "Alt";
-	}
-	function endVectorEdit(keep) {
-		const v = state.vedit;
-		state.vedit = null;
-		if (!v) return;
-		const d = v.item.pathData;
-		if (!keep || d === v.before) {
-			v.path.setAttribute("d", v.before);
-			return void draw();
-		}
-		v.path.setAttribute("d", d);
-		// Its box follows its points, where it's placed by its own left and top.
-		const b = v.item.bounds;
-		const cs = v.svg.ownerDocument.defaultView.getComputedStyle(v.svg);
-		// One in the flow stays where it is, its points shown past its box where they went.
-		if (!freeOf(cs) || !v.vb) v.svg.style.overflow = "visible";
-		else {
-			const left = parseFloat(cs.left) || 0;
-			const top = parseFloat(cs.top) || 0;
-			v.svg.style.left = `${fmt(left + (b.x - v.vb.x) * v.map.sx)}px`;
-			v.svg.style.top = `${fmt(top + (b.y - v.vb.y) * v.map.sy)}px`;
-			v.svg.setAttribute("viewBox", `${fmt(b.x)} ${fmt(b.y)} ${fmt(Math.max(1, b.width))} ${fmt(Math.max(1, b.height))}`);
-			v.svg.setAttribute("width", fmt(Math.max(1, b.width) * v.map.sx));
-			v.svg.setAttribute("height", fmt(Math.max(1, b.height) * v.map.sy));
-			// A size its style gives wins over its attributes: that follows too.
-			if (v.svg.style.width) v.svg.style.width = `${fmt(Math.max(1, b.width) * v.map.sx)}px`;
-			if (v.svg.style.height) v.svg.style.height = `${fmt(Math.max(1, b.height) * v.map.sy)}px`;
-		}
-		edited("Edit points", [v.f.id]);
-	}
-
-	/** What the pen, the pencil and a drawing's points show over the canvas. */
-	function vectorOverlay() {
-		const p = state.pen;
-		const pc = state.pencil;
-		let v = state.vedit;
-		if (v && !v.svg.isConnected) v = state.vedit = null;
-		if (!p && !pc && !v) return null;
-		const parts = [];
-		const knob = (q, on) => parts.push(`<rect class="knob${on ? " on" : ""}" x="${q.x - 3.5}" y="${q.y - 3.5}" width="7" height="7" rx="1"/>`);
-		const tip = (q) => parts.push(`<circle class="knob" cx="${q.x}" cy="${q.y}" r="3"/>`);
-		const arm = (a, b) => parts.push(`<line class="arm" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`);
-		if (p) {
-			const sp = p.pts.map((q) => ({ ...screenAt(p.f, q), in: q.in && { x: (q.in.x * state.cam.z) / state.k, y: (q.in.y * state.cam.z) / state.k }, out: q.out && { x: (q.out.x * state.cam.z) / state.k, y: (q.out.y * state.cam.z) / state.k } }));
-			if (sp.length > 1) parts.push(`<path class="line" d="${pathData(sp, false)}"/>`);
-			const last = sp[sp.length - 1];
-			if (p.drag === null && p.cursor) {
-				const c = screenAt(p.f, p.cursor);
-				parts.push(`<path class="ghost" d="M${last.x} ${last.y} ${last.out ? `C${last.x + last.out.x} ${last.y + last.out.y} ${c.x} ${c.y} ` : "L"}${c.x} ${c.y}"/>`);
-			}
-			const q = sp[p.drag === null ? sp.length - 1 : p.drag];
-			if (q && q.out) {
-				arm(q, { x: q.x + q.out.x, y: q.y + q.out.y }), tip({ x: q.x + q.out.x, y: q.y + q.out.y });
-				if (q.in) arm(q, { x: q.x + q.in.x, y: q.y + q.in.y }), tip({ x: q.x + q.in.x, y: q.y + q.in.y });
-			}
-			sp.forEach((s, i) => knob(s, i === sp.length - 1));
-		}
-		if (pc && pc.pts.length > 1) parts.push(`<path class="line" d="${pc.pts.map((q, i) => `${i ? "L" : "M"}${screenAt(pc.f, q).x} ${screenAt(pc.f, q).y}`).join(" ")}"/>`);
-		if (v) {
-			const s = (q) => screenAt(v.f, vframe(v, q));
-			for (const c of v.item.children) {
-				let d = "";
-				for (const curve of c.curves) {
-					const a = s(curve.point1);
-					const c1 = s(curve.point1.add(curve.handle1));
-					const c2 = s(curve.point2.add(curve.handle2));
-					const b = s(curve.point2);
-					d += `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y} `;
-				}
-				parts.push(`<path class="line" d="${d}"/>`);
-			}
-			if (v.sel) {
-				const at = s(v.sel.point);
-				for (const which of ["handleIn", "handleOut"]) {
-					if (v.sel[which].isZero()) continue;
-					const h = s(v.sel.point.add(v.sel[which]));
-					arm(at, h), tip(h);
-				}
-			}
-			for (const sg of vsegs(v)) knob(s(sg.point), sg === v.sel);
-		}
-		const svg = document.createElementNS(SVG_NS, "svg");
-		svg.setAttribute("class", "vov");
-		svg.innerHTML = parts.join("");
-		return svg;
-	}
-
-	// Booleans, as Figma's: the selected shapes made one drawing, their union, the first less the others, where they
-	// all meet, or where an odd number of them do. Curves stay curves.
-	const BOOLEANS = { union: ["unite", "Union"], subtract: ["subtract", "Subtract"], intersect: ["intersect", "Intersect"], exclude: ["exclude", "Exclude"] };
-	/** An element as Paper's shape, in its frame: a drawing's paths, or a box with its corners rounded as CSS has them. */
-	function shapeOf(paper, el) {
-		const view = el.ownerDocument.defaultView;
-		const cs = view.getComputedStyle(el);
-		const r = el.getBoundingClientRect();
-		if (el.localName === "svg") {
-			const vb = el.viewBox && el.viewBox.baseVal && el.viewBox.baseVal.width ? el.viewBox.baseVal : null;
-			const imported = paper.project.importSVG(`<svg xmlns="${SVG_NS}">${el.innerHTML}</svg>`, { insert: false, expandShapes: true });
-			const parts = imported.getItems({ match: (i) => (i instanceof paper.Path || i instanceof paper.CompoundPath) && !(i.parent instanceof paper.CompoundPath) });
-			let item = null;
-			for (const part of parts) item = item ? item.unite(part, { insert: false }) : part.clone({ insert: false });
-			if (!item) return null;
-			const sx = vb ? r.width / vb.width : 1;
-			const sy = vb ? r.height / vb.height : 1;
-			item.transform(new paper.Matrix(sx, 0, 0, sy, r.x - (vb ? vb.x * sx : 0), r.y - (vb ? vb.y * sy : 0)));
-			return item;
-		}
-		if (!(el instanceof view.HTMLElement) || isText(el)) return null;
-		const w = el.offsetWidth;
-		const h = el.offsetHeight;
-		const radius = (p) => {
-			const [a, b = a] = cs.getPropertyValue(p).split(/\s+/);
-			const len = (v, of) => (v && v.endsWith("%") ? (parseFloat(v) / 100) * of : parseFloat(v) || 0);
-			return [len(a, w), len(b, h)];
-		};
-		const c = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"].map(radius);
-		// As CSS does: corners too large for their side shrink together.
-		let k = 1;
-		for (const [sum, side] of [[c[0][0] + c[1][0], w], [c[3][0] + c[2][0], w], [c[0][1] + c[3][1], h], [c[1][1] + c[2][1], h]]) if (sum > side) k = Math.min(k, side / sum);
-		const [tl, tr, br, bl] = c.map(([a, b]) => [a * k, b * k]);
-		const K = 0.5522847498;
-		const x = -w / 2;
-		const y = -h / 2;
-		const P = (px, py) => new paper.Point(px, py);
-		const item = new paper.Path({ insert: false, closed: true });
-		item.add(new paper.Segment(P(x + tl[0], y), P(-tl[0] * K, 0), null));
-		item.add(new paper.Segment(P(x + w - tr[0], y), null, P(tr[0] * K, 0)));
-		item.add(new paper.Segment(P(x + w, y + tr[1]), P(0, -tr[1] * K), null));
-		item.add(new paper.Segment(P(x + w, y + h - br[1]), null, P(0, br[1] * K)));
-		item.add(new paper.Segment(P(x + w - br[0], y + h), P(br[0] * K, 0), null));
-		item.add(new paper.Segment(P(x + bl[0], y + h), null, P(-bl[0] * K, 0)));
-		item.add(new paper.Segment(P(x, y + h - bl[1]), P(0, bl[1] * K), null));
-		item.add(new paper.Segment(P(x, y + tl[1]), null, P(0, -tl[1] * K)));
-		item.reduce();
-		const turn = parseFloat(cs.rotate) || 0;
-		if (turn) item.rotate(turn, P(0, 0));
-		if (cs.transform && cs.transform !== "none") {
-			const m = new view.DOMMatrix(cs.transform);
-			// Its offset is in where its box is already: only its turn, scale and skew.
-			item.transform(new paper.Matrix(m.a, m.b, m.c, m.d, 0, 0));
-		}
-		item.translate(P(r.x + r.width / 2, r.y + r.height / 2));
-		return item;
-	}
-	/** The color a shape is filled with, for what's made of it. */
-	function fillOf(el) {
-		const view = el.ownerDocument.defaultView;
-		if (el.localName === "svg") {
-			const path = el.querySelector("path, rect, circle, ellipse, polygon");
-			const fill = path ? view.getComputedStyle(path).fill : view.getComputedStyle(el).fill;
-			if (fill && fill !== "none" && hexOf(fill)) return fill;
-			const stroke = path ? view.getComputedStyle(path).stroke : "";
-			return stroke && stroke !== "none" && hexOf(stroke) ? stroke : "#d9d9d9";
-		}
-		const bg = view.getComputedStyle(el).backgroundColor;
-		return hexOf(bg) ? bg : "#d9d9d9";
-	}
 	const SHAPES = "path, rect, circle, ellipse, line, polyline, polygon, text";
-	/** Whether a drawing is one path, whose points can be edited. */
-	const onePath = (svg) => svg.querySelectorAll(SHAPES + ", image, use").length === 1 && !!svg.querySelector("path");
 	/** What paints a drawing: the fill and the stroke of its first shape that has one, and its stroke's width. */
 	function paintsOf(svg) {
 		const view = svg.ownerDocument.defaultView;
@@ -3288,42 +2869,6 @@
 		}
 	}
 
-	/** Combines elements of a frame into one drawing, where the first of them was; says why not by throwing. */
-	function combine(f, ids, how) {
-		const [op, label] = BOOLEANS[how] || [];
-		if (!op) throw new Error(`a boolean is union, subtract, intersect or exclude, not ${JSON.stringify(how)}`);
-		const paper = geometry();
-		const els = [...new Set(ids || [])].map((id) => elOf(f, id)).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
-		if (els.length < 2) throw new Error("Combine two shapes or more");
-		if (els.some((el) => el.localName === "body")) throw new Error("A frame doesn't combine: combine what's in it");
-		for (const el of els) structureOf(el, "combine it");
-		if (els.some((a) => els.some((b) => a !== b && a.contains(b)))) throw new Error("Combine shapes side by side, not one with what holds it");
-		const shapes = els.map((el) => shapeOf(paper, el));
-		if (shapes.some((x) => !x)) throw new Error("Only shapes combine: boxes, ellipses and drawings, not texts or pictures");
-		let out = shapes[0];
-		for (const x of shapes.slice(1)) out = out[op](x, { insert: false });
-		const b = out.bounds;
-		if (!(b.width > 0.5 && b.height > 0.5)) throw new Error(how === "intersect" ? "Nothing is left where they meet: they don't overlap" : "Nothing is left of them that way");
-		out.translate(new paper.Point(-b.x, -b.y));
-		const svg = placeVector(f, null, out.pathData, { x: b.x, y: b.y, w: b.width, h: b.height }, `overflow:visible;fill:${fillOf(els[0])};fill-rule:evenodd`, els[0]);
-		svg.setAttribute("aria-label", label);
-		for (const el of els) el.remove();
-		return { svg, label };
-	}
-	function booleanSelected(how) {
-		const s = state.sel;
-		if (!s || s.kind !== "element" || s.ids.length < 2) return void tell({ t: "hint", text: "Select two shapes or more to combine them." });
-		const f = frame(s.frame);
-		if (!s.ids.every((id) => mayChange(elOf(f, id), "combine it"))) return;
-		try {
-			const { svg, label } = combine(f, s.ids, how);
-			state.sel = { frame: f.id, ids: [idOf(svg)], kind: "element" };
-			edited(label, [f.id]);
-			return true;
-		} catch (e) {
-			tell({ t: "hint", text: sentence(e.message) });
-		}
-	}
 
 	// ---- arranging: groups, auto layout, alignment ----
 
@@ -4012,14 +3557,6 @@
 					add("reset", "Reset instance", "", mains.has(one.getAttribute("data-instance")));
 					add("main", "Go to main component", "", mains.has(one.getAttribute("data-instance")));
 				} else add("component", "Create component", "Mod Alt K", !many && !!one && !one.closest("[data-component], [data-instance]"));
-				if (one && drawingOf(one)) add("points", "Edit points", "Enter");
-			}
-			if (many) {
-				rule();
-				add("union", "Union", "Alt Shift U");
-				add("subtract", "Subtract", "Alt Shift S");
-				add("intersect", "Intersect", "Alt Shift I");
-				add("exclude", "Exclude", "Alt Shift X");
 			}
 			rule();
 			add("later", "Bring forward", "Mod ]", !many);
@@ -4066,14 +3603,6 @@
 			ungroup: ungroupSelected,
 			autolayout: autoLayout,
 			component: componentSelected,
-			points: () => {
-				const el = s && s.kind === "element" && drawingOf(elOf(frame(s.frame), s.ids[0]));
-				if (el && mayChange(el, "edit its points")) startVectorEdit(frame(s.frame), el);
-			},
-			union: () => booleanSelected("union"),
-			subtract: () => booleanSelected("subtract"),
-			intersect: () => booleanSelected("intersect"),
-			exclude: () => booleanSelected("exclude"),
 			detach: () => instancesSelected("detach"),
 			reset: () => instancesSelected("reset"),
 			main: () => {
@@ -4131,9 +3660,6 @@
 			return;
 		}
 		if (e.button !== 0) return;
-		if (state.vedit) return void vectorDown(e);
-		if (state.tool === "pen") return void penDown(e);
-		if (state.tool === "pencil") return void pencilDown(e);
 		if (DRAWS.has(state.tool) && !(t && t.dataset.play)) {
 			startDraw(e);
 			return;
@@ -4287,7 +3813,6 @@
 	addEventListener("pointermove", (e) => {
 		lastPointer.x = e.clientX;
 		lastPointer.y = e.clientY;
-		if (!drag && (vectorMove(e) || penMove(e) || pencilMove(e))) return;
 		if (e.pointerType === "touch") {
 			const at = fingers.get(e.pointerId);
 			if (!at) return;
@@ -4451,9 +3976,6 @@
 		}
 	}
 	addEventListener("pointerup", (e) => {
-		if (state.vedit && state.vedit.drag) state.vedit.drag = null;
-		if (state.pen) state.pen.drag = null;
-		if (state.pencil) return void pencilUp();
 		if (e.pointerType !== "touch") return endDrag();
 		fingers.delete(e.pointerId);
 		if (pinch) {
@@ -4492,27 +4014,10 @@
 		else if (!pinch) endDrag();
 	});
 
-	addEventListener("dblclick", (e) => {
-		if (state.pen || state.vedit) return;
-		if (!editVectorAt(e.clientX, e.clientY)) editTextAt(e.clientX, e.clientY);
-	});
+	addEventListener("dblclick", (e) => editTextAt(e.clientX, e.clientY));
 
 	/** The drawing an element is, or is in. */
 	const drawingOf = (el) => (el && el.localName === "svg" ? el : el && el.closest ? el.closest("svg") : null);
-
-	/** Edits the points of the drawing at a point of the canvas, on a double click. */
-	function editVectorAt(x, y) {
-		if (state.tool !== "select" || state.editing) return false;
-		const h = hit(x, y);
-		if (!h || h.id === "body") return false;
-		const f = frame(h.frame);
-		const el = elOf(f, h.id);
-		const svg = drawingOf(el);
-		if (!svg || !idOf(svg) || !mayChange(svg, "edit its points")) return false;
-		drag = null;
-		startVectorEdit(f, svg);
-		return true;
-	}
 
 	/** Writes in the text at a point of the canvas, in place: a double click's, or a finger's double tap. */
 	function editTextAt(x, y) {
@@ -4542,30 +4047,6 @@
 
 	addEventListener("keydown", (e) => {
 		if (state.editing) return;
-		const held = e.ctrlKey || e.metaKey;
-		if (state.vedit) {
-			if (!held) {
-				if (vectorKey(e)) e.preventDefault();
-				return;
-			}
-			// Undo and the rest act on the drawing as edited so far.
-			if (e.key !== "Control" && e.key !== "Meta") endVectorEdit(true);
-		}
-		if (state.pen) {
-			const undoing = held && !e.shiftKey && e.key.toLowerCase() === "z";
-			if (!held || undoing) {
-				if (e.key === "Enter" || e.key === "Escape") finishPen(false);
-				else if (undoing || e.key === "Backspace" || e.key === "Delete") {
-					// A point at a time, as the pen goes back.
-					state.pen.pts.pop();
-					if (!state.pen.pts.length) state.pen = null;
-					draw();
-				}
-				if (e.key !== "Shift" && e.key !== "Alt") e.preventDefault();
-				return;
-			}
-			if (e.key !== "Control" && e.key !== "Meta") finishPen(false, true);
-		}
 		if (state.play && e.key === "Escape") {
 			stop();
 			return;
@@ -4625,9 +4106,6 @@
 		} else if (mod && e.altKey && e.code === "KeyB") {
 			e.preventDefault();
 			instancesSelected("detach");
-		} else if (e.altKey && e.shiftKey && !mod && BOOLEAN_KEYS[e.code]) {
-			e.preventDefault();
-			booleanSelected(BOOLEAN_KEYS[e.code]);
 		} else if (mod && e.shiftKey && k.toLowerCase() === "k") {
 			e.preventDefault();
 			chooseImage(lastPointer.x, lastPointer.y);
@@ -4664,9 +4142,6 @@
 				if (isText(el)) {
 					e.preventDefault();
 					startText(f, textHost(el));
-				} else if (drawingOf(el) && mayChange(drawingOf(el), "edit its points")) {
-					e.preventDefault();
-					startVectorEdit(f, drawingOf(el));
 				}
 			}
 		} else if (k === "1") fit();
@@ -4682,8 +4157,6 @@
 		else if (k.toLowerCase() === "o") setTool("ellipse");
 		else if (k.toLowerCase() === "t") setTool("text");
 		else if (k.toLowerCase() === "i") setTool("pick");
-		else if (k === "P" && e.shiftKey) setTool("pencil");
-		else if (k === "p") setTool("pen");
 		else if (k === "A" && e.shiftKey) autoLayout();
 		else if (k.startsWith("Arrow") && state.sel && state.sel.kind === "element") {
 			const by = e.shiftKey ? 10 : 1;
@@ -4734,14 +4207,9 @@
 		showMenu(e.clientX, e.clientY);
 	});
 
-	const TOOL_NAMES = new Set(["select", "hand", "comment", "frame", "rect", "ellipse", "text", "pen", "pencil", "pick", "image"]);
-	const BOOLEAN_KEYS = { KeyU: "union", KeyS: "subtract", KeyI: "intersect", KeyX: "exclude" };
+	const TOOL_NAMES = new Set(["select", "hand", "comment", "frame", "rect", "ellipse", "text", "pick", "image"]);
 	function setTool(tool) {
-		const was = state.tool;
 		state.tool = TOOL_NAMES.has(tool) ? tool : "select";
-		// A path being drawn is kept as the pen is put down; a drawing's points as another tool is taken.
-		if (was === "pen" && state.tool !== "pen" && state.pen) finishPen(false, true);
-		if (state.vedit) endVectorEdit(true);
 		if (state.tool !== "select") state.hover = null;
 		if (state.tool !== "comment") state.draft = null;
 		if (state.tool !== "pick") state.loupe = null;
@@ -4750,7 +4218,6 @@
 		document.body.classList.toggle("text", state.tool === "text");
 		document.body.classList.toggle("hand", state.tool === "hand");
 		document.body.classList.toggle("pick", state.tool === "pick");
-		document.body.classList.toggle("pen", state.tool === "pen" || state.tool === "pencil");
 		draw();
 		tell({ t: "tool", tool: state.tool });
 	}
@@ -4772,6 +4239,8 @@
 		const was = state.play;
 		const back = !was ? [] : how === "goto" ? [...was.back, { id: was.f.id, sp: sp || M.INSTANT }].slice(-30) : how === "back" ? was.back.slice(0, -1) : how === "again" ? was.back : [];
 		const log = was && how === "again" ? was.log : [];
+		// The prototype's state goes on through its links and back; a play started anew starts with none.
+		const held = was && how ? was.held : {};
 		let box = null;
 		let from = null;
 		if (was && how) {
@@ -4808,7 +4277,7 @@
 			},
 			snap,
 		);
-		state.play = { f, iframe: ifr, box, run, back, log };
+		state.play = { f, iframe: ifr, box, run, back, log, held };
 		void run.done.then(() => {
 			if (state.play && state.play.run === run) state.play.run = null;
 		});
@@ -4866,7 +4335,10 @@
 		if (!p || e.source !== p.iframe.contentWindow) return;
 		const m = e.data;
 		if (!m || m.design !== 1 || typeof m.t !== "string") return;
-		if (m.t === "ready") sendTweaks(p.f);
+		if (m.t === "ready") {
+			sendTweaks(p.f);
+			p.iframe.contentWindow.postMessage({ design: 1, t: "state", state: p.held }, "*");
+		} else if (m.t === "state") p.held = m.state && typeof m.state === "object" ? m.state : {};
 		else if (m.t === "log") playLog(m.level, m.text);
 		else if (m.t === "goto") {
 			const to = String(m.to || "");
@@ -5158,11 +4630,6 @@
 					case "reset_instance":
 						out.changed.push(resetInstance(f, elOf(f, op.id)));
 						break;
-					case "boolean": {
-						const { svg } = combine(f, Array.isArray(op.ids) ? op.ids.map(String) : [], String(op.how || ""));
-						out.created.push(idOf(svg));
-						break;
-					}
 					case "set_tweak": {
 						const list = tweaksIn(doc);
 						const t = list.find((x) => x.id === String(op.id || "").replace(/^--/, ""));
@@ -5174,7 +4641,7 @@
 						break;
 					}
 					default:
-						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks, set_tweak, insert_icon, set_icon, make_component, insert_instance, detach, reset_instance or boolean`);
+						throw new Error(`unknown operation ${JSON.stringify(op.op)}: set_text, set_style, set_attr, insert_html, replace_html, delete, move, duplicate, add_css, set_css, add_font, set_tweaks, set_tweak, insert_icon, set_icon, make_component, insert_instance, detach or reset_instance`);
 				}
 			}
 			for (const u of out.fonts) addFont(f, u);
@@ -5290,6 +4757,8 @@
 		const asked = {};
 		const answers = new Map();
 		let cur = null;
+		// The prototype's state, from frame to frame (data-set, design.set).
+		let held = {};
 		let run = null;
 		let chain = Promise.resolve();
 		let asks = 0;
@@ -5337,7 +4806,7 @@
 				const r = (run = M.swap(box, from, ifr, sp, f, focus, snap));
 				void r.done.then((did) => {
 					if (run === r) run = null;
-					if (how) went.push({ id, title: f.title, back: how === "back", said: M.said(sp), matched: sp.kind === "smart" ? did.matched : null });
+					if (how) went.push({ id, title: f.title, back: how === "back", said: M.said(sp), matched: sp.kind === "smart" ? did.matched : null, state: Object.assign({}, held) });
 				});
 			}));
 		addEventListener("resize", fitIt);
@@ -5346,6 +4815,8 @@
 			if (!cur || e.source !== cur.ifr.contentWindow || !m || m.design !== 1) return;
 			if (m.t === "log") say(m.level === "warn" ? "warn" : "error", `${d.frames[cur.id].title}: ${String(m.text || "").slice(0, 500)}`);
 			else if (m.t === "eval" && answers.has(m.n)) answers.get(m.n)(m);
+			else if (m.t === "ready") cur.ifr.contentWindow.postMessage({ design: 1, t: "state", state: held }, "*");
+			else if (m.t === "state") held = m.state && typeof m.state === "object" ? m.state : {};
 			else if (m.t === "goto") {
 				const how = m.how || {};
 				const sp = M.spec(how);
@@ -5750,18 +5221,6 @@
 		}),
 		/** The design's components, for the inspector and the agents. */
 		components,
-		/** Combines the selected shapes: union, subtract, intersect or exclude. */
-		boolean: (how) => !!booleanSelected(how),
-		/** Edits the points of the drawing selected, as a double click on it does. */
-		editPoints: () => {
-			const s = state.sel;
-			if (!s || s.kind !== "element" || s.ids.length !== 1) return false;
-			const f = frame(s.frame);
-			const el = drawingOf(elOf(f, s.ids[0]));
-			if (!el || !mayChange(el, "edit its points")) return false;
-			startVectorEdit(f, el);
-			return !!state.vedit;
-		},
 		/** Makes the selected element a component's main (Figma's Mod+Alt+K). */
 		makeComponent: awake((frameId, id, name) => {
 			const f = frame(frameId);

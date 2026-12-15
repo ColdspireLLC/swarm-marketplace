@@ -94,8 +94,6 @@ const DRAW_TOOLS = [
 	["rect", "icons/rect.svg", "Rectangle (R)"],
 	["ellipse", "icons/ellipse.svg", "Ellipse (O)"],
 	["text", "icons/text-tool.svg", "Text (T)"],
-	["pen", "icons/pen.svg", "Pen (P): click for corners, drag for curves; Enter ends the path"],
-	["pencil", "icons/pencil.svg", "Pencil (Shift+P): draw freehand"],
 	["image", "icons/image-tool.svg", "Picture: click where it goes, or drop or paste one on the canvas"],
 ] as const;
 
@@ -172,8 +170,6 @@ const TOOL_LABELS: Record<Tool, string> = {
 	rect: "The canvas, drawing a rectangle",
 	ellipse: "The canvas, drawing an ellipse",
 	text: "The canvas, drawing a text",
-	pen: "The canvas, drawing a path",
-	pencil: "The canvas, drawing freehand",
 	pick: "The canvas, picking a color",
 	image: "The canvas, placing a picture",
 };

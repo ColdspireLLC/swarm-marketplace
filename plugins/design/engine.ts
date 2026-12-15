@@ -18,7 +18,6 @@ import { Cdp, CdpError } from "./cdp";
 import { ChromiumError, launch, type Running } from "./chromium";
 import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
 import { keyEvent, parseKey } from "./keys";
-import PAPER from "./paper.txt";
 import EXPORT from "./export.txt";
 import STAGE from "./stage.txt";
 import * as store from "./store";
@@ -74,8 +73,6 @@ export type Picked = {
 	partOf?: { id: string; name: string } | null;
 	/** A drawing's paint: the fill and stroke of its shapes, and the stroke's width. */
 	paints?: { fill: string; stroke: string; strokeWidth: string } | null;
-	/** Whether it's a drawing of one path, whose points can be edited. */
-	points?: boolean;
 	/** Where it goes as it's played (data-goto), and how: its trigger, transition, duration and easing as written; null for nowhere. */
 	link: Link | null;
 };
@@ -145,7 +142,7 @@ type Change = { id: string; before: FrameDoc | null; after: FrameDoc | null };
 type Step = { label: string; changes: Change[]; bytes: number };
 
 /** The canvas's tools: select, the hand, comment, the ones that draw, the eyedropper, and placing a picture. */
-export type Tool = "select" | "hand" | "comment" | "frame" | "rect" | "ellipse" | "text" | "pen" | "pencil" | "pick" | "image";
+export type Tool = "select" | "hand" | "comment" | "frame" | "rect" | "ellipse" | "text" | "pick" | "image";
 
 /** What becomes of a color the eyedropper picks off the canvas: the inspector's field that asked for it. */
 export const eyedropper: { done: ((color: string) => void) | null } = { done: null };
@@ -218,8 +215,8 @@ export type Session = {
 	inputs: Promise<void>;
 	/** The design's components as last read, at the change they were read at. */
 	comps: { rev: number; list: Component[] } | null;
-	/** Whether Paper.js is in the page, once it's put there as the canvas starts. */
-	paper: Promise<boolean> | null;
+	/** The parts of the canvas's page put in it on first use (the exporter): whether each is there. */
+	parts: Partial<Record<Part, Promise<boolean>>>;
 	compsBusy: boolean;
 	settling: ReturnType<typeof setTimeout> | null;
 	chain: Promise<unknown>;
@@ -426,7 +423,7 @@ export function retry() {
 // ---- a design's page ----
 
 function fresh(work: string): Session {
-	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, comps: null, compsBusy: false, paper: null, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, scaling: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
+	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, comps: null, compsBusy: false, parts: {}, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, scaling: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
 }
 
 /** The open canvas of a design, if it has one that's ready. */
@@ -467,10 +464,8 @@ async function open(work: string): Promise<Session> {
 		await Promise.all([cdp.send("Page.enable", {}, s.sid), cdp.send("Runtime.enable", {}, s.sid)]);
 		await Promise.all([cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }, s.sid).catch(() => {}), applySize(cdp, s)]);
 		sessions.set(work, s);
-		for (const expression of [STAGE, EXPORT]) {
-			const r = await cdp.send<Evaluated>("Runtime.evaluate", { expression, returnByValue: true }, s.sid);
-			if (r.exceptionDetails) throw new StageError(`The canvas didn't start: ${thrown(r)}`);
-		}
+		const r = await cdp.send<Evaluated>("Runtime.evaluate", { expression: STAGE, returnByValue: true }, s.sid);
+		if (r.exceptionDetails) throw new StageError(`The canvas didn't start: ${thrown(r)}`);
 		await started(s);
 	} catch (e) {
 		// What it could undo, given back as it opens again.
@@ -521,7 +516,6 @@ async function openNative(work: string): Promise<Session | null> {
 	sessions.set(work, s);
 	try {
 		await evaluate(s, STAGE);
-		await evaluate(s, EXPORT);
 		await started(s);
 	} catch (e) {
 		const gone = s.closed;
@@ -546,11 +540,7 @@ async function started(s: Session) {
 		s.tool = c.tool;
 	}
 	void hear(s);
-	// Paper.js, the vectors' geometry (booleans, the pen's paths, editing their points): in the page beside the
-	// canvas, as a function's body so no page's policy on eval stands in its way; its own time, after the frames.
-	const loaded = load(s);
-	s.paper = loaded.then(() => evaluate<boolean>(s, `(function () {\n${PAPER}\n;window.paper = paper;return true;})()`, 120_000)).catch(() => false);
-	await loaded;
+	await load(s);
 	// A frame or element gone meanwhile is no longer selected.
 	if (c?.sel) await stage(s, "select", c.sel.frame, c.sel.kind === "element" ? c.sel.ids : []).catch(() => {});
 	// Only now is it anyone's to call: a call made while its frames load would draw what the load then clears.
@@ -755,13 +745,37 @@ async function evaluate<T>(s: Session, expr: string, timeout = 60_000): Promise<
 	return JSON.parse(String(r.result?.value ?? "null")) as T;
 }
 
+/**
+ * Parts of the canvas's page put in it only when first used, once a page, each as a function's body (no page's
+ * policy on eval stands in its way): the exporter, of SVGs and an element's code (130 KB), which a canvas only
+ * looked at never needs.
+ */
+export type Part = "export";
+const PARTS: Record<Part, string> = { export: `(function () {\n${EXPORT}\n;return true;})()` };
+/** The canvas's calls that need a part. */
+const NEEDS: Record<string, Part> = { svg: "export", code: "export" };
+/** Puts a part in the canvas's page, if it isn't there: whether it is. One that failed is tried again when next asked for. */
+function part(s: Session, name: Part): Promise<boolean> {
+	return (s.parts[name] ??= evaluate(s, PARTS[name], 120_000).then(
+		() => true,
+		(e) => {
+			delete s.parts[name];
+			console.warn(`putting ${name} in the canvas: ${message(e)}`);
+			return false;
+		},
+	));
+}
+
 /** Calls the canvas: window.__design[method](...args), what it returns. What it throws is the caller's to read. */
 export function stage<T = unknown>(s: Session, method: string, ...args: unknown[]): Promise<T> {
 	s.usedAt = Date.now();
 	const call = () => evaluate<T>(s, `window.__design.${method}(...${JSON.stringify(args)})`);
 	// Between the page's new size and the stage's scale for it, what the stage measures is of neither: a play
 	// asked for then fitted the frame to a scale twice the size.
-	return s.scaling ? s.scaling.then(call) : call();
+	const run = () => (s.scaling ? s.scaling.then(call) : call());
+	const needs = NEEDS[method];
+	if (!needs) return run();
+	return part(s, needs).then((ok) => (ok ? run() : Promise.reject(new StageError(`The canvas couldn't load what ${method} needs: try again.`))));
 }
 
 /** Switches the canvas's tool ahead of the window's next pointer: an evaluate and an input reach the page by
@@ -1595,7 +1609,7 @@ const FIND = `((ref) => {
 })`;
 
 /** A link followed in a play, as the prototype's page tells it. */
-type Went = { id?: string; title?: string; back?: boolean; said?: string; matched?: number | null; to?: string; missing?: boolean };
+type Went = { id?: string; title?: string; back?: boolean; said?: string; matched?: number | null; state?: Record<string, string>; to?: string; missing?: boolean };
 
 /**
  * Plays a design as the user would on the canvas, from a frame: the prototype's page (deck, in the canvas's
@@ -1653,7 +1667,7 @@ export function playRun(deck: string, start: PlayFrame, steps: PlayStep[], frame
 				for (const x of d?.log ?? []) if (out.log.length < 50) out.log.push(x);
 				for (const g of d?.went ?? []) {
 					if (g.missing) out.lines.push(`  a link went to "${g.to}": ${g.to === "back" ? "there's no frame before this one" : "there's no frame of that id or title"}`);
-					else out.lines.push(`  → went ${g.back ? "back " : ""}to frame ${g.id} "${g.title}"${g.said ? ` by ${g.said}` : ""}${typeof g.matched === "number" ? `, ${g.matched} element${g.matched === 1 ? "" : "s"} matched by data-name or id` : ""}`);
+					else out.lines.push(`  → went ${g.back ? "back " : ""}to frame ${g.id} "${g.title}"${g.said ? ` by ${g.said}` : ""}${typeof g.matched === "number" ? `, ${g.matched} element${g.matched === 1 ? "" : "s"} matched by data-name or id` : ""}${g.state && Object.keys(g.state).length ? `, state ${Object.entries(g.state).map(([k, v]) => `${k}=${v}`).join(" ")}` : ""}`);
 				}
 				if (!first && !(d?.went ?? []).some((g) => !g.missing)) return;
 				const at = await evaluate<PlayFrame>("window.__deck.at()");

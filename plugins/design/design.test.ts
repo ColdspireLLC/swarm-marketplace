@@ -251,7 +251,7 @@ test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 const COUNTER = `<style>output{display:block;font:600 24px system-ui} html[data-size=large] output{font-size:48px} #add{background:var(--accent);color:#fff}</style>
 <output id="n" data-name="total">0</output>
 <button id="add" onclick="const n = document.getElementById('n'); n.textContent = Number(n.textContent) + 1">Add</button>
-<button data-goto="Done" data-transition="push-left" data-duration="200">Finish</button>`;
+<button data-goto="Done" data-set="plan=pro" data-transition="push-left" data-duration="200">Finish</button>`;
 
 test("a frame plays: its scripts run apart from the canvas, its links go to the frame they name, its tweaks reach it", async (t) => {
 	await t.set("sandbox", false);
@@ -265,7 +265,7 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 		return;
 	}
 	expect(said).toContain("Its 2 tweaks show in the inspector");
-	const done = `<h1 data-name="total">Done</h1><button data-goto="back">Back</button><a data-goto="Count" data-trigger="key:Escape" data-transition="smart" data-easing="spring">Again</a><script>nope()</script>`;
+	const done = `<h1 data-name="total">Done</h1><button data-goto="back">Back</button><a data-goto="Count" data-trigger="key:Escape" data-transition="smart" data-easing="spring">Again</a><p id="plan"></p><script>nope()</script><script>addEventListener("state", (e) => (document.getElementById("plan").textContent = e.detail.plan || ""))</script>`;
 	// On a page of its own: links cross pages as they go within one.
 	await tool(thread, "frame", { title: "Done", width: 400, height: 300, page: "Ending", html: done });
 	// Drawn and edited, nothing ran.
@@ -280,7 +280,7 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">2</output>");
 	// A link goes to the frame it names, and what that frame's script said wrong is told.
 	const went = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }] });
-	expect(went).toContain('→ went to frame f2 "Done" by push left, 200 ms ease-out');
+	expect(went).toContain('→ went to frame f2 "Done" by push left, 200 ms ease-out, state plan=pro');
 	expect(went).toContain('It ended on frame f2 "Done".');
 	expect(went).toContain("nope is not defined");
 	// Each link by its trigger and transition, which the step waits out: a smart animate moves what the frames share
@@ -298,6 +298,9 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 	expect(html).not.toContain("design-flow");
 	expect(html).not.toContain("important");
 	expect(html).not.toContain(">Done<");
+	// What a link sets (data-set) is the prototype's state, which the frame it goes to gets.
+	const chose = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }], keep: "Done / pro" });
+	expect(await tool(thread, "read", { frame: /Drew frame (f\d+) "Done \/ pro"/.exec(chose)![1]!, format: "html" })).toContain('id="plan" data-d="e4">pro</p>');
 	expect(await tool(thread, "play", { frame: "f1", steps: [{ click: "Nothing like it" }] })).toContain('Nothing in frame f1 "Count" is "Nothing like it"');
 
 	// Its tweaks set its CSS variables, and a choice the attribute its CSS selects by.
@@ -584,28 +587,6 @@ test("a component's instances follow its main on every page, keeping their own c
 	expect((await t.run("undo", "--design", id)).stdout).toContain("Undid");
 	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">Ten dollars</p>");
 	expect(await tool(thread, "read", { frame: "f2", format: "html" })).toContain('data-of="e2" data-d="e5">Pro</h3>');
-});
-
-test("shapes combine into one drawing, curves exact, and what doesn't combine is refused whole", async (t) => {
-	await t.set("sandbox", false);
-	const o = await drawn(t);
-	if (!o) return;
-	const { thread } = o;
-	await tool(thread, "frame", {
-		title: "Mark",
-		width: 400,
-		height: 300,
-		html: `<div style="position:absolute;left:20px;top:20px;width:200px;height:120px;background:#2f6bea;border-radius:16px"></div><div style="position:absolute;left:140px;top:80px;width:140px;height:140px;background:#d4572a;border-radius:50%"></div><p style="position:absolute;left:20px;top:240px">Mark</p>`,
-	});
-	// A text isn't a shape: nothing of the edit is applied.
-	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "boolean", ids: ["e1", "e3"], how: "union" }] })).toContain("Only shapes combine");
-	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "boolean", ids: ["e1", "e2"], how: "subtract" }] })).toContain("Made: #e4");
-	// The box less the circle: the box's place and size, its fill, its rounded corners and the circle's bite as curves.
-	const html = await tool(thread, "read", { frame: "f2", format: "html" });
-	expect(html).toMatch(/<svg[^>]*width="200" height="120" viewBox="0 0 200 120" style="position: absolute; left: 20px; top: 20px; overflow: visible; fill: rgb\(47, 107, 234\); fill-rule: evenodd;"[^>]*aria-label="Subtract"><path d="M16,0h168c/);
-	expect(html).toMatch(/<path d="[^"]*c[^"]*"/);
-	expect(html).not.toContain("border-radius:50%");
-	expect(html).not.toContain("border-radius: 50%");
 });
 
 test("frames on pages not shown wait unloaded, and are read, changed, measured, exported and commented all the same", async (t) => {

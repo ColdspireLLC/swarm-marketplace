@@ -108,31 +108,24 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 
 ## Components
 
-What repeats (a button, a card, a nav bar, a list row) is a
-**component**: draw it once, `design_edit` with `make_component {id,
-name}`, then place it with `insert_instance {component, parent | before
-| after}` (or `duplicate` it: a copy of a main is an instance). An
-instance follows its main: change the main and every instance changes,
-on any page, keeping what was changed in each (`set_text`, `set_style`,
-`set_icon` on its parts are its own). What an instance holds is the
-main's: add, remove or move parts in the main, or `detach` the instance
-first. `design_read` lists the components and marks mains and
-instances; `reset_instance` puts an instance back as its main. Build a
-screen's repeated parts as components before the third copy, so a
-change the user asks for is one edit.
+A part that repeats (the nav and footer on every frame, a plan card, a
+button) is a **component**: `make_component {id, name}` on the first,
+then `insert_instance {component, parent | before | after}`, or
+`duplicate` it (a copy of a main is an instance). Changing the main
+changes every instance on every page, keeping each instance's own
+texts, styles and icons; its structure is the main's (`detach` to
+change it). So "make the nav darker" is one edit, not twelve.
+
+Writing frames from a script of your own is fine for the first pass.
+Once the user has seen them, revise with `design_edit`: a frame sent
+again whole loses their edits, and the ids their comments point at.
 
 ## Shapes and drawings
 
 A logo mark, a blob, a badge's cut-out, a chart's area: draw it as an
-inline `<svg>` with a `viewBox` and a `<path>`, placed like any element.
-To make one of shapes, place the shapes (boxes with their `border-radius`,
-ellipses, other drawings) where they overlap and `design_edit` with
-`boolean {ids: [first, …], how}`: `union`, `subtract` (the first less
-the rest), `intersect` or `exclude`. They become one `<svg>` path where
-the first was, filled as it was, curves exact; change its fill, stroke
-and `stroke-width` with `set_style` on the svg. The user draws them too:
-the pen (P), the pencil (Shift+P), a drawing's points edited with a
-double click, and the booleans in the menu and the inspector.
+inline `<svg>` with a `viewBox` and a `<path>`, placed like any element
+(a cut-out as one path with `fill-rule="evenodd"`). Change its fill,
+stroke and `stroke-width` with `set_style` on the svg.
 
 ## Motion and interaction
 
@@ -182,6 +175,16 @@ double click, and the booleans in the menu and the inspector.
   (ms after the frame shows), `key:Escape`. With reduced motion, each
   is instant. `design_play` says which went and what a smart animate
   matched.
+- **State across frames**: what a choice carries to the next frames (the
+  plan picked, monthly or yearly, a name typed) is the prototype's
+  state, not a frame per combination. `data-set="plan=pro"` on what's
+  clicked sets it (with `data-goto` too, it's set as the link goes; a
+  switch can set it alone), and `design.set("plan", "pro")` from a
+  script. Every frame after gets it: on `<html>` as
+  `data-state-plan="pro"`, so CSS shows what fits
+  (`html[data-state-plan=team] .team-only{display:block}`), and as
+  `design.state` with a `state` event. So one checkout frame serves
+  every plan. `design_play` says the state at each step.
 - **States side by side, or played**: draw states (empty, loading,
   error, filled) as frames of their own when the user should compare
   them (`design_layout`'s `duplicate` as the start); make them one
@@ -280,7 +283,7 @@ double click, and the booleans in the menu and the inspector.
 `insert_html`, `replace_html`, `delete`, `move`, `duplicate`,
 `add_css`, `set_css`, `add_font`, `insert_icon`, `set_icon`,
 `make_component`, `insert_instance`, `detach`, `reset_instance`,
-`boolean`, `set_tweaks` (`{tweaks: […]}`, the
+`set_tweaks` (`{tweaks: […]}`, the
 frame's tweaks replaced) and `set_tweak` (`{id, value}`). A script is an
 element of its own (`#e7 script` in the outline): change it with
 `replace_html`.

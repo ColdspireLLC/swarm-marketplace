@@ -39,8 +39,7 @@ the lists' small pictures) is always Chromium's.
   top to where it goes; edits a text in place, a part of it styled
   (bold, italic, underline, a color) as a span; copies, cuts, pastes,
   duplicates and reorders elements from the keys. Its drawing tools
-  (frame, rectangle, ellipse, text, picture; the pen and the pencil
-  below) make elements placed by
+  (frame, rectangle, ellipse, text, picture) make elements placed by
   their left and top in the frame they're drawn in, or a frame of their
   own off every frame; dragging and sizing snaps to the frames', the
   siblings' and the parent's edges and centres (`snapRect`, Ctrl or Cmd
@@ -60,17 +59,9 @@ the lists' small pictures) is always Chromium's.
   keeping what differs in it from the main as it was (its styles,
   attributes and texts; its place). An instance's structure is locked
   but for an icon swapped.
-- **Vectors** (`stage.txt`, the vectors' part, on Paper.js 0.17,
-  `paper.txt`, MIT, `paper.LICENSE.txt`): the plugin puts Paper.js in
-  the canvas's page once its frames load, as a function's body (no
-  eval). The pen and the pencil make an `<svg>` of one path, placed by
-  its left and top; a drawing's points are edited over it (handles
-  mirrored but with Alt, a point added on the line), and its box and
-  viewBox follow; the booleans turn boxes (their corners as CSS rounds
-  them, turned as they're turned), ellipses and drawings into Paper's
-  shapes and combine them, the result one path. A drawing's fill and
-  stroke are painted on it and taken off its shapes that paint their
-  own (`paintDrawing`), as Figma paints a vector.
+- **Drawings**: an `<svg>` is one layer on the canvas, as Figma's
+  vectors; its fill and stroke are painted on it and taken off its
+  shapes that paint their own (`paintDrawing`).
 - **The inspector** (`inspector.tsx`, `picker.tsx`, `fontpicker.tsx`):
   native rows over the selection's computed styles. The color picker
   (`color.ts` parses and writes CSS colors, gradients and shadows)
@@ -118,6 +109,9 @@ the lists' small pictures) is always Chromium's.
   errors and `console.error`s are posted to the canvas, which tells the
   plugin (`playlog`; the agent hears them once in `design_status`, the
   inspector shows the last), and the tweaks come to it as messages. The
+  prototype's state (`data-set`, `design.set`) goes up to the player
+  (the canvas's `held`, the prototype page's) as it changes and down to
+  each frame as it starts, set on its `<html>` as `data-state-*`. The
   canvas takes messages from the played frame's window alone.
 - **Transitions** (`motion` in `stage.txt`, run by the canvas, the
   prototype's page and each played frame): a link's `data-transition`,
