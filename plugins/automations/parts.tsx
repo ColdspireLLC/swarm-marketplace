@@ -31,7 +31,7 @@ export const columnStyle = (): Style => (phone.on ? { width: "100%", paddingLeft
 /** The list's width beside what's opened, the same in the page's head over it. */
 export const LIST = 384;
 /** How wide the page is, at the least, for the list beside what's opened; narrower, what's opened takes its place. */
-export const WIDE = 800;
+export const WIDE = 860;
 /** A pane's column beside the list: from its start, as its head's title is. */
 export const paneStyle = (): Style => (phone.on ? { width: "100%", paddingLeft: 16, paddingRight: 16 } : { width: "100%", maxWidth: 760, paddingLeft: 28, paddingRight: 28 });
 /** A line between a card's rows: across on a desktop, inset on a phone. */

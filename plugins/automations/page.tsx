@@ -255,7 +255,7 @@ function nextRow(a: Automation): Child[] {
 		}
 	}
 	return [
-		<ui.text key="t" style={{ fontWeight: 500 }}>{stamp(a.nextAt)}</ui.text>,
+		<ui.text key="t" style={{ fontWeight: 500, whiteSpace: "nowrap" }}>{stamp(a.nextAt)}</ui.text>,
 		<ui.text key="r" style={{ color: "text2", whiteSpace: "nowrap" }}>{relative(a.nextAt)}</ui.text>,
 		later.length ? <ui.text key="l" style={{ ...faint, ...line }}>{`then ${later.map((t) => (sameDay(t, a.nextAt!) ? stamp(t).slice(-5) : stamp(t))).join(", ")}`}</ui.text> : null,
 	];
@@ -582,20 +582,12 @@ function route(path: string): Route {
 }
 
 /**
- * How wide the head is, at the least, for the list's title over the list:
- * as the page's WIDE, less the window's buttons at the end of the top row
- * the head shares, which the page under it doesn't have beside it. Swarm
- * doesn't tell how wide they are (Windows', Linux's own, none on macOS), so
- * this is Linux's; within that, the head may split a little off the page.
- */
-const HEAD_WIDE = WIDE - 88;
-
-/**
  * The page's head, the window's top row, split as the page under it is: the
  * list's title, its count and New over the list; over the pane beside it,
  * the automation opened, its icon and name, and its More, or the form's
  * title. Narrow, where the opened one takes the list's place, the list's
- * name leads its head, a way back to it.
+ * name leads its head, a way back to it. The head's media read the page's
+ * width, so it splits where the page does.
  */
 function head(r: Route): Child {
 	const opened = r.kind !== "list";
@@ -607,7 +599,7 @@ function head(r: Route): Child {
 			label="Back to Automations"
 			tooltip="Back to Automations"
 			onClick={() => ui.navTo(NAV, r.kind === "edit" ? "a/" + r.open : "")}
-			style={{ flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0, height: 28, padding: "0 6", marginLeft: -6, borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: HEAD_WIDE, style: { display: "none" } }] }}>
+			style={{ flexDirection: "row", gap: 6, alignItems: "center", flexShrink: 0, height: 28, padding: "0 6", marginLeft: -6, borderRadius: "control", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
 			<ui.text style={{ fontSize: "prose", color: "currentColor", whiteSpace: "nowrap" }}>Automations</ui.text>
 			<ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} />
 		</ui.pressable>
@@ -639,7 +631,7 @@ function head(r: Route): Child {
 			<ui.box
 				key="list"
 				dragWindow
-				style={{ width: LIST, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 22, paddingRight: 12, borderRight: "1px solid divider", display: opened ? "none" : "flex", media: [{ minWidth: HEAD_WIDE, style: { display: "flex" } }] }}>
+				style={{ width: LIST, flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 22, paddingRight: 12, borderRight: "1px solid divider", display: opened ? "none" : "flex", media: [{ minWidth: WIDE, style: { display: "flex" } }] }}>
 				<ui.text style={{ fontSize: "prose", fontWeight: 600, whiteSpace: "nowrap" }}>Automations</ui.text>
 				{n ? <ui.text style={{ color: "text3", whiteSpace: "nowrap" }}>{String(n)}</ui.text> : null}
 				<ui.spacer />
