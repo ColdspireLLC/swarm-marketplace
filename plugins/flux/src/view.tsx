@@ -25,7 +25,7 @@ export function PendingMenu({ items }: { items: { seq: number; label: string }[]
 	if (items.length === 0) return null;
 	const title = `${items.length} waiting to send`;
 	return (
-		<ui.menu label={title} wide style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "control", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+		<ui.menu label={title} wide style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 			<ui.icon icon="clock" style={{ width: 12, height: 12, color: "currentColor", flexShrink: 0 }} />
 			<ui.text style={{ fontSize: 12, color: "currentColor" }}>{title}</ui.text>
 			<ui.heading>Sent when Flux is back</ui.heading>
@@ -237,7 +237,7 @@ export function ProjectMark({ project, size = 14 }: { project: Project | undefin
 export const RAISED_HOVER = "color-mix(in srgb, text 8%, raised)";
 
 const CHIP: Style = {
-	height: 28, paddingLeft: 10, paddingRight: 11, gap: 6, borderRadius: "full", flexDirection: "row", alignItems: "center",
+	height: 28, paddingLeft: 10, paddingRight: 11, gap: 6, borderRadius: "button", flexDirection: "row", alignItems: "center",
 	border: "1px solid border", backgroundColor: "raised", color: "text",
 	hover: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" }, checked: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" },
 	// No ring of its own: Swarm's shows as the keys reach it, not as a

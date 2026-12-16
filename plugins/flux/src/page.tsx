@@ -288,7 +288,7 @@ export function SyncBars({ flux }: { flux: Flux }) {
 	const away = (c.state === "offline" || (c.state === "connecting" && c.issueCount > 0)) && c.issueCount > 0;
 	// Flux's: one quiet line under the bar, its dot and Retry now. "N waiting to send" opens those changes.
 	const bar = { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 32, paddingLeft: EDGE, paddingRight: EDGE - 6, paddingTop: 4, paddingBottom: 4, borderBottom: "1px solid border", media: [{ minWidth: 768, style: { paddingLeft: 20, paddingRight: 14 } }] } satisfies Style;
-	const barButton = { height: 24, paddingLeft: 8, paddingRight: 8, justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text", hover: { backgroundColor: "hover" } } as const;
+	const barButton = { height: 24, paddingLeft: 8, paddingRight: 8, justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text", hover: { backgroundColor: "hover" } } as const;
 	const failed = st.retryFailed;
 	return (
 		<ui.box style={{ gap: 0, flexShrink: 0 }}>
@@ -340,7 +340,7 @@ export function SyncBars({ flux }: { flux: Flux }) {
 /** New project, at the end of the sidebar's Projects heading, as Flux's. */
 function NewProjectButton() {
 	return (
-		<ui.pressable label="New project" tooltip="New project" onClick={openNewProject} style={{ width: 20, height: 20, marginTop: -4, marginBottom: -4, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text3", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }}>
+		<ui.pressable label="New project" tooltip="New project" onClick={openNewProject} style={{ width: 20, height: 20, marginTop: -4, marginBottom: -4, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text3", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }}>
 			<ui.icon icon="plus" style={{ width: 13, height: 13, color: "currentColor" }} />
 		</ui.pressable>
 	);
@@ -385,7 +385,7 @@ function BarEnd({ onCreate }: { onCreate: () => void }) {
 		</ui.box>,
 		<ui.box key="new-narrow" style={{ flexShrink: 0, media: [{ minWidth: NEW_AT, style: { display: "none" } }] }}>
 			{/* As Swarm's primary button, its + alone: the accent, its ink, a little of the text's over it under the pointer. */}
-			<ui.pressable label="New issue" tooltip="New issue (C)" onClick={onCreate} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", backgroundColor: "accent", transition: { duration: 120, colors: true }, hover: { backgroundColor: "color-mix(in srgb, text 12%, accent)" } }}>
+			<ui.pressable label="New issue" tooltip="New issue (C)" onClick={onCreate} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", backgroundColor: "accent", transition: { duration: 120, colors: true }, hover: { backgroundColor: "color-mix(in srgb, text 12%, accent)" } }}>
 				<ui.icon icon="plus" style={{ width: 14, height: 14, color: "accentText" }} />
 			</ui.pressable>
 		</ui.box>,
@@ -410,7 +410,7 @@ function ProjectPicker({ flux, project, style }: { flux: Flux; project: Project 
 }
 
 /** A phone's icon button in the bar under its title: a finger's size. */
-const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2" } as const;
+const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" } as const;
 
 /**
  * The end of a phone's bar, where Swarm draws the page's head: which
@@ -444,11 +444,11 @@ function PhoneToolbar({ flux, project, options }: { flux: Flux; project: Project
 	if (st.searching || st.query !== "") {
 		return (
 			<ui.box style={{ ...shell, paddingLeft: SIDE, gap: 8 }}>
-				<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: TAP, paddingLeft: 12, paddingRight: 8, borderRadius: "full", backgroundColor: CARD_FILL }}>
+				<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: TAP, paddingLeft: 12, paddingRight: 8, borderRadius: "control", backgroundColor: CARD_FILL }}>
 					<ui.icon icon="search" style={{ width: 16, height: 16, color: "text2", flexShrink: 0 }} />
 					<ui.field key="flux-filter-phone" autoFocus={st.searching} value={st.query} placeholder="Filter issues" onChange={(value) => { st.query = value; }} style={{ flex: 1, height: TAP - 2, padding: 0, backgroundColor: "transparent", boxShadow: "none" }} />
 				</ui.box>
-				<ui.pressable label="Cancel" onClick={() => { st.query = ""; st.searching = false; }} style={{ height: TAP, paddingLeft: 4, paddingRight: 4, justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "accent" }}>
+				<ui.pressable label="Cancel" onClick={() => { st.query = ""; st.searching = false; }} style={{ height: TAP, paddingLeft: 4, paddingRight: 4, justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "accent" }}>
 					<ui.text style={{ color: "currentColor" }}>Cancel</ui.text>
 				</ui.pressable>
 			</ui.box>
@@ -474,7 +474,7 @@ function ScopeStrip({ scope }: { scope: Scope }) {
 	return (
 		<ui.box label="Issues" style={{ flexDirection: "row", gap: 8, flexShrink: 0, overflowX: "auto", overflowY: "hidden", paddingLeft: SIDE, paddingRight: SIDE, paddingTop: 4, paddingBottom: 8 }}>
 			{SCOPES.map((item) => (
-				<ui.pressable key={item} label={SCOPE_LABELS[item]} role="tab" checked={scope === item} onClick={() => storage.set("scope", item)} style={{ height: TAP, flexShrink: 0, paddingLeft: 14, paddingRight: 14, justifyContent: "center", borderRadius: "full", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "color-mix(in srgb, text 14%, transparent)" : "color-mix(in srgb, text 5%, transparent)" }}>
+				<ui.pressable key={item} label={SCOPE_LABELS[item]} role="tab" checked={scope === item} onClick={() => storage.set("scope", item)} style={{ height: TAP, flexShrink: 0, paddingLeft: 14, paddingRight: 14, justifyContent: "center", borderRadius: "button", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "color-mix(in srgb, text 14%, transparent)" : "color-mix(in srgb, text 5%, transparent)" }}>
 					<ui.text style={{ fontWeight: scope === item ? 600 : 400, color: "currentColor" }} maxLines={1}>{SCOPE_LABELS[item]}</ui.text>
 				</ui.pressable>
 			))}
@@ -485,7 +485,7 @@ function ScopeStrip({ scope }: { scope: Scope }) {
 function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Project | null; scope: Scope; options: DisplayOptions }) {
 	const narrowSearch = st.searching || st.query !== "";
 	const filter = (wide: boolean) => (
-		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "full", border: "1px solid border", backgroundColor: "field", ...(wide ? { flex: 1, minWidth: 0 } : { width: 208, flexShrink: 0 }), focus: { borderColor: "borderStrong" } }}>
+		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "control", border: "1px solid border", backgroundColor: "field", ...(wide ? { flex: 1, minWidth: 0 } : { width: 208, flexShrink: 0 }), focus: { borderColor: "borderStrong" } }}>
 			<ui.icon icon="search" style={{ width: 14, height: 14, color: "text2", flexShrink: 0 }} />
 			<ui.field key={"flux-filter-" + (wide ? "n" : "w") + st.filterFocus} autoFocus={st.filterFocus > 0 || (wide && st.searching)} value={st.query} placeholder="Filter issues" onChange={(value) => { st.query = value; }} style={{ flex: 1, height: 26, padding: 0, fontSize: 14, backgroundColor: "transparent", boxShadow: "none" }} />
 		</ui.box>
@@ -495,7 +495,7 @@ function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Proje
 			{narrowSearch ? (
 				<ui.box key="search" style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: ghostChip.paddingLeft, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
 					{filter(true)}
-					<ui.pressable label="Cancel" onClick={() => { st.query = ""; st.searching = false; }} style={{ ...ghostChip, borderRadius: "full" }}>
+					<ui.pressable label="Cancel" onClick={() => { st.query = ""; st.searching = false; }} style={ghostChip}>
 						<ui.text style={{ fontSize: 14 }}>Cancel</ui.text>
 					</ui.pressable>
 				</ui.box>
@@ -508,7 +508,7 @@ function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Proje
 				<ui.box style={{ display: "none", width: 1, height: 16, flexShrink: 0, marginLeft: 4, marginRight: 4, backgroundColor: "border", media: [{ minWidth: TABS_AT, style: { display: "flex" } }] }} />
 				<ui.box label="Issues" style={{ display: "none", flexDirection: "row", flexShrink: 0, gap: 2, alignItems: "center", media: [{ minWidth: TABS_AT, style: { display: "flex" } }] }}>
 					{SCOPES.map((item) => (
-						<ui.pressable key={item} label={SCOPE_LABELS[item]} role="tab" checked={scope === item} onClick={() => storage.set("scope", item)} style={{ height: 28, flexShrink: 0, paddingLeft: 10, paddingRight: 10, justifyContent: "center", borderRadius: "full", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "press" : "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: scope === item ? "press" : "hover", color: "text" } }}>
+						<ui.pressable key={item} label={SCOPE_LABELS[item]} role="tab" checked={scope === item} onClick={() => storage.set("scope", item)} style={{ height: 28, flexShrink: 0, paddingLeft: 10, paddingRight: 10, justifyContent: "center", borderRadius: "button", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "press" : "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: scope === item ? "press" : "hover", color: "text" } }}>
 							<ui.text style={{ fontSize: 14, color: "currentColor" }} maxLines={1}>{SCOPE_LABELS[item]}</ui.text>
 						</ui.pressable>
 					))}
@@ -523,10 +523,10 @@ function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Proje
 				</ui.box>
 				<ui.box style={{ flex: 1, minWidth: 8 }} />
 				<ui.box style={{ display: "none", flexShrink: 0, media: [{ minWidth: WIDE, style: { display: "flex" } }] }}>{filter(false)}</ui.box>
-				<ui.pressable label="Filter issues" tooltip="Filter issues (/)" onClick={() => { st.searching = true; }} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
+				<ui.pressable label="Filter issues" tooltip="Filter issues (/)" onClick={() => { st.searching = true; }} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
 					<ui.icon icon="search" style={{ width: 14, height: 14, color: "currentColor" }} />
 				</ui.pressable>
-				<ui.pressable label="Display" role="button" tooltip="Display options (⇧V)" checked={st.displayOpen} onClick={() => { st.displayOpen = !st.displayOpen; }} style={{ position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: "1px solid border", color: "text2", backgroundColor: st.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.pressable label="Display" role="button" tooltip="Display options (⇧V)" checked={st.displayOpen} onClick={() => { st.displayOpen = !st.displayOpen; }} style={{ position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", border: "1px solid border", color: "text2", backgroundColor: st.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="sliders" style={{ width: 14, height: 14, color: "currentColor" }} />
 					{customized(options) ? <ui.box style={{ position: "absolute", top: 0, right: 0, width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} /> : null}
 				</ui.pressable>
@@ -573,7 +573,7 @@ const bar = { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", gap: 6
 const FLOAT_SHADOW = "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)";
 
 // A menu's trigger without chrome: the ghost's background on hover, and while its menu is open.
-const ghostChip = { height: 28, flexShrink: 0, paddingLeft: 8, paddingRight: 8, gap: 6, flexDirection: "row", alignItems: "center", borderRadius: "control", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } } as const;
+const ghostChip = { height: 28, flexShrink: 0, paddingLeft: 8, paddingRight: 8, gap: 6, flexDirection: "row", alignItems: "center", borderRadius: "button", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } } as const;
 
 // The display options hang from the top of the page, just under their
 // button in the bar above it, their right edge on its own: in from the
@@ -591,7 +591,7 @@ function displayPanel(options: DisplayOptions, singleProject: boolean): Child {
 		if (properties.length > 0) set({ properties });
 	};
 	const close = () => { st.displayOpen = false; };
-	const picked = (on: boolean): Style => ({ borderRadius: "full", border: on ? "1px solid color-mix(in srgb, text 15%, transparent)" : "1px solid border", backgroundColor: on ? "press" : "transparent", color: on ? "text" : "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: on ? "press" : "hover", color: "text" } });
+	const picked = (on: boolean): Style => ({ borderRadius: "button", border: on ? "1px solid color-mix(in srgb, text 15%, transparent)" : "1px solid border", backgroundColor: on ? "press" : "transparent", color: on ? "text" : "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: on ? "press" : "hover", color: "text" } });
 	return [
 		<ui.pressable key="display-shade" label="Close display options" onClick={close} style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", zIndex: 20 }} />,
 		<ui.box key="display-panel" label="Display options" style={{ position: "absolute", zIndex: 21, padding: 8, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, animation: { name: "fadeIn", duration: 120 }, ...(phone ? { top: TAP + 8, left: SIDE, right: SIDE } : { top: 0, right: DISPLAY_RIGHT.narrow, media: [{ minWidth: NEW_AT, style: { right: DISPLAY_RIGHT.mid } }, { minWidth: 768, style: { right: DISPLAY_RIGHT.wide } }], width: 288 }) }}>
@@ -632,7 +632,7 @@ function displayPanel(options: DisplayOptions, singleProject: boolean): Child {
 				<DisplaySwitch label="Show sub-issues" on={options.showSubIssues} set={(on) => set({ showSubIssues: on })} />
 			</ui.box>
 			{customized(options) ? (
-				<ui.pressable label="Reset to default" onClick={() => setDisplay({ ...DEFAULT_DISPLAY, layout: options.layout })} style={{ marginTop: 4, height: phone ? TAP : 30, paddingLeft: 4, justifyContent: "center", borderRadius: "full", color: "text2", hover: { color: "text" } }}>
+				<ui.pressable label="Reset to default" onClick={() => setDisplay({ ...DEFAULT_DISPLAY, layout: options.layout })} style={{ marginTop: 4, height: phone ? TAP : 30, paddingLeft: 4, justifyContent: "center", borderRadius: "button", color: "text2", hover: { color: "text" } }}>
 					<ui.text style={{ fontSize: 14, color: "currentColor" }}>Reset to default</ui.text>
 				</ui.pressable>
 			) : null}
@@ -758,7 +758,7 @@ function Card({ flux, issue, group, index, options, showProject }: { flux: Flux;
 					</ui.box>
 				) : null}
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: shows(options, "id") || parent || project ? 4 : 0 }}>
-					{shows(options, "status") ? <Picker label={`Status: ${STATUS_LABELS[issue.status]}`} style={{ height: 20, width: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" }}><StatusIcon status={issue.status} size={14} />{() => pickerItems(flux, issue, "status")}</Picker> : null}
+					{shows(options, "status") ? <Picker label={`Status: ${STATUS_LABELS[issue.status]}`} style={{ height: 20, width: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" }}><StatusIcon status={issue.status} size={14} />{() => pickerItems(flux, issue, "status")}</Picker> : null}
 					<ui.text style={{ fontSize: 14, lineHeight: "20px", fontWeight: 500, flex: 1, minWidth: 0, paddingTop: 1, color: CLOSED_STATUSES.has(issue.status) ? "text2" : "text" }} maxLines={2}>{issue.title}</ui.text>
 				</ui.box>
 				{fields ? (
@@ -774,7 +774,7 @@ function Card({ flux, issue, group, index, options, showProject }: { flux: Flux;
 			</ui.box>
 			{/* Assignees at the top, Start agent at the foot, as Flux's. */}
 			<ui.box style={{ flexShrink: 0, alignItems: "flex-end", justifyContent: "space-between", gap: 8, alignSelf: "stretch" }}>
-				{shows(options, "assignee") ? <Picker label={assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign"} search={SEARCH.assignees} style={{ minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "center", borderRadius: "full", backgroundColor: "transparent" }}>{assignees.length ? <AvatarStack members={assignees} size={20} ring="overlay" /> : <Unassigned size={20} />}{() => pickerItems(flux, issue, "assignees")}</Picker> : <ui.box />}
+				{shows(options, "assignee") ? <Picker label={assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign"} search={SEARCH.assignees} style={{ minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "center", borderRadius: "button", backgroundColor: "transparent" }}>{assignees.length ? <AvatarStack members={assignees} size={20} ring="overlay" /> : <Unassigned size={20} />}{() => pickerItems(flux, issue, "assignees")}</Picker> : <ui.box />}
 				{/* A phone has no hover to show it: the issue's page has Start agent. */}
 				{issue.threadIds.length === 0 && !CLOSED_STATUSES.has(issue.status) && !phone ? <StartAgentButton issue={issue} bordered /> : null}
 			</ui.box>
@@ -1070,7 +1070,7 @@ function ListRow({ flux, issue, group, index, options, showProject, keyWidth }: 
 	const marks = flux.labels().filter((item) => issue.labelIds.includes(item.id));
 	const on = st.selected.has(issue.id);
 	const closed = CLOSED_STATUSES.has(issue.status);
-	const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" } as const;
+	const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" } as const;
 	return (
 		<ui.box key={issue.id} label={issue.title} drag={{ id: issue.id, index }} onClick={(event) => clickIssue(issue, event)} onDrop={options.ordering === "manual" ? undefined : (event) => dropOn(flux, group, event, options)} style={{ width: "100%", flexDirection: "row", gap: 8, alignItems: "center", height: 40, flexShrink: 0, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: on ? "selected" : st.keyed && st.cursor === issue.id ? "hover" : "transparent", boxShadow: st.keyed && st.cursor === issue.id ? "inset 0 0 0 1px color-mix(in srgb, accent 60%, transparent)" : "none", transition: { duration: 100, colors: true }, hover: { backgroundColor: on ? "selected" : "hover" } }}>
 			<IssueContextMenu flux={flux} issue={issue} />
@@ -1103,7 +1103,7 @@ function ListRow({ flux, issue, group, index, options, showProject, keyWidth }: 
 					{marks.map((item) => <Picker key={item.id} label={`Labels: ${item.name}`} search={SEARCH.labels} style={{ ...field, justifyContent: "flex-start", maxWidth: 144, backgroundColor: "transparent" }}>{tagContent(item)}{() => pickerItems(flux, issue, "labels")}</Picker>)}
 				</ui.box>
 			) : null}
-			{shows(options, "assignee") ? <Picker label={assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign"} search={SEARCH.assignees} style={{ minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "flex-start", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" }}>{assignees.length ? <AvatarStack members={assignees} size={20} /> : <Unassigned size={20} />}{() => pickerItems(flux, issue, "assignees")}</Picker> : null}
+			{shows(options, "assignee") ? <Picker label={assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign"} search={SEARCH.assignees} style={{ minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "flex-start", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" }}>{assignees.length ? <AvatarStack members={assignees} size={20} /> : <Unassigned size={20} />}{() => pickerItems(flux, issue, "assignees")}</Picker> : null}
 			{shows(options, "created") ? <ui.text style={{ ...from(MD), fontSize: 12, color: "text2", width: 48, textAlign: "right", flexShrink: 0 }} tooltip={`Created ${new Date(issue.createdAt).toLocaleString()}`}>{monthDay(issue.createdAt)}</ui.text> : null}
 			{shows(options, "updated") ? <ui.text style={{ ...from(SM), fontSize: 12, color: "text2", width: 40, textAlign: "right", flexShrink: 0 }} tooltip={`Updated ${new Date(issue.updatedAt).toLocaleString()}`}>{ago(issue.updatedAt)}</ui.text> : null}
 		</ui.box>
@@ -1113,7 +1113,7 @@ function ListRow({ flux, issue, group, index, options, showProject, keyWidth }: 
 /** Start agent, on a row's or card's hover, as Flux's. */
 function StartAgentButton({ issue, bordered = false }: { issue: Issue; bordered?: boolean }) {
 	return (
-		<ui.pressable label={`Start an agent on ${issue.key}`} tooltip="Start an agent on this issue" onClick={() => startAgent(issue.id)} style={{ width: bordered ? 22 : 24, height: bordered ? 22 : 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: bordered ? "1px solid border" : "none", color: "text2", opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "press", color: "text" } }}>
+		<ui.pressable label={`Start an agent on ${issue.key}`} tooltip="Start an agent on this issue" onClick={() => startAgent(issue.id)} style={{ width: bordered ? 22 : 24, height: bordered ? 22 : 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", border: bordered ? "1px solid border" : "none", color: "text2", opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "press", color: "text" } }}>
 			<ui.icon icon="bot" style={{ width: 14, height: 14, color: "currentColor" }} />
 		</ui.pressable>
 	);
@@ -1264,12 +1264,12 @@ function SelectionBar({ flux }: { flux: Flux }) {
 	// palette of statuses, Actions every bulk action, and a way out.
 	return (
 		<ui.box key="selection-bar" style={{ position: "absolute", bottom: 16, left: 16, right: 16, alignItems: "center", zIndex: 10, transition: { duration: 220, enter: { y: 8, opacity: 0 }, exit: { y: 8, opacity: 0 } } }}>
-			<ui.box label="Selected issues" style={{ flexDirection: "row", gap: 2, alignItems: "center", height: 40, paddingLeft: 12, paddingRight: 4, borderRadius: "full", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, transition: { duration: 220, size: true } }}>
+			<ui.box label="Selected issues" style={{ flexDirection: "row", gap: 2, alignItems: "center", height: 40, paddingLeft: 12, paddingRight: 4, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, transition: { duration: 220, size: true } }}>
 				<ui.text style={{ fontSize: 13, color: "text2", paddingRight: 8, fontVariantNumeric: "tabular-nums" }}>{`${issues.length} selected`}</ui.text>
-				<ui.pressable label="Move to…" tooltip="Change status (S)" onClick={() => openPalette("status", ids, (id, patch) => apply(flux, id, patch))} style={{ ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+				<ui.pressable label="Move to…" tooltip="Change status (S)" onClick={() => openPalette("status", ids, (id, patch) => apply(flux, id, patch))} style={{ ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 					<ui.text style={{ fontSize: 13, fontWeight: 500 }}>Move to…</ui.text>
 				</ui.pressable>
-				<ui.menu label="Actions" style={{ ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+				<ui.menu label="Actions" style={{ ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 					<ui.icon icon="command" style={{ width: 13, height: 13, color: "text2" }} />
 					<ui.text style={{ fontSize: 13, fontWeight: 500 }}>Actions</ui.text>
 					{() => [
@@ -1283,7 +1283,7 @@ function SelectionBar({ flux }: { flux: Flux }) {
 						<ui.item key="del" icon="trash" danger onClick={() => askDelete(flux, ids, clear)}>Delete</ui.item>,
 					]}
 				</ui.menu>
-				<ui.iconButton icon="x" label="Clear selection" tooltip="Clear selection (Esc)" onClick={clear} style={{ width: 28, height: 28, borderRadius: "full", hover: { backgroundColor: "hover" } }} />
+				<ui.iconButton icon="x" label="Clear selection" tooltip="Clear selection (Esc)" onClick={clear} style={{ width: 28, height: 28, borderRadius: "button", hover: { backgroundColor: "hover" } }} />
 			</ui.box>
 		</ui.box>
 	);
@@ -1564,7 +1564,7 @@ export function NewIssue({ flux }: { flux: Flux }) {
 	const newLabel = typed && !labels.some((label) => label.name.toLowerCase() === typed.toLowerCase()) ? typed : "";
 	const parent = st.draftParent ? flux.issue(st.draftParent) : undefined;
 	// Flux's property chips: bordered, their text 12px and medium, muted while unset.
-	const chip = { ...ghostChip, height: 28, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", gap: 6 } as const;
+	const chip = { ...ghostChip, height: 28, paddingLeft: 10, paddingRight: 10, border: "1px solid border", gap: 6 } as const;
 	const chipText = { fontSize: 12, fontWeight: 500, minWidth: 0 } as const;
 	return (
 		<ui.box style={{ gap: 0 }} keys={["Mod+Enter"]} onKeyDown={() => void submitNew(flux)}>
@@ -1898,7 +1898,7 @@ function SubIssues({ flux, issue, subs }: { flux: Flux; issue: Issue; subs: Issu
 						<ui.text style={{ fontSize: 14, fontWeight: 500 }}>Sub-issues</ui.text>
 						<SubIssueChip done={done} total={subs.length} />
 					</ui.pressable>
-					<ui.menu label="Sub-issue display options" tooltip="Display options" style={{ width: phone ? TAP : 28, height: phone ? TAP : 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
+					<ui.menu label="Sub-issue display options" tooltip="Display options" style={{ width: phone ? TAP : 28, height: phone ? TAP : 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
 						<ui.icon icon="sliders" style={{ width: 16, height: 16, color: "currentColor" }} />
 						<ui.heading>Ordering</ui.heading>
 						{SUB_ORDERINGS.map((o) => <ui.item key={"o-" + o} checked={display.ordering === o} onClick={() => setDisplay({ ordering: o })}>{SUB_ORDERING_LABELS[o]}</ui.item>)}
@@ -1912,7 +1912,7 @@ function SubIssues({ flux, issue, subs }: { flux: Flux; issue: Issue; subs: Issu
 					<ui.iconButton icon="plus" label="Add sub-issue" tooltip="Add sub-issue (⌘⇧O)" style={{ width: phone ? TAP : 28, height: phone ? TAP : 28 }} onClick={() => composeSub(flux, issue)} />
 				</ui.box>
 			) : !open ? (
-				<ui.pressable label="Add sub-issues" onClick={() => composeSub(flux, issue)} style={{ flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "flex-start", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: "full", color: "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.pressable label="Add sub-issues" onClick={() => composeSub(flux, issue)} style={{ flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "flex-start", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: "button", color: "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="plus" style={{ width: 14, height: 14, color: "currentColor" }} />
 					<ui.text style={{ fontSize: 14, color: "currentColor" }}>Add sub-issues</ui.text>
 				</ui.pressable>
@@ -1932,7 +1932,7 @@ function SubRow({ flux, sub, members, properties }: { flux: Flux; sub: Issue; me
 	const shown = (p: SubProperty) => properties.includes(p);
 	const who = members.filter((member) => sub.assigneeIds.includes(member.id));
 	const labels = flux.labels().filter((l) => sub.labelIds.includes(l.id)).slice(0, 2);
-	const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" } as const;
+	const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" } as const;
 	return (
 		<ui.box label={`${sub.key} ${sub.title}`} onClick={() => openIssue(sub.key)} style={{ flexDirection: "row", gap: 8, alignItems: "center", height: phone ? 44 : 36, paddingLeft: 6, paddingRight: 6, borderRadius: "control", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover" } }}>
 			<IssueContextMenu flux={flux} issue={sub} />
@@ -1960,7 +1960,7 @@ function SubComposer({ flux, parent }: { flux: Flux; parent: Issue }) {
 	const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 	const who = members.filter((m) => c.assigneeIds.includes(m.id));
 	const chosen = flux.labels().filter((l) => c.labelIds.includes(l.id));
-	const chip: Style = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, maxWidth: 224, minWidth: 0, flexShrink: 0, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: RAISED_HOVER }, checked: { backgroundColor: RAISED_HOVER } };
+	const chip: Style = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, maxWidth: 224, minWidth: 0, flexShrink: 0, paddingLeft: 10, paddingRight: 10, borderRadius: "button", border: "1px solid border", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: RAISED_HOVER }, checked: { backgroundColor: RAISED_HOVER } };
 	const chipText = (text: string, muted: boolean) => <ui.text style={{ fontSize: 14, minWidth: 0, color: muted ? "text2" : "text" }} maxLines={1}>{text}</ui.text>;
 	return (
 		<ui.box style={{ paddingTop: 8, animation: { name: "slideIn" } }}>
@@ -2084,7 +2084,7 @@ function Comment({ flux, comment, members, image }: { flux: Flux; comment: Issue
 						{edited ? <ui.text style={{ fontSize: 14, color: "text2" }} tooltip={`Edited ${new Date(comment.updatedAt).toLocaleString()}`}>{" · Edited"}</ui.text> : null}
 					</ui.box>
 					{mine && !editing ? (
-						<ui.menu label="Comment actions" tooltip="Comment actions" style={{ width: phone ? TAP : 24, height: phone ? TAP : 24, ...(phone ? { marginTop: -6, marginBottom: -6, marginRight: -8 } : null), alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: "transparent", opacity: phone ? 1 : 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "hover", color: "text" }, checked: { opacity: 1, backgroundColor: "press" } }}>
+						<ui.menu label="Comment actions" tooltip="Comment actions" style={{ width: phone ? TAP : 24, height: phone ? TAP : 24, ...(phone ? { marginTop: -6, marginBottom: -6, marginRight: -8 } : null), alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", opacity: phone ? 1 : 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "hover", color: "text" }, checked: { opacity: 1, backgroundColor: "press" } }}>
 							<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 							<ui.item icon="pencil" onClick={() => { st.editingComment = comment.id; st.commentBody = comment.markdown; }}>Edit</ui.item>
 							<ui.separator />
@@ -2165,7 +2165,7 @@ function PropertyRail({ flux, issue, project, members }: { flux: Flux; issue: Is
 			<ui.box style={{ gap: 2 }}>
 				<ui.text style={railHeading}>Labels</ui.text>
 				{labels.length === 0 ? (
-					<ui.menu label="Add label" search={SEARCH.labels} style={{ flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-start", alignSelf: "flex-start", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+					<ui.menu label="Add label" search={SEARCH.labels} style={{ flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-start", alignSelf: "flex-start", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 						<ui.icon icon="tag" style={{ width: 14, height: 14, color: "text2" }} />
 						<ui.text style={{ fontSize: 14, color: "text2" }}>Add label</ui.text>
 						{labelItems}
@@ -2233,7 +2233,7 @@ function WorkspaceSwitcher() {
 	const active = hub.active;
 	const { name, ready, label } = workspaceNamed(active);
 	return (
-		<ui.menu label={label} tooltip={ready ? `Workspace: ${name}` : `${name} can't be reached`} style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+		<ui.menu label={label} tooltip={ready ? `Workspace: ${name}` : `${name} can't be reached`} style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "button", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 			<WorkspaceMark flux={active} size={16} />
 			<ui.text style={{ fontSize: 13, minWidth: 0, color: "currentColor" }} maxLines={1}>{name}</ui.text>
 			{/* Away, it says so; reachable, the mark is enough. */}

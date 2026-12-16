@@ -82,7 +82,7 @@ export function MarkPicker({ value, label, size = 28, bordered = false, onChange
 			colors={GALLERY_COLORS}
 			onChange={(m) => onChange(fromPicked(m))}
 			style={{
-				width: size, height: size, flexShrink: 0, borderRadius: "control",
+				width: size, height: size, flexShrink: 0, borderRadius: "button",
 				...(bordered ? { border: "1px solid border", backgroundColor: "raised" } : {}),
 				hover: { backgroundColor: bordered ? RAISED_HOVER : "hover" }, checked: { backgroundColor: bordered ? RAISED_HOVER : "hover" },
 				transition: { duration: 110, colors: true },

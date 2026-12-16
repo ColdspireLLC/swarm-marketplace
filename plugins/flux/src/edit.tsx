@@ -316,7 +316,7 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 // A row's label, ahead of its pickers.
 const rowLabel = { fontSize: 12, color: "text3", width: 64, flexShrink: 0 } as const;
 // Swarm's pickers' look, for the dialog's own menus beside them.
-const pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } } as const;
+const pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } } as const;
 
 /** The Swarm project the agent works in, with its icon, as Swarm's own menus show projects. */
 function SwarmProjectMenu({ fluxProject }: { fluxProject: Project | undefined }) {

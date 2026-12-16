@@ -269,7 +269,7 @@ export function activate() {
 			const issue = thread ? hub.issuesOfThread(thread)[0]?.issue : undefined;
 			if (!issue) return null;
 			return (
-				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
+				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "button", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
 					<StatusIcon status={issue.status} size={12} />
 					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
 					<ui.text style={{ fontSize: 12, color: "text2", maxWidth: 144, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
