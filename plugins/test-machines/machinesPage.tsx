@@ -238,8 +238,8 @@ function updateBadge() {
 	ui.navBadge(NAV, next ? { text: next } : null);
 }
 
-/** A bone of the page's shape while it comes: a line or a mark still to come; round, a button's (a capsule, an icon button's circle). */
-const bone = (width: number | `${number}%`, height = 10, round = false): Child => <ui.box style={{ width, height, flexShrink: 0, borderRadius: round ? "full" : 4, backgroundColor: "hover", animation: { name: "shimmer" } }} />;
+/** A bone of the page's shape while it comes: a line or a mark still to come; a button's, with a button's corners. */
+const bone = (width: number | `${number}%`, height = 10, button = false): Child => <ui.box style={{ width, height, flexShrink: 0, borderRadius: button ? "button" : 4, backgroundColor: "hover", animation: { name: "shimmer" } }} />;
 
 /** The page's shape before Swarm has its first render (ui.nav's skeleton): a section of tiles as body() lays them out, each its screen's shimmer, its name and who has it, and its buttons. */
 function pageBones(): Child {
