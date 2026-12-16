@@ -138,7 +138,7 @@ function Picker({ name, form, pick, done, cancel }: { name: string; form: Form; 
 							<ui.text style={{ flex: 1, minWidth: 0, color: already ? "text2" : "text" }} maxLines={1}>{ws.name}</ui.text>
 							{already ? (
 								<ui.box style={{ paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover", flexShrink: 0 }}>
-									<ui.text style={{ fontSize: 11, color: "text2" }}>Connected</ui.text>
+									<ui.text style={{ fontSize: "caption", color: "text2" }}>Connected</ui.text>
 								</ui.box>
 							) : null}
 						</ui.box>

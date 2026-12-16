@@ -139,7 +139,7 @@ function ConnectionCard({ flux, active }: { flux: Flux; active: boolean | null }
 						<ui.text style={{ fontWeight: 500, minWidth: 0 }} maxLines={1}>{headline(flux)}</ui.text>
 						{active ? (
 							<ui.box style={{ paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover" }}>
-								<ui.text style={{ fontSize: 11, color: "text2" }}>Active</ui.text>
+								<ui.text style={{ fontSize: "caption", color: "text2" }}>Active</ui.text>
 							</ui.box>
 						) : null}
 					</ui.box>
@@ -185,7 +185,7 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 	if (st.swarmProjects === null) refreshProjects();
 	const projects = flux.projects();
 	const known = st.swarmProjects ?? [];
-	const column = { fontSize: 12, fontWeight: 500, color: "text3" } as const;
+	const column = { fontSize: "small", fontWeight: 500, color: "text3" } as const;
 	return (
 		<ui.box style={{ gap: 12 }}>
 			<SectionHead
@@ -227,10 +227,10 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 										<MarkPicker label={`Icon of ${project.name}`} value={markOf(project)} size={TAP} onChange={(next) => setMark(flux, project, next)} />
 										<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 											<ui.text style={{ fontWeight: 500 }} maxLines={1}>{project.name}</ui.text>
-											<ui.text style={{ fontSize: 12, fontFamily: "mono", color: "text2" }} maxLines={1}>{project.key}</ui.text>
+											<ui.text style={{ fontSize: "small", fontFamily: "mono", color: "text2" }} maxLines={1}>{project.key}</ui.text>
 										</ui.box>
 										<ui.menu label={`Swarm project for ${project.name}: ${shown}`} search="Choose a Swarm project…" style={{ flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 148, minWidth: 0, flexShrink: 1, height: TAP, paddingLeft: 10, paddingRight: 8, borderRadius: "button", backgroundColor: "color-mix(in srgb, text 6%, transparent)" }}>
-											<ui.text style={{ minWidth: 0, fontSize: 13, color: linked ? "text" : "text2" }} maxLines={1}>{shown}</ui.text>
+											<ui.text style={{ minWidth: 0, fontSize: "body", color: linked ? "text" : "text2" }} maxLines={1}>{shown}</ui.text>
 											<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
 											{linkItems}
 										</ui.menu>
@@ -243,9 +243,9 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 							<ui.box key={project.id} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 16, paddingRight: 12, height: 44, borderTop: i === 0 ? "none" : "1px solid divider" }}>
 								<MarkPicker label={`Icon of ${project.name}`} value={markOf(project)} onChange={(next) => setMark(flux, project, next)} />
 								<ui.text style={{ flex: 1, minWidth: 0, fontWeight: 500 }} maxLines={1}>{project.name}</ui.text>
-								<ui.text style={{ width: 52, fontSize: 12, fontFamily: "mono", color: "text2" }} tooltip={keyNote(flux, project)}>{project.key}</ui.text>
+								<ui.text style={{ width: 52, fontSize: "small", fontFamily: "mono", color: "text2" }} tooltip={keyNote(flux, project)}>{project.key}</ui.text>
 								<ui.menu label={`Swarm project for ${project.name}: ${shown}`} search="Choose a Swarm project…" style={{ flexDirection: "row", gap: 6, alignItems: "center", width: 200, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "control", border: "1px solid border", backgroundColor: "field", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
-									<ui.text style={{ flex: 1, minWidth: 0, fontSize: 13, color: linked ? "text" : "text3" }} maxLines={1}>{shown}</ui.text>
+									<ui.text style={{ flex: 1, minWidth: 0, fontSize: "body", color: linked ? "text" : "text3" }} maxLines={1}>{shown}</ui.text>
 									<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3" }} />
 									<ui.item checked={!linked} onClick={() => flux.link(project.id, null)}>Not linked</ui.item>
 									{known.length ? <ui.separator /> : null}

@@ -161,7 +161,7 @@ export function ProjectDialog({ flux }: { flux: Flux }) {
 			style={{ gap: 0 }}
 		>
 			<ui.box style={{ gap: 4, paddingLeft: 20, paddingRight: 20, paddingTop: 16 }}>
-				<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text3" }}>{editing ? "Project settings" : "New project"}</ui.text>
+				<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3" }}>{editing ? "Project settings" : "New project"}</ui.text>
 			</ui.box>
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 20, paddingTop: 10, paddingBottom: 18 }}>
 				<MarkPicker label="Project icon" value={st.mark} size={36} bordered onChange={(next) => { st.mark = next; }} />
@@ -182,17 +182,17 @@ export function ProjectDialog({ flux }: { flux: Flux }) {
 					tooltip={old.length ? `Old ${old.length === 1 ? "key" : "keys"}, which still find ${editing!.name}'s issues: ${old.join(", ")}` : undefined}
 					style={{ flexDirection: "row", gap: 4, alignItems: "center", height: 28, flexShrink: 0, paddingLeft: 7, paddingRight: 6, borderRadius: "control", backgroundColor: "field", border: problem ? "1px solid red" : "1px solid border", boxShadow: problem ? "0 0 0 3px redSoft" : "none", transition: { duration: 120, colors: true } }}
 				>
-					<ui.text style={{ width: 10, fontFamily: "mono", fontSize: 12, color: "text3", textAlign: "center" }}>#</ui.text>
+					<ui.text style={{ width: 10, fontFamily: "mono", fontSize: "small", color: "text3", textAlign: "center" }}>#</ui.text>
 					<ui.field
 						key={"project-key-" + (o.id ?? "new")}
 						value={key}
 						placeholder="KEY"
 						onChange={(value) => { st.keyDraft = normalizeProjectKey(value); }}
 						onSubmit={() => void submit(flux)}
-						style={{ width: 52, fontFamily: "mono", fontSize: 12, letterSpacing: 0.5, backgroundColor: "transparent", boxShadow: "none", padding: 0 }}
+						style={{ width: 52, fontFamily: "mono", fontSize: "small", letterSpacing: 0.5, backgroundColor: "transparent", boxShadow: "none", padding: 0 }}
 					/>
 				</ui.box>
-				<ui.text style={{ flex: 1, minWidth: 0, fontSize: 12, color: problem ? "red" : "text2" }} maxLines={1} tooltip={problem ?? hint}>{problem ?? hint}</ui.text>
+				<ui.text style={{ flex: 1, minWidth: 0, fontSize: "small", color: problem ? "red" : "text2" }} maxLines={1} tooltip={problem ?? hint}>{problem ?? hint}</ui.text>
 				{editing ? (
 					<ui.button kind="ghost" size="sm" onClick={() => { close(); confirmDelete(flux, editing, o.follow ? () => ui.navTo("flux", "") : undefined); }} style={{ color: "red" }}>Delete…</ui.button>
 				) : null}

@@ -264,15 +264,15 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 				{/* Where it's from, as New issue's head: the Flux project, then the issue. */}
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 28 }}>
 					<ProjectMark project={fluxProject} size={14} />
-					<ui.text style={{ fontSize: 13, color: "text2", flexShrink: 0 }}>{fluxProject?.name ?? "No project"}</ui.text>
+					<ui.text style={{ fontSize: "body", color: "text2", flexShrink: 0 }}>{fluxProject?.name ?? "No project"}</ui.text>
 					<ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} />
 					<StatusIcon status={issue.status} size={14} />
-					<ui.text style={{ fontSize: 13, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
+					<ui.text style={{ fontSize: "body", color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
 					<ui.box style={{ flex: 1 }} />
 					<ui.iconButton icon="x" label="Close" style={{ width: 28, height: 28, marginRight: -6 }} onClick={closeStart} />
 				</ui.box>
 				<ui.text style={{ fontSize: 18, fontWeight: 500, lineHeight: "26px" }} maxLines={2}>{issue.title.trim() || "Untitled"}</ui.text>
-				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: 180, maxHeight: "44vh", fontSize: 14, lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
+				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: 180, maxHeight: "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
 			</ui.box>
 			<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 			<ui.box style={{ gap: 6, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 4 }}>
@@ -287,7 +287,7 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 				{st.askSwitch ? (
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 						<ui.icon icon="alert" style={{ width: 12, height: 12, color: "amber" }} />
-						<ui.text style={{ fontSize: 12, color: "amber", flex: 1, minWidth: 0 }}>The checkout has changes.</ui.text>
+						<ui.text style={{ fontSize: "small", color: "amber", flex: 1, minWidth: 0 }}>The checkout has changes.</ui.text>
 						<ui.button kind="secondary" size="sm" onClick={() => void run(flux, issue, true)}>Switch anyway</ui.button>
 					</ui.box>
 				) : null}
@@ -302,9 +302,9 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 16, paddingTop: 12, paddingBottom: 14 }}>
 				{/* What starting does to the issue: the rest Flux's agents always do. */}
 				<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }}>
-					{moves ? <ui.text style={{ fontSize: 12, color: "text2" }}>Moves to</ui.text> : null}
+					{moves ? <ui.text style={{ fontSize: "small", color: "text2" }}>Moves to</ui.text> : null}
 					{moves ? <StatusIcon status="progress" size={12} /> : null}
-					{moves ? <ui.text style={{ fontSize: 12, color: "text2" }} maxLines={1}>In Progress</ui.text> : null}
+					{moves ? <ui.text style={{ fontSize: "small", color: "text2" }} maxLines={1}>In Progress</ui.text> : null}
 				</ui.box>
 				<ui.button kind="ghost" size="sm" onClick={closeStart}>Cancel</ui.button>
 				<ui.button kind="primary" size="sm" icon="bot" disabled={st.busy || !st.prompt.trim()} onClick={go}>{st.busy ? "Starting…" : "Start  ⌘↵"}</ui.button>
@@ -314,7 +314,7 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 }
 
 // A row's label, ahead of its pickers.
-const rowLabel = { fontSize: 12, color: "text3", width: 64, flexShrink: 0 } as const;
+const rowLabel = { fontSize: "small", color: "text3", width: 64, flexShrink: 0 } as const;
 // Swarm's pickers' look, for the dialog's own menus beside them.
 const pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } } as const;
 
@@ -326,7 +326,7 @@ function SwarmProjectMenu({ fluxProject }: { fluxProject: Project | undefined })
 	return (
 		<ui.menu label={`Swarm project: ${shown}`} search="Choose a Swarm project…" tooltip={remembers} style={pickerStyle}>
 			{chosen ? <ui.projectIcon project={chosen.id} style={{ width: 14, height: 14, flexShrink: 0 }} /> : <ui.icon icon="folder" style={{ width: 14, height: 14, color: "currentColor" }} />}
-			<ui.text style={{ fontSize: 13, color: chosen ? "text" : "currentColor" }} maxLines={1}>{shown}</ui.text>
+			<ui.text style={{ fontSize: "body", color: chosen ? "text" : "currentColor" }} maxLines={1}>{shown}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text2" }} />
 			{(st.swarmProjects ?? []).map((p) => (
 				<ui.item key={p.id} project={p.id} checked={p.id === st.swarmProject} onClick={() => {
@@ -367,7 +367,7 @@ function ConfigMenu() {
 	return (
 		<ui.menu label={`Configuration: ${shown}`} tooltip="Agent configuration" wide style={pickerStyle}>
 			<ui.icon icon="sliders" style={{ width: 14, height: 14, color: "currentColor" }} />
-			<ui.text style={{ fontSize: 13, color: "currentColor" }} maxLines={1}>{shown}</ui.text>
+			<ui.text style={{ fontSize: "body", color: "currentColor" }} maxLines={1}>{shown}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text2" }} />
 			{spawnConfigs().map((c) => <ui.item key={c.id} checked={c.id === config.id} onClick={() => useConfig(c.id)}>{c.name}</ui.item>)}
 			<ui.separator />

@@ -43,7 +43,7 @@ export function Confirm() {
 	};
 	return (
 		<ui.box style={{ width: 400, gap: 8, padding: 20 }}>
-			<ui.text style={{ fontSize: 16, fontWeight: 600 }}>{a.title}</ui.text>
+			<ui.text style={{ fontSize: "title", fontWeight: 600 }}>{a.title}</ui.text>
 			<ui.text style={{ color: "text2" }}>{a.text}</ui.text>
 			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
 				<ui.button kind="secondary" onClick={close}>{a.cancel ?? "Cancel"}</ui.button>
