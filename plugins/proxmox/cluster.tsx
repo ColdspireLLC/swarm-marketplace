@@ -298,7 +298,7 @@ export function cephView(): Child {
 				<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
 					<ui.text style={{ ...faint, color: "text2" }}>Space</ui.text>
 					<ui.spacer />
-					<ui.text style={{ fontSize: 13, fontWeight: 500 }}>{`${api.bytes(s.pgmap?.bytes_used)} of ${api.bytes(s.pgmap?.bytes_total)}`}</ui.text>
+					<ui.text style={{ fontSize: "body", fontWeight: 500 }}>{`${api.bytes(s.pgmap?.bytes_used)} of ${api.bytes(s.pgmap?.bytes_total)}`}</ui.text>
 				</ui.box>
 				{meter(used)}
 				<ui.text style={faint}>{[`Reading ${api.rate(s.pgmap?.read_bytes_sec ?? 0)}`, `writing ${api.rate(s.pgmap?.write_bytes_sec ?? 0)}`, s.pgmap?.num_pgs ? `${s.pgmap.num_pgs} placement groups` : "", o.in < o.total ? `${o.total - o.in} OSDs out` : ""].filter(Boolean).join(" · ")}</ui.text>

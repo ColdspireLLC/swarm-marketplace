@@ -137,7 +137,7 @@ function newMenu(): Child {
 	const items = newItems();
 	if (phone.on) {
 		return (
-			<ui.menu wide label="New automation" tooltip="New automation" style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text" }}>
+			<ui.menu wide label="New automation" tooltip="New automation" style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text" }}>
 				<ui.icon icon="plus" style={{ width: 22, height: 22, color: "currentColor" }} />
 				{items}
 			</ui.menu>
@@ -447,7 +447,7 @@ function detail(a: Automation | undefined): Child {
 							{mark(a, 20, 28)}
 							<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }}>
 								<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-									<ui.text style={{ fontSize: 20, fontWeight: 600, ...line }}>{a.name}</ui.text>
+									<ui.text style={{ fontSize: "display", fontWeight: 600, ...line }}>{a.name}</ui.text>
 									{s === "on" ? null : <ui.tag tone={STATE[s].tone}>{STATE[s].label}</ui.tag>}
 								</ui.box>
 								{project(a.project)}

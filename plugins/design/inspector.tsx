@@ -38,7 +38,7 @@ function commentsOf(w: Work, v: View): Comment[] {
 
 /** A small mark at a layer row's end: its eye, its lock. */
 const mark = (icon: string, label: string, tip: string, right: number, onClick: () => void): Child => (
-	<ui.pressable key={label} label={label} tooltip={tip} onClick={onClick} style={{ position: "absolute", right, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "full", hover: { backgroundColor: "hover" } }}>
+	<ui.pressable key={label} label={label} tooltip={tip} onClick={onClick} style={{ position: "absolute", right, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "button", hover: { backgroundColor: "hover" } }}>
 		<ui.icon icon={icon as never} style={{ width: 13, height: 13, color: "text3" }} />
 	</ui.pressable>
 );
@@ -75,7 +75,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					onClick={() => act(() => s && stage(s, "select", at, [r.id]))}
 					style={{ alignSelf: "stretch", height: 26, marginTop: 1, flexDirection: "row", gap: 7, paddingLeft: indent + 22, paddingRight: on ? 54 : r.hidden && r.locked ? 54 : r.hidden || r.locked ? 30 : 6, borderRadius: "control", justifyContent: "flex-start", color: "text2", opacity: r.hidden ? 0.45 : 1, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "accentSoft", color: "text" } }}>
 					<ui.icon icon={(r.comp === "main" ? "icons/component.svg" : r.comp === "instance" ? "icons/instance.svg" : KIND_ICON[r.kind]) as never} style={{ width: 14, height: 14, color: r.comp ? "violet" : on ? "accent" : "text3", flexShrink: 0 }} />
-					<ui.text style={{ fontSize: 12, color: r.comp ? "violet" : on ? "text" : "text2", fontWeight: on ? 500 : 400, flex: 1, ...line }}>{r.label}</ui.text>
+					<ui.text style={{ fontSize: "small", color: r.comp ? "violet" : on ? "text" : "text2", fontWeight: on ? 500 : 400, flex: 1, ...line }}>{r.label}</ui.text>
 				</ui.pressable>
 				{r.kids ? (
 					<ui.pressable label={shut ? `Unfold ${r.label}` : `Fold ${r.label}`} onClick={() => void (shut ? v.folded.delete(key) : v.folded.add(key))} style={{ position: "absolute", left: 8 + indent, top: 2, width: 18, height: 24, alignItems: "center", justifyContent: "center", borderRadius: 4, color: "text3", hover: { color: "text" } }}>
@@ -112,7 +112,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					if (v.renamingPage === p.id) {
 						return (
 							<ui.box key={p.id} style={{ height: 28, justifyContent: "center", paddingLeft: 2, paddingRight: 2 }}>
-								<ui.field key={`rename-${p.id}`} autoFocus value={p.title} placeholder="Name the page" onSubmit={(t) => act(async () => ((v.renamingPage = null), t.trim() && (await store.renamePage(w.id, p.id, t))))} style={{ height: 26, fontSize: 12 }} />
+								<ui.field key={`rename-${p.id}`} autoFocus value={p.title} placeholder="Name the page" onSubmit={(t) => act(async () => ((v.renamingPage = null), t.trim() && (await store.renamePage(w.id, p.id, t))))} style={{ height: 26, fontSize: "small" }} />
 							</ui.box>
 						);
 					}
@@ -125,11 +125,11 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 								onClick={() => act(() => s && showPage(s, p.id))}
 								style={{ alignSelf: "stretch", flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: on ? 30 : 8, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
 								<ui.icon icon="file" style={{ width: 14, height: 14, color: on ? "text" : "text3", flexShrink: 0 }} />
-								<ui.text style={{ fontSize: 12, flex: 1, color: on ? "text" : "text2", fontWeight: on ? 500 : 400, ...line }}>{p.title}</ui.text>
+								<ui.text style={{ fontSize: "small", flex: 1, color: on ? "text" : "text2", fontWeight: on ? 500 : 400, ...line }}>{p.title}</ui.text>
 								{on ? null : <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{String(count)}</ui.text>}
 							</ui.pressable>
 							{on ? (
-								<ui.menu label={`More for the page ${p.title}`} style={{ position: "absolute", right: 3, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { backgroundColor: "press", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
+								<ui.menu label={`More for the page ${p.title}`} style={{ position: "absolute", right: 3, top: 3, width: 22, height: 22, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text3", hover: { backgroundColor: "press", color: "text" }, checked: { backgroundColor: "press", color: "text" } }}>
 									<ui.icon icon="more" style={{ width: 13, height: 13, color: "currentColor" }} />
 									<ui.item label="Rename…" icon="pencil" onClick={() => void (v.renamingPage = p.id)} />
 									<ui.item
@@ -148,7 +148,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 			</ui.box>
 			<ui.box style={{ padding: `10px ${pad}px 6px`, gap: 1, flexShrink: 0, borderTop: "1px solid divider" }}>
 				<ui.text style={{ ...heading, paddingLeft: fill ? 6 : 0, paddingBottom: 4 }}>Frames</ui.text>
-				{frames.length ? null : <ui.text style={{ color: "text3", fontSize: 12, padding: fill ? "0 6px 4px" : "0 0 4px" }}>{w.frames.length ? "None on this page yet." : "None yet. Ask the agent to draw one: /design a pricing page for…"}</ui.text>}
+				{frames.length ? null : <ui.text style={{ color: "text3", fontSize: "small", padding: fill ? "0 6px 4px" : "0 0 4px" }}>{w.frames.length ? "None on this page yet." : "None yet. Ask the agent to draw one: /design a pricing page for…"}</ui.text>}
 				{frames.map((f) => (
 					<ui.pressable
 						key={f.id}
@@ -158,7 +158,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 						onClick={() => act(async () => s && (await stage(s, "select", f.id, []), await stage(s, "reveal", f.id)))}
 						style={{ flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover", color: "text" } }}>
 						<ui.icon icon="icons/frame.svg" style={{ width: 14, height: 14, color: at === f.id ? "text" : "text3", flexShrink: 0 }} />
-						<ui.text style={{ fontSize: 12, flex: 1, color: at === f.id ? "text" : "text2", fontWeight: at === f.id ? 500 : 400, ...line }}>{f.title}</ui.text>
+						<ui.text style={{ fontSize: "small", flex: 1, color: at === f.id ? "text" : "text2", fontWeight: at === f.id ? 500 : 400, ...line }}>{f.title}</ui.text>
 						<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{`${Math.round(f.w)} × ${Math.round(f.h)}`}</ui.text>
 					</ui.pressable>
 				))}
@@ -175,7 +175,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 								onClick={() => act(() => s && stage(s, "insertInstance", at, c.id, s.sel?.kind === "element" ? s.sel.ids[s.sel.ids.length - 1] : ""))}
 								style={{ alignSelf: "stretch", flexDirection: "row", gap: 7, height: 28, paddingLeft: 6, paddingRight: 34, borderRadius: "control", justifyContent: "flex-start", color: "text2", hover: { backgroundColor: "hover" } }}>
 								<ui.icon icon="icons/component.svg" style={{ width: 14, height: 14, color: "violet", flexShrink: 0 }} />
-								<ui.text style={{ fontSize: 12, flex: 1, color: "text2", ...line }}>{c.name}</ui.text>
+								<ui.text style={{ fontSize: "small", flex: 1, color: "text2", ...line }}>{c.name}</ui.text>
 								<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{c.main ? String(c.instances) : "No main"}</ui.text>
 							</ui.pressable>
 							{c.main ? <ui.box style={{ position: "absolute", right: 3, top: 2 }}>{iconPress("icons/target.svg", `Go to the main of ${c.name}`, () => act(() => s && goToMain(s, c.id)), { size: 24 })}</ui.box> : null}
@@ -188,7 +188,7 @@ export function outline(w: Work, s: Session | undefined, v: View, fill: boolean,
 					<ui.text style={{ ...heading, paddingLeft: fill ? 6 : 0 }}>Layers</ui.text>
 				</ui.box>
 			) : null}
-			{at && !rows.length ? <ui.text style={{ color: "text3", fontSize: 12, padding: fill ? "2px 12px" : "2px 0" }}>{s ? "Nothing in this frame yet." : "…"}</ui.text> : null}
+			{at && !rows.length ? <ui.text style={{ color: "text3", fontSize: "small", padding: fill ? "2px 12px" : "2px 0" }}>{s ? "Nothing in this frame yet." : "…"}</ui.text> : null}
 			{rows.length ? <ui.list count={rows.length} rowHeight={28} rowKey={(i) => `${at}/${rows[i]!.id}`} row={row} style={fill ? { flex: 1, minHeight: 0 } : { height: Math.min(280, rows.length * 28) }} /> : null}
 		</ui.box>
 	);
@@ -215,7 +215,7 @@ function head(icon: string, title: string, sub: Child, acts: Child): Child {
 		<ui.box key="head" style={{ padding: "10px 8px 10px 12px", gap: 4 }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 26 }}>
 				<ui.icon icon={icon as never} style={{ width: 16, height: 16, color: "text2", flexShrink: 0 }} />
-				<ui.text style={{ fontSize: 13, fontWeight: 600, flex: 1, ...line }}>{title}</ui.text>
+				<ui.text style={{ fontSize: "body", fontWeight: 600, flex: 1, ...line }}>{title}</ui.text>
 				{acts}
 			</ui.box>
 			{sub}
@@ -229,7 +229,7 @@ function saving(v: View, inline = false): Child {
 		<ui.box key="saving" style={{ padding: inline ? 0 : "10px 12px 0", gap: 6 }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "6px 6px 6px 10px", borderRadius: "control", backgroundColor: r ? "greenSoft" : "field" }}>
 				{r ? <ui.icon icon="check" tone="green" size="sm" /> : <ui.spinner />}
-				<ui.text style={{ flex: 1, fontSize: 12, ...line }}>{r ? (r.copy ? (typeof r.data === "string" ? "The SVG is ready" : "The picture is ready") : `${r.name} is ready`) : `Making ${v.exporting}…`}</ui.text>
+				<ui.text style={{ flex: 1, fontSize: "small", ...line }}>{r ? (r.copy ? (typeof r.data === "string" ? "The SVG is ready" : "The picture is ready") : `${r.name} is ready`) : `Making ${v.exporting}…`}</ui.text>
 				{r ? (
 					<ui.button
 						label={r.copy ? "Copy" : "Save"}
@@ -321,7 +321,7 @@ function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
 			{section(
 				open.length ? `Comments · ${open.length} open` : "Comments",
 				<ui.box style={{ gap: 2 }}>
-					{comments.length ? null : <ui.text style={{ color: "text3", fontSize: 12 }}>None. Pick the comment tool (C), then click what it's about.</ui.text>}
+					{comments.length ? null : <ui.text style={{ color: "text3", fontSize: "small" }}>None. Pick the comment tool (C), then click what it's about.</ui.text>}
 					{comments.map((c) => (
 						<ui.pressable
 							key={c.id}
@@ -339,7 +339,7 @@ function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
 							style={{ flexDirection: "row", gap: 8, padding: "6px 6px", marginLeft: -6, marginRight: -6, borderRadius: "control", justifyContent: "flex-start", alignItems: "flex-start", opacity: c.resolved ? 0.55 : 1, hover: { backgroundColor: "hover" } }}>
 							{chip(c)}
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 1 }}>
-								<ui.text style={{ fontSize: 12, lineClamp: 2 }}>{c.text}</ui.text>
+								<ui.text style={{ fontSize: "small", lineClamp: 2 }}>{c.text}</ui.text>
 								<ui.text style={small}>{`${c.by === "agent" ? "The agent" : "You"} · ${ago(c.at)}${c.replies.length ? ` · ${c.replies.length} repl${c.replies.length === 1 ? "y" : "ies"}` : ""}`}</ui.text>
 							</ui.box>
 						</ui.pressable>
@@ -352,7 +352,7 @@ function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
 						<ui.box style={{ gap: 5 }}>
 							{KEYS.map(([keys, what]) => (
 								<ui.box key={keys} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 20 }}>
-									<ui.text style={{ fontSize: 12, color: "text2", flex: 1 }}>{what}</ui.text>
+									<ui.text style={{ fontSize: "small", color: "text2", flex: 1 }}>{what}</ui.text>
 									{keys.split(" ").map((k) => (
 										<ui.box key={k} style={{ minWidth: 18, height: 18, paddingLeft: 5, paddingRight: 5, borderRadius: 4, backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", alignItems: "center", justifyContent: "center" }}>
 											<ui.text style={{ fontSize: 10.5, color: "text2" }}>{k}</ui.text>
@@ -462,7 +462,7 @@ function variables(t: Target): Child {
 					<ui.box key={key} style={{ gap: 8 }}>
 						<ui.pressable label={`${x.name}: ${x.value}`} role="button" checked={open} onClick={() => void ((t.v.swatches = open ? "" : key), (t.v.pick = null), bump())} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 							{swatch(x.value, { size: 18 })}
-							<ui.text style={{ fontSize: 12, flex: 1, ...line }}>{x.name.replace(/^--/, "")}</ui.text>
+							<ui.text style={{ fontSize: "small", flex: 1, ...line }}>{x.name.replace(/^--/, "")}</ui.text>
 							<ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{x.value.slice(0, 7)}</ui.text>
 						</ui.pressable>
 						{open ? picker({ key, value: x.value, v: t.v, palette: tokens(t.s, t.frame).list, solid: true, live: (c) => preview(t.s, t.frame, ["body"], { [x.name]: c }), commit, eyedrop: () => eyedrop(t.s, commit) }) : null}
@@ -490,7 +490,7 @@ function prototype(s: Session, sel: Extract<Selection, { kind: "frame" }>): Chil
 			{log.map((l, i) => (
 				<ui.box key={`log-${i}`} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
 					<ui.icon icon={l.level === "error" ? "alert-circle" : "alert"} style={{ width: 14, height: 14, flexShrink: 0, color: l.level === "error" ? "red" : "amber" }} />
-					<ui.text style={{ fontSize: 11, color: "text2", flexShrink: 1, minWidth: 0 }}>{l.text}</ui.text>
+					<ui.text style={{ fontSize: "caption", color: "text2", flexShrink: 1, minWidth: 0 }}>{l.text}</ui.text>
 				</ui.box>
 			))}
 			{list.map((t) => tweakRow(s, sel.frame, t))}
@@ -511,7 +511,7 @@ function tweakRow(s: Session, frame: string, t: Tweak): Child {
 				<ui.pressable label={`${t.label}: ${t.value}`} role="button" checked={open} onClick={() => void ((v.swatches = open ? "" : key), (v.pick = null), bump())} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 0, paddingRight: 8, borderRadius: "control", justifyContent: "flex-start", hover: { backgroundColor: "hover" } }}>
 					<ui.text style={{ ...small, color: "text2", width: 84, ...line }}>{t.label}</ui.text>
 					{swatch(String(t.value), { size: 18 })}
-					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", ...line }}>{String(t.value).toUpperCase()}</ui.text>
+					<ui.text style={{ fontSize: "small", flex: 1, fontVariantNumeric: "tabular-nums", ...line }}>{String(t.value).toUpperCase()}</ui.text>
 				</ui.pressable>
 				{open ? picker({ key, value: String(t.value), v, palette: palette(s, frame), solid: true, live: (c) => void setTweak(s, frame, t.id, c), commit: (c) => !c.startsWith("var(") && set(c) }) : null}
 			</ui.box>
@@ -587,7 +587,7 @@ function colorRow(t: Target, prop: string, name: string, value: string, o: { non
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 				<ui.pressable label={open ? `Close ${name}'s picker` : `Pick ${name}`} tooltip={name} role="button" checked={open} onClick={toggle} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", backgroundColor: "field", justifyContent: "flex-start", hover: { boxShadow: "inset 0 0 0 1px border" }, checked: { boxShadow: "inset 0 0 0 1px accent" } }}>
 					{swatch(now.startsWith("#") || !now ? now : value, { size: 18 })}
-					<ui.text style={{ fontSize: 12, flex: 1, fontVariantNumeric: "tabular-nums", color: now || o.mixed ? "text" : "text3", ...line }}>{o.mixed ? MIXED : now ? (now.startsWith("#") ? now.slice(0, 7) : now) : "None"}</ui.text>
+					<ui.text style={{ fontSize: "small", flex: 1, fontVariantNumeric: "tabular-nums", color: now || o.mixed ? "text" : "text3", ...line }}>{o.mixed ? MIXED : now ? (now.startsWith("#") ? now.slice(0, 7) : now) : "None"}</ui.text>
 					{pct && !o.mixed ? <ui.text style={{ ...small, fontVariantNumeric: "tabular-nums" }}>{pct}</ui.text> : null}
 				</ui.pressable>
 				{o.none && now ? iconPress("icons/minus.svg", `Take ${name} off`, () => off(null), { size: 26 }) : null}
@@ -662,7 +662,7 @@ function shadowRows(t: Target, css: string): Child {
 					<ui.box key={`sh-${i}`} style={{ gap: 6, padding: 8, borderRadius: "control", boxShadow: "inset 0 0 0 1px divider" }}>
 						<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 							{swatch(sh.color, { size: 18, name: open ? "Close the shadow's color" : "The shadow's color", on: open, onClick: () => void ((t.v.swatches = open ? "" : ckey), (t.v.pick = null), bump()) })}
-							<ui.text style={{ fontSize: 12, flex: 1 }}>{sh.inset ? "Inner shadow" : "Drop shadow"}</ui.text>
+							<ui.text style={{ fontSize: "small", flex: 1 }}>{sh.inset ? "Inner shadow" : "Drop shadow"}</ui.text>
 							{iconPress(sh.inset ? "icons/box.svg" : "icons/frame.svg", sh.inset ? "Make it a drop shadow" : "Make it an inner shadow", () => set("inset", !sh.inset), { size: 24 })}
 							{iconPress("icons/minus.svg", "Remove the shadow", () => write(list.filter((_, j) => j !== i)), { size: 24 })}
 						</ui.box>
@@ -769,9 +769,9 @@ const LINES = [
 /** A choice of a few, each a word or a mark: as choice, in text. */
 function words(name: string, value: string, options: readonly (readonly [string, string, string])[], onChange: (v: string) => void): Child {
 	return (
-		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "full", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
+		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "button", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
 			{options.map(([val, mark, label]) => (
-				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { color: "text" }, ...(value === val ? { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } : {}) }}>
+				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text3", hover: { color: "text" }, ...(value === val ? { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } : {}) }}>
 					<ui.text style={{ fontSize: 11.5, fontWeight: 500, color: "currentColor", textDecoration: val === "underline" ? "underline" : val === "line-through" ? "line-through" : undefined }}>{mark}</ui.text>
 				</ui.pressable>
 			))}
@@ -837,7 +837,7 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 				? section(
 						"Content",
 						<ui.box style={{ gap: 6 }}>
-							{one.text !== null ? <ui.field key={`${one.id}-text`} multiline value={one.text} placeholder="Its text" onSubmit={(t) => edit([{ op: "set_text", id: one.id, text: t }])} style={{ fontSize: 12, minHeight: 52 }} /> : null}
+							{one.text !== null ? <ui.field key={`${one.id}-text`} multiline value={one.text} placeholder="Its text" onSubmit={(t) => edit([{ op: "set_text", id: one.id, text: t }])} style={{ fontSize: "small", minHeight: 52 }} /> : null}
 							<ui.text style={{ ...small, flexShrink: 1 }}>Double-click it on the canvas to edit it there, and style a part of it.</ui.text>
 						</ui.box>,
 					)
@@ -1291,13 +1291,13 @@ function crumbs(s: Session, sel: Selection, one: Picked): Child {
 		<ui.box style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
 		<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 1, marginLeft: -4 }}>
 			<ui.pressable label={`Select the frame ${sel.title}`} onClick={() => act(() => stage(s, "select", sel.frame, []))} style={crumb}>
-				<ui.text style={{ fontSize: 11, color: "text3" }}>{sel.title}</ui.text>
+				<ui.text style={{ fontSize: "caption", color: "text3" }}>{sel.title}</ui.text>
 			</ui.pressable>
 			{path.map((p, i) => (
 				<ui.box key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: 1 }}>
-					<ui.text style={{ fontSize: 11, color: "text3" }}>›</ui.text>
+					<ui.text style={{ fontSize: "caption", color: "text3" }}>›</ui.text>
 					<ui.pressable label={`Select the ${p.tag} #${p.id}`} disabled={i === path.length - 1} onClick={() => act(() => stage(s, "select", sel.frame, [p.id]))} style={crumb}>
-						<ui.text style={{ fontSize: 11, color: i === path.length - 1 ? "text2" : "text3" }}>{p.tag}</ui.text>
+						<ui.text style={{ fontSize: "caption", color: i === path.length - 1 ? "text2" : "text3" }}>{p.tag}</ui.text>
 					</ui.pressable>
 				</ui.box>
 			))}
@@ -1326,13 +1326,13 @@ function formatting(s: Session, v: View): Child {
 	const tok = frame ? tokens(s, frame) : null;
 	return (
 		<ui.box key="formatting" style={{ gap: 8, padding: 10, borderRadius: "card", backgroundColor: "accentSoft" }}>
-			<ui.text style={{ fontSize: 12, color: "text2" }}>Editing its text. Select a part of it on the canvas to style it.</ui.text>
+			<ui.text style={{ fontSize: "small", color: "text2" }}>Editing its text. Select a part of it on the canvas to style it.</ui.text>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
 				{formats.map(([name, command, icon]) => iconPress(icon, name, () => act(() => stage(s, "format", command)), { size: 28 }))}
 				<ui.box style={{ flex: 1 }} />
 				<ui.pressable label={open ? "Close the text color's picker" : "Pick a color for it"} tooltip="A color for the part selected" role="button" checked={open} onClick={toggle} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 6, paddingRight: 8, borderRadius: "control", backgroundColor: "field", hover: { boxShadow: "inset 0 0 0 1px border" }, checked: { boxShadow: "inset 0 0 0 1px accent" } }}>
 					{swatch(v.color || "#000000", { size: 18 })}
-					<ui.text style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{v.color ? v.color.slice(0, 7).toUpperCase() : "Color"}</ui.text>
+					<ui.text style={{ fontSize: "small", fontVariantNumeric: "tabular-nums" }}>{v.color ? v.color.slice(0, 7).toUpperCase() : "Color"}</ui.text>
 				</ui.pressable>
 			</ui.box>
 			{open
@@ -1384,7 +1384,7 @@ function composer(w: Work, s: Session, v: View): Child {
 		<ui.box key="composer">
 			{head("message", `Comment on ${f?.title ?? "the frame"}`, at.el ? <ui.text style={small}>{`On its element #${at.el}`}</ui.text> : null, iconPress("x", "Never mind", cancel, { size: 26 }))}
 			<ui.box style={{ padding: "0 12px", gap: 8 }}>
-				<ui.field key="comment" multiline autoFocus value={v.comment} placeholder="What should change here?" onChange={(t) => void (v.comment = t)} onSubmit={add} style={{ fontSize: 13, minHeight: 64 }} />
+				<ui.field key="comment" multiline autoFocus value={v.comment} placeholder="What should change here?" onChange={(t) => void (v.comment = t)} onSubmit={add} style={{ fontSize: "body", minHeight: 64 }} />
 				<ui.box style={{ flexDirection: "row", gap: 6 }}>
 					<ui.button label="Comment" kind="primary" size="sm" onClick={() => add(v.comment)} />
 					<ui.button label="Cancel" kind="ghost" size="sm" onClick={cancel} />
@@ -1398,10 +1398,10 @@ const said = (by: "user" | "agent", text: string, at: number, key: string): Chil
 	<ui.box key={key} style={{ gap: 2 }}>
 		<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 			<ui.icon icon={by === "agent" ? "sparkle" : "user"} style={{ width: 12, height: 12, color: by === "agent" ? "violet" : "text3" }} />
-			<ui.text style={{ fontSize: 12, fontWeight: 600 }}>{by === "agent" ? "The agent" : "You"}</ui.text>
+			<ui.text style={{ fontSize: "small", fontWeight: 600 }}>{by === "agent" ? "The agent" : "You"}</ui.text>
 			<ui.text style={small}>{ago(at)}</ui.text>
 		</ui.box>
-		<ui.text style={{ fontSize: 13, userSelect: "text", paddingLeft: 18 }}>{text}</ui.text>
+		<ui.text style={{ fontSize: "body", userSelect: "text", paddingLeft: 18 }}>{text}</ui.text>
 	</ui.box>
 );
 
@@ -1445,7 +1445,7 @@ function thread(w: Work, s: Session, v: View, o: Place): Child {
 			<ui.box style={{ padding: "2px 12px 0", gap: 12 }}>
 				{said(c.by, c.text, c.at, "first")}
 				{c.replies.map((r, i) => said(r.by, r.text, r.at, `r${i}`))}
-				<ui.field key="reply" multiline value={v.reply} placeholder="Reply…" onChange={(t) => void (v.reply = t)} onSubmit={reply} style={{ fontSize: 13, minHeight: 44 }} />
+				<ui.field key="reply" multiline value={v.reply} placeholder="Reply…" onChange={(t) => void (v.reply = t)} onSubmit={reply} style={{ fontSize: "body", minHeight: 44 }} />
 				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
 					<ui.button label="Reply" kind="secondary" size="sm" onClick={() => reply(v.reply)} />
 					{to && !c.resolved ? <ui.button label="Ask the agent" icon="sparkle" kind="ghost" size="sm" onClick={() => act(() => askAgent(to, w, c))} /> : null}

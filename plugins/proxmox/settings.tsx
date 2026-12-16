@@ -267,7 +267,7 @@ export function pageSetup(kind: "first" | "add" | "edit"): Child {
 		<ui.scroll style={{ flexGrow: 1, minHeight: 0 }}>
 			<ui.box style={{ width: "100%", maxWidth: tips && !phone.on ? 880 : 560, alignSelf: "center", padding: phone.on ? "16 16 32" : "48 32 32", gap: phone.on ? 18 : 24 }}>
 				<ui.box style={{ gap: 10, alignItems: phone.on ? "flex-start" : "center" }}>
-					<ui.box style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: "color-mix(in srgb, #e57000 12%, transparent)", alignItems: "center", justifyContent: "center" }}>
+					<ui.box style={{ width: 48, height: 48, borderRadius: "panel", backgroundColor: "color-mix(in srgb, #e57000 12%, transparent)", alignItems: "center", justifyContent: "center" }}>
 						<ui.icon icon="proxmox:logo" style={{ width: 26, height: 26, color: "#e57000" }} />
 					</ui.box>
 					<ui.text style={{ fontSize: phone.on ? 20 : 22, fontWeight: 600, textAlign: phone.on ? "left" : "center" }}>{title}</ui.text>

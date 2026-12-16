@@ -15,7 +15,7 @@ import { recordingOf, said as recSaid, startRecording, stopRecording } from "./r
 const line = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
 /** A menu's button in the toolbar, as an icon button is. */
-const menuButton = { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" } } as const;
+const menuButton = { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" } } as const;
 
 /** What the user is typing where the address goes, by thread, until it's gone to. */
 const drafts = new Map<string, string>();
@@ -85,7 +85,7 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 				<ui.field key="address" selectOnFocus value={shown} placeholder="Search or enter an address" onChange={(v) => void drafts.set(tv.thread, v)} onSubmit={(v) => goTo(tv, v)} />
 			</ui.box>
 			{rec ? (
-				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 8, paddingRight: 2, height: 28, borderRadius: "full", backgroundColor: "color-mix(in srgb, red 12%, transparent)", flexShrink: 0 }}>
+				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 8, paddingRight: 2, height: 28, borderRadius: "button", backgroundColor: "color-mix(in srgb, red 12%, transparent)", flexShrink: 0 }}>
 					<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: "red", animation: { name: "pulse" } }} />
 					<ui.text style={{ fontSize: "small", color: "red", fontWeight: 500 }}>{clock(Date.now() - rec.began)}</ui.text>
 					{rec.by === "user" ? <ui.iconButton icon="stop" label="Stop recording" onClick={() => void endRecording(tv)} /> : <ui.text style={{ fontSize: "small", color: "red", paddingRight: 6 }}>the agent's</ui.text>}
@@ -214,7 +214,7 @@ function control(tv: ThreadView, t: Tab): Child {
 	if (!held && !driving(t)) return null;
 	return (
 		<ui.box style={{ position: "absolute", bottom: 12, left: 0, right: 0, zIndex: 1, alignItems: "center" }}>
-			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "4px 4px 4px 12px", borderRadius: "full", ...surface }}>
+			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "4px 4px 4px 12px", borderRadius: "panel", ...surface }}>
 				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: held ? "green" : "accent", animation: held ? undefined : { name: "pulse" } }} />
 				<ui.text style={{ fontSize: "small", color: "text2" }}>{held ? "You have the page: the agent waits" : "The agent is using this page"}</ui.text>
 				<ui.button label={held ? "Hand it back" : "Take control"} kind="soft" size="sm" onClick={() => setControl(tv, !held)} />
@@ -259,7 +259,7 @@ function tabs(tv: ThreadView): Child {
 			{tv.tabs.map((t) => {
 				const on = t.id === tv.active;
 				return (
-					<ui.box key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1, minWidth: 0, maxWidth: 200, borderRadius: "control", backgroundColor: on ? "selected" : "transparent", paddingLeft: 8, paddingRight: 2, height: 26 }}>
+					<ui.box key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 2, flex: 1, minWidth: 0, maxWidth: 200, borderRadius: "button", backgroundColor: on ? "selected" : "transparent", paddingLeft: 8, paddingRight: 2, height: 26 }}>
 						<ui.pressable label={`Show ${t.title || t.url || "the new tab"}`} role="tab" onClick={() => activate(tv, t.id)} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: "100%" }}>
 							{t.loading ? <ui.spinner style={{ width: 10, height: 10, flexShrink: 0 }} /> : null}
 							<ui.text style={{ fontSize: "small", color: on ? "text" : "text2", ...line }}>{t.title || t.url.replace(/^https?:\/\//, "") || "New tab"}</ui.text>
@@ -409,7 +409,7 @@ export function registerPanel() {
 						{t?.target ? control(tv, t) : null}
 						{t?.dialog ? dialog(tv, t) : tv.film ? film(tv) : tv.picked ? picked(tv, t) : tv.find.open && t?.target ? findBar(tv, t) : tv.picking ? (
 							<ui.box style={{ position: "absolute", top: 8, left: 0, right: 0, zIndex: 1, alignItems: "center" }}>
-								<ui.box style={{ padding: "4px 10px", borderRadius: "full", ...surface }}>
+								<ui.box style={{ padding: "4px 10px", borderRadius: "panel", ...surface }}>
 									<ui.text style={{ fontSize: "small", color: "text2" }}>Click an element, or drag over an area. Esc stops.</ui.text>
 								</ui.box>
 							</ui.box>

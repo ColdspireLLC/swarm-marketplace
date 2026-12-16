@@ -117,18 +117,18 @@ function issueCard(flux: Flux, issue: Issue): Child {
 		<ui.box key={issue.id} label={`${issue.key} ${issue.title}`} onClick={() => ui.navTo("flux", `issues/${encodeURIComponent(issue.key)}`, { title: issue.key })} style={{ padding: "11px 13px", gap: 4, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", maxWidth: 512, userSelect: "none", transition: { duration: 120, colors: true }, hover: { backgroundColor: RAISED_HOVER, boxShadow: "0 0 0 1px borderStrong" } }}>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
 				<ProjectMark project={project} size={13} />
-				{parent ? <ui.text style={{ fontSize: 11, color: "text3" }}>{`${parent.key} ›`}</ui.text> : null}
-				<ui.text style={{ fontSize: 11, color: "text3", flex: 1 }}>{issue.key}</ui.text>
+				{parent ? <ui.text style={{ fontSize: "caption", color: "text3" }}>{`${parent.key} ›`}</ui.text> : null}
+				<ui.text style={{ fontSize: "caption", color: "text3", flex: 1 }}>{issue.key}</ui.text>
 				<StatusIcon status={issue.status} size={12} />
-				<ui.text style={{ fontSize: 12, color: "text2" }}>{STATUS_LABELS[issue.status]}</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text2" }}>{STATUS_LABELS[issue.status]}</ui.text>
 			</ui.box>
-			<ui.text style={{ fontSize: 14, fontWeight: 500 }} maxLines={2}>{issue.title}</ui.text>
+			<ui.text style={{ fontSize: "prose", fontWeight: 500 }} maxLines={2}>{issue.title}</ui.text>
 			<ui.box style={{ flexDirection: "row", gap: 4, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
 				<ui.box style={{ ...chip, width: 22, paddingLeft: 0, paddingRight: 0, justifyContent: "center" }}><PriorityIcon priority={issue.priority} size={12} /></ui.box>
-				{issue.dueDate ? <ui.box style={chip}><ui.icon icon="calendar" style={{ width: 11, height: 11, color: "text2" }} /><ui.text style={{ fontSize: 12 }}>{issue.dueDate}</ui.text></ui.box> : null}
-				{issue.subIssueCount > 0 ? <ui.box style={chip}><ui.text style={{ fontSize: 12 }}>{`${issue.subIssueDoneCount}/${issue.subIssueCount}`}</ui.text></ui.box> : null}
-				{labels.map((label) => <ui.box key={label.id} style={chip}><ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: colorOf[label.color] ?? "text3" }} /><ui.text style={{ fontSize: 12 }}>{label.name}</ui.text></ui.box>)}
-				{issue.threadIds.length > 0 ? <ui.box style={chip}><ui.icon icon="bot" style={{ width: 11, height: 11, color: "text2" }} /><ui.text style={{ fontSize: 12 }}>{issue.threadIds.length === 1 ? "Agent" : `${issue.threadIds.length} agents`}</ui.text></ui.box> : null}
+				{issue.dueDate ? <ui.box style={chip}><ui.icon icon="calendar" style={{ width: 11, height: 11, color: "text2" }} /><ui.text style={{ fontSize: "small" }}>{issue.dueDate}</ui.text></ui.box> : null}
+				{issue.subIssueCount > 0 ? <ui.box style={chip}><ui.text style={{ fontSize: "small" }}>{`${issue.subIssueDoneCount}/${issue.subIssueCount}`}</ui.text></ui.box> : null}
+				{labels.map((label) => <ui.box key={label.id} style={chip}><ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: colorOf[label.color] ?? "text3" }} /><ui.text style={{ fontSize: "small" }}>{label.name}</ui.text></ui.box>)}
+				{issue.threadIds.length > 0 ? <ui.box style={chip}><ui.icon icon="bot" style={{ width: 11, height: 11, color: "text2" }} /><ui.text style={{ fontSize: "small" }}>{issue.threadIds.length === 1 ? "Agent" : `${issue.threadIds.length} agents`}</ui.text></ui.box> : null}
 				<ui.box style={{ flex: 1 }} />
 				{issue.assigneeIds.map((id) => <Avatar key={id} member={members.find((m) => m.id === id)} size={20} />)}
 			</ui.box>
@@ -269,10 +269,10 @@ export function activate() {
 			const issue = thread ? hub.issuesOfThread(thread)[0]?.issue : undefined;
 			if (!issue) return null;
 			return (
-				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
+				<ui.pressable label={`Flux issue ${issue.key}, ${STATUS_LABELS[issue.status]}`} tooltip={`${issue.key} · ${issue.title} (${STATUS_LABELS[issue.status]})`} href="swarm://panel/flux/flux" style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "button", border: "1px solid border", hover: { backgroundColor: "hover" } }}>
 					<StatusIcon status={issue.status} size={12} />
-					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
-					<ui.text style={{ fontSize: 12, color: "text2", maxWidth: 144, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
+					<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
+					<ui.text style={{ fontSize: "small", color: "text2", maxWidth: 144, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
 				</ui.pressable>
 			);
 		},
@@ -287,7 +287,7 @@ export function activate() {
 			if (flux.projects().length === 0) {
 				return (
 					<ui.pressable label="Connect Flux" onClick={() => ui.navTo("flux", "")} style={{ alignSelf: "flex-start", color: "text2", hover: { color: "text" } }}>
-						<ui.text style={{ fontSize: 14, color: "currentColor" }}>Connect Flux to pick up issues from here →</ui.text>
+						<ui.text style={{ fontSize: "prose", color: "currentColor" }}>Connect Flux to pick up issues from here →</ui.text>
 					</ui.pressable>
 				);
 			}
@@ -297,7 +297,7 @@ export function activate() {
 			if (open.length === 0) {
 				return (
 					<ui.box style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
-						<ui.text style={{ fontSize: 14, color: "text2" }}>{`Nothing waiting${linked ? ` in ${linked.name}` : ""}.`}</ui.text>
+						<ui.text style={{ fontSize: "prose", color: "text2" }}>{`Nothing waiting${linked ? ` in ${linked.name}` : ""}.`}</ui.text>
 						<ui.link label="Browse Flux" href={linked ? `swarm://plugin/flux/p/${linked.key}` : "swarm://plugin/flux"} />
 					</ui.box>
 				);
@@ -315,9 +315,9 @@ export function activate() {
 						>
 							<PriorityIcon priority={issue.priority} size={14} />
 							<StatusIcon status={issue.status} size={14} />
-							<ui.text style={{ fontSize: 12, color: "text2", flexShrink: 0, minWidth: 56 }}>{issue.key}</ui.text>
-							<ui.text style={{ fontSize: 14, flex: 1, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
-							<ui.text style={{ fontSize: 12, color: "text2", flexShrink: 0 }}>{me && issue.assigneeIds.includes(me) ? "Yours" : "Unassigned"}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text2", flexShrink: 0, minWidth: 56 }}>{issue.key}</ui.text>
+							<ui.text style={{ fontSize: "prose", flex: 1, minWidth: 0 }} maxLines={1}>{issue.title}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text2", flexShrink: 0 }}>{me && issue.assigneeIds.includes(me) ? "Yours" : "Unassigned"}</ui.text>
 							<ui.icon icon="external" style={{ width: 14, height: 14, color: "text2", flexShrink: 0, opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 } }} />
 						</ui.pressable>
 					))}
@@ -422,8 +422,8 @@ export function activate() {
 						{attached.length || shown ? null : (
 							<ui.box style={{ gap: 10 }}>
 								<ui.box style={{ gap: 2 }}>
-									<ui.text style={{ fontSize: 13, fontWeight: 500 }}>Attach a Flux issue</ui.text>
-									<ui.text style={{ fontSize: 12, color: "text2" }}>The agent in this thread will report progress to it.</ui.text>
+									<ui.text style={{ fontSize: "body", fontWeight: 500 }}>Attach a Flux issue</ui.text>
+									<ui.text style={{ fontSize: "small", color: "text2" }}>The agent in this thread will report progress to it.</ui.text>
 								</ui.box>
 								<ui.search key="search" value={search.value} placeholder="Search issues" onChange={(v) => void (search.value = v)} />
 								{phone ? (
@@ -436,7 +436,7 @@ export function activate() {
 													<StatusIcon status={i.status} size={16} />
 													<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 														<ui.text style={{ fontWeight: 500 }} maxLines={1}>{i.title}</ui.text>
-														<ui.text style={{ fontSize: 12, color: "text2" }} maxLines={1}>{i.key}</ui.text>
+														<ui.text style={{ fontSize: "small", color: "text2" }} maxLines={1}>{i.key}</ui.text>
 													</ui.box>
 												</ui.pressable>
 											</ui.box>
@@ -452,8 +452,8 @@ export function activate() {
 										return (
 											<ui.pressable label={`Attach ${i.key} ${i.title}`} onClick={() => attachIssue(i, thread)} style={{ flexDirection: "row", gap: 8, alignItems: "center", height: 36, paddingLeft: 8, paddingRight: 8, borderRadius: "control", hover: { backgroundColor: "hover" } }}>
 												<StatusIcon status={i.status} size={13} />
-												<ui.text style={{ fontSize: 12, color: "text2", width: 72 }}>{i.key}</ui.text>
-												<ui.text style={{ fontSize: 13, flex: 1, minWidth: 0 }} maxLines={1}>{i.title}</ui.text>
+												<ui.text style={{ fontSize: "small", color: "text2", width: 72 }}>{i.key}</ui.text>
+												<ui.text style={{ fontSize: "body", flex: 1, minWidth: 0 }} maxLines={1}>{i.title}</ui.text>
 											</ui.pressable>
 										);
 									}}

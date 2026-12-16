@@ -161,10 +161,10 @@ export function Palette() {
 				{found.map((r, n) => (
 					<ui.pressable key={r.key} label={r.label} role="option" checked={n === st.sel} onClick={() => choose(n)} style={{ flexDirection: "row", gap: 10, alignItems: "center", height: 36, paddingLeft: 10, paddingRight: 10, borderRadius: "control", backgroundColor: n === st.sel ? "hover" : "transparent", hover: { backgroundColor: "hover" } }}>
 						{mark(r.mark)}
-						<ui.text style={{ flex: 1, minWidth: 0, fontSize: 14 }} maxLines={1}>{r.label}</ui.text>
+						<ui.text style={{ flex: 1, minWidth: 0, fontSize: "prose" }} maxLines={1}>{r.label}</ui.text>
 						{r.detail ? <ui.text style={{ fontSize: "small", color: "text3" }}>{r.detail}</ui.text> : null}
 						{r.on ? <ui.icon icon="check" style={{ width: 14, height: 14, color: "accent" }} /> : null}
-						{!needle && n < 9 ? <ui.text style={{ fontSize: 12, color: "text3", width: 12, textAlign: "right" }}>{String(n + 1)}</ui.text> : null}
+						{!needle && n < 9 ? <ui.text style={{ fontSize: "small", color: "text3", width: 12, textAlign: "right" }}>{String(n + 1)}</ui.text> : null}
 					</ui.pressable>
 				))}
 			</ui.scroll>

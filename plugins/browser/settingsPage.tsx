@@ -225,7 +225,7 @@ function profileRow(p: Profile, chosen: string): Child {
 		control: (
 			<>
 				{p.id !== chosen ? <ui.button label="Make default" kind="ghost" size="sm" disabled={!!disk.busy} onClick={() => chooseProfile(p.id)} /> : null}
-				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 					<ui.item
 						icon="trash"

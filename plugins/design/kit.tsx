@@ -79,13 +79,13 @@ export function ago(at: number): string {
 // ---- the look ----
 
 export const line = { flexShrink: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-export const small = { fontSize: 11, color: "text3", flexShrink: 0 } as const;
-export const heading = { fontSize: 12, fontWeight: 600, color: "text" } as const;
+export const small = { fontSize: "caption", color: "text3", flexShrink: 0 } as const;
+export const heading = { fontSize: "small", fontWeight: 600, color: "text" } as const;
 /** What floats over the canvas: a toolbar, the zoom. Solid, as Swarm's popovers: an edge, a soft shadow. */
 export const floating = { flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)", pointerEvents: "auto" } as const;
 
 /** An icon's button: its hover a circle, as Swarm's icon buttons. */
-const press = { alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
+const press = { alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
 const lit = { backgroundColor: "accent", color: "accentText", hover: { backgroundColor: "accent", color: "accentText" } } as const;
 
 /** A round button of an icon: a tool, an act. On, it's filled with the accent, as the tool in hand. */
@@ -102,7 +102,7 @@ export function iconPress(icon: string, name: string, onClick: () => void, o: { 
 export const rule = (key: string): Child => <ui.box key={key} style={{ width: 1, height: 16, backgroundColor: "divider", margin: "0 3px", flexShrink: 0 }} />;
 
 const fieldBox = { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", minWidth: 0, boxShadow: "inset 0 0 0 1px transparent", hover: { boxShadow: "inset 0 0 0 1px border" }, focus: { boxShadow: "inset 0 0 0 1px accent" } } as const;
-const bare = { flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: 12, backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" } as const;
+const bare = { flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: "small", backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" } as const;
 
 export type Field = {
 	id: string;
@@ -126,14 +126,14 @@ export function propField(f: Field): Child {
 	return (
 		<ui.box key={f.id} tooltip={f.name} style={fieldBox}>
 			{f.before}
-			{f.icon ? <ui.icon icon={f.icon as never} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : f.letter ? <ui.text style={{ fontSize: 11, color: "text3", flexShrink: 0, minWidth: 9 }}>{f.letter}</ui.text> : null}
+			{f.icon ? <ui.icon icon={f.icon as never} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : f.letter ? <ui.text style={{ fontSize: "caption", color: "text3", flexShrink: 0, minWidth: 9 }}>{f.letter}</ui.text> : null}
 			<ui.field key={f.id} value={f.value} placeholder={f.name} onSubmit={(t) => (f.value === MIXED && t.trim() === MIXED ? undefined : f.onSubmit(t))} style={{ ...bare, color: f.dim ? "text2" : "text" }} />
 		</ui.box>
 	);
 }
 
 /** A select, as the fields beside it. */
-export const pick = { height: 28, minWidth: 0, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", fontSize: 12, justifyContent: "space-between", alignSelf: "stretch", hover: { boxShadow: "inset 0 0 0 1px border" } } as const;
+export const pick = { height: 28, minWidth: 0, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", fontSize: "small", justifyContent: "space-between", alignSelf: "stretch", hover: { boxShadow: "inset 0 0 0 1px border" } } as const;
 
 /** Two fields side by side, or one across. */
 export const pair = (key: string, ...children: Child[]): Child => (
@@ -161,9 +161,9 @@ const thumb = { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px 
 /** A choice of a few, each an icon: the one chosen raised, as Swarm's segmented control, its track and thumb capsules. */
 export function choice(name: string, value: string, options: readonly (readonly [value: string, icon: string, name: string])[], onChange: (value: string) => void): Child {
 	return (
-		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "full", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
+		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "button", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
 			{options.map(([val, icon, label]) => (
-				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { color: "text" }, ...(value === val ? thumb : {}) }}>
+				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text3", hover: { color: "text" }, ...(value === val ? thumb : {}) }}>
 					<ui.icon icon={icon as never} style={{ width: 14, height: 14, color: "currentColor" }} />
 				</ui.pressable>
 			))}
@@ -197,7 +197,7 @@ export function notice(icon: string, title: string, text: string, more?: Child):
 		<ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 6 }}>
 			{tile(icon)}
 			<ui.text style={{ fontWeight: 600, textAlign: "center" }}>{title}</ui.text>
-			<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 360, fontSize: 13 }}>{text}</ui.text>
+			<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 360, fontSize: "body" }}>{text}</ui.text>
 			{more}
 		</ui.box>
 	);

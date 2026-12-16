@@ -249,8 +249,8 @@ function titleBar(title: string, count: string, ...end: Child[]): Child {
 	const c = conn();
 	return (
 		<ui.box style={{ flex: 1, minWidth: 0, height: "100%", flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: 16, paddingRight: 16 }}>
-			<ui.text style={{ fontSize: 14, fontWeight: 600, ...line }}>{title}</ui.text>
-			{count ? <ui.text style={{ fontSize: 14, color: "text3", flexShrink: 0 }}>{count}</ui.text> : null}
+			<ui.text style={{ fontSize: "prose", fontWeight: 600, ...line }}>{title}</ui.text>
+			{count ? <ui.text style={{ fontSize: "prose", color: "text3", flexShrink: 0 }}>{count}</ui.text> : null}
 			<ui.spacer />
 			{end}
 			{c ? <ui.iconButton icon="external" label="Open Proxmox" href={api.baseOf(c.url)} /> : null}
@@ -1089,8 +1089,8 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 					<ui.box style={{ gap: 4 }}>
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 							<ui.icon icon={guestIcon(g)} style={{ width: 18, height: 18, color: "text2" }} />
-							<ui.text style={{ fontSize: 20, fontWeight: 500, ...line }} selectable>{api.guestName(g)}</ui.text>
-							<ui.text style={{ fontSize: 20, color: "text3", flexShrink: 0 }}>{String(g.vmid)}</ui.text>
+							<ui.text style={{ fontSize: "display", fontWeight: 500, ...line }} selectable>{api.guestName(g)}</ui.text>
+							<ui.text style={{ fontSize: "display", color: "text3", flexShrink: 0 }}>{String(g.vmid)}</ui.text>
 							<ui.spacer />
 							{phone.on ? null : <ui.iconButton icon="external" label="Open in Proxmox" href={api.guestUrl(c, g)} />}
 							{phone.on ? null : <ui.iconButton icon="x" label="Close" onClick={() => go(base)} />}

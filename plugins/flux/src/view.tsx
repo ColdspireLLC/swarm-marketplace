@@ -25,9 +25,9 @@ export function PendingMenu({ items }: { items: { seq: number; label: string }[]
 	if (items.length === 0) return null;
 	const title = `${items.length} waiting to send`;
 	return (
-		<ui.menu label={title} wide style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "control", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+		<ui.menu label={title} wide style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 			<ui.icon icon="clock" style={{ width: 12, height: 12, color: "currentColor", flexShrink: 0 }} />
-			<ui.text style={{ fontSize: 12, color: "currentColor" }}>{title}</ui.text>
+			<ui.text style={{ fontSize: "small", color: "currentColor" }}>{title}</ui.text>
 			<ui.heading>Sent when Flux is back</ui.heading>
 			{items.map((item) => <ui.item key={item.seq}>{item.label}</ui.item>)}
 		</ui.menu>
@@ -67,7 +67,7 @@ export function StatusIcon({ status, size = 14 }: { status: Status; size?: numbe
 
 /** Flux's priority glyph: bars as high as it is; urgent, a red mark. */
 export function PriorityIcon({ priority, size = 14 }: { priority: Priority; size?: number }) {
-	if (priority === "none") return <ui.text style={{ fontSize: 14, color: "text2", width: size, textAlign: "center" }}>–</ui.text>;
+	if (priority === "none") return <ui.text style={{ fontSize: "prose", color: "text2", width: size, textAlign: "center" }}>–</ui.text>;
 	const level = { urgent: 4, high: 3, medium: 2, low: 1 }[priority];
 	return (
 		<ui.canvas label={PRIORITY_LABELS[priority]} width={14} height={14} style={{ width: size, height: size, flexShrink: 0 }}
@@ -237,7 +237,7 @@ export function ProjectMark({ project, size = 14 }: { project: Project | undefin
 export const RAISED_HOVER = "color-mix(in srgb, text 8%, raised)";
 
 const CHIP: Style = {
-	height: 28, paddingLeft: 10, paddingRight: 11, gap: 6, borderRadius: "full", flexDirection: "row", alignItems: "center",
+	height: 28, paddingLeft: 10, paddingRight: 11, gap: 6, borderRadius: "button", flexDirection: "row", alignItems: "center",
 	border: "1px solid border", backgroundColor: "raised", color: "text",
 	hover: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" }, checked: { backgroundColor: RAISED_HOVER, borderColor: "borderStrong" },
 	// No ring of its own: Swarm's shows as the keys reach it, not as a
@@ -268,22 +268,22 @@ export function Properties({ issue, project, members, labels, me, edits, start }
 			{project && (
 				<ui.box style={chip} label={"Project: " + project.name}>
 					<ProjectMark project={project} />
-					<ui.text style={{ fontSize: 13 }}>{project.name}</ui.text>
+					<ui.text style={{ fontSize: "body" }}>{project.name}</ui.text>
 				</ui.box>
 			)}
 			<ui.menu label={"Status: " + STATUS_LABELS[issue.status]} style={chip}>
 				<StatusIcon status={issue.status} />
-				<ui.text style={{ fontSize: 13 }}>{STATUS_LABELS[issue.status]}</ui.text>
+				<ui.text style={{ fontSize: "body" }}>{STATUS_LABELS[issue.status]}</ui.text>
 				{() => STATUSES.map((s) => <ui.item key={s} {...statusMark(s)} checked={issue.status === s} onClick={() => edits.update({ status: s })}>{STATUS_LABELS[s]}</ui.item>)}
 			</ui.menu>
 			<ui.menu label={"Priority: " + PRIORITY_LABELS[issue.priority]} tooltip={PRIORITY_LABELS[issue.priority]} style={issue.priority === "none" ? square : chip}>
 				<PriorityIcon priority={issue.priority} />
-				{issue.priority !== "none" && <ui.text style={{ fontSize: 13 }}>{PRIORITY_LABELS[issue.priority]}</ui.text>}
+				{issue.priority !== "none" && <ui.text style={{ fontSize: "body" }}>{PRIORITY_LABELS[issue.priority]}</ui.text>}
 				{() => PRIORITIES.map((p) => <ui.item key={p} {...priorityMark(p)} checked={issue.priority === p} onClick={() => edits.update({ priority: p })}>{PRIORITY_LABELS[p]}</ui.item>)}
 			</ui.menu>
 			<ui.menu label={assignees.length ? "Assignees: " + assignees.map((m) => m.name).join(", ") : "Assign"} tooltip="Assignees" search={SEARCH.assignees} style={assignees.length === 1 ? square : chip}>
 				{assignees.length === 0 ? <Unassigned size={16} /> : assignees.slice(0, 3).map((m) => <Avatar key={"av-" + m.id} member={m} />)}
-				{assignees.length > 1 && <ui.text style={{ fontSize: 13 }}>{String(assignees.length)}</ui.text>}
+				{assignees.length > 1 && <ui.text style={{ fontSize: "body" }}>{String(assignees.length)}</ui.text>}
 				{() => [
 					me && <ui.item key="me" icon="user" onClick={() => edits.update({ assigneeIds: toggle(issue.assigneeIds, me) })}>{issue.assigneeIds.includes(me) ? "Unassign me" : "Assign to me"}</ui.item>,
 					me && <ui.separator key="sep" />,
@@ -295,20 +295,20 @@ export function Properties({ issue, project, members, labels, me, edits, start }
 				{chosen.map((l) => (
 					<ui.box key={"lb-" + l.id} style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
 						<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: colorOf[l.color] }} />
-						<ui.text style={{ fontSize: 13 }}>{l.name}</ui.text>
+						<ui.text style={{ fontSize: "body" }}>{l.name}</ui.text>
 					</ui.box>
 				))}
 				{() => labels.length === 0 ? <ui.item key="none" disabled>No labels yet</ui.item> : labels.map((l) => <ui.item key={l.id} {...labelMark(l.color)} checked={issue.labelIds.includes(l.id)} onClick={() => edits.update({ labelIds: toggle(issue.labelIds, l.id) })}>{l.name}</ui.item>)}
 			</ui.menu>
 			<ui.menu label={issue.dueDate ? "Due " + dueLabel(issue.dueDate) : "Due date"} tooltip="Due date" style={issue.dueDate ? chip : square}>
 				<ui.icon icon="calendar" style={{ width: 14, height: 14, color: issue.dueDate && dayDelta(issue.dueDate) < 0 ? "red" : "text2" }} />
-				{issue.dueDate && <ui.text style={{ fontSize: 13 }}>{dueLabel(issue.dueDate)}</ui.text>}
+				{issue.dueDate && <ui.text style={{ fontSize: "body" }}>{dueLabel(issue.dueDate)}</ui.text>}
 				{() => dueItems(issue.dueDate, (dueDate) => edits.update({ dueDate }))}
 			</ui.menu>
 			{start && (
 				<ui.pressable label="Start agent" onClick={start} style={chip}>
 					<ui.icon icon="robot" style={{ width: 14, height: 14, color: "text2" }} />
-					<ui.text style={{ fontSize: 13 }}>Start agent</ui.text>
+					<ui.text style={{ fontSize: "body" }}>Start agent</ui.text>
 				</ui.pressable>
 			)}
 		</ui.box>
@@ -536,7 +536,7 @@ export function IssueRow({ issue, members, right, onOpen }: { issue: Issue; memb
 		<ui.pressable key={issue.id} label={`${issue.key} ${issue.title}`} onClick={onOpen ?? (() => {})}
 			style={{ width: "100%", height: 36, gap: 8, paddingLeft: 6, paddingRight: 6, borderRadius: "control", flexDirection: "row", alignItems: "center", hover: { backgroundColor: "hover" }, cursor: onOpen ? "pointer" : "default" }}>
 			<StatusIcon status={issue.status} size={14} />
-			<ui.text style={{ fontSize: 12, color: "text3", flexShrink: 0 }}>{issue.key}</ui.text>
+			<ui.text style={{ fontSize: "small", color: "text3", flexShrink: 0 }}>{issue.key}</ui.text>
 			<ui.text style={{ fontSize: "body", flex: 1, whiteSpace: "nowrap", textOverflow: "ellipsis", ...(issue.status === "complete" || issue.status === "canceled" ? { color: "text3", textDecoration: "line-through" } : {}) }}>{issue.title}</ui.text>
 			{who && <Avatar member={who} size={20} />}
 			{right}
@@ -600,7 +600,7 @@ export function IssueView(props: {
 					<ui.box style={{ flexDirection: "row" }}>
 						<ui.box label="An agent works on it" style={{ ...CHIP, cursor: "default", border: "1px solid color-mix(in srgb, green 45%, transparent)", backgroundColor: "greenSoft", hover: {} }}>
 							<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: "green", animation: { name: "pulse" } }} />
-							<ui.text style={{ fontSize: 13 }}>Working</ui.text>
+							<ui.text style={{ fontSize: "body" }}>Working</ui.text>
 						</ui.box>
 					</ui.box>
 				)}

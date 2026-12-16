@@ -116,8 +116,8 @@ export function fontPicker(o: FontPickerOpts): Child {
 			<ui.search key="font-search" autoFocus value={st.query} placeholder={`Search ${results.length && !st.query ? "1,600+" : ""} fonts`.replace("  ", " ")} onChange={(q) => void ((st.query = q), bump())} style={{ height: 30 }} />
 			<ui.box style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
 				{KIND_NAMES.map(([k, name]) => (
-					<ui.pressable key={`k-${k}`} label={name} role="radio" checked={st.category === k} onClick={() => void ((st.category = k), bump())} style={{ height: 22, paddingLeft: 8, paddingRight: 8, borderRadius: "full", backgroundColor: "field", color: "text2", hover: { color: "text" }, checked: { backgroundColor: "accent", color: "accentText" } }}>
-						<ui.text style={{ fontSize: 11, color: "currentColor" }}>{k ? name : "All"}</ui.text>
+					<ui.pressable key={`k-${k}`} label={name} role="radio" checked={st.category === k} onClick={() => void ((st.category = k), bump())} style={{ height: 22, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "field", color: "text2", hover: { color: "text" }, checked: { backgroundColor: "accent", color: "accentText" } }}>
+						<ui.text style={{ fontSize: "caption", color: "currentColor" }}>{k ? name : "All"}</ui.text>
 					</ui.pressable>
 				))}
 			</ui.box>

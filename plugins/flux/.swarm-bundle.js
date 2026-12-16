@@ -79504,7 +79504,7 @@ function Confirm() {
     void Promise.resolve(a3.run()).catch((e) => ui4.toast(e instanceof Error ? e.message : String(e)));
   };
   return /* @__PURE__ */ jsxs(ui4.box, { style: { width: 400, gap: 8, padding: 20 }, children: [
-    /* @__PURE__ */ jsx(ui4.text, { style: { fontSize: 16, fontWeight: 600 }, children: a3.title }),
+    /* @__PURE__ */ jsx(ui4.text, { style: { fontSize: "title", fontWeight: 600 }, children: a3.title }),
     /* @__PURE__ */ jsx(ui4.text, { style: { color: "text2" }, children: a3.text }),
     /* @__PURE__ */ jsxs(ui4.box, { style: { flexDirection: "row", gap: 8, justifyContent: "flex-end", marginTop: 12 }, children: [
       /* @__PURE__ */ jsx(ui4.button, { kind: "secondary", onClick: close2, children: a3.cancel ?? "Cancel" }),
@@ -79969,10 +79969,10 @@ function Palette() {
           found2.length === 0 ? /* @__PURE__ */ jsx2(ui5.text, { style: { padding: "s4", color: "text3" }, children: "Nothing matches." }) : null,
           found2.map((r, n) => /* @__PURE__ */ jsxs2(ui5.pressable, { label: r.label, role: "option", checked: n === st2.sel, onClick: () => choose(n), style: { flexDirection: "row", gap: 10, alignItems: "center", height: 36, paddingLeft: 10, paddingRight: 10, borderRadius: "control", backgroundColor: n === st2.sel ? "hover" : "transparent", hover: { backgroundColor: "hover" } }, children: [
             mark(r.mark),
-            /* @__PURE__ */ jsx2(ui5.text, { style: { flex: 1, minWidth: 0, fontSize: 14 }, maxLines: 1, children: r.label }),
+            /* @__PURE__ */ jsx2(ui5.text, { style: { flex: 1, minWidth: 0, fontSize: "prose" }, maxLines: 1, children: r.label }),
             r.detail ? /* @__PURE__ */ jsx2(ui5.text, { style: { fontSize: "small", color: "text3" }, children: r.detail }) : null,
             r.on ? /* @__PURE__ */ jsx2(ui5.icon, { icon: "check", style: { width: 14, height: 14, color: "accent" } }) : null,
-            !needle && n < 9 ? /* @__PURE__ */ jsx2(ui5.text, { style: { fontSize: 12, color: "text3", width: 12, textAlign: "right" }, children: String(n + 1) }) : null
+            !needle && n < 9 ? /* @__PURE__ */ jsx2(ui5.text, { style: { fontSize: "small", color: "text3", width: 12, textAlign: "right" }, children: String(n + 1) }) : null
           ] }, r.key))
         ] })
       ]
@@ -80845,9 +80845,9 @@ import { jsx as jsx5, jsxs as jsxs4 } from "swarm/jsx-runtime";
 function PendingMenu({ items }) {
   if (items.length === 0) return null;
   const title = `${items.length} waiting to send`;
-  return /* @__PURE__ */ jsxs4(ui8.menu, { label: title, wide: true, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "control", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+  return /* @__PURE__ */ jsxs4(ui8.menu, { label: title, wide: true, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, paddingLeft: 6, paddingRight: 6, flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
     /* @__PURE__ */ jsx5(ui8.icon, { icon: "clock", style: { width: 12, height: 12, color: "currentColor", flexShrink: 0 } }),
-    /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 12, color: "currentColor" }, children: title }),
+    /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "small", color: "currentColor" }, children: title }),
     /* @__PURE__ */ jsx5(ui8.heading, { children: "Sent when Flux is back" }),
     items.map((item) => /* @__PURE__ */ jsx5(ui8.item, { children: item.label }, item.seq))
   ] });
@@ -80888,7 +80888,7 @@ function StatusIcon({ status, size: size3 = 14 }) {
   );
 }
 function PriorityIcon({ priority, size: size3 = 14 }) {
-  if (priority === "none") return /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 14, color: "text2", width: size3, textAlign: "center" }, children: "–" });
+  if (priority === "none") return /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "prose", color: "text2", width: size3, textAlign: "center" }, children: "–" });
   const level = { urgent: 4, high: 3, medium: 2, low: 1 }[priority];
   return /* @__PURE__ */ jsx5(
     ui8.canvas,
@@ -80995,7 +80995,7 @@ var CHIP = {
   paddingLeft: 10,
   paddingRight: 11,
   gap: 6,
-  borderRadius: "full",
+  borderRadius: "button",
   flexDirection: "row",
   alignItems: "center",
   border: "1px solid border",
@@ -81019,21 +81019,21 @@ function Properties({ issue: issue2, project, members: members2, labels, me: me2
   return /* @__PURE__ */ jsxs4(ui8.box, { style: { flexDirection: "row", flexWrap: "wrap", gap: 6 }, children: [
     project && /* @__PURE__ */ jsxs4(ui8.box, { style: chip, label: "Project: " + project.name, children: [
       /* @__PURE__ */ jsx5(ProjectMark, { project }),
-      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: project.name })
+      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: project.name })
     ] }),
     /* @__PURE__ */ jsxs4(ui8.menu, { label: "Status: " + STATUS_LABELS[issue2.status], style: chip, children: [
       /* @__PURE__ */ jsx5(StatusIcon, { status: issue2.status }),
-      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: STATUS_LABELS[issue2.status] }),
+      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: STATUS_LABELS[issue2.status] }),
       () => STATUSES.map((s) => /* @__PURE__ */ jsx5(ui8.item, { ...statusMark(s), checked: issue2.status === s, onClick: () => edits.update({ status: s }), children: STATUS_LABELS[s] }, s))
     ] }),
     /* @__PURE__ */ jsxs4(ui8.menu, { label: "Priority: " + PRIORITY_LABELS[issue2.priority], tooltip: PRIORITY_LABELS[issue2.priority], style: issue2.priority === "none" ? square : chip, children: [
       /* @__PURE__ */ jsx5(PriorityIcon, { priority: issue2.priority }),
-      issue2.priority !== "none" && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: PRIORITY_LABELS[issue2.priority] }),
+      issue2.priority !== "none" && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: PRIORITY_LABELS[issue2.priority] }),
       () => PRIORITIES.map((p) => /* @__PURE__ */ jsx5(ui8.item, { ...priorityMark(p), checked: issue2.priority === p, onClick: () => edits.update({ priority: p }), children: PRIORITY_LABELS[p] }, p))
     ] }),
     /* @__PURE__ */ jsxs4(ui8.menu, { label: assignees.length ? "Assignees: " + assignees.map((m) => m.name).join(", ") : "Assign", tooltip: "Assignees", search: SEARCH.assignees, style: assignees.length === 1 ? square : chip, children: [
       assignees.length === 0 ? /* @__PURE__ */ jsx5(Unassigned, { size: 16 }) : assignees.slice(0, 3).map((m) => /* @__PURE__ */ jsx5(Avatar, { member: m }, "av-" + m.id)),
-      assignees.length > 1 && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: String(assignees.length) }),
+      assignees.length > 1 && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: String(assignees.length) }),
       () => [
         me2 && /* @__PURE__ */ jsx5(ui8.item, { icon: "user", onClick: () => edits.update({ assigneeIds: toggle(issue2.assigneeIds, me2) }), children: issue2.assigneeIds.includes(me2) ? "Unassign me" : "Assign to me" }, "me"),
         me2 && /* @__PURE__ */ jsx5(ui8.separator, {}, "sep"),
@@ -81044,18 +81044,18 @@ function Properties({ issue: issue2, project, members: members2, labels, me: me2
       chosen.length === 0 && /* @__PURE__ */ jsx5(ui8.icon, { icon: "tag", style: { width: 14, height: 14, color: "text2" } }),
       chosen.map((l) => /* @__PURE__ */ jsxs4(ui8.box, { style: { flexDirection: "row", gap: 5, alignItems: "center" }, children: [
         /* @__PURE__ */ jsx5(ui8.box, { style: { width: 7, height: 7, borderRadius: "full", backgroundColor: colorOf[l.color] } }),
-        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: l.name })
+        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: l.name })
       ] }, "lb-" + l.id)),
       () => labels.length === 0 ? /* @__PURE__ */ jsx5(ui8.item, { disabled: true, children: "No labels yet" }, "none") : labels.map((l) => /* @__PURE__ */ jsx5(ui8.item, { ...labelMark(l.color), checked: issue2.labelIds.includes(l.id), onClick: () => edits.update({ labelIds: toggle(issue2.labelIds, l.id) }), children: l.name }, l.id))
     ] }),
     /* @__PURE__ */ jsxs4(ui8.menu, { label: issue2.dueDate ? "Due " + dueLabel(issue2.dueDate) : "Due date", tooltip: "Due date", style: issue2.dueDate ? chip : square, children: [
       /* @__PURE__ */ jsx5(ui8.icon, { icon: "calendar", style: { width: 14, height: 14, color: issue2.dueDate && dayDelta(issue2.dueDate) < 0 ? "red" : "text2" } }),
-      issue2.dueDate && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: dueLabel(issue2.dueDate) }),
+      issue2.dueDate && /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: dueLabel(issue2.dueDate) }),
       () => dueItems(issue2.dueDate, (dueDate) => edits.update({ dueDate }))
     ] }),
     start && /* @__PURE__ */ jsxs4(ui8.pressable, { label: "Start agent", onClick: start, style: chip, children: [
       /* @__PURE__ */ jsx5(ui8.icon, { icon: "robot", style: { width: 14, height: 14, color: "text2" } }),
-      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: "Start agent" })
+      /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: "Start agent" })
     ] })
   ] });
 }
@@ -81255,7 +81255,7 @@ function IssueRow({ issue: issue2, members: members2, right, onOpen }) {
       style: { width: "100%", height: 36, gap: 8, paddingLeft: 6, paddingRight: 6, borderRadius: "control", flexDirection: "row", alignItems: "center", hover: { backgroundColor: "hover" }, cursor: onOpen ? "pointer" : "default" },
       children: [
         /* @__PURE__ */ jsx5(StatusIcon, { status: issue2.status, size: 14 }),
-        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 12, color: "text3", flexShrink: 0 }, children: issue2.key }),
+        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "small", color: "text3", flexShrink: 0 }, children: issue2.key }),
         /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body", flex: 1, whiteSpace: "nowrap", textOverflow: "ellipsis", ...issue2.status === "complete" || issue2.status === "canceled" ? { color: "text3", textDecoration: "line-through" } : {} }, children: issue2.title }),
         who && /* @__PURE__ */ jsx5(Avatar, { member: who, size: 20 }),
         right
@@ -81313,7 +81313,7 @@ function IssueView(props) {
       /* @__PURE__ */ jsx5(Properties, { issue: issue2, project: props.project, members: members2, labels: props.labels, me: props.me, edits: props.edits, start: props.start }),
       props.working && /* @__PURE__ */ jsx5(ui8.box, { style: { flexDirection: "row" }, children: /* @__PURE__ */ jsxs4(ui8.box, { label: "An agent works on it", style: { ...CHIP, cursor: "default", border: "1px solid color-mix(in srgb, green 45%, transparent)", backgroundColor: "greenSoft", hover: {} }, children: [
         /* @__PURE__ */ jsx5(ui8.box, { style: { width: 7, height: 7, borderRadius: "full", backgroundColor: "green", animation: { name: "pulse" } } }),
-        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: 13 }, children: "Working" })
+        /* @__PURE__ */ jsx5(ui8.text, { style: { fontSize: "body" }, children: "Working" })
       ] }) })
     ] }),
     /* @__PURE__ */ jsx5(ui8.box, { style: { marginTop: 20 }, children: props.description ?? (d.descriptionMarkdown.trim() ? /* @__PURE__ */ jsx5(Markdown, { md: d.descriptionMarkdown, onTask: props.onTask, image: props.image }) : /* @__PURE__ */ jsx5(ui8.text, { style: { ...prose, color: "text3" }, children: "No description." })) }),
@@ -81532,7 +81532,7 @@ function SpawnConfigs() {
         "rename-" + config2.id
       ) : /* @__PURE__ */ jsx6(ui10.text, { style: { flex: 1, minWidth: 140, fontWeight: config2.id === DEFAULT_ID ? 500 : 400 }, maxLines: 1, children: config2.name });
       const side = phone ? TAP : 28;
-      const end = config2.id === DEFAULT_ID ? /* @__PURE__ */ jsx6(ui10.box, { style: { width: phone ? 0 : 28 } }) : st3.renaming === config2.id ? /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "check", label: `Save the name of ${config2.name}`, style: { width: side, height: side }, onClick: () => finishRename(config2.id) }) : /* @__PURE__ */ jsxs5(ui10.menu, { label: `Actions for ${config2.name}`, tooltip: "Configuration actions", style: { width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+      const end = config2.id === DEFAULT_ID ? /* @__PURE__ */ jsx6(ui10.box, { style: { width: phone ? 0 : 28 } }) : st3.renaming === config2.id ? /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "check", label: `Save the name of ${config2.name}`, style: { width: side, height: side }, onClick: () => finishRename(config2.id) }) : /* @__PURE__ */ jsxs5(ui10.menu, { label: `Actions for ${config2.name}`, tooltip: "Configuration actions", style: { width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
         /* @__PURE__ */ jsx6(ui10.icon, { icon: "more", style: { width: 14, height: 14, color: "currentColor" } }),
         /* @__PURE__ */ jsx6(ui10.item, { icon: "pencil", onClick: () => {
           st3.renaming = config2.id;
@@ -81761,17 +81761,17 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
     /* @__PURE__ */ jsxs6(ui11.box, { style: { gap: 10, paddingLeft: 20, paddingRight: 20, paddingTop: 16, paddingBottom: 12 }, children: [
       /* @__PURE__ */ jsxs6(ui11.box, { style: { flexDirection: "row", gap: 6, alignItems: "center", height: 28 }, children: [
         /* @__PURE__ */ jsx7(ProjectMark, { project: fluxProject, size: 14 }),
-        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 13, color: "text2", flexShrink: 0 }, children: fluxProject?.name ?? "No project" }),
+        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "body", color: "text2", flexShrink: 0 }, children: fluxProject?.name ?? "No project" }),
         /* @__PURE__ */ jsx7(ui11.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text3" } }),
         /* @__PURE__ */ jsx7(StatusIcon, { status: issue2.status, size: 14 }),
-        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 13, color: "text2", flexShrink: 0 }, children: issue2.key }),
+        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "body", color: "text2", flexShrink: 0 }, children: issue2.key }),
         /* @__PURE__ */ jsx7(ui11.box, { style: { flex: 1 } }),
         /* @__PURE__ */ jsx7(ui11.iconButton, { icon: "x", label: "Close", style: { width: 28, height: 28, marginRight: -6 }, onClick: closeStart })
       ] }),
       /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 18, fontWeight: 500, lineHeight: "26px" }, maxLines: 2, children: issue2.title.trim() || "Untitled" }),
       /* @__PURE__ */ jsx7(ui11.field, { value: st4.prompt, multiline: true, autoFocus: true, placeholder: "What should the agent do?", onChange: (value) => {
         st4.prompt = value;
-      }, style: { minHeight: 180, maxHeight: "44vh", fontSize: 14, lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 } }, "agent-prompt-" + issue2.id)
+      }, style: { minHeight: 180, maxHeight: "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 } }, "agent-prompt-" + issue2.id)
     ] }),
     /* @__PURE__ */ jsx7(ui11.box, { style: { height: 1, backgroundColor: "divider" } }),
     /* @__PURE__ */ jsxs6(ui11.box, { style: { gap: 6, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 4 }, children: [
@@ -81787,7 +81787,7 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
       ] }),
       st4.askSwitch ? /* @__PURE__ */ jsxs6(ui11.box, { style: { flexDirection: "row", gap: 8, alignItems: "center" }, children: [
         /* @__PURE__ */ jsx7(ui11.icon, { icon: "alert", style: { width: 12, height: 12, color: "amber" } }),
-        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 12, color: "amber", flex: 1, minWidth: 0 }, children: "The checkout has changes." }),
+        /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "amber", flex: 1, minWidth: 0 }, children: "The checkout has changes." }),
         /* @__PURE__ */ jsx7(ui11.button, { kind: "secondary", size: "sm", onClick: () => void run3(flux2, issue2, true), children: "Switch anyway" })
       ] }) : null,
       /* @__PURE__ */ jsxs6(ui11.box, { style: { flexDirection: "row", flexWrap: "wrap", gap: 4, alignItems: "center" }, children: [
@@ -81806,24 +81806,24 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
     ] }),
     /* @__PURE__ */ jsxs6(ui11.box, { style: { flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 16, paddingTop: 12, paddingBottom: 14 }, children: [
       /* @__PURE__ */ jsxs6(ui11.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }, children: [
-        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 12, color: "text2" }, children: "Moves to" }) : null,
+        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "text2" }, children: "Moves to" }) : null,
         moves ? /* @__PURE__ */ jsx7(StatusIcon, { status: "progress", size: 12 }) : null,
-        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 12, color: "text2" }, maxLines: 1, children: "In Progress" }) : null
+        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "text2" }, maxLines: 1, children: "In Progress" }) : null
       ] }),
       /* @__PURE__ */ jsx7(ui11.button, { kind: "ghost", size: "sm", onClick: closeStart, children: "Cancel" }),
       /* @__PURE__ */ jsx7(ui11.button, { kind: "primary", size: "sm", icon: "bot", disabled: st4.busy || !st4.prompt.trim(), onClick: go, children: st4.busy ? "Starting…" : "Start  ⌘↵" })
     ] })
   ] });
 }
-var rowLabel = { fontSize: 12, color: "text3", width: 64, flexShrink: 0 };
-var pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } };
+var rowLabel = { fontSize: "small", color: "text3", width: 64, flexShrink: 0 };
+var pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } };
 function SwarmProjectMenu({ fluxProject }) {
   const chosen = st4.swarmProjects?.find((p) => p.id === st4.swarmProject);
   const shown = chosen?.name ?? (st4.swarmProjects ? "Choose a project" : "…");
   const remembers = fluxProject && !fluxProject.swarmProjectId ? `Remembered for ${fluxProject.name} once it starts` : void 0;
   return /* @__PURE__ */ jsxs6(ui11.menu, { label: `Swarm project: ${shown}`, search: "Choose a Swarm project…", tooltip: remembers, style: pickerStyle, children: [
     chosen ? /* @__PURE__ */ jsx7(ui11.projectIcon, { project: chosen.id, style: { width: 14, height: 14, flexShrink: 0 } }) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "folder", style: { width: 14, height: 14, color: "currentColor" } }),
-    /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 13, color: chosen ? "text" : "currentColor" }, maxLines: 1, children: shown }),
+    /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "body", color: chosen ? "text" : "currentColor" }, maxLines: 1, children: shown }),
     /* @__PURE__ */ jsx7(ui11.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2" } }),
     (st4.swarmProjects ?? []).map((p) => /* @__PURE__ */ jsx7(ui11.item, { project: p.id, checked: p.id === st4.swarmProject, onClick: () => {
       if (p.id !== st4.swarmProject) st4.where = { place: "new" };
@@ -81849,7 +81849,7 @@ function ConfigMenu() {
   const shown = changed ? `${config2.name} (changed)` : config2.name;
   return /* @__PURE__ */ jsxs6(ui11.menu, { label: `Configuration: ${shown}`, tooltip: "Agent configuration", wide: true, style: pickerStyle, children: [
     /* @__PURE__ */ jsx7(ui11.icon, { icon: "sliders", style: { width: 14, height: 14, color: "currentColor" } }),
-    /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 13, color: "currentColor" }, maxLines: 1, children: shown }),
+    /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "body", color: "currentColor" }, maxLines: 1, children: shown }),
     /* @__PURE__ */ jsx7(ui11.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2" } }),
     spawnConfigs().map((c) => /* @__PURE__ */ jsx7(ui11.item, { checked: c.id === config2.id, onClick: () => useConfig(c.id), children: c.name }, c.id)),
     /* @__PURE__ */ jsx7(ui11.separator, {}),
@@ -82310,7 +82310,7 @@ function Picker({ name, form, pick: pick3, done, cancel }) {
         } }),
         /* @__PURE__ */ jsx9(WorkspaceLogo, { workspace: ws, fallback: pick3.baseUrl, from: sourceOf2(name, pick3, ws.id), size: 20 }),
         /* @__PURE__ */ jsx9(ui13.text, { style: { flex: 1, minWidth: 0, color: already ? "text2" : "text" }, maxLines: 1, children: ws.name }),
-        already ? /* @__PURE__ */ jsx9(ui13.box, { style: { paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover", flexShrink: 0 }, children: /* @__PURE__ */ jsx9(ui13.text, { style: { fontSize: 11, color: "text2" }, children: "Connected" }) }) : null
+        already ? /* @__PURE__ */ jsx9(ui13.box, { style: { paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover", flexShrink: 0 }, children: /* @__PURE__ */ jsx9(ui13.text, { style: { fontSize: "caption", color: "text2" }, children: "Connected" }) }) : null
       ] }, ws.id);
     }) }),
     /* @__PURE__ */ jsxs8(ui13.box, { style: { flexDirection: "row", gap: 8, justifyContent: "flex-end" }, children: [
@@ -82618,7 +82618,7 @@ function MarkPicker({ value, label, size: size3 = 28, bordered = false, onChange
         width: size3,
         height: size3,
         flexShrink: 0,
-        borderRadius: "control",
+        borderRadius: "button",
         ...bordered ? { border: "1px solid border", backgroundColor: "raised" } : {},
         hover: { backgroundColor: bordered ? RAISED_HOVER : "hover" },
         checked: { backgroundColor: bordered ? RAISED_HOVER : "hover" },
@@ -82683,7 +82683,7 @@ function ProjectDialog({ flux: flux2 }) {
       onKeyDown: () => void submit(flux2),
       style: { gap: 0 },
       children: [
-        /* @__PURE__ */ jsx10(ui15.box, { style: { gap: 4, paddingLeft: 20, paddingRight: 20, paddingTop: 16 }, children: /* @__PURE__ */ jsx10(ui15.text, { style: { fontSize: 12, fontWeight: 500, color: "text3" }, children: editing2 ? "Project settings" : "New project" }) }),
+        /* @__PURE__ */ jsx10(ui15.box, { style: { gap: 4, paddingLeft: 20, paddingRight: 20, paddingTop: 16 }, children: /* @__PURE__ */ jsx10(ui15.text, { style: { fontSize: "small", fontWeight: 500, color: "text3" }, children: editing2 ? "Project settings" : "New project" }) }),
         /* @__PURE__ */ jsxs9(ui15.box, { style: { flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 20, paddingTop: 10, paddingBottom: 18 }, children: [
           /* @__PURE__ */ jsx10(MarkPicker, { label: "Project icon", value: st5.mark, size: 36, bordered: true, onChange: (next2) => {
             st5.mark = next2;
@@ -82712,7 +82712,7 @@ function ProjectDialog({ flux: flux2 }) {
               tooltip: old.length ? `Old ${old.length === 1 ? "key" : "keys"}, which still find ${editing2.name}'s issues: ${old.join(", ")}` : void 0,
               style: { flexDirection: "row", gap: 4, alignItems: "center", height: 28, flexShrink: 0, paddingLeft: 7, paddingRight: 6, borderRadius: "control", backgroundColor: "field", border: problem ? "1px solid red" : "1px solid border", boxShadow: problem ? "0 0 0 3px redSoft" : "none", transition: { duration: 120, colors: true } },
               children: [
-                /* @__PURE__ */ jsx10(ui15.text, { style: { width: 10, fontFamily: "mono", fontSize: 12, color: "text3", textAlign: "center" }, children: "#" }),
+                /* @__PURE__ */ jsx10(ui15.text, { style: { width: 10, fontFamily: "mono", fontSize: "small", color: "text3", textAlign: "center" }, children: "#" }),
                 /* @__PURE__ */ jsx10(
                   ui15.field,
                   {
@@ -82722,14 +82722,14 @@ function ProjectDialog({ flux: flux2 }) {
                       st5.keyDraft = normalizeProjectKey(value);
                     },
                     onSubmit: () => void submit(flux2),
-                    style: { width: 52, fontFamily: "mono", fontSize: 12, letterSpacing: 0.5, backgroundColor: "transparent", boxShadow: "none", padding: 0 }
+                    style: { width: 52, fontFamily: "mono", fontSize: "small", letterSpacing: 0.5, backgroundColor: "transparent", boxShadow: "none", padding: 0 }
                   },
                   "project-key-" + (o.id ?? "new")
                 )
               ]
             }
           ),
-          /* @__PURE__ */ jsx10(ui15.text, { style: { flex: 1, minWidth: 0, fontSize: 12, color: problem ? "red" : "text2" }, maxLines: 1, tooltip: problem ?? hint, children: problem ?? hint }),
+          /* @__PURE__ */ jsx10(ui15.text, { style: { flex: 1, minWidth: 0, fontSize: "small", color: problem ? "red" : "text2" }, maxLines: 1, tooltip: problem ?? hint, children: problem ?? hint }),
           editing2 ? /* @__PURE__ */ jsx10(ui15.button, { kind: "ghost", size: "sm", onClick: () => {
             close5();
             confirmDelete(flux2, editing2, o.follow ? () => ui15.navTo("flux", "") : void 0);
@@ -83223,35 +83223,35 @@ function SyncBars({ flux: flux2 }) {
   const host = (c.baseUrl || flux2.url || "Flux").replace(/^https?:\/\//, "");
   const away = (c.state === "offline" || c.state === "connecting" && c.issueCount > 0) && c.issueCount > 0;
   const bar2 = { flexDirection: "row", gap: 8, alignItems: "center", minHeight: 32, paddingLeft: EDGE, paddingRight: EDGE - 6, paddingTop: 4, paddingBottom: 4, borderBottom: "1px solid border", media: [{ minWidth: 768, style: { paddingLeft: 20, paddingRight: 14 } }] };
-  const barButton = { height: 24, paddingLeft: 8, paddingRight: 8, justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text", hover: { backgroundColor: "hover" } };
+  const barButton = { height: 24, paddingLeft: 8, paddingRight: 8, justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text", hover: { backgroundColor: "hover" } };
   const failed2 = st6.retryFailed;
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 0, flexShrink: 0 }, children: [
     away ? /* @__PURE__ */ jsxs10(ui16.box, { label: "Offline", style: bar2, children: [
       /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, borderRadius: "full", backgroundColor: "amber", flexShrink: 0 } }),
-      /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row" }, children: /* @__PURE__ */ jsxs10(ui16.text, { style: { fontSize: 12, minWidth: 0, color: "text2" }, maxLines: 1, tooltip: c.message || void 0, children: [
+      /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row" }, children: /* @__PURE__ */ jsxs10(ui16.text, { style: { fontSize: "small", minWidth: 0, color: "text2" }, maxLines: 1, tooltip: c.message || void 0, children: [
         /* @__PURE__ */ jsx11(ui16.text, { style: { fontWeight: 500, color: "text" }, children: "Offline" }),
         ` · Can't reach ${host}, so this is the copy synced ${since(c.syncedAt)}. Changes you make are sent when it's back.`
       ] }) }),
       c.pending.length ? /* @__PURE__ */ jsx11(PendingMenu, { items: c.pending }) : null,
-      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Retry now", disabled: c.state === "connecting", onClick: () => retryNow(flux2), style: { ...barButton, opacity: c.state === "connecting" ? 0.6 : 1 }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: "currentColor" }, children: c.state === "connecting" ? "Retrying…" : failed2 ? "Still can't reach it" : "Retry now" }) })
+      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Retry now", disabled: c.state === "connecting", onClick: () => retryNow(flux2), style: { ...barButton, opacity: c.state === "connecting" ? 0.6 : 1 }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: "currentColor" }, children: c.state === "connecting" ? "Retrying…" : failed2 ? "Still can't reach it" : "Retry now" }) })
     ] }) : c.state === "error" && c.message ? /* @__PURE__ */ jsxs10(ui16.box, { label: "Flux couldn't sync", style: bar2, children: [
       /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, borderRadius: "full", backgroundColor: "red", flexShrink: 0 } }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2", flex: 1, minWidth: 0 }, maxLines: 1, tooltip: c.message, children: c.message }),
-      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Try again", onClick: () => flux2.reconnect(), style: barButton, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: "currentColor" }, children: "Try again" }) })
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2", flex: 1, minWidth: 0 }, maxLines: 1, tooltip: c.message, children: c.message }),
+      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Try again", onClick: () => flux2.reconnect(), style: barButton, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: "currentColor" }, children: "Try again" }) })
     ] }) : null,
     !away && c.pending.length ? /* @__PURE__ */ jsx11(ui16.box, { style: { ...bar2, justifyContent: "flex-end" }, children: /* @__PURE__ */ jsx11(PendingMenu, { items: c.pending }) }) : null,
     c.dropped.length ? /* @__PURE__ */ jsxs10(ui16.box, { style: { ...bar2, alignItems: "flex-start", paddingTop: 8, paddingBottom: 8, backgroundColor: "redSoft" }, children: [
       /* @__PURE__ */ jsx11(ui16.icon, { icon: "alert-circle", style: { width: 14, height: 14, color: "red", flexShrink: 0, marginTop: 1 } }),
       /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500 }, children: c.dropped.length === 1 ? "A change made offline wasn't sent" : `${c.dropped.length} changes made offline weren't sent` }),
-        c.dropped.slice(-5).map((d) => /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2" }, maxLines: 1, children: `${d.label}: ${d.reason}` }, d.id))
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500 }, children: c.dropped.length === 1 ? "A change made offline wasn't sent" : `${c.dropped.length} changes made offline weren't sent` }),
+        c.dropped.slice(-5).map((d) => /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2" }, maxLines: 1, children: `${d.label}: ${d.reason}` }, d.id))
       ] }),
-      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Dismiss", onClick: () => flux2.dismissDropped(), style: barButton, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: "currentColor" }, children: "Dismiss" }) })
+      /* @__PURE__ */ jsx11(ui16.pressable, { label: "Dismiss", onClick: () => flux2.dismissDropped(), style: barButton, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: "currentColor" }, children: "Dismiss" }) })
     ] }) : null
   ] });
 }
 function NewProjectButton() {
-  return /* @__PURE__ */ jsx11(ui16.pressable, { label: "New project", tooltip: "New project", onClick: openNewProject, style: { width: 20, height: 20, marginTop: -4, marginBottom: -4, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text3", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 13, height: 13, color: "currentColor" } }) });
+  return /* @__PURE__ */ jsx11(ui16.pressable, { label: "New project", tooltip: "New project", onClick: openNewProject, style: { width: 20, height: 20, marginTop: -4, marginBottom: -4, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text3", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 13, height: 13, color: "currentColor" } }) });
 }
 function SidebarProjectMenu({ flux: flux2, project }) {
   if (!project) return null;
@@ -83273,27 +83273,27 @@ function SidebarProjectMenu({ flux: flux2, project }) {
 function HeadTitle() {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { ...bar, gap: 8, paddingLeft: EDGE, media: [{ minWidth: 768, style: { paddingLeft: 20 } }] }, children: [
     /* @__PURE__ */ jsx11(FluxMark, { size: 16, color: "text" }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 600 }, children: "Flux" })
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 600 }, children: "Flux" })
   ] });
 }
 function BarEnd({ onCreate }) {
   return /* @__PURE__ */ jsx11(Fragment2, { children: [
     /* @__PURE__ */ jsx11(ui16.box, { style: { display: "none", flexShrink: 0, media: [{ minWidth: NEW_AT, style: { display: "flex" } }] }, children: /* @__PURE__ */ jsx11(ui16.button, { kind: "primary", size: "sm", icon: "plus", tooltip: "New issue (C)", onClick: onCreate, children: "New issue" }) }, "new"),
-    /* @__PURE__ */ jsx11(ui16.box, { style: { flexShrink: 0, media: [{ minWidth: NEW_AT, style: { display: "none" } }] }, children: /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", tooltip: "New issue (C)", onClick: onCreate, style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", backgroundColor: "accent", transition: { duration: 120, colors: true }, hover: { backgroundColor: "color-mix(in srgb, text 12%, accent)" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 14, height: 14, color: "accentText" } }) }) }, "new-narrow")
+    /* @__PURE__ */ jsx11(ui16.box, { style: { flexShrink: 0, media: [{ minWidth: NEW_AT, style: { display: "none" } }] }, children: /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", tooltip: "New issue (C)", onClick: onCreate, style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", backgroundColor: "accent", transition: { duration: 120, colors: true }, hover: { backgroundColor: "color-mix(in srgb, text 12%, accent)" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 14, height: 14, color: "accentText" } }) }) }, "new-narrow")
   ] });
 }
 function ProjectPicker({ flux: flux2, project, style }) {
   const projects = flux2.projects();
   return /* @__PURE__ */ jsxs10(ui16.menu, { label: `Project: ${project ? project.name : "All projects"}`, search: "Go to project…", style, children: [
     project ? /* @__PURE__ */ jsx11(ProjectMark, { project, size: 16 }) : /* @__PURE__ */ jsx11(FluxMark, { size: 16 }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, minWidth: 0 }, maxLines: 1, children: project ? project.name : "All projects" }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", minWidth: 0 }, maxLines: 1, children: project ? project.name : "All projects" }),
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2", flexShrink: 0 } }),
     /* @__PURE__ */ jsx11(ui16.item, { icon: "icon.svg", checked: !project, badge: String(flux2.issues().filter((i2) => !CLOSED_STATUSES.has(i2.status)).length), onClick: () => openList(""), children: "All projects" }),
     projects.map((item) => /* @__PURE__ */ jsx11(ui16.item, { ...navMark(item), checked: item.key === project?.key, badge: String(flux2.issues().filter((i2) => i2.projectId === item.id && !CLOSED_STATUSES.has(i2.status)).length), onClick: () => openList(`p/${item.key}`), children: item.name }, item.id)),
     projectMenuItems(project)
   ] });
 }
-var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2" };
+var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" };
 function PhoneBarEnd({ onCreate }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }, children: [
     /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
@@ -83304,7 +83304,7 @@ function PhoneToolbar({ flux: flux2, project, options }) {
   const shell = { flexShrink: 0, height: TAP + 8, flexDirection: "row", gap: 4, alignItems: "center", paddingLeft: SIDE - 8, paddingRight: SIDE - 4 };
   if (st6.searching || st6.query !== "") {
     return /* @__PURE__ */ jsxs10(ui16.box, { style: { ...shell, paddingLeft: SIDE, gap: 8 }, children: [
-      /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: TAP, paddingLeft: 12, paddingRight: 8, borderRadius: "full", backgroundColor: CARD_FILL }, children: [
+      /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: TAP, paddingLeft: 12, paddingRight: 8, borderRadius: "control", backgroundColor: CARD_FILL }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "search", style: { width: 16, height: 16, color: "text2", flexShrink: 0 } }),
         /* @__PURE__ */ jsx11(ui16.field, { autoFocus: st6.searching, value: st6.query, placeholder: "Filter issues", onChange: (value) => {
           st6.query = value;
@@ -83313,7 +83313,7 @@ function PhoneToolbar({ flux: flux2, project, options }) {
       /* @__PURE__ */ jsx11(ui16.pressable, { label: "Cancel", onClick: () => {
         st6.query = "";
         st6.searching = false;
-      }, style: { height: TAP, paddingLeft: 4, paddingRight: 4, justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "accent" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { color: "currentColor" }, children: "Cancel" }) })
+      }, style: { height: TAP, paddingLeft: 4, paddingRight: 4, justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "accent" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { color: "currentColor" }, children: "Cancel" }) })
     ] });
   }
   return /* @__PURE__ */ jsxs10(ui16.box, { style: shell, children: [
@@ -83331,15 +83331,15 @@ function PhoneToolbar({ flux: flux2, project, options }) {
   ] });
 }
 function ScopeStrip({ scope }) {
-  return /* @__PURE__ */ jsx11(ui16.box, { label: "Issues", style: { flexDirection: "row", gap: 8, flexShrink: 0, overflowX: "auto", overflowY: "hidden", paddingLeft: SIDE, paddingRight: SIDE, paddingTop: 4, paddingBottom: 8 }, children: SCOPES.map((item) => /* @__PURE__ */ jsx11(ui16.pressable, { label: SCOPE_LABELS[item], role: "tab", checked: scope === item, onClick: () => storage6.set("scope", item), style: { height: TAP, flexShrink: 0, paddingLeft: 14, paddingRight: 14, justifyContent: "center", borderRadius: "full", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "color-mix(in srgb, text 14%, transparent)" : "color-mix(in srgb, text 5%, transparent)" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontWeight: scope === item ? 600 : 400, color: "currentColor" }, maxLines: 1, children: SCOPE_LABELS[item] }) }, item)) });
+  return /* @__PURE__ */ jsx11(ui16.box, { label: "Issues", style: { flexDirection: "row", gap: 8, flexShrink: 0, overflowX: "auto", overflowY: "hidden", paddingLeft: SIDE, paddingRight: SIDE, paddingTop: 4, paddingBottom: 8 }, children: SCOPES.map((item) => /* @__PURE__ */ jsx11(ui16.pressable, { label: SCOPE_LABELS[item], role: "tab", checked: scope === item, onClick: () => storage6.set("scope", item), style: { height: TAP, flexShrink: 0, paddingLeft: 14, paddingRight: 14, justifyContent: "center", borderRadius: "button", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "color-mix(in srgb, text 14%, transparent)" : "color-mix(in srgb, text 5%, transparent)" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontWeight: scope === item ? 600 : 400, color: "currentColor" }, maxLines: 1, children: SCOPE_LABELS[item] }) }, item)) });
 }
 function Toolbar({ flux: flux2, project, scope, options }) {
   const narrowSearch = st6.searching || st6.query !== "";
-  const filter = (wide) => /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "full", border: "1px solid border", backgroundColor: "field", ...wide ? { flex: 1, minWidth: 0 } : { width: 208, flexShrink: 0 }, focus: { borderColor: "borderStrong" } }, children: [
+  const filter = (wide) => /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "control", border: "1px solid border", backgroundColor: "field", ...wide ? { flex: 1, minWidth: 0 } : { width: 208, flexShrink: 0 }, focus: { borderColor: "borderStrong" } }, children: [
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "search", style: { width: 14, height: 14, color: "text2", flexShrink: 0 } }),
     /* @__PURE__ */ jsx11(ui16.field, { autoFocus: st6.filterFocus > 0 || wide && st6.searching, value: st6.query, placeholder: "Filter issues", onChange: (value) => {
       st6.query = value;
-    }, style: { flex: 1, height: 26, padding: 0, fontSize: 14, backgroundColor: "transparent", boxShadow: "none" } }, "flux-filter-" + (wide ? "n" : "w") + st6.filterFocus)
+    }, style: { flex: 1, height: 26, padding: 0, fontSize: "prose", backgroundColor: "transparent", boxShadow: "none" } }, "flux-filter-" + (wide ? "n" : "w") + st6.filterFocus)
   ] });
   return /* @__PURE__ */ jsxs10(ui16.box, { style: bar, keys: BAR_KEYS, onKeyDown: (key) => onListKey(flux2, key, shownFlat, shownGroups, options), children: [
     narrowSearch ? /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: ghostChip.paddingLeft, media: [{ minWidth: WIDE, style: { display: "none" } }] }, children: [
@@ -83347,14 +83347,14 @@ function Toolbar({ flux: flux2, project, scope, options }) {
       /* @__PURE__ */ jsx11(ui16.pressable, { label: "Cancel", onClick: () => {
         st6.query = "";
         st6.searching = false;
-      }, style: { ...ghostChip, borderRadius: "full" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14 }, children: "Cancel" }) })
+      }, style: ghostChip, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose" }, children: "Cancel" }) })
     ] }, "search") : null,
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", ...narrowSearch ? { display: "none", media: [{ minWidth: WIDE, style: { display: "flex" } }] } : null }, children: [
       /* @__PURE__ */ jsx11(ProjectPicker, { flux: flux2, project, style: { ...ghostChip, minWidth: 0, maxWidth: 224, flexShrink: 1 } }),
       /* @__PURE__ */ jsx11(ui16.box, { style: { display: "none", width: 1, height: 16, flexShrink: 0, marginLeft: 4, marginRight: 4, backgroundColor: "border", media: [{ minWidth: TABS_AT, style: { display: "flex" } }] } }),
-      /* @__PURE__ */ jsx11(ui16.box, { label: "Issues", style: { display: "none", flexDirection: "row", flexShrink: 0, gap: 2, alignItems: "center", media: [{ minWidth: TABS_AT, style: { display: "flex" } }] }, children: SCOPES.map((item) => /* @__PURE__ */ jsx11(ui16.pressable, { label: SCOPE_LABELS[item], role: "tab", checked: scope === item, onClick: () => storage6.set("scope", item), style: { height: 28, flexShrink: 0, paddingLeft: 10, paddingRight: 10, justifyContent: "center", borderRadius: "full", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "press" : "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: scope === item ? "press" : "hover", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "currentColor" }, maxLines: 1, children: SCOPE_LABELS[item] }) }, item)) }),
+      /* @__PURE__ */ jsx11(ui16.box, { label: "Issues", style: { display: "none", flexDirection: "row", flexShrink: 0, gap: 2, alignItems: "center", media: [{ minWidth: TABS_AT, style: { display: "flex" } }] }, children: SCOPES.map((item) => /* @__PURE__ */ jsx11(ui16.pressable, { label: SCOPE_LABELS[item], role: "tab", checked: scope === item, onClick: () => storage6.set("scope", item), style: { height: 28, flexShrink: 0, paddingLeft: 10, paddingRight: 10, justifyContent: "center", borderRadius: "button", color: scope === item ? "text" : "text2", backgroundColor: scope === item ? "press" : "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: scope === item ? "press" : "hover", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "currentColor" }, maxLines: 1, children: SCOPE_LABELS[item] }) }, item)) }),
       /* @__PURE__ */ jsx11(ui16.box, { style: { flexShrink: 0, media: [{ minWidth: TABS_AT, style: { display: "none" } }] }, children: /* @__PURE__ */ jsxs10(ui16.menu, { label: `Issues: ${SCOPE_LABELS[scope]}`, style: ghostChip, children: [
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14 }, children: SCOPE_LABELS[scope] }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose" }, children: SCOPE_LABELS[scope] }),
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2" } }),
         SCOPES.map((item) => /* @__PURE__ */ jsx11(ui16.item, { checked: scope === item, onClick: () => storage6.set("scope", item), children: SCOPE_LABELS[item] }, "scope-" + item))
       ] }) }),
@@ -83362,10 +83362,10 @@ function Toolbar({ flux: flux2, project, scope, options }) {
       /* @__PURE__ */ jsx11(ui16.box, { style: { display: "none", flexShrink: 0, media: [{ minWidth: WIDE, style: { display: "flex" } }] }, children: filter(false) }),
       /* @__PURE__ */ jsx11(ui16.pressable, { label: "Filter issues", tooltip: "Filter issues (/)", onClick: () => {
         st6.searching = true;
-      }, style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "search", style: { width: 14, height: 14, color: "currentColor" } }) }),
+      }, style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, media: [{ minWidth: WIDE, style: { display: "none" } }] }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "search", style: { width: 14, height: 14, color: "currentColor" } }) }),
       /* @__PURE__ */ jsxs10(ui16.pressable, { label: "Display", role: "button", tooltip: "Display options (⇧V)", checked: st6.displayOpen, onClick: () => {
         st6.displayOpen = !st6.displayOpen;
-      }, style: { position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: "1px solid border", color: "text2", backgroundColor: st6.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }, children: [
+      }, style: { position: "relative", width: 28, height: 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", border: "1px solid border", color: "text2", backgroundColor: st6.displayOpen ? "press" : "transparent", hover: { backgroundColor: "hover", color: "text" } }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "sliders", style: { width: 14, height: 14, color: "currentColor" } }),
         customized(options) ? /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", top: 0, right: 0, width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" } }) : null
       ] }),
@@ -83386,7 +83386,7 @@ function PageBones() {
 }
 var bar = { flex: 1, minWidth: 0, height: "100%", flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: EDGE - 8, paddingRight: EDGE - 4, media: [{ minWidth: 768, style: { paddingLeft: 20 - 8, paddingRight: 16 } }] };
 var FLOAT_SHADOW = "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)";
-var ghostChip = { height: 28, flexShrink: 0, paddingLeft: 8, paddingRight: 8, gap: 6, flexDirection: "row", alignItems: "center", borderRadius: "control", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } };
+var ghostChip = { height: 28, flexShrink: 0, paddingLeft: 8, paddingRight: 8, gap: 6, flexDirection: "row", alignItems: "center", borderRadius: "button", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } };
 var NEW_W = 94;
 var DISPLAY_RIGHT = { narrow: EDGE - 4 + 28 + 6, mid: EDGE - 4 + NEW_W + 6, wide: 16 + NEW_W + 6 };
 function displayPanel(options, singleProject) {
@@ -83399,23 +83399,23 @@ function displayPanel(options, singleProject) {
   const close6 = () => {
     st6.displayOpen = false;
   };
-  const picked = (on3) => ({ borderRadius: "full", border: on3 ? "1px solid color-mix(in srgb, text 15%, transparent)" : "1px solid border", backgroundColor: on3 ? "press" : "transparent", color: on3 ? "text" : "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: on3 ? "press" : "hover", color: "text" } });
+  const picked = (on3) => ({ borderRadius: "button", border: on3 ? "1px solid color-mix(in srgb, text 15%, transparent)" : "1px solid border", backgroundColor: on3 ? "press" : "transparent", color: on3 ? "text" : "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: on3 ? "press" : "hover", color: "text" } });
   return [
     /* @__PURE__ */ jsx11(ui16.pressable, { label: "Close display options", onClick: close6, style: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", zIndex: 20 } }, "display-shade"),
     /* @__PURE__ */ jsxs10(ui16.box, { label: "Display options", style: { position: "absolute", zIndex: 21, padding: 8, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, animation: { name: "fadeIn", duration: 120 }, ...phone ? { top: TAP + 8, left: SIDE, right: SIDE } : { top: 0, right: DISPLAY_RIGHT.narrow, media: [{ minWidth: NEW_AT, style: { right: DISPLAY_RIGHT.mid } }, { minWidth: 768, style: { right: DISPLAY_RIGHT.wide } }], width: 288 } }, children: [
       /* @__PURE__ */ jsx11(ui16.box, { style: { flexDirection: "row", gap: 4, padding: 4 }, children: LAYOUTS.map((layout) => /* @__PURE__ */ jsxs10(ui16.pressable, { label: layout === "board" ? "Board" : "List", role: "radio", checked: options.layout === layout, onClick: () => set2({ layout, grouping: layout === "board" && options.grouping === "none" ? "status" : options.grouping }), style: { ...picked(options.layout === layout), flex: 1, height: phone ? TAP : 32, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center" }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: layout === "board" ? "columns" : "rows", style: { width: 16, height: 16, color: "currentColor" } }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500, color: "currentColor" }, children: layout === "board" ? "Board" : "List" })
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, color: "currentColor" }, children: layout === "board" ? "Board" : "List" })
       ] }, "layout-" + layout)) }),
       /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 2, paddingLeft: 4, paddingRight: 4, paddingTop: 8 }, children: [
         /* @__PURE__ */ jsx11(DisplayRow, { label: "Grouping", value: GROUPING_LABELS[options.grouping], children: GROUPINGS.filter((grouping) => (grouping !== "project" || !singleProject) && (grouping !== "none" || options.layout === "list")).map((grouping) => /* @__PURE__ */ jsx11(ui16.item, { checked: options.grouping === grouping, onClick: () => set2({ grouping }), children: GROUPING_LABELS[grouping] }, "group-" + grouping)) }),
         /* @__PURE__ */ jsx11(DisplayRow, { label: "Ordering", value: ORDERING_LABELS[options.ordering], children: ORDERINGS.map((ordering) => /* @__PURE__ */ jsx11(ui16.item, { checked: options.ordering === ordering, onClick: () => set2({ ordering }), children: ORDERING_LABELS[ordering] }, "order-" + ordering)) })
       ] }),
       /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 6, paddingLeft: 4, paddingRight: 4, paddingTop: 12 }, children: [
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: "text2" }, children: "Display properties" }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: "text2" }, children: "Display properties" }),
         /* @__PURE__ */ jsx11(ui16.box, { style: { flexDirection: "row", flexWrap: "wrap", gap: phone ? 6 : 4 }, children: PROPERTIES.map((property) => {
           const on3 = options.properties.includes(property);
-          return /* @__PURE__ */ jsx11(ui16.pressable, { label: PROPERTY_LABELS[property], role: "checkbox", checked: on3, onClick: () => toggle(property), style: { ...picked(on3), height: phone ? 32 : 22, paddingLeft: phone ? 10 : 6, paddingRight: phone ? 10 : 6, justifyContent: "center" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: "currentColor" }, children: PROPERTY_LABELS[property] }) }, "prop-" + property);
+          return /* @__PURE__ */ jsx11(ui16.pressable, { label: PROPERTY_LABELS[property], role: "checkbox", checked: on3, onClick: () => toggle(property), style: { ...picked(on3), height: phone ? 32 : 22, paddingLeft: phone ? 10 : 6, paddingRight: phone ? 10 : 6, justifyContent: "center" }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: "currentColor" }, children: PROPERTY_LABELS[property] }) }, "prop-" + property);
         }) })
       ] }),
       /* @__PURE__ */ jsxs10(ui16.box, { style: { paddingTop: 12 }, children: [
@@ -83423,21 +83423,21 @@ function displayPanel(options, singleProject) {
         /* @__PURE__ */ jsx11(DisplaySwitch, { label: "Show empty groups", on: options.showEmptyGroups, set: (on3) => set2({ showEmptyGroups: on3 }) }),
         /* @__PURE__ */ jsx11(DisplaySwitch, { label: "Show sub-issues", on: options.showSubIssues, set: (on3) => set2({ showSubIssues: on3 }) })
       ] }),
-      customized(options) ? /* @__PURE__ */ jsx11(ui16.pressable, { label: "Reset to default", onClick: () => setDisplay({ ...DEFAULT_DISPLAY, layout: options.layout }), style: { marginTop: 4, height: phone ? TAP : 30, paddingLeft: 4, justifyContent: "center", borderRadius: "full", color: "text2", hover: { color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "currentColor" }, children: "Reset to default" }) }) : null
+      customized(options) ? /* @__PURE__ */ jsx11(ui16.pressable, { label: "Reset to default", onClick: () => setDisplay({ ...DEFAULT_DISPLAY, layout: options.layout }), style: { marginTop: 4, height: phone ? TAP : 30, paddingLeft: 4, justifyContent: "center", borderRadius: "button", color: "text2", hover: { color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "currentColor" }, children: "Reset to default" }) }) : null
     ] }, "display-panel")
   ];
 }
 function DisplaySwitch({ label, on: on3, set: set2 }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", alignItems: "center", gap: 12, height: phone ? 44 : 32, paddingLeft: 4, paddingRight: 4 }, children: [
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2", flex: 1 }, children: label }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flex: 1 }, children: label }),
     /* @__PURE__ */ jsx11(ui16.toggle, { tooltip: label, checked: on3, onChange: set2 })
   ] });
 }
 function DisplayRow({ label, value, children }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", alignItems: "center", gap: 12, height: phone ? 44 : 32 }, children: [
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2", flex: 1 }, children: label }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flex: 1 }, children: label }),
     /* @__PURE__ */ jsxs10(ui16.menu, { label: `${label}: ${value}`, style: { ...ghostChip, height: phone ? TAP : 26, paddingLeft: phone ? 10 : 6, paddingRight: phone ? 10 : 6, gap: 4 }, children: [
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, children: value }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, children: value }),
       /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2" } }),
       children
     ] })
@@ -83452,8 +83452,8 @@ Board ordered by ${ORDERING_LABELS[options.ordering]}`;
     /* @__PURE__ */ jsxs10(ui16.box, { label: group.title, style: { ...phone ? COLUMN_PHONE : { width: 346 }, flexShrink: 0, minHeight: 0, height: "100%", gap: 6, padding: 8, borderRadius: "panel", backgroundColor: COLUMN_BG, boxShadow: "inset 0 0 0 1px transparent", transition: { duration: 200, colors: true }, dragOver: { boxShadow: "inset 0 0 0 1px color-mix(in srgb, text 10%, transparent)" } }, onDrop: (event) => dropOn(flux2, group, event, options), dropHint: hint(group), children: [
       /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 8, alignItems: "center", paddingLeft: 8, paddingRight: 8, paddingTop: 6, paddingBottom: 6, flexShrink: 0 }, children: [
         /* @__PURE__ */ jsx11(GroupMark, { group, flux: flux2, size: 16 }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, maxLines: 1, children: group.title }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2" }, children: String(group.issues.length) }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, maxLines: 1, children: group.title }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, children: String(group.issues.length) }),
         /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1 } }),
         /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP, marginTop: -8, marginBottom: -8, marginRight: -6 } : { width: 28, height: 28, marginTop: -6, marginBottom: -6 }, onClick: () => openCreate(flux2, shownProject, group.key) })
       ] }),
@@ -83514,11 +83514,11 @@ function Card({ flux: flux2, issue: issue2, group, index, options, showProject }
             /* @__PURE__ */ jsx11(KeyLine, { issue: issue2, parent: parent ?? void 0, showKey: shows(options, "id") })
           ] }) : null,
           /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "flex-start", marginTop: shows(options, "id") || parent || project ? 4 : 0 }, children: [
-            shows(options, "status") ? /* @__PURE__ */ jsxs10(Picker2, { label: `Status: ${STATUS_LABELS[issue2.status]}`, style: { height: 20, width: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" }, children: [
+            shows(options, "status") ? /* @__PURE__ */ jsxs10(Picker2, { label: `Status: ${STATUS_LABELS[issue2.status]}`, style: { height: 20, width: 20, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" }, children: [
               /* @__PURE__ */ jsx11(StatusIcon, { status: issue2.status, size: 14 }),
               () => pickerItems(flux2, issue2, "status")
             ] }) : null,
-            /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, lineHeight: "20px", fontWeight: 500, flex: 1, minWidth: 0, paddingTop: 1, color: CLOSED_STATUSES.has(issue2.status) ? "text2" : "text" }, maxLines: 2, children: issue2.title })
+            /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", lineHeight: "20px", fontWeight: 500, flex: 1, minWidth: 0, paddingTop: 1, color: CLOSED_STATUSES.has(issue2.status) ? "text2" : "text" }, maxLines: 2, children: issue2.title })
           ] }),
           fields ? /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 4, flexWrap: "wrap", alignItems: "center", marginTop: 8 }, children: [
             shows(options, "priority") ? /* @__PURE__ */ jsxs10(Picker2, { label: `Priority: ${PRIORITY_LABELS[issue2.priority]}`, style: { ...field, width: 22, paddingLeft: 0, paddingRight: 0, backgroundColor: "transparent" }, children: [
@@ -83536,10 +83536,10 @@ function Card({ flux: flux2, issue: issue2, group, index, options, showProject }
             ] }, item.id)) : null,
             shows(options, "agents") && issue2.threadIds.length > 0 ? /* @__PURE__ */ jsx11(AgentChip, { issue: issue2 }) : null
           ] }) : null,
-          shows(options, "created") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2", marginTop: 8 }, tooltip: new Date(issue2.createdAt).toLocaleString(), children: createdOn(issue2.createdAt) }) : null
+          shows(options, "created") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2", marginTop: 8 }, tooltip: new Date(issue2.createdAt).toLocaleString(), children: createdOn(issue2.createdAt) }) : null
         ] }),
         /* @__PURE__ */ jsxs10(ui16.box, { style: { flexShrink: 0, alignItems: "flex-end", justifyContent: "space-between", gap: 8, alignSelf: "stretch" }, children: [
-          shows(options, "assignee") ? /* @__PURE__ */ jsxs10(Picker2, { label: assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign", search: SEARCH.assignees, style: { minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "center", borderRadius: "full", backgroundColor: "transparent" }, children: [
+          shows(options, "assignee") ? /* @__PURE__ */ jsxs10(Picker2, { label: assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign", search: SEARCH.assignees, style: { minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "center", borderRadius: "button", backgroundColor: "transparent" }, children: [
             assignees.length ? /* @__PURE__ */ jsx11(AvatarStack, { members: assignees, size: 20, ring: "overlay" }) : /* @__PURE__ */ jsx11(Unassigned, { size: 20 }),
             () => pickerItems(flux2, issue2, "assignees")
           ] }) : /* @__PURE__ */ jsx11(ui16.box, {}),
@@ -83584,9 +83584,9 @@ var field = { flexDirection: "row", gap: 4, alignItems: "center", justifyContent
 function KeyLine({ issue: issue2, parent, showKey }) {
   if (!showKey && !parent) return null;
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 4, alignItems: "center", minWidth: 0 }, children: [
-    parent ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2" }, maxLines: 1, children: parent.key }) : null,
+    parent ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2" }, maxLines: 1, children: parent.key }) : null,
     parent && showKey ? /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text2" } }) : null,
-    showKey ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2", flexShrink: 0 }, children: issue2.key }) : null
+    showKey ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2", flexShrink: 0 }, children: issue2.key }) : null
   ] });
 }
 function gapRing(surface) {
@@ -83609,7 +83609,7 @@ function dueContent(date5) {
   const tone = dueTone(date5);
   return [
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "calendar", style: { width: 12, height: 12, color: tone } }, "icon"),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: tone }, children: dueLabel(date5) }, "text")
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: tone }, children: dueLabel(date5) }, "text")
   ];
 }
 function DueChip({ date: date5 }) {
@@ -83622,7 +83622,7 @@ function SubIssueChip({ done, total }) {
       g.circle(7, 7, 5, { stroke: "borderStrong", lineWidth: 2 });
       if (done > 0) g.arc(7, 7, 5, -90, -90 + 360 * Math.min(done, total) / total, { stroke: color, lineWidth: 2 });
     } }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color }, children: `${done}/${total}` })
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color }, children: `${done}/${total}` })
   ] });
 }
 function AgentChip({ issue: issue2 }) {
@@ -83630,7 +83630,7 @@ function AgentChip({ issue: issue2 }) {
   const count = issue2.threadIds.length;
   return /* @__PURE__ */ jsxs10(ui16.box, { label: busy ? "An agent is working on this" : `${count} thread${count === 1 ? "" : "s"}`, style: { ...field, border: busy ? "1px solid color-mix(in srgb, green 40%, transparent)" : "1px solid border" }, children: [
     /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, borderRadius: "full", backgroundColor: busy ? "green" : "text3", ...busy ? { animation: { name: "pulse" } } : {} } }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500, color: busy ? "text" : "text2" }, children: busy ? "Working" : count === 1 ? "Agent" : `${count} agents` })
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500, color: busy ? "text" : "text2" }, children: busy ? "Working" : count === 1 ? "Agent" : `${count} agents` })
   ] });
 }
 function createdOn(iso) {
@@ -83719,8 +83719,8 @@ function ListHeading({ flux: flux2, group, options, first: first2 }) {
     /* @__PURE__ */ jsxs10(ui16.pressable, { label: `${open3 ? "Fold" : "Unfold"} ${group.title}`, role: "button", checked: open3, onClick: () => foldGroup(group), style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: phone ? 40 : 32, paddingLeft: phone ? 12 : 8, paddingRight: 8, borderRadius: "control", hover: { backgroundColor: "hover" } }, children: [
       /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text2", transform: open3 ? "rotate(90deg)" : "none", transition: { duration: 150 } } }),
       /* @__PURE__ */ jsx11(GroupMark, { group, flux: flux2 }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500, minWidth: 0 }, maxLines: 1, children: group.title }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2", flexShrink: 0 }, children: String(group.issues.length) })
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, minWidth: 0 }, maxLines: 1, children: group.title }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flexShrink: 0 }, children: String(group.issues.length) })
     ] }),
     /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP } : { width: 24, height: 24 }, onClick: () => openCreate(flux2, shownProject, group.key) })
   ] }) });
@@ -83763,7 +83763,7 @@ function ListRow({ flux: flux2, issue: issue2, group, index, options, showProjec
   const marks = flux2.labels().filter((item) => issue2.labelIds.includes(item.id));
   const on3 = st6.selected.has(issue2.id);
   const closed = CLOSED_STATUSES.has(issue2.status);
-  const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" };
+  const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" };
   return /* @__PURE__ */ jsxs10(ui16.box, { label: issue2.title, drag: { id: issue2.id, index }, onClick: (event) => clickIssue(issue2, event), onDrop: options.ordering === "manual" ? void 0 : (event) => dropOn(flux2, group, event, options), style: { width: "100%", flexDirection: "row", gap: 8, alignItems: "center", height: 40, flexShrink: 0, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: on3 ? "selected" : st6.keyed && st6.cursor === issue2.id ? "hover" : "transparent", boxShadow: st6.keyed && st6.cursor === issue2.id ? "inset 0 0 0 1px color-mix(in srgb, accent 60%, transparent)" : "none", transition: { duration: 100, colors: true }, hover: { backgroundColor: on3 ? "selected" : "hover" } }, children: [
     /* @__PURE__ */ jsx11(IssueContextMenu, { flux: flux2, issue: issue2 }),
     /* @__PURE__ */ jsx11(ui16.box, { label: `Select ${issue2.key}`, onClick: (event) => event?.shift ? clickIssue(issue2, event) : toggleSelected(issue2.id, !on3), style: { width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 4, border: on3 ? "1px solid accent" : "1px solid color-mix(in srgb, text 30%, transparent)", backgroundColor: on3 ? "accent" : "color-mix(in srgb, bg 80%, transparent)", opacity: on3 || st6.selected.size > 0 || st6.keyed && st6.cursor === issue2.id ? 1 : 0, transition: { duration: 100 }, groupHover: { opacity: 1 } }, children: on3 ? /* @__PURE__ */ jsx11(ui16.icon, { icon: "check", style: { width: 10, height: 10, color: "accentText" } }) : null }),
@@ -83771,7 +83771,7 @@ function ListRow({ flux: flux2, issue: issue2, group, index, options, showProjec
       /* @__PURE__ */ jsx11(PriorityIcon, { priority: issue2.priority, size: 14 }),
       () => pickerItems(flux2, issue2, "priority")
     ] }) : null,
-    shows(options, "id") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2", width: keyWidth, flexShrink: 0 }, maxLines: 1, children: issue2.key }) : null,
+    shows(options, "id") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2", width: keyWidth, flexShrink: 0 }, maxLines: 1, children: issue2.key }) : null,
     shows(options, "status") ? /* @__PURE__ */ jsxs10(Picker2, { label: `Status: ${STATUS_LABELS[issue2.status]}`, style: cell, children: [
       /* @__PURE__ */ jsx11(StatusIcon, { status: issue2.status, size: 14 }),
       () => pickerItems(flux2, issue2, "status")
@@ -83779,10 +83779,10 @@ function ListRow({ flux: flux2, issue: issue2, group, index, options, showProjec
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }, children: [
       showProject ? /* @__PURE__ */ jsx11(ui16.box, { style: from3(SM), children: /* @__PURE__ */ jsx11(ProjectMark, { project, size: 14 }) }) : null,
       parent ? /* @__PURE__ */ jsxs10(ui16.box, { style: { ...from3(SM), flexDirection: "row", gap: 4, alignItems: "center", flexShrink: 0 }, children: [
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2" }, children: parent.key }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2" }, children: parent.key }),
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text2" } })
       ] }) : null,
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500, minWidth: 0, flexShrink: 1, color: closed ? "text2" : "text" }, maxLines: 1, children: issue2.title }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, minWidth: 0, flexShrink: 1, color: closed ? "text2" : "text" }, maxLines: 1, children: issue2.title }),
       issue2.subIssueCount > 0 ? /* @__PURE__ */ jsx11(SubIssueChip, { done: issue2.subIssueDoneCount, total: issue2.subIssueCount }) : null
     ] }),
     shows(options, "agents") ? /* @__PURE__ */ jsx11(ui16.box, { style: { ...from3(SM), width: 24, justifyContent: "center", flexShrink: 0 }, children: issue2.threadIds.length > 0 ? /* @__PURE__ */ jsx11(AgentChip, { issue: issue2 }) : closed ? null : /* @__PURE__ */ jsx11(StartAgentButton, { issue: issue2 }) }) : null,
@@ -83794,16 +83794,16 @@ function ListRow({ flux: flux2, issue: issue2, group, index, options, showProjec
       tagContent(item),
       () => pickerItems(flux2, issue2, "labels")
     ] }, item.id)) }) : null,
-    shows(options, "assignee") ? /* @__PURE__ */ jsxs10(Picker2, { label: assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign", search: SEARCH.assignees, style: { minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "flex-start", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" }, children: [
+    shows(options, "assignee") ? /* @__PURE__ */ jsxs10(Picker2, { label: assignees.length ? `Assignees: ${assignees.map((m) => m.name).join(", ")}` : "Assign", search: SEARCH.assignees, style: { minWidth: 24, height: 24, paddingLeft: 2, paddingRight: 2, alignItems: "center", justifyContent: "flex-start", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" }, children: [
       assignees.length ? /* @__PURE__ */ jsx11(AvatarStack, { members: assignees, size: 20 }) : /* @__PURE__ */ jsx11(Unassigned, { size: 20 }),
       () => pickerItems(flux2, issue2, "assignees")
     ] }) : null,
-    shows(options, "created") ? /* @__PURE__ */ jsx11(ui16.text, { style: { ...from3(MD), fontSize: 12, color: "text2", width: 48, textAlign: "right", flexShrink: 0 }, tooltip: `Created ${new Date(issue2.createdAt).toLocaleString()}`, children: monthDay(issue2.createdAt) }) : null,
-    shows(options, "updated") ? /* @__PURE__ */ jsx11(ui16.text, { style: { ...from3(SM), fontSize: 12, color: "text2", width: 40, textAlign: "right", flexShrink: 0 }, tooltip: `Updated ${new Date(issue2.updatedAt).toLocaleString()}`, children: ago2(issue2.updatedAt) }) : null
+    shows(options, "created") ? /* @__PURE__ */ jsx11(ui16.text, { style: { ...from3(MD), fontSize: "small", color: "text2", width: 48, textAlign: "right", flexShrink: 0 }, tooltip: `Created ${new Date(issue2.createdAt).toLocaleString()}`, children: monthDay(issue2.createdAt) }) : null,
+    shows(options, "updated") ? /* @__PURE__ */ jsx11(ui16.text, { style: { ...from3(SM), fontSize: "small", color: "text2", width: 40, textAlign: "right", flexShrink: 0 }, tooltip: `Updated ${new Date(issue2.updatedAt).toLocaleString()}`, children: ago2(issue2.updatedAt) }) : null
   ] }, issue2.id);
 }
 function StartAgentButton({ issue: issue2, bordered = false }) {
-  return /* @__PURE__ */ jsx11(ui16.pressable, { label: `Start an agent on ${issue2.key}`, tooltip: "Start an agent on this issue", onClick: () => startAgent(issue2.id), style: { width: bordered ? 22 : 24, height: bordered ? 22 : 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", border: bordered ? "1px solid border" : "none", color: "text2", opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "press", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "bot", style: { width: 14, height: 14, color: "currentColor" } }) });
+  return /* @__PURE__ */ jsx11(ui16.pressable, { label: `Start an agent on ${issue2.key}`, tooltip: "Start an agent on this issue", onClick: () => startAgent(issue2.id), style: { width: bordered ? 22 : 24, height: bordered ? 22 : 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", border: bordered ? "1px solid border" : "none", color: "text2", opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "press", color: "text" } }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "bot", style: { width: 14, height: 14, color: "currentColor" } }) });
 }
 function GroupMark({ group, flux: flux2, size: size3 = 14 }) {
   if (group.key.kind === "status") return /* @__PURE__ */ jsx11(StatusIcon, { status: group.key.status, size: size3 });
@@ -83816,7 +83816,7 @@ function GroupMark({ group, flux: flux2, size: size3 = 14 }) {
 function tagContent(label) {
   return [
     /* @__PURE__ */ jsx11(ui16.box, { style: { width: 8, height: 8, borderRadius: "full", backgroundColor: colorOf[label.color] ?? "text3", flexShrink: 0 } }, "dot"),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500 }, maxLines: 1, children: label.name }, "name")
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500 }, maxLines: 1, children: label.name }, "name")
   ];
 }
 function dropOn(flux2, group, event, options) {
@@ -83918,12 +83918,12 @@ function SelectionBar({ flux: flux2 }) {
   const clear = () => {
     st6.selected = /* @__PURE__ */ new Set();
   };
-  return /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", bottom: 16, left: 16, right: 16, alignItems: "center", zIndex: 10, transition: { duration: 220, enter: { y: 8, opacity: 0 }, exit: { y: 8, opacity: 0 } } }, children: /* @__PURE__ */ jsxs10(ui16.box, { label: "Selected issues", style: { flexDirection: "row", gap: 2, alignItems: "center", height: 40, paddingLeft: 12, paddingRight: 4, borderRadius: "full", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, transition: { duration: 220, size: true } }, children: [
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, color: "text2", paddingRight: 8, fontVariantNumeric: "tabular-nums" }, children: `${issues.length} selected` }),
-    /* @__PURE__ */ jsx11(ui16.pressable, { label: "Move to…", tooltip: "Change status (S)", onClick: () => openPalette("status", ids, (id2, patch) => apply2(flux2, id2, patch)), style: { ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, fontWeight: 500 }, children: "Move to…" }) }),
-    /* @__PURE__ */ jsxs10(ui16.menu, { label: "Actions", style: { ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
+  return /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", bottom: 16, left: 16, right: 16, alignItems: "center", zIndex: 10, transition: { duration: 220, enter: { y: 8, opacity: 0 }, exit: { y: 8, opacity: 0 } } }, children: /* @__PURE__ */ jsxs10(ui16.box, { label: "Selected issues", style: { flexDirection: "row", gap: 2, alignItems: "center", height: 40, paddingLeft: 12, paddingRight: 4, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: FLOAT_SHADOW, transition: { duration: 220, size: true } }, children: [
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", color: "text2", paddingRight: 8, fontVariantNumeric: "tabular-nums" }, children: `${issues.length} selected` }),
+    /* @__PURE__ */ jsx11(ui16.pressable, { label: "Move to…", tooltip: "Change status (S)", onClick: () => openPalette("status", ids, (id2, patch) => apply2(flux2, id2, patch)), style: { ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", fontWeight: 500 }, children: "Move to…" }) }),
+    /* @__PURE__ */ jsxs10(ui16.menu, { label: "Actions", style: { ...ghostChip, height: 32, paddingLeft: 10, paddingRight: 10, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
       /* @__PURE__ */ jsx11(ui16.icon, { icon: "command", style: { width: 13, height: 13, color: "text2" } }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, fontWeight: 500 }, children: "Actions" }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", fontWeight: 500 }, children: "Actions" }),
       () => [
         propertyMenus(flux2, issues, false),
         /* @__PURE__ */ jsx11(ui16.separator, {}, "sep1"),
@@ -83937,7 +83937,7 @@ function SelectionBar({ flux: flux2 }) {
         /* @__PURE__ */ jsx11(ui16.item, { icon: "trash", danger: true, onClick: () => askDelete(flux2, ids, clear), children: "Delete" }, "del")
       ]
     ] }),
-    /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "x", label: "Clear selection", tooltip: "Clear selection (Esc)", onClick: clear, style: { width: 28, height: 28, borderRadius: "full", hover: { backgroundColor: "hover" } } })
+    /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "x", label: "Clear selection", tooltip: "Clear selection (Esc)", onClick: clear, style: { width: 28, height: 28, borderRadius: "button", hover: { backgroundColor: "hover" } } })
   ] }) }, "selection-bar");
 }
 function assignToMe(flux2, issues) {
@@ -84141,7 +84141,7 @@ function Empty({ flux: flux2, scope, inProject, onCreate }) {
   return /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }, children: /* @__PURE__ */ jsxs10(ui16.box, { style: { alignItems: "center", maxWidth: 384, animation: { name: "slideIn", duration: 300 } }, children: [
     filtered || scope === "active" ? /* @__PURE__ */ jsx11(TrayArt, {}) : /* @__PURE__ */ jsx11(IssuesArt, {}),
     /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 32, fontSize: 20, lineHeight: "28px", fontWeight: 500, letterSpacing: -0.2, textAlign: "center" }, children: title }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: 14, color: "text2", textAlign: "center", maxWidth: 384 }, children: text3 }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: "prose", color: "text2", textAlign: "center", maxWidth: 384 }, children: text3 }),
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 8, marginTop: 24 }, children: [
       filtered ? /* @__PURE__ */ jsx11(ui16.button, { kind: "secondary", onClick: () => {
         st6.query = "";
@@ -84198,21 +84198,21 @@ function NewIssue({ flux: flux2 }) {
   const typed = st6.labelQuery.trim();
   const newLabel = typed && !labels.some((label) => label.name.toLowerCase() === typed.toLowerCase()) ? typed : "";
   const parent = st6.draftParent ? flux2.issue(st6.draftParent) : void 0;
-  const chip = { ...ghostChip, height: 28, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", gap: 6 };
-  const chipText = { fontSize: 12, fontWeight: 500, minWidth: 0 };
+  const chip = { ...ghostChip, height: 28, paddingLeft: 10, paddingRight: 10, border: "1px solid border", gap: 6 };
+  const chipText = { fontSize: "small", fontWeight: 500, minWidth: 0 };
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 0 }, keys: ["Mod+Enter"], onKeyDown: () => void submitNew(flux2), children: [
     /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 12, paddingLeft: 20, paddingRight: 20, paddingTop: 16, paddingBottom: 8 }, children: [
       /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "center" }, children: [
         /* @__PURE__ */ jsxs10(ui16.menu, { label: `Project: ${project?.name ?? "None"}`, search: SEARCH.project, style: { ...ghostChip, height: 28, paddingLeft: 4 }, children: [
           /* @__PURE__ */ jsx11(ProjectMark, { project, size: 14 }),
-          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13 }, children: project?.name ?? "Project" }),
+          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body" }, children: project?.name ?? "Project" }),
           projects.map((item) => /* @__PURE__ */ jsx11(ui16.item, { ...navMark(item), checked: item.id === st6.draftProject, onClick: () => {
             st6.draftProject = item.id;
           }, children: item.name }, item.id))
         ] }),
         parent ? /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "center" }, children: [
           /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text2" } }),
-          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, color: "text2" }, children: "Sub-issue" })
+          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", color: "text2" }, children: "Sub-issue" })
         ] }) : null
       ] }),
       /* @__PURE__ */ jsx11(ui16.field, { autoFocus: true, multiline: true, value: st6.draftTitle, placeholder: "Issue title", keys: ["Enter"], onKeyDown: () => void submitNew(flux2), onChange: (value) => {
@@ -84326,7 +84326,7 @@ function IssuePage({ flux: flux2, issueKey, image }) {
       /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }, children: /* @__PURE__ */ jsxs10(ui16.box, { style: { alignItems: "center", maxWidth: 384, animation: { name: "slideIn", duration: 300 } }, children: [
         /* @__PURE__ */ jsx11(TrayArt, {}),
         /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 32, fontSize: 20, lineHeight: "28px", fontWeight: 500, letterSpacing: -0.2, textAlign: "center" }, children: waiting ? `Can't load ${issueKey} yet` : `No issue ${issueKey}` }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: 14, color: "text2", textAlign: "center" }, children: waiting ? connection.message ? offline(connection.message, false) : "Syncing with Flux." : "It was deleted, or moved to another project." }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: "prose", color: "text2", textAlign: "center" }, children: waiting ? connection.message ? offline(connection.message, false) : "Syncing with Flux." : "It was deleted, or moved to another project." }),
         /* @__PURE__ */ jsx11(ui16.box, { style: { flexDirection: "row", marginTop: 24 }, children: /* @__PURE__ */ jsx11(ui16.button, { kind: "secondary", onClick: () => openList(""), children: "Back to the board" }) })
       ] }) })
     ] });
@@ -84374,7 +84374,7 @@ function IssuePage({ flux: flux2, issueKey, image }) {
         /* @__PURE__ */ jsx11(ui16.box, { style: { marginTop: 24 }, children: /* @__PURE__ */ jsx11(DescriptionEditor, { flux: flux2, issue: issue2, markdown: detail2.descriptionMarkdown, html: detail2.descriptionHtml, image }) }),
         /* @__PURE__ */ jsx11(SubIssues, { flux: flux2, issue: issue2, subs: detail2.subIssues }),
         /* @__PURE__ */ jsx11(ui16.box, { style: { height: 1, backgroundColor: "divider", marginTop: 32 } }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500, marginTop: 24 }, children: "Activity" }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, marginTop: 24 }, children: "Activity" }),
         /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 20, marginTop: 20 }, children: [
           /* @__PURE__ */ jsx11(ActivityRow, { member: members2.find((member2) => member2.id === issue2.creatorId), when: issue2.createdAt, text: "created the issue" }),
           detail2.comments.map((comment) => /* @__PURE__ */ jsx11(Comment, { flux: flux2, comment, members: members2, image }, comment.id)),
@@ -84399,11 +84399,11 @@ function IssueHead({ flux: flux2, issueKey }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: bar, keys: issue2 ? ISSUE_KEYS : void 0, onKeyDown: issue2 ? (key) => onIssueKey(flux2, issue2, key) : void 0, children: [
     /* @__PURE__ */ jsxs10(ui16.pressable, { label: `Back to ${project?.name ?? "All projects"}`, tooltip: `Back to ${project?.name ?? "All projects"}`, onClick: back, style: { ...ghostChip, minWidth: 0, flexShrink: 1, color: "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }, children: [
       project ? /* @__PURE__ */ jsx11(ProjectMark, { project, size: 16 }) : /* @__PURE__ */ jsx11(FluxMark, { size: 16 }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, minWidth: 0, color: "currentColor" }, maxLines: 1, children: project?.name ?? "All projects" })
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", minWidth: 0, color: "currentColor" }, maxLines: 1, children: project?.name ?? "All projects" })
     ] }),
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2", flexShrink: 0, paddingLeft: 2 }, children: issueKey }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500, flex: 1, minWidth: 0 }, maxLines: 1, children: issue2 ? issue2.title.trim() || "Untitled" : "" }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flexShrink: 0, paddingLeft: 2 }, children: issueKey }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, flex: 1, minWidth: 0 }, maxLines: 1, children: issue2 ? issue2.title.trim() || "Untitled" : "" }),
     issue2 ? /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "external", label: "Open in Flux", href: flux2.issueUrl(issue2), disabled: !flux2.issueUrl(issue2), style: { width: 28, height: 28 } }) : null,
     issue2 ? /* @__PURE__ */ jsx11(IssueMenu, { flux: flux2, issue: issue2, onDelete: back }) : null,
     /* @__PURE__ */ jsx11(BarEnd, { onCreate: () => openCreate(flux2, issue2?.projectId ?? project?.id) })
@@ -84419,10 +84419,10 @@ async function saveTitle(flux2, issue2, value) {
 }
 function ParentLine({ parent }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 8 }, children: [
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, color: "text2" }, children: "Sub-issue of" }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", color: "text2" }, children: "Sub-issue of" }),
     /* @__PURE__ */ jsxs10(ui16.pressable, { label: `${parent.key} ${parent.title}`, onClick: () => openIssue(parent.key), style: { flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0, flexShrink: 1 }, children: [
       /* @__PURE__ */ jsx11(StatusIcon, { status: parent.status, size: 14 }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, minWidth: 0 }, maxLines: 1, children: `${parent.key} ${parent.title.trim() || "Untitled"}` })
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", minWidth: 0 }, maxLines: 1, children: `${parent.key} ${parent.title.trim() || "Untitled"}` })
     ] }),
     parent.subIssueCount > 0 ? /* @__PURE__ */ jsx11(SubIssueChip, { done: parent.subIssueDoneCount, total: parent.subIssueCount }) : null
   ] });
@@ -84475,10 +84475,10 @@ function SubIssues({ flux: flux2, issue: issue2, subs }) {
         st6.subsOpen = !st6.subsOpen;
       }, style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", height: 32, paddingLeft: 6, paddingRight: 6, borderRadius: "control", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover" } }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-right", style: { width: 12, height: 12, color: "text2", transform: st6.subsOpen ? "rotate(90deg)" : "none", transition: { duration: 150 } } }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, children: "Sub-issues" }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, children: "Sub-issues" }),
         /* @__PURE__ */ jsx11(SubIssueChip, { done, total: subs.length })
       ] }),
-      /* @__PURE__ */ jsxs10(ui16.menu, { label: "Sub-issue display options", tooltip: "Display options", style: { width: phone ? TAP : 28, height: phone ? TAP : 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } }, children: [
+      /* @__PURE__ */ jsxs10(ui16.menu, { label: "Sub-issue display options", tooltip: "Display options", style: { width: phone ? TAP : 28, height: phone ? TAP : 28, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "sliders", style: { width: 16, height: 16, color: "currentColor" } }),
         /* @__PURE__ */ jsx11(ui16.heading, { children: "Ordering" }),
         SUB_ORDERINGS.map((o) => /* @__PURE__ */ jsx11(ui16.item, { checked: display.ordering === o, onClick: () => setDisplay2({ ordering: o }), children: SUB_ORDERING_LABELS[o] }, "o-" + o)),
@@ -84490,9 +84490,9 @@ function SubIssues({ flux: flux2, issue: issue2, subs }) {
         })
       ] }),
       /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: "Add sub-issue", tooltip: "Add sub-issue (⌘⇧O)", style: { width: phone ? TAP : 28, height: phone ? TAP : 28 }, onClick: () => composeSub(flux2, issue2) })
-    ] }) : !open3 ? /* @__PURE__ */ jsxs10(ui16.pressable, { label: "Add sub-issues", onClick: () => composeSub(flux2, issue2), style: { flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "flex-start", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: "full", color: "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }, children: [
+    ] }) : !open3 ? /* @__PURE__ */ jsxs10(ui16.pressable, { label: "Add sub-issues", onClick: () => composeSub(flux2, issue2), style: { flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "flex-start", height: 32, paddingLeft: 10, paddingRight: 12, borderRadius: "button", color: "text2", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" } }, children: [
       /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 14, height: 14, color: "currentColor" } }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "currentColor" }, children: "Add sub-issues" })
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "currentColor" }, children: "Add sub-issues" })
     ] }) : null,
     st6.subsOpen && subs.length > 0 ? /* @__PURE__ */ jsx11(ui16.box, { style: { marginTop: 4 }, children: ordered.map((sub) => /* @__PURE__ */ jsx11(SubRow, { flux: flux2, sub, members: members2, properties: display.properties }, sub.id)) }) : null,
     open3 ? /* @__PURE__ */ jsx11(SubComposer, { flux: flux2, parent: issue2 }) : null
@@ -84503,16 +84503,16 @@ function SubRow({ flux: flux2, sub, members: members2, properties }) {
   const shown = (p) => properties.includes(p);
   const who = members2.filter((member2) => sub.assigneeIds.includes(member2.id));
   const labels = flux2.labels().filter((l) => sub.labelIds.includes(l.id)).slice(0, 2);
-  const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", backgroundColor: "transparent" };
+  const cell = { width: 24, height: 24, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", backgroundColor: "transparent" };
   return /* @__PURE__ */ jsxs10(ui16.box, { label: `${sub.key} ${sub.title}`, onClick: () => openIssue(sub.key), style: { flexDirection: "row", gap: 8, alignItems: "center", height: phone ? 44 : 36, paddingLeft: 6, paddingRight: 6, borderRadius: "control", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover" } }, children: [
     /* @__PURE__ */ jsx11(IssueContextMenu, { flux: flux2, issue: sub }),
     /* @__PURE__ */ jsxs10(Picker2, { label: `Status: ${STATUS_LABELS[sub.status]}`, style: cell, children: [
       /* @__PURE__ */ jsx11(StatusIcon, { status: sub.status, size: 14 }),
       pickerItems(flux2, sub, "status")
     ] }),
-    shown("id") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, color: "text2", flexShrink: 0 }, children: sub.key }) : null,
+    shown("id") ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", color: "text2", flexShrink: 0 }, children: sub.key }) : null,
     shown("priority") && sub.priority !== "none" ? /* @__PURE__ */ jsx11(PriorityIcon, { priority: sub.priority, size: 14 }) : null,
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, flex: 1, minWidth: 0, color: closed ? "text2" : "text", textDecoration: closed ? "line-through" : "none" }, maxLines: 1, children: sub.title.trim() || "Untitled" }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", flex: 1, minWidth: 0, color: closed ? "text2" : "text", textDecoration: closed ? "line-through" : "none" }, maxLines: 1, children: sub.title.trim() || "Untitled" }),
     shown("labels") && labels.length ? /* @__PURE__ */ jsx11(ui16.box, { style: { ...from3(SM), flexDirection: "row", gap: 4, flexShrink: 0 }, children: labels.map((l) => /* @__PURE__ */ jsx11(ui16.box, { style: field, children: tagContent(l) }, l.id)) }) : null,
     shown("assignee") ? /* @__PURE__ */ jsxs10(Picker2, { label: who.length ? `Assignees: ${who.map((m) => m.name).join(", ")}` : "No assignee", search: SEARCH.assignees, style: { ...cell, width: "auto", minWidth: 24, paddingLeft: 2, paddingRight: 2 }, children: [
       who.length ? /* @__PURE__ */ jsx11(AvatarStack, { members: who, size: 20 }) : /* @__PURE__ */ jsx11(Unassigned, { size: 20 }),
@@ -84535,8 +84535,8 @@ function SubComposer({ flux: flux2, parent }) {
   const toggle = (list2, id2) => list2.includes(id2) ? list2.filter((x2) => x2 !== id2) : [...list2, id2];
   const who = members2.filter((m) => c.assigneeIds.includes(m.id));
   const chosen = flux2.labels().filter((l) => c.labelIds.includes(l.id));
-  const chip = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, maxWidth: 224, minWidth: 0, flexShrink: 0, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: RAISED_HOVER }, checked: { backgroundColor: RAISED_HOVER } };
-  const chipText = (text3, muted) => /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, minWidth: 0, color: muted ? "text2" : "text" }, maxLines: 1, children: text3 });
+  const chip = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, maxWidth: 224, minWidth: 0, flexShrink: 0, paddingLeft: 10, paddingRight: 10, borderRadius: "button", border: "1px solid border", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: RAISED_HOVER }, checked: { backgroundColor: RAISED_HOVER } };
+  const chipText = (text3, muted) => /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", minWidth: 0, color: muted ? "text2" : "text" }, maxLines: 1, children: text3 });
   return /* @__PURE__ */ jsx11(ui16.box, { style: { paddingTop: 8, animation: { name: "slideIn" } }, children: /* @__PURE__ */ jsxs10(ui16.box, { label: "New sub-issue", keys: ["Escape"], onKeyDown: close6, style: { padding: 8, borderRadius: "card", border: "1px solid edge", backgroundColor: "raised" }, children: [
     /* @__PURE__ */ jsx11(
       ui16.field,
@@ -84557,7 +84557,7 @@ function SubComposer({ flux: flux2, parent }) {
             c.title = "";
           } else c.title = value.replace(/\r?\n/g, " ");
         },
-        style: { minHeight: 0, height: 32, paddingLeft: 6, paddingRight: 6, fontSize: 14, backgroundColor: "transparent", boxShadow: "none" }
+        style: { minHeight: 0, height: 32, paddingLeft: 6, paddingRight: 6, fontSize: "prose", backgroundColor: "transparent", boxShadow: "none" }
       },
       "sub-title-" + parent.id
     ),
@@ -84621,7 +84621,7 @@ function mentionOf(flux2) {
   };
 }
 function When({ iso, prefix = " · " }) {
-  return /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2", flexShrink: 0 }, tooltip: new Date(iso).toLocaleString(), children: prefix + ago2(iso) });
+  return /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flexShrink: 0 }, tooltip: new Date(iso).toLocaleString(), children: prefix + ago2(iso) });
 }
 function Comment({ flux: flux2, comment, members: members2, image }) {
   const author = members2.find((member2) => member2.id === comment.authorId);
@@ -84634,12 +84634,12 @@ function Comment({ flux: flux2, comment, members: members2, image }) {
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
       /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 4, alignItems: "center", minHeight: 24 }, children: [
         /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", flexWrap: "wrap" }, children: [
-          agent2?.threadId ? /* @__PURE__ */ jsx11(ui16.pressable, { label: agent2.name, tooltip: "Open the agent's thread", onClick: () => ui16.openThread(agent2.threadId), style: { hover: { textDecoration: "underline" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, children: agent2.name }) }) : /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, children: agent2?.name ?? author?.name ?? "Someone" }),
-          agent2 ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2" }, children: ` for ${author?.name ?? "someone"}` }) : null,
+          agent2?.threadId ? /* @__PURE__ */ jsx11(ui16.pressable, { label: agent2.name, tooltip: "Open the agent's thread", onClick: () => ui16.openThread(agent2.threadId), style: { hover: { textDecoration: "underline" } }, children: /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, children: agent2.name }) }) : /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, children: agent2?.name ?? author?.name ?? "Someone" }),
+          agent2 ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, children: ` for ${author?.name ?? "someone"}` }) : null,
           /* @__PURE__ */ jsx11(When, { iso: comment.createdAt }),
-          edited ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2" }, tooltip: `Edited ${new Date(comment.updatedAt).toLocaleString()}`, children: " · Edited" }) : null
+          edited ? /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, tooltip: `Edited ${new Date(comment.updatedAt).toLocaleString()}`, children: " · Edited" }) : null
         ] }),
-        mine && !editing2 ? /* @__PURE__ */ jsxs10(ui16.menu, { label: "Comment actions", tooltip: "Comment actions", style: { width: phone ? TAP : 24, height: phone ? TAP : 24, ...phone ? { marginTop: -6, marginBottom: -6, marginRight: -8 } : null, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text2", backgroundColor: "transparent", opacity: phone ? 1 : 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "hover", color: "text" }, checked: { opacity: 1, backgroundColor: "press" } }, children: [
+        mine && !editing2 ? /* @__PURE__ */ jsxs10(ui16.menu, { label: "Comment actions", tooltip: "Comment actions", style: { width: phone ? TAP : 24, height: phone ? TAP : 24, ...phone ? { marginTop: -6, marginBottom: -6, marginRight: -8 } : null, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2", backgroundColor: "transparent", opacity: phone ? 1 : 0, transition: { duration: 100 }, groupHover: { opacity: 1 }, focus: { opacity: 1 }, hover: { backgroundColor: "hover", color: "text" }, checked: { opacity: 1, backgroundColor: "press" } }, children: [
           /* @__PURE__ */ jsx11(ui16.icon, { icon: "more", style: { width: 14, height: 14, color: "currentColor" } }),
           /* @__PURE__ */ jsx11(ui16.item, { icon: "pencil", onClick: () => {
             st6.editingComment = comment.id;
@@ -84681,13 +84681,13 @@ function ActivityRow({ member: member2, when, text: text3 }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 10, alignItems: "center", minHeight: 24 }, children: [
     /* @__PURE__ */ jsx11(Avatar, { member: member2, size: 20 }),
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", minWidth: 0 }, children: [
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, fontWeight: 500 }, children: member2?.name ?? "Someone" }),
-      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2" }, children: ` ${text3}` }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, children: member2?.name ?? "Someone" }),
+      /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, children: ` ${text3}` }),
       /* @__PURE__ */ jsx11(When, { iso: when })
     ] })
   ] });
 }
-var railHeading = { fontSize: 12, fontWeight: 600, color: "text2", paddingLeft: 6, paddingRight: 6, paddingBottom: 8 };
+var railHeading = { fontSize: "small", fontWeight: 600, color: "text2", paddingLeft: 6, paddingRight: 6, paddingBottom: 8 };
 function PropertyRail({ flux: flux2, issue: issue2, project, members: members2 }) {
   const labels = flux2.labels().filter((item) => issue2.labelIds.includes(item.id));
   const assignees = members2.filter((member2) => issue2.assigneeIds.includes(member2.id));
@@ -84705,14 +84705,14 @@ function PropertyRail({ flux: flux2, issue: issue2, project, members: members2 }
     ] }),
     /* @__PURE__ */ jsxs10(ui16.box, { style: { gap: 2 }, children: [
       /* @__PURE__ */ jsx11(ui16.text, { style: railHeading, children: "Labels" }),
-      labels.length === 0 ? /* @__PURE__ */ jsxs10(ui16.menu, { label: "Add label", search: SEARCH.labels, style: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-start", alignSelf: "flex-start", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
+      labels.length === 0 ? /* @__PURE__ */ jsxs10(ui16.menu, { label: "Add label", search: SEARCH.labels, style: { flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-start", alignSelf: "flex-start", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
         /* @__PURE__ */ jsx11(ui16.icon, { icon: "tag", style: { width: 14, height: 14, color: "text2" } }),
-        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, color: "text2" }, children: "Add label" }),
+        /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, children: "Add label" }),
         labelItems
       ] }) : /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 4, flexWrap: "wrap", alignItems: "center", paddingLeft: 2 }, children: [
         labels.map((item) => /* @__PURE__ */ jsxs10(ui16.menu, { label: `Labels: ${item.name}`, search: SEARCH.labels, style: { ...field, height: 28, paddingLeft: 8, paddingRight: 8, backgroundColor: "transparent", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
           /* @__PURE__ */ jsx11(ui16.box, { style: { width: 8, height: 8, borderRadius: "full", backgroundColor: colorOf[item.color] ?? "text3" } }),
-          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 12, fontWeight: 500 }, maxLines: 1, children: item.name }),
+          /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "small", fontWeight: 500 }, maxLines: 1, children: item.name }),
           labelItems
         ] }, item.id)),
         /* @__PURE__ */ jsx11(ui16.menu, { label: "", icon: "plus", tooltip: "Add label", search: SEARCH.labels, children: labelItems })
@@ -84725,7 +84725,7 @@ function PropertyRail({ flux: flux2, issue: issue2, project, members: members2 }
         return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 2, alignItems: "center" }, children: [
           /* @__PURE__ */ jsxs10(ui16.pressable, { label: thread?.title || "Archived thread", onClick: () => ui16.openThread(id2), style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 8, alignItems: "center", height: 32, paddingLeft: 6, paddingRight: 6, borderRadius: "control", hover: { backgroundColor: "hover" } }, children: [
             /* @__PURE__ */ jsx11(ui16.box, { style: { width: 14, alignItems: "center", flexShrink: 0 }, children: /* @__PURE__ */ jsx11(ui16.box, { style: { width: 8, height: 8, borderRadius: "full", backgroundColor: thread?.working ? "green" : "text3", ...thread?.working ? { animation: { name: "pulse" } } : {} } }) }),
-            /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, minWidth: 0 }, maxLines: 1, children: thread ? thread.title || "Untitled thread" : "Archived thread" })
+            /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", minWidth: 0 }, maxLines: 1, children: thread ? thread.title || "Untitled thread" : "Archived thread" })
           ] }),
           /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "x", label: "Detach thread", onClick: () => {
             flux2.detach(issue2.id, id2);
@@ -84740,7 +84740,7 @@ function PropertyRail({ flux: flux2, issue: issue2, project, members: members2 }
 function RailRow({ icon, value, menu, search, muted, children }) {
   return /* @__PURE__ */ jsxs10(ui16.menu, { label: menu, search, style: { flexDirection: "row", gap: 8, alignItems: "center", height: 32, paddingLeft: 6, paddingRight: 6, borderRadius: "control", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "press" } }, children: [
     icon,
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 14, flex: 1, minWidth: 0, color: muted ? "text2" : "text" }, maxLines: 1, children: value }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", flex: 1, minWidth: 0, color: muted ? "text2" : "text" }, maxLines: 1, children: value }),
     children
   ] });
 }
@@ -84753,9 +84753,9 @@ function workspaceMark(flux2) {
 function WorkspaceSwitcher() {
   const active = hub.active;
   const { name, ready, label } = workspaceNamed(active);
-  return /* @__PURE__ */ jsxs10(ui16.menu, { label, tooltip: ready ? `Workspace: ${name}` : `${name} can't be reached`, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "control", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+  return /* @__PURE__ */ jsxs10(ui16.menu, { label, tooltip: ready ? `Workspace: ${name}` : `${name} can't be reached`, style: { flexDirection: "row", gap: 6, alignItems: "center", height: 24, minWidth: 0, maxWidth: "100%", paddingLeft: 4, paddingRight: 4, borderRadius: "button", color: "text2", backgroundColor: "transparent", transition: { duration: 100, colors: true }, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
     /* @__PURE__ */ jsx11(WorkspaceMark, { flux: active, size: 16 }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: 13, minWidth: 0, color: "currentColor" }, maxLines: 1, children: name }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", minWidth: 0, color: "currentColor" }, maxLines: 1, children: name }),
     ready ? null : /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, flexShrink: 0, borderRadius: "full", backgroundColor: "amber" } }),
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, flexShrink: 0, color: "text3" } }),
     workspaceItems(active)
@@ -84792,7 +84792,7 @@ function CantLoad({ flux: flux2 }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, alignItems: "center", justifyContent: "center", padding: phone ? SIDE : 32 }, children: [
     /* @__PURE__ */ jsx11(IssuesArt, {}),
     /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 32, fontSize: 20, lineHeight: "28px", fontWeight: 500, letterSpacing: -0.2, textAlign: "center" }, children: connection.state === "offline" ? "Can't reach Flux" : "Can't load Flux" }),
-    /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: 14, color: "text2", textAlign: "center", maxWidth: 480 }, selectable: true, children: connection.state === "offline" ? offline(connection.message, false) : connection.message }),
+    /* @__PURE__ */ jsx11(ui16.text, { style: { marginTop: 6, fontSize: "prose", color: "text2", textAlign: "center", maxWidth: 480 }, selectable: true, children: connection.state === "offline" ? offline(connection.message, false) : connection.message }),
     connection.pending.length ? /* @__PURE__ */ jsx11(ui16.box, { style: { marginTop: 16 }, children: /* @__PURE__ */ jsx11(PendingMenu, { items: connection.pending }) }) : null,
     /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 16, alignItems: "center", marginTop: 24 }, children: [
       /* @__PURE__ */ jsx11(ui16.button, { kind: "secondary", onClick: () => void flux2.resync().catch(() => {
@@ -84926,7 +84926,7 @@ function ConnectionCard({ flux: flux2, active }) {
         /* @__PURE__ */ jsxs11(ui17.box, { style: { flexDirection: "row", gap: 8, alignItems: "center" }, children: [
           /* @__PURE__ */ jsx12(ui17.box, { style: { width: 8, height: 8, borderRadius: "full", flexShrink: 0, backgroundColor: DOT2[c.state], ...c.state === "connecting" ? { animation: { name: "pulse" } } : {} } }),
           /* @__PURE__ */ jsx12(ui17.text, { style: { fontWeight: 500, minWidth: 0 }, maxLines: 1, children: headline(flux2) }),
-          active ? /* @__PURE__ */ jsx12(ui17.box, { style: { paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover" }, children: /* @__PURE__ */ jsx12(ui17.text, { style: { fontSize: 11, color: "text2" }, children: "Active" }) }) : null
+          active ? /* @__PURE__ */ jsx12(ui17.box, { style: { paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover" }, children: /* @__PURE__ */ jsx12(ui17.text, { style: { fontSize: "caption", color: "text2" }, children: "Active" }) }) : null
         ] }),
         /* @__PURE__ */ jsx12(ui17.text, { style: { fontSize: "small", color: "text2" }, maxLines: 2, children: detail(flux2) })
       ] }),
@@ -84959,7 +84959,7 @@ function ProjectLinks({ flux: flux2 }) {
   if (st7.swarmProjects === null) refreshProjects();
   const projects = flux2.projects();
   const known2 = st7.swarmProjects ?? [];
-  const column = { fontSize: 12, fontWeight: 500, color: "text3" };
+  const column = { fontSize: "small", fontWeight: 500, color: "text3" };
   return /* @__PURE__ */ jsxs11(ui17.box, { style: { gap: 12 }, children: [
     /* @__PURE__ */ jsx12(
       SectionHead,
@@ -84984,7 +84984,7 @@ function ProjectLinks({ flux: flux2 }) {
             known2.length ? /* @__PURE__ */ jsx12(ui17.separator, {}, "sep") : null,
             ...known2.map((p) => /* @__PURE__ */ jsx12(ui17.item, { checked: p.id === linked, onClick: () => flux2.link(project.id, p.id), children: p.name }, p.id))
           ];
-          const actions = /* @__PURE__ */ jsxs11(ui17.menu, { label: `Actions for ${project.name}`, tooltip: "Project actions", style: { width: TAP, height: TAP, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+          const actions = /* @__PURE__ */ jsxs11(ui17.menu, { label: `Actions for ${project.name}`, tooltip: "Project actions", style: { width: TAP, height: TAP, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
             /* @__PURE__ */ jsx12(ui17.icon, { icon: "more", style: { width: 14, height: 14, color: "currentColor" } }),
             /* @__PURE__ */ jsx12(ui17.item, { icon: "settings", onClick: () => openProjectSettings(project), children: "Project settings…" }),
             /* @__PURE__ */ jsx12(ui17.separator, {}),
@@ -84996,10 +84996,10 @@ function ProjectLinks({ flux: flux2 }) {
               /* @__PURE__ */ jsx12(MarkPicker, { label: `Icon of ${project.name}`, value: markOf2(project), size: TAP, onChange: (next2) => setMark2(flux2, project, next2) }),
               /* @__PURE__ */ jsxs11(ui17.box, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
                 /* @__PURE__ */ jsx12(ui17.text, { style: { fontWeight: 500 }, maxLines: 1, children: project.name }),
-                /* @__PURE__ */ jsx12(ui17.text, { style: { fontSize: 12, fontFamily: "mono", color: "text2" }, maxLines: 1, children: project.key })
+                /* @__PURE__ */ jsx12(ui17.text, { style: { fontSize: "small", fontFamily: "mono", color: "text2" }, maxLines: 1, children: project.key })
               ] }),
-              /* @__PURE__ */ jsxs11(ui17.menu, { label: `Swarm project for ${project.name}: ${shown}`, search: "Choose a Swarm project…", style: { flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 148, minWidth: 0, flexShrink: 1, height: TAP, paddingLeft: 10, paddingRight: 8, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 6%, transparent)" }, children: [
-                /* @__PURE__ */ jsx12(ui17.text, { style: { minWidth: 0, fontSize: 13, color: linked ? "text" : "text2" }, maxLines: 1, children: shown }),
+              /* @__PURE__ */ jsxs11(ui17.menu, { label: `Swarm project for ${project.name}: ${shown}`, search: "Choose a Swarm project…", style: { flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 148, minWidth: 0, flexShrink: 1, height: TAP, paddingLeft: 10, paddingRight: 8, borderRadius: "button", backgroundColor: "color-mix(in srgb, text 6%, transparent)" }, children: [
+                /* @__PURE__ */ jsx12(ui17.text, { style: { minWidth: 0, fontSize: "body", color: linked ? "text" : "text2" }, maxLines: 1, children: shown }),
                 /* @__PURE__ */ jsx12(ui17.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } }),
                 linkItems
               ] }),
@@ -85010,15 +85010,15 @@ function ProjectLinks({ flux: flux2 }) {
         return /* @__PURE__ */ jsxs11(ui17.box, { style: { flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 16, paddingRight: 12, height: 44, borderTop: i2 === 0 ? "none" : "1px solid divider" }, children: [
           /* @__PURE__ */ jsx12(MarkPicker, { label: `Icon of ${project.name}`, value: markOf2(project), onChange: (next2) => setMark2(flux2, project, next2) }),
           /* @__PURE__ */ jsx12(ui17.text, { style: { flex: 1, minWidth: 0, fontWeight: 500 }, maxLines: 1, children: project.name }),
-          /* @__PURE__ */ jsx12(ui17.text, { style: { width: 52, fontSize: 12, fontFamily: "mono", color: "text2" }, tooltip: keyNote(flux2, project), children: project.key }),
+          /* @__PURE__ */ jsx12(ui17.text, { style: { width: 52, fontSize: "small", fontFamily: "mono", color: "text2" }, tooltip: keyNote(flux2, project), children: project.key }),
           /* @__PURE__ */ jsxs11(ui17.menu, { label: `Swarm project for ${project.name}: ${shown}`, search: "Choose a Swarm project…", style: { flexDirection: "row", gap: 6, alignItems: "center", width: 200, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "control", border: "1px solid border", backgroundColor: "field", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }, children: [
-            /* @__PURE__ */ jsx12(ui17.text, { style: { flex: 1, minWidth: 0, fontSize: 13, color: linked ? "text" : "text3" }, maxLines: 1, children: shown }),
+            /* @__PURE__ */ jsx12(ui17.text, { style: { flex: 1, minWidth: 0, fontSize: "body", color: linked ? "text" : "text3" }, maxLines: 1, children: shown }),
             /* @__PURE__ */ jsx12(ui17.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text3" } }),
             /* @__PURE__ */ jsx12(ui17.item, { checked: !linked, onClick: () => flux2.link(project.id, null), children: "Not linked" }),
             known2.length ? /* @__PURE__ */ jsx12(ui17.separator, {}) : null,
             known2.map((p) => /* @__PURE__ */ jsx12(ui17.item, { checked: p.id === linked, onClick: () => flux2.link(project.id, p.id), children: p.name }, p.id))
           ] }),
-          /* @__PURE__ */ jsxs11(ui17.menu, { label: `Actions for ${project.name}`, tooltip: "Project actions", style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
+          /* @__PURE__ */ jsxs11(ui17.menu, { label: `Actions for ${project.name}`, tooltip: "Project actions", style: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }, children: [
             /* @__PURE__ */ jsx12(ui17.icon, { icon: "more", style: { width: 14, height: 14, color: "currentColor" } }),
             /* @__PURE__ */ jsx12(ui17.item, { icon: "settings", onClick: () => openProjectSettings(project), children: "Project settings…" }),
             /* @__PURE__ */ jsx12(ui17.separator, {}),
@@ -85105,26 +85105,26 @@ function issueCard(flux2, issue2) {
   return /* @__PURE__ */ jsxs12(ui18.box, { label: `${issue2.key} ${issue2.title}`, onClick: () => ui18.navTo("flux", `issues/${encodeURIComponent(issue2.key)}`, { title: issue2.key }), style: { padding: "11px 13px", gap: 4, borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", maxWidth: 512, userSelect: "none", transition: { duration: 120, colors: true }, hover: { backgroundColor: RAISED_HOVER, boxShadow: "0 0 0 1px borderStrong" } }, children: [
     /* @__PURE__ */ jsxs12(ui18.box, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
       /* @__PURE__ */ jsx13(ProjectMark, { project, size: 13 }),
-      parent ? /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 11, color: "text3" }, children: `${parent.key} ›` }) : null,
-      /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 11, color: "text3", flex: 1 }, children: issue2.key }),
+      parent ? /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "caption", color: "text3" }, children: `${parent.key} ›` }) : null,
+      /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "caption", color: "text3", flex: 1 }, children: issue2.key }),
       /* @__PURE__ */ jsx13(StatusIcon, { status: issue2.status, size: 12 }),
-      /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2" }, children: STATUS_LABELS[issue2.status] })
+      /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2" }, children: STATUS_LABELS[issue2.status] })
     ] }),
-    /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 14, fontWeight: 500 }, maxLines: 2, children: issue2.title }),
+    /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "prose", fontWeight: 500 }, maxLines: 2, children: issue2.title }),
     /* @__PURE__ */ jsxs12(ui18.box, { style: { flexDirection: "row", gap: 4, alignItems: "center", flexWrap: "wrap", marginTop: 4 }, children: [
       /* @__PURE__ */ jsx13(ui18.box, { style: { ...chip, width: 22, paddingLeft: 0, paddingRight: 0, justifyContent: "center" }, children: /* @__PURE__ */ jsx13(PriorityIcon, { priority: issue2.priority, size: 12 }) }),
       issue2.dueDate ? /* @__PURE__ */ jsxs12(ui18.box, { style: chip, children: [
         /* @__PURE__ */ jsx13(ui18.icon, { icon: "calendar", style: { width: 11, height: 11, color: "text2" } }),
-        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12 }, children: issue2.dueDate })
+        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small" }, children: issue2.dueDate })
       ] }) : null,
-      issue2.subIssueCount > 0 ? /* @__PURE__ */ jsx13(ui18.box, { style: chip, children: /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12 }, children: `${issue2.subIssueDoneCount}/${issue2.subIssueCount}` }) }) : null,
+      issue2.subIssueCount > 0 ? /* @__PURE__ */ jsx13(ui18.box, { style: chip, children: /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small" }, children: `${issue2.subIssueDoneCount}/${issue2.subIssueCount}` }) }) : null,
       labels.map((label) => /* @__PURE__ */ jsxs12(ui18.box, { style: chip, children: [
         /* @__PURE__ */ jsx13(ui18.box, { style: { width: 6, height: 6, borderRadius: "full", backgroundColor: colorOf[label.color] ?? "text3" } }),
-        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12 }, children: label.name })
+        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small" }, children: label.name })
       ] }, label.id)),
       issue2.threadIds.length > 0 ? /* @__PURE__ */ jsxs12(ui18.box, { style: chip, children: [
         /* @__PURE__ */ jsx13(ui18.icon, { icon: "bot", style: { width: 11, height: 11, color: "text2" } }),
-        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12 }, children: issue2.threadIds.length === 1 ? "Agent" : `${issue2.threadIds.length} agents` })
+        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small" }, children: issue2.threadIds.length === 1 ? "Agent" : `${issue2.threadIds.length} agents` })
       ] }) : null,
       /* @__PURE__ */ jsx13(ui18.box, { style: { flex: 1 } }),
       issue2.assigneeIds.map((id2) => /* @__PURE__ */ jsx13(Avatar, { member: members2.find((m) => m.id === id2), size: 20 }, id2))
@@ -85239,10 +85239,10 @@ function activate() {
     render: ({ thread }) => {
       const issue2 = thread ? hub.issuesOfThread(thread)[0]?.issue : void 0;
       if (!issue2) return null;
-      return /* @__PURE__ */ jsxs12(ui18.pressable, { label: `Flux issue ${issue2.key}, ${STATUS_LABELS[issue2.status]}`, tooltip: `${issue2.key} · ${issue2.title} (${STATUS_LABELS[issue2.status]})`, href: "swarm://panel/flux/flux", style: { flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "full", border: "1px solid border", hover: { backgroundColor: "hover" } }, children: [
+      return /* @__PURE__ */ jsxs12(ui18.pressable, { label: `Flux issue ${issue2.key}, ${STATUS_LABELS[issue2.status]}`, tooltip: `${issue2.key} · ${issue2.title} (${STATUS_LABELS[issue2.status]})`, href: "swarm://panel/flux/flux", style: { flexDirection: "row", gap: 6, alignItems: "center", height: 26, maxWidth: 240, paddingLeft: 10, paddingRight: 10, borderRadius: "button", border: "1px solid border", hover: { backgroundColor: "hover" } }, children: [
         /* @__PURE__ */ jsx13(StatusIcon, { status: issue2.status, size: 12 }),
-        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, fontWeight: 500, color: "text2", flexShrink: 0 }, children: issue2.key }),
-        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2", maxWidth: 144, minWidth: 0 }, maxLines: 1, children: issue2.title })
+        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", fontWeight: 500, color: "text2", flexShrink: 0 }, children: issue2.key }),
+        /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2", maxWidth: 144, minWidth: 0 }, maxLines: 1, children: issue2.title })
       ] });
     }
   });
@@ -85253,14 +85253,14 @@ function activate() {
     // Open issues nobody's agent has started, yours first, one click from the prompt; the form's project's, where it's linked to one.
     render: (context2) => {
       if (flux.projects().length === 0) {
-        return /* @__PURE__ */ jsx13(ui18.pressable, { label: "Connect Flux", onClick: () => ui18.navTo("flux", ""), style: { alignSelf: "flex-start", color: "text2", hover: { color: "text" } }, children: /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 14, color: "currentColor" }, children: "Connect Flux to pick up issues from here →" }) });
+        return /* @__PURE__ */ jsx13(ui18.pressable, { label: "Connect Flux", onClick: () => ui18.navTo("flux", ""), style: { alignSelf: "flex-start", color: "text2", hover: { color: "text" } }, children: /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "prose", color: "currentColor" }, children: "Connect Flux to pick up issues from here →" }) });
       }
       const linked = context2.args.project ? flux.projectOfSwarm(context2.args.project) : null;
       const open3 = unstarted(flux, linked?.id);
       const me2 = flux.me?.id;
       if (open3.length === 0) {
         return /* @__PURE__ */ jsxs12(ui18.box, { style: { flexDirection: "row", gap: 4, alignItems: "center" }, children: [
-          /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 14, color: "text2" }, children: `Nothing waiting${linked ? ` in ${linked.name}` : ""}.` }),
+          /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "prose", color: "text2" }, children: `Nothing waiting${linked ? ` in ${linked.name}` : ""}.` }),
           /* @__PURE__ */ jsx13(ui18.link, { label: "Browse Flux", href: linked ? `swarm://plugin/flux/p/${linked.key}` : "swarm://plugin/flux" })
         ] });
       }
@@ -85274,9 +85274,9 @@ function activate() {
           children: [
             /* @__PURE__ */ jsx13(PriorityIcon, { priority: issue2.priority, size: 14 }),
             /* @__PURE__ */ jsx13(StatusIcon, { status: issue2.status, size: 14 }),
-            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2", flexShrink: 0, minWidth: 56 }, children: issue2.key }),
-            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 14, flex: 1, minWidth: 0 }, maxLines: 1, children: issue2.title }),
-            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2", flexShrink: 0 }, children: me2 && issue2.assigneeIds.includes(me2) ? "Yours" : "Unassigned" }),
+            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2", flexShrink: 0, minWidth: 56 }, children: issue2.key }),
+            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "prose", flex: 1, minWidth: 0 }, maxLines: 1, children: issue2.title }),
+            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2", flexShrink: 0 }, children: me2 && issue2.assigneeIds.includes(me2) ? "Yours" : "Unassigned" }),
             /* @__PURE__ */ jsx13(ui18.icon, { icon: "external", style: { width: 14, height: 14, color: "text2", flexShrink: 0, opacity: 0, transition: { duration: 100 }, groupHover: { opacity: 1 } } })
           ]
         },
@@ -85354,8 +85354,8 @@ function activate() {
         ] }) : attached.map((a3) => issueView(a3.flux, a3.issue, thread)),
         attached.length || shown ? null : /* @__PURE__ */ jsxs12(ui18.box, { style: { gap: 10 }, children: [
           /* @__PURE__ */ jsxs12(ui18.box, { style: { gap: 2 }, children: [
-            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 13, fontWeight: 500 }, children: "Attach a Flux issue" }),
-            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2" }, children: "The agent in this thread will report progress to it." })
+            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "body", fontWeight: 500 }, children: "Attach a Flux issue" }),
+            /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2" }, children: "The agent in this thread will report progress to it." })
           ] }),
           /* @__PURE__ */ jsx13(ui18.search, { value: search.value, placeholder: "Search issues", onChange: (v2) => void (search.value = v2) }, "search"),
           phone ? (
@@ -85366,7 +85366,7 @@ function activate() {
                 /* @__PURE__ */ jsx13(StatusIcon, { status: i2.status, size: 16 }),
                 /* @__PURE__ */ jsxs12(ui18.box, { style: { flex: 1, minWidth: 0, gap: 2 }, children: [
                   /* @__PURE__ */ jsx13(ui18.text, { style: { fontWeight: 500 }, maxLines: 1, children: i2.title }),
-                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2" }, maxLines: 1, children: i2.key })
+                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2" }, maxLines: 1, children: i2.key })
                 ] })
               ] })
             ] }, i2.id)) })
@@ -85380,8 +85380,8 @@ function activate() {
                 const i2 = open3[n];
                 return /* @__PURE__ */ jsxs12(ui18.pressable, { label: `Attach ${i2.key} ${i2.title}`, onClick: () => attachIssue(i2, thread), style: { flexDirection: "row", gap: 8, alignItems: "center", height: 36, paddingLeft: 8, paddingRight: 8, borderRadius: "control", hover: { backgroundColor: "hover" } }, children: [
                   /* @__PURE__ */ jsx13(StatusIcon, { status: i2.status, size: 13 }),
-                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 12, color: "text2", width: 72 }, children: i2.key }),
-                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: 13, flex: 1, minWidth: 0 }, maxLines: 1, children: i2.title })
+                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "small", color: "text2", width: 72 }, children: i2.key }),
+                  /* @__PURE__ */ jsx13(ui18.text, { style: { fontSize: "body", flex: 1, minWidth: 0 }, maxLines: 1, children: i2.title })
                 ] });
               }
             },
