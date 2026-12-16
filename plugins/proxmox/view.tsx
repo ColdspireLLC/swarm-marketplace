@@ -246,7 +246,7 @@ export function usage(label: string, f: number | undefined, detail: string): Chi
 			<ui.box style={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
 				<ui.text style={{ ...faint, color: "text2" }}>{label}</ui.text>
 				<ui.spacer />
-				<ui.text style={{ fontSize: 13, fontWeight: 500 }}>{f === undefined ? "—" : `${(f * 100).toFixed(f < 0.1 ? 1 : 0)}%`}</ui.text>
+				<ui.text style={{ fontSize: "body", fontWeight: 500 }}>{f === undefined ? "—" : `${(f * 100).toFixed(f < 0.1 ? 1 : 0)}%`}</ui.text>
 			</ui.box>
 			{meter(f)}
 			<ui.text style={{ ...faint, ...line }}>{detail}</ui.text>

@@ -135,9 +135,9 @@ export function graphBones(key: string, place: GraphPlace = "column"): Child {
 	);
 }
 
-/** A row of tabs or choices, as the segmented control draws them. */
+/** A row of tabs or choices, as the segmented control draws them, its track rounded as a button. */
 export const tabBones = (count: number): Child => (
-	<ui.box style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: "full", backgroundColor: "field", alignSelf: phone.on ? "stretch" : "flex-start" }}>
+	<ui.box style={{ flexDirection: "row", gap: 2, padding: 2, borderRadius: "button", backgroundColor: "field", alignSelf: phone.on ? "stretch" : "flex-start" }}>
 		{Array.from({ length: count }, (_, i) => (
 			<ui.box key={i} style={{ flex: phone.on ? 1 : undefined, padding: "6 10", alignItems: "center" }}>{bone(phone.on ? "70%" : [52, 58, 64, 48, 44][i % 5]!, 8)}</ui.box>
 		))}
@@ -158,8 +158,8 @@ export function logBones(lines = 6): Child {
 	);
 }
 
-/** The search over a view. */
-const searchBones = (): Child => bone("100%", phone.on ? 36 : 28, { borderRadius: "full" });
+/** The search over a view, rounded as Swarm's search is. */
+const searchBones = (): Child => bone("100%", phone.on ? 36 : 28, { borderRadius: "button" });
 
 /** A view's whole shape, in the page's column, for what's read before it shows. */
 function column(children: Child, search = true): Child {
@@ -197,7 +197,7 @@ export const nodeBones = (): Child =>
 				{bone(50, 18, { borderRadius: 4 })}
 				{bone(150, 9)}
 				<ui.spacer />
-				{bone(72, 26, { borderRadius: "full" })}
+				{bone(72, 26, { borderRadius: "button" })}
 			</ui.box>,
 			tabBones(4),
 			usageBones(phone.on ? 2 : 4),
@@ -224,7 +224,7 @@ export function guestBones(): Child {
 			<ui.box style={{ flexDirection: "row", gap: 8 }}>
 				{[86, 96, 82].map((w, i) => (
 					<ui.box key={i} style={phone.on ? { flex: 1 } : undefined}>
-						{bone(phone.on ? "100%" : w, phone.on ? 36 : 28, { borderRadius: "full" })}
+						{bone(phone.on ? "100%" : w, phone.on ? 36 : 28, { borderRadius: "button" })}
 					</ui.box>
 				))}
 			</ui.box>
