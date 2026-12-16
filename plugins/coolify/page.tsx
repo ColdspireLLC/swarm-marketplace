@@ -120,8 +120,8 @@ function titleBar(title: string, count: string, ...end: Child[]): Child {
 	const c = conn();
 	return (
 		<ui.box style={{ flex: 1, minWidth: 0, height: "100%", flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: 16, paddingRight: 16 }}>
-			<ui.text style={{ fontSize: 14, fontWeight: 600, ...line }}>{title}</ui.text>
-			{count ? <ui.text style={{ fontSize: 14, color: "text3", flexShrink: 0 }}>{count}</ui.text> : null}
+			<ui.text style={{ fontSize: "prose", fontWeight: 600, ...line }}>{title}</ui.text>
+			{count ? <ui.text style={{ fontSize: "prose", color: "text3", flexShrink: 0 }}>{count}</ui.text> : null}
 			<ui.spacer />
 			{end}
 			{c ? <ui.iconButton icon="external" label="Open Coolify" href={api.baseOf(c.url)} /> : null}
@@ -143,7 +143,7 @@ function phoneHead(end: Child[]): Child {
 			{c ? end : null}
 			{c && setup ? (
 				// New app as phones' apps have their action: a plus at the bar's end.
-				<ui.pressable label="New app" tooltip="Set up a new app with an agent" onClick={() => ask(undefined, setupPrompt())} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "full", color: "text", active: { backgroundColor: "hover" } }}>
+				<ui.pressable label="New app" tooltip="Set up a new app with an agent" onClick={() => ask(undefined, setupPrompt())} style={{ width: 36, height: 36, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text", active: { backgroundColor: "hover" } }}>
 					<ui.icon icon="plus" style={{ width: 22, height: 22, color: "currentColor" }} />
 				</ui.pressable>
 			) : null}
@@ -745,7 +745,7 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 					<ui.box style={{ gap: 4 }}>
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 							<ui.icon icon={iconOf(r)} style={{ width: 18, height: 18, color: "text2" }} />
-							<ui.text style={{ fontSize: 20, fontWeight: 600, ...line }} selectable>{api.displayName(r)}</ui.text>
+							<ui.text style={{ fontSize: "display", fontWeight: 600, ...line }} selectable>{api.displayName(r)}</ui.text>
 							<ui.spacer />
 							<ui.iconButton icon="external" label="Open in Coolify" href={api.dashboardUrl(c, r, placeOf(r))} />
 							{/* A phone's bar has Back, which closes it. */}
