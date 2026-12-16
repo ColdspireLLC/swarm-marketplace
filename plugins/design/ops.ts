@@ -95,13 +95,57 @@ async function before(thread: string, w: Work, frames: string[]): Promise<store.
 	let n = openTurn.get(thread);
 	let t = n ? await store.turn(thread, n) : null;
 	if (!t || t.work !== w.id) {
-		t = await store.beginTurn(thread, w.id, lastItem.get(thread) ?? 0);
+		t = await store.beginTurn(thread, w.id, await lastItemOf(thread));
 		openTurn.set(thread, (n = t.turn));
 	}
 	watch(thread);
 	// Only the frames it touches, each once, as they were before it first did.
 	for (const id of frames) if (!t.noted.includes(id)) await store.noteBefore(t, id, await store.frame(w.id, id));
 	return t;
+}
+
+/**
+ * The thread's last item: as the plugin heard of it, else as Swarm has it (a thread's first turn on a design,
+ * whose items came before it was linked; the plugin just started). A card after no item would show at the
+ * timeline's end, below everything after it, for good.
+ */
+async function lastItemOf(thread: string): Promise<number> {
+	const heard = lastItem.get(thread);
+	if (heard) return heard;
+	try {
+		const id = (await call("Items", { thread, max: 1 })).items.at(-1)?.id ?? 0;
+		if (id > 0) lastItem.set(thread, id);
+		return id;
+	} catch {
+		return 0;
+	}
+}
+
+/**
+ * The item a turn's card comes after where it was kept without one (as a build before lastItemOf did): the
+ * thread's last item as the turn began, by its time, read a page at a time from the end. 0 where the thread is
+ * gone or has none before it.
+ */
+async function itemAt(thread: string, at: number): Promise<number> {
+	let before = 0;
+	let earliest = 0;
+	for (let page = 0; page < 25; page++) {
+		let items: { id: number; time: string }[];
+		try {
+			items = (await call("Items", { thread, max: 200, item: before })).items.filter((x): x is NonNullable<typeof x> => !!x);
+		} catch {
+			return 0;
+		}
+		if (!items.length) break;
+		for (let i = items.length - 1; i >= 0; i--) {
+			// Go's time has nanoseconds, more than every engine's Date.parse takes: milliseconds.
+			if (Date.parse(items[i]!.time.replace(/(\.\d{3})\d+/, "$1")) <= at) return items[i]!.id;
+		}
+		earliest = items[0]!.id;
+		before = earliest;
+	}
+	// Older than the pages read (a long thread's distant turn): at the earliest read, not at the end.
+	return earliest;
 }
 
 /** Notes what the turn did, and shows (or updates) its card. */
@@ -120,6 +164,9 @@ const cardKey = (m: { thread: string; turn: number }) => `${m.thread}/${m.turn}`
 export const drawing: { card: (m: CardMeta) => unknown } = { card: () => null };
 
 function showCard(meta: CardMeta) {
+	// One after no item would show at the timeline's end, below what came after it, for good: it waits for
+	// its item, which restoreCards finds by the turn's time as the plugin next starts.
+	if (meta.item <= 0) return;
 	const key = cardKey(meta);
 	const have = cards.get(key);
 	if (have) {
@@ -136,9 +183,18 @@ function showCard(meta: CardMeta) {
 	cards.delete(old);
 }
 
-/** The cards of the turns kept, as the plugin starts. */
+/** The cards of the turns kept, as the plugin starts; a turn kept without its item gets it, once, after. */
 export async function restoreCards() {
-	for (const meta of await store.turnCards()) showCard(meta);
+	const unplaced: CardMeta[] = [];
+	for (const meta of await store.turnCards()) (meta.item > 0 ? showCard(meta) : unplaced.push(meta));
+	void (async () => {
+		for (const meta of unplaced) {
+			const item = await itemAt(meta.thread, meta.at);
+			if (item <= 0) continue;
+			await store.setTurnItem(meta.thread, meta.turn, item);
+			showCard({ ...meta, item });
+		}
+	})().catch(() => {});
 }
 
 /** Puts a turn's frames back as they were before it. */
