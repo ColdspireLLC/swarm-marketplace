@@ -20,7 +20,7 @@ export const phone = { on: false };
 export const setPhone = (args: { compact?: string }) => void (phone.on = args.compact === "1");
 
 /** A card on a desktop, as the new shell's: an outline on the page, nothing filled. */
-const desktopCard: Style = { borderRadius: 12, border: "1px solid divider", overflow: "hidden" };
+const desktopCard: Style = { borderRadius: "panel", border: "1px solid divider", overflow: "hidden" };
 /** A phone's card: a shade off the page, rounded, no border, and no clip (a clip under Android's stretch costs a mask pass a frame). */
 const phoneCard: Style = { backgroundColor: "color-mix(in srgb, text 5%, transparent)", borderRadius: "panel" };
 export const card: Style = desktopCard;
