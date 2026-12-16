@@ -103,9 +103,9 @@ export function picker(o: PickerOpts): Child {
 	offer(
 		"Variables",
 		(o.vars ?? []).slice(0, 24).map((x) => (
-			<ui.pressable key={x.name} label={`var(${x.name})`} tooltip={`${x.name} · ${x.value}`} onClick={() => o.commit(`var(${x.name})`)} style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 22, paddingLeft: 3, paddingRight: 7, borderRadius: "full", backgroundColor: "field", hover: { backgroundColor: "hover" } }}>
+			<ui.pressable key={x.name} label={`var(${x.name})`} tooltip={`${x.name} · ${x.value}`} onClick={() => o.commit(`var(${x.name})`)} style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 22, paddingLeft: 3, paddingRight: 7, borderRadius: "button", backgroundColor: "field", hover: { backgroundColor: "hover" } }}>
 				{swatch(x.value, { size: 16 })}
-				<ui.text style={{ fontSize: 11, color: "text2" }}>{x.name.replace(/^--/, "")}</ui.text>
+				<ui.text style={{ fontSize: "caption", color: "text2" }}>{x.name.replace(/^--/, "")}</ui.text>
 			</ui.pressable>
 		)),
 	);
@@ -119,7 +119,7 @@ export function picker(o: PickerOpts): Child {
 			<ui.box
 				label="Saturation and brightness"
 				onPress={(p) => set(opaque({ ...hsv, s: frac(p.x, p.width), v: 1 - frac(p.y, p.height) }), p.phase)}
-				style={{ position: "relative", height: 148, borderRadius: 8, overflow: "hidden", backgroundColor: pure as never, cursor: "crosshair" }}>
+				style={{ position: "relative", height: 148, borderRadius: "control", overflow: "hidden", backgroundColor: pure as never, cursor: "crosshair" }}>
 				<ui.box style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundImage: "linear-gradient(90deg, #ffffff, rgba(255,255,255,0))", pointerEvents: "none" }} />
 				<ui.box style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundImage: "linear-gradient(180deg, rgba(0,0,0,0), #000000)", pointerEvents: "none" }} />
 				<ui.box style={{ ...knob, left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%`, backgroundColor: hex6 as never }} />
@@ -145,8 +145,8 @@ export function picker(o: PickerOpts): Child {
 			</ui.box>
 			<ui.box style={{ flexDirection: "row", gap: 6 }}>
 				<ui.box style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 8, borderRadius: "control", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider" }}>
-					<ui.text style={{ fontSize: 11, color: "text3" }}>#</ui.text>
-					<ui.field key={`${o.key}-hex-${hex6}`} value={hsv.a === 0 && !parse(o.value)?.a ? "" : hex6.slice(1)} placeholder="Hex" selectOnFocus onSubmit={typed} style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: 12, backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" }} />
+					<ui.text style={{ fontSize: "caption", color: "text3" }}>#</ui.text>
+					<ui.field key={`${o.key}-hex-${hex6}`} value={hsv.a === 0 && !parse(o.value)?.a ? "" : hex6.slice(1)} placeholder="Hex" selectOnFocus onSubmit={typed} style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: "small", backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" }} />
 				</ui.box>
 				<ui.box style={{ width: 64, flexDirection: "row", alignItems: "center", gap: 2, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider" }}>
 					<ui.field
@@ -158,9 +158,9 @@ export function picker(o: PickerOpts): Child {
 							const n = parseFloat(t);
 							if (Number.isFinite(n)) set({ ...opaque(hsv), a: Math.min(1, Math.max(0, n / 100)) }, "up");
 						}}
-						style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: 12, backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" }}
+						style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: "small", backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" }}
 					/>
-					<ui.text style={{ fontSize: 11, color: "text3" }}>%</ui.text>
+					<ui.text style={{ fontSize: "caption", color: "text3" }}>%</ui.text>
 				</ui.box>
 			</ui.box>
 			{swatches}
@@ -258,8 +258,8 @@ export function gradientEditor(o: GradientOpts): Child {
 				{g.kind === "linear" ? (
 					<ui.box style={{ width: 76, flexDirection: "row", alignItems: "center", gap: 4, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider" }} tooltip="Angle">
 						<ui.icon icon="icons/rotate.svg" style={{ width: 12, height: 12, color: "text3" }} />
-						<ui.field key={`${o.key}-angle-${g.angle}`} value={String(g.angle)} placeholder="Angle" selectOnFocus onSubmit={(t) => Number.isFinite(parseFloat(t)) && keep({ ...g, angle: ((Math.round(parseFloat(t)) % 360) + 360) % 360 }, "up")} style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: 12, backgroundColor: "transparent", boxShadow: "none" }} />
-						<ui.text style={{ fontSize: 11, color: "text3" }}>°</ui.text>
+						<ui.field key={`${o.key}-angle-${g.angle}`} value={String(g.angle)} placeholder="Angle" selectOnFocus onSubmit={(t) => Number.isFinite(parseFloat(t)) && keep({ ...g, angle: ((Math.round(parseFloat(t)) % 360) + 360) % 360 }, "up")} style={{ flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: "small", backgroundColor: "transparent", boxShadow: "none" }} />
+						<ui.text style={{ fontSize: "caption", color: "text3" }}>°</ui.text>
 					</ui.box>
 				) : null}
 				{g.kind === "linear" ? iconPress("icons/rotate.svg", "Turn it 90°", () => keep({ ...g, angle: (g.angle + 90) % 360 }, "up"), { size: 28 }) : null}

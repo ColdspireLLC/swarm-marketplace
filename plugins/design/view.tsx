@@ -59,7 +59,7 @@ function title(w: Work, v: View, o: Place): Child {
 							if (t.trim()) await store.rename(w.id, t);
 						})
 					}
-					style={{ height: 28, fontSize: 13 }}
+					style={{ height: 28, fontSize: "body" }}
 				/>
 			</ui.box>
 		);
@@ -69,9 +69,9 @@ function title(w: Work, v: View, o: Place): Child {
 		.filter((x) => x.id !== w.id)
 		.slice(0, 12);
 	return (
-		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "full", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+		<ui.menu key="title" label={`${w.title}: rename it, or show another design`} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "button", flexShrink: 1, minWidth: 0, hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
 			<ui.icon icon="brush" style={{ width: 14, height: 14, color: "text2", flexShrink: 0 }} />
-			<ui.text style={{ fontSize: 13, fontWeight: 600, ...line }}>{w.title}</ui.text>
+			<ui.text style={{ fontSize: "body", fontWeight: 600, ...line }}>{w.title}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
 			<ui.item label="Rename…" icon="pencil" onClick={() => void (v.renaming = true)} />
 			{o.thread ? <ui.item label="Open full size" icon="maximize" href={`swarm://plugin/design/w/${w.id}`} /> : null}
@@ -125,8 +125,8 @@ function floaters(s: Session): Child[] {
 		<ui.box key="zoom" style={{ position: "absolute", right: 12, top: 12, pointerEvents: "none" }}>
 			<ui.box style={{ ...floating, padding: 3, gap: 0 }}>
 				{iconPress("icons/minus.svg", "Zoom out", () => act(() => zoom(s, "out")), { size: 26 })}
-				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "full", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
-					<ui.text style={{ fontSize: 12, fontWeight: 500, color: "text2", fontVariantNumeric: "tabular-nums" }}>{`${Math.round(s.zoom * 100)}%`}</ui.text>
+				<ui.menu label={`Zoom: ${Math.round(s.zoom * 100)}%`} style={{ height: 26, minWidth: 46, paddingLeft: 6, paddingRight: 6, alignItems: "center", justifyContent: "center", borderRadius: "button", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
+					<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text2", fontVariantNumeric: "tabular-nums" }}>{`${Math.round(s.zoom * 100)}%`}</ui.text>
 					<ui.item label="Fit the design" shortcut="1" onClick={() => act(() => zoom(s, "fit"))} />
 					<ui.item label="Fit the selection's frame" shortcut="2" onClick={() => act(() => zoom(s, "selection"))} />
 					<ui.item label="100%" shortcut="0" onClick={() => act(() => zoom(s, "100"))} />
@@ -151,9 +151,9 @@ function heavy(w: Work, page: string): Child {
 	if (!text) return null;
 	return (
 		<ui.box key="heavy" style={{ position: "absolute", left: 12, top: 12, maxWidth: "60%", pointerEvents: "none" }}>
-			<ui.box tooltip={text} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 8, backgroundColor: "amberSoft", boxShadow: "0 0 0 1px border" }}>
+			<ui.box tooltip={text} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: "panel", backgroundColor: "amberSoft", boxShadow: "0 0 0 1px border" }}>
 				<ui.icon icon="alert" tone="amber" style={{ width: 14, height: 14, flexShrink: 0 }} />
-				<ui.text style={{ fontSize: 12, ...line }}>{text}</ui.text>
+				<ui.text style={{ fontSize: "small", ...line }}>{text}</ui.text>
 			</ui.box>
 		</ui.box>
 	);
@@ -296,18 +296,18 @@ export function panel(thread: string): Child {
 				<ui.box style={{ alignItems: "center", gap: 6 }}>
 					{emptyTile("brush")}
 					<ui.text style={{ fontWeight: 600 }}>No design in this thread yet</ui.text>
-					<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 340, fontSize: 13 }}>Ask the agent for one: type /design and what to draw. It draws frames here, which you select, comment on and edit.</ui.text>
+					<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 340, fontSize: "body" }}>Ask the agent for one: type /design and what to draw. It draws frames here, which you select, comment on and edit.</ui.text>
 				</ui.box>
 				<ui.box style={{ flexDirection: "row", justifyContent: "center", alignSelf: "stretch" }}>
 					<ui.button label="New design" icon="plus" kind="secondary" onClick={() => act(() => ops.create(thread, { title: "" }))} />
 				</ui.box>
 				{recent.length ? (
 					<ui.box style={{ alignSelf: "stretch", gap: 2, marginTop: 4 }}>
-						<ui.text style={{ fontSize: 12, fontWeight: 600, color: "text2", padding: "0 8px 4px" }}>Or show one from the library</ui.text>
+						<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2", padding: "0 8px 4px" }}>Or show one from the library</ui.text>
 						{recent.map((x) => (
 							<ui.pressable key={x.id} label={`Show ${x.title}`} onClick={() => act(() => store.link(thread, x.id))} style={{ flexDirection: "row", gap: 8, height: 32, padding: "0 8px", borderRadius: "control", justifyContent: "flex-start", hover: { backgroundColor: "hover" } }}>
 								<ui.icon icon="brush" style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} />
-								<ui.text style={{ flex: 1, fontSize: 13, ...line }}>{x.title}</ui.text>
+								<ui.text style={{ flex: 1, fontSize: "body", ...line }}>{x.title}</ui.text>
 								<ui.text style={small}>{ago(x.updated)}</ui.text>
 							</ui.pressable>
 						))}
@@ -368,7 +368,7 @@ export function turnCard(m: { thread: string; turn: number; work: string; create
 	return (
 		<ui.card title={w.title} icon="brush">
 			<ui.box style={{ gap: 10 }}>
-				<ui.text style={{ color: "text2", fontSize: 13 }}>{m.restored ? `${did} · restored to before this turn` : did}</ui.text>
+				<ui.text style={{ color: "text2", fontSize: "body" }}>{m.restored ? `${did} · restored to before this turn` : did}</ui.text>
 				{shown.length ? (
 					<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
 						{shown.map((id) => {
@@ -381,7 +381,7 @@ export function turnCard(m: { thread: string; turn: number; work: string; create
 						})}
 						{more > 0 ? (
 							<ui.box style={{ ...tile, width: 56, alignItems: "center", justifyContent: "center" }}>
-								<ui.text style={{ color: "text2", fontSize: 13 }}>{`+${more}`}</ui.text>
+								<ui.text style={{ color: "text2", fontSize: "body" }}>{`+${more}`}</ui.text>
 							</ui.box>
 						) : null}
 					</ui.box>
@@ -421,10 +421,10 @@ function workCard(w: Work): Child {
 			</ui.pressable>
 			<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 4, padding: "9px 6px 10px 12px" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 1 }}>
-					<ui.text style={{ fontSize: 13, fontWeight: 500, ...line }}>{w.title}</ui.text>
+					<ui.text style={{ fontSize: "body", fontWeight: 500, ...line }}>{w.title}</ui.text>
 					<ui.text style={{ ...small, ...line }}>{`${w.frames.length} frame${w.frames.length === 1 ? "" : "s"} · ${ago(w.updated)}${w.open ? ` · ${w.open} open comment${w.open === 1 ? "" : "s"}` : ""}`}</ui.text>
 				</ui.box>
-				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for ${w.title}`} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text3", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" size="sm" />
 					<ui.item label="Open" icon="maximize" href={`swarm://plugin/design/w/${w.id}`} />
 					<ui.item label="Duplicate" icon="copy" onClick={() => act(() => store.duplicate(w.id))} />
@@ -460,7 +460,7 @@ function pageHead(w: Work | undefined): Child {
 	if (!w) {
 		return (
 			<ui.box style={bar}>
-				<ui.text style={{ fontSize: 14, fontWeight: 600, ...line }}>Design</ui.text>
+				<ui.text style={{ fontSize: "prose", fontWeight: 600, ...line }}>Design</ui.text>
 				<ui.box style={{ flex: 1 }} />
 				{iconPress("plus", "New design", startDesign)}
 			</ui.box>
@@ -470,10 +470,10 @@ function pageHead(w: Work | undefined): Child {
 	const s = peek(w.id);
 	return (
 		<ui.box style={{ ...bar, paddingLeft: 10, paddingRight: 10 }}>
-			<ui.pressable label="Library" href="swarm://plugin/design/" style={{ height: 28, paddingLeft: 6, paddingRight: 6, borderRadius: "full", flexShrink: 0, hover: { backgroundColor: "hover" } }}>
-				<ui.text style={{ fontSize: 14, fontWeight: 600, color: "text2", groupHover: { color: "text" } }}>Design</ui.text>
+			<ui.pressable label="Library" href="swarm://plugin/design/" style={{ height: 28, paddingLeft: 6, paddingRight: 6, borderRadius: "button", flexShrink: 0, hover: { backgroundColor: "hover" } }}>
+				<ui.text style={{ fontSize: "prose", fontWeight: 600, color: "text2", groupHover: { color: "text" } }}>Design</ui.text>
 			</ui.pressable>
-			<ui.text style={{ fontSize: 14, color: "text3", flexShrink: 0 }}>/</ui.text>
+			<ui.text style={{ fontSize: "prose", color: "text3", flexShrink: 0 }}>/</ui.text>
 			{title(w, v, { thread: "", wide: true })}
 			<ui.box style={{ flex: 1 }} />
 			<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>
@@ -520,7 +520,7 @@ export function page(path: string, slot: string, compact = false): Child {
 						{query || archived ? null : (
 							<ui.pressable key="new" label="New design" onClick={startDesign} style={{ ...cardWidth, height: 96, media: [{ minWidth: WIDE_LIST, style: { width: CARD, height: 158 + 56 } }], borderRadius: "card", border: "1px dashed borderStrong", gap: 8, flexDirection: "column", alignItems: "center", justifyContent: "center", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 								<ui.icon icon="plus" style={{ color: "currentColor" }} />
-								<ui.text style={{ fontSize: 13, fontWeight: 500, color: "currentColor" }}>New design</ui.text>
+								<ui.text style={{ fontSize: "body", fontWeight: 500, color: "currentColor" }}>New design</ui.text>
 								{any ? null : <ui.text style={{ ...small, textAlign: "center", maxWidth: 190, flexShrink: 1 }}>Or type /design in a thread, and the agent draws it</ui.text>}
 							</ui.pressable>
 						)}
