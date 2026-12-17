@@ -4,7 +4,7 @@ import { ui, type Child, type IconName, type Style } from "swarm";
 import { directory, dispatch, propose } from "./requests";
 import { history } from "./work";
 import { read, type Profile, type Team } from "./team";
-import { enhancedUI, avatar, mark } from "./avatar";
+import { enhancedUI, avatar, portraitMark } from "./avatar";
 import { editsAllowed } from "./bindings";
 
 export const go = (path: string, title?: string, replace = false) => ui.navTo("buds", path, { title, replace });
@@ -74,12 +74,16 @@ function indicator(shape: string) {
 	return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14">' + shape + "</svg>");
 }
 const dot = indicator('<circle cx="7" cy="7" r="3.5" fill="#a6a6a6"/>');
-const diamond = indicator('<path d="M7 1 13 7 7 13 1 7Z" fill="#b87a00"/>');
+const diamond = indicator(
+	'<circle cx="7" cy="7" r="7" fill="#b87a00" opacity="0.12"/><path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill="#b87a00"/>',
+);
 const activeDot = indicator('<circle cx="7" cy="7" r="4" fill="#1489d0"/>');
 export function age(updated: number) {
 	const mins = Math.floor((Date.now() - updated) / 60000);
 	return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
+// Older hosts keep their standard title, search field and section list.
+export const sidebarControls = ui.format >= 39;
 export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 	const result: Parameters<typeof ui.navItems>[1] = [];
 	const active = new Map<string, string>();
@@ -102,12 +106,17 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 		const detail =
 			needs?.label ||
 			working?.label ||
-			(ready ? "Ready for review" : j.stage) ||
+			(ready
+				? group.some((q) => /^(write|writing|draft|compose)\b/i.test(q.focus || ""))
+					? "Draft ready for review"
+					: "Ready for review"
+				: j.stage) ||
 			who + (group.length > 1 ? " + " + (group.length - 1) : "");
 		result.push({
 			id: key,
 			path: key,
 			section: "Recent requests",
+			...(sidebarControls ? { minHeight: 52 } : {}),
 			title: label(j).split("\n")[0],
 			detail: enhancedUI ? detail : undefined,
 			mark: needs || ready ? diamond : working ? activeDot : dot,
@@ -123,19 +132,20 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 			path: key,
 			section: "Team",
 			title: p.name,
-			mark: mark(p),
+			mark: portraitMark(p),
 			markSize: enhancedUI ? 32 : undefined,
+			...(sidebarControls ? { minHeight: 42 } : {}),
 			initial: p.name.slice(0, 1),
 			badge: (active.get(sid(p)) || String(p.role || "")).slice(0, 19),
 		});
 	}
 	for (const [id, title, icon] of [
 		["activity", "Activity", "bell"],
-		["access", "Tools and access", "sliders"],
+		["access", "Tools and access", "settings"],
 		["memory", "Team memory", "brain"],
 		["routines", "Routines", "clock"],
 	] as const)
-		result.push({ id, title, icon, path: id, section: "Workspace" });
+		result.push({ id, title, icon, path: id, ...(sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" }) });
 	return result;
 }
 export const session = {
@@ -417,7 +427,7 @@ export function home(t: Team, compact: boolean) {
 							{all
 								.filter((p) => !picked.includes(sid(p)))
 								.map((p) => (
-									<ui.item key={sid(p)} mark={mark(p)} label={p.name} detail={String(p.role || "")} onClick={() => toggle(p)} />
+									<ui.item key={sid(p)} mark={portraitMark(p)} label={p.name} detail={String(p.role || "")} onClick={() => toggle(p)} />
 								))}
 						</ui.menu>
 					) : null}

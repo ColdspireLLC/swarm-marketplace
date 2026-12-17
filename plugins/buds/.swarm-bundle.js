@@ -2309,6 +2309,9 @@ var draw = painter();
 // artwork.txt
 var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "16pnhft": "artwork/21-leftFlipper.png",\n  "x88auk": "artwork/21-rightFlipper.png",\n  "tile21": "artwork/21-tile.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "Winter": "artwork/Winter-tile.png"\n}\n';
 
+// presets.txt
+var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
+
 // avatar.tsx
 import { jsx as jsx2, jsxs as jsxs2 } from "swarm/jsx-runtime";
 var enhancedUI = ui6.format >= 38;
@@ -2338,6 +2341,14 @@ function picture2(p, mode, split, part = "") {
     cache.set(key5, layers);
   }
   return layers;
+}
+var tiles = new Map(JSON.parse(presets_default).map((p) => [p.shape, p]));
+function portraitMark(p) {
+  const preset = tiles.get(p.shape);
+  if (enhancedUI && preset && picture2(p, 0, false)[0][1] === picture2(preset, 0, false)[0][1]) {
+    return images["tile" + p.shape];
+  }
+  return mark(p);
 }
 function mark(p) {
   const src = picture2(p, 0, false)[0][1];
@@ -2393,7 +2404,18 @@ var rhythms = {
   Mischievous: [1.1, 5, 0.026]
 };
 function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
-  if (!motion && !mode && size < 54) return /* @__PURE__ */ jsx2(ui6.image, { src: mark(p), alt: p.name, style: { width: size, height: size, flexShrink: 0 } });
+  if (!motion && !mode && size < 54) {
+    const src = portraitMark(p);
+    return /* @__PURE__ */ jsx2(
+      ui6.image,
+      {
+        src,
+        preview: src.startsWith("artwork/") ? mark(p) : void 0,
+        alt: p.name,
+        style: { width: size, height: size, flexShrink: 0 }
+      }
+    );
+  }
   const layers = picture2(p, mode, size >= 54 || motion && size >= 42);
   const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
   const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;
@@ -3045,12 +3067,15 @@ function indicator(shape) {
   return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14">' + shape + "</svg>");
 }
 var dot = indicator('<circle cx="7" cy="7" r="3.5" fill="#a6a6a6"/>');
-var diamond = indicator('<path d="M7 1 13 7 7 13 1 7Z" fill="#b87a00"/>');
+var diamond = indicator(
+  '<circle cx="7" cy="7" r="7" fill="#b87a00" opacity="0.12"/><path d="M7 1.5 12.5 7 7 12.5 1.5 7Z" fill="#b87a00"/>'
+);
 var activeDot = indicator('<circle cx="7" cy="7" r="4" fill="#1489d0"/>');
 function age(updated) {
   const mins = Math.floor((Date.now() - updated) / 6e4);
   return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
+var sidebarControls = ui9.format >= 39;
 function nav(t) {
   const result = [];
   const active = /* @__PURE__ */ new Map();
@@ -3069,11 +3094,12 @@ function nav(t) {
     const lead2 = group.find((q) => q.thread === q.leadThread) || j;
     const who = t.profiles.find((q) => q.id === lead2.bud)?.name || "";
     const ready2 = j.stage === "Recap ready" && !working;
-    const detail = needs?.label || working?.label || (ready2 ? "Ready for review" : j.stage) || who + (group.length > 1 ? " + " + (group.length - 1) : "");
+    const detail = needs?.label || working?.label || (ready2 ? group.some((q) => /^(write|writing|draft|compose)\b/i.test(q.focus || "")) ? "Draft ready for review" : "Ready for review" : j.stage) || who + (group.length > 1 ? " + " + (group.length - 1) : "");
     result.push({
       id: key5,
       path: key5,
       section: "Recent requests",
+      ...sidebarControls ? { minHeight: 52 } : {},
       title: label(j).split("\n")[0],
       detail: enhancedUI ? detail : void 0,
       mark: needs || ready2 ? diamond : working ? activeDot : dot,
@@ -3089,19 +3115,20 @@ function nav(t) {
       path: key5,
       section: "Team",
       title: p.name,
-      mark: mark(p),
+      mark: portraitMark(p),
       markSize: enhancedUI ? 32 : void 0,
+      ...sidebarControls ? { minHeight: 42 } : {},
       initial: p.name.slice(0, 1),
       badge: (active.get(sid(p)) || String(p.role || "")).slice(0, 19)
     });
   }
   for (const [id, title, icon] of [
     ["activity", "Activity", "bell"],
-    ["access", "Tools and access", "sliders"],
+    ["access", "Tools and access", "settings"],
     ["memory", "Team memory", "brain"],
     ["routines", "Routines", "clock"]
   ])
-    result.push({ id, title, icon, path: id, section: "Workspace" });
+    result.push({ id, title, icon, path: id, ...sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" } });
   return result;
 }
 var session = {
@@ -3328,7 +3355,7 @@ function home(t, compact) {
             },
             sid(p)
           )),
-          people.length < Math.min(4, all.length) ? /* @__PURE__ */ jsx5(ui9.menu, { label: "", tooltip: "Add teammate", kind: "ghost", icon: "at", children: all.filter((p) => !picked.includes(sid(p))).map((p) => /* @__PURE__ */ jsx5(ui9.item, { mark: mark(p), label: p.name, detail: String(p.role || ""), onClick: () => toggle(p) }, sid(p))) }) : null,
+          people.length < Math.min(4, all.length) ? /* @__PURE__ */ jsx5(ui9.menu, { label: "", tooltip: "Add teammate", kind: "ghost", icon: "at", children: all.filter((p) => !picked.includes(sid(p))).map((p) => /* @__PURE__ */ jsx5(ui9.item, { mark: portraitMark(p), label: p.name, detail: String(p.role || ""), onClick: () => toggle(p) }, sid(p))) }) : null,
           paperclip(draft, session.pending),
           canBranch ? /* @__PURE__ */ jsxs5(ui9.menu, { label: "", tooltip: "Worktree options", kind: "ghost", icon: "branch", children: [
             /* @__PURE__ */ jsx5(
@@ -3527,9 +3554,6 @@ function assignment(t) {
 
 // customize.tsx
 import { ui as ui10 } from "swarm";
-
-// presets.txt
-var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
 
 // seasonal.txt
 var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  }\n]\n';
@@ -5976,7 +6000,7 @@ function room(id, t, compact) {
         /* @__PURE__ */ jsx9(ui13.row, { justify: "end", children: /* @__PURE__ */ jsxs9(
           ui13.box,
           {
-            style: { maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 9, paddingBottom: 9 },
+            style: { maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 10, paddingBottom: 10 },
             children: [
               "imageCount" in m && m.imageCount ? /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s1", children: [
                 /* @__PURE__ */ jsx9(ui13.icon, { icon: "paperclip" }),
@@ -6187,8 +6211,8 @@ function room(id, t, compact) {
       style: {
         width: compact ? "100%" : 316,
         padding: 24,
-        paddingTop: 14,
-        gap: 14,
+        paddingTop: 20,
+        gap: 15,
         backgroundColor: "raised",
         media: [{ maxWidth: 780, style: s.details === true ? { width: "100%" } : { display: "none" } }],
         overflowY: "auto",
@@ -6224,12 +6248,12 @@ function room(id, t, compact) {
                     style: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }
                   }
                 ),
-                /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(captain) + " thread", onClick: () => ui13.openThread(captain.thread), children: avatar(find2(captain), 58, captain.running ? captain.mode : 0, captain.running) }),
+                /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(captain) + " thread", onClick: () => ui13.openThread(captain.thread), children: avatar(find2(captain), 62, captain.running ? captain.mode : 0, captain.running) }),
                 /* @__PURE__ */ jsx9(ui13.text, { weight: 550, size: "small", maxLines: 1, children: name(captain) }),
-                peers.length ? /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 17, backgroundColor: "borderStrong" } }) : null,
-                peers.length > 1 ? /* @__PURE__ */ jsx9(ui13.box, { style: { height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "borderStrong" } }) : null,
+                peers.length ? /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 21, backgroundColor: "borderStrong" } }) : null,
+                peers.length > 1 ? /* @__PURE__ */ jsx9(ui13.box, { style: { height: 1, width: `${100 - 100 / peers.length}%`, backgroundColor: "borderStrong" } }) : null,
                 /* @__PURE__ */ jsx9(ui13.row, { style: { width: "100%" }, children: peers.map((q) => /* @__PURE__ */ jsxs9(ui13.column, { align: "center", style: { flex: 1, minWidth: 0 }, children: [
-                  /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 17, backgroundColor: "borderStrong" } }),
+                  /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 21, backgroundColor: "borderStrong" } }),
                   find2(q) ? /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(q) + " thread", onClick: () => ui13.openThread(q.thread), children: avatar(find2(q), 41, q.running ? q.mode : 0, q.running) }) : null,
                   /* @__PURE__ */ jsx9(ui13.text, { maxLines: 1, size: "small", children: name(q) })
                 ] }, q.thread)) })
@@ -6238,7 +6262,7 @@ function room(id, t, compact) {
           ),
           /* @__PURE__ */ jsx9(ui13.divider, {})
         ] }) : null,
-        /* @__PURE__ */ jsxs9(ui13.row, { align: "center", children: [
+        /* @__PURE__ */ jsxs9(ui13.row, { align: "center", style: { marginTop: captain ? 8 : 0 }, children: [
           /* @__PURE__ */ jsx9(ui13.text, { weight: 600, style: { fontSize: 15 }, children: "Work threads" }),
           /* @__PURE__ */ jsx9(ui13.spacer, {}),
           /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: ordered.filter((r) => available(r) && r.complete).length + " of " + ordered.length + " done" })
@@ -6260,7 +6284,7 @@ function room(id, t, compact) {
                       tone: done ? "green" : r.mode === 6 ? "amber" : "muted"
                     }
                   ),
-                  /* @__PURE__ */ jsxs9(ui13.column, { style: { flex: 1, minWidth: 0, gap: 3 }, children: [
+                  /* @__PURE__ */ jsxs9(ui13.column, { style: { flex: 1, minWidth: 0, gap: 4 }, children: [
                     /* @__PURE__ */ jsx9(ui13.text, { maxLines: 2, weight: 550, children: r.focus || name(r) }),
                     /* @__PURE__ */ jsx9(ui13.text, { maxLines: 2, size: "small", tone: "muted", children: !available(r) ? "Unavailable" : done ? name(r) : name(r) + " · " + r.label }),
                     !done && r.progress ? /* @__PURE__ */ jsx9(ui13.text, { size: "small", tone: "muted", children: r.progress }) : null
@@ -6285,6 +6309,7 @@ function room(id, t, compact) {
             style: {
               flexDirection: "row",
               alignItems: "center",
+              marginTop: 4,
               gap: 8,
               padding: 4,
               borderRadius: "button",
@@ -6370,7 +6395,7 @@ function room(id, t, compact) {
           media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : void 0
         },
         children: [
-          /* @__PURE__ */ jsx9(ui13.column, { style: { flex: 1, overflowY: "auto", padding: 20, minHeight: 0, alignItems: "center" }, children: /* @__PURE__ */ jsxs9(ui13.column, { style: { width: "100%", maxWidth: 708, gap: 27 }, children: [
+          /* @__PURE__ */ jsx9(ui13.column, { style: { flex: 1, overflowY: "auto", padding: 20, paddingTop: 26, minHeight: 0, alignItems: "center" }, children: /* @__PURE__ */ jsxs9(ui13.column, { style: { width: "100%", maxWidth: 704, gap: 24 }, children: [
             rows.some((r) => !available(r) || r.earlier || r.limited) ? /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "Showing recent work. Open the original threads for full history." }) : null,
             posts,
             !showDetails ? listFiles : null,
@@ -6472,7 +6497,7 @@ function room(id, t, compact) {
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ jsx9(ui13.menu, { icon: "at", label: "", kind: "ghost", tooltip: "Mention a teammate", children: replying.map((r) => /* @__PURE__ */ jsx9(ui13.item, { label: name(r), mark: mark(find2(r)), onClick: () => mention(r) }, r.thread)) }),
+                  /* @__PURE__ */ jsx9(ui13.menu, { icon: "at", label: "", kind: "ghost", tooltip: "Mention a teammate", children: replying.map((r) => /* @__PURE__ */ jsx9(ui13.item, { label: name(r), mark: portraitMark(find2(r)), onClick: () => mention(r) }, r.thread)) }),
                   paperclip(s, session.pending),
                   /* @__PURE__ */ jsx9(ui13.spacer, {}),
                   sendButton("Send", send, !s.text.trim() || session.pending || s.target === "changed")
@@ -6547,27 +6572,54 @@ function activate() {
     title: "Buds",
     icon: "bot",
     search: "Search Buds",
+    ...sidebarControls ? { searchButton: true, sideTitle: true } : {},
     items: nav(read()),
     side: true,
     sections: true,
     fill: true,
     bare: true,
     render: ({ args }) => {
+      if (args.slot === "sideTitle")
+        return /* @__PURE__ */ jsxs10(
+          ui14.menu,
+          {
+            label: "Buds menu",
+            style: {
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              height: 32,
+              paddingLeft: 6,
+              paddingRight: 6,
+              borderRadius: "button",
+              hover: { backgroundColor: "hover" }
+            },
+            children: [
+              /* @__PURE__ */ jsx10(ui14.text, { weight: 600, style: { fontSize: 15 }, children: "Buds" }),
+              /* @__PURE__ */ jsx10(ui14.icon, { icon: "chevron-down", tone: "muted", size: "sm" }),
+              /* @__PURE__ */ jsx10(ui14.item, { label: "Manage team", icon: "users", onClick: () => go("team", "Your team") }),
+              /* @__PURE__ */ jsx10(ui14.item, { label: "Add Bud", icon: "plus", onClick: () => go("add", "Add Bud") }),
+              /* @__PURE__ */ jsx10(ui14.item, { label: "Play together", icon: "play", onClick: () => go("play", "Play together") }),
+              /* @__PURE__ */ jsx10(ui14.item, { label: "Backups", icon: "database", onClick: () => go("backups", "Backups") }),
+              /* @__PURE__ */ jsx10(ui14.item, { label: "Get started", icon: "help", onClick: () => go("welcome", "Get started") })
+            ]
+          }
+        );
       if (args.slot === "side")
         return /* @__PURE__ */ jsx10(
           ui14.iconButton,
           {
             icon: "compose",
             label: "New request",
-            style: { backgroundColor: "raised", borderRadius: 9, width: 32, height: 32 },
+            style: { backgroundColor: "raised", borderRadius: 9, width: 34, height: 34 },
             onClick: () => go("new", "New request")
           }
         );
       if (args.slot === "section")
-        return args.section === "Team" ? /* @__PURE__ */ jsxs10(ui14.row, { gap: "s1", align: "center", children: [
-          /* @__PURE__ */ jsx10(ui14.iconButton, { icon: "users", label: "Manage team", onClick: () => go("team", "Your team") }),
+        return args.section === "Team" ? /* @__PURE__ */ jsxs10(ui14.row, { gap: "s1", align: "center", style: sidebarControls ? { height: 33 } : void 0, children: [
+          !sidebarControls ? /* @__PURE__ */ jsx10(ui14.iconButton, { icon: "users", label: "Manage team", onClick: () => go("team", "Your team") }) : null,
           /* @__PURE__ */ jsx10(ui14.iconButton, { icon: "plus", label: "Add teammate", onClick: () => go("add", "Add Bud") })
-        ] }) : null;
+        ] }) : sidebarControls ? /* @__PURE__ */ jsx10(ui14.box, { style: { height: 33 } }) : null;
       const path = args.path || "new", compact = args.compact === "1", t = read();
       const [view, id] = path.split("/");
       const selected = t.profiles.find((p) => p.id === id);

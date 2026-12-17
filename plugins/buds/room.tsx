@@ -7,7 +7,7 @@ import { post, stopWork, synthesize, follow } from "./requests";
 import { connections, receipts } from "./delivery";
 import { history, review } from "./work";
 import { type Team } from "./team";
-import { enhancedUI, mark, avatar } from "./avatar";
+import { enhancedUI, portraitMark, avatar } from "./avatar";
 import { go, sendButton, panel, page, prepare, sid, options, started, session, run, label, leadOf } from "./workspace";
 
 type Result = Awaited<ReturnType<typeof conversation>>;
@@ -691,7 +691,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			posts.push(
 				<ui.row justify="end">
 					<ui.box
-						style={{ maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 9, paddingBottom: 9 }}
+						style={{ maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 10, paddingBottom: 10 }}
 					>
 						{"imageCount" in m && m.imageCount ? (
 							<ui.row align="center" gap="s1">
@@ -940,8 +940,8 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			style={{
 				width: compact ? "100%" : 316,
 				padding: 24,
-				paddingTop: 14,
-				gap: 14,
+				paddingTop: 20,
+				gap: 15,
 				backgroundColor: "raised",
 				media: [{ maxWidth: 780, style: s.details === true ? { width: "100%" } : { display: "none" } }],
 				overflowY: "auto",
@@ -973,19 +973,19 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }}
 						/>
 						<ui.pressable label={"Open " + name(captain) + " thread"} onClick={() => ui.openThread(captain.thread)}>
-							{avatar(find(captain)!, 58, captain.running ? captain.mode : 0, captain.running)}
+							{avatar(find(captain)!, 62, captain.running ? captain.mode : 0, captain.running)}
 						</ui.pressable>
 						<ui.text weight={550} size="small" maxLines={1}>
 							{name(captain)}
 						</ui.text>
-						{peers.length ? <ui.box style={{ width: 1, height: 17, backgroundColor: "borderStrong" }} /> : null}
+						{peers.length ? <ui.box style={{ width: 1, height: 21, backgroundColor: "borderStrong" }} /> : null}
 						{peers.length > 1 ? (
-							<ui.box style={{ height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "borderStrong" }} />
+							<ui.box style={{ height: 1, width: `${100 - 100 / peers.length}%`, backgroundColor: "borderStrong" }} />
 						) : null}
 						<ui.row style={{ width: "100%" }}>
 							{peers.map((q) => (
 								<ui.column key={q.thread} align="center" style={{ flex: 1, minWidth: 0 }}>
-									<ui.box style={{ width: 1, height: 17, backgroundColor: "borderStrong" }} />
+									<ui.box style={{ width: 1, height: 21, backgroundColor: "borderStrong" }} />
 									{find(q) ? (
 										<ui.pressable label={"Open " + name(q) + " thread"} onClick={() => ui.openThread(q.thread)}>
 											{avatar(find(q)!, 41, q.running ? q.mode : 0, q.running)}
@@ -1001,7 +1001,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 					<ui.divider />
 				</>
 			) : null}
-			<ui.row align="center">
+			<ui.row align="center" style={{ marginTop: captain ? 8 : 0 }}>
 				<ui.text weight={600} style={{ fontSize: 15 }}>
 					Work threads
 				</ui.text>
@@ -1024,7 +1024,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									icon={done ? "check-circle" : r.mode === 6 || !available(r) ? "alert-circle" : "clock"}
 									tone={done ? "green" : r.mode === 6 ? "amber" : "muted"}
 								/>
-								<ui.column style={{ flex: 1, minWidth: 0, gap: 3 }}>
+								<ui.column style={{ flex: 1, minWidth: 0, gap: 4 }}>
 									<ui.text maxLines={2} weight={550}>
 										{r.focus || name(r)}
 									</ui.text>
@@ -1057,6 +1057,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				style={{
 					flexDirection: "row",
 					alignItems: "center",
+					marginTop: 4,
 					gap: 8,
 					padding: 4,
 					borderRadius: "button",
@@ -1160,8 +1161,8 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : undefined,
 						}}
 					>
-						<ui.column style={{ flex: 1, overflowY: "auto", padding: 20, minHeight: 0, alignItems: "center" }}>
-							<ui.column style={{ width: "100%", maxWidth: 708, gap: 27 }}>
+						<ui.column style={{ flex: 1, overflowY: "auto", padding: 20, paddingTop: 26, minHeight: 0, alignItems: "center" }}>
+							<ui.column style={{ width: "100%", maxWidth: 704, gap: 24 }}>
 								{rows.some((r) => !available(r) || r.earlier || r.limited) ? (
 									<ui.text tone="muted">Showing recent work. Open the original threads for full history.</ui.text>
 								) : null}
@@ -1261,7 +1262,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									</ui.row>
 									<ui.menu icon="at" label="" kind="ghost" tooltip="Mention a teammate">
 										{replying.map((r) => (
-											<ui.item key={r.thread} label={name(r)} mark={mark(find(r)!)} onClick={() => mention(r)} />
+											<ui.item key={r.thread} label={name(r)} mark={portraitMark(find(r)!)} onClick={() => mention(r)} />
 										))}
 									</ui.menu>
 									{paperclip(s, session.pending)}

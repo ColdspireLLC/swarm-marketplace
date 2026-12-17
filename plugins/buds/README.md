@@ -12,6 +12,8 @@ Start with **Create a Bud** or choose a single starter template. Edit its name, 
 
 Opening **Buds** in the rail switches Swarm’s sidebar to recent requests, teammates and workspace tools. Choose **Threads** to return to the ordinary project list. The native thread panel and sidebar popover replace the standalone browser companion in 0.10. Existing profile IDs and saved looks use the same storage.
 
+On Swarm UI format 39 or later, open the **Buds** menu to manage the team or its backups. Use the magnifying glass or Ctrl+F (⌘F on Mac) to search. Escape restores the full list. Activity, Tools and access, Team memory and Routines stay at the bottom as you scroll. Earlier versions show the search field, a **Manage team** button and a **Workspace** section.
+
 ## Give the team a request
 
 1. Open **Buds → New request** and select a project. Pick up to four Buds, click an animated character, or type an exact @name. Names you type appear in the recipient row as you write. A mention replaces the default lead and keeps anyone you selected explicitly. Remove the @name from the request to remove that mention. Review the final recipients before launching. A mention in Swarm’s regular composer adds that Bud’s name, role and working instructions as context without assigning the thread or launching another agent.

@@ -4,6 +4,7 @@ import { portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
 import type { Profile } from "./team";
 import index from "./artwork.txt";
+import presets from "./presets.txt";
 import rules from "./rules.txt";
 
 // Older hosts, including the one with movable shelves (37), only know
@@ -38,6 +39,16 @@ function picture(p: Profile, mode: number, split: boolean, part = "") {
 		cache.set(key, layers);
 	}
 	return layers;
+}
+// Match the actual rendered geometry. A saved look can use the same
+// silhouette as a preset while changing its expression or accessories.
+const tiles = new Map((JSON.parse(presets) as Profile[]).map((p) => [p.shape, p]));
+export function portraitMark(p: Profile) {
+	const preset = tiles.get(p.shape);
+	if (enhancedUI && preset && picture(p, 0, false)[0][1] === picture(preset, 0, false)[0][1]) {
+		return images["tile" + p.shape];
+	}
+	return mark(p);
 }
 export function mark(p: Profile) {
 	const src = picture(p, 0, false)[0][1];
@@ -100,7 +111,17 @@ const rhythms: Record<string, [number, number, number]> = {
 	Mischievous: [1.1, 5, 0.026],
 };
 export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0) {
-	if (!motion && !mode && size < 54) return <ui.image src={mark(p)} alt={p.name} style={{ width: size, height: size, flexShrink: 0 }} />;
+	if (!motion && !mode && size < 54) {
+		const src = portraitMark(p);
+		return (
+			<ui.image
+				src={src}
+				preview={src.startsWith("artwork/") ? mark(p) : undefined}
+				alt={p.name}
+				style={{ width: size, height: size, flexShrink: 0 }}
+			/>
+		);
+	}
 	const layers = picture(p, mode, size >= 54 || (motion && size >= 42));
 	const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
 	const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;

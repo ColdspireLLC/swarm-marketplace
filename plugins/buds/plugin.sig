@@ -3,9 +3,9 @@
   "id": "buds",
   "version": "0.12.4",
   "files": {
-    ".swarm-bundle.js": "b76b99c5c448f35f97cbab7af078342529d3f116bc500578c857032c6019ec7e",
+    ".swarm-bundle.js": "70ccb9e6b3fa8b7c2208b482823225b328008d472faaceda9b9112be067a2cc4",
     "PLUGIN_OVERVIEW.md": "050abefef89eeaa29b322d3946e4937b246835a57e412e29de9544dd79c74c6c",
-    "README.md": "f7029a3a437c20beb81e4f86dc2a72e5d5e381e3dab41b6e22d9f5bd9a1e69e2",
+    "README.md": "8717326c9a946eed0ce0a00762046a377986b2e379963e8a917574bc957ff45f",
     "activity.ts": "845ae918c08675a5e77e440d01272057d9591dd839829ce8b46b602a2940a43a",
     "agents.ts": "9f3f7467eefb955f1278f36cb9dbaf0066f6aa5aadcc9648102f05fe52f079c9",
     "art.d.ts": "6f4dad8a70410ea31e38f9414ca0950a521a594dfedaecc143f6eaf24bc75090",
@@ -141,7 +141,7 @@
     "artwork/Summer-tile.png": "60b08fb74db4f99deff7129149b516043bcca5386c24a0bd405a8688e64eea09",
     "artwork/Winter-tile.png": "a209839f55b47d5907a93fa604bbe466062e03e762b37604b3fc9ec0ef3fa671",
     "attachments.tsx": "c45971d7e7a4fd1270c9356e40398f6cbd5122becf8f8a5b12a9e4cc5b3679cc",
-    "avatar.tsx": "e2c8cf284c6331a33c19040bf1eefb88469d5fb5a6968e1924b898fa47f711b4",
+    "avatar.tsx": "d6aecd2d1df9830349f8df9f1016498a1ae4ded91e710597d8e09eb01b00464e",
     "bindings.ts": "9ef1b9753e4da812b740c5458fd8872178a2a1a791dc2782658181d5e0e50815",
     "collaboration.ts": "824e73552fba651898789d0b6c1b221961b679dfbc02cb18903d8ccc10a0f141",
     "completion.wav": "5e0cf3eae5f0934bcc8c46f19968e638090a3fd2828d73bf974031b1e5c6cb9c",
@@ -155,7 +155,7 @@
     "icon.svg": "35c927afcee8b77d81c789462fde458b25cff2238a7bb034845cc005d1685ef1",
     "instructions.md": "9c70372aaefdf67f8d31035b530a34971ca85f6ae00885b57bb1a75a3127dea0",
     "landscape.svg": "dc0e55ac9c8178c485d5ec256e9eaa791ba57d23337d7f9e68d61c4214681642",
-    "main.tsx": "6cf1a71fc6472dd989fdd4d7f68f7f16de4a8602a87d883a897eeffd645ed247",
+    "main.tsx": "7d36e35fa3e9a861c9ac773f6043299c36b9589e293c095204d0195dc707584b",
     "manage.tsx": "aeb49f50a8044435f215b06c3610b428128376c050c4d3f1cdfb3b541167de19",
     "material.ts": "ef3162306618aaa9df4371399da3a0ff00567cdf8ba2d14a5c35a5eaa4186fd0",
     "material.wasm": "fb7b46e568cd48167cc8f078d2babe1317f06ee27fee901db1fb40c399a6f672",
@@ -169,7 +169,7 @@
     "renderer/defaults.mjs": "f385475790eb473c0daf292be6a6908f183ddd320ea28b3d8f3795cad4be9965",
     "renderer/src/lib.rs": "bf4dccc1f0dd50ef89141b2043686ed18466d64204c4d09785482c727e4b5ecf",
     "requests.ts": "d208d7c844953deff6b7af6750f89e9a23196a33f5922d37eea58b577e8eda14",
-    "room.tsx": "2dc4366c42dde30358bde67d6e269807a41da700a3a61048b1b9abe163b0132b",
+    "room.tsx": "c2908e7402141700394e7bb26a4a37aede034ba2221133faef7695bac762f840",
     "rules.txt": "ab4a64e2669fe21f3bea3a32ff7c2464d7e82389fbc219557451b5915734deae",
     "seasonal.txt": "236bdde8d5f2aff89d204d71b3744f375dc2aed3867a1d1c0174a57de3fd9092",
     "shade.ts": "b6e03294e5d6534b911d4d3befc1622241c4e0bf28de8b636a3ac386c2e0a49b",
@@ -188,7 +188,7 @@
     "tsconfig.json": "877cdd1386347856602af7b85ccfbf085dd3221fabd05f436156fba989fa5731",
     "validation.ts": "994ece9ef0b8febeef4597f2e0c42cc04e3f193987a1347ba6fbc77acc193b10",
     "work.ts": "3c17be0ea9313815a5d5b5b3dbeb1cdf5ba1c7fc785bce82d3431a078b882ef6",
-    "workspace.tsx": "ee82d0d63100b593ae5072cf69f7b96f500b64ee84fab8882e2d4c43ea66a523"
+    "workspace.tsx": "92fdfc89ff9bdb70bb896302231fab406bee5ed64e6ed0fdb8cea0b629df44a9"
   },
-  "sig": "7ZncRK8UfdPjBVgrWrkgFg03IfNGeS1wjKV+Ng0TOSv2gc6O3YTKEhdIMR8oRYRgNc5tyhQVB60lw6gfMxVeBg=="
+  "sig": "7wVa9qV+pNQvbsVLdXSb0Obi4SGYdVJPwZ+hACIc3JVBrQfaYFq9SGKDYggv/Bxo7YcZqr3OjvaH1YG7FvVbDw=="
 }

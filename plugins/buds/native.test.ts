@@ -93,6 +93,9 @@ test("native Bud profile saves the selected appearance and retains it across rel
 	await seedTeam(t);
 	const w = await t.window();
 	await w.click("Buds");
+	await w.see("Prepare release notes");
+	await t.until(async () => (await w.has("Buds menu")) || (await w.has("Manage team")), { what: "team controls" });
+	if (await w.has("Buds menu")) await w.click("Buds menu");
 	await w.click("Manage team");
 	await w.see("Play together");
 	await w.screenshot("Buds-team");
@@ -205,6 +208,9 @@ test("native memory editor shares only with the selected project teammates", asy
 	const { project } = await seed.idle();
 	const w = await t.window();
 	await w.click("Buds");
+	await w.see("Prepare release notes");
+	await t.until(async () => (await w.has("Buds menu")) || (await w.has("Manage team")), { what: "team controls" });
+	if (await w.has("Buds menu")) await w.click("Buds menu");
 	await w.click("Manage team");
 	await w.click("Shared memory");
 	await w.see("Save shared memory");

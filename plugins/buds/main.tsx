@@ -6,7 +6,7 @@ import { presence, refreshBuds } from "./presence";
 import { beginWork, history } from "./work";
 import { coordinate } from "./coordination";
 import { integrate, refreshImages, syncCards } from "./dashboard";
-import { age, nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
+import { sidebarControls, age, nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
 import { registerStudio } from "./customize";
 import { manage, registerMemory } from "./manage";
 import { room, roomHead, registerChanges, invalidate, leave } from "./room";
@@ -70,27 +70,56 @@ export function activate() {
 		title: "Buds",
 		icon: "bot",
 		search: "Search Buds",
+		...(sidebarControls ? { searchButton: true, sideTitle: true } : {}),
 		items: nav(read()),
 		side: true,
 		sections: true,
 		fill: true,
 		bare: true,
 		render: ({ args }) => {
+			if (args.slot === "sideTitle")
+				return (
+					<ui.menu
+						label="Buds menu"
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 6,
+							height: 32,
+							paddingLeft: 6,
+							paddingRight: 6,
+							borderRadius: "button",
+							hover: { backgroundColor: "hover" },
+						}}
+					>
+						<ui.text weight={600} style={{ fontSize: 15 }}>
+							Buds
+						</ui.text>
+						<ui.icon icon="chevron-down" tone="muted" size="sm" />
+						<ui.item label="Manage team" icon="users" onClick={() => go("team", "Your team")} />
+						<ui.item label="Add Bud" icon="plus" onClick={() => go("add", "Add Bud")} />
+						<ui.item label="Play together" icon="play" onClick={() => go("play", "Play together")} />
+						<ui.item label="Backups" icon="database" onClick={() => go("backups", "Backups")} />
+						<ui.item label="Get started" icon="help" onClick={() => go("welcome", "Get started")} />
+					</ui.menu>
+				);
 			if (args.slot === "side")
 				return (
 					<ui.iconButton
 						icon="compose"
 						label="New request"
-						style={{ backgroundColor: "raised", borderRadius: 9, width: 32, height: 32 }}
+						style={{ backgroundColor: "raised", borderRadius: 9, width: 34, height: 34 }}
 						onClick={() => go("new", "New request")}
 					/>
 				);
 			if (args.slot === "section")
 				return args.section === "Team" ? (
-					<ui.row gap="s1" align="center">
-						<ui.iconButton icon="users" label="Manage team" onClick={() => go("team", "Your team")} />
+					<ui.row gap="s1" align="center" style={sidebarControls ? { height: 33 } : undefined}>
+						{!sidebarControls ? <ui.iconButton icon="users" label="Manage team" onClick={() => go("team", "Your team")} /> : null}
 						<ui.iconButton icon="plus" label="Add teammate" onClick={() => go("add", "Add Bud")} />
 					</ui.row>
+				) : sidebarControls ? (
+					<ui.box style={{ height: 33 }} />
 				) : null;
 			const path = args.path || "new",
 				compact = args.compact === "1",
