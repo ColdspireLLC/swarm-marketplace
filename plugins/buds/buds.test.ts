@@ -552,3 +552,21 @@ test("Mention recipients are unambiguous, ordered and deduplicated", () => {
 	expect(mentions("x@Jo @Joey @ADA Smith, (@jo)! @ada smith", profiles).join(",")).toBe("b,c");
 	expect(mentions("@Ada and @Jo", profiles).join(",")).toBe("a,c");
 });
+
+test("Images reach only the chosen request and follow-up threads", async (t) => {
+	await seedTeam(t);
+	const { project } = await (await t.thread("say ready")).idle();
+	const path = t.plugin.dir + "/artwork/18-tile.png";
+	const request = await t.run("request", "--project", project, "--names", "pip,lulu", "--task", "say check", "--image", path);
+	expect(request.stderr).toBe("");
+	const [a, b] = JSON.parse(request.stdout).threads;
+	const pictures = async (thread: string) =>
+		(await t.call("Items", { thread, lean: true, max: 16 })).items.filter((m) => m?.kind === "user").map((m) => m?.images?.length || 0);
+	await t.until(async () => (await t.call("ThreadInfo", { thread: a })).lastStop === "end_turn");
+	expect(await pictures(a)).toEqual([1]);
+	const result = await t.run("message", "--thread", a, "--names", "pip", "--task", "say check again", "--image", path);
+	expect(result.stderr).toBe("");
+	await t.until(async () => (await pictures(a)).length === 2, { what: "a picture follow-up", timeout: 3000 });
+	expect(await pictures(a)).toEqual([1, 1]);
+	expect(await pictures(b)).toEqual([1]);
+});

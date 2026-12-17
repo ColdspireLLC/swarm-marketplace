@@ -1,3 +1,4 @@
+import { files, imageOption } from "./attachments";
 import { checkSlack, connections, receipts } from "./delivery";
 import { conversation, changes, messageTeam, handoff } from "./conversation";
 import { pruneNotes, shared, updateNotes } from "./collaboration";
@@ -96,6 +97,7 @@ export function commands(changed: (next: Team) => void) {
 			message: {
 				summary: "Send a follow-up to selected members of one request",
 				options: {
+					image: imageOption,
 					thread: { type: "string", required: true },
 					names: { type: "string", required: true },
 					task: { type: "string", required: true, stdin: true },
@@ -111,7 +113,7 @@ export function commands(changed: (next: Team) => void) {
 							if (!row) throw Error("Choose a member of this request.");
 							return { thread: row.thread, bud };
 						});
-					return { stdout: JSON.stringify(await messageTeam(id, targets, String(o.task))) + "\n" };
+					return { stdout: JSON.stringify(await messageTeam(id, targets, String(o.task), await files(io, o.image))) + "\n" };
 				},
 			},
 			handoff: {
@@ -185,6 +187,7 @@ export function commands(changed: (next: Team) => void) {
 			request: {
 				summary: "Give a shared task to up to four Buds",
 				options: {
+					image: imageOption,
 					project: { type: "string", required: true },
 					task: { type: "string", required: true, stdin: true },
 					names: { type: "string", required: true },
@@ -202,6 +205,7 @@ export function commands(changed: (next: Team) => void) {
 						stdout:
 							JSON.stringify(
 								await dispatch({
+									pictures: await files(io, o.image),
 									ids,
 									project: String(o.project),
 									task: String(o.task),

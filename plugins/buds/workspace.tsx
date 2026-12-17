@@ -1,3 +1,4 @@
+import { paperclip, strip, type Picture } from "./attachments";
 import { mentions } from "./activity";
 import { ui, type Child, type IconName, type Style } from "swarm";
 import { directory, dispatch, propose } from "./requests";
@@ -10,7 +11,15 @@ export const go = (path: string, title?: string, replace = false) => ui.navTo("b
 export const sid = (p: Profile) => String(p.id);
 export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 export const leadOf = (t: Team) => t.profiles.find((p) => p.role === "Team lead") || t.profiles[0];
-export const rows = () => history().filter((r, i, jobs) => jobs.findIndex((j) => (j.group || j.thread) === (r.group || r.thread)) === i);
+export function rows() {
+	const seen = new Set<string>();
+	return history().filter((j) => {
+		const id = j.group || j.thread;
+		if (seen.has(id)) return false;
+		seen.add(id);
+		return true;
+	});
+}
 export const label = (j: ReturnType<typeof history>[number]) => j.requestTitle || j.title;
 export const panel: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 12 };
 export const rowSkin: Style = {
@@ -62,20 +71,39 @@ export function entry(title: string, subtitle: string, run: () => unknown, icon:
 	);
 }
 export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
-	const result: Parameters<typeof ui.navItems>[1] = [{ id: "new", path: "new", title: "New request", icon: "compose" }];
-	for (const j of rows().slice(0, 10)) {
-		const key = "room/" + (j.group || j.thread);
+	const result: Parameters<typeof ui.navItems>[1] = [];
+	const active = new Map<string, string>();
+	const workingModes = [1, 2, 4, 5, 6, 8, 9];
+	const groups = new Map<string, ReturnType<typeof history>>();
+	for (const job of history()) {
+		const key = job.group || job.thread;
+		if (!groups.has(key)) groups.set(key, []);
+		groups.get(key)!.push(job);
+		if (workingModes.includes(job.mode) && !active.has(job.bud)) active.set(job.bud, job.label);
+	}
+	for (const [id, group] of [...groups].slice(0, 8)) {
+		const j = group[0];
+		const key = "room/" + id;
+		const needs = group.find((q) => q.mode === 6),
+			working = group.find((q) => workingModes.includes(q.mode));
+		const lead = group.find((q) => q.thread === q.leadThread) || j;
+		const who = t.profiles.find((q) => q.id === lead.bud)?.name || "";
+		const detail =
+			needs?.label ||
+			(j.stage === "Recap ready" ? "Ready for review" : j.stage) ||
+			working?.label ||
+			who + (group.length > 1 ? " + " + (group.length - 1) : "");
 		result.push({
 			id: key,
 			path: key,
 			section: "Recent requests",
-			title: label(j),
-			detail: enhancedUI ? [t.profiles.find((p) => p.id === j.bud)?.name, j.stage || j.label].filter(Boolean).join(" · ") : undefined,
-			icon: "message",
-			badge: j.mode === 6 ? "!" : j.mode === 2 ? "…" : undefined,
+			title: label(j).split("\n")[0],
+			detail: enhancedUI ? detail : undefined,
+			icon: needs ? "alert-circle" : working ? "clock" : j.stage === "Recap ready" ? "file" : "message",
+			badge: needs ? "!" : undefined,
 		});
 	}
-	result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
+	if (!t.profiles.length) result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
 	const lead = leadOf(t);
 	for (const p of lead ? [lead, ...t.profiles.filter((p) => p !== lead)] : []) {
 		const key = "bud/" + sid(p);
@@ -85,16 +113,16 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 			section: "Team",
 			title: p.name,
 			mark: mark(p),
-			markSize: enhancedUI ? 32 : undefined,
+			markSize: enhancedUI ? 34 : undefined,
 			initial: p.name.slice(0, 1),
-			badge: String(p.role || "").slice(0, 16),
+			badge: (active.get(sid(p)) || String(p.role || "")).slice(0, 19),
 		});
 	}
 	for (const [id, title, icon] of [
 		["activity", "Activity", "bell"],
+		["access", "Tools and access", "sliders"],
 		["memory", "Team memory", "brain"],
 		["routines", "Routines", "clock"],
-		["access", "Tools and access", "sliders"],
 	] as const)
 		result.push({ id, title, icon, path: id, section: "Workspace" });
 	return result;
@@ -141,7 +169,11 @@ export async function run(fn: () => Promise<unknown>) {
 	}
 }
 let checkout: boolean | undefined;
-const draft = {
+const draft = { pictures: [] as Picture[], task: "", ids: [] as string[] };
+// Reviewing a proposed plan or a typed mention must not change the composer.
+const review = {
+	pictures: [] as Picture[],
+	fromHome: false,
 	task: "",
 	ids: [] as string[],
 	focus: [] as string[],
@@ -188,9 +220,18 @@ export function compose(ids: string[], task = "") {
 	checkout = undefined;
 	draft.ids = ids;
 	draft.task = task;
+	draft.pictures = [];
 	go("new", "New request");
 }
-export function prepare(t: Team, ids: string[], task: string, focus?: string[], project = session.project, separate?: boolean) {
+export function prepare(
+	t: Team,
+	ids: string[],
+	task: string,
+	focus?: string[],
+	project = session.project,
+	separate?: boolean,
+	pictures?: Picture[],
+) {
 	const crew = ids.map((id) => t.profiles.find((p) => p.id === id));
 	if (!project) return ui.toast("Choose a project first.");
 	if (!task.trim() || task.length > 6000) return ui.toast("Enter a request of up to 6,000 characters.");
@@ -198,11 +239,13 @@ export function prepare(t: Team, ids: string[], task: string, focus?: string[], 
 	const lead = crew.find((p) => p?.role === "Team lead"),
 		check = crew.find((p) => p !== lead && /qa|verif|review/i.test(String(p?.role)));
 	const first = lead ? sid(lead) : ids[0];
-	Object.assign(draft, {
+	Object.assign(review, {
 		ids,
 		task,
 		project,
 		revision: t.revision,
+		pictures: pictures || [],
+		fromHome: pictures !== undefined,
 		focus: focus || crew.map((p) => (crew.length > 1 ? String(p?.role || "") : "")),
 		lead: first,
 		verifier: check ? sid(check) : ids.find((id) => id !== first),
@@ -227,7 +270,7 @@ export function sendButton(label: string, submit: () => unknown, disabled = fals
 				height: 34,
 				borderRadius: "full",
 				backgroundColor: "accent",
-				opacity: disabled ? 0.4 : 1,
+				opacity: disabled ? 0.35 : 1,
 				alignItems: "center",
 				justifyContent: "center",
 				hover: { opacity: 0.85 },
@@ -259,7 +302,7 @@ export function home(t: Team, compact: boolean) {
 	};
 	const submit = () => {
 		if (session.pending || !draft.task.trim()) return;
-		prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout);
+		prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout, draft.pictures);
 	};
 	const token = /(?:^|\s)@([^@\s]*)$/u.exec(draft.task);
 	const suggestions =
@@ -274,7 +317,7 @@ export function home(t: Team, compact: boolean) {
 			<ui.column
 				align="center"
 				gap="s3"
-				style={{ paddingTop: compact ? 8 : 84, paddingBottom: 12, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+				style={{ paddingTop: compact ? 8 : 106, paddingBottom: 12, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
 			>
 				<ui.row align="end" justify="center" gap="s1" wrap>
 					{others.map((p, i) => (
@@ -289,7 +332,7 @@ export function home(t: Team, compact: boolean) {
 						</ui.pressable>
 					))}
 				</ui.row>
-				<ui.text weight={650} style={{ fontSize: compact ? 22 : 25, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}>
+				<ui.text weight={650} style={{ fontSize: compact ? 22 : 26, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}>
 					What should we work on?
 				</ui.text>
 				<ui.text tone="muted">
@@ -299,6 +342,7 @@ export function home(t: Team, compact: boolean) {
 				</ui.text>
 			</ui.column>
 			<ui.column style={{ ...panel, padding: 12, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }}>
+				{strip(draft.pictures, (i) => (draft.pictures = draft.pictures.filter((_, n) => n !== i)))}
 				<ui.field
 					multiline
 					keys={suggestions.length ? ["Enter", "Tab"] : ["Enter"]}
@@ -312,7 +356,7 @@ export function home(t: Team, compact: boolean) {
 					onChange={(v) => {
 						draft.task = v;
 					}}
-					style={{ minHeight: 68, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
+					style={{ minHeight: 63, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
 				/>
 				{suggestions.length ? (
 					<ui.row gap="s1" wrap>
@@ -364,6 +408,7 @@ export function home(t: Team, compact: boolean) {
 								))}
 						</ui.menu>
 					) : null}
+					{paperclip(draft, session.pending)}
 					{canBranch ? (
 						<ui.menu label="" tooltip="Worktree options" kind="ghost" icon="branch">
 							<ui.item
@@ -429,31 +474,50 @@ export function home(t: Team, compact: boolean) {
 	);
 }
 export function assignment(t: Team) {
-	if (!draft.ids.length || draft.ids.some((id) => !t.profiles.some((p) => p.id === id)) || draft.revision !== t.revision)
-		return page(entry("Refresh assignments", "The team changed. Review the request again.", () => go("new")));
-	const team = draft.ids.map((id) => t.profiles.find((p) => p.id === id)!);
-	const project = session.projects.find((p) => p.id === draft.project);
+	if (!review.ids.length || review.ids.some((id) => !t.profiles.some((p) => p.id === id)) || review.revision !== t.revision)
+		return page(
+			entry("Refresh assignments", "The team changed. Review the request again.", () => {
+				ui.hideOverlay("review");
+				go("new");
+			}),
+		);
+	const team = review.ids.map((id) => t.profiles.find((p) => p.id === id)!);
+	const project = session.projects.find((p) => p.id === review.project);
 	const begin = (plan = false) =>
 		run(async () => {
-			if (read().revision !== draft.revision) throw Error("Check assignments after the team changed.");
+			if (read().revision !== review.revision) throw Error("Check assignments after the team changed.");
 			const result = plan
-				? await propose(draft.ids[0], draft.project, draft.task)
+				? await propose(review.ids[0], review.project, review.task)
 				: await dispatch({
-						...draft,
-						lead: draft.auto ? draft.lead : undefined,
-						verifier: draft.auto ? draft.verifier : undefined,
+						...review,
+						lead: review.auto ? review.lead : undefined,
+						verifier: review.auto ? review.verifier : undefined,
 					});
 			ui.hideOverlay("review");
-			draft.ids = [];
-			draft.task = "";
-			checkout = undefined;
+			if (review.fromHome) {
+				draft.ids = [];
+				draft.task = "";
+				draft.pictures = [];
+				checkout = undefined;
+			}
+			review.ids = [];
+			review.task = "";
+			review.pictures = [];
 			started(result);
 		});
 	return (
 		<ui.column gap="s3" style={{ paddingTop: 12, overflowY: "auto", flexShrink: 1, minHeight: 0 }}>
 			<ui.text tone="muted">Check each assignment before starting work.</ui.text>
 			<ui.box style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
-				<ui.text>{draft.task}</ui.text>
+				<ui.text>{review.task}</ui.text>
+				{strip(review.pictures)}
+				{review.pictures.length ? (
+					<ui.text tone="muted" size="small">
+						{review.auto
+							? "Pictures go to the specialists. The verifier and lead receive text excerpts."
+							: "Pictures go to all selected Buds."}
+					</ui.text>
+				) : null}
 			</ui.box>
 			{team.map((p, i) => (
 				<ui.row align="center" gap="s3" key={sid(p)}>
@@ -467,41 +531,41 @@ export function assignment(t: Team) {
 					<ui.field
 						placeholder={p.name + " focus (optional)"}
 						grow={1}
-						value={draft.focus[i]}
+						value={review.focus[i]}
 						onChange={(v) => {
-							draft.focus[i] = v;
+							review.focus[i] = v;
 						}}
 					/>
 				</ui.row>
 			))}
-			{team.length >= 3 && draft.task.length <= 4000 ? (
+			{team.length >= 3 && review.task.length <= 4000 ? (
 				<ui.column gap="s3" style={panel}>
 					<ui.checkbox
-						checked={draft.auto}
+						checked={review.auto}
 						label="Verify and combine automatically"
 						onChange={(v) => {
-							draft.auto = v;
+							review.auto = v;
 						}}
 					/>
-					{draft.auto ? (
+					{review.auto ? (
 						<>
 							<ui.row align="center" wrap gap="s3">
 								<ui.text>Team lead</ui.text>
 								<ui.select
 									label="Team lead"
 									options={options(team)}
-									value={draft.lead}
+									value={review.lead}
 									onChange={(v) => {
-										draft.lead = v;
+										review.lead = v;
 									}}
 								/>
 								<ui.text>Verifier</ui.text>
 								<ui.select
 									label="Verifier"
 									options={options(team)}
-									value={draft.verifier}
+									value={review.verifier}
 									onChange={(v) => {
-										draft.verifier = v;
+										review.verifier = v;
 									}}
 								/>
 							</ui.row>
@@ -521,23 +585,23 @@ export function assignment(t: Team) {
 			</ui.text>
 			{!project?.noGit ? (
 				<ui.checkbox
-					label={draft.auto ? "Separate specialist worktrees" : "New worktree per Bud"}
-					checked={draft.isolated}
+					label={review.auto ? "Separate specialist worktrees" : "New worktree per Bud"}
+					checked={review.isolated}
 					onChange={(v) => {
-						draft.isolated = v;
+						review.isolated = v;
 					}}
 				/>
 			) : null}
-			{team.length > 1 && !draft.isolated ? <ui.text tone="amber">Edits in a shared checkout can conflict.</ui.text> : null}
-			{team.length === 1 && draft.task.length <= 4000 ? (
+			{team.length > 1 && !review.isolated ? <ui.text tone="amber">Edits in a shared checkout can conflict.</ui.text> : null}
+			{team.length === 1 && !review.pictures.length && review.task.length <= 4000 ? (
 				<ui.button kind="secondary" disabled={session.pending} onClick={() => begin(true)}>
 					{"Ask " + team[0].name + " to divide the work"}
 				</ui.button>
 			) : null}
-			{draft.auto && draft.lead === draft.verifier ? <ui.text tone="red">Choose a different verifier and team lead.</ui.text> : null}
+			{review.auto && review.lead === review.verifier ? <ui.text tone="red">Choose a different verifier and team lead.</ui.text> : null}
 			<ui.pressable
 				label={team.length === 1 ? "Start thread" : "Start " + team.length + " threads"}
-				disabled={session.pending || (draft.auto && draft.lead === draft.verifier)}
+				disabled={session.pending || (review.auto && review.lead === review.verifier)}
 				onClick={() => begin()}
 				style={{
 					backgroundColor: "accent",

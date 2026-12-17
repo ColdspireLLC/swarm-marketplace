@@ -1,11 +1,14 @@
+import { openMemory } from "./manage";
+import { documentView } from "./document";
+import { paperclip, strip, type Picture } from "./attachments";
 import { ui, type Child } from "swarm";
 import { conversation, changes, handoff, messageTeam } from "./conversation";
 import { post, stopWork, synthesize, follow } from "./requests";
 import { connections, receipts } from "./delivery";
 import { history, review } from "./work";
 import { type Team } from "./team";
-import { enhancedUI, avatar } from "./avatar";
-import { go, sendButton, heading, panel, page, prepare, sid, options, started, session, run, label, leadOf } from "./workspace";
+import { enhancedUI, mark, avatar } from "./avatar";
+import { go, sendButton, panel, page, prepare, sid, options, started, session, run, label, leadOf } from "./workspace";
 
 type Result = Awaited<ReturnType<typeof conversation>>;
 type Row = Result["rows"][number];
@@ -22,26 +25,30 @@ function open(id: string) {
 		error: "",
 		expand: false,
 		details: undefined as boolean | undefined,
-		diff: undefined as { path: string; text: string; cut: boolean } | undefined,
+		diff: undefined as { thread: string; path: string; text: string; cut: boolean } | undefined,
 		draft: undefined as { value: string; version: number; thread: string; editing: boolean; change: string } | undefined,
 		transfer: "",
 		recipient: "",
 		focus: "",
 		combine: "",
 		target: "",
+		roster: "",
 		text: "",
 		sent: 0,
+		pictures: [] as Picture[],
 		checks: new Map<string, boolean>(),
+		sources: "",
+		full: "",
 	};
 }
 type Room = ReturnType<typeof open>;
 let current: Room | undefined,
 	pulse = 0;
-const drafts = new Map<string, { text: string; target: string }>();
+const drafts = new Map<string, { text: string; target: string; roster: string; pictures: Picture[] }>();
 export function leave() {
-	if (current?.text) {
+	if (current && (current.text || current.pictures.length)) {
 		if (drafts.size >= 8) drafts.delete(drafts.keys().next().value!);
-		drafts.set(current.id, { text: current.text, target: current.target });
+		drafts.set(current.id, { text: current.text, target: current.target, roster: current.roster, pictures: current.pictures });
 	}
 	current = undefined;
 }
@@ -80,12 +87,14 @@ async function load(s: Room) {
 				.map((r) => r.thread + "/" + r.bud)
 				.sort()
 				.join(",");
-		if (previous && s.text && key(members) !== key(previous)) s.target = "changed";
+		if ((s.text || s.pictures.length) && s.roster && s.roster !== key(members)) s.target = "changed";
+		s.roster = key(members);
 		s.data = data;
 		s.error = "";
 		const lead = members.find((r) => r.thread === r.leadThread);
 		if (
 			!s.text &&
+			!s.pictures.length &&
 			((lead && !previous?.some((r) => r.thread === lead.thread)) || (s.target !== "all" && !members.some((r) => r.thread === s.target)))
 		)
 			s.target = (lead || members[0])?.thread || "";
@@ -96,12 +105,151 @@ async function load(s: Room) {
 		if (s === current) ui.update();
 	}
 }
+
+export function registerChanges() {
+	ui.overlay({
+		id: "changes",
+		title: "Changes since thread start",
+		width: 630,
+		onClose: () => {
+			if (current) current.diff = undefined;
+		},
+		render: () => {
+			const diff = current?.diff;
+			return diff ? (
+				<ui.column gap="s3" style={{ minHeight: 0, paddingTop: 10, overflowY: "auto" }}>
+					<ui.text tone="muted" selectable>
+						{diff.path}
+					</ui.text>
+					<ui.markdown>{"```diff\n" + diff.text.replace(/```/g, "` ` `") + "\n```"}</ui.markdown>
+					{diff.cut ? <ui.text tone="muted">Open the thread for the full diff.</ui.text> : null}
+					<ui.button
+						kind="secondary"
+						onClick={() => {
+							ui.hideOverlay("changes");
+							ui.openThread(diff.thread);
+						}}
+					>
+						Open thread
+					</ui.button>
+				</ui.column>
+			) : null;
+		},
+	});
+}
+export function roomHead(id: string, compact: boolean, title: string) {
+	const s = current?.id === id ? current : undefined;
+	const rows = s?.data?.rows || [],
+		people = rows.filter(available),
+		running = people.some((r) => r.running),
+		completed = people.filter((r) => r.complete),
+		first = rows[0];
+	const project = session.projects.find((p) => p.id === first?.project);
+	const showDetails = s?.details ?? !compact;
+	const stage = people.some((r) => r.mode === 6)
+		? "Needs you"
+		: first?.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
+
+	return (
+		<ui.row align="center" gap="s2" grow={1} style={{ minWidth: 0, paddingRight: 10 }}>
+			{!compact ? (
+				<>
+					<ui.box style={{ transform: "rotate(180deg)" }}>
+						<ui.iconButton
+							icon="arrow-right"
+							label={s?.draft ? "Conversation" : "Back to requests"}
+							onClick={() => {
+								if (s?.draft) {
+									s.draft = undefined;
+									ui.update();
+								} else go("new", "New request");
+							}}
+						/>
+					</ui.box>
+					<ui.row gap="s2" align="center" style={{ media: [{ maxWidth: 830, style: { display: "none" } }] }}>
+						<ui.icon icon="folder" tone="muted" />
+						<ui.text tone="muted" maxLines={1} style={{ maxWidth: 145 }}>
+							{project?.name || "Buds"}
+						</ui.text>
+						<ui.icon icon="chevron-right" tone="muted" size="sm" />
+					</ui.row>
+					<ui.text weight={600} maxLines={1} style={{ flex: 1, minWidth: 0 }}>
+						{s?.draft ? "Review draft" : title}
+					</ui.text>
+				</>
+			) : null}
+			{s?.draft ? (
+				compact ? (
+					<ui.button
+						kind="ghost"
+						onClick={() => {
+							s.draft = undefined;
+						}}
+					>
+						Conversation
+					</ui.button>
+				) : (
+					<ui.text tone="muted" size="small">
+						Only you can approve
+					</ui.text>
+				)
+			) : s && first ? (
+				<>
+					{!compact ? (
+						<ui.tag tone={stage === "Needs you" ? "amber" : running ? "accent" : completed.length === rows.length ? "green" : "amber"}>
+							{stage}
+						</ui.tag>
+					) : null}
+					<ui.menu label="" icon="more" kind="ghost" tooltip="Conversation options">
+						<ui.item
+							label={s.expand ? "Collapse activity" : "Show activity"}
+							onClick={() => {
+								s.expand = !s.expand;
+							}}
+						/>
+						<ui.item
+							label="Refresh conversation"
+							icon="refresh"
+							onClick={() => {
+								s.dirty = true;
+							}}
+						/>
+						<ui.item label="New request" icon="compose" onClick={() => go("new", "New request")} />
+					</ui.menu>
+					<ui.iconButton
+						icon="sidebar-right"
+						label="Team details"
+						onClick={() => {
+							s.details = !showDetails;
+						}}
+						style={{ media: [{ maxWidth: 780, style: { display: "none" } }] }}
+					/>
+					<ui.iconButton
+						icon="sidebar-right"
+						label="Show team details"
+						onClick={() => {
+							s.details = !s.details;
+						}}
+						style={{ display: "none", media: [{ maxWidth: 780, style: { display: "flex" } }] }}
+					/>
+				</>
+			) : null}
+		</ui.row>
+	);
+}
+
 function prose(s: Room, key: string, text: string) {
+	let fence = "";
 	const lines = text.split("\n"),
-		tasks = lines.filter((l) => /^\s*[-*] \[[xX ]\] /.test(l));
+		tasks = lines.map((line) => {
+			const edge = line.match(/^\s*(```+|~~~+)/);
+			if (edge && (!fence || edge[1].startsWith(fence))) fence = fence ? "" : edge[1];
+			return fence ? null : line.match(/^\s*[-*] \[([xX ])\] (.*)/);
+		});
+	const total = tasks.filter(Boolean).length;
 	const links = [...new Set(text.match(/https?:\/\/[^\s)<>\]]+/g) || [])].slice(0, 12);
 	const content: Child[] = [];
-	if (tasks.length && tasks.length <= 48 && !text.includes("```")) {
+	if (total && total <= 48) {
 		let count = 0,
 			part: string[] = [];
 		const flush = () => {
@@ -109,7 +257,7 @@ function prose(s: Room, key: string, text: string) {
 			part = [];
 		};
 		for (const [i, line] of lines.entries()) {
-			const match = line.match(/^\s*[-*] \[([xX ])\] (.*)/);
+			const match = tasks[i];
 			if (!match) {
 				part.push(line);
 				continue;
@@ -132,25 +280,71 @@ function prose(s: Room, key: string, text: string) {
 			);
 		}
 		flush();
-		content.unshift(<ui.meter label="Tasks" amount={count / tasks.length} text={count + " of " + tasks.length + " complete"} />);
+		content.unshift(<ui.meter label="Tasks" amount={count / total} text={count + " of " + total + " tasks complete"} />);
 	} else content.push(<ui.markdown>{text}</ui.markdown>);
-	if (links.length)
+	if (links.length) {
+		const expanded = s.sources === key;
 		content.push(
-			<ui.row gap="s2" wrap align="center">
-				<ui.text tone="muted" size="small">
-					{links.length === 1 ? "1 source" : links.length + " sources"}
-				</ui.text>
-				<ui.button kind="ghost" size="sm" icon="copy" onClick={() => ui.copy(links.join("\n"))}>
-					Copy links
-				</ui.button>
-			</ui.row>,
+			<ui.column gap="s2" align="start">
+				<ui.pressable
+					label={links.length === 1 ? "1 source" : links.length + " sources"}
+					onClick={() => {
+						s.sources = expanded ? "" : key;
+					}}
+					style={{ flexDirection: "row", gap: 4, alignItems: "center", padding: 4 }}
+				>
+					<ui.icon tone="accent" size="sm" icon={expanded ? "chevron-down" : "chevron-right"} />
+					<ui.text size="small" tone="accent">
+						{links.length === 1 ? "1 source" : links.length + " sources"}
+					</ui.text>
+				</ui.pressable>
+				{expanded ? (
+					<>
+						{links.map((href) => (
+							<ui.link key={href} href={href} label={href.slice(0, 90)} />
+						))}
+						<ui.button kind="ghost" size="sm" icon="copy" onClick={() => ui.copy(links.join("\n"))}>
+							Copy links
+						</ui.button>
+					</>
+				) : null}
+			</ui.column>,
 		);
+	}
 	return content;
 }
-function draftView(s: Room, t: Team, rows: Row[]) {
+function draftAction(label: string, icon: import("swarm").IconName, action: () => unknown, disabled = false) {
+	return (
+		<ui.pressable
+			label={label}
+			onClick={action}
+			disabled={disabled}
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				justifyContent: "center",
+				paddingLeft: 12,
+				paddingRight: 12,
+				height: 34,
+				gap: 6,
+				backgroundColor: "accent",
+				borderRadius: "button",
+				opacity: disabled ? 0.4 : 1,
+				hover: { opacity: 0.9 },
+			}}
+		>
+			<ui.icon icon={icon} style={{ color: "#ffffff" }} />
+			<ui.text weight={600} style={{ color: "#ffffff" }}>
+				{label}
+			</ui.text>
+		</ui.pressable>
+	);
+}
+function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 	const d = s.draft!,
 		owner = rows.find((r) => r.thread === d.thread),
-		name = t.profiles.find((p) => p.id === owner?.bud)?.name;
+		author = t.profiles.find((p) => p.id === owner?.bud),
+		name = author?.name || "Former teammate";
 	const { channel } = connections(),
 		receipt = receipts().find((r) => r.thread === d.thread && r.updated === d.version && r.channel === channel);
 	const stale = !owner || !available(owner) || owner.updated !== d.version;
@@ -171,97 +365,146 @@ function draftView(s: Room, t: Team, rows: Row[]) {
 				s.dirty = true;
 			}
 		});
-	return page(
-		<>
-			{heading(
-				"Review draft",
-				<ui.button
-					kind="ghost"
-					onClick={() => {
-						s.draft = undefined;
-					}}
-				>
-					Conversation
-				</ui.button>,
-			)}
-			<ui.row align="center" gap="s3" wrap>
-				<ui.text tone="muted">{"Draft by " + name}</ui.text>
-				<ui.spacer />
-				<ui.button kind="ghost" icon="copy" onClick={() => ui.copy(d.value)}>
-					Copy draft
-				</ui.button>
-				{!receipt ? (
-					<ui.button
-						kind="secondary"
-						icon="pencil"
-						onClick={() => {
-							d.editing = !d.editing;
-						}}
-					>
-						{d.editing ? "Preview" : "Edit draft"}
-					</ui.button>
-				) : null}
-			</ui.row>
-			<ui.column style={panel}>
-				{d.editing ? (
-					<ui.field
-						multiline
-						value={d.value}
-						placeholder="Draft"
-						style={{ height: 265 }}
-						onChange={(v) => {
-							d.value = v;
-						}}
-					/>
+	const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread);
+	const verification = checks
+		.filter(available)
+		.find((r) => r.complete && r.reply && /verify|verifier|verification|review|qa/i.test([r.focus, r.title.split(" · ")[0]].join(" ")));
+	const verifier = verification && t.profiles.find((q) => q.id === verification.bud);
+	const narrow = [{ maxWidth: 815, style: { width: "100%" as const, flex: "none" as const, overflowY: "visible" as const } }];
+	const disabled = stale || session.pending || !d.change.trim();
+	return (
+		<ui.box
+			style={{
+				flex: 1,
+				alignItems: "stretch",
+				minHeight: 0,
+				flexDirection: compact ? "column" : "row",
+				overflowY: compact ? "auto" : "hidden",
+				media: [{ maxWidth: 815, style: { flexDirection: "column", overflowY: "auto" } }],
+			}}
+		>
+			<ui.column
+				align="center"
+				style={{
+					flex: compact ? undefined : 1,
+					minWidth: 0,
+					minHeight: 0,
+					padding: compact ? 14 : 30,
+					overflowY: compact ? "visible" : "auto",
+					media: narrow,
+				}}
+			>
+				<ui.column gap="s5" style={{ maxWidth: 680, width: "100%" }}>
+					<ui.row align="center" wrap gap="s2">
+						{author ? avatar(author, 36, 0, false) : null}
+						<ui.text weight={600}>{name}</ui.text>
+						<ui.text tone="muted" size="small">
+							{owner ? "Draft · " + new Date(owner.updated).toISOString().slice(11, 16) + " UTC" : "Draft"}
+						</ui.text>
+						<ui.spacer />
+						<ui.iconButton icon="copy" label="Copy draft" onClick={() => ui.copy(d.value)} />
+						<ui.iconButton icon="download" label="Save Markdown" onClick={() => ui.saveFile("draft.md", d.value)} />
+						{!receipt ? (
+							<ui.button
+								kind="secondary"
+								icon={d.editing ? "eye" : "pencil"}
+								onClick={() => {
+									d.editing = !d.editing;
+								}}
+							>
+								{d.editing ? "Preview" : "Edit draft"}
+							</ui.button>
+						) : null}
+					</ui.row>
+					{d.editing ? (
+						<ui.field
+							multiline
+							value={d.value}
+							placeholder="Draft"
+							style={{ height: compact ? 238 : 396 }}
+							onChange={(v) => {
+								d.value = v;
+							}}
+						/>
+					) : (
+						documentView(d.value, owner?.requestTitle || owner?.title || "Draft")
+					)}
+					{stale ? <ui.text tone="amber">The thread changed. Copy your edits before reopening the latest draft.</ui.text> : null}
+				</ui.column>
+			</ui.column>
+			{!compact ? <ui.box style={{ width: 1, backgroundColor: "edge", media: [{ maxWidth: 815, style: { display: "none" } }] }} /> : null}
+			<ui.column gap="s4" style={{ width: compact ? "100%" : 308, padding: 22, minHeight: 0, media: narrow }}>
+				<ui.column gap="s4" style={{ flex: compact ? undefined : 1, overflowY: compact ? "visible" : "auto", minHeight: 0, media: narrow }}>
+					<ui.text weight={600}>Destination</ui.text>
+					<ui.column gap="s1">
+						<ui.text weight={550}>{channel || "Clipboard"}</ui.text>
+						<ui.text tone="muted" size="small">
+							{channel ? "Slack" : "Copy or save this draft to share it."}
+						</ui.text>
+					</ui.column>
+					<ui.divider />
+					<ui.text weight={600}>Before sharing</ui.text>
+					{(checks.length ? checks : rows).map((r) => (
+						<ui.pressable
+							key={r.thread}
+							label={"Open " + (r.focus || r.title)}
+							onClick={() => ui.openThread(r.thread)}
+							style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+						>
+							<ui.icon icon={available(r) && r.complete ? "check-circle" : "clock"} tone={available(r) && r.complete ? "green" : "muted"} />
+							<ui.text grow={1} maxLines={2}>
+								{r.focus || r.title}
+							</ui.text>
+							<ui.text size="small" tone="muted">
+								{available(r) ? (r.complete ? "Done" : r.label) : "Unavailable"}
+							</ui.text>
+						</ui.pressable>
+					))}
+					{verification && verifier ? (
+						<ui.column gap="s3" style={{ padding: 14, backgroundColor: "hover", borderRadius: "card" }}>
+							<ui.row gap="s2" align="center">
+								{avatar(verifier, 34, 0, false)}
+								<ui.text weight={600}>{verifier.name + " · " + verifier.role}</ui.text>
+							</ui.row>
+							<ui.text maxLines={5} size="small">
+								{verification.reply}
+							</ui.text>
+							<ui.link label="See verification" onClick={() => ui.openThread(verification.thread)} />
+						</ui.column>
+					) : null}
+				</ui.column>
+				<ui.divider />
+				{receipt ? (
+					<ui.text>{receipt.status + " · " + channel}</ui.text>
 				) : (
-					<ui.markdown>{d.value}</ui.markdown>
+					<>
+						{pending ? <ui.text tone="muted">Wait for all checks to finish before posting.</ui.text> : null}
+						{channel
+							? draftAction(
+									"Approve and post",
+									"arrow-right",
+									submit,
+									!!pending || stale || session.pending || d.editing || !d.value.trim(),
+								)
+							: draftAction("Copy to clipboard", "copy", () => ui.copy(d.value))}
+						<ui.field
+							placeholder="What should change?"
+							value={d.change}
+							onChange={(v) => {
+								d.change = v;
+							}}
+							onSubmit={(v) => {
+								d.change = v;
+								if (v.trim()) return revise();
+							}}
+						/>
+						<ui.button kind="secondary" disabled={disabled} onClick={revise}>
+							Request changes
+						</ui.button>
+					</>
 				)}
 			</ui.column>
-			{stale ? <ui.text tone="amber">The thread changed. Copy your edits before reopening the latest draft.</ui.text> : null}
-			{rows
-				.filter(available)
-				.filter((r) => r.thread !== d.thread)
-				.map((r) => (
-					<ui.row align="center" gap="s2" key={r.thread}>
-						<ui.icon icon={r.complete ? "check" : "clock"} />
-						<ui.text grow={1} maxLines={2}>
-							{r.focus || r.title}
-						</ui.text>
-						<ui.button kind="ghost" onClick={() => ui.openThread(r.thread)}>
-							Open thread
-						</ui.button>
-					</ui.row>
-				))}
-			{channel ? (
-				<ui.row align="center" wrap gap="s3">
-					<ui.text>{(receipt?.status || "Slack") + " · " + channel}</ui.text>
-					<ui.spacer />
-					{!receipt ? (
-						<ui.button disabled={!!pending || stale || session.pending || d.editing} kind="primary" onClick={submit}>
-							Approve and post
-						</ui.button>
-					) : null}
-				</ui.row>
-			) : (
-				<ui.text tone="muted">Copy this draft to share it. Slack is optional in Tools and access.</ui.text>
-			)}
-			{pending ? <ui.text tone="muted">Wait for all checks to finish before posting.</ui.text> : null}
-			{!receipt ? (
-				<ui.row gap="s3">
-					<ui.field
-						placeholder="What should change?"
-						grow={1}
-						value={d.change}
-						onChange={(v) => {
-							d.change = v;
-						}}
-					/>
-					<ui.button disabled={stale || session.pending || !d.change.trim()} onClick={revise}>
-						Request changes
-					</ui.button>
-				</ui.row>
-			) : null}
-		</>,
+		</ui.box>
 	);
 }
 export function room(id: string, t: Team, compact: boolean): Child {
@@ -299,36 +542,31 @@ export function room(id: string, t: Team, compact: boolean): Child {
 	const running = people.some((r) => r.running),
 		completed = people.filter((r) => r.complete),
 		lead = people.find((r) => r.leadThread === r.thread) || people.find((r) => find(r)?.role === "Team lead");
-	const stage = people.some((r) => r.mode === 6)
-		? "Needs approval or input"
-		: first.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
-	if (s.diff)
-		return page(
-			<>
-				{heading(
-					s.diff.path,
-					<ui.button
-						onClick={() => {
-							s.diff = undefined;
-						}}
-					>
-						Conversation
-					</ui.button>,
-				)}
-				<ui.markdown>{"```diff\n" + s.diff.text.replace(/```/g, "` ` `") + "\n```"}</ui.markdown>
-				{s.diff.cut ? <ui.text>Open the original thread for the full diff.</ui.text> : null}
-			</>,
-		);
-	if (s.draft) return draftView(s, t, rows);
+	if (s.draft) return draftView(s, t, rows, compact);
 	function send() {
 		if (!s.text.trim() || session.pending || s.target === "changed" || !people.length) return;
 		const targets = people.filter((r) => s.target === "all" || s.target === r.thread).map(({ bud, thread }) => ({ bud, thread }));
-		const text = s.text;
+		const text = s.text,
+			pictures = s.pictures;
 		return run(async () => {
-			const result = await messageTeam(id, targets, text);
+			const result = await messageTeam(id, targets, text, pictures);
+			if (s.pictures === pictures) s.pictures = [];
+			const held = drafts.get(id);
+			if (held?.pictures === pictures) {
+				held.pictures = [];
+				if (held.text === text) drafts.delete(id);
+			}
 			// A fast send may finish before the window ever renders the nonempty
 			// draft. Replace the field on acknowledgement so its local text clears
 			// even then. Preserve anything newly typed while delivery was pending.
+			if (current && current !== s && current.id === s.id && current.pictures === pictures) {
+				current.pictures = [];
+				if (current.text === text) {
+					current.text = "";
+					current.sent++;
+				}
+				current.dirty = true;
+			}
 			if (s.text === text) {
 				s.text = "";
 				s.sent++;
@@ -353,7 +591,39 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			}
 		});
 	const events = people.flatMap((r) => r.items.map((m) => ({ r, m }))).sort((a, b) => a.m.time.localeCompare(b.m.time));
+	const files = new Map<string, Child>();
 	const posts: Child[] = [];
+	const latest = new Map(people.map((r) => [r, r.items.filter((i) => i.kind === "assistant").at(-1)]));
+	const reviewDraft = (r: Available) => {
+		s.draft = { thread: r.thread, version: r.updated, value: r.reply, editing: false, change: "" };
+		ui.update();
+	};
+	const writer = people.find(
+		(r) =>
+			r.complete && r.reply && !r.proposal && /writing|writer|draft|copywrit|author/i.test(String(r.focus || (r.group && find(r)?.role))),
+	);
+	const feature =
+		writer ||
+		people.find(
+			(r) =>
+				r.complete && r.reply && !r.proposal && /release notes|draft|announcement|blog post|newsletter/i.test(r.requestTitle || r.title),
+		);
+	const card = (r: Available) =>
+		documentView(
+			r.reply,
+			r.requestTitle || r.title,
+			<>
+				<ui.icon icon="file-text" tone="muted" />
+				<ui.text grow={1} maxLines={1} tone="muted" size="small">
+					{"Draft by " + name(r)}
+				</ui.text>
+				{draftAction("Review draft", "arrow-right", () => reviewDraft(r))}
+			</>,
+		);
+	const collapse = lead && lead.leadThread === lead.thread && completed.length === rows.length && !s.expand;
+	const foldedDraft =
+		feature && collapse && feature !== lead && feature.items.filter((m) => m.kind === "user").length <= 1 ? feature : undefined;
+
 	for (const r of people) {
 		if (!r.source || !r.title.startsWith("Handoff · ")) continue;
 		const prior = related.find((j) => j.thread === r.source),
@@ -378,22 +648,34 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			</ui.pressable>,
 		);
 	}
-	const seen = new Set<string>();
+	const seen = new Map<string, string>();
 	let folded = 0;
 	for (const { r, m } of events) {
 		if (m.kind === "user" && "text" in m) {
-			if (seen.has(m.text) && rows.length > 1) continue;
-			seen.add(m.text);
+			if (seen.has(m.text) && seen.get(m.text) !== r.thread) continue;
+			seen.set(m.text, r.thread);
 			posts.push(
 				<ui.row justify="end">
-					<ui.box style={{ maxWidth: "84%", borderRadius: "panel", backgroundColor: "accentSoft", padding: 14 }}>
+					<ui.box style={{ maxWidth: "82%", borderRadius: 17, backgroundColor: "accentSoft", padding: 13 }}>
+						{"imageCount" in m && m.imageCount ? (
+							<ui.row align="center" gap="s1">
+								<ui.icon icon="paperclip" />
+								<ui.text tone="muted" size="small">
+									{m.imageCount === 1 ? "1 image" : m.imageCount + " images"}
+								</ui.text>
+							</ui.row>
+						) : null}
 						<ui.text selectable>{m.text}</ui.text>
 					</ui.box>
 				</ui.row>,
 			);
 		} else if (m.kind === "assistant" && "text" in m) {
 			const p = find(r);
-			if (lead && r !== lead && completed.length === rows.length && !s.expand && r.items.filter((x) => x.kind === "user").length <= 1) {
+			const last = latest.get(r) === m;
+			const doc = last && feature === r && r.items.filter((x) => x.kind === "user").length <= 1 && !m.text.match(/^\s*[-*] \[[xX ]\] /m);
+			const key = r.thread + "-" + m.id;
+			const brief = last && r === lead && foldedDraft && m.text.length > 340;
+			if (collapse && r !== lead && r.items.filter((x) => x.kind === "user").length <= 1) {
 				folded++;
 				continue;
 			}
@@ -407,41 +689,57 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								{m.time.slice(11, 16) + (m.time.endsWith("Z") ? " UTC" : "")}
 							</ui.text>
 						</ui.row>
-						{prose(s, r.thread + "-" + m.id, m.text)}
-						<ui.row gap="s1" wrap>
-							<ui.iconButton icon="copy" label="Copy reply" onClick={() => ui.copy(m.text)} />
+						{doc ? (
+							card(r)
+						) : brief && s.full !== key ? (
+							<ui.text maxLines={4} selectable>
+								{m.text.slice(0, 340)}
+							</ui.text>
+						) : (
+							prose(s, key, m.text)
+						)}
+						{brief || doc ? (
 							<ui.button
-								size="sm"
 								kind="ghost"
+								size="sm"
+								onClick={() => {
+									s.full = s.full === key ? "" : key;
+								}}
+							>
+								{s.full === key ? "Show less" : "Show full reply"}
+							</ui.button>
+						) : null}
+						{doc && s.full === key ? prose(s, key, m.text) : null}
+						{last && r === lead && foldedDraft ? card(foldedDraft) : null}
+						<ui.row gap="s1" align="center" wrap>
+							<ui.iconButton icon="copy" label="Copy reply" onClick={() => ui.copy(m.text)} />
+							<ui.iconButton
+								icon="undo"
+								label="Reply"
 								onClick={() => {
 									s.target = r.thread;
 								}}
-							>
-								Reply
-							</ui.button>
-							{r.complete && r.reply && m === r.items.filter((x) => x.kind === "assistant").at(-1) ? (
+							/>
+							{r.complete && r.reply && last ? (
 								<>
-									<ui.button
-										size="sm"
-										kind="ghost"
-										onClick={() => {
-											s.draft = { thread: r.thread, version: r.updated, value: r.reply, editing: false, change: "" };
-										}}
-									>
-										Review draft
-									</ui.button>
+									{!doc ? (
+										<ui.iconButton
+											icon="file-text"
+											label={r === lead && foldedDraft ? "Review recap" : "Review draft"}
+											onClick={() => reviewDraft(r)}
+										/>
+									) : null}
 									{t.profiles.length > 1 ? (
-										<ui.button
-											size="sm"
-											kind="ghost"
+										<ui.iconButton
+											icon="fork"
+											label="Hand off"
+
 											onClick={() => {
 												s.transfer = r.thread;
 												s.recipient = sid(t.profiles.find((p) => p.id !== r.bud)!);
 												s.focus = "";
 											}}
-										>
-											Hand off
-										</ui.button>
+										/>
 									) : null}
 									{p?.partner ? (
 										<ui.button
@@ -465,28 +763,46 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									) : null}
 								</>
 							) : null}
-							<ui.button kind="ghost" size="sm" onClick={() => ui.openThread(r.thread)}>
-								Open thread
-							</ui.button>
+							<ui.iconButton label="Open thread" icon="external" onClick={() => ui.openThread(r.thread)} />
 						</ui.row>
 					</ui.column>
 				</ui.row>,
 			);
 		} else if ("files" in m) {
-			for (const f of m.files)
-				posts.push(
-					<ui.button
-						kind="ghost"
-						icon="file"
-						onClick={() =>
-							run(async () => {
-								s.diff = { path: f.path, ...(await changes(r.thread, f.path)) };
-							})
-						}
-					>
-						{f.path + "    +" + f.added + "   −" + f.deleted}
-					</ui.button>,
-				);
+			for (const f of m.files) {
+				const key = r.thread + "/" + f.path;
+				const open = () =>
+					run(async () => {
+						const diff = await changes(r.thread, f.path);
+						if (current !== s) return;
+						s.diff = { path: f.path, thread: r.thread, ...diff };
+						ui.showOverlay("changes");
+					});
+				if (files.size < 32 || files.has(key))
+					files.set(
+						key,
+						<ui.pressable
+							label={"Review " + f.path}
+							key={key}
+							tooltip={name(r) + " · " + f.path}
+							onClick={open}
+							style={{ width: "100%", padding: 6, borderRadius: "button", hover: { backgroundColor: "hover" } }}
+						>
+							<ui.row align="center" gap="s2" style={{ width: "100%" }}>
+								<ui.icon icon="code" tone="muted" />
+								<ui.text grow={1} maxLines={1}>
+									{f.path.split("/").at(-1)}
+								</ui.text>
+								<ui.text size="small" tone="green">
+									{"+" + f.added}
+								</ui.text>
+								<ui.text size="small" tone="red">
+									{"−" + f.deleted}
+								</ui.text>
+							</ui.row>
+						</ui.pressable>,
+					);
+			}
 		} else if ("text" in m && s.expand)
 			posts.push(
 				<ui.text size="small" tone="muted">
@@ -498,16 +814,19 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		posts.splice(
 			1,
 			0,
-			<ui.button
-				size="sm"
-				kind="ghost"
-				icon="chevron-right"
-				onClick={() => {
-					s.expand = true;
-				}}
-			>
-				{rows.length - 1 + " work threads completed"}
-			</ui.button>,
+			<ui.row align="center" gap="s1" style={{ paddingLeft: 36 }}>
+				<ui.button
+					kind="ghost"
+					size="sm"
+					icon="chevron-right"
+					onClick={() => {
+						s.expand = true;
+					}}
+				>
+					{rows.length - 1 + " work threads completed"}
+				</ui.button>
+				{people.filter((r) => r !== lead && find(r)).map((r) => avatar(find(r)!, 28, 0, false))}
+			</ui.row>,
 		);
 	for (const r of people) {
 		const p = find(r),
@@ -531,10 +850,15 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			);
 		if (r.running && p)
 			posts.push(
-				<ui.row align="center" gap="s3">
-					{avatar(p, 60, r.mode || 2)}
-					<ui.text weight={600}>{p.name}</ui.text>
-					<ui.text tone="muted">{r.label || "Working"}</ui.text>
+				<ui.row align="center" gap="s3" wrap>
+					{avatar(p, 43, r.mode || 2)}
+					<ui.column gap="s1">
+						<ui.text weight={600}>{p.name}</ui.text>
+						<ui.row align="center" gap="s2">
+							<ui.text tone={r.mode === 6 ? "amber" : "accent"}>{r.label || "Working"}</ui.text>
+							{r.mode !== 6 ? <ui.spinner /> : null}
+						</ui.row>
+					</ui.column>
 					{r.mode === 6 ? (
 						<ui.button onClick={() => ui.openThread(r.thread)}>
 							{r.label === "Waiting for approval" ? "Review in thread" : "Respond in thread"}
@@ -546,31 +870,60 @@ export function room(id: string, t: Team, compact: boolean): Child {
 	const recipient = people.find((r) => r.thread === s.target),
 		recipientProfile = recipient && find(recipient);
 	const source = rows.find((r) => r.thread === s.transfer);
-	const showDetails = s.details ?? (!compact && rows.length > 1);
+	const showDetails = s.details ?? !compact;
 	const combine = s.combine || (t.profiles.length ? sid(leadOf(t)) : "");
 	const captain = lead || people[0];
-	const peers = people.filter((q) => q !== captain);
+	const peers = people.filter((q) => q !== captain).reverse();
+	const ordered = lead?.leadThread && peers.length ? [...peers, ...rows.filter((q) => !available(q))] : rows;
+	const listFiles = files.size ? (
+		<ui.column gap="s2">
+			<ui.text weight={600}>Changed files</ui.text>
+			{[...files.values()]}
+		</ui.column>
+	) : null;
+	const replying = people.filter((r) => find(r));
+	const token = /(?:^|\s)@([^@\s]*)$/u.exec(s.text);
+	const suggestions = token
+		? replying.filter((r) => name(r).toLowerCase().startsWith(token[1].toLowerCase()) && name(r).toLowerCase() !== token[1].toLowerCase())
+		: [];
+	const mention = (r: Available) => {
+		s.text = (token ? s.text.slice(0, s.text.lastIndexOf("@")) : s.text + (s.text && !/\s$/.test(s.text) ? " " : "")) + "@" + name(r) + " ";
+		s.sent++;
+	};
+
 	const details = (
 		<ui.column
 			gap="s4"
 			style={{
-				width: compact ? "100%" : 248,
-				padding: 14,
+				width: compact ? "100%" : 282,
+				padding: 20,
 				backgroundColor: "raised",
-				media: [{ maxWidth: 650, style: s.details === true ? { width: "100%" } : { display: "none" } }],
+				media: [{ maxWidth: 780, style: s.details === true ? { width: "100%" } : { display: "none" } }],
 				overflowY: "auto",
 				minHeight: 0,
 			}}
 		>
-			{captain && find(captain) && peers.length ? (
+			{captain && find(captain) ? (
 				<>
-					<ui.text weight={600}>Team</ui.text>
+					<ui.row align="center">
+						<ui.text weight={600}>Team</ui.text>
+						<ui.spacer />
+						<ui.iconButton
+							icon="refresh"
+							label="Refresh team"
+							onClick={() => {
+								s.dirty = true;
+							}}
+						/>
+					</ui.row>
 					<ui.column align="center" style={{ backgroundColor: "hover", borderRadius: "card", padding: 10 }}>
-						{avatar(find(captain)!, 58, captain.mode, captain.running)}
+						<ui.pressable label={"Open " + name(captain) + " thread"} onClick={() => ui.openThread(captain.thread)}>
+							{avatar(find(captain)!, 58, captain.running ? captain.mode : 0, captain.running)}
+						</ui.pressable>
 						<ui.text weight={550} size="small" maxLines={1}>
 							{name(captain)}
 						</ui.text>
-						<ui.box style={{ width: 1, height: 12, backgroundColor: "border" }} />
+						{peers.length ? <ui.box style={{ width: 1, height: 12, backgroundColor: "border" }} /> : null}
 						{peers.length > 1 ? (
 							<ui.box style={{ height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "border" }} />
 						) : null}
@@ -578,7 +931,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							{peers.map((q) => (
 								<ui.column key={q.thread} align="center" style={{ flex: 1, minWidth: 0 }}>
 									<ui.box style={{ width: 1, height: 10, backgroundColor: "border" }} />
-									{find(q) ? avatar(find(q)!, 44, q.mode, false) : null}
+									{find(q) ? avatar(find(q)!, 44, q.running ? q.mode : 0, q.running) : null}
 									<ui.text maxLines={1} size="small">
 										{name(q)}
 									</ui.text>
@@ -593,36 +946,78 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				<ui.text weight={600}>Work threads</ui.text>
 				<ui.spacer />
 				<ui.text tone="muted" size="small">
-					{completed.length + " of " + rows.length + " done"}
+					{ordered.filter((r) => available(r) && r.complete).length + " of " + ordered.length + " done"}
 				</ui.text>
 			</ui.row>
-			{rows.map((r) => {
-				const p = find(r);
+			{ordered.map((r) => {
+				const done = available(r) && r.complete;
 				return (
-					<ui.column key={r.thread} gap="s1">
-						<ui.pressable label={"Open " + name(r)} onClick={() => ui.openThread(r.thread)}>
-							<ui.row align="center" gap="s2">
-								{p ? avatar(p, 44, r.mode, available(r) && r.running) : null}
-								<ui.column grow={1} style={{ minWidth: 0 }}>
-									<ui.text weight={600}>{name(r)}</ui.text>
-									<ui.text size="small" maxLines={2}>
-										{r.focus || String(p?.role || "")}
+					<ui.row key={r.thread} gap="s1" align="center">
+						<ui.pressable
+							label={"Open " + name(r)}
+							onClick={() => ui.openThread(r.thread)}
+							style={{ flex: 1, minWidth: 0, borderRadius: "button", padding: 4, hover: { backgroundColor: "hover" } }}
+						>
+							<ui.row gap="s3" align="center" style={{ width: "100%" }}>
+								<ui.icon
+									icon={done ? "check-circle" : r.mode === 6 || !available(r) ? "alert-circle" : "clock"}
+									tone={done ? "green" : r.mode === 6 ? "amber" : "muted"}
+								/>
+								<ui.column style={{ flex: 1, minWidth: 0, gap: 3 }}>
+									<ui.text maxLines={2} weight={550}>
+										{r.focus || name(r)}
 									</ui.text>
-									<ui.text size="small" tone="muted">
-										{available(r) ? (r.mode === 6 ? r.label : r.progress || r.label) : "Unavailable"}
+									<ui.text maxLines={2} size="small" tone="muted">
+										{!available(r) ? "Unavailable" : done ? name(r) : name(r) + " · " + r.label}
 									</ui.text>
+									{!done && r.progress ? (
+										<ui.text size="small" tone="muted">
+											{r.progress}
+										</ui.text>
+									) : null}
 								</ui.column>
-								<ui.icon icon="external" tone="muted" size="sm" />
+								<ui.icon icon="chevron-right" tone="muted" size="sm" />
 							</ui.row>
 						</ui.pressable>
 						{available(r) && r.running && r.group ? (
-							<ui.button kind="ghost" size="sm" onClick={() => stop(r.thread)}>
-								Stop thread
-							</ui.button>
+							<ui.iconButton label={"Stop thread for " + name(r)} icon="stop" onClick={() => stop(r.thread)} />
 						) : null}
-					</ui.column>
+					</ui.row>
 				);
 			})}
+			<ui.divider />
+			<ui.pressable
+				label="Project team memory"
+				onClick={() => {
+					openMemory(first.project, () => {
+						s.dirty = true;
+					});
+				}}
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 8,
+					padding: 4,
+					borderRadius: "button",
+					hover: { backgroundColor: "hover" },
+				}}
+			>
+				<ui.icon icon="brain" tone="muted" />
+				<ui.text weight={600}>Team memory</ui.text>
+				<ui.spacer />
+				<ui.icon icon="chevron-right" tone="muted" size="sm" />
+			</ui.pressable>
+			{memory ? (
+				<ui.text size="small" tone="muted" maxLines={5}>
+					{memory}
+				</ui.text>
+			) : null}
+			{listFiles ? (
+				<>
+					<ui.divider />
+					{listFiles}
+				</>
+			) : null}
 			{running && first.group ? (
 				<ui.button kind="danger" onClick={() => stop(id, true)}>
 					Stop all
@@ -657,15 +1052,6 @@ export function room(id: string, t: Team, compact: boolean): Child {
 					</ui.button>
 				</>
 			) : null}
-			{memory ? (
-				<>
-					<ui.divider />
-					<ui.text weight={600}>Team memory</ui.text>
-					<ui.text size="small" tone="muted" maxLines={6}>
-						{memory}
-					</ui.text>
-				</>
-			) : null}
 			{related.map((j) => (
 				<ui.button key={j.thread} kind="ghost" onClick={() => go("room/" + (j.group || j.thread), label(j))}>
 					{label(j)}
@@ -675,42 +1061,6 @@ export function room(id: string, t: Team, compact: boolean): Child {
 	);
 	return (
 		<ui.column key={id} trackPointer={enhancedUI || undefined} style={{ flex: 1, minHeight: 0 }}>
-			<ui.row gap="s2" align="center" padding="s3">
-				<ui.tag tone={running ? "accent" : "muted"}>{stage}</ui.tag>
-				<ui.spacer />
-				<ui.button
-					size="sm"
-					kind="ghost"
-					onClick={() => {
-						s.expand = !s.expand;
-					}}
-				>
-					{s.expand ? "Collapse" : "Show activity"}
-				</ui.button>
-				<ui.iconButton
-					icon="refresh"
-					label="Refresh conversation"
-					onClick={() => {
-						s.dirty = true;
-					}}
-				/>
-				<ui.iconButton
-					icon="sidebar-right"
-					label="Team details"
-					onClick={() => {
-						s.details = !showDetails;
-					}}
-					style={{ media: [{ maxWidth: 650, style: { display: "none" } }] }}
-				/>
-				<ui.iconButton
-					icon="sidebar-right"
-					label="Show team details"
-					onClick={() => {
-						s.details = !s.details;
-					}}
-					style={{ display: "none", media: [{ maxWidth: 650, style: { display: "flex" } }] }}
-				/>
-			</ui.row>
 			<ui.row align="stretch" style={{ flex: 1, minHeight: 0 }}>
 				{compact && showDetails ? null : (
 					<ui.column
@@ -718,15 +1068,16 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							flex: 1,
 							minWidth: 0,
 							minHeight: 0,
-							media: s.details === true ? [{ maxWidth: 650, style: { display: "none" } }] : undefined,
+							media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : undefined,
 						}}
 					>
 						<ui.column style={{ flex: 1, overflowY: "auto", padding: 18, minHeight: 0, alignItems: "center" }}>
-							<ui.column style={{ width: "100%", maxWidth: 760, gap: 20 }}>
+							<ui.column style={{ width: "100%", maxWidth: 720, gap: 24 }}>
 								{rows.some((r) => !available(r) || r.earlier || r.limited) ? (
 									<ui.text tone="muted">Showing recent work. Open the original threads for full history.</ui.text>
 								) : null}
 								{posts}
+								{!showDetails ? listFiles : null}
 								{source ? (
 									<ui.column style={panel}>
 										<ui.select
@@ -765,13 +1116,16 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							</ui.column>
 						</ui.column>
 						<ui.column style={{ padding: 14, alignItems: "center" }}>
-							<ui.column style={{ ...panel, width: "100%", maxWidth: 760, padding: 10, gap: 8, borderRadius: 18 }}>
+							<ui.column
+								style={{ ...panel, width: "100%", maxWidth: 720, padding: 12, gap: 8, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }}
+							>
+								{strip(s.pictures, session.pending ? undefined : (i) => (s.pictures = s.pictures.filter((_, n) => i !== n)))}
 								<ui.field
 									key={id + "-" + s.sent}
 									autoFocus={s.sent > 0}
 									placeholder="Ask a follow-up…"
-									keys={["Enter"]}
-									onKeyDown={send}
+									keys={suggestions.length ? ["Enter", "Tab"] : ["Enter"]}
+									onKeyDown={({ key }) => (key === "Tab" && suggestions.length ? mention(suggestions[0]) : send())}
 									onSubmit={(v) => {
 										s.text = v;
 										return send();
@@ -783,28 +1137,60 @@ export function room(id: string, t: Team, compact: boolean): Child {
 										s.text = v;
 									}}
 								/>
-								<ui.row align="center" gap="s3">
-									{recipientProfile ? avatar(recipientProfile, 40, s.text ? 1 : 0, false) : null}
-									<ui.select
-										label="Recipient"
-										value={s.target}
-										options={[
-											...people.map((r) => ({ value: r.thread, label: name(r) })),
-											...(people.length > 1 ? [{ value: "all", label: "Everyone" }] : []),
-										]}
-										onChange={(v) => {
-											s.target = v;
-										}}
-									/>
+								{suggestions.length ? (
+									<ui.row gap="s2" wrap>
+										{suggestions.map((r) => (
+											<ui.button key={r.thread} size="sm" kind="soft" onClick={() => mention(r)}>
+												{"@" + name(r)}
+											</ui.button>
+										))}
+									</ui.row>
+								) : null}
+								<ui.row align="center" gap="s1">
+									<ui.row align="center" style={{ backgroundColor: "hover", paddingLeft: 6, borderRadius: 18, maxWidth: "55%" }}>
+										{recipientProfile ? avatar(recipientProfile, 30, 0, false) : null}
+										<ui.select
+											label="Recipient"
+											value={s.target}
+											options={[
+												...people.map((r) => ({ value: r.thread, label: name(r) })),
+												...(people.length > 1 ? [{ value: "all", label: "Everyone" }] : []),
+											]}
+											onChange={(v) => {
+												s.target = v;
+											}}
+										/>
+									</ui.row>
+									<ui.menu icon="at" label="" kind="ghost" tooltip="Mention a teammate">
+										{replying.map((r) => (
+											<ui.item key={r.thread} label={name(r)} mark={mark(find(r)!)} onClick={() => mention(r)} />
+										))}
+									</ui.menu>
+									{paperclip(s, session.pending)}
 									<ui.spacer />
 									{sendButton("Send", send, !s.text.trim() || session.pending || s.target === "changed")}
 								</ui.row>
-								{s.target === "changed" ? <ui.text tone="amber">The team changed. Choose a recipient.</ui.text> : null}
+								{s.target === "changed" ? (
+									<ui.text tone="amber">The team changed. Choose a recipient.</ui.text>
+								) : s.text.includes("@") && people.length > 1 ? (
+									<ui.text size="small" tone="muted">
+										{s.target === "all"
+											? "Sending to everyone."
+											: "Sending only to " + (recipientProfile?.name || "the selected recipient") + ". Mentions stay in the message."}
+									</ui.text>
+								) : null}
 							</ui.column>
 						</ui.column>
 					</ui.column>
 				)}
-				{showDetails ? details : null}
+				{showDetails ? (
+					<>
+						{!compact ? (
+							<ui.box style={{ width: 1, backgroundColor: "edge", media: [{ maxWidth: 780, style: { display: "none" } }] }} />
+						) : null}
+						{details}
+					</>
+				) : null}
 			</ui.row>
 		</ui.column>
 	);

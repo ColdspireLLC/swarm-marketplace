@@ -1,3 +1,4 @@
+import { withPictures, type Picture } from "./attachments";
 import { deliver } from "./delivery";
 import { beginFlow, cancelFlow } from "./coordination";
 import { proposedTasks } from "./activity";
@@ -45,8 +46,7 @@ export function members(id: string) {
 export async function propose(bud: string, project: string, task: string) {
 	const team = read(),
 		lead = team.profiles.find((p) => p.id === bud);
-	if (!lead || !(await call("Projects", {})).some((q) => q.id === project && !q.chats))
-		throw Error("Choose a Bud and project first.");
+	if (!lead || !(await call("Projects", {})).some((q) => q.id === project && !q.chats)) throw Error("Choose a Bud and project first.");
 	if (!task?.trim() || task.length > 4000) throw Error("Enter a request of up to 4,000 characters to delegate.");
 	const names = team.profiles.map((p) => [p.name, p.role]);
 	const prompt =
@@ -98,8 +98,9 @@ type Request = {
 	focus?: string[];
 	lead?: string;
 	verifier?: string;
+	pictures?: Picture[];
 };
-export async function dispatch({ project, task, ids, isolated, focus, lead, verifier }: Request) {
+export async function dispatch({ project, task, ids, isolated, focus, lead, verifier, pictures = [] }: Request) {
 	const team = read();
 	if (!Array.isArray(ids) || ids.length < 1 || ids.length > 4 || new Set(ids).size !== ids.length)
 		throw Error("Pick one to four different Buds.");
@@ -116,13 +117,7 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 	const coordinated = !!(lead || verifier);
 	if (
 		coordinated &&
-		(!lead ||
-			!verifier ||
-			lead === verifier ||
-			ids.length < 3 ||
-			!ids.includes(lead) ||
-			!ids.includes(verifier) ||
-			task.length > 4000)
+		(!lead || !verifier || lead === verifier || ids.length < 3 || !ids.includes(lead) || !ids.includes(verifier) || task.length > 4000)
 	)
 		throw Error("Choose a lead, an independent verifier and one or two specialists. Limit the request to 4,000 characters.");
 	const contributors: string[] = [];
@@ -144,7 +139,8 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 					" Report your findings, checks, changed files and any open questions. Leave merging to the user.";
 		try {
 			if (read().revision !== team.revision) throw Error("The team changed.");
-			const id = await launch(p, project, prompt, {
+			const id = await launch(p, project, withPictures(prompt, pictures.length), {
+				images: pictures.map(({ type, data }) => ({ type, data })),
 				worktree: !!isolated,
 				edits: crew.length === 1 && editsAllowed(p),
 				title: task.trim().split("\n")[0].slice(0, 96),
@@ -217,10 +213,16 @@ export async function stopWork(id: string, all = false) {
 	}
 	return { count };
 }
-export function follow(thread: string, bud: string, task: string) {
+export function follow(thread: string, bud: string, task: string, pictures: Picture[] = []) {
 	const row = job(thread);
 	if (!row || row.bud !== bud || !task?.trim() || task.length > 6000)
 		throw Error("Choose a recent thread and enter a follow-up of up to 6,000 characters.");
+	if (pictures.length)
+		return call("SendImages", {
+			thread,
+			text: withPictures(task, pictures.length),
+			images: pictures.map((p) => ({ MimeType: p.type, Data: p.data.toBase64() })),
+		});
 	return call("Tell", { thread, text: task.trim() });
 }
 export function post(thread: string, updated: number, task: string, channel: string) {

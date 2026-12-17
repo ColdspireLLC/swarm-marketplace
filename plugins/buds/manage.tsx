@@ -8,6 +8,7 @@ import { avatar, enhancedUI } from "./avatar";
 import { customize, openStudio } from "./customize";
 import { page, heading, entry, go, session, refreshDirectory, projectPicker, options, sid, panel, run, label } from "./workspace";
 
+let showGuide = false;
 let notes: ReturnType<typeof shared> | undefined,
 	task = "",
 	member = "",
@@ -81,20 +82,42 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					{heading(
 						"Your team",
 						<ui.row gap="s1" wrap>
-							<ui.button kind="ghost" onClick={() => go("welcome")}>
+							<ui.button kind="secondary" size="sm" onClick={() => go("welcome")}>
 								Get started
 							</ui.button>
-							<ui.button kind="ghost" onClick={() => ui.showOverlay("memory")}>
+							<ui.button kind="secondary" size="sm" onClick={() => ui.showOverlay("memory")}>
 								Shared memory
 							</ui.button>
-							<ui.button kind="ghost" onClick={() => go("backups")}>
+							<ui.button kind="secondary" size="sm" onClick={() => go("backups")}>
 								Backups
 							</ui.button>
-							<ui.button kind="ghost" icon="play" onClick={() => go("play")}>
+							<ui.button kind="secondary" size="sm" icon="play" onClick={() => go("play")}>
 								Play together
 							</ui.button>
 						</ui.row>,
 					)}
+					<ui.column gap="s2">
+						<ui.pressable
+							label="Using your team in Swarm"
+							onClick={() => {
+								showGuide = !showGuide;
+							}}
+							style={{ flexDirection: "row", gap: 6, alignItems: "center", padding: 4 }}
+						>
+							<ui.box style={{ transform: showGuide ? "rotate(90deg)" : "rotate(0deg)" }}>
+								<ui.icon size="sm" icon="chevron-right" />
+							</ui.box>
+							<ui.text weight={550} size="small">
+								Using your team in Swarm
+							</ui.text>
+						</ui.pressable>
+						{showGuide ? (
+							<ui.text tone="muted">
+								Select a portrait to customize it. Open a profile with the pencil, mention a Bud in a thread, or choose up to four teammates
+								for a new request.
+							</ui.text>
+						) : null}
+					</ui.column>
 					<ui.box
 						style={{
 							display: "grid",
@@ -104,7 +127,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						}}
 					>
 						{all.map((p) => (
-							<ui.column key={sid(p)} align="center" style={{ ...panel, gap: 6, padding: 12 }}>
+							<ui.column key={sid(p)} align="center" style={{ ...panel, gap: 8, padding: 15, boxShadow: "0 2px 5px #00000006" }}>
 								<ui.pressable
 									label={"Edit " + p.name}
 									key={sid(p)}
@@ -118,7 +141,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 										hover: { backgroundColor: "hover" },
 									}}
 								>
-									{avatar(p, compact ? 82 : 124, 0, all.length <= 8)}
+									{avatar(p, compact ? 82 : 116, 0, all.length <= 8)}
 									<ui.text weight={600}>{p.name}</ui.text>
 									<ui.text tone="muted" size="small" maxLines={1}>
 										{String(p.role || "Companion")}
@@ -456,8 +479,14 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 	}
 }
 
+let noteContext: { project: string; saved: () => void } | undefined;
+export function openMemory(project: string, saved: () => void) {
+	noteContext = { project, saved };
+	ui.showOverlay("memory");
+}
 function memory(t: Team, dialog: boolean) {
-	if (notes?.project !== session.project) notes = shared(session.project);
+	const project = (dialog && noteContext?.project) || session.project;
+	if (notes?.project !== project) notes = shared(project);
 	const d = notes;
 	return (
 		<ui.column gap="s3" style={{ minHeight: 0, overflowY: "auto" }}>
@@ -466,7 +495,11 @@ function memory(t: Team, dialog: boolean) {
 					<ui.text tone="muted" size="small">
 						Project
 					</ui.text>
-					{projectPicker()}
+					{noteContext ? (
+						<ui.text weight={550}>{session.projects.find((q) => q.id === project)?.name || "Current project"}</ui.text>
+					) : (
+						projectPicker()
+					)}
 				</>
 			) : (
 				heading("Team memory", projectPicker())
@@ -530,7 +563,11 @@ function memory(t: Team, dialog: boolean) {
 					run(async () => {
 						await updateNotes(read(), { ...d });
 						notes = undefined;
-						if (dialog) ui.hideOverlay("memory");
+						if (dialog) {
+							noteContext?.saved();
+							noteContext = undefined;
+							ui.hideOverlay("memory");
+						}
 						ui.toast("Team memory saved");
 					})
 				}
@@ -556,6 +593,7 @@ export function registerMemory() {
 		title: "Team memory",
 		width: 480,
 		onClose: () => {
+			noteContext = undefined;
 			notes = undefined;
 		},
 		render: () => memory(read(), true),

@@ -18,6 +18,11 @@ test("native sidebar reviews assignments before launching the coordinated reques
 	await w.gone("Remove fig");
 	await w.click("Ask for anything, or @mention a teammate…");
 	await w.screenshot("Buds-home");
+	await w.click("Attach images");
+	await w.see("Add pictures");
+	await w.screenshot("Buds-picker");
+	await w.click("Cancel");
+	await w.gone("Add pictures");
 	await w.dark(true);
 	await w.screenshot("Buds-dark");
 	await w.dark(false);
@@ -25,6 +30,15 @@ test("native sidebar reviews assignments before launching the coordinated reques
 	await w.type("Please ask @fig for sources");
 	await w.see("Mentioned fig");
 	await w.gone("Team lead miso");
+	await w.key("Enter");
+	await w.see("Check each assignment before starting work.");
+	await w.key("Escape");
+	await w.gone("Check each assignment before starting work.");
+	await w.see("Mentioned fig");
+	await w.click("Ask for anything, or @mention a teammate…");
+	await w.key("Mod+A");
+	await w.key("Backspace");
+	await w.gone("Remove fig");
 	await w.click("Prepare release notes");
 	await w.see("Remove lulu", { timeout: 3000 });
 	await w.click("Ask for anything, or @mention a teammate…", { timeout: 2000 });
@@ -48,7 +62,14 @@ test("native sidebar reviews assignments before launching the coordinated reques
 	});
 	await w.see("Recap ready", { timeout: 3000 });
 	await w.see("Work threads", { timeout: 3000 });
+	await w.see("Draft by lulu");
 	await w.screenshot("Buds-group");
+	await w.click("Review draft");
+	await w.see("See verification");
+	await w.see("Only you can approve");
+	await w.screenshot("Buds-group-draft");
+	await w.click("Conversation");
+	await w.see("Work threads");
 	await w.click("New request");
 	await w.see("Prepare release notes");
 	await w.gone("Remove lulu", { timeout: 2500 });
@@ -118,11 +139,29 @@ test("native recent request opens the correct conversation and draft", async (t)
 	await w.click("say Release notes ready");
 	await w.see("Review draft");
 	await w.screenshot("Buds-room");
+	await w.click("Ask a follow-up…");
+	await w.type("@lu");
+	await w.see("@lulu");
+	await w.key("Tab");
+	await t.until(async () => (await w.value("Ask a follow-up…")).trim() === "@lulu", {
+		what: "completing the participant name",
+		timeout: 2200,
+	});
+	await w.click("Ask a follow-up…");
+	await w.key("Mod+A");
+	await w.key("Backspace");
 	await w.click("Review draft");
 	await w.see("Edit draft");
 	await w.screenshot("Buds-draft");
+	await w.click("Edit draft");
+	await w.see("Preview");
+	await w.click("Draft");
+	await w.key("Mod+A");
+	await w.type("Release notes ready to share");
+	await w.click("Preview");
+	await w.see("Release notes ready to share");
 	await w.click("Copy draft");
-	await t.until(async () => (await w.clipboard()).includes("Release notes ready"), { what: "copy of the selected reply" });
+	await t.until(async () => (await w.clipboard()).includes("Release notes ready to share"), { what: "copy of the selected reply" });
 	await w.click("Conversation");
 	await w.click("Hand off");
 	await w.click("Handoff instructions");

@@ -1,3 +1,4 @@
+import { registerPictures } from "./attachments";
 import { ui, on, storage } from "swarm";
 import { catalog } from "./requests";
 import { commands, read, migrateTeam } from "./team";
@@ -5,10 +6,10 @@ import { presence, refreshBuds } from "./presence";
 import { beginWork, history } from "./work";
 import { coordinate } from "./coordination";
 import { integrate, refreshImages, syncCards } from "./dashboard";
-import { nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, rows, label } from "./workspace";
+import { nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
 import { registerStudio } from "./customize";
 import { manage, registerMemory } from "./manage";
-import { room, invalidate, leave } from "./room";
+import { room, roomHead, registerChanges, invalidate, leave } from "./room";
 
 let ready = false,
 	navKey = "";
@@ -16,13 +17,7 @@ function updateNavigation() {
 	if (!ready) return;
 	const t = read();
 	const key =
-		t.revision +
-		"|" +
-		JSON.stringify(
-			rows()
-				.slice(0, 10)
-				.map((j) => [j.group || j.thread, label(j), j.bud, j.stage || j.label, j.mode === 6 ? 6 : j.mode === 2 ? 2 : 0]),
-		);
+		t.revision + "|" + JSON.stringify(history().map((j) => [j.thread, j.group, j.leadThread, label(j), j.bud, j.stage, j.label, j.mode]));
 	if (navKey !== key) {
 		ui.navItems("buds", nav(t));
 		navKey = key;
@@ -39,6 +34,8 @@ export function activate() {
 	if (storage.keys().includes("portraits")) storage.delete("portraits");
 	migrateTeam();
 	registerStudio(changed);
+	registerPictures();
+	registerChanges();
 	registerMemory();
 	ui.overlay({ id: "review", title: "Review request", width: 584, render: () => assignment(read()) });
 	catalog();
@@ -72,9 +69,19 @@ export function activate() {
 		icon: "bot",
 		search: "Search Buds",
 		items: nav(read()),
+		side: true,
+		sections: true,
 		fill: true,
 		bare: true,
 		render: ({ args }) => {
+			if (args.slot === "side") return <ui.iconButton icon="compose" label="New request" onClick={() => go("new", "New request")} />;
+			if (args.slot === "section")
+				return args.section === "Team" ? (
+					<ui.row gap="s1" align="center">
+						<ui.iconButton icon="users" label="Manage team" onClick={() => go("team", "Your team")} />
+						<ui.iconButton icon="plus" label="Add teammate" onClick={() => go("add", "Add Bud")} />
+					</ui.row>
+				) : null;
 			const path = args.path || "new",
 				compact = args.compact === "1",
 				t = read();
@@ -98,6 +105,7 @@ export function activate() {
 						play: "Play together",
 					} as Record<string, string | undefined>
 				)[view] || "Buds";
+			if (args.slot === "head" && view === "room") return roomHead(id, compact, labelOf(id));
 			if (args.slot === "head")
 				return (
 					<ui.row align="center" gap="s3" grow={1} style={{ paddingLeft: compact ? 0 : 16, paddingRight: 8 }}>
@@ -119,7 +127,7 @@ export function activate() {
 							</>
 						) : null}
 						{view === "new" || view === "team" ? (
-							<ui.button kind="ghost" icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />
+							<ui.button kind="secondary" icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />
 						) : (
 							<ui.iconButton icon="compose" label="New request" onClick={() => go("new", "New request")} />
 						)}

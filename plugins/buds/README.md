@@ -18,7 +18,13 @@ Opening **Buds** in the rail switches Swarm’s sidebar to recent requests, team
 2. Write a task or try a starter. The **@** menu adds teammates. In Git projects the branch menu lets you select a shared checkout or separate worktrees. Automatic uses separate worktrees for groups. Enter or the up arrow opens **Review request**. Shift+Enter adds a line break. In review you can check your selection, edit each teammate’s focus and choose separate Git worktrees. Sharing a checkout can cause conflicting edits. Each launch starts a separate Swarm thread and may incur provider charges. Group requests use approval mode Ask.
 3. To delegate planning, select a single Bud and choose **Ask … to divide the work** for a request of up to 4,000 characters. The planning thread receives the team names and roles. If the model returns a valid plan, **Review assignments** lets you edit the proposed tasks before starting them. For a free-form reply, use the regular team picker.
 4. Choose a recent request in the sidebar, or use **Activity** to filter recent work. **Team details** shows individual work threads. Open a thread for full history and approval requests. **Stop all** stops the request’s active threads. If a launch partially succeeds, check the threads before retrying.
-5. **Review draft** opens the document with related work and verification replies. **Edit draft** lets you revise a temporary copy. **Copy draft** puts the text on your clipboard. Copying stays local. Optional Slack delivery requires a separate confirmation. **Request changes** sends your draft and instructions back to the same Bud after you confirm. **Combine replies** asks a Bud you select to summarize excerpts of completed replies in a new thread. This sends the excerpts to its provider. Check the original threads for full replies.
+5. **Review draft** opens the document with related work and verification replies. **Edit draft** lets you revise a temporary copy. **Copy draft** puts the text on your clipboard. **Save Markdown** exports the current draft as a file. Copying stays local. Optional Slack delivery requires a separate confirmation. **Request changes** sends your draft and instructions back to the same Bud after you confirm. **Combine replies** asks a Bud you select to summarize excerpts of completed replies in a new thread. This sends the excerpts to its provider. Check the original threads for full replies.
+
+### Attach pictures
+
+Use the paperclip in a request or follow-up. Paste a picture into the picker or choose Image from its slash menu, then select **Done**. You can attach up to three PNG, JPEG, GIF or WebP images of up to 1 MB each. Planning requires a text-only request.
+
+Each selected Bud’s provider receives the pictures with the request. With automatic verification, only the specialists receive the pictures. The verifier and lead get text excerpts. For follow-ups, check the recipient control before sending. Selecting an @ suggestion sets the recipient. The original Swarm threads retain attachments. Buds keeps no extra copy in its saved history.
 
 ## Verification and recap
 
@@ -100,6 +106,7 @@ swarm buds shared --project PROJECT_ID --names maple,pip --text "Keep summaries 
 swarm buds shared --project PROJECT_ID
 swarm buds shared --project PROJECT_ID --clear
 swarm buds plan miso --project PROJECT_ID --task "Check release readiness"
+swarm buds request --names pip --project PROJECT_ID --task "Check the layout" --image screenshot.png
 swarm buds request --names maple,pip --project PROJECT_ID --worktrees --task "Check release readiness" --focus "Plan|Verify tests"
 swarm buds request --names miso,fig,lulu,pip --lead miso --verifier pip --project PROJECT_ID --task "Draft and verify the release notes"
 swarm buds connections
@@ -131,7 +138,7 @@ From this folder, run `swarm plugin types .`, `swarm plugin test . -v` and `swar
 
 The plugin tests use Swarm's isolated demo provider. They exercise project and thread assignments, persistent profiles, scheduling, recipient limits, memory scope, handoffs, group cancellation, approval checks and the specialist → verifier → recap workflow. The Slack tests check authorization, freshness and receipts using a stand-in transport. Verify a real model session and a separately confirmed post to a test channel before relying on those integrations in production.
 
-The installed plugin uses Swarm’s configured providers. Starting a request can incur provider charges.
+The user commands `request` and `message` accept a separate `--image PATH` for each picture. The installed plugin uses Swarm’s configured providers. Starting a request can incur provider charges.
 
 ## Building the artwork
 
