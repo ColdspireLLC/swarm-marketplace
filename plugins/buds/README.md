@@ -24,7 +24,7 @@ Opening **Buds** in the rail switches Swarm’s sidebar to recent requests, team
 
 Use the paperclip in a request or follow-up. Paste a picture into the picker or choose Image from its slash menu, then select **Done**. You can attach up to three PNG, JPEG, GIF or WebP images of up to 1 MB each. Planning requires a text-only request.
 
-Each selected Bud’s provider receives the pictures with the request. With automatic verification, only the specialists receive the pictures. The verifier and lead get text excerpts. For follow-ups, check the recipient control before sending. Selecting an @ suggestion sets the recipient. The original Swarm threads retain attachments. Buds keeps no extra copy in its saved history.
+Each selected Bud’s provider receives the pictures with the request. With automatic verification, only the specialists receive the pictures. The verifier and lead get text excerpts. For follow-ups, check the recipient control before sending. An @mention in a follow-up adds a name to the message. Use the recipient menu to change who receives it. The original Swarm threads retain attachments. Buds keeps no extra copy in its saved history.
 
 ## Verification and recap
 
@@ -51,7 +51,7 @@ The conversation brings recent messages together in time order. **Show activity*
 - **Reply** selects one recipient. Choose **Everyone** in the composer to send the same follow-up to every available participant. Each receives only your message in their own thread. The other conversations stay separate. A partial delivery names the recipients who already received it. Enter sends and Shift+Enter adds a line break. Up to eight unsent drafts are kept in the open conversation until it closes or reloads.
 - **Hand off** starts a separate thread on the project checkout with your instructions and up to 4,000 characters from the last completed reply. The recipient uses its own provider, with approval mode Ask. The receiving conversation shows both teammates and a shortcut back to the original. Related requests link in both directions. A handoff shares text and does not transfer unmerged changes between worktrees.
 - **Team details** shows activity, assigned focus and steps. Select a member to open its original thread. On narrow screens the team icon opens this panel. Changed files appear with the replies. Select a file to preview the current diff since that thread began. A shared checkout may include someone else’s work. Previews show up to 32,000 characters or 360 lines.
-- **Combine replies** lets you request a summary of an independent group once every participant has replied successfully. Choose a Bud to prepare it in a linked conversation.
+- **Combine replies** lets you request a summary once every participant has replied successfully. For a coordinated request, wait until the lead finishes the first recap. Choose a Bud to prepare it in a linked conversation.
 - **Activity** opens recent work. Replies can show task lists, code, and a list of source links. Task checkmarks are local to the open conversation and do not edit the original reply.
 
 ## Customize a Bud

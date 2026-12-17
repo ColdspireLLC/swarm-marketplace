@@ -6,7 +6,7 @@ import { presence, refreshBuds } from "./presence";
 import { beginWork, history } from "./work";
 import { coordinate } from "./coordination";
 import { integrate, refreshImages, syncCards } from "./dashboard";
-import { nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
+import { age, nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
 import { registerStudio } from "./customize";
 import { manage, registerMemory } from "./manage";
 import { room, roomHead, registerChanges, invalidate, leave } from "./room";
@@ -17,7 +17,9 @@ function updateNavigation() {
 	if (!ready) return;
 	const t = read();
 	const key =
-		t.revision + "|" + JSON.stringify(history().map((j) => [j.thread, j.group, j.leadThread, label(j), j.bud, j.stage, j.label, j.mode]));
+		t.revision +
+		"|" +
+		JSON.stringify(history().map((j) => [j.thread, j.group, j.leadThread, label(j), j.bud, j.stage, j.label, j.mode, age(j.updated)]));
 	if (navKey !== key) {
 		ui.navItems("buds", nav(t));
 		navKey = key;
@@ -43,7 +45,7 @@ export function activate() {
 		syncCards();
 		updateNavigation();
 		invalidate();
-	});
+	}, updateNavigation);
 	presence();
 	coordinate();
 	try {
@@ -74,7 +76,15 @@ export function activate() {
 		fill: true,
 		bare: true,
 		render: ({ args }) => {
-			if (args.slot === "side") return <ui.iconButton icon="compose" label="New request" onClick={() => go("new", "New request")} />;
+			if (args.slot === "side")
+				return (
+					<ui.iconButton
+						icon="compose"
+						label="New request"
+						style={{ backgroundColor: "raised", borderRadius: 9, width: 32, height: 32 }}
+						onClick={() => go("new", "New request")}
+					/>
+				);
 			if (args.slot === "section")
 				return args.section === "Team" ? (
 					<ui.row gap="s1" align="center">

@@ -70,6 +70,16 @@ export function entry(title: string, subtitle: string, run: () => unknown, icon:
 		</ui.pressable>
 	);
 }
+function indicator(shape: string) {
+	return "data:image/svg+xml;base64," + btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14">' + shape + "</svg>");
+}
+const dot = indicator('<circle cx="7" cy="7" r="3.5" fill="#a6a6a6"/>');
+const diamond = indicator('<path d="M7 1 13 7 7 13 1 7Z" fill="#b87a00"/>');
+const activeDot = indicator('<circle cx="7" cy="7" r="4" fill="#1489d0"/>');
+export function age(updated: number) {
+	const mins = Math.floor((Date.now() - updated) / 60000);
+	return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
+}
 export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 	const result: Parameters<typeof ui.navItems>[1] = [];
 	const active = new Map<string, string>();
@@ -88,10 +98,11 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 			working = group.find((q) => workingModes.includes(q.mode));
 		const lead = group.find((q) => q.thread === q.leadThread) || j;
 		const who = t.profiles.find((q) => q.id === lead.bud)?.name || "";
+		const ready = j.stage === "Recap ready" && !working;
 		const detail =
 			needs?.label ||
-			(j.stage === "Recap ready" ? "Ready for review" : j.stage) ||
 			working?.label ||
+			(ready ? "Ready for review" : j.stage) ||
 			who + (group.length > 1 ? " + " + (group.length - 1) : "");
 		result.push({
 			id: key,
@@ -99,8 +110,8 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 			section: "Recent requests",
 			title: label(j).split("\n")[0],
 			detail: enhancedUI ? detail : undefined,
-			icon: needs ? "alert-circle" : working ? "clock" : j.stage === "Recap ready" ? "file" : "message",
-			badge: needs ? "!" : undefined,
+			mark: needs || ready ? diamond : working ? activeDot : dot,
+			badge: age(j.updated),
 		});
 	}
 	if (!t.profiles.length) result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
@@ -113,7 +124,7 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 			section: "Team",
 			title: p.name,
 			mark: mark(p),
-			markSize: enhancedUI ? 34 : undefined,
+			markSize: enhancedUI ? 32 : undefined,
 			initial: p.name.slice(0, 1),
 			badge: (active.get(sid(p)) || String(p.role || "")).slice(0, 19),
 		});
@@ -269,15 +280,17 @@ export function sendButton(label: string, submit: () => unknown, disabled = fals
 				width: 34,
 				height: 34,
 				borderRadius: "full",
-				backgroundColor: "accent",
-				opacity: disabled ? 0.35 : 1,
+				backgroundColor: disabled ? "text3" : "accent",
+				opacity: disabled ? 0.4 : 1,
 				alignItems: "center",
 				justifyContent: "center",
 				hover: { opacity: 0.85 },
 				active: { opacity: 0.7 },
 			}}
 		>
-			<ui.icon icon="up" style={{ color: "#ffffff" }} />
+			<ui.box style={{ transform: "rotate(-90deg)" }}>
+				<ui.icon icon="arrow-right" style={{ color: "#ffffff" }} />
+			</ui.box>
 		</ui.pressable>
 	);
 }
@@ -317,7 +330,7 @@ export function home(t: Team, compact: boolean) {
 			<ui.column
 				align="center"
 				gap="s3"
-				style={{ paddingTop: compact ? 8 : 106, paddingBottom: 12, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+				style={{ paddingTop: compact ? 8 : 112, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
 			>
 				<ui.row align="end" justify="center" gap="s1" wrap>
 					{others.map((p, i) => (
@@ -335,13 +348,13 @@ export function home(t: Team, compact: boolean) {
 				<ui.text weight={650} style={{ fontSize: compact ? 22 : 26, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}>
 					What should we work on?
 				</ui.text>
-				<ui.text tone="muted">
+				<ui.text tone="muted" style={{ fontSize: 15 }}>
 					{all.length > 1
 						? lead.name + " can split up the work and bring it together."
 						: "Send a task to " + lead.name + " or add a teammate to work together."}
 				</ui.text>
 			</ui.column>
-			<ui.column style={{ ...panel, padding: 12, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }}>
+			<ui.column style={{ ...panel, padding: 14, paddingLeft: 17, borderRadius: 19, boxShadow: "0 4px 16px #00000009" }}>
 				{strip(draft.pictures, (i) => (draft.pictures = draft.pictures.filter((_, n) => n !== i)))}
 				<ui.field
 					multiline
@@ -356,7 +369,7 @@ export function home(t: Team, compact: boolean) {
 					onChange={(v) => {
 						draft.task = v;
 					}}
-					style={{ minHeight: 63, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
+					style={{ minHeight: 63, fontSize: 15, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
 				/>
 				{suggestions.length ? (
 					<ui.row gap="s1" wrap>
@@ -446,7 +459,7 @@ export function home(t: Team, compact: boolean) {
 					{projectPicker()}
 				</ui.row>
 			) : null}
-			<ui.column gap="s1" padding="s2">
+			<ui.column style={{ gap: 8, padding: 10 }}>
 				<ui.row align="center">
 					<ui.text tone="muted" size="small" weight={550}>
 						Try a request
@@ -470,7 +483,7 @@ export function home(t: Team, compact: boolean) {
 				)}
 			</ui.column>
 		</>,
-		650,
+		670,
 	);
 }
 export function assignment(t: Team) {

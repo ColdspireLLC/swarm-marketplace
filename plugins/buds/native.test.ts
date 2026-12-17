@@ -54,16 +54,29 @@ test("native sidebar reviews assignments before launching the coordinated reques
 	await w.see("Verify and combine automatically", { timeout: 3000 });
 	await w.see("say Draft announcement for release notes", { timeout: 2000 });
 	expect(JSON.parse((await t.run("history")).stdout).length).toBe(0);
+	for (const [person, task] of [
+		["fig", "Check merged changes"],
+		["lulu", "Write release notes"],
+		["pip", "Verify the draft"],
+	]) {
+		await w.click(person + " focus (optional)");
+		await w.key("Mod+A");
+		await w.type(task);
+	}
 	await w.screenshot("Buds-review");
 	await w.click("Start 4 threads");
 	// This drives four demo threads, with the verifier and lead waiting for earlier replies.
 	await t.until(async () => JSON.parse((await t.run("history")).stdout).some((j: { stage: string }) => j.stage === "Recap ready"), {
 		what: "the native request's verified recap",
 	});
-	await w.see("Recap ready", { timeout: 3000 });
+	await w.see("Needs review", { timeout: 3000 });
 	await w.see("Work threads", { timeout: 3000 });
 	await w.see("Draft by lulu");
 	await w.screenshot("Buds-group");
+	await w.click("Combine replies");
+	await w.see("Start recap");
+	await w.click("Combine replies");
+	await w.gone("Start recap");
 	await w.click("Review draft");
 	await w.see("See verification");
 	await w.see("Only you can approve");

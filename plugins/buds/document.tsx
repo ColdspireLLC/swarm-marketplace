@@ -3,12 +3,33 @@ import { ui, type Child, type Style } from "swarm";
 const sheet: Style = {
 	width: "100%",
 	borderWidth: 1,
-	borderColor: "edge",
-	borderRadius: "card",
+	borderColor: "border",
+	borderRadius: 14,
 	overflow: "hidden",
 	boxShadow: "0 3px 10px #00000008",
 };
 
+// Space independent prose paragraphs without splitting lists, code or linked blocks.
+function draftBody(body: string) {
+	const parts = body.split(/\n{2,}/);
+	if (parts.length > 32 || parts.some((part) => /^[\s+>#~`-]|^\*\s|^\d+[.)]|[\[\]<>\n]/.test(part)))
+		return <ui.markdown>{body}</ui.markdown>;
+	return (
+		<ui.column style={{ gap: 29 }}>
+			{parts.map((part, i) =>
+				/[*_~`]|https?:/.test(part) ? (
+					<ui.markdown key={i} style={{ fontSize: 15, lineHeight: 1.65 }}>
+						{part}
+					</ui.markdown>
+				) : (
+					<ui.text key={i} style={{ fontSize: 15, lineHeight: 1.65 }} selectable>
+						{part}
+					</ui.text>
+				),
+			)}
+		</ui.column>
+	);
+}
 export function documentView(text: string, subject: string, footer?: Child) {
 	const trimmed = text.trim();
 	const first = trimmed.split("\n", 1)[0];
@@ -17,6 +38,7 @@ export function documentView(text: string, subject: string, footer?: Child) {
 	const body = heading ? trimmed.slice(first.length).trim() : trimmed;
 	const illustrated = /release notes|what.s new|announcement|changelog|launch post/i.test(title + " " + subject);
 	const snippet = body
+		.split(/\n\s*\n/, 1)[0]
 		.slice(0, 360)
 		.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
 		.replace(/^(#+|[-*])\s+/gm, "")
@@ -25,7 +47,7 @@ export function documentView(text: string, subject: string, footer?: Child) {
 	return (
 		<ui.column style={sheet}>
 			{illustrated ? <ui.image src="landscape.svg" alt="" style={{ width: "100%", aspectRatio: 1200 / 208 }} /> : null}
-			<ui.column style={{ padding: footer ? 18 : 24, gap: 12, media: [{ maxWidth: 540, style: { padding: 14 } }] }}>
+			<ui.column style={{ padding: footer ? 18 : 26, gap: footer ? 8 : 12, media: [{ maxWidth: 540, style: { padding: 14 } }] }}>
 				{title ? (
 					<ui.text weight={650} style={{ fontSize: footer ? 19 : 22 }} maxLines={footer ? 2 : undefined} selectable={!footer}>
 						{title}
@@ -33,18 +55,18 @@ export function documentView(text: string, subject: string, footer?: Child) {
 				) : null}
 				{footer ? (
 					snippet && snippet !== title ? (
-						<ui.text tone="muted" maxLines={3}>
+						<ui.text tone="muted" maxLines={2} style={{ fontSize: 14, lineHeight: 1.5 }}>
 							{snippet}
 						</ui.text>
 					) : null
 				) : (
-					<ui.markdown>{body}</ui.markdown>
+					draftBody(body)
 				)}
 			</ui.column>
 			{footer ? (
 				<>
 					<ui.divider />
-					<ui.row gap="s2" align="center" style={{ padding: 12 }}>
+					<ui.row gap="s2" align="center" style={{ padding: 11, paddingLeft: 16, paddingRight: 16 }}>
 						{footer}
 					</ui.row>
 				</>

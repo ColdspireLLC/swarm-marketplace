@@ -80,8 +80,7 @@ export function stateOf(thread: string, state: State, kind = "") {
 	if (!row) return;
 	const [mode, label] = face(state, state.lastStop === "end_turn", kind);
 	const next =
-		label ||
-		(state.lastStop === "cancelled" ? "Stopped" : state.lastStop && state.lastStop !== "end_turn" ? "Interrupted" : "Ready");
+		label || (state.lastStop === "cancelled" ? "Stopped" : state.lastStop && state.lastStop !== "end_turn" ? "Interrupted" : "Ready");
 	if (row.mode === mode && row.label === next) return;
 	reaction(thread, mode, next);
 }
@@ -141,8 +140,7 @@ export async function review(thread: string, expected?: string) {
 	const team = read(),
 		p = assigned(team, thread, info.project);
 	const other = team.profiles.find((q) => q.id === p?.partner);
-	if (!p || !other || other.id === p.id || (expected && expected !== other.id))
-		throw Error("Choose a partner in Preferences first.");
+	if (!p || !other || other.id === p.id || (expected && expected !== other.id)) throw Error("Choose a partner in Preferences first.");
 	if (info.status !== "idle" || info.lastStop !== "end_turn" || !info.lastReply?.trim())
 		throw Error("Wait for a completed reply to review.");
 	const prompt =
@@ -157,8 +155,7 @@ export function routine(p: Profile, project: string, task: string) {
 	if (project) {
 		if (!read().profiles.some((q) => q.id === p.id && q.checkin === p.checkin && q.at === p.at))
 			throw Error("The profile changed. Try again.");
-		if (!task.trim() || task.length > 2000 || project.length > 180)
-			throw Error("Enter a routine task of up to 2,000 characters.");
+		if (!task.trim() || task.length > 2000 || project.length > 180) throw Error("Enter a routine task of up to 2,000 characters.");
 		if (p.checkin === "Off") throw Error("Choose check-in days and time in Preferences first.");
 		list.push({ bud: String(p.id), project, task: task.trim(), days: String(p.checkin), at: String(p.at) });
 	}
@@ -201,12 +198,15 @@ export async function checkins(now: Date) {
 		}
 	}
 }
-export function beginWork(refresh: () => void) {
+export function beginWork(refresh: () => void, refreshAges: () => void) {
 	jobs = storage.get<Job[]>(activityKey) || [];
 	changed = refresh;
 	syncJobs(read());
 	refresh();
-	schedule("checkins", "* * * * *", () => checkins(new Date()));
+	schedule("checkins", "* * * * *", () => {
+		if (jobs.length) refreshAges();
+		return checkins(new Date());
+	});
 	// Reconcile only recent assignments, sequentially, without opening timelines.
 	void (async () => {
 		const ids = new Set([

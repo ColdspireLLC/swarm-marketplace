@@ -31,6 +31,7 @@ function open(id: string) {
 		recipient: "",
 		focus: "",
 		combine: "",
+		choosingCombine: false,
 		target: "",
 		roster: "",
 		text: "",
@@ -148,24 +149,30 @@ export function roomHead(id: string, compact: boolean, title: string) {
 	const showDetails = s?.details ?? !compact;
 	const stage = people.some((r) => r.mode === 6)
 		? "Needs you"
-		: first?.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
-
+		: first?.stage === "Recap ready"
+			? running
+				? "Working"
+				: completed.length === rows.length
+					? "Needs review"
+					: "Needs you"
+			: first?.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
+	const status = running && stage !== "Needs you" ? "accent" : stage === "Finished" ? "green" : "amber";
 	return (
-		<ui.row align="center" gap="s2" grow={1} style={{ minWidth: 0, paddingRight: 10 }}>
+		<ui.row align="center" gap="s2" grow={1} style={{ minWidth: 0, paddingLeft: compact ? 0 : s?.draft ? 18 : 22, paddingRight: 14 }}>
 			{!compact ? (
 				<>
-					<ui.box style={{ transform: "rotate(180deg)" }}>
-						<ui.iconButton
-							icon="arrow-right"
-							label={s?.draft ? "Conversation" : "Back to requests"}
-							onClick={() => {
-								if (s?.draft) {
+					{s?.draft ? (
+						<ui.box style={{ transform: "rotate(180deg)" }}>
+							<ui.iconButton
+								icon="arrow-right"
+								label="Conversation"
+								onClick={() => {
 									s.draft = undefined;
 									ui.update();
-								} else go("new", "New request");
-							}}
-						/>
-					</ui.box>
+								}}
+							/>
+						</ui.box>
+					) : null}
 					<ui.row gap="s2" align="center" style={{ media: [{ maxWidth: 830, style: { display: "none" } }] }}>
 						<ui.icon icon="folder" tone="muted" />
 						<ui.text tone="muted" maxLines={1} style={{ maxWidth: 145 }}>
@@ -173,7 +180,7 @@ export function roomHead(id: string, compact: boolean, title: string) {
 						</ui.text>
 						<ui.icon icon="chevron-right" tone="muted" size="sm" />
 					</ui.row>
-					<ui.text weight={600} maxLines={1} style={{ flex: 1, minWidth: 0 }}>
+					<ui.text weight={600} maxLines={1} style={{ flex: 1, minWidth: 0, fontSize: 16 }}>
 						{s?.draft ? "Review draft" : title}
 					</ui.text>
 				</>
@@ -196,9 +203,12 @@ export function roomHead(id: string, compact: boolean, title: string) {
 			) : s && first ? (
 				<>
 					{!compact ? (
-						<ui.tag tone={stage === "Needs you" ? "amber" : running ? "accent" : completed.length === rows.length ? "green" : "amber"}>
-							{stage}
-						</ui.tag>
+						<ui.row align="center" gap="s2" style={{ media: [{ maxWidth: 495, style: { display: "none" } }] }}>
+							<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: status }} />
+							<ui.text size="small" tone={status}>
+								{stage}
+							</ui.text>
+						</ui.row>
 					) : null}
 					<ui.menu label="" icon="more" kind="ghost" tooltip="Conversation options">
 						<ui.item
@@ -281,7 +291,13 @@ function prose(s: Room, key: string, text: string) {
 		}
 		flush();
 		content.unshift(<ui.meter label="Tasks" amount={count / total} text={count + " of " + total + " tasks complete"} />);
-	} else content.push(<ui.markdown>{text}</ui.markdown>);
+	} else if (!/[#*_~\[\]`<>]|^\s*(?:[-+>]|\d+[.)])\s|https?:/m.test(text))
+		content.push(
+			<ui.text selectable style={{ fontSize: 15, lineHeight: 1.5 }}>
+				{text}
+			</ui.text>,
+		);
+	else content.push(<ui.markdown>{text}</ui.markdown>);
 	if (links.length) {
 		const expanded = s.sources === key;
 		content.push(
@@ -325,20 +341,29 @@ function draftAction(label: string, icon: import("swarm").IconName, action: () =
 				justifyContent: "center",
 				paddingLeft: 12,
 				paddingRight: 12,
-				height: 34,
-				gap: 6,
+				height: 32,
+				gap: 8,
 				backgroundColor: "accent",
 				borderRadius: "button",
 				opacity: disabled ? 0.4 : 1,
 				hover: { opacity: 0.9 },
 			}}
 		>
-			<ui.icon icon={icon} style={{ color: "#ffffff" }} />
-			<ui.text weight={600} style={{ color: "#ffffff" }}>
+			<ui.text weight={550} style={{ color: "#ffffff", fontSize: 13 }}>
 				{label}
 			</ui.text>
+			<ui.icon icon={icon} style={{ color: "#ffffff" }} />
 		</ui.pressable>
 	);
+}
+function clockTime(timestamp: string) {
+	const d = new Date(timestamp);
+	if (!Number.isFinite(d.getTime())) return timestamp.slice(11, 16);
+	const h = d.getHours();
+	return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h >= 12 ? " PM" : " AM");
+}
+function isVerification(r: Row) {
+	return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
 }
 function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 	const d = s.draft!,
@@ -365,10 +390,9 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 				s.dirty = true;
 			}
 		});
-	const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread);
-	const verification = checks
-		.filter(available)
-		.find((r) => r.complete && r.reply && /verify|verifier|verification|review|qa/i.test([r.focus, r.title.split(" · ")[0]].join(" ")));
+	const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread).reverse();
+	const reviews = checks.filter(available).filter((r) => r.complete && r.reply && isVerification(r));
+	const verification = reviews.find((r) => r.title.startsWith("Verify · ")) || reviews[0];
 	const verifier = verification && t.profiles.find((q) => q.id === verification.bud);
 	const narrow = [{ maxWidth: 815, style: { width: "100%" as const, flex: "none" as const, overflowY: "visible" as const } }];
 	const disabled = stale || session.pending || !d.change.trim();
@@ -394,12 +418,15 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 					media: narrow,
 				}}
 			>
-				<ui.column gap="s5" style={{ maxWidth: 680, width: "100%" }}>
+				<ui.column style={{ maxWidth: 664, width: "100%", gap: 22 }}>
 					<ui.row align="center" wrap gap="s2">
 						{author ? avatar(author, 36, 0, false) : null}
 						<ui.text weight={600}>{name}</ui.text>
 						<ui.text tone="muted" size="small">
-							{owner ? "Draft · " + new Date(owner.updated).toISOString().slice(11, 16) + " UTC" : "Draft"}
+							{owner
+								? "Drafted at " +
+									clockTime(owner.items.filter((m) => m.kind === "assistant").at(-1)?.time || new Date(owner.updated).toISOString())
+								: "Draft"}
 						</ui.text>
 						<ui.spacer />
 						<ui.iconButton icon="copy" label="Copy draft" onClick={() => ui.copy(d.value)} />
@@ -433,9 +460,11 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 				</ui.column>
 			</ui.column>
 			{!compact ? <ui.box style={{ width: 1, backgroundColor: "edge", media: [{ maxWidth: 815, style: { display: "none" } }] }} /> : null}
-			<ui.column gap="s4" style={{ width: compact ? "100%" : 308, padding: 22, minHeight: 0, media: narrow }}>
-				<ui.column gap="s4" style={{ flex: compact ? undefined : 1, overflowY: compact ? "visible" : "auto", minHeight: 0, media: narrow }}>
-					<ui.text weight={600}>Destination</ui.text>
+			<ui.column style={{ width: compact ? "100%" : 316, padding: 22, paddingTop: 30, gap: 14, minHeight: 0, media: narrow }}>
+				<ui.column style={{ gap: 20, flex: compact ? undefined : 1, overflowY: compact ? "visible" : "auto", minHeight: 0, media: narrow }}>
+					<ui.text style={{ fontSize: 15 }} weight={600}>
+						Destination
+					</ui.text>
 					<ui.column gap="s1">
 						<ui.text weight={550}>{channel || "Clipboard"}</ui.text>
 						<ui.text tone="muted" size="small">
@@ -443,13 +472,15 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 						</ui.text>
 					</ui.column>
 					<ui.divider />
-					<ui.text weight={600}>Before sharing</ui.text>
+					<ui.text style={{ fontSize: 15 }} weight={600}>
+						Before sharing
+					</ui.text>
 					{(checks.length ? checks : rows).map((r) => (
 						<ui.pressable
 							key={r.thread}
 							label={"Open " + (r.focus || r.title)}
 							onClick={() => ui.openThread(r.thread)}
-							style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+							style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
 						>
 							<ui.icon icon={available(r) && r.complete ? "check-circle" : "clock"} tone={available(r) && r.complete ? "green" : "muted"} />
 							<ui.text grow={1} maxLines={2}>
@@ -461,12 +492,12 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 						</ui.pressable>
 					))}
 					{verification && verifier ? (
-						<ui.column gap="s3" style={{ padding: 14, backgroundColor: "hover", borderRadius: "card" }}>
+						<ui.column gap="s3" style={{ padding: 16, gap: 12, backgroundColor: "hover", borderRadius: 12, alignItems: "start" }}>
 							<ui.row gap="s2" align="center">
 								{avatar(verifier, 34, 0, false)}
 								<ui.text weight={600}>{verifier.name + " · " + verifier.role}</ui.text>
 							</ui.row>
-							<ui.text maxLines={5} size="small">
+							<ui.text maxLines={6} style={{ fontSize: 14, lineHeight: 1.5 }}>
 								{verification.reply}
 							</ui.text>
 							<ui.link label="See verification" onClick={() => ui.openThread(verification.thread)} />
@@ -598,16 +629,12 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		s.draft = { thread: r.thread, version: r.updated, value: r.reply, editing: false, change: "" };
 		ui.update();
 	};
-	const writer = people.find(
-		(r) =>
-			r.complete && r.reply && !r.proposal && /writing|writer|draft|copywrit|author/i.test(String(r.focus || (r.group && find(r)?.role))),
-	);
+	// A verification assignment can mention the draft without authoring it.
+	const candidates = people.filter((r) => r.complete && r.reply && !r.proposal && r.thread !== r.leadThread && !isVerification(r));
 	const feature =
-		writer ||
-		people.find(
-			(r) =>
-				r.complete && r.reply && !r.proposal && /release notes|draft|announcement|blog post|newsletter/i.test(r.requestTitle || r.title),
-		);
+		candidates.find((r) => /\b(write|writing|writer|author|copywriter|compose)\b|^draft\b/i.test(r.focus || "")) ||
+		candidates.find((r) => people.length > 1 && /writing|writer|author/i.test(String(find(r)?.role))) ||
+		candidates.find((r) => /release notes|draft|announcement|blog post|newsletter/i.test(r.requestTitle || r.title));
 	const card = (r: Available) =>
 		documentView(
 			r.reply,
@@ -649,14 +676,17 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		);
 	}
 	const seen = new Map<string, string>();
-	let folded = 0;
+	let folded = 0,
+		foldAt = 0;
 	for (const { r, m } of events) {
 		if (m.kind === "user" && "text" in m) {
 			if (seen.has(m.text) && seen.get(m.text) !== r.thread) continue;
 			seen.set(m.text, r.thread);
 			posts.push(
 				<ui.row justify="end">
-					<ui.box style={{ maxWidth: "82%", borderRadius: 17, backgroundColor: "accentSoft", padding: 13 }}>
+					<ui.box
+						style={{ maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 9, paddingBottom: 9 }}
+					>
 						{"imageCount" in m && m.imageCount ? (
 							<ui.row align="center" gap="s1">
 								<ui.icon icon="paperclip" />
@@ -665,7 +695,9 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								</ui.text>
 							</ui.row>
 						) : null}
-						<ui.text selectable>{m.text}</ui.text>
+						<ui.text style={{ fontSize: 15, lineHeight: 1.5 }} selectable>
+							{m.text}
+						</ui.text>
 					</ui.box>
 				</ui.row>,
 			);
@@ -676,17 +708,20 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			const key = r.thread + "-" + m.id;
 			const brief = last && r === lead && foldedDraft && m.text.length > 340;
 			if (collapse && r !== lead && r.items.filter((x) => x.kind === "user").length <= 1) {
+				if (!folded) foldAt = posts.length;
 				folded++;
 				continue;
 			}
 			posts.push(
-				<ui.row align="start" gap="s3">
-					{p ? avatar(p, 38, 0, false) : null}
+				<ui.row align="start" style={{ gap: 12 }}>
+					{p ? avatar(p, 34, 0, false) : null}
 					<ui.column gap="s3" style={{ minWidth: 0, flex: 1 }}>
-						<ui.row align="center" gap="s3">
-							<ui.text weight={600}>{name(r)}</ui.text>
+						<ui.row align="center" style={{ gap: 10 }}>
+							<ui.text weight={600} style={{ fontSize: 15 }}>
+								{name(r)}
+							</ui.text>
 							<ui.text tone="muted" size="small">
-								{m.time.slice(11, 16) + (m.time.endsWith("Z") ? " UTC" : "")}
+								{clockTime(m.time)}
 							</ui.text>
 						</ui.row>
 						{doc ? (
@@ -710,61 +745,61 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							</ui.button>
 						) : null}
 						{doc && s.full === key ? prose(s, key, m.text) : null}
-						{last && r === lead && foldedDraft ? card(foldedDraft) : null}
-						<ui.row gap="s1" align="center" wrap>
-							<ui.iconButton icon="copy" label="Copy reply" onClick={() => ui.copy(m.text)} />
-							<ui.iconButton
-								icon="undo"
-								label="Reply"
-								onClick={() => {
-									s.target = r.thread;
-								}}
-							/>
-							{r.complete && r.reply && last ? (
-								<>
-									{!doc ? (
-										<ui.iconButton
-											icon="file-text"
-											label={r === lead && foldedDraft ? "Review recap" : "Review draft"}
-											onClick={() => reviewDraft(r)}
-										/>
-									) : null}
-									{t.profiles.length > 1 ? (
-										<ui.iconButton
-											icon="fork"
-											label="Hand off"
-
-											onClick={() => {
-												s.transfer = r.thread;
-												s.recipient = sid(t.profiles.find((p) => p.id !== r.bud)!);
-												s.focus = "";
-											}}
-										/>
-									) : null}
-									{p?.partner ? (
-										<ui.button
-											kind="ghost"
-											size="sm"
-											onClick={() =>
-												run(async () => {
-													if (
-														await ui.confirm({
-															title: "Start partner review?",
-															text: "Send an excerpt to the partner’s provider in a separate thread.",
-															action: "Start review",
-														})
-													)
-														started({ threads: [await review(r.thread, String(p.partner))] });
-												})
-											}
-										>
-											Partner review
-										</ui.button>
-									) : null}
-								</>
-							) : null}
-							<ui.iconButton label="Open thread" icon="external" onClick={() => ui.openThread(r.thread)} />
-						</ui.row>
+						{last && r === lead && foldedDraft ? <ui.box style={{ paddingTop: 14 }}>{card(foldedDraft)}</ui.box> : null}
+						{last || !collapse ? (
+							<ui.row gap="s2" align="center" wrap>
+								<ui.iconButton icon="copy" label="Copy reply" onClick={() => ui.copy(m.text)} />
+								<ui.iconButton
+									icon="undo"
+									label="Reply"
+									onClick={() => {
+										s.target = r.thread;
+									}}
+								/>
+								{r.complete && r.reply && last ? (
+									<>
+										{!doc && !(r === lead && foldedDraft) ? (
+											<ui.iconButton icon="file-text" label="Review draft" onClick={() => reviewDraft(r)} />
+										) : null}
+										{t.profiles.length > 1 ? (
+											<ui.iconButton
+												icon="fork"
+												label="Hand off"
+												onClick={() => {
+													s.transfer = r.thread;
+													s.recipient = sid(t.profiles.find((p) => p.id !== r.bud)!);
+													s.focus = "";
+												}}
+											/>
+										) : null}
+										{p?.partner ? (
+											<ui.button
+												kind="ghost"
+												size="sm"
+												onClick={() =>
+													run(async () => {
+														if (
+															await ui.confirm({
+																title: "Start partner review?",
+																text: "Send an excerpt to the partner’s provider in a separate thread.",
+																action: "Start review",
+															})
+														)
+															started({ threads: [await review(r.thread, String(p.partner))] });
+													})
+												}
+											>
+												Partner review
+											</ui.button>
+										) : null}
+									</>
+								) : null}
+								<ui.menu icon="more" kind="ghost" label="" tooltip="Reply options">
+									<ui.item label="Open thread" icon="external" onClick={() => ui.openThread(r.thread)} />
+									{r === lead && foldedDraft ? <ui.item label="Review recap" icon="file-text" onClick={() => reviewDraft(r)} /> : null}
+								</ui.menu>
+							</ui.row>
+						) : null}
 					</ui.column>
 				</ui.row>,
 			);
@@ -812,20 +847,25 @@ export function room(id: string, t: Team, compact: boolean): Child {
 	}
 	if (folded)
 		posts.splice(
-			1,
+			foldAt,
 			0,
-			<ui.row align="center" gap="s1" style={{ paddingLeft: 36 }}>
-				<ui.button
-					kind="ghost"
-					size="sm"
-					icon="chevron-right"
+			<ui.row align="center" gap="s1" style={{ paddingLeft: 44 }}>
+				<ui.pressable
+					label={rows.length - 1 + " work threads completed"}
 					onClick={() => {
 						s.expand = true;
 					}}
+					style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 6 }}
 				>
-					{rows.length - 1 + " work threads completed"}
-				</ui.button>
-				{people.filter((r) => r !== lead && find(r)).map((r) => avatar(find(r)!, 28, 0, false))}
+					<ui.icon icon="chevron-right" tone="muted" size="sm" />
+					<ui.text tone="muted" style={{ fontSize: 13 }}>
+						{rows.length - 1 + " work threads completed"}
+					</ui.text>
+				</ui.pressable>
+				{people
+					.filter((r) => r !== lead && find(r))
+					.reverse()
+					.map((r) => avatar(find(r)!, 21, 0, false))}
 			</ui.row>,
 		);
 	for (const r of people) {
@@ -895,8 +935,10 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		<ui.column
 			gap="s4"
 			style={{
-				width: compact ? "100%" : 282,
-				padding: 20,
+				width: compact ? "100%" : 316,
+				padding: 24,
+				paddingTop: 14,
+				gap: 14,
 				backgroundColor: "raised",
 				media: [{ maxWidth: 780, style: s.details === true ? { width: "100%" } : { display: "none" } }],
 				overflowY: "auto",
@@ -906,7 +948,9 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			{captain && find(captain) ? (
 				<>
 					<ui.row align="center">
-						<ui.text weight={600}>Team</ui.text>
+						<ui.text weight={600} style={{ fontSize: 15 }}>
+							Team
+						</ui.text>
 						<ui.spacer />
 						<ui.iconButton
 							icon="refresh"
@@ -916,22 +960,34 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							}}
 						/>
 					</ui.row>
-					<ui.column align="center" style={{ backgroundColor: "hover", borderRadius: "card", padding: 10 }}>
+					<ui.column
+						align="center"
+						style={{ backgroundColor: "hover", borderRadius: 13, paddingTop: 14, paddingBottom: 19, marginBottom: 7, overflow: "hidden" }}
+					>
+						<ui.image
+							src="team-grid.svg"
+							alt=""
+							style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+						/>
 						<ui.pressable label={"Open " + name(captain) + " thread"} onClick={() => ui.openThread(captain.thread)}>
 							{avatar(find(captain)!, 58, captain.running ? captain.mode : 0, captain.running)}
 						</ui.pressable>
 						<ui.text weight={550} size="small" maxLines={1}>
 							{name(captain)}
 						</ui.text>
-						{peers.length ? <ui.box style={{ width: 1, height: 12, backgroundColor: "border" }} /> : null}
+						{peers.length ? <ui.box style={{ width: 1, height: 17, backgroundColor: "borderStrong" }} /> : null}
 						{peers.length > 1 ? (
-							<ui.box style={{ height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "border" }} />
+							<ui.box style={{ height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "borderStrong" }} />
 						) : null}
 						<ui.row style={{ width: "100%" }}>
 							{peers.map((q) => (
 								<ui.column key={q.thread} align="center" style={{ flex: 1, minWidth: 0 }}>
-									<ui.box style={{ width: 1, height: 10, backgroundColor: "border" }} />
-									{find(q) ? avatar(find(q)!, 44, q.running ? q.mode : 0, q.running) : null}
+									<ui.box style={{ width: 1, height: 17, backgroundColor: "borderStrong" }} />
+									{find(q) ? (
+										<ui.pressable label={"Open " + name(q) + " thread"} onClick={() => ui.openThread(q.thread)}>
+											{avatar(find(q)!, 41, q.running ? q.mode : 0, q.running)}
+										</ui.pressable>
+									) : null}
 									<ui.text maxLines={1} size="small">
 										{name(q)}
 									</ui.text>
@@ -943,7 +999,9 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				</>
 			) : null}
 			<ui.row align="center">
-				<ui.text weight={600}>Work threads</ui.text>
+				<ui.text weight={600} style={{ fontSize: 15 }}>
+					Work threads
+				</ui.text>
 				<ui.spacer />
 				<ui.text tone="muted" size="small">
 					{ordered.filter((r) => available(r) && r.complete).length + " of " + ordered.length + " done"}
@@ -1003,12 +1061,14 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				}}
 			>
 				<ui.icon icon="brain" tone="muted" />
-				<ui.text weight={600}>Team memory</ui.text>
+				<ui.text weight={600} style={{ fontSize: 15 }}>
+					Team memory
+				</ui.text>
 				<ui.spacer />
 				<ui.icon icon="chevron-right" tone="muted" size="sm" />
 			</ui.pressable>
 			{memory ? (
-				<ui.text size="small" tone="muted" maxLines={5}>
+				<ui.text tone="muted" maxLines={5} style={{ fontSize: 14, lineHeight: 1.5, marginTop: -7 }}>
 					{memory}
 				</ui.text>
 			) : null}
@@ -1023,33 +1083,59 @@ export function room(id: string, t: Team, compact: boolean): Child {
 					Stop all
 				</ui.button>
 			) : null}
-			{rows.length > 1 && completed.length === rows.length && first.stage !== "Recap ready" ? (
+			{rows.length > 1 && completed.length === rows.length && !["Working", "Verifying", "Summarizing"].includes(first.stage || "") ? (
 				<>
-					<ui.select
-						label="Combine with"
-						value={combine}
-						options={options(t.profiles)}
-						onChange={(v) => {
-							s.combine = v;
+					<ui.pressable
+						label="Combine replies"
+						onClick={() => {
+							s.choosingCombine = !s.choosingCombine;
 						}}
-					/>
-					<ui.button
-						kind="secondary"
-						onClick={() =>
-							run(async () => {
-								if (
-									await ui.confirm({
-										title: "Combine replies?",
-										text: "Send reply excerpts to the selected Bud’s provider in a new thread.",
-										action: "Combine",
-									})
-								)
-									started({ threads: [await synthesize(id, combine)] });
-							})
-						}
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 9,
+							padding: 4,
+							borderRadius: "button",
+							hover: { backgroundColor: "hover" },
+						}}
 					>
-						Combine replies
-					</ui.button>
+						<ui.icon icon="merge" tone="accent" />
+						<ui.text tone="accent" style={{ fontSize: 14 }}>
+							Combine replies
+						</ui.text>
+					</ui.pressable>
+					{s.choosingCombine ? (
+						<>
+							<ui.select
+								label="Combine with"
+								value={combine}
+								options={options(t.profiles)}
+								onChange={(v) => {
+									s.combine = v;
+								}}
+							/>
+							<ui.button
+								kind="secondary"
+								onClick={() =>
+									run(async () => {
+										if (
+											await ui.confirm({
+												title: "Combine replies?",
+												text:
+													"Send reply excerpts to " +
+													(t.profiles.find((p) => p.id === combine)?.name || "the selected Bud") +
+													"’s provider in a new thread.",
+												action: "Combine",
+											})
+										)
+											started({ threads: [await synthesize(id, combine)] });
+									})
+								}
+							>
+								Start recap
+							</ui.button>
+						</>
+					) : null}
 				</>
 			) : null}
 			{related.map((j) => (
@@ -1071,8 +1157,8 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : undefined,
 						}}
 					>
-						<ui.column style={{ flex: 1, overflowY: "auto", padding: 18, minHeight: 0, alignItems: "center" }}>
-							<ui.column style={{ width: "100%", maxWidth: 720, gap: 24 }}>
+						<ui.column style={{ flex: 1, overflowY: "auto", padding: 20, minHeight: 0, alignItems: "center" }}>
+							<ui.column style={{ width: "100%", maxWidth: 708, gap: 27 }}>
 								{rows.some((r) => !available(r) || r.earlier || r.limited) ? (
 									<ui.text tone="muted">Showing recent work. Open the original threads for full history.</ui.text>
 								) : null}
@@ -1115,9 +1201,18 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								) : null}
 							</ui.column>
 						</ui.column>
-						<ui.column style={{ padding: 14, alignItems: "center" }}>
+						<ui.column style={{ padding: 16, paddingTop: 6, alignItems: "center" }}>
 							<ui.column
-								style={{ ...panel, width: "100%", maxWidth: 720, padding: 12, gap: 8, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }}
+								style={{
+									...panel,
+									width: "100%",
+									maxWidth: 708,
+									padding: 13,
+									paddingLeft: 17,
+									gap: 7,
+									borderRadius: 19,
+									boxShadow: "0 4px 16px #00000009",
+								}}
 							>
 								{strip(s.pictures, session.pending ? undefined : (i) => (s.pictures = s.pictures.filter((_, n) => i !== n)))}
 								<ui.field
@@ -1132,7 +1227,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									}}
 									value={s.text}
 									multiline
-									style={{ minHeight: 56, maxHeight: 160, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
+									style={{ minHeight: 38, fontSize: 15, maxHeight: 160, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
 									onChange={(v) => {
 										s.text = v;
 									}}
