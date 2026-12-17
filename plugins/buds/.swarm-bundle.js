@@ -5699,6 +5699,10 @@ function clockTime(timestamp) {
 function isVerification(r) {
   return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
 }
+function assignmentOrder(a, b) {
+  const rank = (r) => r.thread === r.group ? 0 : isVerification(r) ? 2 : 1;
+  return rank(a) - rank(b) || a.thread.localeCompare(b.thread);
+}
 function draftView(s, t, rows, compact) {
   const d = s.draft, owner = rows.find((r) => r.thread === d.thread), author = t.profiles.find((p) => p.id === owner?.bud), name = author?.name || "Former teammate";
   const { channel: channel2 } = connections(), receipt = receipts().find((r) => r.thread === d.thread && r.updated === d.version && r.channel === channel2);
@@ -5718,7 +5722,7 @@ function draftView(s, t, rows, compact) {
       s.dirty = true;
     }
   });
-  const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread).reverse();
+  const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread).sort(assignmentOrder);
   const reviews = checks.filter(available).filter((r) => r.complete && r.reply && isVerification(r));
   const verification = reviews.find((r) => r.title.startsWith("Verify · ")) || reviews[0];
   const verifier = verification && t.profiles.find((q) => q.id === verification.bud);
@@ -6102,6 +6106,8 @@ function room(id, t, compact) {
         /* @__PURE__ */ jsx9(ui13.text, { size: "small", tone: "muted", children: name(r) + " · " + m.text })
       );
   }
+  const captain = lead || people.find((q) => q.thread === q.group) || people[0];
+  const peers = people.filter((q) => q !== captain).sort(assignmentOrder);
   if (folded)
     posts.splice(
       foldAt,
@@ -6121,7 +6127,7 @@ function room(id, t, compact) {
             ]
           }
         ),
-        people.filter((r) => r !== lead && find2(r)).reverse().map((r) => avatar(find2(r), 21, 0, false))
+        peers.map((r) => find2(r) ? avatar(find2(r), 21, 0, false) : null)
       ] })
     );
   for (const r of people) {
@@ -6162,9 +6168,7 @@ function room(id, t, compact) {
   const source = rows.find((r) => r.thread === s.transfer);
   const showDetails = s.details ?? !compact;
   const combine = s.combine || (t.profiles.length ? sid(leadOf(t)) : "");
-  const captain = lead || people[0];
-  const peers = people.filter((q) => q !== captain).reverse();
-  const ordered = lead?.leadThread && peers.length ? [...peers, ...rows.filter((q) => !available(q))] : rows;
+  const ordered = lead?.leadThread && peers.length ? [...peers, ...rows.filter((q) => !available(q))] : rows.slice().sort(assignmentOrder);
   const listFiles = files2.size ? /* @__PURE__ */ jsxs9(ui13.column, { gap: "s2", children: [
     /* @__PURE__ */ jsx9(ui13.text, { weight: 600, children: "Changed files" }),
     [...files2.values()]

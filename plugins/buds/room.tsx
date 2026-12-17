@@ -365,6 +365,12 @@ function clockTime(timestamp: string) {
 function isVerification(r: Row) {
 	return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
 }
+// Jobs move to the front when they report progress. Keep the diagram, checks
+// and activity avatars in one order as replies arrive.
+function assignmentOrder(a: Row, b: Row) {
+	const rank = (r: Row) => (r.thread === r.group ? 0 : isVerification(r) ? 2 : 1);
+	return rank(a) - rank(b) || a.thread.localeCompare(b.thread);
+}
 function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 	const d = s.draft!,
 		owner = rows.find((r) => r.thread === d.thread),
@@ -390,7 +396,7 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 				s.dirty = true;
 			}
 		});
-	const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread).reverse();
+	const checks = rows.filter((r) => r !== owner && r.thread !== r.leadThread).sort(assignmentOrder);
 	const reviews = checks.filter(available).filter((r) => r.complete && r.reply && isVerification(r));
 	const verification = reviews.find((r) => r.title.startsWith("Verify · ")) || reviews[0];
 	const verifier = verification && t.profiles.find((q) => q.id === verification.bud);
@@ -845,6 +851,8 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				</ui.text>,
 			);
 	}
+	const captain = lead || people.find((q) => q.thread === q.group) || people[0];
+	const peers = people.filter((q) => q !== captain).sort(assignmentOrder);
 	if (folded)
 		posts.splice(
 			foldAt,
@@ -862,10 +870,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 						{rows.length - 1 + " work threads completed"}
 					</ui.text>
 				</ui.pressable>
-				{people
-					.filter((r) => r !== lead && find(r))
-					.reverse()
-					.map((r) => avatar(find(r)!, 21, 0, false))}
+				{peers.map((r) => (find(r) ? avatar(find(r)!, 21, 0, false) : null))}
 			</ui.row>,
 		);
 	for (const r of people) {
@@ -912,9 +917,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 	const source = rows.find((r) => r.thread === s.transfer);
 	const showDetails = s.details ?? !compact;
 	const combine = s.combine || (t.profiles.length ? sid(leadOf(t)) : "");
-	const captain = lead || people[0];
-	const peers = people.filter((q) => q !== captain).reverse();
-	const ordered = lead?.leadThread && peers.length ? [...peers, ...rows.filter((q) => !available(q))] : rows;
+	const ordered = lead?.leadThread && peers.length ? [...peers, ...rows.filter((q) => !available(q))] : rows.slice().sort(assignmentOrder);
 	const listFiles = files.size ? (
 		<ui.column gap="s2">
 			<ui.text weight={600}>Changed files</ui.text>
