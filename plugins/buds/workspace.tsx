@@ -1,0 +1,535 @@
+import { mentions } from "./activity";
+import { ui, type Child, type IconName, type Style } from "swarm";
+import { directory, dispatch, propose } from "./requests";
+import { history } from "./work";
+import { read, type Profile, type Team } from "./team";
+import { enhancedUI, avatar, mark } from "./avatar";
+import { editsAllowed } from "./bindings";
+
+export const go = (path: string, title?: string, replace = false) => ui.navTo("buds", path, { title, replace });
+export const sid = (p: Profile) => String(p.id);
+export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
+export const leadOf = (t: Team) => t.profiles.find((p) => p.role === "Team lead") || t.profiles[0];
+export const rows = () =>
+	history().filter((r, i, jobs) => jobs.findIndex((j) => (j.group || j.thread) === (r.group || r.thread)) === i);
+export const label = (j: ReturnType<typeof history>[number]) => j.requestTitle || j.title;
+export const panel: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 12 };
+export const rowSkin: Style = {
+	width: "100%",
+	padding: 10,
+	borderRadius: "button",
+	hover: { backgroundColor: "hover" },
+	minHeight: 40,
+};
+export function page(content: Child, width = 740) {
+	return (
+		<ui.column
+			trackPointer={enhancedUI || undefined}
+			style={{ flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: 18 }}
+		>
+			<ui.column style={{ width: "100%", maxWidth: width, gap: 16, paddingBottom: 26 }}>{content}</ui.column>
+		</ui.column>
+	);
+}
+export function heading(title: string, right?: Child) {
+	return (
+		<ui.row gap="s2" align="center" wrap>
+			<ui.text weight={600} size="title">
+				{title}
+			</ui.text>
+			<ui.spacer />
+			{right}
+		</ui.row>
+	);
+}
+export function entry(title: string, subtitle: string, run: () => unknown, icon: IconName = "arrow-right", bud?: Profile) {
+	return (
+		<ui.pressable label={title} onClick={run} style={rowSkin}>
+			<ui.row align="center" gap="s4" style={{ width: "100%" }}>
+				{bud ? avatar(bud, 40, 0, false) : <ui.icon icon={icon} tone="muted" />}
+				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
+					<ui.text weight={550} maxLines={1}>
+						{title}
+					</ui.text>
+					{subtitle ? (
+						<ui.text tone="muted" size="small" maxLines={2}>
+							{subtitle}
+						</ui.text>
+					) : null}
+				</ui.column>
+				<ui.icon icon="arrow-right" tone="muted" />
+			</ui.row>
+		</ui.pressable>
+	);
+}
+export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
+	const result: Parameters<typeof ui.navItems>[1] = [{ id: "new", path: "new", title: "New request", icon: "compose" }];
+	for (const j of rows().slice(0, 10)) {
+		const key = "room/" + (j.group || j.thread);
+		result.push({
+			id: key,
+			path: key,
+			section: "Recent requests",
+			title: label(j),
+			detail: enhancedUI
+				? [t.profiles.find((p) => p.id === j.bud)?.name, j.stage || j.label].filter(Boolean).join(" · ")
+				: undefined,
+			icon: "message",
+			badge: j.mode === 6 ? "!" : j.mode === 2 ? "…" : undefined,
+		});
+	}
+	result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
+	const lead = leadOf(t);
+	for (const p of [lead, ...t.profiles.filter((p) => p !== lead)]) {
+		const key = "bud/" + sid(p);
+		result.push({
+			id: key,
+			path: key,
+			section: "Team",
+			title: p.name,
+			mark: mark(p),
+			markSize: enhancedUI ? 32 : undefined,
+			initial: p.name.slice(0, 1),
+			badge: String(p.role || "").slice(0, 16),
+		});
+	}
+	for (const [id, title, icon] of [
+		["activity", "Activity", "bell"],
+		["memory", "Team memory", "brain"],
+		["routines", "Routines", "clock"],
+		["access", "Tools and access", "sliders"],
+	] as const)
+		result.push({ id, title, icon, path: id, section: "Workspace" });
+	return result;
+}
+export const session = {
+	project: "",
+	projects: [] as Awaited<ReturnType<typeof directory>>["projects"],
+	providers: [] as Awaited<ReturnType<typeof directory>>["providers"],
+	pending: false,
+};
+export async function refreshDirectory() {
+	const { projects, providers } = await directory();
+	Object.assign(session, { projects, providers });
+	if (!projects.some((p) => p.id === session.project)) session.project = projects[0]?.id || "";
+	ui.update();
+}
+export const projectPicker = () =>
+	session.projects.length ? (
+		<ui.select
+			label="Project"
+			value={session.project}
+			options={session.projects.map((p) => ({ value: p.id, label: p.name }))}
+			onChange={(v) => {
+				session.project = v;
+				checkout = undefined;
+			}}
+		/>
+	) : (
+		<ui.button kind="ghost" icon="refresh" onClick={refreshDirectory}>
+			Refresh projects
+		</ui.button>
+	);
+export async function run(fn: () => Promise<unknown>) {
+	if (session.pending) return;
+	session.pending = true;
+	ui.update();
+	try {
+		await fn();
+	} catch (e) {
+		ui.toast(e instanceof Error ? e.message : String(e));
+	} finally {
+		session.pending = false;
+		ui.update();
+	}
+}
+let checkout: boolean | undefined;
+const draft = {
+	task: "",
+	ids: [] as string[],
+	focus: [] as string[],
+	isolated: false,
+	lead: "",
+	verifier: "",
+	auto: false,
+	project: "",
+	revision: 0,
+};
+const starters = [
+	[
+		"Prepare release notes",
+		"Check the release, draft an announcement and verify the details.",
+		"Draft release notes for the latest changes. Check what shipped and let me review the announcement before it goes out.",
+		"Team lead",
+		"Research",
+		"Writing",
+		"QA",
+	],
+	[
+		"Reproduce a bug",
+		"Share the issue and the steps to verify it.",
+		"Reproduce this issue, explain the cause and propose a fix. Steps to reproduce: ",
+		"QA",
+		"Engineering",
+	],
+	[
+		"Triage open issues",
+		"Group duplicates and flag the highest priorities.",
+		"Triage our open issues. Group duplicates, rank by impact and propose next steps.",
+		"Research",
+		"Planning",
+	],
+];
+function selectRoles(t: Team, roles: string[]) {
+	const ids = roles
+		.map((role) => t.profiles.find((p) => p.role === role))
+		.filter((p): p is Profile => !!p)
+		.map(sid);
+	return [...new Set(ids.length ? ids : [sid(leadOf(t))])];
+}
+export function compose(ids: string[], task = "") {
+	checkout = undefined;
+	draft.ids = ids;
+	draft.task = task;
+	go("new", "New request");
+}
+export function prepare(t: Team, ids: string[], task: string, focus?: string[], project = session.project, separate?: boolean) {
+	const crew = ids.map((id) => t.profiles.find((p) => p.id === id));
+	if (!project) return ui.toast("Choose a project first.");
+	if (!task.trim() || task.length > 6000) return ui.toast("Enter a request of up to 6,000 characters.");
+	if (!ids.length || ids.length > 4 || crew.some((p) => !p)) return ui.toast("Pick one to four Buds.");
+	const lead = crew.find((p) => p?.role === "Team lead"),
+		check = crew.find((p) => p !== lead && /qa|verif|review/i.test(String(p?.role)));
+	const first = lead ? sid(lead) : ids[0];
+	Object.assign(draft, {
+		ids,
+		task,
+		project,
+		revision: t.revision,
+		focus: focus || crew.map((p) => (crew.length > 1 ? String(p?.role || "") : "")),
+		lead: first,
+		verifier: check ? sid(check) : ids.find((id) => id !== first),
+		auto: !!lead && !!check && ids.length > 2 && task.length <= 4000,
+		isolated: (separate ?? ids.length > 1) && !session.projects.find((p) => p.id === project)?.noGit,
+	});
+	go("assign", "Review request");
+}
+export function started(result: { threads: string[]; warning?: string }) {
+	if (result.warning) ui.toast(result.warning);
+	if (result.threads.length) go("room/" + result.threads[0], "Conversation", true);
+}
+export function sendButton(label: string, submit: () => unknown, disabled = false) {
+	return (
+		<ui.pressable
+			label={label}
+			tooltip={label}
+			disabled={disabled}
+			onClick={submit}
+			style={{
+				width: 34,
+				height: 34,
+				borderRadius: "full",
+				backgroundColor: "accent",
+				opacity: disabled ? 0.4 : 1,
+				alignItems: "center",
+				justifyContent: "center",
+				hover: { opacity: 0.85 },
+				active: { opacity: 0.7 },
+			}}
+		>
+			<ui.icon icon="up" style={{ color: "#ffffff" }} />
+		</ui.pressable>
+	);
+}
+export function home(t: Team, compact: boolean) {
+	const lead = leadOf(t),
+		all = t.profiles;
+	if (draft.ids.some((id) => !all.some((p) => p.id === id))) draft.ids = [];
+	const others = all.filter((p) => p !== lead).slice(0, 4);
+	others.splice(Math.floor(others.length / 2), 0, lead);
+	const tagged = mentions(draft.task, all);
+	const recipients = (tags: string[]) =>
+		tags.length ? [...new Set([...draft.ids, ...tags])] : draft.ids.length ? draft.ids : [sid(lead)];
+	const picked = recipients(tagged);
+	const canBranch = session.projects.some((p) => p.id === session.project && !p.noGit);
+	const people = picked.map((id) => all.find((p) => sid(p) === id)!);
+	const toggle = (p: Profile) => {
+		const id = sid(p);
+		if (tagged.includes(id)) return ui.toast("Remove @" + p.name + " from the request to unmention this Bud.");
+		const explicit = tagged.length ? draft.ids : picked;
+		if (picked.includes(id)) draft.ids = explicit.filter((v) => v !== id);
+		else if (picked.length < 4) draft.ids = [...explicit, id];
+		else ui.toast("Choose up to four Buds.");
+	};
+	const submit = () => prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout);
+	return page(
+		<>
+			<ui.column
+				align="center"
+				gap="s3"
+				style={{ paddingTop: compact ? 8 : 84, paddingBottom: 12, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+			>
+				<ui.row align="end" justify="center" gap="s1" wrap>
+					{others.map((p, i) => (
+						<ui.pressable key={sid(p)} label={"Select " + p.name} tooltip={p.name + " · " + p.role} onClick={() => toggle(p)}>
+							{avatar(
+								p,
+								p === lead ? (compact ? 68 : 126) : compact ? 49 : 96,
+								tagged.includes(sid(p)) ? 1 : picked.includes(sid(p)) && (draft.ids.length || draft.task.trim()) ? 12 : 0,
+								true,
+								i < others.indexOf(lead) ? 1 : -1,
+							)}
+						</ui.pressable>
+					))}
+				</ui.row>
+				<ui.text weight={650} style={{ fontSize: compact ? 22 : 25, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}>
+					What should we work on?
+				</ui.text>
+				<ui.text tone="muted">{lead.name + " can split up the work and bring you one recap."}</ui.text>
+			</ui.column>
+			<ui.column style={{ ...panel, padding: 12, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }}>
+				<ui.editor
+					label="Request"
+					blocks={[]}
+					options={all.map((p) => ({ label: p.name, value: p.name, name: String(p.role || "") }))}
+					onSubmit={(v) => {
+						draft.task = v;
+						submit();
+					}}
+					placeholder="Ask for anything, or @mention a teammate…"
+					value={draft.task}
+					onChange={(v) => {
+						draft.task = v;
+					}}
+					style={{ height: 68, borderWidth: 0, backgroundColor: "transparent" }}
+				/>
+				<ui.row gap="s2" align="center" wrap>
+					{people.map((p) => (
+						<ui.pressable
+							key={sid(p)}
+							label={
+								tagged.includes(sid(p))
+									? "Mentioned " + p.name
+									: picked.length === 1 && p === lead
+										? "Team lead " + p.name
+										: "Remove " + p.name
+							}
+							onClick={() => {
+								if (!tagged.includes(sid(p)) && picked.length === 1 && p === lead) go("bud/" + sid(p), p.name);
+								else toggle(p);
+							}}
+							style={{ backgroundColor: "hover", borderRadius: "full", padding: 4, paddingRight: 9 }}
+						>
+							<ui.row align="center" gap="s1">
+								{avatar(p, 26, 0, false)}
+								<ui.text size="small" weight={550}>
+									{p.name}
+								</ui.text>
+								{tagged.includes(sid(p)) ? (
+									<ui.icon icon="at" tone="muted" size="sm" />
+								) : picked.length === 1 && p === lead ? (
+									<ui.icon icon="chevron-right" size="sm" tone="muted" />
+								) : (
+									<ui.icon icon="x" tone="muted" size="sm" />
+								)}
+							</ui.row>
+						</ui.pressable>
+					))}
+					{people.length < Math.min(4, all.length) ? (
+						<ui.menu label="" tooltip="Add teammate" kind="ghost" icon="at">
+							{all
+								.filter((p) => !picked.includes(sid(p)))
+								.map((p) => (
+									<ui.item key={sid(p)} mark={mark(p)} label={p.name} detail={String(p.role || "")} onClick={() => toggle(p)} />
+								))}
+						</ui.menu>
+					) : null}
+					{canBranch ? (
+						<ui.menu label="" tooltip="Worktree options" kind="ghost" icon="branch">
+							<ui.item
+								label="Automatic"
+								detail="Separate worktrees for a group"
+								checked={checkout === undefined}
+								onClick={() => {
+									checkout = undefined;
+								}}
+							/>
+							<ui.item
+								label="New worktree per Bud"
+								checked={checkout === true}
+								onClick={() => {
+									checkout = true;
+								}}
+							/>
+							<ui.item
+								label="Current checkout"
+								checked={checkout === false}
+								onClick={() => {
+									checkout = false;
+								}}
+							/>
+						</ui.menu>
+					) : null}
+					<ui.spacer />
+					{picked.length > 4 ? <ui.text tone="amber">Choose up to four Buds.</ui.text> : null}
+					{sendButton("Review request", submit, picked.length > 4)}
+				</ui.row>
+			</ui.column>
+			{compact ? (
+				<ui.row align="center" gap="s2">
+					<ui.icon icon="folder" tone="muted" />
+					{projectPicker()}
+				</ui.row>
+			) : null}
+			<ui.column gap="s1" padding="s2">
+				<ui.row align="center">
+					<ui.text tone="muted" size="small" weight={550}>
+						Try a request
+					</ui.text>
+					<ui.spacer />
+					<ui.button kind="ghost" size="sm" onClick={() => go("welcome")}>
+						Get started
+					</ui.button>
+				</ui.row>
+				{starters.map(([title, subtitle, task, ...roles]) =>
+					entry(
+						title,
+						subtitle,
+						() => {
+							draft.ids = selectRoles(t, roles);
+							draft.task = task;
+						},
+						"sparkle",
+						all.find((p) => p.role === roles[0]) || lead,
+					),
+				)}
+			</ui.column>
+		</>,
+		650,
+	);
+}
+export function assignment(t: Team) {
+	if (!draft.ids.length || draft.ids.some((id) => !t.profiles.some((p) => p.id === id)) || draft.revision !== t.revision)
+		return page(entry("Refresh assignments", "The team changed. Review the request again.", () => go("new")));
+	const team = draft.ids.map((id) => t.profiles.find((p) => p.id === id)!);
+	const project = session.projects.find((p) => p.id === draft.project);
+	const begin = (plan = false) =>
+		run(async () => {
+			if (read().revision !== draft.revision) throw Error("Check assignments after the team changed.");
+			const result = plan
+				? await propose(draft.ids[0], draft.project, draft.task)
+				: await dispatch({
+						...draft,
+						lead: draft.auto ? draft.lead : undefined,
+						verifier: draft.auto ? draft.verifier : undefined,
+					});
+			draft.ids = [];
+			draft.task = "";
+			checkout = undefined;
+			started(result);
+		});
+	return page(
+		<>
+			{heading(
+				"Review request",
+				<ui.button kind="ghost" icon="pencil" onClick={() => go("new")}>
+					Edit request
+				</ui.button>,
+			)}
+			<ui.box style={{ ...panel, backgroundColor: "accentSoft", borderWidth: 0 }}>
+				<ui.text>{draft.task}</ui.text>
+			</ui.box>
+			{team.map((p, i) => (
+				<ui.row align="center" gap="s3" key={sid(p)}>
+					{avatar(p, 50, 0, false)}
+					<ui.column width={106}>
+						<ui.text weight={600}>{p.name}</ui.text>
+						<ui.text tone="muted" size="small" maxLines={1}>
+							{String(p.model || p.provider || "Project default")}
+						</ui.text>
+					</ui.column>
+					<ui.field
+						placeholder={p.name + " focus (optional)"}
+						grow={1}
+						value={draft.focus[i]}
+						onChange={(v) => {
+							draft.focus[i] = v;
+						}}
+					/>
+				</ui.row>
+			))}
+			{team.length >= 3 && draft.task.length <= 4000 ? (
+				<ui.column gap="s3" style={panel}>
+					<ui.checkbox
+						checked={draft.auto}
+						label="Verify and combine automatically"
+						onChange={(v) => {
+							draft.auto = v;
+						}}
+					/>
+					{draft.auto ? (
+						<>
+							<ui.row align="center" wrap gap="s3">
+								<ui.text>Team lead</ui.text>
+								<ui.select
+									label="Team lead"
+									options={options(team)}
+									value={draft.lead}
+									onChange={(v) => {
+										draft.lead = v;
+									}}
+								/>
+								<ui.text>Verifier</ui.text>
+								<ui.select
+									label="Verifier"
+									options={options(team)}
+									value={draft.verifier}
+									onChange={(v) => {
+										draft.verifier = v;
+									}}
+								/>
+							</ui.row>
+							<ui.text tone="muted">
+								Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each
+								uses its selected provider.
+							</ui.text>
+						</>
+					) : null}
+				</ui.column>
+			) : null}
+			<ui.text tone="muted">
+				{(project?.name || "Project") +
+					" · " +
+					(team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") +
+					" · Each thread uses provider quota."}
+			</ui.text>
+			{!project?.noGit ? (
+				<ui.checkbox
+					label={draft.auto ? "Separate specialist worktrees" : "New worktree per Bud"}
+					checked={draft.isolated}
+					onChange={(v) => {
+						draft.isolated = v;
+					}}
+				/>
+			) : null}
+			{team.length > 1 && !draft.isolated ? <ui.text tone="amber">Edits in a shared checkout can conflict.</ui.text> : null}
+			{team.length === 1 && draft.task.length <= 4000 ? (
+				<ui.button kind="secondary" disabled={session.pending} onClick={() => begin(true)}>
+					{"Ask " + team[0].name + " to divide the work"}
+				</ui.button>
+			) : null}
+			{draft.auto && draft.lead === draft.verifier ? (
+				<ui.text tone="red">Choose a different verifier and team lead.</ui.text>
+			) : null}
+			<ui.button
+				kind="primary"
+				icon="arrow-right"
+				disabled={session.pending || (draft.auto && draft.lead === draft.verifier)}
+				onClick={() => begin()}
+			>
+				{team.length === 1 ? "Start thread" : "Start " + team.length + " threads"}
+			</ui.button>
+		</>,
+		630,
+	);
+}

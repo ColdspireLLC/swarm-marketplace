@@ -1,0 +1,69 @@
+{
+	"$schema": "./plugin.schema.json",
+	"id": "buds",
+	"name": "Buds",
+	"version": "0.12.3",
+	"author": "Coldspire",
+	"icon": "icon.svg",
+	"engines": {"swarm": ">=0.10.0"},
+	"description": "Build a team of animated agents, split work across Swarm threads and bring their replies together in one recap.",
+	"adds": ["App page", "Command line", "Side panel", "Sidebar footer", "Mentions", "Agent tools", "Agent skills"],
+	"main": "main.tsx",
+	"permissions": {
+		"storage": true,
+		"api": ["read", "threads"],
+		"mentions": true,
+		"required": ["storage"],
+		"threads": true,
+		"network": ["slack.com"]
+	},
+	"instructions": "instructions.md",
+	"skills": "skills",
+	"tools": [
+		{
+			"name": "signal",
+			"title": "Show activity",
+			"description": "Show a short activity cue on the assigned Bud during work.",
+			"input": {
+				"type": "object",
+				"properties": {
+					"activity": {
+						"type": "string",
+						"enum": ["reading", "researching", "coding", "testing", "thinking"]
+					}
+				},
+				"required": ["activity"]
+			}
+		},
+		{
+			"name": "consult",
+			"title": "Read the partner brief",
+			"readOnly": true,
+			"description": "Read the assigned Bud’s chosen partner role and working instructions for a second perspective. This does not start another agent.",
+			"input": {
+				"type": "object",
+				"properties": {}
+			}
+		}
+	],
+	"settings": [
+		{
+			"key": "slackToken",
+			"title": "Slack bot token",
+			"type": "secret",
+			"description": "Optional. A bot with chat:write access to the destination channel."
+		},
+		{
+			"key": "slackChannel",
+			"title": "Slack channel ID",
+			"type": "text",
+			"description": "Only this channel can receive drafts after confirmation."
+		},
+		{
+			"key": "notifications",
+			"title": "Notify when a coordinated request finishes",
+			"type": "toggle",
+			"default": true
+		}
+	]
+}
