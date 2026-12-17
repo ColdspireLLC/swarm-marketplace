@@ -1,0 +1,138 @@
+import { ui, on, storage } from "swarm";
+import { catalog } from "./requests";
+import { commands, read } from "./team";
+import { presence, refreshBuds } from "./presence";
+import { beginWork, history } from "./work";
+import { coordinate } from "./coordination";
+import { integrate, refreshImages, syncCards } from "./dashboard";
+import { nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, rows, label } from "./workspace";
+import { manage } from "./manage";
+import { room, invalidate, leave } from "./room";
+
+let ready = false,
+	navKey = "";
+function updateNavigation() {
+	if (!ready) return;
+	const t = read();
+	const key =
+		t.revision +
+		"|" +
+		JSON.stringify(
+			rows()
+				.slice(0, 10)
+				.map((j) => [j.group || j.thread, label(j), j.bud, j.stage || j.label, j.mode === 6 ? 6 : j.mode === 2 ? 2 : 0]),
+		);
+	if (navKey !== key) {
+		ui.navItems("buds", nav(t));
+		navKey = key;
+	}
+}
+function changed() {
+	refreshBuds();
+	refreshImages();
+	updateNavigation();
+	ui.update();
+}
+export function activate() {
+	// Remove the superseded raster cache, leaving team profiles and outfits intact.
+	if (storage.keys().includes("portraits")) storage.delete("portraits");
+	catalog();
+	beginWork(() => {
+		syncCards();
+		updateNavigation();
+		invalidate();
+	});
+	presence();
+	coordinate();
+	try {
+		on("event", (e) => {
+			if (e.type === "project.added" || e.type === "project.removed") void refreshDirectory();
+			if (e.thread && ["turn.ended", "thread.deleted", "thread.archived"].includes(e.type)) coordinate(e.thread);
+			if (e.type === "turn.ended" && e.thread) {
+				const j = history().find((j) => j.thread === e.thread);
+				if (j && read().profiles.find((p) => p.id === j.bud)?.sound) ui.playSound("completion.wav", { volume: 0.3 });
+			}
+			if (
+				e.thread &&
+				(e.type.startsWith("item.") || ["tool.updated", "turn.ended", "thread.rewound", "turn.reverted"].includes(e.type))
+			)
+				invalidate(e.thread);
+		});
+	} catch {
+		/* Local profiles still work without optional API access. */
+	}
+	commands(changed);
+	integrate(changed);
+	void refreshDirectory();
+	ui.nav({
+		id: "buds",
+		title: "Buds",
+		icon: "bot",
+		search: "Search Buds",
+		items: nav(read()),
+		fill: true,
+		bare: true,
+		render: ({ args }) => {
+			const path = args.path || "new",
+				compact = args.compact === "1",
+				t = read();
+			const [view, id] = path.split("/");
+			const selected = t.profiles.find((p) => p.id === id);
+			const title =
+				(
+					{
+						new: "New request",
+						team: "Your team",
+						bud: selected?.name,
+						assign: "Review request",
+						room: labelOf(id),
+						activity: "Activity",
+						memory: "Team memory",
+						routines: "Routines",
+						access: "Tools and access",
+						welcome: "Get started",
+						add: "Add Bud",
+						backups: "Backups",
+						play: "Play together",
+					} as Record<string, string | undefined>
+				)[view] || "Buds";
+			if (args.slot === "head")
+				return (
+					<ui.row align="center" gap="s3" grow={1} style={{ paddingLeft: compact ? 0 : 16, paddingRight: 8 }}>
+						{!compact ? (
+							<>
+								{view === "new" ? (
+									<ui.row align="center" gap="s1">
+										<ui.icon icon="folder" tone="muted" />
+										{projectPicker()}
+									</ui.row>
+								) : (
+									<ui.text tone="muted">Buds</ui.text>
+								)}
+								<ui.icon icon="chevron-right" tone="muted" size="sm" />
+								<ui.text weight={600} maxLines={1}>
+									{title}
+								</ui.text>
+								<ui.spacer />
+							</>
+						) : null}
+						{view === "new" || view === "team" ? (
+							<ui.button kind="ghost" icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />
+						) : (
+							<ui.iconButton icon="compose" label="New request" onClick={() => go("new", "New request")} />
+						)}
+					</ui.row>
+				);
+			if (view === "room") return room(id, t, compact);
+			leave();
+			if (view === "new") return home(t, compact);
+			if (view === "assign") return assignment(t);
+			return manage(view, id, t, compact, changed) ?? page(entry("New request", "Open the workspace", () => go("new")));
+		},
+	});
+	ready = true;
+}
+function labelOf(id: string) {
+	const item = history().find((j) => (j.group || j.thread) === id);
+	return item ? label(item) : "Conversation";
+}

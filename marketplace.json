@@ -505,6 +505,53 @@
           "read"
         ]
       }
+    },
+    {
+      "id": "buds",
+      "displayName": "Buds",
+      "description": "Build a team of animated agents, split work across Swarm threads and bring their replies together in one recap.",
+      "icon": "plugins/buds/icon.svg",
+      "tags": [
+        "agents",
+        "teammates",
+        "avatars",
+        "worktrees",
+        "routines"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/buds/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/buds",
+          "range": "^0.12.3",
+          "tagPrefix": "buds/"
+        }
+      },
+      "adds": [
+        "App page",
+        "Command line",
+        "Side panel",
+        "Sidebar footer",
+        "Mentions",
+        "Agent tools",
+        "Agent skills"
+      ],
+      "permissions": {
+        "storage": true,
+        "api": [
+          "read",
+          "threads"
+        ],
+        "mentions": true,
+        "required": [
+          "storage"
+        ],
+        "threads": true,
+        "network": [
+          "slack.com"
+        ]
+      }
     }
   ]
 }
