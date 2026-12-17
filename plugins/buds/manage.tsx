@@ -1,11 +1,11 @@
 import { ui, settings, call } from "swarm";
-import { type Team, read, write } from "./team";
+import { type Team, read, write, templates, duplicate, without } from "./team";
 import { validate } from "./validation";
 import { shared, updateNotes } from "./collaboration";
 import { routines, routine, history } from "./work";
 import { checkSlack, connections } from "./delivery";
 import { avatar, enhancedUI } from "./avatar";
-import { customize } from "./customize";
+import { customize, openStudio } from "./customize";
 import { page, heading, entry, go, session, refreshDirectory, projectPicker, options, sid, panel, run, label } from "./workspace";
 
 let notes: ReturnType<typeof shared> | undefined,
@@ -20,10 +20,45 @@ let notes: ReturnType<typeof shared> | undefined,
 export function manage(view: string, id: string, t: Team, compact: boolean, changed: (t: Team) => void) {
 	const all = t.profiles;
 	const open = (id: string) => go("bud/" + id, all.find((p) => p.id === id)?.name);
+	if (!all.length && ["new", "team", "welcome", "memory", "routines", "play"].includes(view))
+		return page(
+			<ui.column gap="s5" align="center" style={{ paddingTop: compact ? 12 : 74 }}>
+				<ui.row align="end" justify="center" gap="s1">
+					{[0, 2, 1, 3, 4].map((i) => (
+						<ui.pressable
+							key={i}
+							label={"Start with " + templates[i].name}
+							tooltip={String(templates[i].role)}
+							onClick={() => go("add/" + i, "Add Bud")}
+						>
+							{avatar(templates[i], compact ? 54 : i === 1 ? 118 : 92)}
+						</ui.pressable>
+					))}
+				</ui.row>
+				<ui.text weight={650} style={{ fontSize: compact ? 23 : 28 }}>
+					Create your first Bud
+				</ui.text>
+				<ui.text tone="muted">Start from scratch or pick a template to customize.</ui.text>
+				<ui.row justify="center">
+					<ui.button icon="plus" kind="primary" onClick={() => go("add", "Add Bud")}>
+						Create a Bud
+					</ui.button>
+				</ui.row>
+				<ui.column gap="s1" style={{ width: "100%", paddingTop: 16 }}>
+					<ui.text size="small" weight={600} tone="muted">
+						Starter templates
+					</ui.text>
+					{templates.map((q, i) => entry(String(q.role), String(q.instructions), () => go("add/" + i, "Add Bud"), "arrow-right", q))}
+					<ui.divider />
+					{entry("Restore a backup", "Import an existing team", () => go("backups"), "folder")}
+				</ui.column>
+			</ui.column>,
+			600,
+		);
 	switch (view) {
 		case "bud":
 		case "add":
-			return customize(t, view === "add" ? "add" : id, compact, changed);
+			return customize(t, view === "add" ? "add" : id, compact, changed, view === "add" && id ? templates[Number(id)] : undefined);
 		case "welcome":
 			return page(
 				<>
@@ -46,7 +81,10 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					{heading(
 						"Your team",
 						<ui.row gap="s1" wrap>
-							<ui.button kind="ghost" onClick={() => go("memory")}>
+							<ui.button kind="ghost" onClick={() => go("welcome")}>
+								Get started
+							</ui.button>
+							<ui.button kind="ghost" onClick={() => ui.showOverlay("memory")}>
 								Shared memory
 							</ui.button>
 							<ui.button kind="ghost" onClick={() => go("backups")}>
@@ -57,30 +95,70 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							</ui.button>
 						</ui.row>,
 					)}
-					<ui.row wrap gap="s4" justify="center">
+					<ui.box
+						style={{
+							display: "grid",
+							gridTemplateColumns: compact ? 2 : 3,
+							gap: 14,
+							media: [{ maxWidth: 630, style: { gridTemplateColumns: 2 } }],
+						}}
+					>
 						{all.map((p) => (
-							<ui.pressable
-								label={"Edit " + p.name}
-								key={sid(p)}
-								onClick={() => open(sid(p))}
-								style={{
-									...panel,
-									width: compact ? 142 : 213,
-									flexDirection: "column",
-									alignItems: "center",
-									gap: 5,
-									hover: { backgroundColor: "hover" },
-								}}
-							>
-								{avatar(p, compact ? 82 : 124, 0, all.length <= 8)}
-								<ui.text weight={600}>{p.name}</ui.text>
-								<ui.text tone="muted" size="small" maxLines={1}>
-									{String(p.role || "Companion")}
-								</ui.text>
-							</ui.pressable>
+							<ui.column key={sid(p)} align="center" style={{ ...panel, gap: 6, padding: 12 }}>
+								<ui.pressable
+									label={"Edit " + p.name}
+									key={sid(p)}
+									onClick={() => openStudio(t, sid(p))}
+									style={{
+										width: "100%",
+										borderRadius: "button",
+										flexDirection: "column",
+										alignItems: "center",
+										gap: 5,
+										hover: { backgroundColor: "hover" },
+									}}
+								>
+									{avatar(p, compact ? 82 : 124, 0, all.length <= 8)}
+									<ui.text weight={600}>{p.name}</ui.text>
+									<ui.text tone="muted" size="small" maxLines={1}>
+										{String(p.role || "Companion")}
+									</ui.text>
+								</ui.pressable>
+								<ui.row justify="center" gap="s2">
+									<ui.iconButton icon="pencil" label={"Profile " + p.name} onClick={() => open(sid(p))} />
+									<ui.iconButton
+										icon="copy"
+										label={"Duplicate " + p.name}
+										disabled={all.length >= 24}
+										onClick={() =>
+											run(async () => {
+												changed(write({ revision: t.revision, profiles: duplicate(t, p) }));
+											})
+										}
+									/>
+									<ui.iconButton
+										icon="trash"
+										label={"Remove " + p.name}
+										onClick={() =>
+											run(async () => {
+												if (
+													await ui.confirm({
+														title: "Remove " + p.name + "?",
+														text: "This removes the profile, assignments and routine. Existing threads stay in Swarm.",
+														action: "Remove",
+														danger: true,
+													})
+												)
+													changed(write({ revision: t.revision, profiles: without(t, sid(p)) }));
+											})
+										}
+									/>
+								</ui.row>
+							</ui.column>
 						))}
-					</ui.row>
+					</ui.box>
 				</>,
+				840,
 			);
 		case "play": {
 			const a = all.find((p) => p.id === first) || all[0],
@@ -144,68 +222,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 				</>,
 			);
 		}
-		case "memory": {
-			if (notes?.project !== session.project) notes = shared(session.project);
-			const d = notes;
-			return page(
-				<>
-					{heading("Team memory", projectPicker())}
-					<ui.text tone="muted">
-						Only selected Buds receive these notes in new sessions for this project. Leave the text empty to clear them.
-					</ui.text>
-					<ui.field
-						key={d.project}
-						multiline
-						value={d.text}
-						placeholder="Project preferences"
-						onChange={(v) => {
-							d.text = v;
-						}}
-						style={{ height: 164 }}
-					/>
-					<ui.text tone={d.text.length > 2000 ? "red" : "muted"} size="small">
-						{d.text.length + " / 2,000"}
-					</ui.text>
-					{all.map((p) => (
-						<ui.row key={sid(p)} gap="s3" align="center">
-							{avatar(p, 40, 0, false)}
-							<ui.checkbox
-								label={"Share with " + p.name}
-								checked={d.ids.includes(sid(p))}
-								onChange={(v) => {
-									d.ids = v ? [...d.ids, sid(p)] : d.ids.filter((id) => id !== p.id);
-								}}
-							/>
-							<ui.text tone="muted">{String(p.role)}</ui.text>
-						</ui.row>
-					))}
-					<ui.row gap="s3">
-						<ui.button
-							kind="primary"
-							disabled={session.pending || !d.project}
-							onClick={() =>
-								run(async () => {
-									await updateNotes(read(), { ...d });
-									notes = undefined;
-									ui.toast("Team memory saved");
-								})
-							}
-						>
-							Save shared memory
-						</ui.button>
-						<ui.button
-							kind="ghost"
-							onClick={() => {
-								notes = undefined;
-							}}
-						>
-							Reload
-						</ui.button>
-					</ui.row>
-				</>,
-				610,
-			);
-		}
+		case "memory":
+			return page(memory(t, false), 610);
 		case "routines": {
 			const bud = all.find((p) => p.id === member) || all[0];
 			const schedule = () =>
@@ -302,19 +320,13 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						<ui.text tone="muted">Using vector portraits. Textures and pointer tracking need Swarm UI format 38.</ui.text>
 					) : null}
 					<ui.text weight={600}>Agent providers</ui.text>
-					<ui.text tone="muted">
-						{session.providers.map((v) => v.name).join(", ") || "Configure providers in Swarm settings."}
-					</ui.text>
+					<ui.text tone="muted">{session.providers.map((v) => v.name).join(", ") || "Configure providers in Swarm settings."}</ui.text>
 					<ui.divider />
 					<ui.row align="center" wrap gap="s2">
 						<ui.text weight={600}>Slack</ui.text>
 						<ui.spacer />
 						{config.hasToken ? (
-							<ui.button
-								kind="soft"
-								disabled={session.pending}
-								onClick={() => run(async () => ui.toast((await checkSlack()).message))}
-							>
+							<ui.button kind="soft" disabled={session.pending} onClick={() => run(async () => ui.toast((await checkSlack()).message))}>
 								Check bot token
 							</ui.button>
 						) : null}
@@ -333,13 +345,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					/>
 					<ui.divider />
 					{all.map((p) =>
-						entry(
-							p.name,
-							String(p.provider || "Project default") + " · " + String(p.model || p.role),
-							() => open(sid(p)),
-							"users",
-							p,
-						),
+						entry(p.name, String(p.provider || "Project default") + " · " + String(p.model || p.role), () => open(sid(p)), "users", p),
 					)}
 				</>,
 			);
@@ -375,6 +381,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								if (backup.length > 500000) throw Error("This backup is too large.");
 								const profiles: Team["profiles"] = JSON.parse(backup).profiles;
 								validate(profiles);
+								if (!profiles.length) throw Error("Choose a backup with at least one Bud.");
 								const ids = new Map(profiles.map((p, i) => [p.id, "restore-" + (t.revision + 1) + "-" + i]));
 								const next = profiles.map((p, i) => ({
 									...p,
@@ -410,11 +417,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 				(r) =>
 					(label(r) + " " + r.label + " " + r.focus).toLowerCase().includes(search.toLowerCase()) &&
 					(status === "All" ||
-						(status === "Needs you"
-							? [6, 10].includes(r.mode)
-							: status === "Done"
-								? r.mode === 3
-								: [2, 4, 5, 8, 9].includes(r.mode))),
+						(status === "Needs you" ? [6, 10].includes(r.mode) : status === "Done" ? r.mode === 3 : [2, 4, 5, 8, 9].includes(r.mode))),
 			);
 			return page(
 				<>
@@ -451,4 +454,110 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 			);
 		}
 	}
+}
+
+function memory(t: Team, dialog: boolean) {
+	if (notes?.project !== session.project) notes = shared(session.project);
+	const d = notes;
+	return (
+		<ui.column gap="s3" style={{ minHeight: 0, overflowY: "auto" }}>
+			{dialog ? (
+				<>
+					<ui.text tone="muted" size="small">
+						Project
+					</ui.text>
+					{projectPicker()}
+				</>
+			) : (
+				heading("Team memory", projectPicker())
+			)}
+			<ui.text tone="muted">
+				Only selected Buds receive these notes in new sessions for this project. Private profile notes stay separate.
+			</ui.text>
+			<ui.row align="center">
+				<ui.text weight={550}>Shared preferences</ui.text>
+				<ui.spacer />
+				<ui.text tone={d.text.length > 2000 ? "red" : "muted"} size="small">
+					{d.text.length + " / 2,000"}
+				</ui.text>
+			</ui.row>
+			<ui.field
+				key={d.project}
+				multiline
+				value={d.text}
+				placeholder="Project preferences"
+				onChange={(v) => {
+					d.text = v;
+				}}
+				style={{ height: 134 }}
+			/>
+			<ui.row gap="s2" wrap>
+				{t.profiles.map((p) => {
+					const selected = d.ids.includes(sid(p));
+					return (
+						<ui.pressable
+							key={sid(p)}
+							label={"Share with " + p.name}
+							role="checkbox"
+							checked={selected}
+							tooltip={String(p.role || p.name)}
+							onClick={() => {
+								d.ids = selected ? d.ids.filter((id) => id !== p.id) : [...d.ids, sid(p)];
+							}}
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 6,
+								padding: 6,
+								paddingRight: 12,
+								borderRadius: "button",
+								backgroundColor: selected ? "selected" : "hover",
+								hover: { backgroundColor: "selected" },
+							}}
+						>
+							{avatar(p, 32, 0, false)}
+							<ui.text weight={selected ? 600 : 450}>{p.name}</ui.text>
+							{selected ? <ui.icon icon="check" size="sm" /> : null}
+						</ui.pressable>
+					);
+				})}
+			</ui.row>
+			<ui.button
+				kind="primary"
+				style={{ width: "100%" }}
+				disabled={session.pending || !d.project || d.text.length > 2000}
+				onClick={() =>
+					run(async () => {
+						await updateNotes(read(), { ...d });
+						notes = undefined;
+						if (dialog) ui.hideOverlay("memory");
+						ui.toast("Team memory saved");
+					})
+				}
+			>
+				Save shared memory
+			</ui.button>
+			{dialog ? null : (
+				<ui.button
+					kind="ghost"
+					onClick={() => {
+						notes = undefined;
+					}}
+				>
+					Reload
+				</ui.button>
+			)}
+		</ui.column>
+	);
+}
+export function registerMemory() {
+	ui.overlay({
+		id: "memory",
+		title: "Team memory",
+		width: 480,
+		onClose: () => {
+			notes = undefined;
+		},
+		render: () => memory(read(), true),
+	});
 }

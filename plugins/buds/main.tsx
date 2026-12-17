@@ -1,12 +1,13 @@
 import { ui, on, storage } from "swarm";
 import { catalog } from "./requests";
-import { commands, read } from "./team";
+import { commands, read, migrateTeam } from "./team";
 import { presence, refreshBuds } from "./presence";
 import { beginWork, history } from "./work";
 import { coordinate } from "./coordination";
 import { integrate, refreshImages, syncCards } from "./dashboard";
 import { nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, rows, label } from "./workspace";
-import { manage } from "./manage";
+import { registerStudio } from "./customize";
+import { manage, registerMemory } from "./manage";
 import { room, invalidate, leave } from "./room";
 
 let ready = false,
@@ -36,6 +37,10 @@ function changed() {
 export function activate() {
 	// Remove the superseded raster cache, leaving team profiles and outfits intact.
 	if (storage.keys().includes("portraits")) storage.delete("portraits");
+	migrateTeam();
+	registerStudio(changed);
+	registerMemory();
+	ui.overlay({ id: "review", title: "Review request", width: 584, render: () => assignment(read()) });
 	catalog();
 	beginWork(() => {
 		syncCards();
@@ -52,10 +57,7 @@ export function activate() {
 				const j = history().find((j) => j.thread === e.thread);
 				if (j && read().profiles.find((p) => p.id === j.bud)?.sound) ui.playSound("completion.wav", { volume: 0.3 });
 			}
-			if (
-				e.thread &&
-				(e.type.startsWith("item.") || ["tool.updated", "turn.ended", "thread.rewound", "turn.reverted"].includes(e.type))
-			)
+			if (e.thread && (e.type.startsWith("item.") || ["tool.updated", "turn.ended", "thread.rewound", "turn.reverted"].includes(e.type)))
 				invalidate(e.thread);
 		});
 	} catch {
@@ -81,9 +83,9 @@ export function activate() {
 			const title =
 				(
 					{
-						new: "New request",
+						new: t.profiles.length ? "New request" : "Get started",
 						team: "Your team",
-						bud: selected?.name,
+						bud: selected ? "Bud profile" : "Buds",
 						assign: "Review request",
 						room: labelOf(id),
 						activity: "Activity",
@@ -125,7 +127,7 @@ export function activate() {
 				);
 			if (view === "room") return room(id, t, compact);
 			leave();
-			if (view === "new") return home(t, compact);
+			if (view === "new" && t.profiles.length) return home(t, compact);
 			if (view === "assign") return assignment(t);
 			return manage(view, id, t, compact, changed) ?? page(entry("New request", "Open the workspace", () => go("new")));
 		},

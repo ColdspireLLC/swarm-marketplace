@@ -355,8 +355,8 @@ async function conversation(thread) {
   }
   const related = history().filter((j) => rows2.some((r) => r.source === j.thread || j.source === r.thread)).slice(0, 8);
   const notes2 = shared(rows2[0].project);
-  const memory = rows2.some((row) => notes2.ids.includes(row.bud)) ? notes2.text : "";
-  return { rows: result, related, memory };
+  const memory2 = rows2.some((row) => notes2.ids.includes(row.bud)) ? notes2.text : "";
+  return { rows: result, related, memory: memory2 };
 }
 async function changes(thread, path) {
   const row = recent(thread);
@@ -436,14 +436,13 @@ function isLook(v) {
   return spec.look.every((k) => Object.hasOwn(v, k)) && Object.entries(v).every(([k, x]) => looks.has(k) && valid(k, x));
 }
 function validate(profiles) {
-  if (!Array.isArray(profiles) || !profiles.length || profiles.length > 24) throw new Error("Keep between 1 and 24 profiles.");
+  if (!Array.isArray(profiles) || profiles.length > 24) throw new Error("Keep up to 24 profiles.");
   const ids = /* @__PURE__ */ new Set(), names = /* @__PURE__ */ new Set();
   for (const p of profiles) {
     if (!p || typeof p !== "object" || required.some((k) => !Object.hasOwn(p, k))) throw new Error("Incomplete profile.");
     for (const [k, v] of Object.entries(p)) {
       if (!allowed.has(k)) throw new Error("Unexpected profile field.");
-      if (k === "looks" ? !Array.isArray(v) || v.length > 8 || !v.every(isLook) : !valid(k, v))
-        throw new Error("Invalid " + k + ".");
+      if (k === "looks" ? !Array.isArray(v) || v.length > 8 || !v.every(isLook) : !valid(k, v)) throw new Error("Invalid " + k + ".");
     }
     const name = p.name.trim().toLowerCase();
     if (!name || names.has(name)) throw new Error("Give every bot a unique name.");
@@ -457,8 +456,20 @@ function validate(profiles) {
 
 // team.ts
 var key3 = "team.v1";
+function migrateTeam() {
+  if (storage3.get(key3)) return;
+  const referenced = /* @__PURE__ */ new Set();
+  for (const k of ["assignments.v1", "jobs.v1", "routines.v1", "shared.v1", "allowEdits.v1"]) {
+    for (const row of storage3.get(k) || []) {
+      for (const id of typeof row === "string" ? [row] : row.ids || [row.id, row.bud]) if (id) referenced.add(id);
+    }
+  }
+  const profiles = templates.map((p, i) => ({ ...p, id: "original-" + i })).filter((p) => referenced.has(p.id));
+  if (profiles.length) storage3.set(key3, { revision: 1, profiles });
+}
+var templates = JSON.parse(defaults_default);
 function read() {
-  const t = storage3.get(key3) ?? { revision: 0, profiles: JSON.parse(defaults_default) };
+  const t = storage3.get(key3) ?? { revision: 0, profiles: [] };
   t.profiles.forEach((p, i) => {
     p.id ??= "original-" + i;
   });
@@ -478,12 +489,26 @@ function write(team) {
   syncJobs(next);
   return next;
 }
+function without(t, id) {
+  return t.profiles.filter((q) => q.id !== id).map((q) => q.partner === id ? { ...q, partner: "" } : q);
+}
+function duplicate(t, p) {
+  const names = new Set(t.profiles.map((q) => q.name.toLowerCase()));
+  const { id, ...rest } = p;
+  let i = 1;
+  while (true) {
+    const suffix = i === 1 ? " copy" : " copy " + i;
+    const name = p.name.slice(0, 28 - suffix.length).trimEnd() + suffix;
+    if (!names.has(name.toLowerCase())) return [...t.profiles, { ...rest, name }];
+    i++;
+  }
+}
 function remember(id, text) {
   const t = read(), p = t.profiles.find((p2) => p2.id === id);
   if (!p || !text.trim()) throw Error("Choose a Bud and some text.");
-  const memory = [p.memory, text.trim()].filter(Boolean).join("\n");
-  if (memory.length > 1e3) throw Error("Memory is full. Shorten the selection or edit Behavior first.");
-  p.memory = memory;
+  const memory2 = [p.memory, text.trim()].filter(Boolean).join("\n");
+  if (memory2.length > 1e3) throw Error("Memory is full. Shorten the selection or edit Behavior first.");
+  p.memory = memory2;
   return write(t);
 }
 function commands(changed3) {
@@ -644,6 +669,13 @@ function commands(changed3) {
           const info = await call3("ThreadInfo", { thread });
           const p = assigned(read(), thread, info.project);
           return { stdout: JSON.stringify(p ? { id: p.id, name: p.name, role: p.role } : null) + "\n" };
+        }
+      },
+      templates: {
+        summary: "Read optional starter profiles for creating a Bud",
+        run: (_, io) => {
+          user(io);
+          return { stdout: JSON.stringify(templates) + "\n" };
         }
       },
       list: {
@@ -1423,14 +1455,17 @@ var Scene = class {
     this.out.push(svg);
   }
 };
-function portrait(p, mode, split) {
+function portrait(p, mode, split, part = "") {
   const scene = new Scene();
   scene.split = split;
   draw(
     scene,
     p,
     mode === 2 ? 0.94 : 0,
-    Array.from({ length: 15 }, (_, i) => +(mode === i + 1))
+    Array.from({ length: 15 }, (_, i) => +(mode === i + 1)),
+    0,
+    0,
+    part
   );
   const bleed = p.offsetX || p.offsetY || p.angle || p.scale > 100;
   const svg = (content, key5) => '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' + (bleed && (key5 === "collar" || !split) ? "-40 -40 390 390" : "0 0 310 310") + '" stroke-linejoin="round" stroke-linecap="round">' + (scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") + content + "</svg>";
@@ -1609,17 +1644,10 @@ function painter() {
           });
         }
         if (i === 19 || i === 22) {
-          local(
-            57,
-            -40,
-            0.09 * sin(t * 2 + side2) + 0.19 * max(0, sin(t * 1.8 + side2)) ** 12 * sin(t * 14) - 0.15 * pose[0],
-            1,
-            1,
-            () => {
-              path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-              path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
-            }
-          );
+          local(57, -40, 0.09 * sin(t * 2 + side2) + 0.19 * max(0, sin(t * 1.8 + side2)) ** 12 * sin(t * 14) - 0.15 * pose[0], 1, 1, () => {
+            path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+            path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+          });
         }
         if (i === 23) {
           plush(64, -54, 32, 35, ivory, 0.52);
@@ -1906,14 +1934,7 @@ function painter() {
       for (const side2 of [-1, 1]) {
         const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side2 * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side2;
         const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side2 * (curious + confused);
-        local(
-          side2 * (p.frames || p.shape >= 18 ? 31 : 26),
-          level,
-          angle * side2,
-          show,
-          show,
-          () => path("M-8 0Q0 -4 8 0", ink, 3.4)
-        );
+        local(side2 * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side2, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
       }
     if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
     if (natural && surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
@@ -1966,14 +1987,7 @@ function painter() {
           c.save();
           const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
           const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-          local(
-            s * distance + gaze,
-            i === 14 && !p.frames ? -9 : 0,
-            0,
-            fit * (1 - s * turn * 0.14),
-            blink * fit,
-            () => eye(q, s)
-          );
+          local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
           c.restore();
         }
       }
@@ -2095,15 +2109,7 @@ function painter() {
         tilt
       };
       character(p, part);
-    } else
-      local(
-        -10 * think,
-        think * (9 - 5 * light),
-        rot,
-        fit * (2 - bounce + 0.09 * listen),
-        fit * bounce,
-        () => character(p, part)
-      );
+    } else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
     c.layer("cue");
     if (reading > 5e-3)
       local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {
@@ -2175,21 +2181,33 @@ function painter() {
 }
 var draw = painter();
 
+// artwork.txt
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "16pnhft": "artwork/21-leftFlipper.png",\n  "x88auk": "artwork/21-rightFlipper.png",\n  "tile21": "artwork/21-tile.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "Winter": "artwork/Winter-tile.png"\n}\n';
+
 // avatar.tsx
 import { jsx, jsxs } from "swarm/jsx-runtime";
 var enhancedUI = ui5.format >= 38;
 var appearance = JSON.parse(rules_default).appearance;
+var images = JSON.parse(artwork_default);
+function layerKey(part, svg) {
+  const value = part + ":" + svg;
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(36);
+}
 var marks = /* @__PURE__ */ new Map();
 var cache = /* @__PURE__ */ new Map();
-function picture(p, mode, split) {
+function picture(p, mode, split, part = "") {
   const [look] = visualTeam({ revision: 0, profiles: [p] });
-  const key5 = JSON.stringify([look, mode, split]);
+  const { name, speed, sound, tracking, ...geometry } = look;
+  const key5 = JSON.stringify([geometry, mode, split, part]);
   let layers = cache.get(key5);
   if (!layers) {
-    layers = portrait({ ...appearance, ...look }, mode, split).map(([k, v, pose]) => [
+    layers = portrait({ ...appearance, ...look }, mode, split, part).map(([k, v, pose]) => [
       k,
       "data:image/svg+xml;base64," + btoa(v),
-      pose
+      pose,
+      split ? images[layerKey(k, v)] : void 0
     ]);
     if (cache.size >= 96) cache.delete(cache.keys().next().value);
     cache.set(key5, layers);
@@ -2207,26 +2225,28 @@ function mark(p) {
   }
   return value;
 }
-function thumbnail(p) {
+function thumbnail(p, large = false, preset = "", part = "") {
   const customFit = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
   const style = {
     width: "100%",
-    height: 92,
+    height: large ? 140 : 110,
     media: [
-      { maxWidth: 830, style: { height: 72 } },
-      { maxWidth: 520, style: { height: 60 } }
+      { maxWidth: 920, style: { height: large ? 96 : 78 } },
+      { maxWidth: 520, style: { height: large ? 76 : 58 } }
     ]
   };
+  if (part) return /* @__PURE__ */ jsx(ui5.image, { src: picture(p, 0, false, part)[0][1], alt: "", style });
+  if (preset && enhancedUI) return /* @__PURE__ */ jsx(ui5.image, { src: images[preset], preview: mark(p), alt: "", style });
   if (!enhancedUI || customFit) return /* @__PURE__ */ jsx(ui5.image, { src: mark(p), alt: "", style });
-  return /* @__PURE__ */ jsx(ui5.box, { style: { ...style, position: "relative" }, children: picture(p, 0, true).map(([part, svg]) => /* @__PURE__ */ jsx(
+  return /* @__PURE__ */ jsx(ui5.box, { style: { ...style, position: "relative" }, children: picture(p, 0, true).map(([part2, svg, , asset]) => /* @__PURE__ */ jsx(
     ui5.image,
     {
-      src: part === "material" ? material(svg) : svg,
+      src: asset || (part2 === "material" ? material(svg) : svg),
       alt: "",
-      preview: part === "material" ? svg : void 0,
+      preview: asset || part2 === "material" ? svg : void 0,
       style: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", transform: "scale(1.2)" }
     },
-    part
+    part2
   )) });
 }
 function sway(from, to, duration) {
@@ -2248,6 +2268,7 @@ var rhythms = {
   Mischievous: [1.1, 5, 0.026]
 };
 function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
+  if (!motion && !mode && size < 54) return /* @__PURE__ */ jsx(ui5.image, { src: mark(p), alt: p.name, style: { width: size, height: size, flexShrink: 0 } });
   const layers = picture(p, mode, size >= 54 || motion && size >= 42);
   const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
   const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;
@@ -2266,7 +2287,10 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
   };
   const pose = layers[0][2];
   const narrow = size > 80 ? Math.round(size * 0.63) : size;
-  const media = [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
+  const media = size >= 245 ? [
+    { maxWidth: 920, style: { width: 210, height: 210 } },
+    { maxWidth: 730, style: { width: 132, height: 132 } }
+  ] : [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
   function animation(layer) {
     if (!motion) return {};
     if (layer.endsWith("Flipper")) {
@@ -2277,8 +2301,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
       };
     }
     if (layer === "cue") {
-      if (mode === 4)
-        return { animation: sway("translate(-2px,1px) rotate(-4deg)", "translate(2px,-2px) rotate(5deg)", 840 / pace) };
+      if (mode === 4) return { animation: sway("translate(-2px,1px) rotate(-4deg)", "translate(2px,-2px) rotate(5deg)", 840 / pace) };
       if (mode === 5 || mode === 9)
         return { transformOrigin: "50% 76%", animation: sway("scaleY(.97)", "scaleY(1.01)", (mode === 5 ? 215 : 480) / pace) };
       if (mode === 8) return { transformOrigin: "50% 72%", animation: sway("rotate(-2deg)", "rotate(2deg)", 1250 / pace) };
@@ -2298,18 +2321,19 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
   const px = (v) => Number((v * size / 310).toFixed(2)) + "px";
   const deg = (v) => Number((v * 180 / Math.PI).toFixed(2)) + "deg";
   const transform = pose ? `translate(${px(pose.x)},${px(pose.y)}) rotate(${deg(pose.angle)}) scale(${pose.sx.toFixed(3)},${pose.sy.toFixed(3)})` : void 0;
-  function layerView([layer, src]) {
+  function layerView([layer, src, , source]) {
     const eyes = layer === "eyes", face2 = eyes || layer === "face" || layer === "outfit", collar = layer === "collar";
     const arm = layer.endsWith("Flipper") ? layer === "leftFlipper" ? -1 : 1 : 0;
     const follow2 = motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face2 ? 0.027 : collar ? 0.012 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
+    const asset = enhancedUI && source;
     const shaded = layer === "material" && size >= 54 && enhancedUI;
     const expanded = collar && !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
     const image = /* @__PURE__ */ jsx(
       ui5.image,
       {
         alt: layer === "body" || layer === "material" ? p.name : p.name + " " + layer,
-        src: shaded ? material(src) : src,
-        preview: shaded ? src : void 0,
+        src: asset || (shaded ? material(src) : src),
+        preview: asset || shaded ? src : void 0,
         style: { ...fill, ...expanded ? { transform: "scale(1.258065)" } : {}, ...animation(layer) }
       }
     );
@@ -2385,6 +2409,23 @@ var Surface = class {
   controls(thread, team) {
     const project = this.project;
     const bud = assigned(team, thread, project);
+    const start = async () => {
+      if (!bud || this.creating || this.thread !== thread) return;
+      const task2 = this.task;
+      this.creating = true;
+      this.note = "";
+      ui6.update();
+      try {
+        const id = await launch(bud, project, task2, { edits: editsAllowed(bud) });
+        if (thread === this.thread && this.task === task2) this.task = "";
+        ui6.openThread(id);
+      } catch (e) {
+        if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
+      } finally {
+        this.creating = false;
+        ui6.update();
+      }
+    };
     const partner = team.profiles.find((p) => p.id === bud?.partner);
     const check = bud && routines().find((q) => q.bud === bud.id);
     const choices2 = team.profiles.map((p) => ({ value: String(p.id), label: p.name }));
@@ -2434,6 +2475,10 @@ var Surface = class {
           ui6.field,
           {
             value: this.task,
+            onSubmit: (v) => {
+              this.task = v;
+              return start();
+            },
             placeholder: "New task for " + bud.name,
             onChange: (v) => {
               this.task = v;
@@ -2464,31 +2509,7 @@ var Surface = class {
               }
             }
           ),
-          /* @__PURE__ */ jsx2(
-            ui6.button,
-            {
-              kind: "secondary",
-              icon: "plus",
-              disabled: this.creating,
-              onClick: async () => {
-                if (this.creating || this.thread !== thread) return;
-                this.creating = true;
-                this.note = "";
-                ui6.update();
-                try {
-                  const id = await launch(bud, project, this.task, { edits: editsAllowed(bud) });
-                  if (thread === this.thread) this.task = "";
-                  ui6.openThread(id);
-                } catch (e) {
-                  if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
-                } finally {
-                  this.creating = false;
-                  ui6.update();
-                }
-              },
-              children: this.creating ? "Starting…" : "Start thread" + (bud.model ? " · " + String(bud.model).slice(0, 18) : "")
-            }
-          )
+          /* @__PURE__ */ jsx2(ui6.button, { kind: "secondary", icon: "plus", disabled: this.creating, onClick: start, children: this.creating ? "Starting…" : "Start thread" + (bud.model ? " · " + String(bud.model).slice(0, 18) : "") })
         ] }),
         /* @__PURE__ */ jsxs2(ui6.row, { gap: "s1", style: { flexWrap: "wrap" }, children: [
           partner ? /* @__PURE__ */ jsx2(
@@ -2649,6 +2670,8 @@ var Surface = class {
       this.sample();
     }
     const t = read(), p = assigned(t, thread, this.project) || t.profiles[0];
+    if (!p)
+      return /* @__PURE__ */ jsx2(ui6.button, { icon: "plus", onClick: () => ui6.navTo("buds", "add"), children: "Create a Bud" });
     return /* @__PURE__ */ jsxs2(ui6.column, { trackPointer: enhancedUI || void 0, align: "center", gap: "s2", padding: "s3", style: { minWidth: 180 }, children: [
       /* @__PURE__ */ jsx2(ui6.pressable, { label: "Customize " + p.name, onClick: () => ui6.navTo("buds", "bud/" + p.id), children: avatar(p, this.sidebar ? 128 : 174, this.mode) }),
       /* @__PURE__ */ jsx2(ui6.text, { weight: 600, children: p.name }),
@@ -2690,8 +2713,7 @@ function presence() {
       if (e.type === "project.removed") {
         pruneNotes(read(), e.data.ID);
         for (const item of history()) if (item.project === e.data.ID) forget(item.thread);
-        for (const p of read().profiles)
-          if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
+        for (const p of read().profiles) if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
       }
       if (e.type === "project.removed" && bound("project", e.data.ID)) bind("project", e.data.ID, "", read());
       if (!e.thread) return;
@@ -2710,8 +2732,7 @@ function presence() {
         for (const surface of [side, panel]) surface.tool(e.thread, e.data.Item.id, "typing", "in_progress");
       }
       if (e.type === "item.done") {
-        for (const surface of [side, panel])
-          if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
+        for (const surface of [side, panel]) if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
       }
       const tool2 = e.type === "item.added" ? e.data.Item?.tool : e.type === "tool.updated" ? e.data.Call : void 0;
       if (tool2 && job(e.thread)) {
@@ -2912,7 +2933,7 @@ function nav(t) {
   }
   result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
   const lead = leadOf(t);
-  for (const p of [lead, ...t.profiles.filter((p2) => p2 !== lead)]) {
+  for (const p of lead ? [lead, ...t.profiles.filter((p2) => p2 !== lead)] : []) {
     const key5 = "bud/" + sid(p);
     result.push({
       id: key5,
@@ -3036,7 +3057,7 @@ function prepare(t, ids, task2, focus, project = session.project, separate) {
     auto: !!lead && !!check && ids.length > 2 && task2.length <= 4e3,
     isolated: (separate ?? ids.length > 1) && !session.projects.find((p) => p.id === project)?.noGit
   });
-  go("assign", "Review request");
+  ui8.showOverlay("review");
 }
 function started(result) {
   if (result.warning) ui8.toast(result.warning);
@@ -3083,7 +3104,15 @@ function home(t, compact) {
     else if (picked.length < 4) draft.ids = [...explicit, id];
     else ui8.toast("Choose up to four Buds.");
   };
-  const submit = () => prepare(t, recipients(mentions(draft.task, all)), draft.task, void 0, session.project, checkout);
+  const submit = () => {
+    if (session.pending || !draft.task.trim()) return;
+    prepare(t, recipients(mentions(draft.task, all)), draft.task, void 0, session.project, checkout);
+  };
+  const token2 = /(?:^|\s)@([^@\s]*)$/u.exec(draft.task);
+  const suggestions = token2 && !all.some((p) => p.name.toLowerCase() === token2[1].toLowerCase()) ? all.filter((p) => p.name.toLowerCase().startsWith(token2[1].toLowerCase())).slice(0, 5) : [];
+  const complete = (p) => {
+    draft.task = draft.task.slice(0, draft.task.lastIndexOf("@")) + "@" + p.name + " ";
+  };
   return page(
     /* @__PURE__ */ jsxs4(Fragment, { children: [
       /* @__PURE__ */ jsxs4(
@@ -3101,17 +3130,17 @@ function home(t, compact) {
               i < others.indexOf(lead) ? 1 : -1
             ) }, sid(p))) }),
             /* @__PURE__ */ jsx4(ui8.text, { weight: 650, style: { fontSize: compact ? 22 : 25, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }, children: "What should we work on?" }),
-            /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: lead.name + " can split up the work and bring you one recap." })
+            /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: all.length > 1 ? lead.name + " can split up the work and bring it together." : "Send a task to " + lead.name + " or add a teammate to work together." })
           ]
         }
       ),
       /* @__PURE__ */ jsxs4(ui8.column, { style: { ...panel2, padding: 12, borderRadius: 18, boxShadow: "0 5px 18px #0000000b" }, children: [
         /* @__PURE__ */ jsx4(
-          ui8.editor,
+          ui8.field,
           {
-            label: "Request",
-            blocks: [],
-            options: all.map((p) => ({ label: p.name, value: p.name, name: String(p.role || "") })),
+            multiline: true,
+            keys: suggestions.length ? ["Enter", "Tab"] : ["Enter"],
+            onKeyDown: ({ key: key5 }) => key5 === "Tab" && suggestions.length ? complete(suggestions[0]) : submit(),
             onSubmit: (v) => {
               draft.task = v;
               submit();
@@ -3121,9 +3150,10 @@ function home(t, compact) {
             onChange: (v) => {
               draft.task = v;
             },
-            style: { height: 68, borderWidth: 0, backgroundColor: "transparent" }
+            style: { minHeight: 68, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }
           }
         ),
+        suggestions.length ? /* @__PURE__ */ jsx4(ui8.row, { gap: "s1", wrap: true, children: suggestions.map((p, i) => /* @__PURE__ */ jsx4(ui8.button, { size: "sm", kind: "soft", onClick: () => complete(p), children: "@" + p.name + (i === 0 ? "   ⇥" : "") }, sid(p))) }) : null,
         /* @__PURE__ */ jsxs4(ui8.row, { gap: "s2", align: "center", wrap: true, children: [
           people.map((p) => /* @__PURE__ */ jsx4(
             ui8.pressable,
@@ -3178,7 +3208,7 @@ function home(t, compact) {
           ] }) : null,
           /* @__PURE__ */ jsx4(ui8.spacer, {}),
           picked.length > 4 ? /* @__PURE__ */ jsx4(ui8.text, { tone: "amber", children: "Choose up to four Buds." }) : null,
-          sendButton("Review request", submit, picked.length > 4)
+          sendButton("Review request", submit, !draft.task.trim() || session.pending || picked.length > 4)
         ] })
       ] }),
       compact ? /* @__PURE__ */ jsxs4(ui8.row, { align: "center", gap: "s2", children: [
@@ -3220,111 +3250,119 @@ function assignment(t) {
       lead: draft.auto ? draft.lead : void 0,
       verifier: draft.auto ? draft.verifier : void 0
     });
+    ui8.hideOverlay("review");
     draft.ids = [];
     draft.task = "";
     checkout = void 0;
     started(result);
   });
-  return page(
-    /* @__PURE__ */ jsxs4(Fragment, { children: [
-      heading(
-        "Review request",
-        /* @__PURE__ */ jsx4(ui8.button, { kind: "ghost", icon: "pencil", onClick: () => go("new"), children: "Edit request" })
-      ),
-      /* @__PURE__ */ jsx4(ui8.box, { style: { ...panel2, backgroundColor: "accentSoft", borderWidth: 0 }, children: /* @__PURE__ */ jsx4(ui8.text, { children: draft.task }) }),
-      team.map((p, i) => /* @__PURE__ */ jsxs4(ui8.row, { align: "center", gap: "s3", children: [
-        avatar(p, 50, 0, false),
-        /* @__PURE__ */ jsxs4(ui8.column, { width: 106, children: [
-          /* @__PURE__ */ jsx4(ui8.text, { weight: 600, children: p.name }),
-          /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", size: "small", maxLines: 1, children: String(p.model || p.provider || "Project default") })
-        ] }),
-        /* @__PURE__ */ jsx4(
-          ui8.field,
-          {
-            placeholder: p.name + " focus (optional)",
-            grow: 1,
-            value: draft.focus[i],
-            onChange: (v) => {
-              draft.focus[i] = v;
-            }
-          }
-        )
-      ] }, sid(p))),
-      team.length >= 3 && draft.task.length <= 4e3 ? /* @__PURE__ */ jsxs4(ui8.column, { gap: "s3", style: panel2, children: [
-        /* @__PURE__ */ jsx4(
-          ui8.checkbox,
-          {
-            checked: draft.auto,
-            label: "Verify and combine automatically",
-            onChange: (v) => {
-              draft.auto = v;
-            }
-          }
-        ),
-        draft.auto ? /* @__PURE__ */ jsxs4(Fragment, { children: [
-          /* @__PURE__ */ jsxs4(ui8.row, { align: "center", wrap: true, gap: "s3", children: [
-            /* @__PURE__ */ jsx4(ui8.text, { children: "Team lead" }),
-            /* @__PURE__ */ jsx4(
-              ui8.select,
-              {
-                label: "Team lead",
-                options: options(team),
-                value: draft.lead,
-                onChange: (v) => {
-                  draft.lead = v;
-                }
-              }
-            ),
-            /* @__PURE__ */ jsx4(ui8.text, { children: "Verifier" }),
-            /* @__PURE__ */ jsx4(
-              ui8.select,
-              {
-                label: "Verifier",
-                options: options(team),
-                value: draft.verifier,
-                onChange: (v) => {
-                  draft.verifier = v;
-                }
-              }
-            )
-          ] }),
-          /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: "Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses its selected provider." })
-        ] }) : null
-      ] }) : null,
-      /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: (project?.name || "Project") + " · " + (team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") + " · Each thread uses provider quota." }),
-      !project?.noGit ? /* @__PURE__ */ jsx4(
-        ui8.checkbox,
-        {
-          label: draft.auto ? "Separate specialist worktrees" : "New worktree per Bud",
-          checked: draft.isolated,
-          onChange: (v) => {
-            draft.isolated = v;
-          }
-        }
-      ) : null,
-      team.length > 1 && !draft.isolated ? /* @__PURE__ */ jsx4(ui8.text, { tone: "amber", children: "Edits in a shared checkout can conflict." }) : null,
-      team.length === 1 && draft.task.length <= 4e3 ? /* @__PURE__ */ jsx4(ui8.button, { kind: "secondary", disabled: session.pending, onClick: () => begin(true), children: "Ask " + team[0].name + " to divide the work" }) : null,
-      draft.auto && draft.lead === draft.verifier ? /* @__PURE__ */ jsx4(ui8.text, { tone: "red", children: "Choose a different verifier and team lead." }) : null,
+  return /* @__PURE__ */ jsxs4(ui8.column, { gap: "s3", style: { paddingTop: 12, overflowY: "auto", flexShrink: 1, minHeight: 0 }, children: [
+    /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: "Check each assignment before starting work." }),
+    /* @__PURE__ */ jsx4(ui8.box, { style: { ...panel2, backgroundColor: "hover", borderWidth: 0 }, children: /* @__PURE__ */ jsx4(ui8.text, { children: draft.task }) }),
+    team.map((p, i) => /* @__PURE__ */ jsxs4(ui8.row, { align: "center", gap: "s3", children: [
+      avatar(p, 50, 0, false),
+      /* @__PURE__ */ jsxs4(ui8.column, { style: { width: "37%", minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx4(ui8.text, { weight: 600, children: p.name }),
+        /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", size: "small", maxLines: 1, children: [p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ") })
+      ] }),
       /* @__PURE__ */ jsx4(
-        ui8.button,
+        ui8.field,
         {
-          kind: "primary",
-          icon: "arrow-right",
-          disabled: session.pending || draft.auto && draft.lead === draft.verifier,
-          onClick: () => begin(),
-          children: team.length === 1 ? "Start thread" : "Start " + team.length + " threads"
+          placeholder: p.name + " focus (optional)",
+          grow: 1,
+          value: draft.focus[i],
+          onChange: (v) => {
+            draft.focus[i] = v;
+          }
         }
       )
-    ] }),
-    630
-  );
+    ] }, sid(p))),
+    team.length >= 3 && draft.task.length <= 4e3 ? /* @__PURE__ */ jsxs4(ui8.column, { gap: "s3", style: panel2, children: [
+      /* @__PURE__ */ jsx4(
+        ui8.checkbox,
+        {
+          checked: draft.auto,
+          label: "Verify and combine automatically",
+          onChange: (v) => {
+            draft.auto = v;
+          }
+        }
+      ),
+      draft.auto ? /* @__PURE__ */ jsxs4(Fragment, { children: [
+        /* @__PURE__ */ jsxs4(ui8.row, { align: "center", wrap: true, gap: "s3", children: [
+          /* @__PURE__ */ jsx4(ui8.text, { children: "Team lead" }),
+          /* @__PURE__ */ jsx4(
+            ui8.select,
+            {
+              label: "Team lead",
+              options: options(team),
+              value: draft.lead,
+              onChange: (v) => {
+                draft.lead = v;
+              }
+            }
+          ),
+          /* @__PURE__ */ jsx4(ui8.text, { children: "Verifier" }),
+          /* @__PURE__ */ jsx4(
+            ui8.select,
+            {
+              label: "Verifier",
+              options: options(team),
+              value: draft.verifier,
+              onChange: (v) => {
+                draft.verifier = v;
+              }
+            }
+          )
+        ] }),
+        /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: "Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses its selected provider." })
+      ] }) : null
+    ] }) : null,
+    /* @__PURE__ */ jsx4(ui8.text, { tone: "muted", children: (project?.name || "Project") + " · " + (team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") + " · Each thread uses provider quota." }),
+    !project?.noGit ? /* @__PURE__ */ jsx4(
+      ui8.checkbox,
+      {
+        label: draft.auto ? "Separate specialist worktrees" : "New worktree per Bud",
+        checked: draft.isolated,
+        onChange: (v) => {
+          draft.isolated = v;
+        }
+      }
+    ) : null,
+    team.length > 1 && !draft.isolated ? /* @__PURE__ */ jsx4(ui8.text, { tone: "amber", children: "Edits in a shared checkout can conflict." }) : null,
+    team.length === 1 && draft.task.length <= 4e3 ? /* @__PURE__ */ jsx4(ui8.button, { kind: "secondary", disabled: session.pending, onClick: () => begin(true), children: "Ask " + team[0].name + " to divide the work" }) : null,
+    draft.auto && draft.lead === draft.verifier ? /* @__PURE__ */ jsx4(ui8.text, { tone: "red", children: "Choose a different verifier and team lead." }) : null,
+    /* @__PURE__ */ jsx4(
+      ui8.pressable,
+      {
+        label: team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
+        disabled: session.pending || draft.auto && draft.lead === draft.verifier,
+        onClick: () => begin(),
+        style: {
+          backgroundColor: "accent",
+          borderRadius: "button",
+          height: 38,
+          width: "100%",
+          alignItems: "center",
+          justifyContent: "center",
+          hover: { opacity: 0.9 }
+        },
+        children: /* @__PURE__ */ jsx4(ui8.text, { weight: 600, style: { color: "#ffffff" }, children: team.length === 1 ? "Start thread" : "Start " + team.length + " threads" })
+      }
+    )
+  ] });
 }
-
-// manage.tsx
-import { ui as ui10, settings as settings3, call as call9 } from "swarm";
 
 // customize.tsx
 import { ui as ui9 } from "swarm";
+
+// presets.txt
+var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
+
+// seasonal.txt
+var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  }\n]\n';
+
+// customize.tsx
 import { Fragment as Fragment2, jsx as jsx5, jsxs as jsxs5 } from "swarm/jsx-runtime";
 var spec2 = JSON.parse(rules_default);
 var paints = ["#f85b9b", "#dc56d6", "#8941ed", "#4668ff", "#00adfa", "#04be9e", "#bbda08", "#ffcc29", "#ff765b"];
@@ -3362,6 +3400,10 @@ var editor = {
   rev: -1,
   p: null,
   tab: "Profile",
+  part: "shape",
+  neckPicker: false,
+  custom: false,
+  expanded: false,
   mode: 0,
   cycle: false,
   paused: false,
@@ -3370,52 +3412,28 @@ var editor = {
   redo: []
 };
 var copy = (p) => JSON.parse(JSON.stringify(p));
-var outfits = [
-  [4, "#ffad18", 3, 1, 3, "#262436"],
-  [0, "#04be9e", 5, 0, 1, "#262436"],
-  [3, "#43a5ff", 2, 0, 0],
-  [5, "#f65896", 1, 3, 0],
-  [1, "#ffcd32", 7, 5, 2],
-  [7, "#b6dc2d", 4, 0, 4, "#298d58"],
-  [8, "#ac72f1", 6, 0, 9, "#f7e9de"],
-  [10, "#e95164", 9, 0, 10, "#ffce37"],
-  [2, "#7951ef", 5, 2, 0],
-  [9, "#ff7b4f", 8, 0, 7, "#3b41e8"],
-  [11, "#ffc533", 0, 0, 0],
-  [6, "#cc51cc", 7, 0, 6, "#ffbb11"],
-  [18, "#d5894c", 5, 0, 11, "#008b82"],
-  [19, "#ff702d", 0, 0, 0],
-  [20, "#c8d6ea", 5, 0, 0],
-  [21, "#a6c8df", 1, 0, 8, "#f04159"],
-  [22, "#62688d", 5, 0, 0],
-  [23, "#cf522d", 0, 0, 0],
-  [12, "#ff9131", 5, 0, 0],
-  [14, "#76cf33", 0, 0, 2, "#372333"],
-  [13, "#ffb6cb", 3, 0, 0],
-  [15, "#325eb4", 0, 0, 0],
-  [16, "#e0e2eb", 0, 0, 0],
-  [17, "#c57844", 4, 0, 6, "#df5353"]
-].map(([shape, color, eyes, frames, extra, accent = "#262436"]) => ({
-  ...spec2.appearance,
-  shape,
-  color,
-  eyes,
-  frames,
-  extra,
-  accent,
-  rim: "#211e2b",
-  ink: "auto"
-}));
-var seasons = [
-  ["Spring", 13, "#ffc4c9", 9, "#fff6eb", 0],
-  ["Summer", 15, "#3951b1", 7, "#ff7057", 0],
-  ["Autumn", 19, "#f96b25", 3, "#853321", 2],
-  ["Winter", 18, "#d5894c", 0, "#282932", 11]
-].map(([name, shape, color, extra, accent, neck]) => ({
+var outfits = JSON.parse(presets_default).map((q) => ({ ...spec2.appearance, ...q }));
+var seasons = JSON.parse(seasonal_default).map(({ name, look }) => ({
   name,
-  look: { ...outfits.find((q) => q.shape === shape), color, extra, accent, neck }
+  look: { ...spec2.appearance, ...look }
 }));
-var palette = ["#b4bbcd", "#00adfa", "#ffcc29", "#dc56d6", "#bbda08", "#f85b9b", "#8941ed", "#04be9e", "#ff765b", "#4668ff"];
+var palette = [
+  "#b4bbcd",
+  "#00adfa",
+  "#ffcc29",
+  "#dc56d6",
+  "#bbda08",
+  "#f85b9b",
+  "#8941ed",
+  "#04be9e",
+  "#ff765b",
+  "#4668ff",
+  "#ffad18",
+  "#252538",
+  "#a76440",
+  "#d5894c",
+  "#fff0c9"
+];
 function tileStyle(selected) {
   return {
     flex: 1,
@@ -3429,18 +3447,24 @@ function tileStyle(selected) {
   };
 }
 function initial(p) {
-  const data = p ? copy(p) : { ...JSON.parse(defaults_default)[1], name: "", role: "", instructions: "", shape: 0, color: "#9077ff", frames: 0, extra: 0 };
-  return { ...spec2.appearance, ...spec2.extras, ...data };
+  const data = p ? copy(p) : { ...templates[1], name: "", role: "", instructions: "", shape: 0, color: "#9077ff", frames: 0, extra: 0 };
+  const q = { ...spec2.appearance, ...spec2.extras, ...data };
+  if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
+  return q;
 }
-function init(t, p) {
+function init(t, p, template) {
   Object.assign(editor, {
-    id: p ? sid(p) : "add",
-    p: initial(p),
+    id: p ? sid(p) : "add" + (template?.name || ""),
+    p: initial(p || template),
     rev: t.revision,
     pages: {},
     hex: {},
     paused: false,
     tab: p ? "Appearance" : "Profile",
+    part: "shape",
+    neckPicker: false,
+    custom: false,
+    expanded: false,
     mode: 0,
     cycle: false,
     lookTitle: "",
@@ -3448,22 +3472,76 @@ function init(t, p) {
     redo: []
   });
 }
-function customize(t, id, compact, changed3) {
+var studioID = "";
+var snapshot;
+var embedded = false;
+function closeStudio(cancel) {
+  if (!studioID) return;
+  if (cancel && snapshot) editor.p = snapshot;
+  if (!embedded) editor.id = "";
+  studioID = "";
+  snapshot = void 0;
+  embedded = false;
+}
+function openStudio(t, id, keepDraft = false) {
+  const p = t.profiles.find((q) => q.id === id);
+  if (!keepDraft) init(t, p);
+  embedded = keepDraft;
+  studioID = id;
+  snapshot = keepDraft && editor.p ? copy(editor.p) : void 0;
+  Object.assign(editor, {
+    tab: "Appearance",
+    mode: 0,
+    cycle: false,
+    expanded: false,
+    paused: false,
+    undo: [],
+    redo: [],
+    pages: {},
+    hex: {}
+  });
+  ui9.showOverlay("studio");
+}
+function registerStudio(changed3) {
+  ui9.overlay({
+    id: "studio",
+    title: "Customize your bot",
+    width: 1120,
+    bare: true,
+    onClose: () => closeStudio(true),
+    render: ({ args }) => studioID ? customize(read(), studioID, args.compact === "1", changed3, void 0, true) : null
+  });
+}
+function customize(t, id, compact, changed3, template, studio = false) {
   const original = t.profiles.find((p2) => p2.id === id);
   if (id !== "add" && !original) return page(/* @__PURE__ */ jsx5(ui9.text, { children: "This Bud is no longer in the team." }));
   const e = editor;
-  if (e.id !== id || !e.p) init(t, original);
+  if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
   const p = e.p;
   const mode = e.tab === "Motion" && e.cycle && !e.paused ? (e.mode + Math.floor((ui9.now(2e3) - e.start) / 2e3)) % states.length : e.mode;
   function commit(profiles) {
     const saved = write({ revision: e.rev, profiles });
+    if (studio) {
+      closeStudio(false);
+      ui9.hideOverlay("studio");
+    }
     changed3(saved);
     e.id = "";
-    go("team", "Your team", true);
+    go(t.profiles.length && profiles.length ? "team" : "new", "Buds", true);
   }
   function save() {
     return run(async () => {
-      if (!p.name.trim()) throw Error("Choose a name first.");
+      if (studio && embedded) {
+        closeStudio(false);
+        ui9.hideOverlay("studio");
+        ui9.update();
+        return;
+      }
+      if (!p.name.trim()) {
+        e.tab = "Profile";
+        e.expanded = false;
+        throw Error("Choose a name first.");
+      }
       p.name = p.name.trim();
       commit(original ? t.profiles.map((q) => q.id === id ? p : q) : [...t.profiles, p]);
     });
@@ -3496,17 +3574,17 @@ function customize(t, id, compact, changed3) {
   );
   function record() {
     e.hex = {};
-    e.undo = [...e.undo.slice(-15), copy(p)];
+    e.undo = [...e.undo.slice(-15), lookOf(p)];
     e.redo = [];
   }
   const pick = (k, title, items, numeric = false) => {
     const values = items ? items.map((s, i) => numeric ? i : s) : spec2.choices[k];
-    return /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s3", children: [
+    return /* @__PURE__ */ jsxs5(ui9.column, { gap: "s2", children: [
       /* @__PURE__ */ jsx5(ui9.text, { children: title }),
-      /* @__PURE__ */ jsx5(ui9.spacer, {}),
       /* @__PURE__ */ jsx5(
         ui9.select,
         {
+          kind: "field",
           label: title,
           value: String(p[k]),
           options: values.map((v, i) => ({ value: String(v), label: items?.[i] || String(v) })),
@@ -3592,8 +3670,12 @@ function customize(t, id, compact, changed3) {
   function shuffle() {
     record();
     for (const [i, key5] of lockKeys.entries())
-      if (!(Number(p.locks) & 1 << i))
-        p[key5] = key5 === "color" || key5 === "accent" ? paints[random(paints.length)] : random(spec2.numbers[key5][1] + 1);
+      if (!(Number(p.locks) & 1 << i)) {
+        if (key5 === "extra") {
+          p.extra = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)];
+          p.neck = [0, 2, 11][random(3)];
+        } else p[key5] = key5 === "color" || key5 === "accent" ? paints[random(paints.length)] : random(spec2.numbers[key5][1] + 1);
+      }
   }
   function lookOf(q) {
     return Object.fromEntries(lookKeys.map((k) => [k, q[k]]));
@@ -3602,8 +3684,8 @@ function customize(t, id, compact, changed3) {
     const q = from.pop();
     if (q) {
       e.hex = {};
-      to.push(copy(p));
-      Object.assign(p, lookOf(q));
+      to.push(lookOf(p));
+      Object.assign(p, q);
     }
   }
   function browse(title, values, count, first2) {
@@ -3613,7 +3695,7 @@ function customize(t, id, compact, changed3) {
     };
     return /* @__PURE__ */ jsxs5(ui9.column, { gap: "s3", children: [
       /* @__PURE__ */ jsxs5(ui9.row, { align: "center", children: [
-        /* @__PURE__ */ jsx5(ui9.text, { weight: 550, style: { fontSize: 16 }, children: title }),
+        /* @__PURE__ */ jsx5(ui9.text, { weight: 500, style: { fontSize: 18 }, children: title }),
         /* @__PURE__ */ jsx5(ui9.spacer, {}),
         total > 1 ? /* @__PURE__ */ jsxs5(Fragment2, { children: [
           /* @__PURE__ */ jsx5(ui9.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx5(ui9.iconButton, { icon: "chevron-right", label: "Previous " + title, onClick: () => step(-1) }) }),
@@ -3626,7 +3708,7 @@ function customize(t, id, compact, changed3) {
       ] })
     ] }, title);
   }
-  function tile(name, look, selected, apply) {
+  function tile(name, look, selected, apply, preset = "", large = false, part = "") {
     return /* @__PURE__ */ jsx5(
       ui9.pressable,
       {
@@ -3636,7 +3718,7 @@ function customize(t, id, compact, changed3) {
         tooltip: name,
         onClick: apply,
         style: { ...tileStyle(selected), padding: 2 },
-        children: thumbnail(look)
+        children: thumbnail(look, large, preset, part)
       },
       name
     );
@@ -3646,23 +3728,29 @@ function customize(t, id, compact, changed3) {
     return browse(
       title,
       group.map(
-        (q) => () => tile([...labels.shape, ...labels.pet][q.shape], { ...p, ...q }, p.shape === q.shape, () => {
-          record();
-          Object.assign(p, q);
-        })
+        (q) => () => tile(
+          [...labels.shape, ...labels.pet][q.shape],
+          { ...p, ...q },
+          p.shape === q.shape,
+          () => {
+            record();
+            Object.assign(p, q);
+          },
+          "tile" + q.shape
+        )
       ),
       4,
       /* @__PURE__ */ jsx5(
         ui9.pressable,
         {
-          label: "Shuffle " + title,
-          tooltip: "Shuffle " + title,
+          label: pets ? "Customize a pet" : "Create a character",
           onClick: () => {
-            const look = group[random(group.length)];
-            record();
-            lockKeys.forEach((k, i) => {
-              if (!(Number(p.locks) & 1 << i)) p[k] = look[k];
-            });
+            if (Number(p.shape) >= 12 !== pets) {
+              record();
+              if (pets) Object.assign(p, group[0]);
+              else p.shape = 0;
+            }
+            openTab("Edit look");
           },
           style: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
           children: /* @__PURE__ */ jsx5(
@@ -3671,8 +3759,12 @@ function customize(t, id, compact, changed3) {
               style: {
                 backgroundColor: "hover",
                 borderRadius: "full",
-                width: 54,
-                height: 54,
+                width: 78,
+                height: 78,
+                media: [
+                  { maxWidth: 965, style: { width: 54, height: 54 } },
+                  { maxWidth: 380, style: { width: 38, height: 38 } }
+                ],
                 alignItems: "center",
                 justifyContent: "center",
                 hover: { backgroundColor: "selected" }
@@ -3684,17 +3776,119 @@ function customize(t, id, compact, changed3) {
       )
     );
   }
-  function wardrobe(k, title) {
-    return browse(
-      title,
-      labels[k].map(
-        (label2, i) => () => tile(title + " · " + label2, { ...p, [k]: i }, p[k] === i, () => {
-          record();
-          p[k] = i;
+  function openTab(name) {
+    e.tab = name;
+    e.expanded = false;
+    e.custom = false;
+    e.neckPicker = false;
+    if (name === "Edit look") e.part = "shape";
+    if (name !== "Motion") {
+      e.cycle = false;
+      e.mode = 0;
+    }
+  }
+  const parts = { shape: Number(p.shape) >= 12 ? "Pet" : "Shape", eyes: "Eyes", frames: "Glasses", extra: "Accessories" };
+  function visualChoices() {
+    const k = e.part;
+    const pet = k === "shape" && Number(p.shape) >= 12;
+    const values = pet ? outfits.slice(12).map((q) => q.shape) : labels[k].map((_, i) => i);
+    const name = (i) => pet ? labels.pet[i - 12] : labels[k][i];
+    return /* @__PURE__ */ jsx5(
+      ui9.box,
+      {
+        style: { display: "grid", gridTemplateColumns: 4, gap: 8, media: [{ maxWidth: 470, style: { gridTemplateColumns: 3 } }] },
+        children: values.map((i) => {
+          const neck = k === "extra" && (i === 2 || i === 11);
+          const update = neck ? { neck: i } : k === "extra" && !i ? { extra: 0, neck: 0 } : k === "eyes" ? { eyes: i, rightEye: -1 } : { [k]: i };
+          const selected = neck ? p.neck === i : k === "extra" && !i ? !p.extra && !p.neck : p[k] === i;
+          const preview2 = { ...p, ...update };
+          if (pet) Object.assign(preview2, { extra: 0, eyes: 0, rightEye: -1, frames: 0 });
+          if (k === "extra") Object.assign(preview2, { extra: i, neck: 0, accent: neck ? p.neckColor : p.accent });
+          if (k === "shape" && !pet) preview2.crest = "None";
+          return tile(
+            name(i),
+            preview2,
+            selected,
+            () => {
+              record();
+              e.neckPicker = neck;
+              Object.assign(p, update);
+              if (neck && selected) p.neck = 0;
+            },
+            "",
+            true,
+            pet ? "" : k
+          );
         })
-      ),
-      4
+      },
+      k
     );
+  }
+  function swatches() {
+    const k = e.part === "eyes" ? "ink" : e.part === "frames" ? "rim" : e.part === "extra" ? e.neckPicker ? "neckColor" : "accent" : "color";
+    const colors = k === "ink" ? spec2.choices.ink : k === "color" ? paints : [...paints, "#211e2b", "#a76440"];
+    const custom = k !== "ink" && !colors.includes(String(p[k]));
+    return /* @__PURE__ */ jsxs5(ui9.column, { gap: "s2", children: [
+      e.custom && k !== "ink" ? color(k, "Custom color") : null,
+      /* @__PURE__ */ jsx5(
+        ui9.row,
+        {
+          align: "center",
+          gap: "s2",
+          style: {
+            justifyContent: k === "ink" ? "space-around" : "space-between",
+            borderColor: "edge",
+            borderWidth: 1,
+            borderRadius: "full",
+            padding: 10
+          },
+          children: [...colors, ...k === "ink" ? [] : ["+"]].map((c) => {
+            const selected = c === "+" ? custom : p[k] === c;
+            return /* @__PURE__ */ jsxs5(
+              ui9.pressable,
+              {
+                label: c === "+" ? "Custom color" : parts[e.part] + " " + c,
+                tooltip: c === "+" ? "Custom color" : c,
+                role: "radio",
+                checked: selected,
+                onClick: () => {
+                  if (c === "+") {
+                    e.custom = !e.custom;
+                    return;
+                  }
+                  e.custom = false;
+                  record();
+                  p[k] = c;
+                },
+                style: {
+                  flex: 1,
+                  maxWidth: 46,
+                  aspectRatio: 1,
+                  borderRadius: "full",
+                  borderWidth: 1,
+                  borderColor: "edge",
+                  backgroundColor: c === "auto" || c === "+" && !custom ? "hover" : c === "+" ? String(p[k]) : c,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  position: "relative"
+                },
+                children: [
+                  c === "auto" ? /* @__PURE__ */ jsx5(ui9.text, { size: "small", children: "Auto" }) : c === "+" ? /* @__PURE__ */ jsx5(ui9.icon, { icon: "plus" }) : null,
+                  selected ? /* @__PURE__ */ jsx5(
+                    ui9.box,
+                    {
+                      style: { position: "absolute", right: -2, bottom: -2, backgroundColor: "text", borderRadius: "full", padding: 2 },
+                      children: /* @__PURE__ */ jsx5(ui9.icon, { icon: "check", size: "sm", style: { color: "bg" } })
+                    }
+                  ) : null
+                ]
+              },
+              c
+            );
+          })
+        }
+      )
+    ] });
   }
   function controls() {
     switch (e.tab) {
@@ -3712,20 +3906,20 @@ function customize(t, id, compact, changed3) {
                   record();
                   p.color = c;
                 },
-                style: { ...tileStyle(p.color === c), height: 84 },
+                style: { ...tileStyle(p.color === c), height: 104 },
                 children: /* @__PURE__ */ jsx5(
                   ui9.box,
                   {
                     style: {
-                      height: 72,
-                      width: 72,
+                      height: 84,
+                      width: 84,
                       borderRadius: "full",
-                      borderWidth: 20,
+                      borderWidth: 24,
                       borderColor: c,
                       alignItems: "center",
                       justifyContent: "center",
                       media: [
-                        { maxWidth: 830, style: { height: 54, width: 54, borderWidth: 16 } },
+                        { maxWidth: 965, style: { height: 54, width: 54, borderWidth: 16 } },
                         { maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } }
                       ]
                     },
@@ -3741,53 +3935,88 @@ function customize(t, id, compact, changed3) {
           collection(true)
         ] });
       case "Edit look":
+        return visualChoices();
+      case "Wardrobe":
         return /* @__PURE__ */ jsxs5(Fragment2, { children: [
-          pick("shape", "Character", [...labels.shape, ...labels.pet], true),
-          color("color", "Body color"),
-          pick("pattern", "Pattern"),
-          p.pattern !== "Solid" ? color("coat", "Coat color") : null,
-          pick("eyes", "Eyes", labels.eyes, true),
-          /* @__PURE__ */ jsxs5(ui9.row, { align: "center", children: [
-            /* @__PURE__ */ jsx5(ui9.text, { children: "Right eye" }),
-            /* @__PURE__ */ jsx5(ui9.spacer, {}),
+          /* @__PURE__ */ jsx5(ui9.text, { weight: 650, style: { fontSize: 18 }, children: "Seasonal looks" }),
+          /* @__PURE__ */ jsx5(ui9.row, { gap: "s2", children: seasons.map(({ name, look }) => /* @__PURE__ */ jsxs5(
+            ui9.pressable,
+            {
+              label: name,
+              style: {
+                ...tileStyle(false),
+                backgroundColor: Object.entries(look).every(([k, v]) => p[k] === v) ? "selected" : "hover",
+                gap: 4,
+                flexDirection: "column",
+                paddingBottom: 12
+              },
+              onClick: () => {
+                record();
+                Object.assign(p, look);
+              },
+              children: [
+                thumbnail({ ...p, ...look }, false, name),
+                /* @__PURE__ */ jsx5(ui9.text, { children: name })
+              ]
+            },
+            name
+          )) }),
+          /* @__PURE__ */ jsx5(ui9.divider, {}),
+          /* @__PURE__ */ jsx5(ui9.text, { weight: 650, style: { fontSize: 17 }, children: "Face & coat" }),
+          /* @__PURE__ */ jsxs5(
+            ui9.box,
+            {
+              style: { display: "grid", gridTemplateColumns: 2, gap: 16, media: [{ maxWidth: 500, style: { gridTemplateColumns: 1 } }] },
+              children: [
+                pick("eyes", "Left eye", labels.eyes, true),
+                /* @__PURE__ */ jsxs5(ui9.column, { gap: "s2", children: [
+                  /* @__PURE__ */ jsx5(ui9.text, { children: "Right eye" }),
+                  /* @__PURE__ */ jsx5(
+                    ui9.select,
+                    {
+                      kind: "field",
+                      label: "Right eye",
+                      value: String(p.rightEye),
+                      options: ["Match left", ...labels.eyes].map((label2, i) => ({ label: label2, value: String(i - 1) })),
+                      onChange: (v) => {
+                        record();
+                        p.rightEye = Number(v);
+                      }
+                    }
+                  )
+                ] }),
+                pick("mouth", "Mouth"),
+                pick("brows", "Eyebrows"),
+                pick("pattern", "Coat pattern"),
+                pick("ink", "Eye color"),
+                pick("crest", "Ears and horns"),
+                pick("tail", "Tail"),
+                pick("mark", "Markings")
+              ]
+            }
+          ),
+          color("coat", "Second color"),
+          color("detail", "Marking color"),
+          /* @__PURE__ */ jsx5(ui9.divider, {}),
+          /* @__PURE__ */ jsx5(ui9.text, { weight: 650, style: { fontSize: 17 }, children: "Accessories & fit" }),
+          pick("frames", "Glasses", labels.frames, true),
+          color("rim", "Frames"),
+          /* @__PURE__ */ jsxs5(ui9.column, { gap: "s2", children: [
+            /* @__PURE__ */ jsx5(ui9.text, { children: "Accessories" }),
             /* @__PURE__ */ jsx5(
               ui9.select,
               {
-                label: "Right eye",
-                value: String(p.rightEye),
-                options: ["Match", ...labels.eyes].map((label2, i) => ({ label: label2, value: String(i - 1) })),
+                kind: "field",
+                label: "Accessories",
+                value: String(p.extra),
+                options: labels.extra.map((label2, i) => ({ label: label2, value: String(i) })).filter((v) => v.value !== "2" && v.value !== "11"),
                 onChange: (v) => {
                   record();
-                  p.rightEye = Number(v);
+                  p.extra = Number(v);
                 }
               }
             )
           ] }),
-          pick("ink", "Eye color"),
-          pick("mouth", "Mouth"),
-          pick("brows", "Brows"),
-          pick("crest", "Ears and horns"),
-          pick("tail", "Tail"),
-          pick("mark", "Markings"),
-          color("detail", "Detail color"),
-          /* @__PURE__ */ jsx5(ui9.text, { weight: 600, children: "Keep when shuffling" }),
-          /* @__PURE__ */ jsx5(ui9.row, { gap: "s3", wrap: true, children: lockKeys.map((k, i) => /* @__PURE__ */ jsx5(
-            ui9.checkbox,
-            {
-              label: k,
-              checked: !!(Number(p.locks) & 1 << i),
-              onChange: () => {
-                p.locks = Number(p.locks) ^ 1 << i;
-              }
-            },
-            k
-          )) })
-        ] });
-      case "Wardrobe":
-        return /* @__PURE__ */ jsxs5(Fragment2, { children: [
-          wardrobe("frames", "Glasses"),
-          color("rim", "Frames"),
-          wardrobe("extra", "Accessories"),
           color("accent", "Accessory color"),
           /* @__PURE__ */ jsxs5(ui9.row, { align: "center", children: [
             /* @__PURE__ */ jsx5(ui9.text, { children: "Neckwear" }),
@@ -3806,20 +4035,23 @@ function customize(t, id, compact, changed3) {
             )
           ] }),
           color("neckColor", "Neckwear color"),
-          browse(
-            "Seasonal looks",
-            seasons.map(
-              ({ name, look }) => () => tile(name, { ...p, ...look }, Object.entries(look).every(([k, value]) => p[k] === value), () => {
-                record();
-                Object.assign(p, look);
-              })
-            ),
-            4
-          ),
           number("offsetX", "Horizontal offset"),
           number("offsetY", "Vertical offset"),
           number("angle", "Angle"),
           number("scale", "Scale"),
+          /* @__PURE__ */ jsx5(ui9.divider, {}),
+          /* @__PURE__ */ jsx5(ui9.text, { weight: 600, children: "Keep when shuffling" }),
+          /* @__PURE__ */ jsx5(ui9.row, { gap: "s3", wrap: true, children: lockKeys.map((k, i) => /* @__PURE__ */ jsx5(
+            ui9.checkbox,
+            {
+              label: k,
+              checked: !!(Number(p.locks) & 1 << i),
+              onChange: () => {
+                p.locks = Number(p.locks) ^ 1 << i;
+              }
+            },
+            k
+          )) }),
           /* @__PURE__ */ jsx5(ui9.divider, {}),
           /* @__PURE__ */ jsx5(ui9.text, { weight: 600, children: "Saved looks" }),
           looks2.map((q, i) => /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s2", children: [
@@ -3948,10 +4180,7 @@ function customize(t, id, compact, changed3) {
             {
               label: "Provider",
               kind: "field",
-              options: [
-                { value: "", label: "Project default" },
-                ...session.providers.map((v) => ({ value: v.id, label: v.name }))
-              ],
+              options: [{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))],
               value: String(p.provider || ""),
               onChange: (v) => {
                 p.provider = v;
@@ -3986,19 +4215,30 @@ function customize(t, id, compact, changed3) {
           input("name", "Name"),
           input("role", "Role"),
           input("instructions", "Instructions", true),
+          /* @__PURE__ */ jsx5(ui9.button, { kind: "secondary", onClick: () => init(t, original, template), children: "Reset changes" }),
           original ? /* @__PURE__ */ jsxs5(Fragment2, { children: [
             /* @__PURE__ */ jsx5(ui9.divider, {}),
             /* @__PURE__ */ jsxs5(ui9.row, { gap: "s2", wrap: true, children: [
-              /* @__PURE__ */ jsx5(ui9.button, { icon: "message", kind: "secondary", onClick: () => compose([id]), children: "Message" }),
+              /* @__PURE__ */ jsx5(
+                ui9.button,
+                {
+                  icon: "message",
+                  kind: "secondary",
+                  onClick: () => {
+                    closeStudio(false);
+                    ui9.hideOverlay("studio");
+                    compose([id]);
+                  },
+                  children: "Message"
+                }
+              ),
               /* @__PURE__ */ jsx5(
                 ui9.button,
                 {
                   icon: "copy",
                   disabled: t.profiles.length >= 24,
                   onClick: () => run(async () => {
-                    const q = { ...p, name: p.name.slice(0, 22) + " copy" };
-                    delete q.id;
-                    commit([...t.profiles, q]);
+                    commit(duplicate(t, p));
                   }),
                   children: "Duplicate"
                 }
@@ -4008,7 +4248,6 @@ function customize(t, id, compact, changed3) {
                 ui9.button,
                 {
                   kind: "danger",
-                  disabled: t.profiles.length < 2,
                   onClick: () => run(async () => {
                     if (await ui9.confirm({
                       title: "Remove " + original.name + "?",
@@ -4016,9 +4255,7 @@ function customize(t, id, compact, changed3) {
                       action: "Remove",
                       danger: true
                     }))
-                      commit(
-                        t.profiles.filter((q) => q.id !== id).map((q) => q.partner === id ? { ...q, partner: "" } : q)
-                      );
+                      commit(without(t, id));
                   }),
                   children: "Remove"
                 }
@@ -4028,12 +4265,151 @@ function customize(t, id, compact, changed3) {
         ] });
     }
   }
+  if (!studio) {
+    const customizeLook = () => openStudio(t, id, true);
+    return page(
+      /* @__PURE__ */ jsxs5(
+        ui9.box,
+        {
+          style: { flexDirection: compact ? "column" : "row", gap: 32, media: [{ maxWidth: 780, style: { flexDirection: "column" } }] },
+          children: [
+            /* @__PURE__ */ jsxs5(ui9.column, { gap: "s4", style: { flex: compact ? void 0 : 1, minWidth: 0, media: [{ maxWidth: 780, style: { flex: "none" } }] }, children: [
+              /* @__PURE__ */ jsxs5(ui9.row, { gap: "s3", align: "center", children: [
+                /* @__PURE__ */ jsx5(ui9.pressable, { label: "Customize appearance", onClick: customizeLook, children: avatar(p, 92) }),
+                /* @__PURE__ */ jsxs5(ui9.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
+                  /* @__PURE__ */ jsx5(ui9.text, { style: { fontSize: 23 }, weight: 650, maxLines: 1, children: p.name || "New Bud" }),
+                  /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", maxLines: 1, children: String(p.role || "Choose a role") })
+                ] }),
+                original ? /* @__PURE__ */ jsx5(ui9.button, { kind: "secondary", icon: "message", onClick: () => compose([id]), children: "Message" }) : /* @__PURE__ */ jsx5(ui9.menu, { label: "Templates", kind: "secondary", children: templates.map((q, i) => /* @__PURE__ */ jsx5(
+                  ui9.item,
+                  {
+                    label: String(q.role),
+                    detail: q.name,
+                    onClick: async () => {
+                      if (JSON.stringify(initial(template)) !== JSON.stringify(p) && !await ui9.confirm({
+                        title: "Use the " + q.name + " template?",
+                        text: "This will replace your unsaved draft.",
+                        action: "Use template"
+                      }))
+                        return;
+                      e.id = "";
+                      go("add/" + i, "Add Bud", true);
+                    }
+                  },
+                  i
+                )) })
+              ] }),
+              /* @__PURE__ */ jsxs5(
+                ui9.box,
+                {
+                  style: {
+                    display: "grid",
+                    gridTemplateColumns: compact ? 1 : 2,
+                    gap: 12,
+                    media: [{ maxWidth: 540, style: { gridTemplateColumns: 1 } }]
+                  },
+                  children: [
+                    input("name", "Name"),
+                    input("role", "Role")
+                  ]
+                }
+              ),
+              input("instructions", "Instructions", true),
+              /* @__PURE__ */ jsx5(ui9.text, { weight: 650, style: { fontSize: 17 }, children: p.name ? "How " + p.name + " works" : "How this Bud works" }),
+              /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s2", children: [
+                /* @__PURE__ */ jsx5(ui9.icon, { icon: "users", tone: "muted" }),
+                /* @__PURE__ */ jsx5(ui9.text, { children: "Agent" }),
+                /* @__PURE__ */ jsx5(ui9.spacer, {}),
+                /* @__PURE__ */ jsx5(
+                  ui9.select,
+                  {
+                    label: "Agent provider",
+                    options: [{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))],
+                    value: String(p.provider || ""),
+                    onChange: (v) => {
+                      p.provider = v;
+                      p.model = "";
+                    }
+                  }
+                )
+              ] }),
+              /* @__PURE__ */ jsx5(ui9.divider, {}),
+              entry(
+                "Model and permissions",
+                String(p.model || "Project default") + " · " + (original && editsAllowed(original) ? "Edits allowed" : "Ask first"),
+                () => {
+                  customizeLook();
+                  openTab("Preferences");
+                },
+                "sliders"
+              ),
+              /* @__PURE__ */ jsx5(ui9.divider, {}),
+              entry("Appearance", "Customize the character, wardrobe and motion.", customizeLook, "pencil"),
+              /* @__PURE__ */ jsx5(ui9.divider, {}),
+              entry(
+                "Behavior",
+                "Tone, working rules and partner preferences.",
+                () => {
+                  customizeLook();
+                  openTab("Behavior");
+                },
+                "brain"
+              ),
+              e.rev !== t.revision ? /* @__PURE__ */ jsx5(ui9.button, { onClick: () => init(t, original, template), children: "Reload changed profile" }) : null,
+              /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s3", children: [
+                /* @__PURE__ */ jsx5(ui9.button, { kind: "primary", disabled: session.pending || e.rev !== t.revision, onClick: save, children: "Save changes" }),
+                /* @__PURE__ */ jsx5(
+                  ui9.button,
+                  {
+                    kind: "ghost",
+                    onClick: () => {
+                      e.id = "";
+                      go(t.profiles.length ? "team" : "new", "Buds", true);
+                    },
+                    children: "Cancel"
+                  }
+                )
+              ] })
+            ] }),
+            /* @__PURE__ */ jsxs5(
+              ui9.column,
+              {
+                gap: "s4",
+                style: {
+                  width: compact ? "100%" : 250,
+                  padding: 14,
+                  backgroundColor: "hover",
+                  borderRadius: "card",
+                  media: [{ maxWidth: 780, style: { width: "100%" } }]
+                },
+                children: [
+                  /* @__PURE__ */ jsx5(ui9.text, { weight: 600, children: "Workspace" }),
+                  /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: session.projects.find((q) => q.id === session.project)?.name || "All projects" }),
+                  /* @__PURE__ */ jsx5(ui9.divider, {}),
+                  /* @__PURE__ */ jsx5(ui9.text, { weight: 600, children: "Buds tools and skills" }),
+                  toggle("plan", "Planner"),
+                  toggle("review", "Reviewer"),
+                  toggle("signal", "Activity signals"),
+                  toggle("consult", "Consult partner"),
+                  /* @__PURE__ */ jsx5(ui9.divider, {}),
+                  input("memory", "Private notes", true),
+                  original ? /* @__PURE__ */ jsx5(ui9.button, { kind: "ghost", onClick: () => go("memory"), children: "View team memory" }) : null
+                ]
+              }
+            )
+          ]
+        }
+      ),
+      1030
+    );
+  }
   const tab = (name) => /* @__PURE__ */ jsx5(
     ui9.button,
     {
+      icon: name === "Edit look" || name === "Gallery" ? "pencil" : void 0,
       kind: e.tab === name ? "soft" : "ghost",
       onClick: () => {
-        e.tab = name;
+        openTab(name === "Gallery" ? "Appearance" : name);
       },
       children: name
     }
@@ -4046,10 +4422,11 @@ function customize(t, id, compact, changed3) {
       gap: "s2",
       style: {
         backgroundColor: "hover",
-        padding: compact ? 10 : 20,
-        width: compact ? "100%" : "40%",
+        padding: compact ? 10 : 24,
+        paddingBottom: compact ? 12 : 36,
+        width: compact || e.expanded ? "100%" : "40%",
         justifyContent: "center",
-        media: [{ maxWidth: 730, style: { width: "100%", padding: 10 } }]
+        media: [{ maxWidth: 800, style: { width: "100%", padding: 10 } }]
       },
       children: [
         /* @__PURE__ */ jsxs5(ui9.row, { align: "center", style: { width: "100%" }, children: [
@@ -4067,6 +4444,16 @@ function customize(t, id, compact, changed3) {
               }
             }
           ),
+          /* @__PURE__ */ jsx5(
+            ui9.iconButton,
+            {
+              icon: e.expanded ? "minimize" : "maximize",
+              label: e.expanded ? "Exit preview" : "Expand preview",
+              onClick: () => {
+                e.expanded = !e.expanded;
+              }
+            }
+          ),
           /* @__PURE__ */ jsx5(ui9.spacer, {}),
           /* @__PURE__ */ jsx5(
             ui9.iconButton,
@@ -4074,8 +4461,8 @@ function customize(t, id, compact, changed3) {
               label: "Close",
               icon: "x",
               onClick: () => {
-                e.id = "";
-                go("team", "Your team", true);
+                closeStudio(true);
+                ui9.hideOverlay("studio");
               }
             }
           )
@@ -4088,12 +4475,23 @@ function customize(t, id, compact, changed3) {
               alignItems: "center",
               gap: 10,
               flexDirection: compact ? "row-reverse" : "column",
-              media: [{ maxWidth: 730, style: { flexDirection: "row-reverse" } }]
+              media: [{ maxWidth: 800, style: { flexDirection: "row-reverse" } }]
             },
             children: [
               /* @__PURE__ */ jsxs5(ui9.column, { align: "center", gap: "s2", style: { minWidth: 0, flexShrink: 1 }, children: [
-                /* @__PURE__ */ jsx5(ui9.text, { weight: 700, style: { fontSize: compact ? 24 : 40, media: [{ maxWidth: 730, style: { fontSize: 24 } }] }, children: p.name || "New Bud" }),
-                p.name ? /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: "@" + p.name }) : null,
+                /* @__PURE__ */ jsx5(
+                  ui9.text,
+                  {
+                    maxLines: 1,
+                    weight: 700,
+                    style: {
+                      fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 55,
+                      media: [{ maxWidth: 800, style: { fontSize: 24 } }]
+                    },
+                    children: p.name || "New Bud"
+                  }
+                ),
+                p.name ? /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: "@" + p.name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-") }) : null,
                 /* @__PURE__ */ jsx5(ui9.box, { style: { backgroundColor: "hover", padding: 4, paddingLeft: 12, paddingRight: 12, borderRadius: "full" }, children: /* @__PURE__ */ jsx5(ui9.text, { size: "small", children: String(p.temper) }) })
               ] }),
               /* @__PURE__ */ jsx5(
@@ -4105,7 +4503,7 @@ function customize(t, id, compact, changed3) {
                     e.cycle = false;
                     e.mode = (mode + 1) % states.length;
                   },
-                  children: avatar(p, compact ? 148 : 254, mode, !e.paused)
+                  children: avatar(p, e.expanded ? 360 : compact ? 128 : 300, mode, !e.paused)
                 }
               )
             ]
@@ -4124,27 +4522,27 @@ function customize(t, id, compact, changed3) {
           }
         ) : null,
         /* @__PURE__ */ jsx5(ui9.spacer, {}),
-        /* @__PURE__ */ jsxs5(ui9.row, { wrap: true, justify: "center", children: [
-          tab("Edit look"),
+        /* @__PURE__ */ jsxs5(ui9.row, { wrap: true, justify: "center", gap: "s1", children: [
+          tab(e.tab === "Edit look" ? "Gallery" : "Edit look"),
           tab("Wardrobe"),
           /* @__PURE__ */ jsx5(ui9.button, { icon: "sparkle", kind: "ghost", onClick: shuffle, children: "Shuffle" })
         ] }),
         /* @__PURE__ */ jsx5(
           ui9.pressable,
           {
-            label: "Save changes",
+            label: embedded ? "Apply look" : "Save changes",
             disabled: e.rev !== t.revision || session.pending,
             onClick: save,
             style: {
               width: "94%",
               backgroundColor: "text",
               borderRadius: "full",
-              height: 44,
+              height: 50,
               alignItems: "center",
               justifyContent: "center",
               hover: { opacity: 0.88 }
             },
-            children: /* @__PURE__ */ jsx5(ui9.text, { weight: 550, style: { color: "bg" }, children: "Save changes" })
+            children: /* @__PURE__ */ jsx5(ui9.text, { weight: 550, style: { color: "bg", fontSize: 17 }, children: embedded ? "Apply look" : "Save" })
           }
         )
       ]
@@ -4156,68 +4554,95 @@ function customize(t, id, compact, changed3) {
       style: {
         minWidth: 0,
         flex: compact ? void 0 : 1,
-        padding: compact ? 12 : 24,
-        gap: gallery ? 38 : 14,
+        padding: compact ? 12 : 30,
+        gap: gallery ? 32 : 16,
         overflowY: compact ? void 0 : "auto",
-        media: [{ maxWidth: 730, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }]
+        media: [{ maxWidth: 800, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }]
       },
       children: [
-        /* @__PURE__ */ jsxs5(ui9.row, { align: "center", wrap: true, children: [
-          gallery ? /* @__PURE__ */ jsx5(ui9.text, { weight: 700, style: { fontSize: 24 }, children: "Customize your bot" }) : /* @__PURE__ */ jsxs5(Fragment2, { children: [
-            tab("Appearance"),
-            /* @__PURE__ */ jsx5(ui9.text, { weight: 600, size: "title", children: e.tab })
-          ] }),
-          /* @__PURE__ */ jsx5(ui9.spacer, {}),
-          e.tab !== "Motion" ? tab("Motion") : null,
-          /* @__PURE__ */ jsxs5(ui9.menu, { label: "", tooltip: "Settings", icon: "settings", kind: "ghost", children: [
-            ["Profile", "Behavior", "Preferences"].map((name) => /* @__PURE__ */ jsx5(
-              ui9.item,
+        /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s2", wrap: true, children: [
+          gallery ? /* @__PURE__ */ jsx5(ui9.text, { weight: 700, style: { fontSize: compact ? 21 : 28 }, children: "Customize your bot" }) : /* @__PURE__ */ jsxs5(Fragment2, { children: [
+            /* @__PURE__ */ jsx5(ui9.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx5(ui9.iconButton, { label: "Appearance", icon: "arrow-right", onClick: () => openTab("Appearance") }) }),
+            e.tab === "Edit look" ? Object.keys(parts).map((k) => /* @__PURE__ */ jsx5(
+              ui9.pressable,
+              {
+                label: parts[k],
+                role: "radio",
+                checked: k === e.part,
+                onClick: () => {
+                  e.part = k;
+                  e.neckPicker = false;
+                  e.custom = false;
+                },
+                style: { padding: compact ? 4 : 7, borderRadius: "button", hover: { backgroundColor: "hover" } },
+                children: /* @__PURE__ */ jsx5(
+                  ui9.text,
+                  {
+                    weight: k === e.part ? 650 : 450,
+                    tone: k === e.part ? void 0 : "muted",
+                    style: { fontSize: compact ? 13 : 16 },
+                    children: parts[k]
+                  }
+                )
+              },
+              k
+            )) : ["Profile", "Behavior", "Preferences", "Motion", "Wardrobe"].map((name) => /* @__PURE__ */ jsx5(
+              ui9.pressable,
               {
                 label: name,
-                onClick: () => {
-                  e.tab = name;
-                }
+                onClick: () => openTab(name),
+                style: { padding: 4, borderRadius: "button", hover: { backgroundColor: "hover" } },
+                children: /* @__PURE__ */ jsx5(ui9.text, { weight: name === e.tab ? 650 : 450, tone: name === e.tab ? void 0 : "muted", children: name })
               },
               name
-            )),
-            /* @__PURE__ */ jsx5(ui9.item, { label: "Reset", onClick: () => init(t, original) })
-          ] })
+            ))
+          ] }),
+          /* @__PURE__ */ jsx5(ui9.spacer, {}),
+          gallery ? /* @__PURE__ */ jsx5(ui9.iconButton, { label: "Bud settings", icon: "settings", onClick: () => openTab("Profile") }) : null
         ] }),
-        e.rev !== t.revision ? /* @__PURE__ */ jsx5(ui9.text, { tone: "amber", children: "The team changed elsewhere. Reset to load the latest settings." }) : null,
-        controls()
+        e.rev !== t.revision ? /* @__PURE__ */ jsx5(ui9.button, { onClick: () => init(t, original, template), children: "Reload changed profile" }) : null,
+        e.tab === "Edit look" ? /* @__PURE__ */ jsxs5(Fragment2, { children: [
+          /* @__PURE__ */ jsx5(
+            ui9.column,
+            {
+              style: {
+                flex: compact ? void 0 : 1,
+                overflowY: "auto",
+                minHeight: 0,
+                media: [{ maxWidth: 800, style: { flex: "none", overflowY: "visible" } }]
+              },
+              children: controls()
+            },
+            e.part
+          ),
+          swatches()
+        ] }) : /* @__PURE__ */ jsx5(ui9.column, { style: { gap: gallery ? 35 : 16 }, children: controls() }, e.tab)
       ]
     }
   );
-  return /* @__PURE__ */ jsx5(
-    ui9.column,
+  return /* @__PURE__ */ jsx5(ui9.column, { trackPointer: enhancedUI || void 0, style: { minHeight: 0, flexShrink: 1, overflowY: "auto", alignItems: "center" }, children: /* @__PURE__ */ jsxs5(
+    ui9.box,
     {
-      trackPointer: enhancedUI || void 0,
-      style: { flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: compact ? 4 : 14 },
-      children: /* @__PURE__ */ jsxs5(
-        ui9.box,
-        {
-          style: {
-            width: "100%",
-            maxWidth: 1060,
-            flexDirection: compact ? "column-reverse" : "row",
-            height: compact ? void 0 : 610,
-            borderWidth: 1,
-            borderColor: "edge",
-            borderRadius: 22,
-            overflow: "hidden",
-            media: [{ maxWidth: 730, style: { flexDirection: "column-reverse", height: "auto" } }]
-          },
-          children: [
-            form,
-            preview
-          ]
-        }
-      )
+      style: {
+        width: "100%",
+        maxWidth: 1120,
+        flexDirection: compact ? "column-reverse" : "row",
+        height: compact ? void 0 : 680,
+        flexShrink: 0,
+        backgroundColor: "bg",
+        overflow: "hidden",
+        media: [{ maxWidth: 800, style: { flexDirection: "column-reverse", height: "auto" } }]
+      },
+      children: [
+        e.expanded ? null : form,
+        preview
+      ]
     }
-  );
+  ) });
 }
 
 // manage.tsx
+import { ui as ui10, settings as settings3, call as call9 } from "swarm";
 import { Fragment as Fragment3, jsx as jsx6, jsxs as jsxs6 } from "swarm/jsx-runtime";
 var notes;
 var task = "";
@@ -4231,10 +4656,35 @@ var playing = true;
 function manage(view, id, t, compact, changed3) {
   const all = t.profiles;
   const open2 = (id2) => go("bud/" + id2, all.find((p) => p.id === id2)?.name);
+  if (!all.length && ["new", "team", "welcome", "memory", "routines", "play"].includes(view))
+    return page(
+      /* @__PURE__ */ jsxs6(ui10.column, { gap: "s5", align: "center", style: { paddingTop: compact ? 12 : 74 }, children: [
+        /* @__PURE__ */ jsx6(ui10.row, { align: "end", justify: "center", gap: "s1", children: [0, 2, 1, 3, 4].map((i) => /* @__PURE__ */ jsx6(
+          ui10.pressable,
+          {
+            label: "Start with " + templates[i].name,
+            tooltip: String(templates[i].role),
+            onClick: () => go("add/" + i, "Add Bud"),
+            children: avatar(templates[i], compact ? 54 : i === 1 ? 118 : 92)
+          },
+          i
+        )) }),
+        /* @__PURE__ */ jsx6(ui10.text, { weight: 650, style: { fontSize: compact ? 23 : 28 }, children: "Create your first Bud" }),
+        /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "Start from scratch or pick a template to customize." }),
+        /* @__PURE__ */ jsx6(ui10.row, { justify: "center", children: /* @__PURE__ */ jsx6(ui10.button, { icon: "plus", kind: "primary", onClick: () => go("add", "Add Bud"), children: "Create a Bud" }) }),
+        /* @__PURE__ */ jsxs6(ui10.column, { gap: "s1", style: { width: "100%", paddingTop: 16 }, children: [
+          /* @__PURE__ */ jsx6(ui10.text, { size: "small", weight: 600, tone: "muted", children: "Starter templates" }),
+          templates.map((q, i) => entry(String(q.role), String(q.instructions), () => go("add/" + i, "Add Bud"), "arrow-right", q)),
+          /* @__PURE__ */ jsx6(ui10.divider, {}),
+          entry("Restore a backup", "Import an existing team", () => go("backups"), "folder")
+        ] })
+      ] }),
+      600
+    );
   switch (view) {
     case "bud":
     case "add":
-      return customize(t, view === "add" ? "add" : id, compact, changed3);
+      return customize(t, view === "add" ? "add" : id, compact, changed3, view === "add" && id ? templates[Number(id)] : void 0);
     case "welcome":
       return page(
         /* @__PURE__ */ jsxs6(Fragment3, { children: [
@@ -4253,33 +4703,78 @@ function manage(view, id, t, compact, changed3) {
           heading(
             "Your team",
             /* @__PURE__ */ jsxs6(ui10.row, { gap: "s1", wrap: true, children: [
-              /* @__PURE__ */ jsx6(ui10.button, { kind: "ghost", onClick: () => go("memory"), children: "Shared memory" }),
+              /* @__PURE__ */ jsx6(ui10.button, { kind: "ghost", onClick: () => go("welcome"), children: "Get started" }),
+              /* @__PURE__ */ jsx6(ui10.button, { kind: "ghost", onClick: () => ui10.showOverlay("memory"), children: "Shared memory" }),
               /* @__PURE__ */ jsx6(ui10.button, { kind: "ghost", onClick: () => go("backups"), children: "Backups" }),
               /* @__PURE__ */ jsx6(ui10.button, { kind: "ghost", icon: "play", onClick: () => go("play"), children: "Play together" })
             ] })
           ),
-          /* @__PURE__ */ jsx6(ui10.row, { wrap: true, gap: "s4", justify: "center", children: all.map((p) => /* @__PURE__ */ jsxs6(
-            ui10.pressable,
+          /* @__PURE__ */ jsx6(
+            ui10.box,
             {
-              label: "Edit " + p.name,
-              onClick: () => open2(sid(p)),
               style: {
-                ...panel2,
-                width: compact ? 142 : 213,
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 5,
-                hover: { backgroundColor: "hover" }
+                display: "grid",
+                gridTemplateColumns: compact ? 2 : 3,
+                gap: 14,
+                media: [{ maxWidth: 630, style: { gridTemplateColumns: 2 } }]
               },
-              children: [
-                avatar(p, compact ? 82 : 124, 0, all.length <= 8),
-                /* @__PURE__ */ jsx6(ui10.text, { weight: 600, children: p.name }),
-                /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", size: "small", maxLines: 1, children: String(p.role || "Companion") })
-              ]
-            },
-            sid(p)
-          )) })
-        ] })
+              children: all.map((p) => /* @__PURE__ */ jsxs6(ui10.column, { align: "center", style: { ...panel2, gap: 6, padding: 12 }, children: [
+                /* @__PURE__ */ jsxs6(
+                  ui10.pressable,
+                  {
+                    label: "Edit " + p.name,
+                    onClick: () => openStudio(t, sid(p)),
+                    style: {
+                      width: "100%",
+                      borderRadius: "button",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      gap: 5,
+                      hover: { backgroundColor: "hover" }
+                    },
+                    children: [
+                      avatar(p, compact ? 82 : 124, 0, all.length <= 8),
+                      /* @__PURE__ */ jsx6(ui10.text, { weight: 600, children: p.name }),
+                      /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", size: "small", maxLines: 1, children: String(p.role || "Companion") })
+                    ]
+                  },
+                  sid(p)
+                ),
+                /* @__PURE__ */ jsxs6(ui10.row, { justify: "center", gap: "s2", children: [
+                  /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "pencil", label: "Profile " + p.name, onClick: () => open2(sid(p)) }),
+                  /* @__PURE__ */ jsx6(
+                    ui10.iconButton,
+                    {
+                      icon: "copy",
+                      label: "Duplicate " + p.name,
+                      disabled: all.length >= 24,
+                      onClick: () => run(async () => {
+                        changed3(write({ revision: t.revision, profiles: duplicate(t, p) }));
+                      })
+                    }
+                  ),
+                  /* @__PURE__ */ jsx6(
+                    ui10.iconButton,
+                    {
+                      icon: "trash",
+                      label: "Remove " + p.name,
+                      onClick: () => run(async () => {
+                        if (await ui10.confirm({
+                          title: "Remove " + p.name + "?",
+                          text: "This removes the profile, assignments and routine. Existing threads stay in Swarm.",
+                          action: "Remove",
+                          danger: true
+                        }))
+                          changed3(write({ revision: t.revision, profiles: without(t, sid(p)) }));
+                      })
+                    }
+                  )
+                ] })
+              ] }, sid(p)))
+            }
+          )
+        ] }),
+        840
       );
     case "play": {
       const a = all.find((p) => p.id === first) || all[0], b = all.find((p) => p.id === second && p !== a) || all.find((p) => p !== a);
@@ -4351,70 +4846,8 @@ function manage(view, id, t, compact, changed3) {
         ] })
       );
     }
-    case "memory": {
-      if (notes?.project !== session.project) notes = shared(session.project);
-      const d = notes;
-      return page(
-        /* @__PURE__ */ jsxs6(Fragment3, { children: [
-          heading("Team memory", projectPicker()),
-          /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "Only selected Buds receive these notes in new sessions for this project. Leave the text empty to clear them." }),
-          /* @__PURE__ */ jsx6(
-            ui10.field,
-            {
-              multiline: true,
-              value: d.text,
-              placeholder: "Project preferences",
-              onChange: (v) => {
-                d.text = v;
-              },
-              style: { height: 164 }
-            },
-            d.project
-          ),
-          /* @__PURE__ */ jsx6(ui10.text, { tone: d.text.length > 2e3 ? "red" : "muted", size: "small", children: d.text.length + " / 2,000" }),
-          all.map((p) => /* @__PURE__ */ jsxs6(ui10.row, { gap: "s3", align: "center", children: [
-            avatar(p, 40, 0, false),
-            /* @__PURE__ */ jsx6(
-              ui10.checkbox,
-              {
-                label: "Share with " + p.name,
-                checked: d.ids.includes(sid(p)),
-                onChange: (v) => {
-                  d.ids = v ? [...d.ids, sid(p)] : d.ids.filter((id2) => id2 !== p.id);
-                }
-              }
-            ),
-            /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: String(p.role) })
-          ] }, sid(p))),
-          /* @__PURE__ */ jsxs6(ui10.row, { gap: "s3", children: [
-            /* @__PURE__ */ jsx6(
-              ui10.button,
-              {
-                kind: "primary",
-                disabled: session.pending || !d.project,
-                onClick: () => run(async () => {
-                  await updateNotes(read(), { ...d });
-                  notes = void 0;
-                  ui10.toast("Team memory saved");
-                }),
-                children: "Save shared memory"
-              }
-            ),
-            /* @__PURE__ */ jsx6(
-              ui10.button,
-              {
-                kind: "ghost",
-                onClick: () => {
-                  notes = void 0;
-                },
-                children: "Reload"
-              }
-            )
-          ] })
-        ] }),
-        610
-      );
-    }
+    case "memory":
+      return page(memory(t, false), 610);
     case "routines": {
       const bud = all.find((p) => p.id === member) || all[0];
       const schedule2 = () => run(async () => {
@@ -4497,15 +4930,7 @@ function manage(view, id, t, compact, changed3) {
           /* @__PURE__ */ jsxs6(ui10.row, { align: "center", wrap: true, gap: "s2", children: [
             /* @__PURE__ */ jsx6(ui10.text, { weight: 600, children: "Slack" }),
             /* @__PURE__ */ jsx6(ui10.spacer, {}),
-            config.hasToken ? /* @__PURE__ */ jsx6(
-              ui10.button,
-              {
-                kind: "soft",
-                disabled: session.pending,
-                onClick: () => run(async () => ui10.toast((await checkSlack()).message)),
-                children: "Check bot token"
-              }
-            ) : null
+            config.hasToken ? /* @__PURE__ */ jsx6(ui10.button, { kind: "soft", disabled: session.pending, onClick: () => run(async () => ui10.toast((await checkSlack()).message)), children: "Check bot token" }) : null
           ] }),
           /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: config.channel ? "Destination " + config.channel + ". Each post needs your approval." : config.hasToken ? "Enter a Slack channel ID beginning with C or G in Buds settings." : "Optional. Add a bot token and channel ID in Buds settings and grant access to slack.com. You can always copy a draft." }),
           /* @__PURE__ */ jsx6(
@@ -4518,13 +4943,7 @@ function manage(view, id, t, compact, changed3) {
           ),
           /* @__PURE__ */ jsx6(ui10.divider, {}),
           all.map(
-            (p) => entry(
-              p.name,
-              String(p.provider || "Project default") + " · " + String(p.model || p.role),
-              () => open2(sid(p)),
-              "users",
-              p
-            )
+            (p) => entry(p.name, String(p.provider || "Project default") + " · " + String(p.model || p.role), () => open2(sid(p)), "users", p)
           )
         ] })
       );
@@ -4560,6 +4979,7 @@ function manage(view, id, t, compact, changed3) {
                 if (backup.length > 5e5) throw Error("This backup is too large.");
                 const profiles = JSON.parse(backup).profiles;
                 validate(profiles);
+                if (!profiles.length) throw Error("Choose a backup with at least one Bud.");
                 const ids = new Map(profiles.map((p, i) => [p.id, "restore-" + (t.revision + 1) + "-" + i]));
                 const next = profiles.map((p, i) => ({
                   ...p,
@@ -4630,6 +5050,102 @@ function manage(view, id, t, compact, changed3) {
     }
   }
 }
+function memory(t, dialog) {
+  if (notes?.project !== session.project) notes = shared(session.project);
+  const d = notes;
+  return /* @__PURE__ */ jsxs6(ui10.column, { gap: "s3", style: { minHeight: 0, overflowY: "auto" }, children: [
+    dialog ? /* @__PURE__ */ jsxs6(Fragment3, { children: [
+      /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", size: "small", children: "Project" }),
+      projectPicker()
+    ] }) : heading("Team memory", projectPicker()),
+    /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "Only selected Buds receive these notes in new sessions for this project. Private profile notes stay separate." }),
+    /* @__PURE__ */ jsxs6(ui10.row, { align: "center", children: [
+      /* @__PURE__ */ jsx6(ui10.text, { weight: 550, children: "Shared preferences" }),
+      /* @__PURE__ */ jsx6(ui10.spacer, {}),
+      /* @__PURE__ */ jsx6(ui10.text, { tone: d.text.length > 2e3 ? "red" : "muted", size: "small", children: d.text.length + " / 2,000" })
+    ] }),
+    /* @__PURE__ */ jsx6(
+      ui10.field,
+      {
+        multiline: true,
+        value: d.text,
+        placeholder: "Project preferences",
+        onChange: (v) => {
+          d.text = v;
+        },
+        style: { height: 134 }
+      },
+      d.project
+    ),
+    /* @__PURE__ */ jsx6(ui10.row, { gap: "s2", wrap: true, children: t.profiles.map((p) => {
+      const selected = d.ids.includes(sid(p));
+      return /* @__PURE__ */ jsxs6(
+        ui10.pressable,
+        {
+          label: "Share with " + p.name,
+          role: "checkbox",
+          checked: selected,
+          tooltip: String(p.role || p.name),
+          onClick: () => {
+            d.ids = selected ? d.ids.filter((id) => id !== p.id) : [...d.ids, sid(p)];
+          },
+          style: {
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            padding: 6,
+            paddingRight: 12,
+            borderRadius: "button",
+            backgroundColor: selected ? "selected" : "hover",
+            hover: { backgroundColor: "selected" }
+          },
+          children: [
+            avatar(p, 32, 0, false),
+            /* @__PURE__ */ jsx6(ui10.text, { weight: selected ? 600 : 450, children: p.name }),
+            selected ? /* @__PURE__ */ jsx6(ui10.icon, { icon: "check", size: "sm" }) : null
+          ]
+        },
+        sid(p)
+      );
+    }) }),
+    /* @__PURE__ */ jsx6(
+      ui10.button,
+      {
+        kind: "primary",
+        style: { width: "100%" },
+        disabled: session.pending || !d.project || d.text.length > 2e3,
+        onClick: () => run(async () => {
+          await updateNotes(read(), { ...d });
+          notes = void 0;
+          if (dialog) ui10.hideOverlay("memory");
+          ui10.toast("Team memory saved");
+        }),
+        children: "Save shared memory"
+      }
+    ),
+    dialog ? null : /* @__PURE__ */ jsx6(
+      ui10.button,
+      {
+        kind: "ghost",
+        onClick: () => {
+          notes = void 0;
+        },
+        children: "Reload"
+      }
+    )
+  ] });
+}
+function registerMemory() {
+  ui10.overlay({
+    id: "memory",
+    title: "Team memory",
+    width: 480,
+    onClose: () => {
+      notes = void 0;
+    },
+    render: () => memory(read(), true)
+  });
+}
 
 // room.tsx
 import { ui as ui11 } from "swarm";
@@ -4654,6 +5170,7 @@ function open(id) {
     combine: "",
     target: "",
     text: "",
+    sent: 0,
     checks: /* @__PURE__ */ new Map()
   };
 }
@@ -4673,9 +5190,7 @@ function invalidate(thread) {
   if (!thread && current2.data) {
     const jobs2 = history().filter((j) => (j.group || j.thread) === current2?.id);
     if (jobs2.length === current2.data.rows.length && jobs2.every(
-      (j) => current2?.data?.rows.some(
-        (r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud
-      )
+      (j) => current2?.data?.rows.some((r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud)
     ))
       return;
   }
@@ -4768,8 +5283,7 @@ function draftView(s, t, rows2) {
   });
   const revise = () => run(async () => {
     const text = "Revise your draft. " + d.change + "\n\nDraft\n" + d.value;
-    if (!owner || stale || text.length > 6e3)
-      throw Error("Reopen the current draft and keep the revision under 6,000 characters.");
+    if (!owner || stale || text.length > 6e3) throw Error("Reopen the current draft and keep the revision under 6,000 characters.");
     if (await ui11.confirm({ title: "Request changes from " + name + "?", text, action: "Send" })) {
       await follow(d.thread, owner.bud, text);
       s.draft = void 0;
@@ -4873,7 +5387,7 @@ function room(id, t, compact) {
     );
   if (!s.data)
     return /* @__PURE__ */ jsx7(ui11.column, { align: "center", padding: "s6", children: /* @__PURE__ */ jsx7(ui11.spinner, {}) });
-  const { rows: rows2, memory, related } = s.data, people = rows2.filter(available), first2 = rows2[0];
+  const { rows: rows2, memory: memory2, related } = s.data, people = rows2.filter(available), first2 = rows2[0];
   const find2 = (r) => t.profiles.find((p) => p.id === r.bud);
   const name = (r) => find2(r)?.name || "Unavailable";
   const running = people.some((r) => r.running), completed = people.filter((r) => r.complete), lead = people.find((r) => r.leadThread === r.thread) || people.find((r) => find2(r)?.role === "Team lead");
@@ -4899,15 +5413,17 @@ function room(id, t, compact) {
     );
   if (s.draft) return draftView(s, t, rows2);
   function send() {
+    if (!s.text.trim() || session.pending || s.target === "changed" || !people.length) return;
     const targets = people.filter((r) => s.target === "all" || s.target === r.thread).map(({ bud, thread }) => ({ bud, thread }));
     const text = s.text;
     return run(async () => {
       const result = await messageTeam(id, targets, text);
-      if (s.text === text) s.text = "";
+      if (s.text === text) {
+        s.text = "";
+        s.sent++;
+      }
       if (result.warning)
-        ui11.toast(
-          "Sent to " + result.sent.map((thread) => name(rows2.find((r) => r.thread === thread))).join(", ") + ". " + result.warning
-        );
+        ui11.toast("Sent to " + result.sent.map((thread) => name(rows2.find((r) => r.thread === thread))).join(", ") + ". " + result.warning);
       s.dirty = true;
     });
   }
@@ -5101,7 +5617,9 @@ function room(id, t, compact) {
   const recipient = people.find((r) => r.thread === s.target), recipientProfile = recipient && find2(recipient);
   const source = rows2.find((r) => r.thread === s.transfer);
   const showDetails = s.details ?? (!compact && rows2.length > 1);
-  const combine = s.combine || sid(leadOf(t));
+  const combine = s.combine || (t.profiles.length ? sid(leadOf(t)) : "");
+  const captain = lead || people[0];
+  const peers = people.filter((q) => q !== captain);
   const details = /* @__PURE__ */ jsxs7(
     ui11.column,
     {
@@ -5115,7 +5633,26 @@ function room(id, t, compact) {
         minHeight: 0
       },
       children: [
-        /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: "Work threads" }),
+        captain && find2(captain) && peers.length ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
+          /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: "Team" }),
+          /* @__PURE__ */ jsxs7(ui11.column, { align: "center", style: { backgroundColor: "hover", borderRadius: "card", padding: 10 }, children: [
+            avatar(find2(captain), 58, captain.mode, captain.running),
+            /* @__PURE__ */ jsx7(ui11.text, { weight: 550, size: "small", maxLines: 1, children: name(captain) }),
+            /* @__PURE__ */ jsx7(ui11.box, { style: { width: 1, height: 12, backgroundColor: "border" } }),
+            peers.length > 1 ? /* @__PURE__ */ jsx7(ui11.box, { style: { height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "border" } }) : null,
+            /* @__PURE__ */ jsx7(ui11.row, { style: { width: "100%" }, children: peers.map((q) => /* @__PURE__ */ jsxs7(ui11.column, { align: "center", style: { flex: 1, minWidth: 0 }, children: [
+              /* @__PURE__ */ jsx7(ui11.box, { style: { width: 1, height: 10, backgroundColor: "border" } }),
+              find2(q) ? avatar(find2(q), 44, q.mode, false) : null,
+              /* @__PURE__ */ jsx7(ui11.text, { maxLines: 1, size: "small", children: name(q) })
+            ] }, q.thread)) })
+          ] }),
+          /* @__PURE__ */ jsx7(ui11.divider, {})
+        ] }) : null,
+        /* @__PURE__ */ jsxs7(ui11.row, { align: "center", children: [
+          /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: "Work threads" }),
+          /* @__PURE__ */ jsx7(ui11.spacer, {}),
+          /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", size: "small", children: completed.length + " of " + rows2.length + " done" })
+        ] }),
         rows2.map((r) => {
           const p = find2(r);
           return /* @__PURE__ */ jsxs7(ui11.column, { gap: "s1", children: [
@@ -5160,10 +5697,10 @@ function room(id, t, compact) {
             }
           )
         ] }) : null,
-        memory ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
+        memory2 ? /* @__PURE__ */ jsxs7(Fragment4, { children: [
           /* @__PURE__ */ jsx7(ui11.divider, {}),
           /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: "Team memory" }),
-          /* @__PURE__ */ jsx7(ui11.text, { size: "small", tone: "muted", maxLines: 6, children: memory })
+          /* @__PURE__ */ jsx7(ui11.text, { size: "small", tone: "muted", maxLines: 6, children: memory2 })
         ] }) : null,
         related.map((j) => /* @__PURE__ */ jsx7(ui11.button, { kind: "ghost", onClick: () => go("room/" + (j.group || j.thread), label(j)), children: label(j) }, j.thread))
       ]
@@ -5279,14 +5816,22 @@ function room(id, t, compact) {
               /* @__PURE__ */ jsx7(
                 ui11.field,
                 {
+                  autoFocus: s.sent > 0,
                   placeholder: "Ask a follow-up…",
+                  keys: ["Enter"],
+                  onKeyDown: send,
+                  onSubmit: (v) => {
+                    s.text = v;
+                    return send();
+                  },
                   value: s.text,
                   multiline: true,
-                  style: { height: 56, borderWidth: 0, backgroundColor: "transparent" },
+                  style: { minHeight: 56, maxHeight: 160, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" },
                   onChange: (v) => {
                     s.text = v;
                   }
-                }
+                },
+                id + "-" + s.sent
               ),
               /* @__PURE__ */ jsxs7(ui11.row, { align: "center", gap: "s3", children: [
                 recipientProfile ? avatar(recipientProfile, 40, s.text ? 1 : 0, false) : null,
@@ -5340,6 +5885,10 @@ function changed2() {
 }
 function activate() {
   if (storage7.keys().includes("portraits")) storage7.delete("portraits");
+  migrateTeam();
+  registerStudio(changed2);
+  registerMemory();
+  ui12.overlay({ id: "review", title: "Review request", width: 584, render: () => assignment(read()) });
   catalog();
   beginWork(() => {
     syncCards();
@@ -5377,9 +5926,9 @@ function activate() {
       const [view, id] = path.split("/");
       const selected = t.profiles.find((p) => p.id === id);
       const title = {
-        new: "New request",
+        new: t.profiles.length ? "New request" : "Get started",
         team: "Your team",
-        bud: selected?.name,
+        bud: selected ? "Bud profile" : "Buds",
         assign: "Review request",
         room: labelOf(id),
         activity: "Activity",
@@ -5406,7 +5955,7 @@ function activate() {
         ] });
       if (view === "room") return room(id, t, compact);
       leave();
-      if (view === "new") return home(t, compact);
+      if (view === "new" && t.profiles.length) return home(t, compact);
       if (view === "assign") return assignment(t);
       return manage(view, id, t, compact, changed2) ?? page(entry("New request", "Open the workspace", () => go("new")));
     }

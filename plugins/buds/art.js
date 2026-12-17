@@ -67,7 +67,7 @@ class Scene {
 		this.out.push(svg);
 	}
 }
-export function portrait(p, mode, split) {
+export function portrait(p, mode, split, part = "") {
 	const scene = new Scene();
 	scene.split = split;
 	draw(
@@ -75,6 +75,9 @@ export function portrait(p, mode, split) {
 		p,
 		mode === 2 ? 0.94 : 0,
 		Array.from({ length: 15 }, (_, i) => +(mode === i + 1)),
+		0,
+		0,
+		part,
 	);
 	// Rotated accessories can extend beyond the body canvas. Preserve the
 	// original coordinate system for the material shader and shoulder pivots.
@@ -120,17 +123,7 @@ function painter() {
 	}
 	function box(x, y, w, h, r, color) {
 		c.shape(
-			'<rect x="' +
-				(x - w / 2) +
-				'" y="' +
-				(y - h / 2) +
-				'" width="' +
-				w +
-				'" height="' +
-				h +
-				'" rx="' +
-				Math.min(r, w / 2, h / 2) +
-				'"',
+			'<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + Math.min(r, w / 2, h / 2) + '"',
 			color,
 		);
 	}
@@ -290,17 +283,10 @@ function painter() {
 					});
 				}
 				if (i === 19 || i === 22) {
-					local(
-						57,
-						-40,
-						0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - 0.15 * pose[0],
-						1,
-						1,
-						() => {
-							path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-							path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
-						},
-					);
+					local(57, -40, 0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - 0.15 * pose[0], 1, 1, () => {
+						path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+						path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+					});
 				}
 				if (i === 23) {
 					plush(64, -54, 32, 35, ivory, 0.52);
@@ -604,12 +590,9 @@ function painter() {
 			show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
 		if (show > 0)
 			for (const side of [-1, 1]) {
-				const angle =
-					(brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
+				const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () =>
-					path("M-8 0Q0 -4 8 0", ink, 3.4),
-				);
+				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
 			}
 		if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
 		if (natural && surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
@@ -670,9 +653,7 @@ function painter() {
 
 					const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
 					const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () =>
-						eye(q, s),
-					);
+					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
 					c.restore();
 				}
 			}
@@ -823,8 +804,7 @@ function painter() {
 
 		c.save();
 		if (!still) {
-			const hasTail =
-				p.tail === "Brush" || p.tail === "Curl" || ((!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(p.shape));
+			const hasTail = p.tail === "Brush" || p.tail === "Curl" || ((!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(p.shape));
 			if (hasTail) {
 				c.translate(-13, 0);
 				c.scale(0.94, 0.94);
@@ -848,10 +828,7 @@ function painter() {
 				tilt,
 			};
 			character(p, part);
-		} else
-			local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () =>
-				character(p, part),
-			);
+		} else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
 		c.layer("cue");
 		if (reading > 0.005)
 			local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {

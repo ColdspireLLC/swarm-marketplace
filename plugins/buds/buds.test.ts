@@ -1,7 +1,12 @@
 import { checkSlackToken, postDraft } from "./posting";
-import { test, expect } from "swarm/test";
+import { test, expect, type T } from "swarm/test";
 
 import { mentions, proposedTasks, due, face, toolKind, visualTeam } from "./activity";
+
+async function seedTeam(t: T) {
+	const profiles = JSON.parse((await t.run("templates")).stdout);
+	expect((await t.run("save", "--team", JSON.stringify({ revision: 0, profiles }))).code).toBe(0);
+}
 
 test("Companions use thread status and tool kinds without showing private instructions", () => {
 	expect(face({ status: "running" }, true, "typing")[1]).toBe("Writing a reply");
@@ -34,6 +39,7 @@ test("Companions use thread status and tool kinds without showing private instru
 	expect(JSON.stringify(shown)).toBe('{"name":"Maple"}');
 });
 test("Buds keeps edited profiles and refuses stale or malformed saves", async (t) => {
+	await seedTeam(t);
 	const list = async () => JSON.parse((await t.run("list")).stdout);
 	const save = (value: unknown) => t.run("save", "--team", JSON.stringify(value));
 	const before = await list();
@@ -122,6 +128,7 @@ test("Buds keeps edited profiles and refuses stale or malformed saves", async (t
 });
 
 test("A thread overrides its project, follows a rename and falls back after deletion", async (t) => {
+	await seedTeam(t);
 	const th = await t.thread("say assignment test");
 	const info = await th.idle();
 	const current = async () => JSON.parse((await t.runIn(th, "current")).stdout);
@@ -147,6 +154,7 @@ test("A thread overrides its project, follows a rename and falls back after dele
 	expect(await current()).toBe(null);
 });
 test("Starting an assigned demo thread applies its model and choices", async (t) => {
+	await seedTeam(t);
 	const th = await t.thread("say setup");
 	const info = await th.idle();
 	const team = JSON.parse((await t.run("list")).stdout);
@@ -171,6 +179,7 @@ test("Starting an assigned demo thread applies its model and choices", async (t)
 });
 
 test("Only the user can share a reply with a partner, and the live view stays visual", async (t) => {
+	await seedTeam(t);
 	const th = await t.thread("say Example for review");
 	const info = await th.idle();
 	const team = JSON.parse((await t.run("list")).stdout);
@@ -200,6 +209,7 @@ test("Only the user can share a reply with a partner, and the live view stays vi
 });
 
 test("Check-ins run only on selected local dates and require explicit setup", async (t) => {
+	await seedTeam(t);
 	const th = await t.thread("say setup");
 	const info = await th.idle();
 	const team = JSON.parse((await t.run("list")).stdout);
@@ -233,6 +243,7 @@ test("Check-ins run only on selected local dates and require explicit setup", as
 });
 
 test("A single request groups independent threads and keeps their replies together", async (t) => {
+	await seedTeam(t);
 	const seed = await t.thread("say prepare");
 	const info = await seed.idle();
 	const args = ["request", "--names", "maple,pip", "--project", info.project, "--task", "say verified"] as const;
@@ -270,6 +281,7 @@ test("A single request groups independent threads and keeps their replies togeth
 });
 
 test("Group stop targets only threads started for the request", async (t) => {
+	await seedTeam(t);
 	const other = await t.thread("say continue");
 	const info = await other.idle();
 	await t.run("assign", "--thread", other.id, "--name", "pip");
@@ -305,17 +317,12 @@ test("A lead can only propose a bounded set of distinct team members", () => {
 	const plan = proposedTasks(JSON.stringify([task]), team);
 	expect(plan?.[0]?.id).toBe("57");
 	expect(plan?.[0]?.focus).toBe("Check the tests");
-	for (const invalid of [
-		[],
-		[task, task],
-		[{ ...task, name: "unknown" }],
-		[{ name: "pip" }],
-		[{ ...task, focus: "x".repeat(301) }],
-	])
+	for (const invalid of [[], [task, task], [{ ...task, name: "unknown" }], [{ name: "pip" }], [{ ...task, focus: "x".repeat(301) }]])
 		expect(!!proposedTasks(JSON.stringify(invalid), team)).toBe(false);
 	expect(!!proposedTasks("Bad response", team)).toBe(false);
 });
 test("A planning request launches only the lead with approval required", async (t) => {
+	await seedTeam(t);
 	const seed = await t.thread("say ready");
 	const info = await seed.idle();
 	const result = await t.run("plan", "miso", "--project", info.project, "--task", "Check the build");
@@ -326,6 +333,7 @@ test("A planning request launches only the lead with approval required", async (
 	expect(JSON.parse((await t.run("current", "--thread", threads[0])).stdout).name).toBe("miso");
 });
 test("Shared project notes retain selected members only and are user managed", async (t) => {
+	await seedTeam(t);
 	const seed = await t.thread("say ready");
 	const info = await seed.idle();
 	const args = ["shared", "--project", info.project] as const;
@@ -346,6 +354,7 @@ test("Shared project notes retain selected members only and are user managed", a
 });
 
 test("Conversation recipients stay in the request and handoffs link back after reload", async (t) => {
+	await seedTeam(t);
 	const seed = await t.thread("say ready");
 	const { project } = await seed.idle();
 	const start = await t.run("request", "--project", project, "--names", "maple,pip", "--task", "say hello");
@@ -359,9 +368,7 @@ test("Conversation recipients stay in the request and handoffs link back after r
 	};
 	const idle = () =>
 		t.until(async () =>
-			(await Promise.all(threads.map((thread: string) => t.call("ThreadInfo", { thread })))).every(
-				(i) => i.lastStop === "end_turn",
-			),
+			(await Promise.all(threads.map((thread: string) => t.call("ThreadInfo", { thread })))).every((i) => i.lastStop === "end_turn"),
 		);
 	await idle();
 	expect((await t.runIn(seed, "conversation", "--thread", target)).code).toBe(1);
@@ -399,22 +406,11 @@ test("Conversation recipients stay in the request and handoffs link back after r
 });
 
 test("Coordinated work waits for specialists, verification and one final recap", async (t) => {
+	await seedTeam(t);
 	const seed = await t.thread("say ready"),
 		{ project } = await seed.idle();
 	const run = (who: string) =>
-		t.run(
-			"request",
-			"--project",
-			project,
-			"--task",
-			"say checked",
-			"--names",
-			"miso,fig,pip",
-			"--lead",
-			"miso",
-			"--verifier",
-			who,
-		);
+		t.run("request", "--project", project, "--task", "say checked", "--names", "miso,fig,pip", "--lead", "miso", "--verifier", who);
 	expect((await run("miso")).code).toBe(1);
 	const result = await run("pip");
 	if (result.code) throw Error(result.stderr);

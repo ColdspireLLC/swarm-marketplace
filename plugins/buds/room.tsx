@@ -30,6 +30,7 @@ function open(id: string) {
 		combine: "",
 		target: "",
 		text: "",
+		sent: 0,
 		checks: new Map<string, boolean>(),
 	};
 }
@@ -54,9 +55,7 @@ export function invalidate(thread?: string) {
 		if (
 			jobs.length === current.data.rows.length &&
 			jobs.every((j) =>
-				current?.data?.rows.some(
-					(r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud,
-				),
+				current?.data?.rows.some((r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud),
 			)
 		)
 			return;
@@ -87,8 +86,7 @@ async function load(s: Room) {
 		const lead = members.find((r) => r.thread === r.leadThread);
 		if (
 			!s.text &&
-			((lead && !previous?.some((r) => r.thread === lead.thread)) ||
-				(s.target !== "all" && !members.some((r) => r.thread === s.target)))
+			((lead && !previous?.some((r) => r.thread === lead.thread)) || (s.target !== "all" && !members.some((r) => r.thread === s.target)))
 		)
 			s.target = (lead || members[0])?.thread || "";
 	} catch (e) {
@@ -166,8 +164,7 @@ function draftView(s: Room, t: Team, rows: Row[]) {
 	const revise = () =>
 		run(async () => {
 			const text = "Revise your draft. " + d.change + "\n\nDraft\n" + d.value;
-			if (!owner || stale || text.length > 6000)
-				throw Error("Reopen the current draft and keep the revision under 6,000 characters.");
+			if (!owner || stale || text.length > 6000) throw Error("Reopen the current draft and keep the revision under 6,000 characters.");
 			if (await ui.confirm({ title: "Request changes from " + name + "?", text, action: "Send" })) {
 				await follow(d.thread, owner.bud, text);
 				s.draft = undefined;
@@ -324,18 +321,20 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		);
 	if (s.draft) return draftView(s, t, rows);
 	function send() {
+		if (!s.text.trim() || session.pending || s.target === "changed" || !people.length) return;
 		const targets = people.filter((r) => s.target === "all" || s.target === r.thread).map(({ bud, thread }) => ({ bud, thread }));
 		const text = s.text;
 		return run(async () => {
 			const result = await messageTeam(id, targets, text);
-			if (s.text === text) s.text = "";
+			// A fast send may finish before the window ever renders the nonempty
+			// draft. Replace the field on acknowledgement so its local text clears
+			// even then. Preserve anything newly typed while delivery was pending.
+			if (s.text === text) {
+				s.text = "";
+				s.sent++;
+			}
 			if (result.warning)
-				ui.toast(
-					"Sent to " +
-						result.sent.map((thread) => name(rows.find((r) => r.thread === thread)!)).join(", ") +
-						". " +
-						result.warning,
-				);
+				ui.toast("Sent to " + result.sent.map((thread) => name(rows.find((r) => r.thread === thread)!)).join(", ") + ". " + result.warning);
 			s.dirty = true;
 		});
 	}
@@ -394,13 +393,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			);
 		} else if (m.kind === "assistant" && "text" in m) {
 			const p = find(r);
-			if (
-				lead &&
-				r !== lead &&
-				completed.length === rows.length &&
-				!s.expand &&
-				r.items.filter((x) => x.kind === "user").length <= 1
-			) {
+			if (lead && r !== lead && completed.length === rows.length && !s.expand && r.items.filter((x) => x.kind === "user").length <= 1) {
 				folded++;
 				continue;
 			}
@@ -554,7 +547,9 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		recipientProfile = recipient && find(recipient);
 	const source = rows.find((r) => r.thread === s.transfer);
 	const showDetails = s.details ?? (!compact && rows.length > 1);
-	const combine = s.combine || sid(leadOf(t));
+	const combine = s.combine || (t.profiles.length ? sid(leadOf(t)) : "");
+	const captain = lead || people[0];
+	const peers = people.filter((q) => q !== captain);
 	const details = (
 		<ui.column
 			gap="s4"
@@ -567,7 +562,40 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				minHeight: 0,
 			}}
 		>
-			<ui.text weight={600}>Work threads</ui.text>
+			{captain && find(captain) && peers.length ? (
+				<>
+					<ui.text weight={600}>Team</ui.text>
+					<ui.column align="center" style={{ backgroundColor: "hover", borderRadius: "card", padding: 10 }}>
+						{avatar(find(captain)!, 58, captain.mode, captain.running)}
+						<ui.text weight={550} size="small" maxLines={1}>
+							{name(captain)}
+						</ui.text>
+						<ui.box style={{ width: 1, height: 12, backgroundColor: "border" }} />
+						{peers.length > 1 ? (
+							<ui.box style={{ height: 1, width: peers.length === 2 ? "50%" : "67%", backgroundColor: "border" }} />
+						) : null}
+						<ui.row style={{ width: "100%" }}>
+							{peers.map((q) => (
+								<ui.column key={q.thread} align="center" style={{ flex: 1, minWidth: 0 }}>
+									<ui.box style={{ width: 1, height: 10, backgroundColor: "border" }} />
+									{find(q) ? avatar(find(q)!, 44, q.mode, false) : null}
+									<ui.text maxLines={1} size="small">
+										{name(q)}
+									</ui.text>
+								</ui.column>
+							))}
+						</ui.row>
+					</ui.column>
+					<ui.divider />
+				</>
+			) : null}
+			<ui.row align="center">
+				<ui.text weight={600}>Work threads</ui.text>
+				<ui.spacer />
+				<ui.text tone="muted" size="small">
+					{completed.length + " of " + rows.length + " done"}
+				</ui.text>
+			</ui.row>
 			{rows.map((r) => {
 				const p = find(r);
 				return (
@@ -739,10 +767,18 @@ export function room(id: string, t: Team, compact: boolean): Child {
 						<ui.column style={{ padding: 14, alignItems: "center" }}>
 							<ui.column style={{ ...panel, width: "100%", maxWidth: 760, padding: 10, gap: 8, borderRadius: 18 }}>
 								<ui.field
+									key={id + "-" + s.sent}
+									autoFocus={s.sent > 0}
 									placeholder="Ask a follow-up…"
+									keys={["Enter"]}
+									onKeyDown={send}
+									onSubmit={(v) => {
+										s.text = v;
+										return send();
+									}}
 									value={s.text}
 									multiline
-									style={{ height: 56, borderWidth: 0, backgroundColor: "transparent" }}
+									style={{ minHeight: 56, maxHeight: 160, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }}
 									onChange={(v) => {
 										s.text = v;
 									}}

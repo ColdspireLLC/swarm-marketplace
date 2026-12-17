@@ -3,23 +3,36 @@ import { material } from "./material";
 import { portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
 import type { Profile } from "./team";
+import index from "./artwork.txt";
 import rules from "./rules.txt";
 
 // Older hosts, including the one with movable shelves (37), only know
 // the vector fallback. Keep the renderer and the editor on the same gate.
 export const enhancedUI = ui.format >= 38;
 const appearance = JSON.parse(rules).appearance;
+// Pre-rendered transparent layers from the Design painter. Key by geometry,
+// not by profile, so changing glasses keeps the texture of the same muzzle.
+const images: Record<string, string> = JSON.parse(index);
+function layerKey(part: string, svg: string) {
+	const value = part + ":" + svg;
+	let hash = 2166136261;
+	for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+	return (hash >>> 0).toString(36);
+}
 const marks = new Map<string, string>();
-const cache = new Map<string, [string, string, Pose?][]>();
-function picture(p: Profile, mode: number, split: boolean) {
+const cache = new Map<string, [string, string, Pose?, string?][]>();
+function picture(p: Profile, mode: number, split: boolean, part = "") {
 	const [look] = visualTeam({ revision: 0, profiles: [p] });
-	const key = JSON.stringify([look, mode, split]);
+	// Name, speed and personality configure the motion clock separately.
+	const { name, speed, sound, tracking, ...geometry } = look;
+	const key = JSON.stringify([geometry, mode, split, part]);
 	let layers = cache.get(key);
 	if (!layers) {
-		layers = portrait({ ...appearance, ...look }, mode, split).map(([k, v, pose]) => [
+		layers = portrait({ ...appearance, ...look }, mode, split, part).map(([k, v, pose]) => [
 			k,
 			"data:image/svg+xml;base64," + btoa(v),
 			pose,
+			split ? images[layerKey(k, v)] : undefined,
 		]);
 		if (cache.size >= 96) cache.delete(cache.keys().next().value!);
 		cache.set(key, layers);
@@ -41,25 +54,27 @@ export function mark(p: Profile) {
 }
 // Keep the still gallery in the same material as the full-size portrait.
 // Only the current page requests textures. There are no clocks on these layers.
-export function thumbnail(p: Profile) {
+export function thumbnail(p: Profile, large = false, preset = "", part = "") {
 	const customFit = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
 	const style: Style = {
 		width: "100%",
-		height: 92,
+		height: large ? 140 : 110,
 		media: [
-			{ maxWidth: 830, style: { height: 72 } },
-			{ maxWidth: 520, style: { height: 60 } },
+			{ maxWidth: 920, style: { height: large ? 96 : 78 } },
+			{ maxWidth: 520, style: { height: large ? 76 : 58 } },
 		],
 	};
+	if (part) return <ui.image src={picture(p, 0, false, part)[0][1]} alt="" style={style} />;
+	if (preset && enhancedUI) return <ui.image src={images[preset]} preview={mark(p)} alt="" style={style} />;
 	if (!enhancedUI || customFit) return <ui.image src={mark(p)} alt="" style={style} />;
 	return (
 		<ui.box style={{ ...style, position: "relative" }}>
-			{picture(p, 0, true).map(([part, svg]) => (
+			{picture(p, 0, true).map(([part, svg, , asset]) => (
 				<ui.image
 					key={part}
-					src={part === "material" ? material(svg) : svg}
+					src={asset || (part === "material" ? material(svg) : svg)}
 					alt=""
-					preview={part === "material" ? svg : undefined}
+					preview={asset || part === "material" ? svg : undefined}
 					style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", transform: "scale(1.2)" }}
 				/>
 			))}
@@ -85,6 +100,7 @@ const rhythms: Record<string, [number, number, number]> = {
 	Mischievous: [1.1, 5, 0.026],
 };
 export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0) {
+	if (!motion && !mode && size < 54) return <ui.image src={mark(p)} alt={p.name} style={{ width: size, height: size, flexShrink: 0 }} />;
 	const layers = picture(p, mode, size >= 54 || (motion && size >= 42));
 	const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
 	const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;
@@ -105,7 +121,13 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 	};
 	const pose = layers[0][2];
 	const narrow = size > 80 ? Math.round(size * 0.63) : size;
-	const media: Style["media"] = [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
+	const media: Style["media"] =
+		size >= 245
+			? [
+					{ maxWidth: 920, style: { width: 210, height: 210 } },
+					{ maxWidth: 730, style: { width: 132, height: 132 } },
+				]
+			: [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
 	function animation(layer: string): Style {
 		if (!motion) return {};
 		if (layer.endsWith("Flipper")) {
@@ -116,8 +138,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			};
 		}
 		if (layer === "cue") {
-			if (mode === 4)
-				return { animation: sway("translate(-2px,1px) rotate(-4deg)", "translate(2px,-2px) rotate(5deg)", 840 / pace) };
+			if (mode === 4) return { animation: sway("translate(-2px,1px) rotate(-4deg)", "translate(2px,-2px) rotate(5deg)", 840 / pace) };
 			if (mode === 5 || mode === 9)
 				return { transformOrigin: "50% 76%", animation: sway("scaleY(.97)", "scaleY(1.01)", (mode === 5 ? 215 : 480) / pace) };
 			if (mode === 8) return { transformOrigin: "50% 72%", animation: sway("rotate(-2deg)", "rotate(2deg)", 1250 / pace) };
@@ -140,7 +161,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 	const transform = pose
 		? `translate(${px(pose.x)},${px(pose.y)}) rotate(${deg(pose.angle)}) scale(${pose.sx.toFixed(3)},${pose.sy.toFixed(3)})`
 		: undefined;
-	function layerView([layer, src]: [string, string, Pose?]) {
+	function layerView([layer, src, , source]: [string, string, Pose?, string?]) {
 		const eyes = layer === "eyes",
 			face = eyes || layer === "face" || layer === "outfit",
 			collar = layer === "collar";
@@ -149,13 +170,14 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			motion && p.tracking && enhancedUI && mode !== 7
 				? (eyes ? 0.041 : face ? 0.027 : collar ? 0.012 : 0) * size * (mode === 2 ? 0.42 : 1)
 				: 0;
+		const asset = enhancedUI && source;
 		const shaded = layer === "material" && size >= 54 && enhancedUI;
 		const expanded = collar && !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
 		const image = (
 			<ui.image
 				alt={layer === "body" || layer === "material" ? p.name : p.name + " " + layer}
-				src={shaded ? material(src) : src}
-				preview={shaded ? src : undefined}
+				src={asset || (shaded ? material(src) : src)}
+				preview={asset || shaded ? src : undefined}
 				style={{ ...fill, ...(expanded ? { transform: "scale(1.258065)" } : {}), ...animation(layer) }}
 			/>
 		);
@@ -165,9 +187,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					key={layer}
 					style={fill}
 					transition={
-						motion && layer === "cue"
-							? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } }
-							: undefined
+						motion && layer === "cue" ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : undefined
 					}
 				>
 					{image}

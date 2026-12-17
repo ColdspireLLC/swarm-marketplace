@@ -9,4 +9,4 @@ export type Pose = {
 	tilt: number;
 	shoulders?: Record<string, string>;
 };
-export function portrait(p: Profile, mode: number, split: boolean): [string, string, Pose?][];
+export function portrait(p: Profile, mode: number, split: boolean, part?: string): [string, string, Pose?][];

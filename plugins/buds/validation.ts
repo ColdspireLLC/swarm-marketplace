@@ -33,15 +33,14 @@ function isLook(v: unknown) {
 	return spec.look.every((k: string) => Object.hasOwn(v, k)) && Object.entries(v).every(([k, x]) => looks.has(k) && valid(k, x));
 }
 export function validate(profiles: Profile[]) {
-	if (!Array.isArray(profiles) || !profiles.length || profiles.length > 24) throw new Error("Keep between 1 and 24 profiles.");
+	if (!Array.isArray(profiles) || profiles.length > 24) throw new Error("Keep up to 24 profiles.");
 	const ids = new Set(),
 		names = new Set();
 	for (const p of profiles) {
 		if (!p || typeof p !== "object" || required.some((k) => !Object.hasOwn(p, k))) throw new Error("Incomplete profile.");
 		for (const [k, v] of Object.entries(p)) {
 			if (!allowed.has(k)) throw new Error("Unexpected profile field.");
-			if (k === "looks" ? !Array.isArray(v) || v.length > 8 || !v.every(isLook) : !valid(k, v))
-				throw new Error("Invalid " + k + ".");
+			if (k === "looks" ? !Array.isArray(v) || v.length > 8 || !v.every(isLook) : !valid(k, v)) throw new Error("Invalid " + k + ".");
 		}
 		const name = p.name.trim().toLowerCase();
 		if (!name || names.has(name)) throw new Error("Give every bot a unique name.");

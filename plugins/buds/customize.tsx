@@ -1,10 +1,11 @@
 import { ui, type Child, type Style } from "swarm";
-import { read, write, type Team, type Profile } from "./team";
+import { templates, duplicate, without, read, write, type Team, type Profile } from "./team";
 import { setApproval, editsAllowed } from "./bindings";
 import { enhancedUI, avatar, thumbnail } from "./avatar";
-import { go, page, options, session, compose, run, sid } from "./workspace";
+import { go, page, options, session, compose, run, sid, entry } from "./workspace";
 import rules from "./rules.txt";
-import defaults from "./defaults.txt";
+import presets from "./presets.txt";
+import seasonal from "./seasonal.txt";
 const spec = JSON.parse(rules);
 const paints = ["#f85b9b", "#dc56d6", "#8941ed", "#4668ff", "#00adfa", "#04be9e", "#bbda08", "#ffcc29", "#ff765b"];
 const labels = {
@@ -41,65 +42,41 @@ const editor = {
 	rev: -1,
 	p: null as Profile | null,
 	tab: "Profile",
+	part: "shape" as "shape" | "eyes" | "frames" | "extra",
+	neckPicker: false,
+	custom: false,
+	expanded: false,
 	mode: 0,
 	cycle: false,
 	paused: false,
 	lookTitle: "",
-	undo: [] as Profile[],
-	redo: [] as Profile[],
+	undo: [] as Record<string, unknown>[],
+	redo: [] as Record<string, unknown>[],
 };
 const copy = <T,>(p: T): T => JSON.parse(JSON.stringify(p));
 
-const outfits = (
-	[
-		[4, "#ffad18", 3, 1, 3, "#262436"],
-		[0, "#04be9e", 5, 0, 1, "#262436"],
-		[3, "#43a5ff", 2, 0, 0],
-		[5, "#f65896", 1, 3, 0],
-		[1, "#ffcd32", 7, 5, 2],
-		[7, "#b6dc2d", 4, 0, 4, "#298d58"],
-		[8, "#ac72f1", 6, 0, 9, "#f7e9de"],
-		[10, "#e95164", 9, 0, 10, "#ffce37"],
-		[2, "#7951ef", 5, 2, 0],
-		[9, "#ff7b4f", 8, 0, 7, "#3b41e8"],
-		[11, "#ffc533", 0, 0, 0],
-		[6, "#cc51cc", 7, 0, 6, "#ffbb11"],
-		[18, "#d5894c", 5, 0, 11, "#008b82"],
-		[19, "#ff702d", 0, 0, 0],
-		[20, "#c8d6ea", 5, 0, 0],
-		[21, "#a6c8df", 1, 0, 8, "#f04159"],
-		[22, "#62688d", 5, 0, 0],
-		[23, "#cf522d", 0, 0, 0],
-		[12, "#ff9131", 5, 0, 0],
-		[14, "#76cf33", 0, 0, 2, "#372333"],
-		[13, "#ffb6cb", 3, 0, 0],
-		[15, "#325eb4", 0, 0, 0],
-		[16, "#e0e2eb", 0, 0, 0],
-		[17, "#c57844", 4, 0, 6, "#df5353"],
-	] as [number, string, number, number, number, string?][]
-).map(([shape, color, eyes, frames, extra, accent = "#262436"]) => ({
-	...spec.appearance,
-	shape,
-	color,
-	eyes,
-	frames,
-	extra,
-	accent,
-	rim: "#211e2b",
-	ink: "auto",
-}));
-const seasons = (
-	[
-		["Spring", 13, "#ffc4c9", 9, "#fff6eb", 0],
-		["Summer", 15, "#3951b1", 7, "#ff7057", 0],
-		["Autumn", 19, "#f96b25", 3, "#853321", 2],
-		["Winter", 18, "#d5894c", 0, "#282932", 11],
-	] as [string, number, string, number, string, number][]
-).map(([name, shape, color, extra, accent, neck]) => ({
+const outfits = JSON.parse(presets).map((q: Profile) => ({ ...spec.appearance, ...q })) as (Profile & { shape: number })[];
+const seasons = (JSON.parse(seasonal) as { name: string; look: Record<string, unknown> }[]).map(({ name, look }) => ({
 	name,
-	look: { ...outfits.find((q) => q.shape === shape), color, extra, accent, neck },
+	look: { ...spec.appearance, ...look },
 }));
-const palette = ["#b4bbcd", "#00adfa", "#ffcc29", "#dc56d6", "#bbda08", "#f85b9b", "#8941ed", "#04be9e", "#ff765b", "#4668ff"];
+const palette = [
+	"#b4bbcd",
+	"#00adfa",
+	"#ffcc29",
+	"#dc56d6",
+	"#bbda08",
+	"#f85b9b",
+	"#8941ed",
+	"#04be9e",
+	"#ff765b",
+	"#4668ff",
+	"#ffad18",
+	"#252538",
+	"#a76440",
+	"#d5894c",
+	"#fff0c9",
+];
 function tileStyle(selected: boolean): Style {
 	return {
 		flex: 1,
@@ -114,20 +91,24 @@ function tileStyle(selected: boolean): Style {
 }
 
 function initial(p?: Profile) {
-	const data = p
-		? copy(p)
-		: { ...JSON.parse(defaults)[1], name: "", role: "", instructions: "", shape: 0, color: "#9077ff", frames: 0, extra: 0 };
-	return { ...spec.appearance, ...spec.extras, ...data } as Profile;
+	const data = p ? copy(p) : { ...templates[1], name: "", role: "", instructions: "", shape: 0, color: "#9077ff", frames: 0, extra: 0 };
+	const q = { ...spec.appearance, ...spec.extras, ...data } as Profile;
+	if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
+	return q;
 }
-function init(t: Team, p?: Profile) {
+function init(t: Team, p?: Profile, template?: Profile) {
 	Object.assign(editor, {
-		id: p ? sid(p) : "add",
-		p: initial(p),
+		id: p ? sid(p) : "add" + (template?.name || ""),
+		p: initial(p || template),
 		rev: t.revision,
 		pages: {},
 		hex: {},
 		paused: false,
 		tab: p ? "Appearance" : "Profile",
+		part: "shape",
+		neckPicker: false,
+		custom: false,
+		expanded: false,
 		mode: 0,
 		cycle: false,
 		lookTitle: "",
@@ -135,23 +116,76 @@ function init(t: Team, p?: Profile) {
 		redo: [],
 	});
 }
-export function customize(t: Team, id: string, compact: boolean, changed: (t: Team) => void) {
+let studioID = "",
+	snapshot: Profile | undefined,
+	embedded = false;
+function closeStudio(cancel: boolean) {
+	if (!studioID) return;
+	if (cancel && snapshot) editor.p = snapshot;
+	if (!embedded) editor.id = "";
+	studioID = "";
+	snapshot = undefined;
+	embedded = false;
+}
+export function openStudio(t: Team, id: string, keepDraft = false) {
+	const p = t.profiles.find((q) => q.id === id);
+	if (!keepDraft) init(t, p);
+	embedded = keepDraft;
+	studioID = id;
+	snapshot = keepDraft && editor.p ? copy(editor.p) : undefined;
+	Object.assign(editor, {
+		tab: "Appearance",
+		mode: 0,
+		cycle: false,
+		expanded: false,
+		paused: false,
+		undo: [],
+		redo: [],
+		pages: {},
+		hex: {},
+	});
+	ui.showOverlay("studio");
+}
+export function registerStudio(changed: (t: Team) => void) {
+	ui.overlay({
+		id: "studio",
+		title: "Customize your bot",
+		width: 1120,
+		bare: true,
+		onClose: () => closeStudio(true),
+		render: ({ args }) => (studioID ? customize(read(), studioID, args.compact === "1", changed, undefined, true) : null),
+	});
+}
+export function customize(t: Team, id: string, compact: boolean, changed: (t: Team) => void, template?: Profile, studio = false) {
 	const original = t.profiles.find((p) => p.id === id);
 	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>);
 	const e = editor;
-	if (e.id !== id || !e.p) init(t, original);
+	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
-	const mode =
-		e.tab === "Motion" && e.cycle && !e.paused ? (e.mode + Math.floor((ui.now(2000) - e.start) / 2000)) % states.length : e.mode;
+	const mode = e.tab === "Motion" && e.cycle && !e.paused ? (e.mode + Math.floor((ui.now(2000) - e.start) / 2000)) % states.length : e.mode;
 	function commit(profiles: Profile[]) {
 		const saved = write({ revision: e.rev, profiles });
+		if (studio) {
+			closeStudio(false);
+			ui.hideOverlay("studio");
+		}
 		changed(saved);
 		e.id = "";
-		go("team", "Your team", true);
+		go(t.profiles.length && profiles.length ? "team" : "new", "Buds", true);
 	}
 	function save() {
 		return run(async () => {
-			if (!p.name.trim()) throw Error("Choose a name first.");
+			if (studio && embedded) {
+				closeStudio(false);
+				ui.hideOverlay("studio");
+				ui.update();
+				return;
+			}
+			if (!p.name.trim()) {
+				e.tab = "Profile";
+				e.expanded = false;
+				throw Error("Choose a name first.");
+			}
 			p.name = p.name.trim();
 			commit(original ? t.profiles.map((q) => (q.id === id ? p : q)) : [...t.profiles, p]);
 		});
@@ -182,16 +216,17 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 	);
 	function record() {
 		e.hex = {};
-		e.undo = [...e.undo.slice(-15), copy(p)];
+		e.undo = [...e.undo.slice(-15), lookOf(p)];
 		e.redo = [];
 	}
 	const pick = (k: string, title: string, items?: string[], numeric = false) => {
 		const values: (string | number)[] = items ? items.map((s, i) => (numeric ? i : s)) : spec.choices[k];
 		return (
-			<ui.row align="center" gap="s3" key={k}>
+			<ui.column gap="s2" key={k}>
 				<ui.text>{title}</ui.text>
-				<ui.spacer />
+
 				<ui.select
+					kind="field"
 					label={title}
 					value={String(p[k])}
 					options={values.map((v, i) => ({ value: String(v), label: items?.[i] || String(v) }))}
@@ -200,7 +235,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						p[k] = values.find((x) => String(x) === v);
 					}}
 				/>
-			</ui.row>
+			</ui.column>
 		);
 	};
 	const number = (k: string, title: string) => {
@@ -281,18 +316,22 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 	function shuffle() {
 		record();
 		for (const [i, key] of lockKeys.entries())
-			if (!(Number(p.locks) & (1 << i)))
-				p[key] = key === "color" || key === "accent" ? paints[random(paints.length)] : random(spec.numbers[key][1] + 1);
+			if (!(Number(p.locks) & (1 << i))) {
+				if (key === "extra") {
+					p.extra = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)];
+					p.neck = [0, 2, 11][random(3)];
+				} else p[key] = key === "color" || key === "accent" ? paints[random(paints.length)] : random(spec.numbers[key][1] + 1);
+			}
 	}
 	function lookOf(q: Profile) {
 		return Object.fromEntries(lookKeys.map((k) => [k, q[k]]));
 	}
-	function undo(from: Profile[], to: Profile[]) {
+	function undo(from: typeof e.undo, to: typeof e.redo) {
 		const q = from.pop();
 		if (q) {
 			e.hex = {};
-			to.push(copy(p));
-			Object.assign(p, lookOf(q));
+			to.push(lookOf(p));
+			Object.assign(p, q);
 		}
 	}
 
@@ -305,7 +344,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 		return (
 			<ui.column gap="s3" key={title}>
 				<ui.row align="center">
-					<ui.text weight={550} style={{ fontSize: 16 }}>
+					<ui.text weight={500} style={{ fontSize: 18 }}>
 						{title}
 					</ui.text>
 					<ui.spacer />
@@ -325,7 +364,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 			</ui.column>
 		);
 	}
-	function tile(name: string, look: Profile, selected: boolean, apply: () => void) {
+	function tile(name: string, look: Profile, selected: boolean, apply: () => void, preset = "", large = false, part = "") {
 		return (
 			<ui.pressable
 				key={name}
@@ -336,7 +375,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 				onClick={apply}
 				style={{ ...tileStyle(selected), padding: 2 }}
 			>
-				{thumbnail(look)}
+				{thumbnail(look, large, preset, part)}
 			</ui.pressable>
 		);
 	}
@@ -347,21 +386,27 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 			title,
 			group.map(
 				(q) => () =>
-					tile([...labels.shape, ...labels.pet][q.shape], { ...p, ...q }, p.shape === q.shape, () => {
-						record();
-						Object.assign(p, q);
-					}),
+					tile(
+						[...labels.shape, ...labels.pet][q.shape],
+						{ ...p, ...q },
+						p.shape === q.shape,
+						() => {
+							record();
+							Object.assign(p, q);
+						},
+						"tile" + q.shape,
+					),
 			),
 			4,
 			<ui.pressable
-				label={"Shuffle " + title}
-				tooltip={"Shuffle " + title}
+				label={pets ? "Customize a pet" : "Create a character"}
 				onClick={() => {
-					const look = group[random(group.length)];
-					record();
-					lockKeys.forEach((k, i) => {
-						if (!(Number(p.locks) & (1 << i))) p[k] = look[k];
-					});
+					if (Number(p.shape) >= 12 !== pets) {
+						record();
+						if (pets) Object.assign(p, group[0]);
+						else p.shape = 0;
+					}
+					openTab("Edit look");
 				}}
 				style={{ flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" }}
 			>
@@ -369,8 +414,12 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 					style={{
 						backgroundColor: "hover",
 						borderRadius: "full",
-						width: 54,
-						height: 54,
+						width: 78,
+						height: 78,
+						media: [
+							{ maxWidth: 965, style: { width: 54, height: 54 } },
+							{ maxWidth: 380, style: { width: 38, height: 38 } },
+						],
 						alignItems: "center",
 						justifyContent: "center",
 						hover: { backgroundColor: "selected" },
@@ -381,17 +430,123 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 			</ui.pressable>,
 		);
 	}
-	function wardrobe(k: "frames" | "extra", title: string) {
-		return browse(
-			title,
-			labels[k].map(
-				(label, i) => () =>
-					tile(title + " · " + label, { ...p, [k]: i }, p[k] === i, () => {
-						record();
-						p[k] = i;
-					}),
-			),
-			4,
+	function openTab(name: string) {
+		e.tab = name;
+		e.expanded = false;
+		e.custom = false;
+		e.neckPicker = false;
+		if (name === "Edit look") e.part = "shape";
+		if (name !== "Motion") {
+			e.cycle = false;
+			e.mode = 0;
+		}
+	}
+	const parts = { shape: Number(p.shape) >= 12 ? "Pet" : "Shape", eyes: "Eyes", frames: "Glasses", extra: "Accessories" };
+	function visualChoices() {
+		const k = e.part;
+		const pet = k === "shape" && Number(p.shape) >= 12;
+		const values = pet ? outfits.slice(12).map((q) => q.shape) : labels[k].map((_, i) => i);
+		const name = (i: number) => (pet ? labels.pet[i - 12] : labels[k][i]);
+		return (
+			<ui.box
+				key={k}
+				style={{ display: "grid", gridTemplateColumns: 4, gap: 8, media: [{ maxWidth: 470, style: { gridTemplateColumns: 3 } }] }}
+			>
+				{values.map((i) => {
+					const neck = k === "extra" && (i === 2 || i === 11);
+					const update = neck
+						? { neck: i }
+						: k === "extra" && !i
+							? { extra: 0, neck: 0 }
+							: k === "eyes"
+								? { eyes: i, rightEye: -1 }
+								: { [k]: i };
+					const selected = neck ? p.neck === i : k === "extra" && !i ? !p.extra && !p.neck : p[k] === i;
+					const preview: Profile = { ...p, ...update };
+					if (pet) Object.assign(preview, { extra: 0, eyes: 0, rightEye: -1, frames: 0 });
+					if (k === "extra") Object.assign(preview, { extra: i, neck: 0, accent: neck ? p.neckColor : p.accent });
+					if (k === "shape" && !pet) preview.crest = "None";
+					return tile(
+						name(i),
+						preview,
+						selected,
+						() => {
+							record();
+							e.neckPicker = neck;
+							Object.assign(p, update);
+							if (neck && selected) p.neck = 0;
+						},
+						"",
+						true,
+						pet ? "" : k,
+					);
+				})}
+			</ui.box>
+		);
+	}
+	function swatches() {
+		const k =
+			e.part === "eyes" ? "ink" : e.part === "frames" ? "rim" : e.part === "extra" ? (e.neckPicker ? "neckColor" : "accent") : "color";
+		const colors: string[] = k === "ink" ? spec.choices.ink : k === "color" ? paints : [...paints, "#211e2b", "#a76440"];
+		const custom = k !== "ink" && !colors.includes(String(p[k]));
+		return (
+			<ui.column gap="s2">
+				{e.custom && k !== "ink" ? color(k, "Custom color") : null}
+				<ui.row
+					align="center"
+					gap="s2"
+					style={{
+						justifyContent: k === "ink" ? "space-around" : "space-between",
+						borderColor: "edge",
+						borderWidth: 1,
+						borderRadius: "full",
+						padding: 10,
+					}}
+				>
+					{[...colors, ...(k === "ink" ? [] : ["+"])].map((c) => {
+						const selected = c === "+" ? custom : p[k] === c;
+						return (
+							<ui.pressable
+								key={c}
+								label={c === "+" ? "Custom color" : parts[e.part] + " " + c}
+								tooltip={c === "+" ? "Custom color" : c}
+								role="radio"
+								checked={selected}
+								onClick={() => {
+									if (c === "+") {
+										e.custom = !e.custom;
+										return;
+									}
+									e.custom = false;
+									record();
+									p[k] = c;
+								}}
+								style={{
+									flex: 1,
+									maxWidth: 46,
+									aspectRatio: 1,
+									borderRadius: "full",
+									borderWidth: 1,
+									borderColor: "edge",
+									backgroundColor: c === "auto" || (c === "+" && !custom) ? "hover" : ((c === "+" ? String(p[k]) : c) as `#${string}`),
+									alignItems: "center",
+									justifyContent: "center",
+									position: "relative",
+								}}
+							>
+								{c === "auto" ? <ui.text size="small">Auto</ui.text> : c === "+" ? <ui.icon icon="plus" /> : null}
+								{selected ? (
+									<ui.box
+										style={{ position: "absolute", right: -2, bottom: -2, backgroundColor: "text", borderRadius: "full", padding: 2 }}
+									>
+										<ui.icon icon="check" size="sm" style={{ color: "bg" }} />
+									</ui.box>
+								) : null}
+							</ui.pressable>
+						);
+					})}
+				</ui.row>
+			</ui.column>
 		);
 	}
 	function controls(): Child {
@@ -411,19 +566,19 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 										record();
 										p.color = c;
 									}}
-									style={{ ...tileStyle(p.color === c), height: 84 }}
+									style={{ ...tileStyle(p.color === c), height: 104 }}
 								>
 									<ui.box
 										style={{
-											height: 72,
-											width: 72,
+											height: 84,
+											width: 84,
 											borderRadius: "full",
-											borderWidth: 20,
+											borderWidth: 24,
 											borderColor: c as `#${string}`,
 											alignItems: "center",
 											justifyContent: "center",
 											media: [
-												{ maxWidth: 830, style: { height: 54, width: 54, borderWidth: 16 } },
+												{ maxWidth: 965, style: { height: 54, width: 54, borderWidth: 16 } },
 												{ maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } },
 											],
 										}}
@@ -439,54 +594,87 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 					</>
 				);
 			case "Edit look":
-				return (
-					<>
-						{pick("shape", "Character", [...labels.shape, ...labels.pet], true)}
-						{color("color", "Body color")}
-						{pick("pattern", "Pattern")}
-						{p.pattern !== "Solid" ? color("coat", "Coat color") : null}
-						{pick("eyes", "Eyes", labels.eyes, true)}
-						<ui.row align="center">
-							<ui.text>Right eye</ui.text>
-							<ui.spacer />
-							<ui.select
-								label="Right eye"
-								value={String(p.rightEye)}
-								options={["Match", ...labels.eyes].map((label, i) => ({ label, value: String(i - 1) }))}
-								onChange={(v) => {
-									record();
-									p.rightEye = Number(v);
-								}}
-							/>
-						</ui.row>
-						{pick("ink", "Eye color")}
-						{pick("mouth", "Mouth")}
-						{pick("brows", "Brows")}
-						{pick("crest", "Ears and horns")}
-						{pick("tail", "Tail")}
-						{pick("mark", "Markings")}
-						{color("detail", "Detail color")}
-						<ui.text weight={600}>Keep when shuffling</ui.text>
-						<ui.row gap="s3" wrap>
-							{lockKeys.map((k, i) => (
-								<ui.checkbox
-									key={k}
-									label={k}
-									checked={!!(Number(p.locks) & (1 << i))}
-									onChange={() => {
-										p.locks = Number(p.locks) ^ (1 << i);
-									}}
-								/>
-							))}
-						</ui.row>
-					</>
-				);
+				return visualChoices();
 			case "Wardrobe":
 				return (
 					<>
-						{wardrobe("frames", "Glasses")}
+						<ui.text weight={650} style={{ fontSize: 18 }}>
+							Seasonal looks
+						</ui.text>
+						<ui.row gap="s2">
+							{seasons.map(({ name, look }) => (
+								<ui.pressable
+									label={name}
+									key={name}
+									style={{
+										...tileStyle(false),
+										backgroundColor: Object.entries(look).every(([k, v]) => p[k] === v) ? "selected" : "hover",
+										gap: 4,
+										flexDirection: "column",
+										paddingBottom: 12,
+									}}
+									onClick={() => {
+										record();
+										Object.assign(p, look);
+									}}
+								>
+									{thumbnail({ ...p, ...look }, false, name)}
+									<ui.text>{name}</ui.text>
+								</ui.pressable>
+							))}
+						</ui.row>
+						<ui.divider />
+						<ui.text weight={650} style={{ fontSize: 17 }}>
+							Face &amp; coat
+						</ui.text>
+						<ui.box
+							style={{ display: "grid", gridTemplateColumns: 2, gap: 16, media: [{ maxWidth: 500, style: { gridTemplateColumns: 1 } }] }}
+						>
+							{pick("eyes", "Left eye", labels.eyes, true)}
+
+							<ui.column gap="s2">
+								<ui.text>Right eye</ui.text>
+								<ui.select
+									kind="field"
+									label="Right eye"
+									value={String(p.rightEye)}
+									options={["Match left", ...labels.eyes].map((label, i) => ({ label, value: String(i - 1) }))}
+									onChange={(v) => {
+										record();
+										p.rightEye = Number(v);
+									}}
+								/>
+							</ui.column>
+
+							{pick("mouth", "Mouth")}
+							{pick("brows", "Eyebrows")}
+							{pick("pattern", "Coat pattern")}
+							{pick("ink", "Eye color")}
+							{pick("crest", "Ears and horns")}
+							{pick("tail", "Tail")}
+							{pick("mark", "Markings")}
+						</ui.box>
+						{color("coat", "Second color")}
+						{color("detail", "Marking color")}
+						<ui.divider />
+						<ui.text weight={650} style={{ fontSize: 17 }}>
+							Accessories &amp; fit
+						</ui.text>
+						{pick("frames", "Glasses", labels.frames, true)}
 						{color("rim", "Frames")}
-						{wardrobe("extra", "Accessories")}
+						<ui.column gap="s2">
+							<ui.text>Accessories</ui.text>
+							<ui.select
+								kind="field"
+								label="Accessories"
+								value={String(p.extra)}
+								options={labels.extra.map((label, i) => ({ label, value: String(i) })).filter((v) => v.value !== "2" && v.value !== "11")}
+								onChange={(v) => {
+									record();
+									p.extra = Number(v);
+								}}
+							/>
+						</ui.column>
 						{color("accent", "Accessory color")}
 						<ui.row align="center">
 							<ui.text>Neckwear</ui.text>
@@ -502,22 +690,24 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 							/>
 						</ui.row>
 						{color("neckColor", "Neckwear color")}
-						{browse(
-							"Seasonal looks",
-							seasons.map(
-								({ name, look }) =>
-									() =>
-										tile(name, { ...p, ...look }, Object.entries(look).every(([k, value]) => p[k] === value), () => {
-											record();
-											Object.assign(p, look);
-										}),
-							),
-							4,
-						)}
 						{number("offsetX", "Horizontal offset")}
 						{number("offsetY", "Vertical offset")}
 						{number("angle", "Angle")}
 						{number("scale", "Scale")}
+						<ui.divider />
+						<ui.text weight={600}>Keep when shuffling</ui.text>
+						<ui.row gap="s3" wrap>
+							{lockKeys.map((k, i) => (
+								<ui.checkbox
+									key={k}
+									label={k}
+									checked={!!(Number(p.locks) & (1 << i))}
+									onChange={() => {
+										p.locks = Number(p.locks) ^ (1 << i);
+									}}
+								/>
+							))}
+						</ui.row>
 						<ui.divider />
 						<ui.text weight={600}>Saved looks</ui.text>
 						{looks.map((q, i) => (
@@ -636,10 +826,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						<ui.select
 							label="Provider"
 							kind="field"
-							options={[
-								{ value: "", label: "Project default" },
-								...session.providers.map((v) => ({ value: v.id, label: v.name })),
-							]}
+							options={[{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
 							value={String(p.provider || "")}
 							onChange={(v) => {
 								p.provider = v;
@@ -649,9 +836,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						{input("model", "Model override")}
 						{pick("checkin", "Check-in days")}
 						{input("at", "Local time (HH:mm)")}
-						<ui.text tone="muted">
-							Changing the schedule clears the current routine. Set the task in Routines after saving.
-						</ui.text>
+						<ui.text tone="muted">Changing the schedule clears the current routine. Set the task in Routines after saving.</ui.text>
 						{original ? (
 							<ui.toggle
 								label="Allow edits for new individual threads"
@@ -681,11 +866,22 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						{input("name", "Name")}
 						{input("role", "Role")}
 						{input("instructions", "Instructions", true)}
+						<ui.button kind="secondary" onClick={() => init(t, original, template)}>
+							Reset changes
+						</ui.button>
 						{original ? (
 							<>
 								<ui.divider />
 								<ui.row gap="s2" wrap>
-									<ui.button icon="message" kind="secondary" onClick={() => compose([id])}>
+									<ui.button
+										icon="message"
+										kind="secondary"
+										onClick={() => {
+											closeStudio(false);
+											ui.hideOverlay("studio");
+											compose([id]);
+										}}
+									>
 										Message
 									</ui.button>
 									<ui.button
@@ -693,9 +889,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 										disabled={t.profiles.length >= 24}
 										onClick={() =>
 											run(async () => {
-												const q: Profile = { ...p, name: p.name.slice(0, 22) + " copy" };
-												delete q.id;
-												commit([...t.profiles, q]);
+												commit(duplicate(t, p));
 											})
 										}
 									>
@@ -704,7 +898,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 									<ui.spacer />
 									<ui.button
 										kind="danger"
-										disabled={t.profiles.length < 2}
+
 										onClick={() =>
 											run(async () => {
 												if (
@@ -715,9 +909,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 														danger: true,
 													})
 												)
-													commit(
-														t.profiles.filter((q) => q.id !== id).map((q) => (q.partner === id ? { ...q, partner: "" } : q)),
-													);
+													commit(without(t, id));
 											})
 										}
 									>
@@ -731,11 +923,157 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 		}
 	}
 
+	if (!studio) {
+		const customizeLook = () => openStudio(t, id, true);
+		return page(
+			<ui.box
+				style={{ flexDirection: compact ? "column" : "row", gap: 32, media: [{ maxWidth: 780, style: { flexDirection: "column" } }] }}
+			>
+				<ui.column gap="s4" style={{ flex: compact ? undefined : 1, minWidth: 0, media: [{ maxWidth: 780, style: { flex: "none" } }] }}>
+					<ui.row gap="s3" align="center">
+						<ui.pressable label="Customize appearance" onClick={customizeLook}>
+							{avatar(p, 92)}
+						</ui.pressable>
+						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
+							<ui.text style={{ fontSize: 23 }} weight={650} maxLines={1}>
+								{p.name || "New Bud"}
+							</ui.text>
+							<ui.text tone="muted" maxLines={1}>
+								{String(p.role || "Choose a role")}
+							</ui.text>
+						</ui.column>
+						{original ? (
+							<ui.button kind="secondary" icon="message" onClick={() => compose([id])}>
+								Message
+							</ui.button>
+						) : (
+							<ui.menu label="Templates" kind="secondary">
+								{templates.map((q, i) => (
+									<ui.item
+										key={i}
+										label={String(q.role)}
+										detail={q.name}
+										onClick={async () => {
+											if (
+												JSON.stringify(initial(template)) !== JSON.stringify(p) &&
+												!(await ui.confirm({
+													title: "Use the " + q.name + " template?",
+													text: "This will replace your unsaved draft.",
+													action: "Use template",
+												}))
+											)
+												return;
+											e.id = "";
+											go("add/" + i, "Add Bud", true);
+										}}
+									/>
+								))}
+							</ui.menu>
+						)}
+					</ui.row>
+					<ui.box
+						style={{
+							display: "grid",
+							gridTemplateColumns: compact ? 1 : 2,
+							gap: 12,
+							media: [{ maxWidth: 540, style: { gridTemplateColumns: 1 } }],
+						}}
+					>
+						{input("name", "Name")}
+						{input("role", "Role")}
+					</ui.box>
+					{input("instructions", "Instructions", true)}
+					<ui.text weight={650} style={{ fontSize: 17 }}>
+						{p.name ? "How " + p.name + " works" : "How this Bud works"}
+					</ui.text>
+					<ui.row align="center" gap="s2">
+						<ui.icon icon="users" tone="muted" />
+						<ui.text>Agent</ui.text>
+						<ui.spacer />
+						<ui.select
+							label="Agent provider"
+							options={[{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
+							value={String(p.provider || "")}
+							onChange={(v) => {
+								p.provider = v;
+								p.model = "";
+							}}
+						/>
+					</ui.row>
+					<ui.divider />
+					{entry(
+						"Model and permissions",
+						String(p.model || "Project default") + " · " + (original && editsAllowed(original) ? "Edits allowed" : "Ask first"),
+						() => {
+							customizeLook();
+							openTab("Preferences");
+						},
+						"sliders",
+					)}
+					<ui.divider />
+					{entry("Appearance", "Customize the character, wardrobe and motion.", customizeLook, "pencil")}
+					<ui.divider />
+					{entry(
+						"Behavior",
+						"Tone, working rules and partner preferences.",
+						() => {
+							customizeLook();
+							openTab("Behavior");
+						},
+						"brain",
+					)}
+					{e.rev !== t.revision ? <ui.button onClick={() => init(t, original, template)}>Reload changed profile</ui.button> : null}
+					<ui.row align="center" gap="s3">
+						<ui.button kind="primary" disabled={session.pending || e.rev !== t.revision} onClick={save}>
+							Save changes
+						</ui.button>
+						<ui.button
+							kind="ghost"
+							onClick={() => {
+								e.id = "";
+								go(t.profiles.length ? "team" : "new", "Buds", true);
+							}}
+						>
+							Cancel
+						</ui.button>
+					</ui.row>
+				</ui.column>
+				<ui.column
+					gap="s4"
+					style={{
+						width: compact ? "100%" : 250,
+						padding: 14,
+						backgroundColor: "hover",
+						borderRadius: "card",
+						media: [{ maxWidth: 780, style: { width: "100%" } }],
+					}}
+				>
+					<ui.text weight={600}>Workspace</ui.text>
+					<ui.text tone="muted">{session.projects.find((q) => q.id === session.project)?.name || "All projects"}</ui.text>
+					<ui.divider />
+					<ui.text weight={600}>Buds tools and skills</ui.text>
+					{toggle("plan", "Planner")}
+					{toggle("review", "Reviewer")}
+					{toggle("signal", "Activity signals")}
+					{toggle("consult", "Consult partner")}
+					<ui.divider />
+					{input("memory", "Private notes", true)}
+					{original ? (
+						<ui.button kind="ghost" onClick={() => go("memory")}>
+							View team memory
+						</ui.button>
+					) : null}
+				</ui.column>
+			</ui.box>,
+			1030,
+		);
+	}
 	const tab = (name: string) => (
 		<ui.button
+			icon={name === "Edit look" || name === "Gallery" ? "pencil" : undefined}
 			kind={e.tab === name ? "soft" : "ghost"}
 			onClick={() => {
-				e.tab = name;
+				openTab(name === "Gallery" ? "Appearance" : name);
 			}}
 		>
 			{name}
@@ -748,10 +1086,11 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 			gap="s2"
 			style={{
 				backgroundColor: "hover",
-				padding: compact ? 10 : 20,
-				width: compact ? "100%" : "40%",
+				padding: compact ? 10 : 24,
+				paddingBottom: compact ? 12 : 36,
+				width: compact || e.expanded ? "100%" : "40%",
 				justifyContent: "center",
-				media: [{ maxWidth: 730, style: { width: "100%", padding: 10 } }],
+				media: [{ maxWidth: 800, style: { width: "100%", padding: 10 } }],
 			}}
 		>
 			<ui.row align="center" style={{ width: "100%" }}>
@@ -766,13 +1105,20 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						e.paused = !e.paused;
 					}}
 				/>
+				<ui.iconButton
+					icon={e.expanded ? "minimize" : "maximize"}
+					label={e.expanded ? "Exit preview" : "Expand preview"}
+					onClick={() => {
+						e.expanded = !e.expanded;
+					}}
+				/>
 				<ui.spacer />
 				<ui.iconButton
 					label="Close"
 					icon="x"
 					onClick={() => {
-						e.id = "";
-						go("team", "Your team", true);
+						closeStudio(true);
+						ui.hideOverlay("studio");
 					}}
 				/>
 			</ui.row>
@@ -782,14 +1128,29 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 					alignItems: "center",
 					gap: 10,
 					flexDirection: compact ? "row-reverse" : "column",
-					media: [{ maxWidth: 730, style: { flexDirection: "row-reverse" } }],
+					media: [{ maxWidth: 800, style: { flexDirection: "row-reverse" } }],
 				}}
 			>
 				<ui.column align="center" gap="s2" style={{ minWidth: 0, flexShrink: 1 }}>
-					<ui.text weight={700} style={{ fontSize: compact ? 24 : 40, media: [{ maxWidth: 730, style: { fontSize: 24 } }] }}>
+					<ui.text
+						maxLines={1}
+						weight={700}
+						style={{
+							fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 55,
+							media: [{ maxWidth: 800, style: { fontSize: 24 } }],
+						}}
+					>
 						{p.name || "New Bud"}
 					</ui.text>
-					{p.name ? <ui.text tone="muted">{"@" + p.name}</ui.text> : null}
+					{p.name ? (
+						<ui.text tone="muted">
+							{"@" +
+								p.name
+									.trim()
+									.toLowerCase()
+									.replace(/[^\p{L}\p{N}]+/gu, "-")}
+						</ui.text>
+					) : null}
 					<ui.box style={{ backgroundColor: "hover", padding: 4, paddingLeft: 12, paddingRight: 12, borderRadius: "full" }}>
 						<ui.text size="small">{String(p.temper)}</ui.text>
 					</ui.box>
@@ -802,7 +1163,7 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 						e.mode = (mode + 1) % states.length;
 					}}
 				>
-					{avatar(p, compact ? 148 : 254, mode, !e.paused)}
+					{avatar(p, e.expanded ? 360 : compact ? 128 : 300, mode, !e.paused)}
 				</ui.pressable>
 			</ui.box>
 			{e.tab === "Motion" ? (
@@ -817,29 +1178,29 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 				/>
 			) : null}
 			<ui.spacer />
-			<ui.row wrap justify="center">
-				{tab("Edit look")}
+			<ui.row wrap justify="center" gap="s1">
+				{tab(e.tab === "Edit look" ? "Gallery" : "Edit look")}
 				{tab("Wardrobe")}
 				<ui.button icon="sparkle" kind="ghost" onClick={shuffle}>
 					Shuffle
 				</ui.button>
 			</ui.row>
 			<ui.pressable
-				label="Save changes"
+				label={embedded ? "Apply look" : "Save changes"}
 				disabled={e.rev !== t.revision || session.pending}
 				onClick={save}
 				style={{
 					width: "94%",
 					backgroundColor: "text",
 					borderRadius: "full",
-					height: 44,
+					height: 50,
 					alignItems: "center",
 					justifyContent: "center",
 					hover: { opacity: 0.88 },
 				}}
 			>
-				<ui.text weight={550} style={{ color: "bg" }}>
-					Save changes
+				<ui.text weight={550} style={{ color: "bg", fontSize: 17 }}>
+					{embedded ? "Apply look" : "Save"}
 				</ui.text>
 			</ui.pressable>
 		</ui.column>
@@ -849,65 +1210,100 @@ export function customize(t: Team, id: string, compact: boolean, changed: (t: Te
 			style={{
 				minWidth: 0,
 				flex: compact ? undefined : 1,
-				padding: compact ? 12 : 24,
-				gap: gallery ? 38 : 14,
+				padding: compact ? 12 : 30,
+				gap: gallery ? 32 : 16,
 				overflowY: compact ? undefined : "auto",
-				media: [{ maxWidth: 730, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }],
+				media: [{ maxWidth: 800, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }],
 			}}
 		>
-			<ui.row align="center" wrap>
+			<ui.row align="center" gap="s2" wrap>
 				{gallery ? (
-					<ui.text weight={700} style={{ fontSize: 24 }}>
+					<ui.text weight={700} style={{ fontSize: compact ? 21 : 28 }}>
 						Customize your bot
 					</ui.text>
 				) : (
 					<>
-						{tab("Appearance")}
-						<ui.text weight={600} size="title">
-							{e.tab}
-						</ui.text>
+						<ui.box style={{ transform: "rotate(180deg)" }}>
+							<ui.iconButton label="Appearance" icon="arrow-right" onClick={() => openTab("Appearance")} />
+						</ui.box>
+						{e.tab === "Edit look"
+							? (Object.keys(parts) as (keyof typeof parts)[]).map((k) => (
+									<ui.pressable
+										key={k}
+										label={parts[k]}
+										role="radio"
+										checked={k === e.part}
+										onClick={() => {
+											e.part = k;
+											e.neckPicker = false;
+											e.custom = false;
+										}}
+										style={{ padding: compact ? 4 : 7, borderRadius: "button", hover: { backgroundColor: "hover" } }}
+									>
+										<ui.text
+											weight={k === e.part ? 650 : 450}
+											tone={k === e.part ? undefined : "muted"}
+											style={{ fontSize: compact ? 13 : 16 }}
+										>
+											{parts[k]}
+										</ui.text>
+									</ui.pressable>
+								))
+							: ["Profile", "Behavior", "Preferences", "Motion", "Wardrobe"].map((name) => (
+									<ui.pressable
+										label={name}
+										key={name}
+										onClick={() => openTab(name)}
+										style={{ padding: 4, borderRadius: "button", hover: { backgroundColor: "hover" } }}
+									>
+										<ui.text weight={name === e.tab ? 650 : 450} tone={name === e.tab ? undefined : "muted"}>
+											{name}
+										</ui.text>
+									</ui.pressable>
+								))}
 					</>
 				)}
 				<ui.spacer />
-				{e.tab !== "Motion" ? tab("Motion") : null}
-				<ui.menu label="" tooltip="Settings" icon="settings" kind="ghost">
-					{["Profile", "Behavior", "Preferences"].map((name) => (
-						<ui.item
-							key={name}
-							label={name}
-							onClick={() => {
-								e.tab = name;
-							}}
-						/>
-					))}
-					<ui.item label="Reset" onClick={() => init(t, original)} />
-				</ui.menu>
+				{gallery ? <ui.iconButton label="Bud settings" icon="settings" onClick={() => openTab("Profile")} /> : null}
 			</ui.row>
-			{e.rev !== t.revision ? (
-				<ui.text tone="amber">The team changed elsewhere. Reset to load the latest settings.</ui.text>
-			) : null}
-			{controls()}
+			{e.rev !== t.revision ? <ui.button onClick={() => init(t, original, template)}>Reload changed profile</ui.button> : null}
+			{e.tab === "Edit look" ? (
+				<>
+					<ui.column
+						key={e.part}
+						style={{
+							flex: compact ? undefined : 1,
+							overflowY: "auto",
+							minHeight: 0,
+							media: [{ maxWidth: 800, style: { flex: "none", overflowY: "visible" } }],
+						}}
+					>
+						{controls()}
+					</ui.column>
+					{swatches()}
+				</>
+			) : (
+				<ui.column key={e.tab} style={{ gap: gallery ? 35 : 16 }}>
+					{controls()}
+				</ui.column>
+			)}
 		</ui.column>
 	);
 	return (
-		<ui.column
-			trackPointer={enhancedUI || undefined}
-			style={{ flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: compact ? 4 : 14 }}
-		>
+		<ui.column trackPointer={enhancedUI || undefined} style={{ minHeight: 0, flexShrink: 1, overflowY: "auto", alignItems: "center" }}>
 			<ui.box
 				style={{
 					width: "100%",
-					maxWidth: 1060,
+					maxWidth: 1120,
 					flexDirection: compact ? "column-reverse" : "row",
-					height: compact ? undefined : 610,
-					borderWidth: 1,
-					borderColor: "edge",
-					borderRadius: 22,
+					height: compact ? undefined : 680,
+					flexShrink: 0,
+					backgroundColor: "bg",
 					overflow: "hidden",
-					media: [{ maxWidth: 730, style: { flexDirection: "column-reverse", height: "auto" } }],
+					media: [{ maxWidth: 800, style: { flexDirection: "column-reverse", height: "auto" } }],
 				}}
 			>
-				{form}
+				{e.expanded ? null : form}
 				{preview}
 			</ui.box>
 		</ui.column>

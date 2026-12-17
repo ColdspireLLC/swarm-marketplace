@@ -8,12 +8,14 @@ In Swarm 0.10.0 or later, install Buds from the marketplace or a signed ZIP. For
 
 Buds 0.12 uses Swarm UI format 38 for pointer tracking, larger sidebar portraits, request details, preview images and offscreen animation suspension. Older builds keep the vector artwork and standard navigation.
 
+Start with **Create a Bud** or choose a single starter template. Edit its name, role and instructions, customize its look and choose **Save changes**. A new workspace starts empty. An upgrade preserves saved teams and keeps previously implicit profiles referenced by assignments, work, routines, shared notes or edit preferences.
+
 Opening **Buds** in the rail switches Swarm’s sidebar to recent requests, teammates and workspace tools. Choose **Threads** to return to the ordinary project list. The native thread panel and sidebar popover replace the standalone browser companion in 0.10. Existing profile IDs and saved looks use the same storage.
 
 ## Give the team a request
 
 1. Open **Buds → New request** and select a project. Pick up to four Buds, click an animated character, or type an exact @name. Names you type appear in the recipient row as you write. A mention replaces the default lead and keeps anyone you selected explicitly. Remove the @name from the request to remove that mention. Review the final recipients before launching. A mention in Swarm’s regular composer adds that Bud’s name, role and working instructions as context without assigning the thread or launching another agent.
-2. Write a task or try a starter. The **@** menu adds teammates. In Git projects the branch menu lets you select a shared checkout or separate worktrees. Automatic uses separate worktrees for groups. The up arrow opens **Review request**, a review where you can check your selection, edit each teammate’s focus and choose separate Git worktrees. Sharing a checkout can cause conflicting edits. Each launch starts a separate Swarm thread and may incur provider charges. Group requests use approval mode Ask.
+2. Write a task or try a starter. The **@** menu adds teammates. In Git projects the branch menu lets you select a shared checkout or separate worktrees. Automatic uses separate worktrees for groups. Enter or the up arrow opens **Review request**. Shift+Enter adds a line break. In review you can check your selection, edit each teammate’s focus and choose separate Git worktrees. Sharing a checkout can cause conflicting edits. Each launch starts a separate Swarm thread and may incur provider charges. Group requests use approval mode Ask.
 3. To delegate planning, select a single Bud and choose **Ask … to divide the work** for a request of up to 4,000 characters. The planning thread receives the team names and roles. If the model returns a valid plan, **Review assignments** lets you edit the proposed tasks before starting them. For a free-form reply, use the regular team picker.
 4. Choose a recent request in the sidebar, or use **Activity** to filter recent work. **Team details** shows individual work threads. Open a thread for full history and approval requests. **Stop all** stops the request’s active threads. If a launch partially succeeds, check the threads before retrying.
 5. **Review draft** opens the document with related work and verification replies. **Edit draft** lets you revise a temporary copy. **Copy draft** puts the text on your clipboard. Copying stays local. Optional Slack delivery requires a separate confirmation. **Request changes** sends your draft and instructions back to the same Bud after you confirm. **Combine replies** asks a Bud you select to summarize excerpts of completed replies in a new thread. This sends the excerpts to its provider. Check the original threads for full replies.
@@ -50,11 +52,11 @@ The conversation brings recent messages together in time order. **Show activity*
 
 Choose **Manage team**, then select a character. **Appearance** offers 12 character outfits and 12 pets. Use the arrows to see each set. Selecting an outfit replaces the whole look, keeping the Bud’s name, instructions, motion preferences and saved looks. Undo and redo keep up to 16 edits for the open profile.
 
-**Edit look** changes the shape independently, including custom colors, eyes, brows, mouths, markings and tails. Lock features here before shuffling. **Wardrobe** includes glasses, accessories, neckwear, fit controls, four seasonal looks and eight saved looks per Bud. The settings menu opens **Profile**, **Behavior**, **Preferences** and **Reset**.
+**Edit look** shows a visual grid for the shape or pet, eyes, glasses and accessories. Pick a color below the grid. **Wardrobe** has seasonal outfits, face and coat details, neckwear, fit controls, shuffle locks and eight saved looks per Bud. The gear opens **Profile**, **Behavior**, **Preferences** and **Motion**.
 
 Preview all 16 expressions under **Motion**. Change speed, sounds, personality and celebration sparkles. Select an expression, click the character for the next pose or choose **Play full cycle**. Pause freezes the preview. The six personalities have different movement speeds and ranges. Idle teammates glance toward each other. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. Turn on **Follow pointer** to have the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
 
-Choose **Save changes** to return to the team. Each of the 24 possible members needs a unique name. **Reset** reloads the latest saved profile and discards its unsaved edits. **Play together** lets two characters play catch.
+Choose **Save** in the studio. When you enter from a profile, **Apply look** returns to that draft and **Save changes** saves the whole profile. Each of the 24 possible members needs a unique name. **Reset changes** reloads the latest saved profile and discards its unsaved edits. **Play together** lets two characters play catch.
 
 ## Work in a thread
 
@@ -86,6 +88,7 @@ Select the **Buds companion** in the sidebar footer to see the current Bud or op
 Run these from a user terminal, substituting your own IDs. Agents can run `swarm buds current` for their own thread. Profile management and launching threads are user actions.
 
 ```sh
+swarm buds templates
 swarm buds list > team.json
 swarm buds brief miso
 swarm buds assign --project PROJECT_ID --name maple
@@ -132,9 +135,11 @@ The installed plugin uses Swarm’s configured providers. Starting a request can
 
 ## Building the artwork
 
-The six default textures are included. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
+The 24 presets include pre-rendered gallery art and reusable transparent layers for their faces, bodies and accessories. Swarm moves these layers independently. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
 
-To rebuild from the Buds folder, use Rust with the `wasm32-wasip1` target and Node 24. The generator runs only during development.
+To regenerate the gallery and animated layers from an exported, trusted Buds customizer frame, run `node renderer/artwork.mjs path/to/customizer.html` in the plugin directory with Playwright Core and Chromium available. This is an offline art preparation step.
+
+To rebuild the custom shading module from the Buds folder, use Rust with the `wasm32-wasip1` target and Node 24. The generator runs only during development.
 
 ```sh
 cargo test --manifest-path renderer/Cargo.toml --locked --target-dir "$TMPDIR/buds-wasm"
