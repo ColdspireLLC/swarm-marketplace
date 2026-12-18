@@ -449,6 +449,7 @@ test("Connection status never exports a Slack secret or allows agent access", as
 	const w = await t.window();
 	await w.click("Buds");
 	await w.click("Tools and access");
+	await w.click("Slack");
 	await w.click("Check bot token");
 	await w.see(JSON.parse(denied.stdout).slack.message);
 	await w.screenshot("Buds-slack-check");

@@ -1,14 +1,14 @@
 import { registerPictures } from "./attachments";
 import { ui, on, storage } from "swarm";
 import { catalog } from "./requests";
-import { commands, read, migrateTeam } from "./team";
+import { commands, read, migrateTeam, templates } from "./team";
 import { presence, refreshBuds } from "./presence";
 import { beginWork, history } from "./work";
 import { coordinate } from "./coordination";
 import { integrate, refreshImages, syncCards } from "./dashboard";
 import { sidebarControls, age, nav, projectPicker, home, assignment, go, refreshDirectory, page, entry, label } from "./workspace";
-import { registerStudio } from "./customize";
-import { manage, registerMemory } from "./manage";
+import { registerStudio, customize } from "./customize";
+import { manage, registerMemory, compactAction } from "./manage";
 import { room, roomHead, registerChanges, invalidate, leave } from "./room";
 
 let ready = false,
@@ -39,7 +39,7 @@ export function activate() {
 	registerPictures();
 	registerChanges();
 	registerMemory();
-	ui.overlay({ id: "review", title: "Review request", width: 584, render: () => assignment(read()) });
+	ui.overlay({ id: "review", title: "Review request", width: 568, render: () => assignment(read()) });
 	catalog();
 	beginWork(() => {
 		syncCards();
@@ -130,7 +130,7 @@ export function activate() {
 				(
 					{
 						new: t.profiles.length ? "New request" : "Get started",
-						team: "Your team",
+						team: "Team",
 						bud: selected ? "Bud profile" : "Buds",
 						assign: "Review request",
 						room: labelOf(id),
@@ -150,7 +150,7 @@ export function activate() {
 					<ui.row align="center" gap="s3" grow={1} style={{ paddingLeft: compact ? 0 : 16, paddingRight: 8 }}>
 						{!compact ? (
 							<>
-								{view === "new" ? (
+								{["new", "team", "access", "routines", "activity", "bud", "welcome"].includes(view) ? (
 									<ui.row align="center" gap="s1">
 										<ui.icon icon="folder" tone="muted" />
 										{projectPicker()}
@@ -165,8 +165,21 @@ export function activate() {
 								<ui.spacer />
 							</>
 						) : null}
-						{view === "new" || view === "team" ? (
-							<ui.button kind="secondary" icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />
+						{view === "add" || (view === "bud" && selected) ? (
+							customize(
+								t,
+								view === "add" ? "add" : id,
+								compact,
+								changed,
+								view === "add" && id ? templates[Number(id)] : undefined,
+								"header",
+							)
+						) : ["new", "team", "welcome", "routines", "access", "activity", "memory"].includes(view) ? (
+							compact ? (
+								compactAction(view, !!t.profiles.length)
+							) : (
+								<ui.button kind="secondary" icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />
+							)
 						) : (
 							<ui.iconButton icon="compose" label="New request" onClick={() => go("new", "New request")} />
 						)}

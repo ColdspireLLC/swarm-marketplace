@@ -221,7 +221,7 @@ function painter() {
 		const fluffy = kind === "Brush" || (kind === "Natural" && i !== 12);
 		let x = 49,
 			y = 42;
-		const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + 0.22 * excited + 0.25 * pose[2] + kick * 0.28;
+		const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + (c.split ? 0 : 0.22 * excited + 0.25 * pose[2] + kick * 0.28);
 		for (let j = 0; j < 19; j++) {
 			const k = j / 18;
 			const a = -0.04 - k * (kind === "Curl" ? 3.7 : 2.03) + wag * sin(t * 3.5 - k * 1.7);
@@ -270,30 +270,37 @@ function painter() {
 			local(0, 0, 0, side, 1, () => {
 				if (i === 18 || p.crest === "Antlers") {
 					// Each antler pivots with the head. The ears flick separately.
-					local(39, -52, -0.1 * side * turn, 1, 1, () => {
+					local(39, -52, c.split ? 0 : -0.1 * side * turn, 1, 1, () => {
 						const branches = "M0 0 Q1 -25 19 -39 Q35 -50 32 -78 M13 -32 Q-4 -42 -1 -67 M29 -51 Q53 -51 57 -67";
 						path(branches, "#59322b", 14);
 						local(-1, -2, 0, 1, 1, () => path(branches, "#784333", 10));
 					});
 					if (i !== 18) return;
 					const twitch = sin(6 * t + side) * max(0, cos(t * 1.8 + side)) ** 8;
-					local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side) - 0.14 * pose[0], 1, 1, () => {
+					local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side) - (c.split ? 0 : 0.14 * pose[0]), 1, 1, () => {
 						plush(11, -11, 37, 19, b, -0.49);
 						oval(11, -9, 23, 9, "#913b30aa", -0.49);
 					});
 				}
 				if (i === 19 || i === 22) {
-					local(57, -40, 0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - 0.15 * pose[0], 1, 1, () => {
-						path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-						path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
-					});
+					local(
+						57,
+						-40,
+						0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - (c.split ? 0 : 0.15 * pose[0]),
+						1,
+						1,
+						() => {
+							path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+							path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+						},
+					);
 				}
 				if (i === 23) {
 					plush(64, -54, 32, 35, ivory, 0.52);
 					plush(64, -54, 24, 27, "#633138", 0.52);
 				}
 				if (i === 20) {
-					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - pose[2] * 1.12, 1, 1, () => plush(0, 14, 20, 36, b));
+					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
 				}
 				if (i === 13) {
 					local(37, -45, 0.2 + sin(t * 2.6 + side) * 0.072, 1, 1, () => {
@@ -442,7 +449,7 @@ function painter() {
 		// Pivot at the actual attachment point. A delayed sway follows the body's bounce.
 		const neck = a === 11 || a === 2,
 			anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-		const drift = sin(t * 2.65 - 0.55) * 0.025 + kick * 0.08 * sin(t * 10 - 0.52) + 0.04 * excited * sin(7 * t - 0.3);
+		const drift = sin(t * 2.65 - 0.55) * 0.025 + kick * 0.08 * sin(t * 10 - 0.52) + (c.split ? 0 : 0.04 * excited * sin(7 * t - 0.3));
 		const factor = (p.scale ?? 100) / 100;
 		c.translate(p.offsetX || 0, anchor + (p.offsetY || 0) + 1.8 * sin(t * 2.65 - 0.42));
 		c.rotate(((p.angle || 0) * PI) / 180 + (neck ? -1 : 1) * drift);
@@ -461,7 +468,7 @@ function painter() {
 					box(-6, 4, 5, 39, 3, tone(b, 0.28));
 				});
 		} else if (a === 2 || a === 6) {
-			local(a === 2 ? turn * 18 : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
+			local(a === 2 ? (c.split ? 0 : turn * 18) : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
 				for (const s of [-1, 1])
 					local(0, 0, 0, s, 1, () => {
 						path("M0 -6L34 -20Q45 -24 45 -12V13Q45 25 34 20L0 6Z", b);
@@ -622,7 +629,7 @@ function painter() {
 		if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
 		if (!natural && p.crest !== "Antlers") crest(q);
 		const bodyShape = i === 12 && !natural ? 17 : i;
-		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + 0.44 * pose[0] + kick * 0.36);
+		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
 		if (!part && i === 14) c.translate(0, -10 * max(0, sin(t * 3)) ** 8);
 
 		if (neutral) silhouette(i, q.color);
@@ -827,7 +834,11 @@ function painter() {
 				turn,
 				tilt,
 			};
+			// Bake each moving piece in its rest orientation. The native parent
+			// carries its turn and tilt, so the same texture survives a pose change.
+			t = 0;
 			character(p, part);
+			t = time;
 		} else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
 		c.layer("cue");
 		if (reading > 0.005)

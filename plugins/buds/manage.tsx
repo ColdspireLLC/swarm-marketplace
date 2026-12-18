@@ -1,4 +1,4 @@
-import { ui, settings, call } from "swarm";
+import { ui, settings, call, type Child, type IconName } from "swarm";
 import { type Team, read, write, templates, duplicate, without } from "./team";
 import { validate } from "./validation";
 import { shared, updateNotes } from "./collaboration";
@@ -6,8 +6,104 @@ import { routines, routine, history } from "./work";
 import { checkSlack, connections } from "./delivery";
 import { avatar, enhancedUI } from "./avatar";
 import { customize, openStudio } from "./customize";
-import { page, heading, entry, go, session, refreshDirectory, projectPicker, options, sid, panel, run, label } from "./workspace";
+import { allowedIds } from "./bindings";
+import {
+	accentAction,
+	page,
+	heading,
+	entry,
+	go,
+	session,
+	refreshDirectory,
+	projectPicker,
+	options,
+	sid,
+	panel,
+	run,
+	label,
+} from "./workspace";
 
+let searching = false;
+function activityTime(value: number) {
+	const d = new Date(value);
+	const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
+	return (
+		month +
+		" " +
+		d.getDate() +
+		", " +
+		(d.getHours() % 12 || 12) +
+		":" +
+		String(d.getMinutes()).padStart(2, "0") +
+		(d.getHours() >= 12 ? " PM" : " AM")
+	);
+}
+let creating = false;
+let expandedSetting = "";
+function showNotifications() {
+	expandedSetting = "Team notifications";
+	go("access", "Tools and access");
+}
+function toggleRoutine() {
+	if (creating) task = "";
+	creating = !creating;
+}
+export function compactAction(view: string, hasTeam: boolean) {
+	if (view === "activity") return <ui.iconButton icon="bell" label="Notifications" onClick={showNotifications} />;
+	if (view === "routines" && hasTeam)
+		return <ui.iconButton icon={creating ? "x" : "plus"} label={creating ? "Cancel" : "New routine"} onClick={toggleRoutine} />;
+	return <ui.iconButton icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />;
+}
+function sectionTitle(text: string) {
+	return (
+		<ui.text weight={600} style={{ fontSize: 16, marginTop: 10 }}>
+			{text}
+		</ui.text>
+	);
+}
+function directoryPage(content: Child, compact: boolean, width = 760) {
+	return page(<ui.column style={{ paddingTop: compact ? 0 : 16, gap: 14 }}>{content}</ui.column>, width);
+}
+function directoryRow(title: string, detail: string, meta: string, onClick: () => void, portrait: Child, expanded?: boolean) {
+	return (
+		<ui.column>
+			<ui.pressable
+				label={title}
+				onClick={onClick}
+				style={{ width: "100%", borderRadius: "button", padding: 6, hover: { backgroundColor: "hover" } }}
+			>
+				<ui.row gap="s4" align="center" style={{ width: "100%", minHeight: 48 }}>
+					{portrait}
+					<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
+						<ui.text weight={550} maxLines={1} style={{ fontSize: 14 }}>
+							{title}
+						</ui.text>
+						<ui.text tone="muted" maxLines={2}>
+							{detail}
+						</ui.text>
+						{meta ? (
+							<ui.text
+								tone="muted"
+								size="small"
+								maxLines={1}
+								style={{ display: "none", media: [{ maxWidth: 420, style: { display: "flex" } }] }}
+							>
+								{meta}
+							</ui.text>
+						) : null}
+					</ui.column>
+					{meta ? (
+						<ui.text tone="muted" maxLines={1} style={{ maxWidth: "34%", media: [{ maxWidth: 420, style: { display: "none" } }] }}>
+							{meta}
+						</ui.text>
+					) : null}
+					<ui.icon icon={expanded ? "chevron-down" : "chevron-right"} tone="muted" />
+				</ui.row>
+			</ui.pressable>
+			<ui.divider />
+		</ui.column>
+	);
+}
 let showGuide = false;
 let notes: ReturnType<typeof shared> | undefined,
 	task = "",
@@ -61,23 +157,49 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 		case "add":
 			return customize(t, view === "add" ? "add" : id, compact, changed, view === "add" && id ? templates[Number(id)] : undefined);
 		case "welcome":
-			return page(
+			return directoryPage(
 				<>
-					<ui.row gap="s1" justify="center">
-						{all.slice(0, 5).map((p) => avatar(p, compact ? 52 : 92))}
-					</ui.row>
-					{heading("Meet your team")}
-					{entry("Make the team yours", "Choose names, roles, tools and appearances.", () => go("team"), "users")}
-					{entry("Set project preferences", "Choose who can use your team notes.", () => go("memory"), "brain")}
-					{entry("Review tools and access", "Check provider and delivery settings.", () => go("access"), "sliders")}
-					<ui.button kind="primary" onClick={() => go("new")}>
-						New request
-					</ui.button>
+					<ui.column gap="s4" align="center" style={{ paddingTop: compact ? 12 : 32, paddingBottom: 20 }}>
+						<ui.row gap="s2" align="end" justify="center" wrap>
+							{all.slice(0, 5).map((p) => avatar(p, compact ? 50 : p.role === "Team lead" ? 112 : 90))}
+						</ui.row>
+						<ui.text weight={650} style={{ fontSize: 26 }}>
+							Meet your team
+						</ui.text>
+						<ui.text tone="muted" style={{ fontSize: 15 }}>
+							Start with these Buds or choose a specialist for your project.
+						</ui.text>
+					</ui.column>
+					<ui.column>
+						{directoryRow(
+							"Make the team yours",
+							"Choose names, roles, tools and appearances.",
+							all.length + (all.length === 1 ? " Bud" : " Buds"),
+							() => go("team"),
+							<ui.icon icon="users" tone="muted" />,
+						)}
+						{directoryRow(
+							"Set project preferences",
+							"Choose who can use your team notes.",
+							"",
+							() => go("memory"),
+							<ui.icon icon="brain" tone="muted" />,
+						)}
+						{directoryRow(
+							"Review tools and access",
+							"Check provider and delivery settings.",
+							"",
+							() => go("access"),
+							<ui.icon icon="sliders" tone="muted" />,
+						)}
+					</ui.column>
+					<ui.row>{accentAction("New request", () => go("new"), false, "plus")}</ui.row>
 				</>,
-				580,
+				compact,
+				620,
 			);
 		case "team":
-			return page(
+			return directoryPage(
 				<>
 					{heading(
 						"Your team",
@@ -181,7 +303,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						))}
 					</ui.box>
 				</>,
-				840,
+				compact,
+				810,
 			);
 		case "play": {
 			const a = all.find((p) => p.id === first) || all[0],
@@ -249,6 +372,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 			return page(memory(t, false), 610);
 		case "routines": {
 			const bud = all.find((p) => p.id === member) || all[0];
+			const scheduled = routines();
 			const schedule = () =>
 				run(async () => {
 					const project = session.project,
@@ -269,108 +393,206 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						return;
 					if (!(await call("Projects", {})).some((p) => p.id === project && !p.chats)) throw Error("Choose a project.");
 					routine(bud, project, value);
+					creating = false;
 					task = "";
 				});
-			return page(
+			return directoryPage(
 				<>
-					{heading("Routines", projectPicker())}
-					{routines().map((r) => {
-						const p = all.find((q) => q.id === r.bud);
-						return p ? (
-							<ui.row key={r.bud} align="center" gap="s3">
-								{avatar(p, 42, 0, false)}
-								<ui.column grow={1} gap="s1">
-									<ui.text weight={600}>{p.name + " · " + r.days + " at " + r.at}</ui.text>
-									<ui.text maxLines={3}>{r.task}</ui.text>
-									<ui.text size="small" tone="muted">
-										{(session.projects.find((j) => j.id === r.project)?.name || "Project") + " · " + r.status}
-									</ui.text>
-								</ui.column>
-								<ui.button kind="danger" onClick={() => routine(p, "", "")}>
-									Stop
+					{compact
+						? null
+						: heading(
+								"Routines",
+								creating ? (
+									<ui.button kind="secondary" onClick={toggleRoutine}>
+										Cancel
+									</ui.button>
+								) : (
+									accentAction("New routine", toggleRoutine, false, "plus")
+								),
+							)}
+					{creating ? (
+						<ui.column style={panel}>
+							<ui.row gap="s3" align="center" wrap>
+								{projectPicker(true)}
+								<ui.spacer />
+								<ui.select
+									label="Teammate"
+									kind="field"
+									options={options(all)}
+									value={sid(bud)}
+									onChange={(v) => {
+										member = v;
+									}}
+								/>
+							</ui.row>
+							<ui.row gap="s2" align="center" wrap>
+								<ui.text tone="muted">
+									{bud.checkin === "Off" ? "Choose check-in days and a time." : bud.checkin + " · " + bud.at + " local time"}
+								</ui.text>
+								<ui.button kind="ghost" icon="clock" onClick={() => openStudio(t, sid(bud), false, "Preferences")}>
+									Edit schedule
 								</ui.button>
 							</ui.row>
-						) : null;
-					})}
-					<ui.column style={panel}>
-						<ui.row gap="s3" align="center" wrap>
-							<ui.text weight={600}>New routine</ui.text>
-							<ui.spacer />
-							<ui.select
-								label="Teammate"
-								options={options(all)}
-								value={sid(bud)}
+							<ui.field
+								value={task}
+								multiline
+								placeholder="What should this Bud do?"
+								style={{ height: 94 }}
 								onChange={(v) => {
-									member = v;
+									task = v;
 								}}
 							/>
-						</ui.row>
-						<ui.row gap="s2" align="center" wrap>
-							<ui.text tone="muted">
-								{bud.checkin === "Off" ? "Set a check-in time under Preferences." : bud.checkin + " · " + bud.at + " local time"}
+							{accentAction("Schedule task", schedule, bud.checkin === "Off" || !task.trim() || !session.project || session.pending)}
+						</ui.column>
+					) : null}
+					{!scheduled.length && !creating ? (
+						<ui.column align="center" gap="s3" style={{ paddingTop: 64 }}>
+							<ui.icon icon="calendar" tone="muted" />
+							<ui.text weight={600} style={{ fontSize: 17 }}>
+								No routines yet
 							</ui.text>
-							<ui.button kind="ghost" icon="clock" onClick={() => open(sid(bud))}>
-								Edit profile
-							</ui.button>
-						</ui.row>
-						<ui.field
-							value={task}
-							multiline
-							placeholder="What should this Bud do?"
-							style={{ height: 94 }}
-							onChange={(v) => {
-								task = v;
-							}}
-						/>
-						<ui.button kind="primary" disabled={bud.checkin === "Off" || session.pending} onClick={schedule}>
-							Schedule task
-						</ui.button>
+							<ui.text tone="muted">Schedule a recurring task for a Bud in one of your projects.</ui.text>
+						</ui.column>
+					) : null}
+					<ui.column style={{ paddingTop: compact ? 0 : 12 }}>
+						{scheduled.map((r) => {
+							const p = all.find((q) => q.id === r.bud);
+							return p ? (
+								<ui.column key={r.bud}>
+									<ui.row align="center" gap="s4" style={{ paddingTop: compact ? 14 : 24, paddingBottom: compact ? 14 : 24 }}>
+										{avatar(p, 46, 0, false)}
+										<ui.column gap="s2" style={{ flex: 1, minWidth: 0 }}>
+											<ui.text weight={600} style={{ fontSize: 15 }}>
+												{p.name + " · " + r.days + " at " + r.at}
+											</ui.text>
+											<ui.text tone="muted" style={{ fontSize: 14 }} maxLines={3}>
+												{r.task}
+											</ui.text>
+											<ui.text tone="accent" size="small">
+												{(session.projects.find((j) => j.id === r.project)?.name || "Project") + " · " + (r.status || "Scheduled")}
+											</ui.text>
+										</ui.column>
+										<ui.pressable
+											label={"Stop routine for " + p.name}
+											disabled={session.pending}
+											onClick={() => routine(p, "", "")}
+											style={{ padding: 10, borderRadius: "button", hover: { backgroundColor: "hover" } }}
+										>
+											<ui.text tone="red" weight={550}>
+												Stop
+											</ui.text>
+										</ui.pressable>
+									</ui.row>
+									<ui.divider />
+								</ui.column>
+							) : null;
+						})}
 					</ui.column>
 				</>,
+				compact,
 			);
 		}
 		case "access": {
 			const config = connections();
-			return page(
+			const edits = new Set(allowedIds());
+			const setting = (title: string, description: string, summary: string, icon: IconName, content: Child) => {
+				const expanded = expandedSetting === title;
+				return (
+					<ui.column>
+						{directoryRow(
+							title,
+							description,
+							summary,
+							() => {
+								expandedSetting = expanded ? "" : title;
+							},
+							<ui.icon icon={icon} tone="muted" />,
+							expanded,
+						)}
+						{expanded ? (
+							<ui.column gap="s3" style={{ padding: 14, backgroundColor: "hover", borderRadius: "card" }}>
+								{content}
+							</ui.column>
+						) : null}
+					</ui.column>
+				);
+			};
+			const providers = session.providers.map((v) => v.name).join(", ");
+			return directoryPage(
 				<>
-					{heading(
-						"Tools and access",
-						<ui.button icon="refresh" kind="ghost" onClick={refreshDirectory}>
-							Refresh
-						</ui.button>,
-					)}
+					{!compact ? heading("Tools and access") : null}
+					<ui.text tone="muted" style={{ fontSize: 15, lineHeight: 1.55, maxWidth: 550 }}>
+						Swarm manages provider access and plugin permissions. Choose a Bud below to edit its individual settings.
+					</ui.text>
 					{!enhancedUI ? (
 						<ui.text tone="muted">Using vector portraits. Textures and pointer tracking need Swarm UI format 38.</ui.text>
 					) : null}
-					<ui.text weight={600}>Agent providers</ui.text>
-					<ui.text tone="muted">{session.providers.map((v) => v.name).join(", ") || "Configure providers in Swarm settings."}</ui.text>
-					<ui.divider />
-					<ui.row align="center" wrap gap="s2">
-						<ui.text weight={600}>Slack</ui.text>
-						<ui.spacer />
-						{config.hasToken ? (
-							<ui.button kind="soft" disabled={session.pending} onClick={() => run(async () => ui.toast((await checkSlack()).message))}>
-								Check bot token
-							</ui.button>
-						) : null}
-					</ui.row>
-					<ui.text tone="muted">
-						{config.channel
-							? "Destination " + config.channel + ". Each post needs your approval."
-							: config.hasToken
-								? "Enter a Slack channel ID beginning with C or G in Buds settings."
-								: "Optional. Add a bot token and channel ID in Buds settings and grant access to slack.com. You can always copy a draft."}
-					</ui.text>
-					<ui.toggle
-						label="Notify when a coordinated request finishes"
-						checked={config.notifications}
-						onChange={(v) => settings.set({ notifications: v })}
-					/>
-					<ui.divider />
-					{all.map((p) =>
-						entry(p.name, String(p.provider || "Project default") + " · " + String(p.model || p.role), () => open(sid(p)), "users", p),
-					)}
+					{sectionTitle("Workspace")}
+					<ui.column>
+						{setting(
+							"Agent providers",
+							providers || "Configure providers in Swarm settings.",
+							session.projects.length + " project" + (session.projects.length === 1 ? "" : "s"),
+							"bot",
+							<>
+								<ui.text>{providers || "No providers available"}</ui.text>
+								<ui.row align="center" gap="s3" wrap>
+									{projectPicker()}
+									<ui.button icon="refresh" kind="secondary" onClick={refreshDirectory}>
+										Refresh
+									</ui.button>
+								</ui.row>
+							</>,
+						)}
+						{setting(
+							"Slack",
+							"Every post requires your confirmation.",
+							config.channel || (config.hasToken ? "Choose channel" : "Not connected"),
+							"message",
+							<>
+								<ui.text tone="muted">
+									{config.channel
+										? "Destination " + config.channel + ". Each post needs your approval."
+										: config.hasToken
+											? "Enter a Slack channel ID beginning with C or G in Buds settings."
+											: "Add a bot token and channel ID in Buds settings and grant access to slack.com. You can always copy a draft."}
+								</ui.text>
+								{config.hasToken ? (
+									<ui.button kind="soft" disabled={session.pending} onClick={() => run(async () => ui.toast((await checkSlack()).message))}>
+										Check bot token
+									</ui.button>
+								) : null}
+							</>,
+						)}
+						{setting(
+							"Team notifications",
+							"Change alerts for completed team requests.",
+							config.notifications ? "On" : "Off",
+							"bell",
+							<ui.toggle
+								label="Notify when a coordinated request finishes"
+								checked={config.notifications}
+								onChange={(v) => settings.set({ notifications: v })}
+							/>,
+						)}
+					</ui.column>
+					{sectionTitle("Teammates")}
+					<ui.column>
+						{all.map((p) =>
+							directoryRow(
+								p.name,
+								[p.role, session.providers.find((v) => v.id === p.provider)?.name || p.provider || "Project default", p.model]
+									.filter(Boolean)
+									.join(" · "),
+								edits.has(sid(p)) ? "Edits allowed" : "Ask first",
+								() => open(sid(p)),
+								avatar(p, 40, 0, false),
+							),
+						)}
+						{!all.length ? entry("Add Bud", "Set up a teammate", () => go("add"), "plus") : null}
+					</ui.column>
 				</>,
+				compact,
 			);
 		}
 		case "backups": {
@@ -442,10 +664,21 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					(status === "All" ||
 						(status === "Needs you" ? [6, 10].includes(r.mode) : status === "Done" ? r.mode === 3 : [2, 4, 5, 8, 9].includes(r.mode))),
 			);
-			return page(
+			return directoryPage(
 				<>
-					{heading(
-						"Activity",
+					{compact
+						? null
+						: heading(
+								"Activity",
+								<ui.button kind="secondary" onClick={showNotifications}>
+									Notifications
+								</ui.button>,
+							)}
+					<ui.row align="center" gap="s2" wrap>
+						<ui.text weight={600} style={{ fontSize: 16 }}>
+							Recent activity
+						</ui.text>
+						<ui.spacer />
 						<ui.select
 							label="Filter"
 							value={status}
@@ -453,27 +686,40 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							onChange={(v) => {
 								status = v;
 							}}
-						/>,
-					)}
-					<ui.search
-						placeholder="Search recent work"
-						value={search}
-						onChange={(v) => {
-							search = v;
-						}}
-					/>
+						/>
+						<ui.iconButton
+							icon={searching ? "x" : "search"}
+							label={searching ? "Clear activity search" : "Search activity"}
+							onClick={() => {
+								searching = !searching;
+								search = "";
+							}}
+						/>
+					</ui.row>
+					{searching ? (
+						<ui.search
+							placeholder="Search recent work"
+							value={search}
+							onChange={(v) => {
+								search = v;
+							}}
+						/>
+					) : null}
 					{!matches.length ? <ui.text tone="muted">No matching work yet.</ui.text> : null}
-					{matches.map((r) => {
-						const p = all.find((q) => q.id === r.bud);
-						return entry(
-							r.focus || label(r),
-							[p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
-							() => go("room/" + (r.group || r.thread), label(r)),
-							"message",
-							p,
-						);
-					})}
+					<ui.column>
+						{matches.map((r) => {
+							const p = all.find((q) => q.id === r.bud);
+							return directoryRow(
+								r.focus || label(r),
+								[p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
+								activityTime(r.updated),
+								() => go("room/" + (r.group || r.thread), label(r)),
+								p ? avatar(p, 40, 0, false) : <ui.icon icon="message" tone="muted" />,
+							);
+						})}
+					</ui.column>
 				</>,
+				compact,
 			);
 		}
 	}
@@ -489,77 +735,84 @@ function memory(t: Team, dialog: boolean) {
 	if (notes?.project !== project) notes = shared(project);
 	const d = notes;
 	return (
-		<ui.column gap="s3" style={{ minHeight: 0, overflowY: "auto" }}>
-			{dialog ? (
-				<>
-					<ui.text tone="muted" size="small">
-						Project
-					</ui.text>
-					{noteContext ? (
-						<ui.text weight={550}>{session.projects.find((q) => q.id === project)?.name || "Current project"}</ui.text>
-					) : (
-						projectPicker()
-					)}
-				</>
-			) : (
-				heading("Team memory", projectPicker())
-			)}
-			<ui.text tone="muted">
-				Only selected Buds receive these notes in new sessions for this project. Private profile notes stay separate.
-			</ui.text>
-			<ui.row align="center">
-				<ui.text weight={550}>Shared preferences</ui.text>
-				<ui.spacer />
-				<ui.text tone={d.text.length > 2000 ? "red" : "muted"} size="small">
-					{d.text.length + " / 2,000"}
+		<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1 }}>
+			<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 8 }}>
+				{dialog ? (
+					<>
+						<ui.text tone="muted" size="small">
+							Project
+						</ui.text>
+						{noteContext ? (
+							<ui.text weight={550}>{session.projects.find((q) => q.id === project)?.name || "Current project"}</ui.text>
+						) : (
+							projectPicker(true)
+						)}
+					</>
+				) : (
+					heading("Team memory", projectPicker())
+				)}
+				<ui.text tone="muted">
+					Only selected Buds receive these notes in new sessions for this project. Private profile notes stay separate.
 				</ui.text>
-			</ui.row>
-			<ui.field
-				key={d.project}
-				multiline
-				value={d.text}
-				placeholder="Project preferences"
-				onChange={(v) => {
-					d.text = v;
-				}}
-				style={{ height: 134 }}
-			/>
-			<ui.row gap="s2" wrap>
-				{t.profiles.map((p) => {
-					const selected = d.ids.includes(sid(p));
-					return (
-						<ui.pressable
-							key={sid(p)}
-							label={"Share with " + p.name}
-							role="checkbox"
-							checked={selected}
-							tooltip={String(p.role || p.name)}
-							onClick={() => {
-								d.ids = selected ? d.ids.filter((id) => id !== p.id) : [...d.ids, sid(p)];
-							}}
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								gap: 6,
-								padding: 6,
-								paddingRight: 12,
-								borderRadius: "button",
-								backgroundColor: selected ? "selected" : "hover",
-								hover: { backgroundColor: "selected" },
-							}}
-						>
-							{avatar(p, 32, 0, false)}
-							<ui.text weight={selected ? 600 : 450}>{p.name}</ui.text>
-							{selected ? <ui.icon icon="check" size="sm" /> : null}
-						</ui.pressable>
-					);
-				})}
-			</ui.row>
-			<ui.button
-				kind="primary"
-				style={{ width: "100%" }}
-				disabled={session.pending || !d.project || d.text.length > 2000}
-				onClick={() =>
+				<ui.row align="center">
+					<ui.text weight={550}>Shared preferences</ui.text>
+					<ui.spacer />
+					<ui.text tone={d.text.length > 2000 ? "red" : "muted"} size="small">
+						{d.text.length + " / 2,000"}
+					</ui.text>
+				</ui.row>
+				<ui.field
+					key={d.project}
+					multiline
+					value={d.text}
+					placeholder="Project preferences"
+					onChange={(v) => {
+						d.text = v;
+					}}
+					style={{ height: 134 }}
+				/>
+				<ui.row gap="s2" wrap>
+					{t.profiles.map((p) => {
+						const selected = d.ids.includes(sid(p));
+						return (
+							<ui.pressable
+								key={sid(p)}
+								label={"Share with " + p.name}
+								role="checkbox"
+								checked={selected}
+								tooltip={String(p.role || p.name)}
+								onClick={() => {
+									d.ids = selected ? d.ids.filter((id) => id !== p.id) : [...d.ids, sid(p)];
+								}}
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 6,
+									padding: 6,
+									paddingRight: 12,
+									borderRadius: "button",
+									backgroundColor: selected ? "accentSoft" : "hover",
+									borderWidth: 1,
+									borderColor: selected ? "accent" : "transparent",
+									transition: { colors: true, duration: 130 },
+									minHeight: 40,
+									maxWidth: "100%",
+									hover: { backgroundColor: selected ? "accentSoft" : "selected" },
+								}}
+							>
+								{avatar(p, 32, 0, false)}
+								<ui.text weight={selected ? 600 : 450} maxLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+									{p.name}
+								</ui.text>
+								{selected ? <ui.icon icon="check" tone="accent" size="sm" /> : null}
+							</ui.pressable>
+						);
+					})}
+				</ui.row>
+			</ui.column>
+			{accentAction(
+				"Save shared memory",
+				() =>
 					run(async () => {
 						await updateNotes(read(), { ...d });
 						notes = undefined;
@@ -569,11 +822,9 @@ function memory(t: Team, dialog: boolean) {
 							ui.hideOverlay("memory");
 						}
 						ui.toast("Team memory saved");
-					})
-				}
-			>
-				Save shared memory
-			</ui.button>
+					}),
+				session.pending || !d.project || d.text.length > 2000,
+			)}
 			{dialog ? null : (
 				<ui.button
 					kind="ghost"
@@ -591,7 +842,7 @@ export function registerMemory() {
 	ui.overlay({
 		id: "memory",
 		title: "Team memory",
-		width: 480,
+		width: 496,
 		onClose: () => {
 			noteContext = undefined;
 			notes = undefined;

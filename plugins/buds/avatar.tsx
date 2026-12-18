@@ -205,7 +205,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		if (!pose || (!face && !collar && !arm))
 			return (
 				<ui.box
-					key={layer}
+					key={layer === "cue" ? "cue-" + mode : layer}
 					style={fill}
 					transition={
 						motion && layer === "cue" ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : undefined
@@ -239,7 +239,12 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		return (
 			<ui.box
 				key={layer}
-				style={{ ...fill, transform: shift, transformOrigin: arm ? pose.shoulders?.[layer] : "50% 50%", transition: move }}
+				style={{
+					...fill,
+					transform: shift,
+					transformOrigin: arm ? pose.shoulders?.[layer] : "50% 50%",
+					transition: arm && motion ? { duration: 380, ease: "inOut" } : move,
+				}}
 			>
 				<ui.box parallax={follow || undefined} style={gaze ? { ...fill, animation: gaze } : fill}>
 					{image}

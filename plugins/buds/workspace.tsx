@@ -42,12 +42,40 @@ export function page(content: Child, width = 740) {
 export function heading(title: string, right?: Child) {
 	return (
 		<ui.row gap="s2" align="center" wrap>
-			<ui.text weight={600} size="title">
+			<ui.text weight={600} style={{ fontSize: 24 }}>
 				{title}
 			</ui.text>
 			<ui.spacer />
 			{right}
 		</ui.row>
+	);
+}
+export function accentAction(label: string, onClick: () => unknown, disabled = false, icon?: IconName, fit = false) {
+	return (
+		<ui.pressable
+			label={label}
+			disabled={disabled}
+			onClick={onClick}
+			style={{
+				flexDirection: "row",
+				gap: 6,
+				backgroundColor: "accent",
+				borderRadius: "button",
+				height: 38,
+				paddingLeft: 14,
+				paddingRight: 14,
+				...(icon || fit ? {} : { width: "100%" }),
+				alignItems: "center",
+				justifyContent: "center",
+				opacity: disabled ? 0.5 : 1,
+				hover: { opacity: 0.9 },
+			}}
+		>
+			{icon ? <ui.icon icon={icon} style={{ color: "accentText" }} /> : null}
+			<ui.text weight={600} style={{ color: "accentText" }}>
+				{label}
+			</ui.text>
+		</ui.pressable>
 	);
 }
 export function entry(title: string, subtitle: string, run: () => unknown, icon: IconName = "arrow-right", bud?: Profile) {
@@ -160,10 +188,11 @@ export async function refreshDirectory() {
 	if (!projects.some((p) => p.id === session.project)) session.project = projects[0]?.id || "";
 	ui.update();
 }
-export const projectPicker = () =>
+export const projectPicker = (field = false) =>
 	session.projects.length ? (
 		<ui.select
 			label="Project"
+			kind={field ? "field" : undefined}
 			value={session.project}
 			options={session.projects.map((p) => ({ value: p.id, label: p.name }))}
 			onChange={(v) => {
@@ -299,7 +328,7 @@ export function sendButton(label: string, submit: () => unknown, disabled = fals
 			}}
 		>
 			<ui.box style={{ transform: "rotate(-90deg)" }}>
-				<ui.icon icon="arrow-right" style={{ color: "#ffffff" }} />
+				<ui.icon icon="arrow-right" style={{ color: "accentText" }} />
 			</ui.box>
 		</ui.pressable>
 	);
@@ -340,7 +369,7 @@ export function home(t: Team, compact: boolean) {
 			<ui.column
 				align="center"
 				gap="s3"
-				style={{ paddingTop: compact ? 8 : 112, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+				style={{ paddingTop: compact ? 8 : 102, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
 			>
 				<ui.row align="end" justify="center" gap="s1" wrap>
 					{others.map((p, i) => (
@@ -529,77 +558,97 @@ export function assignment(t: Team) {
 			started(result);
 		});
 	return (
-		<ui.column gap="s3" style={{ paddingTop: 12, overflowY: "auto", flexShrink: 1, minHeight: 0 }}>
-			<ui.text tone="muted">Check each assignment before starting work.</ui.text>
-			<ui.box style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
-				<ui.text>{review.task}</ui.text>
-				{strip(review.pictures)}
-				{review.pictures.length ? (
-					<ui.text tone="muted" size="small">
-						{review.auto
-							? "Pictures go to the specialists. The verifier and lead receive text excerpts."
-							: "Pictures go to all selected Buds."}
-					</ui.text>
-				) : null}
-			</ui.box>
-			{team.map((p, i) => (
-				<ui.row align="center" gap="s3" key={sid(p)}>
-					{avatar(p, 50, 0, false)}
-					<ui.column style={{ width: "37%", minWidth: 0 }}>
-						<ui.text weight={600}>{p.name}</ui.text>
-						<ui.text tone="muted" size="small" maxLines={1}>
-							{[p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ")}
+		<ui.column style={{ gap: 10, flexShrink: 1, minHeight: 0 }}>
+			<ui.column
+				style={{ paddingTop: 6, gap: 10, overflowY: "auto", flexShrink: 1, minHeight: 0, media: [{ maxWidth: 420, style: { gap: 8 } }] }}
+			>
+				<ui.text tone="muted">Check each assignment before starting work.</ui.text>
+				<ui.box style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
+					<ui.text>{review.task}</ui.text>
+					{strip(review.pictures)}
+					{review.pictures.length ? (
+						<ui.text tone="muted" size="small">
+							{review.auto
+								? "Pictures go to the specialists. The verifier and lead receive text excerpts."
+								: "Pictures go to all selected Buds."}
 						</ui.text>
-					</ui.column>
-					<ui.field
-						placeholder={p.name + " focus (optional)"}
-						grow={1}
-						value={review.focus[i]}
-						onChange={(v) => {
-							review.focus[i] = v;
-						}}
-					/>
-				</ui.row>
-			))}
-			{team.length >= 3 && review.task.length <= 4000 ? (
-				<ui.column gap="s3" style={panel}>
-					<ui.checkbox
-						checked={review.auto}
-						label="Verify and combine automatically"
-						onChange={(v) => {
-							review.auto = v;
-						}}
-					/>
-					{review.auto ? (
-						<>
-							<ui.row align="center" wrap gap="s3">
-								<ui.text>Team lead</ui.text>
-								<ui.select
-									label="Team lead"
-									options={options(team)}
-									value={review.lead}
-									onChange={(v) => {
-										review.lead = v;
-									}}
-								/>
-								<ui.text>Verifier</ui.text>
-								<ui.select
-									label="Verifier"
-									options={options(team)}
-									value={review.verifier}
-									onChange={(v) => {
-										review.verifier = v;
-									}}
-								/>
-							</ui.row>
-							<ui.text tone="muted">
-								Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses its
-								selected provider.
-							</ui.text>
-						</>
 					) : null}
-				</ui.column>
-			) : null}
+				</ui.box>
+				{team.map((p, i) => (
+					<ui.row align="center" gap="s3" key={sid(p)}>
+						{avatar(p, 44, 0, false)}
+						<ui.column style={{ width: "37%", minWidth: 0, media: [{ maxWidth: 415, style: { width: "32%" } }] }}>
+							<ui.text weight={600} maxLines={1}>
+								{p.name}
+							</ui.text>
+							<ui.text tone="muted" size="small" maxLines={2}>
+								{[p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ")}
+							</ui.text>
+						</ui.column>
+						<ui.field
+							placeholder={p.name + " focus (optional)"}
+							grow={1}
+							style={{ minWidth: 0, height: 38, backgroundColor: "hover", borderRadius: "control" }}
+							value={review.focus[i]}
+							onChange={(v) => {
+								review.focus[i] = v;
+							}}
+						/>
+					</ui.row>
+				))}
+				{team.length >= 3 && review.task.length <= 4000 ? (
+					<ui.column gap="s3" style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
+						<ui.checkbox
+							checked={review.auto}
+							label="Verify and combine automatically"
+							onChange={(v) => {
+								review.auto = v;
+							}}
+						/>
+						{review.auto ? (
+							<>
+								<ui.box
+									style={{
+										display: "grid",
+										gridTemplateColumns: 2,
+										gap: 12,
+										media: [{ maxWidth: 310, style: { gridTemplateColumns: 1 } }],
+									}}
+								>
+									{(["lead", "verifier"] as const).map((key) => {
+										const title = key === "lead" ? "Team lead" : "Verifier";
+										return (
+											<ui.column key={key} gap="s2" style={{ minWidth: 0 }}>
+												<ui.text size="small" weight={550}>
+													{title}
+												</ui.text>
+												<ui.select
+													label={title}
+													kind="field"
+													options={options(team)}
+													value={review[key]}
+													onChange={(v) => {
+														review[key] = v;
+													}}
+												/>
+											</ui.column>
+										);
+									})}
+								</ui.box>
+								<ui.text tone="muted">
+									Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses
+									its selected provider.
+								</ui.text>
+							</>
+						) : null}
+					</ui.column>
+				) : null}
+				{team.length === 1 && !review.pictures.length && review.task.length <= 4000 ? (
+					<ui.button kind="secondary" disabled={session.pending} onClick={() => begin(true)}>
+						{"Ask " + team[0].name + " to divide the work"}
+					</ui.button>
+				) : null}
+			</ui.column>
 			<ui.text tone="muted">
 				{(project?.name || "Project") +
 					" · " +
@@ -616,30 +665,12 @@ export function assignment(t: Team) {
 				/>
 			) : null}
 			{team.length > 1 && !review.isolated ? <ui.text tone="amber">Edits in a shared checkout can conflict.</ui.text> : null}
-			{team.length === 1 && !review.pictures.length && review.task.length <= 4000 ? (
-				<ui.button kind="secondary" disabled={session.pending} onClick={() => begin(true)}>
-					{"Ask " + team[0].name + " to divide the work"}
-				</ui.button>
-			) : null}
 			{review.auto && review.lead === review.verifier ? <ui.text tone="red">Choose a different verifier and team lead.</ui.text> : null}
-			<ui.pressable
-				label={team.length === 1 ? "Start thread" : "Start " + team.length + " threads"}
-				disabled={session.pending || (review.auto && review.lead === review.verifier)}
-				onClick={() => begin()}
-				style={{
-					backgroundColor: "accent",
-					borderRadius: "button",
-					height: 38,
-					width: "100%",
-					alignItems: "center",
-					justifyContent: "center",
-					hover: { opacity: 0.9 },
-				}}
-			>
-				<ui.text weight={600} style={{ color: "#ffffff" }}>
-					{team.length === 1 ? "Start thread" : "Start " + team.length + " threads"}
-				</ui.text>
-			</ui.pressable>
+			{accentAction(
+				team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
+				() => begin(),
+				session.pending || (review.auto && review.lead === review.verifier),
+			)}
 		</ui.column>
 	);
 }

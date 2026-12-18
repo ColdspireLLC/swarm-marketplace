@@ -217,6 +217,7 @@ test("native memory editor shares only with the selected project teammates", asy
 	await w.click("Project preferences");
 	await w.type("Confirm release dates.");
 	await w.click("Share with maple");
+	await t.idle();
 	await w.screenshot("Buds-memory");
 	await w.click("Save shared memory", { timeout: 2000 });
 	await w.see("Team memory saved", { timeout: 2000 });
@@ -224,12 +225,48 @@ test("native memory editor shares only with the selected project teammates", asy
 	const shared = JSON.parse(result.stdout);
 	expect(shared.ids.length).toBe(1);
 	expect(shared.text).toBe("Confirm release dates.");
+});
+test("native routines and access reflect saved schedules and notification changes", async (t) => {
+	await seedTeam(t);
+	const th = await t.thread("say ready");
+	const { project } = await th.idle();
+	const team = JSON.parse((await t.run("list")).stdout);
+	Object.assign(team.profiles[0], { checkin: "Weekdays", at: "08:05" });
+	expect((await t.run("save", "--team", JSON.stringify(team))).code).toBe(0);
+	expect((await t.run("routine", "maple", "--project", project, "--task", "Collect product feedback")).code).toBe(0);
+	const w = await t.window();
+	await w.click("Buds");
+	await w.see("Prepare release notes");
 	await w.click("Routines");
-	await w.see("Schedule task");
+	await w.see("Collect product feedback");
 	await w.screenshot("Buds-routines");
+	await w.click("New routine");
+	await w.see("Schedule task");
+	await w.click("What should this Bud do?");
+	await w.type("Find support requests");
+	await w.click("Edit schedule");
+	await w.see("Check-in days");
+	await w.click("Save changes");
+	await w.gone("Check-in days");
+	await w.see("Schedule task");
+	expect(await w.value("What should this Bud do?")).toBe("Find support requests");
+	await w.click("Cancel");
+	await w.gone("Schedule task");
+	await w.click("Stop routine for maple");
+	await w.see("No routines yet");
+	expect(JSON.parse((await t.run("routines")).stdout)).toEqual([]);
 	await w.click("Tools and access");
 	await w.see("Agent providers");
 	await w.screenshot("Buds-access");
+	await w.click("Team notifications");
+	await w.click("Notify when a coordinated request finishes");
+	await t.until(async () => JSON.parse((await t.run("connections")).stdout).notifications === false, {
+		what: "notification preference saved",
+	});
+	await w.click("Agent providers");
+	await w.see("Refresh");
+	await w.click("Slack");
+	await w.see("Add a bot token and channel ID in Buds settings and grant access to slack.com. You can always copy a draft.");
 });
 test("first launch creates only the profile chosen and saved by the user", async (t) => {
 	const list = async () => JSON.parse((await t.run("list")).stdout).profiles;

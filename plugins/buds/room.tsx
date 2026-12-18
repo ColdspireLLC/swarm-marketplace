@@ -349,10 +349,10 @@ function draftAction(label: string, icon: import("swarm").IconName, action: () =
 				hover: { opacity: 0.9 },
 			}}
 		>
-			<ui.text weight={550} style={{ color: "#ffffff", fontSize: 13 }}>
+			<ui.text weight={550} style={{ color: "accentText", fontSize: 13 }}>
 				{label}
 			</ui.text>
-			<ui.icon icon={icon} style={{ color: "#ffffff" }} />
+			<ui.icon icon={icon} style={{ color: "accentText" }} />
 		</ui.pressable>
 	);
 }
