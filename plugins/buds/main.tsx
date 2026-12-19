@@ -39,7 +39,7 @@ export function activate() {
 	registerPictures();
 	registerChanges();
 	registerMemory();
-	ui.overlay({ id: "review", title: "Review request", width: 568, render: () => assignment(read()) });
+	ui.overlay({ id: "review", title: "Review request", width: 570, radius: 18, render: () => assignment(read()) });
 	catalog();
 	beginWork(() => {
 		syncCards();

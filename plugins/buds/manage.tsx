@@ -9,6 +9,7 @@ import { customize, openStudio } from "./customize";
 import { allowedIds } from "./bindings";
 import {
 	accentAction,
+	leadOf,
 	page,
 	heading,
 	entry,
@@ -62,7 +63,7 @@ function sectionTitle(text: string) {
 	);
 }
 function directoryPage(content: Child, compact: boolean, width = 760) {
-	return page(<ui.column style={{ paddingTop: compact ? 0 : 16, gap: 14 }}>{content}</ui.column>, width);
+	return page(<ui.column style={{ paddingTop: compact ? 0 : 21, gap: 14 }}>{content}</ui.column>, width);
 }
 function directoryRow(title: string, detail: string, meta: string, onClick: () => void, portrait: Child, expanded?: boolean) {
 	return (
@@ -72,7 +73,7 @@ function directoryRow(title: string, detail: string, meta: string, onClick: () =
 				onClick={onClick}
 				style={{ width: "100%", borderRadius: "button", padding: 6, hover: { backgroundColor: "hover" } }}
 			>
-				<ui.row gap="s4" align="center" style={{ width: "100%", minHeight: 48 }}>
+				<ui.row gap="s4" align="center" style={{ width: "100%", minHeight: 50 }}>
 					{portrait}
 					<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
 						<ui.text weight={550} maxLines={1} style={{ fontSize: 14 }}>
@@ -116,6 +117,7 @@ let notes: ReturnType<typeof shared> | undefined,
 	playing = true;
 export function manage(view: string, id: string, t: Team, compact: boolean, changed: (t: Team) => void) {
 	const all = t.profiles;
+	const lead = leadOf(t);
 	const open = (id: string) => go("bud/" + id, all.find((p) => p.id === id)?.name);
 	if (!all.length && ["new", "team", "welcome", "memory", "routines", "play"].includes(view))
 		return page(
@@ -159,15 +161,17 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 		case "welcome":
 			return directoryPage(
 				<>
-					<ui.column gap="s4" align="center" style={{ paddingTop: compact ? 12 : 32, paddingBottom: 20 }}>
+					<ui.column gap="s4" align="center" style={{ paddingTop: compact ? 12 : 22, paddingBottom: 24 }}>
 						<ui.row gap="s2" align="end" justify="center" wrap>
-							{all.slice(0, 5).map((p) => avatar(p, compact ? 50 : p.role === "Team lead" ? 112 : 90))}
+							{(lead ? [lead, ...all.filter((q) => q !== lead)] : [])
+								.slice(0, 5)
+								.map((p) => avatar(p, compact ? 50 : p === lead ? 120 : 102))}
 						</ui.row>
 						<ui.text weight={650} style={{ fontSize: 26 }}>
 							Meet your team
 						</ui.text>
 						<ui.text tone="muted" style={{ fontSize: 15 }}>
-							Start with these Buds or choose a specialist for your project.
+							{"Start with " + lead?.name + " or choose a specialist for your project."}
 						</ui.text>
 					</ui.column>
 					<ui.column>
@@ -193,7 +197,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							<ui.icon icon="sliders" tone="muted" />,
 						)}
 					</ui.column>
-					<ui.row>{accentAction("New request", () => go("new"), false, "plus")}</ui.row>
+					<ui.row style={{ marginTop: 12 }}>{accentAction("New request", () => go("new"), false, "arrow-right")}</ui.row>
 				</>,
 				compact,
 				620,
@@ -244,12 +248,17 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						style={{
 							display: "grid",
 							gridTemplateColumns: compact ? 2 : 3,
-							gap: 14,
+							gap: 16,
+							marginTop: compact ? 0 : 10,
 							media: [{ maxWidth: 630, style: { gridTemplateColumns: 2 } }],
 						}}
 					>
 						{all.map((p) => (
-							<ui.column key={sid(p)} align="center" style={{ ...panel, gap: 8, padding: 15, boxShadow: "0 2px 5px #00000006" }}>
+							<ui.column
+								key={sid(p)}
+								align="center"
+								style={{ ...panel, gap: 10, padding: compact ? 12 : 17, borderRadius: 15, boxShadow: "0 2px 5px #00000006" }}
+							>
 								<ui.pressable
 									label={"Edit " + p.name}
 									key={sid(p)}
@@ -259,11 +268,12 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 										borderRadius: "button",
 										flexDirection: "column",
 										alignItems: "center",
-										gap: 5,
-										hover: { backgroundColor: "hover" },
+										gap: 7,
+										hover: { transform: "scale(1.025)" },
+										transition: { duration: 150 },
 									}}
 								>
-									{avatar(p, compact ? 82 : 116, 0, all.length <= 8)}
+									{avatar(p, compact ? 82 : 112, 0, all.length <= 8)}
 									<ui.text weight={600}>{p.name}</ui.text>
 									<ui.text tone="muted" size="small" maxLines={1}>
 										{String(p.role || "Companion")}
@@ -586,7 +596,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 									.join(" · "),
 								edits.has(sid(p)) ? "Edits allowed" : "Ask first",
 								() => open(sid(p)),
-								avatar(p, 40, 0, false),
+								avatar(p, 43, 0, false),
 							),
 						)}
 						{!all.length ? entry("Add Bud", "Set up a teammate", () => go("add"), "plus") : null}
@@ -714,7 +724,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								[p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
 								activityTime(r.updated),
 								() => go("room/" + (r.group || r.thread), label(r)),
-								p ? avatar(p, 40, 0, false) : <ui.icon icon="message" tone="muted" />,
+								p ? avatar(p, 43, 0, false) : <ui.icon icon="message" tone="muted" />,
 							);
 						})}
 					</ui.column>
@@ -736,7 +746,7 @@ function memory(t: Team, dialog: boolean) {
 	const d = notes;
 	return (
 		<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1 }}>
-			<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 8 }}>
+			<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 12, gap: 14 }}>
 				{dialog ? (
 					<>
 						<ui.text tone="muted" size="small">
@@ -842,7 +852,8 @@ export function registerMemory() {
 	ui.overlay({
 		id: "memory",
 		title: "Team memory",
-		width: 496,
+		width: 480,
+		radius: 18,
 		onClose: () => {
 			noteContext = undefined;
 			notes = undefined;

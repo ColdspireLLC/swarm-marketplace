@@ -15,7 +15,7 @@ function draftBody(body: string) {
 	if (parts.length > 32 || parts.some((part) => /^[\s+>#~`-]|^\*\s|^\d+[.)]|[\[\]<>\n]/.test(part)))
 		return <ui.markdown>{body}</ui.markdown>;
 	return (
-		<ui.column style={{ gap: 29 }}>
+		<ui.column style={{ gap: 36 }}>
 			{parts.map((part, i) =>
 				/[*_~`]|https?:/.test(part) ? (
 					<ui.markdown key={i} style={{ fontSize: 15, lineHeight: 1.65 }}>
@@ -30,7 +30,7 @@ function draftBody(body: string) {
 		</ui.column>
 	);
 }
-export function documentView(text: string, subject: string, footer?: Child) {
+export function documentView(text: string, subject: string, footer?: Child, compact = false) {
 	const trimmed = text.trim();
 	const first = trimmed.split("\n", 1)[0];
 	const heading = first.match(/^#{1,3}\s+(.+?)\s*$|^\*\*(.+?)\*\*$/);
@@ -55,7 +55,7 @@ export function documentView(text: string, subject: string, footer?: Child) {
 				) : null}
 				{footer ? (
 					snippet && snippet !== title ? (
-						<ui.text tone="muted" maxLines={2} style={{ fontSize: 14, lineHeight: 1.5 }}>
+						<ui.text tone="muted" maxLines={compact ? 3 : 2} style={{ fontSize: 14, lineHeight: 1.5 }}>
 							{snippet}
 						</ui.text>
 					) : null

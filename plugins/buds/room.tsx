@@ -111,14 +111,15 @@ export function registerChanges() {
 	ui.overlay({
 		id: "changes",
 		title: "Changes since thread start",
-		width: 630,
+		width: 480,
+		radius: 20,
 		onClose: () => {
 			if (current) current.diff = undefined;
 		},
 		render: () => {
 			const diff = current?.diff;
 			return diff ? (
-				<ui.column gap="s3" style={{ minHeight: 0, paddingTop: 10, overflowY: "auto" }}>
+				<ui.column gap="s3" style={{ minHeight: 0, padding: 8, paddingTop: 14, gap: 20, overflowY: "auto" }}>
 					<ui.text tone="muted" selectable>
 						{diff.path}
 					</ui.text>
@@ -126,6 +127,7 @@ export function registerChanges() {
 					{diff.cut ? <ui.text tone="muted">Open the thread for the full diff.</ui.text> : null}
 					<ui.button
 						kind="secondary"
+						style={{ width: "100%", height: 36 }}
 						onClick={() => {
 							ui.hideOverlay("changes");
 							ui.openThread(diff.thread);
@@ -203,7 +205,18 @@ export function roomHead(id: string, compact: boolean, title: string) {
 			) : s && first ? (
 				<>
 					{!compact ? (
-						<ui.row align="center" gap="s2" style={{ media: [{ maxWidth: 495, style: { display: "none" } }] }}>
+						<ui.row
+							align="center"
+							gap="s2"
+							style={{
+								padding: 5,
+								paddingLeft: 8,
+								paddingRight: 8,
+								borderRadius: 6,
+								backgroundColor: status === "accent" ? "accentSoft" : status === "green" ? "greenSoft" : "transparent",
+								media: [{ maxWidth: 495, style: { display: "none" } }],
+							}}
+						>
 							<ui.box style={{ width: 7, height: 7, borderRadius: "full", backgroundColor: status }} />
 							<ui.text size="small" tone={status}>
 								{stage}
@@ -248,7 +261,7 @@ export function roomHead(id: string, compact: boolean, title: string) {
 	);
 }
 
-function prose(s: Room, key: string, text: string) {
+function prose(s: Room, key: string, text: string, compact: boolean) {
 	let fence = "";
 	const lines = text.split("\n"),
 		tasks = lines.map((line) => {
@@ -263,7 +276,13 @@ function prose(s: Room, key: string, text: string) {
 		let count = 0,
 			part: string[] = [];
 		const flush = () => {
-			if (part.length) content.push(<ui.markdown>{part.join("\n")}</ui.markdown>);
+			const markdown = part.join("\n").trim();
+			if (markdown)
+				content.push(
+					<ui.box style={{ paddingTop: 6, paddingBottom: 6 }}>
+						<ui.markdown style={{ fontSize: 15, lineHeight: 1.55 }}>{markdown}</ui.markdown>
+					</ui.box>,
+				);
 			part = [];
 		};
 		for (const [i, line] of lines.entries()) {
@@ -279,6 +298,7 @@ function prose(s: Room, key: string, text: string) {
 			content.push(
 				<ui.checkbox
 					key={k}
+					style={{ minHeight: 22, textDecoration: checked ? "line-through" : "none" }}
 					tooltip="Only in this window"
 					checked={checked}
 					label={match[2]}
@@ -290,10 +310,19 @@ function prose(s: Room, key: string, text: string) {
 			);
 		}
 		flush();
-		content.unshift(<ui.meter label="Tasks" amount={count / total} text={count + " of " + total + " tasks complete"} />);
+		content.unshift(
+			<ui.row align="center" gap="s3">
+				<ui.box style={{ width: 110, borderRadius: 3, height: 5, overflow: "hidden", backgroundColor: "border" }}>
+					<ui.box
+						style={{ width: `${(100 * count) / total}%`, height: 5, backgroundColor: "accent", transition: { duration: 160, size: true } }}
+					/>
+				</ui.box>
+				<ui.text tone="muted">{count + " of " + total + " tasks complete"}</ui.text>
+			</ui.row>,
+		);
 	} else if (!/[#*_~\[\]`<>]|^\s*(?:[-+>]|\d+[.)])\s|https?:/m.test(text))
 		content.push(
-			<ui.text selectable style={{ fontSize: 15, lineHeight: 1.5 }}>
+			<ui.text selectable style={{ fontSize: compact ? 14 : 15, lineHeight: 1.5 }}>
 				{text}
 			</ui.text>,
 		);
@@ -466,7 +495,7 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 				</ui.column>
 			</ui.column>
 			{!compact ? <ui.box style={{ width: 1, backgroundColor: "edge", media: [{ maxWidth: 815, style: { display: "none" } }] }} /> : null}
-			<ui.column style={{ width: compact ? "100%" : 316, padding: 22, paddingTop: 30, gap: 14, minHeight: 0, media: narrow }}>
+			<ui.column style={{ width: compact ? "100%" : 316, padding: 22, paddingTop: 26, gap: 14, minHeight: 0, media: narrow }}>
 				<ui.column style={{ gap: 20, flex: compact ? undefined : 1, overflowY: compact ? "visible" : "auto", minHeight: 0, media: narrow }}>
 					<ui.text style={{ fontSize: 15 }} weight={600}>
 						Destination
@@ -652,6 +681,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				</ui.text>
 				{draftAction("Review draft", "arrow-right", () => reviewDraft(r))}
 			</>,
+			compact,
 		);
 	const collapse = lead && lead.leadThread === lead.thread && completed.length === rows.length && !s.expand;
 	const foldedDraft =
@@ -691,7 +721,14 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			posts.push(
 				<ui.row justify="end">
 					<ui.box
-						style={{ maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 10, paddingBottom: 10 }}
+						style={{
+							maxWidth: compact ? "90%" : "80%",
+							borderRadius: 17,
+							backgroundColor: "accentSoft",
+							padding: 14,
+							paddingTop: 10,
+							paddingBottom: 10,
+						}}
 					>
 						{"imageCount" in m && m.imageCount ? (
 							<ui.row align="center" gap="s1">
@@ -701,7 +738,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								</ui.text>
 							</ui.row>
 						) : null}
-						<ui.text style={{ fontSize: 15, lineHeight: 1.5 }} selectable>
+						<ui.text style={{ fontSize: compact ? 14 : 15, lineHeight: 1.5 }} selectable>
 							{m.text}
 						</ui.text>
 					</ui.box>
@@ -719,7 +756,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				continue;
 			}
 			posts.push(
-				<ui.row align="start" style={{ gap: 12 }}>
+				<ui.row align="start" style={{ gap: compact ? 9 : 12 }}>
 					{p ? avatar(p, 34, 0, false) : null}
 					<ui.column gap="s3" style={{ minWidth: 0, flex: 1 }}>
 						<ui.row align="center" style={{ gap: 10 }}>
@@ -737,7 +774,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								{m.text.slice(0, 340)}
 							</ui.text>
 						) : (
-							prose(s, key, m.text)
+							prose(s, key, m.text, compact)
 						)}
 						{brief || doc ? (
 							<ui.button
@@ -750,10 +787,12 @@ export function room(id: string, t: Team, compact: boolean): Child {
 								{s.full === key ? "Show less" : "Show full reply"}
 							</ui.button>
 						) : null}
-						{doc && s.full === key ? prose(s, key, m.text) : null}
-						{last && r === lead && foldedDraft ? <ui.box style={{ paddingTop: 14 }}>{card(foldedDraft)}</ui.box> : null}
+						{doc && s.full === key ? prose(s, key, m.text, compact) : null}
+						{last && r === lead && foldedDraft ? (
+							<ui.box style={{ paddingTop: compact ? 8 : 14, marginLeft: compact ? -43 : 0 }}>{card(foldedDraft)}</ui.box>
+						) : null}
 						{last || !collapse ? (
-							<ui.row gap="s2" align="center" wrap>
+							<ui.row gap="s2" align="center" wrap style={{ marginLeft: compact && last && r === lead && foldedDraft ? -43 : 0 }}>
 								<ui.iconButton icon="copy" label="Copy reply" onClick={() => ui.copy(m.text)} />
 								<ui.iconButton
 									icon="undo"
@@ -873,7 +912,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				{peers.map((r) => (find(r) ? avatar(find(r)!, 21, 0, false) : null))}
 			</ui.row>,
 		);
-	for (const r of people) {
+	for (const r of people.slice().sort(assignmentOrder)) {
 		const p = find(r),
 			plan = r.proposal;
 		if (plan)
@@ -895,10 +934,17 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			);
 		if (r.running && p)
 			posts.push(
-				<ui.row align="center" gap="s3" wrap>
-					{avatar(p, 43, r.mode || 2)}
+				<ui.row key={"working-" + r.thread} align="center" gap="s3" wrap>
+					{avatar(p, 37, r.mode || 2)}
 					<ui.column gap="s1">
-						<ui.text weight={600}>{p.name}</ui.text>
+						<ui.row align="center" gap="s2">
+							<ui.text weight={600} style={{ fontSize: 15 }}>
+								{p.name}
+							</ui.text>
+							<ui.text tone="muted" size="small">
+								{clockTime(new Date(r.updated).toISOString())}
+							</ui.text>
+						</ui.row>
 						<ui.row align="center" gap="s2">
 							<ui.text tone={r.mode === 6 ? "amber" : "accent"}>{r.label || "Working"}</ui.text>
 							{r.mode !== 6 ? <ui.spinner /> : null}
@@ -973,22 +1019,22 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }}
 						/>
 						<ui.pressable label={"Open " + name(captain) + " thread"} onClick={() => ui.openThread(captain.thread)}>
-							{avatar(find(captain)!, 62, captain.running ? captain.mode : 0, captain.running)}
+							{avatar(find(captain)!, 64, captain.running ? captain.mode : 0, captain.running)}
 						</ui.pressable>
 						<ui.text weight={550} size="small" maxLines={1}>
 							{name(captain)}
 						</ui.text>
-						{peers.length ? <ui.box style={{ width: 1, height: 21, backgroundColor: "borderStrong" }} /> : null}
+						{peers.length ? <ui.box style={{ width: 1, height: 18, backgroundColor: "borderStrong" }} /> : null}
 						{peers.length > 1 ? (
 							<ui.box style={{ height: 1, width: `${100 - 100 / peers.length}%`, backgroundColor: "borderStrong" }} />
 						) : null}
 						<ui.row style={{ width: "100%" }}>
 							{peers.map((q) => (
 								<ui.column key={q.thread} align="center" style={{ flex: 1, minWidth: 0 }}>
-									<ui.box style={{ width: 1, height: 21, backgroundColor: "borderStrong" }} />
+									<ui.box style={{ width: 1, height: 18, backgroundColor: "borderStrong" }} />
 									{find(q) ? (
 										<ui.pressable label={"Open " + name(q) + " thread"} onClick={() => ui.openThread(q.thread)}>
-											{avatar(find(q)!, 41, q.running ? q.mode : 0, q.running)}
+											{avatar(find(q)!, 43, q.running ? q.mode : 0, q.running)}
 										</ui.pressable>
 									) : null}
 									<ui.text maxLines={1} size="small">
@@ -1083,7 +1129,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				</>
 			) : null}
 			{running && first.group ? (
-				<ui.button kind="danger" onClick={() => stop(id, true)}>
+				<ui.button kind="danger" style={{ width: "100%", height: 36 }} onClick={() => stop(id, true)}>
 					Stop all
 				</ui.button>
 			) : null}
@@ -1161,8 +1207,17 @@ export function room(id: string, t: Team, compact: boolean): Child {
 							media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : undefined,
 						}}
 					>
-						<ui.column style={{ flex: 1, overflowY: "auto", padding: 20, paddingTop: 26, minHeight: 0, alignItems: "center" }}>
-							<ui.column style={{ width: "100%", maxWidth: 704, gap: 24 }}>
+						<ui.column
+							style={{
+								flex: 1,
+								overflowY: "auto",
+								padding: compact ? 16 : 20,
+								paddingTop: compact ? 16 : 26,
+								minHeight: 0,
+								alignItems: "center",
+							}}
+						>
+							<ui.column style={{ width: "100%", maxWidth: 704, gap: compact ? 16 : 24 }}>
 								{rows.some((r) => !available(r) || r.earlier || r.limited) ? (
 									<ui.text tone="muted">Showing recent work. Open the original threads for full history.</ui.text>
 								) : null}
@@ -1246,10 +1301,14 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									</ui.row>
 								) : null}
 								<ui.row align="center" gap="s1">
-									<ui.row align="center" style={{ backgroundColor: "hover", paddingLeft: 6, borderRadius: 18, maxWidth: "55%" }}>
-										{recipientProfile ? avatar(recipientProfile, 30, 0, false) : null}
+									<ui.row
+										align="center"
+										style={{ backgroundColor: "hover", paddingLeft: 8, paddingRight: 4, borderRadius: 18, maxWidth: "55%" }}
+									>
+										{recipientProfile ? avatar(recipientProfile, 32, 0, false) : null}
 										<ui.select
 											label="Recipient"
+											style={{ fontSize: 14, fontWeight: 600 }}
 											value={s.target}
 											options={[
 												...people.map((r) => ({ value: r.thread, label: name(r) })),

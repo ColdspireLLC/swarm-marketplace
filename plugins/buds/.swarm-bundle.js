@@ -2039,7 +2039,7 @@ function painter() {
         const origins = c.pose.shoulders ??= {};
         origins[layer] = round2((x + a * side2 * 80 + d * 32) / 3.1) + "% " + round2((y + b * side2 * 80 + e * 32) / 3.1) + "%";
       }
-      const rest = c.split ? -0.3 : -0.3 + 0.13 * sin(3 * t + side2);
+      const rest = -0.3 + 0.13 * sin(3 * t + side2);
       const angle = rest + (1.17 - rest) * reach;
       local(side2 * (80 - 30 * reach), 32 + 2 * reach, side2 * angle, side2, 1, () => {
         if (front && !c.split) c.globalAlpha *= depth;
@@ -2085,9 +2085,9 @@ function painter() {
       return;
     }
     if (!neutral) tail(p);
-    if (i === 21 && !c.split) {
+    if (i === 21) {
       flippers(q.color, false);
-      c.layer("seal");
+      c.layer(c.split ? "body" : "seal");
     }
     const natural = !p.crest || p.crest === "Natural";
     if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
@@ -2139,7 +2139,7 @@ function painter() {
         () => accessory(p, top, w, bottom)
       );
     }
-    if (i === 21) flippers(q.color, true);
+    if (i === 21 && !c.split) flippers(q.color, true);
   }
   function idea(amount, light, tall) {
     const rise = ease((amount - 0.06) / 0.84);
@@ -2316,7 +2316,7 @@ function painter() {
 var draw = painter();
 
 // artwork.txt
-var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "16pnhft": "artwork/21-leftFlipper.png",\n  "x88auk": "artwork/21-rightFlipper.png",\n  "tile21": "artwork/21-tile.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "Winter": "artwork/Winter-tile.png"\n}\n';
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "Winter": "artwork/Winter-tile.png"\n}\n';
 
 // presets.txt
 var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
@@ -2404,14 +2404,22 @@ function sway(from, to, duration) {
     easing: "ease-in-out"
   };
 }
-var rhythms = {
-  Playful: [1.18, 5, 0.038],
-  Sleepy: [0.7, 2, 0.016],
-  Focused: [0.96, 1, 0.012],
-  Curious: [1, 3, 0.024],
-  Calm: [0.84, 2, 0.018],
-  Mischievous: [1.1, 5, 0.026]
-};
+var tempos = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
+function wave(rate, sample, delay = 0) {
+  const keyframes = {};
+  for (let i = 0; i <= 12; i++) {
+    const at = i === 0 ? "from" : i === 12 ? "to" : `${Math.round(i * 1e4 / 12) / 100}%`;
+    keyframes[at] = { transform: sample(i % 12 * Math.PI / 6) };
+  }
+  return {
+    keyframes,
+    duration: Math.round(2e3 * Math.PI / rate),
+    delay,
+    pauseWhenHidden: enhancedUI || void 0,
+    iterationCount: "infinite",
+    easing: "linear"
+  };
+}
 function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
   if (!motion && !mode && size < 54) {
     const src = portraitMark(p);
@@ -2425,19 +2433,28 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
       }
     );
   }
-  const layers = picture2(p, mode, size >= 54 || motion && size >= 42);
+  const layers = picture2(p, mode, size >= 54 || motion && size >= 37);
   const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
-  const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;
-  const pace = Number(p.speed || 1) * speed * (0.94 + seed % 13 / 100);
-  const reach = Math.max(1, Math.round(size * bob));
+  const temper = String(p.temper || "Curious");
+  const speed = tempos[temper] || 1, curious = temper === "Curious";
+  const pace = Number(p.speed || 1) * speed;
+  const reach = temper === "Playful" ? 10 : 4;
+  const delay = size >= 245 ? 0 : seed % 470;
+  const open2 = { transform: "scaleY(1)" }, closed = { transform: "scaleY(.065)" };
   const blink = {
     keyframes: {
-      from: { transform: "scaleY(1)" },
-      "92%": { transform: "scaleY(1)" },
-      "96%": { transform: "scaleY(0.08)" },
-      to: { transform: "scaleY(1)" }
+      from: open2,
+      "20%": open2,
+      "21.83%": closed,
+      "23.5%": open2,
+      ...curious ? { "25.66%": { transform: "scaleY(.1)" }, "27%": open2 } : {},
+      "70%": open2,
+      "71.83%": closed,
+      "73.5%": open2,
+      to: open2
     },
-    duration: Math.round((3060 + seed) / pace),
+    duration: Math.round(7560 / pace),
+    delay,
     pauseWhenHidden: enhancedUI || void 0,
     iterationCount: "infinite"
   };
@@ -2453,7 +2470,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
       const side2 = layer === "leftFlipper" ? -1 : 1;
       return {
         transformOrigin: pose?.shoulders?.[layer],
-        animation: sway("rotate(" + -side2 * 12 + "deg)", "rotate(" + side2 * 14 + "deg)", 800 / pace)
+        animation: mode === 3 ? sway("rotate(0deg)", "rotate(" + -side2 * 23 + "deg)", 370 / pace) : wave(3 * pace, (t) => "rotate(" + deg(0.13 * side2 * (Math.sin(t + side2) - Math.sin(side2))) + ")", delay)
       };
     }
     if (layer === "cue") {
@@ -2467,17 +2484,20 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
         animation: sway("scale(0.88) rotate(-5deg)", "scale(1.06) rotate(4deg)", 610 / pace)
       };
     }
-    if (layer === "eyes" && mode !== 7) return { transformOrigin: "50% 48%", animation: blink };
+    if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
+      const y = p.shape === 14 ? -24 : p.shape === 5 ? -17 : p.shape === 18 ? 6 : p.extra === 3 || p.extra === 8 ? 9 : -7;
+      return { transformOrigin: "50% " + (50 + y / 3.1).toFixed(2) + "%", animation: blink };
+    }
     if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
     return {};
   }
   const frame = { width: size, height: size, media };
   const fill = { ...frame, position: "absolute", left: 0, top: 0 };
-  const move = motion ? { spring: { duration: 320, bounce: 0.06 } } : void 0;
+  const move = motion ? { duration: mode === 7 ? 1100 : mode === 2 ? 600 : 420, ease: "inOut" } : void 0;
   const px = (v) => Number((v * size / 310).toFixed(2)) + "px";
   const deg = (v) => Number((v * 180 / Math.PI).toFixed(2)) + "deg";
   const transform = pose ? `translate(${px(pose.x)},${px(pose.y)}) rotate(${deg(pose.angle)}) scale(${pose.sx.toFixed(3)},${pose.sy.toFixed(3)})` : void 0;
-  function layerView([layer, src, , source]) {
+  function layerView([layer, src, , source], front = false) {
     const eyes = layer === "eyes", face2 = eyes || layer === "face" || layer === "outfit", collar = layer === "collar";
     const arm = layer.endsWith("Flipper") ? layer === "leftFlipper" ? -1 : 1 : 0;
     const follow2 = motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face2 ? 0.027 : collar ? 0.012 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
@@ -2503,52 +2523,82 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
         },
         layer === "cue" ? "cue-" + mode : layer
       );
-    const { turn, tilt: tilt2 } = pose;
+    const { turn, tilt } = pose;
     let gaze;
     if (motion && face2 && mode !== 7) {
-      const side2 = neighbor || (seed % 2 ? 1 : -1);
-      const end = { transform: "translateX(0px) scaleX(1)" };
-      const glance = { transform: "translateX(" + px(side2 * (eyes ? 11 : 8)) + ") scaleX(.97)" };
-      if (mode === 0)
+      if (mode === 2) {
+        gaze = wave(2.25 * pace, (t) => {
+          const glance = (1 - Math.cos(t)) * 0.5;
+          return "translate(" + px(-10 * glance) + "," + px(7 * glance) + ")";
+        });
+      } else if (mode === 0 && !neighbor) {
+        const yaw = curious || p.shape === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18;
+        const faceAt = (v) => "translateX(" + px(28 * v) + ") rotate(" + deg(0.08 * v) + ") scaleX(" + Math.cos(v * 0.84).toFixed(3) + ")";
+        gaze = wave(1.56 * pace, (t) => faceAt(yaw * Math.sin(t)), delay);
+      } else if (mode === 0) {
+        const end = { transform: "translateX(0px) scaleX(1)" };
+        const glance = { transform: "translateX(" + px(neighbor * (eyes ? 11 : 8)) + ") scaleX(.97)" };
         gaze = {
           keyframes: { from: end, "71%": end, "76%": glance, "84%": glance, "92%": end, to: end },
-          duration: neighbor ? 10900 : Math.round((9700 + seed * 2) / pace),
+          duration: 10900,
           pauseWhenHidden: enhancedUI || void 0,
           iterationCount: "infinite",
           easing: "ease-in-out"
         };
-      else if (eyes && [4, 5, 8, 9].includes(mode))
+      } else if (eyes && [4, 5, 8, 9].includes(mode))
         gaze = sway("translateX(" + px(-4) + ")", "translateX(" + px(4) + ")", (mode === 5 ? 370 : 820) / pace);
     }
-    const shift = arm ? `rotate(${mode === 3 ? arm * 84 : 0}deg) translate(${px(mode === 3 ? -arm * 32 : 0)},${px(mode === 3 ? 8 : 0)})` : `translate(${px(turn * (collar ? 10 : 28))},${px(tilt2 * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt2 * 0.55).toFixed(3)})`;
+    const liftArm = arm && mode === 3;
+    const shift = arm ? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})` : `translate(${px(turn * (collar ? 10 : 28))},${px(tilt * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt * 0.55).toFixed(3)})`;
     return /* @__PURE__ */ jsx2(
       ui6.box,
       {
         style: {
           ...fill,
+          ...front ? { opacity: mode === 3 ? 1 : 0 } : {},
           transform: shift,
           transformOrigin: arm ? pose.shoulders?.[layer] : "50% 50%",
-          transition: arm && motion ? { duration: 380, ease: "inOut" } : move
+          transition: move
         },
         children: /* @__PURE__ */ jsx2(ui6.box, { parallax: follow2 || void 0, style: gaze ? { ...fill, animation: gaze } : fill, children: image })
       },
-      layer
+      front ? layer + "Front" : layer
     );
   }
+  const rotation = curious ? 0.15 : 0.055;
+  const body = layers.filter(([k]) => k !== "cue");
+  const arms = body.filter(([k]) => k.endsWith("Flipper"));
   return /* @__PURE__ */ jsxs2(
     ui6.box,
     {
       style: {
-        width: size,
-        height: size,
-        media,
+        ...frame,
         flexShrink: 0,
         position: "relative",
-        animation: motion ? sway("translateY(1px) rotate(-" + tilt + "deg)", "translateY(-" + reach + "px) rotate(" + tilt + "deg)", 1190 / pace) : void 0
+        animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : void 0
       },
       children: [
-        /* @__PURE__ */ jsx2(ui6.box, { style: { ...fill, transform, transition: move }, children: layers.filter(([k]) => k !== "cue").map(layerView) }),
-        layers.filter(([k]) => k === "cue").map(layerView)
+        /* @__PURE__ */ jsx2(
+          ui6.box,
+          {
+            style: {
+              ...fill,
+              animation: motion ? wave(
+                2.65 * pace,
+                (t) => {
+                  const bob = Math.sin(t);
+                  return "translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")";
+                },
+                delay
+              ) : void 0
+            },
+            children: /* @__PURE__ */ jsxs2(ui6.box, { style: { ...fill, transform, transition: move }, children: [
+              body.map((v) => layerView(v)),
+              arms.map((v) => layerView(v, true))
+            ] })
+          }
+        ),
+        layers.filter(([k]) => k === "cue").map((v) => layerView(v))
       ]
     }
   );
@@ -3062,7 +3112,7 @@ function page(content, width = 740) {
 }
 function heading(title, right) {
   return /* @__PURE__ */ jsxs5(ui9.row, { gap: "s2", align: "center", wrap: true, children: [
-    /* @__PURE__ */ jsx5(ui9.text, { weight: 600, style: { fontSize: 24 }, children: title }),
+    /* @__PURE__ */ jsx5(ui9.text, { weight: 600, style: { fontSize: 24, letterSpacing: "-.025em" }, children: title }),
     /* @__PURE__ */ jsx5(ui9.spacer, {}),
     right
   ] });
@@ -3286,7 +3336,11 @@ function prepare(t, ids, task2, focus, project = session.project, separate, pict
 }
 function started(result) {
   if (result.warning) ui9.toast(result.warning);
-  if (result.threads.length) go("room/" + result.threads[0], "Conversation", true);
+  const [thread] = result.threads;
+  if (thread) {
+    const item = history().find((j) => j.thread === thread || j.group === thread);
+    go("room/" + thread, item ? label(item).split("\n")[0] : "Conversation", true);
+  }
 }
 function sendButton(label2, submit, disabled = false) {
   return /* @__PURE__ */ jsx5(
@@ -3345,16 +3399,23 @@ function home(t, compact) {
         {
           align: "center",
           gap: "s3",
-          style: { paddingTop: compact ? 8 : 102, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] },
+          style: { paddingTop: compact ? 8 : 108, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] },
           children: [
             /* @__PURE__ */ jsx5(ui9.row, { align: "end", justify: "center", gap: "s1", wrap: true, children: others.map((p, i) => /* @__PURE__ */ jsx5(ui9.pressable, { label: "Select " + p.name, tooltip: p.name + " · " + p.role, onClick: () => toggle(p), children: avatar(
               p,
-              p === lead ? compact ? 68 : 126 : compact ? 49 : 96,
+              p === lead ? compact ? 68 : 132 : compact ? 49 : 100,
               tagged.includes(sid(p)) ? 1 : picked.includes(sid(p)) && (draft.ids.length || draft.task.trim()) ? 12 : 0,
               true,
               i < others.indexOf(lead) ? 1 : -1
             ) }, sid(p))) }),
-            /* @__PURE__ */ jsx5(ui9.text, { weight: 650, style: { fontSize: compact ? 22 : 26, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }, children: "What should we work on?" }),
+            /* @__PURE__ */ jsx5(
+              ui9.text,
+              {
+                weight: 650,
+                style: { fontSize: compact ? 22 : 26, letterSpacing: "-.025em", media: [{ maxWidth: 500, style: { fontSize: 21 } }] },
+                children: "What should we work on?"
+              }
+            ),
             /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", style: { fontSize: 15 }, children: all.length > 1 ? lead.name + " can split up the work and bring it together." : "Send a task to " + lead.name + " or add a teammate to work together." })
           ]
         }
@@ -3494,11 +3555,11 @@ function assignment(t) {
     review2.pictures = [];
     started(result);
   });
-  return /* @__PURE__ */ jsxs5(ui9.column, { style: { gap: 10, flexShrink: 1, minHeight: 0 }, children: [
+  return /* @__PURE__ */ jsxs5(ui9.column, { style: { gap: 14, flexShrink: 1, minHeight: 0 }, children: [
     /* @__PURE__ */ jsxs5(
       ui9.column,
       {
-        style: { paddingTop: 6, gap: 10, overflowY: "auto", flexShrink: 1, minHeight: 0, media: [{ maxWidth: 420, style: { gap: 8 } }] },
+        style: { paddingTop: 12, gap: 14, overflowY: "auto", flexShrink: 1, minHeight: 0, media: [{ maxWidth: 420, style: { gap: 8 } }] },
         children: [
           /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: "Check each assignment before starting work." }),
           /* @__PURE__ */ jsxs5(ui9.box, { style: { ...panel2, backgroundColor: "hover", borderWidth: 0 }, children: [
@@ -3517,7 +3578,7 @@ function assignment(t) {
               {
                 placeholder: p.name + " focus (optional)",
                 grow: 1,
-                style: { minWidth: 0, height: 38, backgroundColor: "hover", borderRadius: "control" },
+                style: { minWidth: 0, height: 40, backgroundColor: "hover", borderRadius: "control" },
                 value: review2.focus[i],
                 onChange: (v) => {
                   review2.focus[i] = v;
@@ -3629,6 +3690,7 @@ var states = [
   "Relieved",
   "Confused"
 ];
+var cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
 var lookKeys = [.../* @__PURE__ */ new Set([...spec2.look, ...Object.keys(spec2.appearance)])];
 var editor = {
   id: "",
@@ -3668,9 +3730,7 @@ var palette = [
   "#4668ff",
   "#ffad18",
   "#252538",
-  "#a76440",
-  "#d5894c",
-  "#fff0c9"
+  "#a76440"
 ];
 function tileStyle(selected) {
   return {
@@ -3679,7 +3739,7 @@ function tileStyle(selected) {
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 20,
-    backgroundColor: selected ? "selected" : "transparent",
+    backgroundColor: selected ? "color-mix(in srgb, text 7%, bg)" : "transparent",
     hover: selected ? void 0 : { backgroundColor: "hover" },
     transition: { colors: true, duration: 140 }
   };
@@ -3741,10 +3801,12 @@ function openStudio(t, id, keepDraft = false, tab = "Appearance") {
   ui10.showOverlay("studio");
 }
 function registerStudio(changed3) {
+  ui10.font({ family: "Studio Heading", src: "fonts/DejaVuSans-Bold.ttf" });
   ui10.overlay({
     id: "studio",
     title: "Customize your bot",
     width: 1120,
+    radius: 28,
     bare: true,
     onClose: () => closeStudio(true),
     render: ({ args }) => studioID ? customize(read(), studioID, args.compact === "1", changed3, void 0, "studio") : null
@@ -3757,7 +3819,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
   const e = editor;
   if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
   const p = e.p;
-  const mode = e.tab === "Motion" && e.cycle && !e.paused ? (e.mode + Math.floor((ui10.now(2e3) - e.start) / 2e3)) % states.length : e.mode;
+  const mode = e.tab === "Motion" && e.cycle && !e.paused ? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui10.now(2e3) - e.start) / 2e3))) % cycleOrder.length] : e.mode;
   function commit(profiles) {
     const saved = write({ revision: e.rev, profiles });
     if (studio) {
@@ -3951,25 +4013,98 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
       Object.assign(p, q);
     }
   }
-  function browse(title, values, count, first2) {
+  function browse(title, values, count, peek, first2) {
     const total = Math.ceil(values.length / count), index = e.pages[title] || 0;
+    const next = (index + 1) * count;
     const step = (d) => {
-      e.pages[title] = (index + d + total) % total;
+      e.pages[title] = Math.min(total - 1, Math.max(0, index + d));
     };
-    return /* @__PURE__ */ jsxs6(ui10.column, { gap: "s3", children: [
-      /* @__PURE__ */ jsxs6(ui10.row, { align: "center", children: [
-        /* @__PURE__ */ jsx6(ui10.text, { weight: 500, style: { fontSize: 18 }, children: title }),
+    return /* @__PURE__ */ jsxs6(ui10.column, { style: { gap: 9 }, children: [
+      /* @__PURE__ */ jsxs6(ui10.row, { align: "center", style: { height: 30, paddingRight: compact ? 0 : 28 }, children: [
+        /* @__PURE__ */ jsx6(ui10.text, { weight: 400, style: { fontSize: 18, letterSpacing: "-.025em" }, children: title }),
         /* @__PURE__ */ jsx6(ui10.spacer, {}),
-        total > 1 ? /* @__PURE__ */ jsxs6(Fragment2, { children: [
-          /* @__PURE__ */ jsx6(ui10.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "chevron-right", label: "Previous " + title, onClick: () => step(-1) }) }),
-          /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "chevron-right", label: "Next " + title, onClick: () => step(1) })
-        ] }) : null
+        /* @__PURE__ */ jsx6(ui10.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx6(
+          ui10.iconButton,
+          {
+            icon: "chevron-right",
+            disabled: !index,
+            label: "Previous " + title,
+            onClick: () => step(-1),
+            style: { width: 36 }
+          }
+        ) }),
+        /* @__PURE__ */ jsx6(
+          ui10.iconButton,
+          {
+            icon: "chevron-right",
+            disabled: index === total - 1,
+            label: "Next " + title,
+            onClick: () => step(1),
+            style: { width: 36 }
+          }
+        )
       ] }),
-      /* @__PURE__ */ jsxs6(ui10.row, { align: "center", justify: "between", gap: "s1", children: [
-        first2,
-        values.slice(index * count, index * count + count).map((render) => render())
+      /* @__PURE__ */ jsxs6(ui10.box, { style: { overflow: "hidden", position: "relative" }, children: [
+        /* @__PURE__ */ jsxs6(ui10.row, { align: "center", style: { gap: 8, width: "92%", media: [{ maxWidth: 1050, style: { width: "100%", gap: 4 } }] }, children: [
+          first2,
+          values.slice(index * count, next).map((render) => render()),
+          Array.from({ length: Math.max(0, next - values.length) }, (_, i) => /* @__PURE__ */ jsx6(ui10.box, { style: { flex: 1 } }, "space" + i))
+        ] }),
+        next < values.length ? /* @__PURE__ */ jsxs6(
+          ui10.box,
+          {
+            style: {
+              position: "absolute",
+              left: "93%",
+              top: 0,
+              bottom: 0,
+              width: "17.4%",
+              alignItems: "center",
+              justifyContent: "center",
+              pointerEvents: "none",
+              media: [{ maxWidth: 1050, style: { display: "none" } }]
+            },
+            children: [
+              peek(next),
+              /* @__PURE__ */ jsx6(
+                ui10.box,
+                {
+                  style: {
+                    position: "absolute",
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: "41%",
+                    backgroundImage: "linear-gradient(to right, transparent, bg)"
+                  }
+                }
+              )
+            ]
+          }
+        ) : null
       ] })
     ] }, title);
+  }
+  function ring(c) {
+    return /* @__PURE__ */ jsx6(
+      ui10.box,
+      {
+        style: {
+          height: 85,
+          width: 85,
+          borderRadius: "full",
+          borderWidth: 25,
+          borderColor: c,
+          alignItems: "center",
+          justifyContent: "center",
+          media: [
+            { maxWidth: 1050, style: { height: 70, width: 70, borderWidth: 21 } },
+            { maxWidth: 920, style: { height: 54, width: 54, borderWidth: 16 } },
+            { maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } }
+          ]
+        }
+      }
+    );
   }
   function tile(name, look, selected, apply, preset = "", large = false, part = "") {
     return /* @__PURE__ */ jsx6(
@@ -3980,7 +4115,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
         checked: selected,
         tooltip: name,
         onClick: apply,
-        style: { ...tileStyle(selected), padding: 2 },
+        style: { ...tileStyle(selected), padding: large ? 2 : 0 },
         children: thumbnail(look, large, preset, part)
       },
       name
@@ -3994,7 +4129,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
         (q) => () => tile(
           [...labels.shape, ...labels.pet][q.shape],
           { ...p, ...q },
-          p.shape === q.shape,
+          Object.keys(q).every((k) => p[k] === q[k]),
           () => {
             record();
             Object.assign(p, q);
@@ -4003,6 +4138,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
         )
       ),
       4,
+      (i) => thumbnail(group[i], false, "tile" + group[i].shape),
       /* @__PURE__ */ jsx6(
         ui10.pressable,
         {
@@ -4022,8 +4158,8 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
               style: {
                 backgroundColor: "hover",
                 borderRadius: "full",
-                width: 78,
-                height: 78,
+                width: 85,
+                height: 85,
                 media: [
                   { maxWidth: 965, style: { width: 54, height: 54 } },
                   { maxWidth: 380, style: { width: 38, height: 38 } }
@@ -4032,7 +4168,21 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
                 justifyContent: "center",
                 hover: { backgroundColor: "selected" }
               },
-              children: /* @__PURE__ */ jsx6(ui10.icon, { icon: pets ? "sparkle" : "wand", size: "md" })
+              children: /* @__PURE__ */ jsx6(
+                ui10.icon,
+                {
+                  icon: pets ? "sparkle" : "wand",
+                  style: {
+                    width: 33,
+                    height: 33,
+                    color: "text",
+                    media: [
+                      { maxWidth: 920, style: { width: 22, height: 22 } },
+                      { maxWidth: 380, style: { width: 16, height: 16 } }
+                    ]
+                  }
+                }
+              )
             }
           )
         }
@@ -4169,30 +4319,20 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
                   record();
                   p.color = c;
                 },
-                style: { ...tileStyle(p.color === c), height: 104 },
-                children: /* @__PURE__ */ jsx6(
-                  ui10.box,
-                  {
-                    style: {
-                      height: 84,
-                      width: 84,
-                      borderRadius: "full",
-                      borderWidth: 24,
-                      borderColor: c,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      media: [
-                        { maxWidth: 965, style: { height: 54, width: 54, borderWidth: 16 } },
-                        { maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } }
-                      ]
-                    },
-                    children: p.color === c ? /* @__PURE__ */ jsx6(ui10.icon, { icon: "check" }) : null
-                  }
-                )
+                style: {
+                  ...tileStyle(p.color === c),
+                  height: 110,
+                  media: [
+                    { maxWidth: 920, style: { height: 78 } },
+                    { maxWidth: 520, style: { height: 58 } }
+                  ]
+                },
+                children: ring(c)
               },
               c
             )),
-            5
+            5,
+            (i) => ring(palette[i])
           ),
           collection(false),
           collection(true)
@@ -4570,102 +4710,114 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
           style: {
             flexDirection: compact ? "column" : "row",
             gap: 40,
-            paddingTop: compact ? 0 : 10,
+            paddingTop: compact ? 0 : 18,
             media: [{ maxWidth: 780, style: { flexDirection: "column" } }]
           },
           children: [
-            /* @__PURE__ */ jsxs6(ui10.column, { gap: "s4", style: { flex: compact ? void 0 : 1, minWidth: 0, media: [{ maxWidth: 780, style: { flex: "none" } }] }, children: [
-              /* @__PURE__ */ jsxs6(ui10.row, { gap: "s3", align: "center", children: [
-                /* @__PURE__ */ jsx6(ui10.pressable, { label: "Customize appearance", onClick: customizeLook, children: avatar(p, 92) }),
-                /* @__PURE__ */ jsxs6(ui10.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
-                  /* @__PURE__ */ jsx6(ui10.text, { style: { fontSize: 23 }, weight: 650, maxLines: 1, children: p.name || "New Bud" }),
-                  /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", maxLines: 1, children: String(p.role || "Choose a role") })
-                ] }),
-                original ? /* @__PURE__ */ jsx6(ui10.button, { kind: "secondary", icon: "message", onClick: () => compose([id]), children: "Message" }) : /* @__PURE__ */ jsx6(ui10.menu, { label: "Templates", kind: "secondary", children: templates.map((q, i) => /* @__PURE__ */ jsx6(
-                  ui10.item,
-                  {
-                    label: String(q.role),
-                    detail: q.name,
-                    onClick: async () => {
-                      if (JSON.stringify(initial(template)) !== JSON.stringify(p) && !await ui10.confirm({
-                        title: "Use the " + q.name + " template?",
-                        text: "This will replace your unsaved draft.",
-                        action: "Use template"
-                      }))
-                        return;
-                      e.id = "";
-                      go("add/" + i, "Add Bud", true);
+            /* @__PURE__ */ jsxs6(
+              ui10.column,
+              {
+                gap: "s4",
+                style: {
+                  flex: compact ? void 0 : 1,
+                  gap: compact ? 12 : 16,
+                  minWidth: 0,
+                  media: [{ maxWidth: 780, style: { flex: "none" } }]
+                },
+                children: [
+                  /* @__PURE__ */ jsxs6(ui10.row, { gap: "s3", align: "center", children: [
+                    /* @__PURE__ */ jsx6(ui10.pressable, { label: "Customize appearance", onClick: customizeLook, children: avatar(p, 98) }),
+                    /* @__PURE__ */ jsxs6(ui10.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
+                      /* @__PURE__ */ jsx6(ui10.text, { style: { fontSize: 23 }, weight: 650, maxLines: 1, children: p.name || "New Bud" }),
+                      /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", maxLines: 1, children: String(p.role || "Choose a role") })
+                    ] }),
+                    original ? /* @__PURE__ */ jsx6(ui10.button, { kind: "secondary", icon: "message", onClick: () => compose([id]), children: "Message" }) : /* @__PURE__ */ jsx6(ui10.menu, { label: "Templates", kind: "secondary", children: templates.map((q, i) => /* @__PURE__ */ jsx6(
+                      ui10.item,
+                      {
+                        label: String(q.role),
+                        detail: q.name,
+                        onClick: async () => {
+                          if (JSON.stringify(initial(template)) !== JSON.stringify(p) && !await ui10.confirm({
+                            title: "Use the " + q.name + " template?",
+                            text: "This will replace your unsaved draft.",
+                            action: "Use template"
+                          }))
+                            return;
+                          e.id = "";
+                          go("add/" + i, "Add Bud", true);
+                        }
+                      },
+                      i
+                    )) })
+                  ] }),
+                  /* @__PURE__ */ jsxs6(
+                    ui10.box,
+                    {
+                      style: {
+                        display: "grid",
+                        gridTemplateColumns: compact ? 1 : 2,
+                        gap: 12,
+                        media: [{ maxWidth: 540, style: { gridTemplateColumns: 1 } }]
+                      },
+                      children: [
+                        input("name", "Name"),
+                        input("role", "Role")
+                      ]
                     }
-                  },
-                  i
-                )) })
-              ] }),
-              /* @__PURE__ */ jsxs6(
-                ui10.box,
-                {
-                  style: {
-                    display: "grid",
-                    gridTemplateColumns: compact ? 1 : 2,
-                    gap: 12,
-                    media: [{ maxWidth: 540, style: { gridTemplateColumns: 1 } }]
-                  },
-                  children: [
-                    input("name", "Name"),
-                    input("role", "Role")
-                  ]
-                }
-              ),
-              input("instructions", "Instructions", true),
-              /* @__PURE__ */ jsx6(ui10.text, { weight: 650, style: { fontSize: 17 }, children: p.name ? "How " + p.name + " works" : "How this Bud works" }),
-              /* @__PURE__ */ jsxs6(ui10.row, { align: "center", gap: "s2", children: [
-                /* @__PURE__ */ jsx6(ui10.icon, { icon: "bot", tone: "muted" }),
-                /* @__PURE__ */ jsxs6(ui10.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
-                  /* @__PURE__ */ jsx6(ui10.text, { weight: 550, style: { fontSize: 14 }, children: "Agent" }),
-                  /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "The provider and model this Bud uses." })
-                ] }),
-                /* @__PURE__ */ jsx6(
-                  ui10.select,
-                  {
-                    label: "Agent provider",
-                    kind: "field",
-                    style: { maxWidth: "45%" },
-                    options: [{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))],
-                    value: String(p.provider || ""),
-                    onChange: (v) => {
-                      p.provider = v;
-                      p.model = "";
+                  ),
+                  input("instructions", "Instructions", true),
+                  /* @__PURE__ */ jsx6(ui10.text, { weight: 650, style: { fontSize: 17 }, children: p.name ? "How " + p.name + " works" : "How this Bud works" }),
+                  /* @__PURE__ */ jsxs6(ui10.row, { align: "center", gap: "s2", children: [
+                    /* @__PURE__ */ jsx6(ui10.icon, { icon: "bot", tone: "muted" }),
+                    /* @__PURE__ */ jsxs6(ui10.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
+                      /* @__PURE__ */ jsx6(ui10.text, { weight: 550, style: { fontSize: 14 }, children: "Agent" }),
+                      /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "The provider and model this Bud uses." })
+                    ] }),
+                    /* @__PURE__ */ jsx6(
+                      ui10.select,
+                      {
+                        label: "Agent provider",
+                        kind: "field",
+                        style: { maxWidth: "45%" },
+                        options: [{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))],
+                        value: String(p.provider || ""),
+                        onChange: (v) => {
+                          p.provider = v;
+                          p.model = "";
+                        }
+                      }
+                    )
+                  ] }),
+                  /* @__PURE__ */ jsx6(ui10.divider, {}),
+                  setting2(
+                    "Model and permissions",
+                    String(p.model || "Project default") + " · " + (original && editsAllowed(original) ? "Edits allowed" : "Ask first"),
+                    "sliders",
+                    "Preferences",
+                    () => {
+                      customizeLook();
+                      openTab("Preferences");
                     }
-                  }
-                )
-              ] }),
-              /* @__PURE__ */ jsx6(ui10.divider, {}),
-              setting2(
-                "Model and permissions",
-                String(p.model || "Project default") + " · " + (original && editsAllowed(original) ? "Edits allowed" : "Ask first"),
-                "sliders",
-                "Preferences",
-                () => {
-                  customizeLook();
-                  openTab("Preferences");
-                }
-              ),
-              /* @__PURE__ */ jsx6(ui10.divider, {}),
-              setting2("Appearance", "Edit the character, wardrobe and motion.", "pencil", "Customize", customizeLook),
-              /* @__PURE__ */ jsx6(ui10.divider, {}),
-              setting2("Behavior", "Tone, working rules and partner preferences.", "brain", "Behavior", () => {
-                customizeLook();
-                openTab("Behavior");
-              }),
-              /* @__PURE__ */ jsx6(ui10.divider, {}),
-              setting2(
-                "External actions",
-                "Posting and account access are controlled by Swarm.",
-                "shield",
-                "Tools and access",
-                () => go("access")
-              ),
-              e.rev !== t.revision ? /* @__PURE__ */ jsx6(ui10.button, { onClick: () => init(t, original, template), children: "Reload changed profile" }) : null
-            ] }),
+                  ),
+                  /* @__PURE__ */ jsx6(ui10.divider, {}),
+                  setting2("Appearance", "Edit the character, wardrobe and motion.", "pencil", "Customize", customizeLook),
+                  /* @__PURE__ */ jsx6(ui10.divider, {}),
+                  setting2("Behavior", "Tone, working rules and partner preferences.", "brain", "Behavior", () => {
+                    customizeLook();
+                    openTab("Behavior");
+                  }),
+                  /* @__PURE__ */ jsx6(ui10.divider, {}),
+                  setting2(
+                    "External actions",
+                    "Posting and account access are controlled by Swarm.",
+                    "shield",
+                    "Tools and access",
+                    () => go("access")
+                  ),
+                  e.rev !== t.revision ? /* @__PURE__ */ jsx6(ui10.button, { onClick: () => init(t, original, template), children: "Reload changed profile" }) : null
+                ]
+              }
+            ),
             /* @__PURE__ */ jsxs6(
               ui10.column,
               {
@@ -4717,6 +4869,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
     {
       icon: name === "Edit look" || name === "Gallery" ? "pencil" : void 0,
       kind: e.tab === name ? "soft" : "ghost",
+      style: { fontSize: 15, height: 36, paddingLeft: compact ? 4 : 12, paddingRight: compact ? 4 : 12 },
       onClick: () => {
         openTab(name === "Gallery" ? "Appearance" : name);
       },
@@ -4731,14 +4884,14 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
       gap: "s2",
       style: {
         backgroundColor: "hover",
-        padding: compact ? 10 : 24,
-        paddingBottom: compact ? 12 : 36,
+        padding: compact ? 10 : 20,
+        paddingBottom: compact ? 12 : 40,
         width: compact || e.expanded ? "100%" : "40%",
         justifyContent: "center",
         media: [{ maxWidth: 800, style: { width: "100%", padding: 10 } }]
       },
       children: [
-        /* @__PURE__ */ jsxs6(ui10.row, { align: "center", style: { width: "100%" }, children: [
+        /* @__PURE__ */ jsxs6(ui10.row, { align: "center", style: { width: "100%", gap: 10, height: 36 }, children: [
           /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "undo", label: "Undo", disabled: !e.undo.length, onClick: () => undo(e.undo, e.redo) }),
           /* @__PURE__ */ jsx6(ui10.iconButton, { icon: "redo", label: "Redo", disabled: !e.redo.length, onClick: () => undo(e.redo, e.undo) }),
           /* @__PURE__ */ jsx6(
@@ -4782,6 +4935,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
           {
             style: {
               alignItems: "center",
+              marginTop: compact ? 0 : 16,
               gap: 10,
               flexDirection: compact ? "row-reverse" : "column",
               media: [{ maxWidth: 800, style: { flexDirection: "row-reverse" } }]
@@ -4794,14 +4948,16 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
                     maxLines: 1,
                     weight: 700,
                     style: {
-                      fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 58,
+                      fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 56,
+                      fontFamily: "Studio Heading",
+                      letterSpacing: "-.055em",
                       media: [{ maxWidth: 800, style: { fontSize: 24 } }]
                     },
                     children: p.name || "New Bud"
                   }
                 ),
-                p.name ? /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", children: "@" + p.name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-") }) : null,
-                /* @__PURE__ */ jsx6(ui10.box, { style: { backgroundColor: "hover", padding: 4, paddingLeft: 12, paddingRight: 12, borderRadius: "full" }, children: /* @__PURE__ */ jsx6(ui10.text, { size: "small", children: String(p.temper) }) })
+                p.name ? /* @__PURE__ */ jsx6(ui10.text, { tone: "muted", style: { fontSize: 14 }, children: "@" + p.name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-") }) : null,
+                /* @__PURE__ */ jsx6(ui10.box, { style: { backgroundColor: "hover", padding: 4, paddingLeft: 12, paddingRight: 12, borderRadius: "full" }, children: /* @__PURE__ */ jsx6(ui10.text, { style: { fontSize: 13 }, children: String(p.temper) }) })
               ] }),
               /* @__PURE__ */ jsx6(
                 ui10.pressable,
@@ -4812,7 +4968,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
                     e.cycle = false;
                     e.mode = (mode + 1) % states.length;
                   },
-                  children: avatar(p, e.expanded ? 360 : compact ? 128 : 300, mode, !e.paused)
+                  children: avatar(p, e.expanded ? 360 : compact ? 128 : 310, mode, !e.paused)
                 }
               )
             ]
@@ -4834,7 +4990,16 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
         /* @__PURE__ */ jsxs6(ui10.row, { wrap: true, justify: "center", gap: "s1", children: [
           tab(e.tab === "Edit look" ? "Gallery" : "Edit look"),
           tab("Wardrobe"),
-          /* @__PURE__ */ jsx6(ui10.button, { icon: "sparkle", kind: "ghost", onClick: shuffle, children: "Shuffle" })
+          /* @__PURE__ */ jsx6(
+            ui10.button,
+            {
+              icon: "sparkle",
+              kind: "ghost",
+              onClick: shuffle,
+              style: { fontSize: 15, height: 36, paddingLeft: compact ? 4 : 12, paddingRight: compact ? 4 : 12 },
+              children: "Shuffle"
+            }
+          )
         ] }),
         /* @__PURE__ */ jsx6(
           ui10.pressable,
@@ -4843,15 +5008,16 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
             disabled: e.rev !== t.revision || session.pending,
             onClick: save,
             style: {
-              width: "94%",
+              width: "88%",
+              marginTop: compact ? 0 : 12,
               backgroundColor: "text",
               borderRadius: "full",
-              height: 50,
+              height: 49,
               alignItems: "center",
               justifyContent: "center",
               hover: { opacity: 0.88 }
             },
-            children: /* @__PURE__ */ jsx6(ui10.text, { weight: 550, style: { color: "bg", fontSize: 17 }, children: embedded ? "Apply look" : "Save" })
+            children: /* @__PURE__ */ jsx6(ui10.text, { weight: 500, style: { color: "bg", fontSize: 18 }, children: embedded ? "Apply look" : "Save" })
           }
         )
       ]
@@ -4864,51 +5030,68 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
         minWidth: 0,
         flex: compact ? void 0 : 1,
         padding: compact ? 12 : 30,
-        gap: gallery ? 36 : 16,
+        ...gallery && !compact ? { padding: 0, paddingLeft: 32, paddingTop: 12, paddingBottom: 24 } : {},
+        gap: gallery ? 25 : 16,
         overflowY: compact ? void 0 : "auto",
         media: [{ maxWidth: 800, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }]
       },
       children: [
-        /* @__PURE__ */ jsxs6(ui10.row, { align: "center", gap: "s2", wrap: true, children: [
-          gallery ? /* @__PURE__ */ jsx6(ui10.text, { weight: 700, style: { fontSize: compact ? 21 : 30 }, children: "Customize your bot" }) : /* @__PURE__ */ jsxs6(Fragment2, { children: [
-            /* @__PURE__ */ jsx6(ui10.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx6(ui10.iconButton, { label: "Appearance", icon: "arrow-right", onClick: () => openTab("Appearance") }) }),
-            e.tab === "Edit look" ? Object.keys(parts).map((k) => /* @__PURE__ */ jsx6(
-              ui10.pressable,
-              {
-                label: parts[k],
-                role: "radio",
-                checked: k === e.part,
-                onClick: () => {
-                  e.part = k;
-                  e.neckPicker = false;
-                  e.custom = false;
-                },
-                style: { padding: compact ? 4 : 7, borderRadius: "button", hover: { backgroundColor: "hover" } },
-                children: /* @__PURE__ */ jsx6(
-                  ui10.text,
+        /* @__PURE__ */ jsxs6(
+          ui10.row,
+          {
+            align: "center",
+            gap: "s2",
+            wrap: true,
+            style: gallery && !compact ? { height: 64, paddingRight: 28, media: [{ maxWidth: 800, style: { height: "auto", paddingRight: 0 } }] } : void 0,
+            children: [
+              gallery ? /* @__PURE__ */ jsx6(
+                ui10.text,
+                {
+                  weight: 700,
+                  style: { fontSize: compact ? 21 : 31, fontFamily: "Studio Heading", letterSpacing: "-.045em", marginTop: compact ? 0 : 10 },
+                  children: "Customize your bot"
+                }
+              ) : /* @__PURE__ */ jsxs6(Fragment2, { children: [
+                /* @__PURE__ */ jsx6(ui10.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx6(ui10.iconButton, { label: "Appearance", icon: "arrow-right", onClick: () => openTab("Appearance") }) }),
+                e.tab === "Edit look" ? Object.keys(parts).map((k) => /* @__PURE__ */ jsx6(
+                  ui10.pressable,
                   {
-                    weight: k === e.part ? 650 : 450,
-                    tone: k === e.part ? void 0 : "muted",
-                    style: { fontSize: compact ? 13 : 16 },
-                    children: parts[k]
-                  }
-                )
-              },
-              k
-            )) : ["Profile", "Behavior", "Preferences", "Motion", "Wardrobe"].map((name) => /* @__PURE__ */ jsx6(
-              ui10.pressable,
-              {
-                label: name,
-                onClick: () => openTab(name),
-                style: { padding: 4, borderRadius: "button", hover: { backgroundColor: "hover" } },
-                children: /* @__PURE__ */ jsx6(ui10.text, { weight: name === e.tab ? 650 : 450, tone: name === e.tab ? void 0 : "muted", children: name })
-              },
-              name
-            ))
-          ] }),
-          /* @__PURE__ */ jsx6(ui10.spacer, {}),
-          gallery ? /* @__PURE__ */ jsx6(ui10.iconButton, { label: "Bud settings", icon: "settings", onClick: () => openTab("Profile") }) : null
-        ] }),
+                    label: parts[k],
+                    role: "radio",
+                    checked: k === e.part,
+                    onClick: () => {
+                      e.part = k;
+                      e.neckPicker = false;
+                      e.custom = false;
+                    },
+                    style: { padding: compact ? 4 : 7, borderRadius: "button", hover: { backgroundColor: "hover" } },
+                    children: /* @__PURE__ */ jsx6(
+                      ui10.text,
+                      {
+                        weight: k === e.part ? 650 : 450,
+                        tone: k === e.part ? void 0 : "muted",
+                        style: { fontSize: compact ? 13 : 16 },
+                        children: parts[k]
+                      }
+                    )
+                  },
+                  k
+                )) : ["Profile", "Behavior", "Preferences", "Motion", "Wardrobe"].map((name) => /* @__PURE__ */ jsx6(
+                  ui10.pressable,
+                  {
+                    label: name,
+                    onClick: () => openTab(name),
+                    style: { padding: 4, borderRadius: "button", hover: { backgroundColor: "hover" } },
+                    children: /* @__PURE__ */ jsx6(ui10.text, { weight: name === e.tab ? 650 : 450, tone: name === e.tab ? void 0 : "muted", children: name })
+                  },
+                  name
+                ))
+              ] }),
+              /* @__PURE__ */ jsx6(ui10.spacer, {}),
+              gallery ? /* @__PURE__ */ jsx6(ui10.iconButton, { label: "Bud settings", icon: "settings", onClick: () => openTab("Profile") }) : null
+            ]
+          }
+        ),
         e.rev !== t.revision ? /* @__PURE__ */ jsx6(ui10.button, { onClick: () => init(t, original, template), children: "Reload changed profile" }) : null,
         e.tab === "Edit look" ? /* @__PURE__ */ jsxs6(Fragment2, { children: [
           /* @__PURE__ */ jsx6(
@@ -4925,7 +5108,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
             e.part
           ),
           swatches()
-        ] }) : /* @__PURE__ */ jsx6(ui10.column, { style: { gap: gallery ? 35 : 16 }, children: controls() }, e.tab)
+        ] }) : /* @__PURE__ */ jsx6(ui10.column, { style: { gap: gallery ? 44 : 16, media: [{ maxWidth: 920, style: { gap: 18 } }] }, children: controls() }, e.tab)
       ]
     }
   );
@@ -4979,7 +5162,7 @@ function sectionTitle(text) {
   return /* @__PURE__ */ jsx7(ui11.text, { weight: 600, style: { fontSize: 16, marginTop: 10 }, children: text });
 }
 function directoryPage(content, compact, width = 760) {
-  return page(/* @__PURE__ */ jsx7(ui11.column, { style: { paddingTop: compact ? 0 : 16, gap: 14 }, children: content }), width);
+  return page(/* @__PURE__ */ jsx7(ui11.column, { style: { paddingTop: compact ? 0 : 21, gap: 14 }, children: content }), width);
 }
 function directoryRow(title, detail, meta, onClick, portrait2, expanded) {
   return /* @__PURE__ */ jsxs7(ui11.column, { children: [
@@ -4989,7 +5172,7 @@ function directoryRow(title, detail, meta, onClick, portrait2, expanded) {
         label: title,
         onClick,
         style: { width: "100%", borderRadius: "button", padding: 6, hover: { backgroundColor: "hover" } },
-        children: /* @__PURE__ */ jsxs7(ui11.row, { gap: "s4", align: "center", style: { width: "100%", minHeight: 48 }, children: [
+        children: /* @__PURE__ */ jsxs7(ui11.row, { gap: "s4", align: "center", style: { width: "100%", minHeight: 50 }, children: [
           portrait2,
           /* @__PURE__ */ jsxs7(ui11.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
             /* @__PURE__ */ jsx7(ui11.text, { weight: 550, maxLines: 1, style: { fontSize: 14 }, children: title }),
@@ -5025,6 +5208,7 @@ var second = "";
 var playing = true;
 function manage(view, id, t, compact, changed3) {
   const all = t.profiles;
+  const lead = leadOf(t);
   const open2 = (id2) => go("bud/" + id2, all.find((p) => p.id === id2)?.name);
   if (!all.length && ["new", "team", "welcome", "memory", "routines", "play"].includes(view))
     return page(
@@ -5058,10 +5242,10 @@ function manage(view, id, t, compact, changed3) {
     case "welcome":
       return directoryPage(
         /* @__PURE__ */ jsxs7(Fragment3, { children: [
-          /* @__PURE__ */ jsxs7(ui11.column, { gap: "s4", align: "center", style: { paddingTop: compact ? 12 : 32, paddingBottom: 20 }, children: [
-            /* @__PURE__ */ jsx7(ui11.row, { gap: "s2", align: "end", justify: "center", wrap: true, children: all.slice(0, 5).map((p) => avatar(p, compact ? 50 : p.role === "Team lead" ? 112 : 90)) }),
+          /* @__PURE__ */ jsxs7(ui11.column, { gap: "s4", align: "center", style: { paddingTop: compact ? 12 : 22, paddingBottom: 24 }, children: [
+            /* @__PURE__ */ jsx7(ui11.row, { gap: "s2", align: "end", justify: "center", wrap: true, children: (lead ? [lead, ...all.filter((q) => q !== lead)] : []).slice(0, 5).map((p) => avatar(p, compact ? 50 : p === lead ? 120 : 102)) }),
             /* @__PURE__ */ jsx7(ui11.text, { weight: 650, style: { fontSize: 26 }, children: "Meet your team" }),
-            /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", style: { fontSize: 15 }, children: "Start with these Buds or choose a specialist for your project." })
+            /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", style: { fontSize: 15 }, children: "Start with " + lead?.name + " or choose a specialist for your project." })
           ] }),
           /* @__PURE__ */ jsxs7(ui11.column, { children: [
             directoryRow(
@@ -5086,7 +5270,7 @@ function manage(view, id, t, compact, changed3) {
               /* @__PURE__ */ jsx7(ui11.icon, { icon: "sliders", tone: "muted" })
             )
           ] }),
-          /* @__PURE__ */ jsx7(ui11.row, { children: accentAction("New request", () => go("new"), false, "plus") })
+          /* @__PURE__ */ jsx7(ui11.row, { style: { marginTop: 12 }, children: accentAction("New request", () => go("new"), false, "arrow-right") })
         ] }),
         compact,
         620
@@ -5126,62 +5310,72 @@ function manage(view, id, t, compact, changed3) {
               style: {
                 display: "grid",
                 gridTemplateColumns: compact ? 2 : 3,
-                gap: 14,
+                gap: 16,
+                marginTop: compact ? 0 : 10,
                 media: [{ maxWidth: 630, style: { gridTemplateColumns: 2 } }]
               },
-              children: all.map((p) => /* @__PURE__ */ jsxs7(ui11.column, { align: "center", style: { ...panel2, gap: 8, padding: 15, boxShadow: "0 2px 5px #00000006" }, children: [
-                /* @__PURE__ */ jsxs7(
-                  ui11.pressable,
-                  {
-                    label: "Edit " + p.name,
-                    onClick: () => openStudio(t, sid(p)),
-                    style: {
-                      width: "100%",
-                      borderRadius: "button",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      gap: 5,
-                      hover: { backgroundColor: "hover" }
-                    },
-                    children: [
-                      avatar(p, compact ? 82 : 116, 0, all.length <= 8),
-                      /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: p.name }),
-                      /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", size: "small", maxLines: 1, children: String(p.role || "Companion") })
-                    ]
-                  },
-                  sid(p)
-                ),
-                /* @__PURE__ */ jsxs7(ui11.row, { justify: "center", gap: "s2", children: [
-                  /* @__PURE__ */ jsx7(ui11.iconButton, { icon: "pencil", label: "Profile " + p.name, onClick: () => open2(sid(p)) }),
-                  /* @__PURE__ */ jsx7(
-                    ui11.iconButton,
-                    {
-                      icon: "copy",
-                      label: "Duplicate " + p.name,
-                      disabled: all.length >= 24,
-                      onClick: () => run(async () => {
-                        changed3(write({ revision: t.revision, profiles: duplicate(t, p) }));
-                      })
-                    }
-                  ),
-                  /* @__PURE__ */ jsx7(
-                    ui11.iconButton,
-                    {
-                      icon: "trash",
-                      label: "Remove " + p.name,
-                      onClick: () => run(async () => {
-                        if (await ui11.confirm({
-                          title: "Remove " + p.name + "?",
-                          text: "This removes the profile, assignments and routine. Existing threads stay in Swarm.",
-                          action: "Remove",
-                          danger: true
-                        }))
-                          changed3(write({ revision: t.revision, profiles: without(t, sid(p)) }));
-                      })
-                    }
-                  )
-                ] })
-              ] }, sid(p)))
+              children: all.map((p) => /* @__PURE__ */ jsxs7(
+                ui11.column,
+                {
+                  align: "center",
+                  style: { ...panel2, gap: 10, padding: compact ? 12 : 17, borderRadius: 15, boxShadow: "0 2px 5px #00000006" },
+                  children: [
+                    /* @__PURE__ */ jsxs7(
+                      ui11.pressable,
+                      {
+                        label: "Edit " + p.name,
+                        onClick: () => openStudio(t, sid(p)),
+                        style: {
+                          width: "100%",
+                          borderRadius: "button",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          gap: 7,
+                          hover: { transform: "scale(1.025)" },
+                          transition: { duration: 150 }
+                        },
+                        children: [
+                          avatar(p, compact ? 82 : 112, 0, all.length <= 8),
+                          /* @__PURE__ */ jsx7(ui11.text, { weight: 600, children: p.name }),
+                          /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", size: "small", maxLines: 1, children: String(p.role || "Companion") })
+                        ]
+                      },
+                      sid(p)
+                    ),
+                    /* @__PURE__ */ jsxs7(ui11.row, { justify: "center", gap: "s2", children: [
+                      /* @__PURE__ */ jsx7(ui11.iconButton, { icon: "pencil", label: "Profile " + p.name, onClick: () => open2(sid(p)) }),
+                      /* @__PURE__ */ jsx7(
+                        ui11.iconButton,
+                        {
+                          icon: "copy",
+                          label: "Duplicate " + p.name,
+                          disabled: all.length >= 24,
+                          onClick: () => run(async () => {
+                            changed3(write({ revision: t.revision, profiles: duplicate(t, p) }));
+                          })
+                        }
+                      ),
+                      /* @__PURE__ */ jsx7(
+                        ui11.iconButton,
+                        {
+                          icon: "trash",
+                          label: "Remove " + p.name,
+                          onClick: () => run(async () => {
+                            if (await ui11.confirm({
+                              title: "Remove " + p.name + "?",
+                              text: "This removes the profile, assignments and routine. Existing threads stay in Swarm.",
+                              action: "Remove",
+                              danger: true
+                            }))
+                              changed3(write({ revision: t.revision, profiles: without(t, sid(p)) }));
+                          })
+                        }
+                      )
+                    ] })
+                  ]
+                },
+                sid(p)
+              ))
             }
           )
         ] }),
@@ -5424,7 +5618,7 @@ function manage(view, id, t, compact, changed3) {
                 [p.role, session.providers.find((v) => v.id === p.provider)?.name || p.provider || "Project default", p.model].filter(Boolean).join(" · "),
                 edits.has(sid(p)) ? "Edits allowed" : "Ask first",
                 () => open2(sid(p)),
-                avatar(p, 40, 0, false)
+                avatar(p, 43, 0, false)
               )
             ),
             !all.length ? entry("Add Bud", "Set up a teammate", () => go("add"), "plus") : null
@@ -5543,7 +5737,7 @@ function manage(view, id, t, compact, changed3) {
               [p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
               activityTime(r.updated),
               () => go("room/" + (r.group || r.thread), label(r)),
-              p ? avatar(p, 40, 0, false) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "message", tone: "muted" })
+              p ? avatar(p, 43, 0, false) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "message", tone: "muted" })
             );
           }) })
         ] }),
@@ -5562,7 +5756,7 @@ function memory(t, dialog) {
   if (notes?.project !== project) notes = shared(project);
   const d = notes;
   return /* @__PURE__ */ jsxs7(ui11.column, { gap: "s4", style: { minHeight: 0, flexShrink: 1 }, children: [
-    /* @__PURE__ */ jsxs7(ui11.column, { gap: "s4", style: { minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 8 }, children: [
+    /* @__PURE__ */ jsxs7(ui11.column, { gap: "s4", style: { minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 12, gap: 14 }, children: [
       dialog ? /* @__PURE__ */ jsxs7(Fragment3, { children: [
         /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", size: "small", children: "Project" }),
         noteContext ? /* @__PURE__ */ jsx7(ui11.text, { weight: 550, children: session.projects.find((q) => q.id === project)?.name || "Current project" }) : projectPicker(true)
@@ -5653,7 +5847,8 @@ function registerMemory() {
   ui11.overlay({
     id: "memory",
     title: "Team memory",
-    width: 496,
+    width: 480,
+    radius: 18,
     onClose: () => {
       noteContext = void 0;
       notes = void 0;
@@ -5677,11 +5872,11 @@ function draftBody(body) {
   const parts = body.split(/\n{2,}/);
   if (parts.length > 32 || parts.some((part) => /^[\s+>#~`-]|^\*\s|^\d+[.)]|[\[\]<>\n]/.test(part)))
     return /* @__PURE__ */ jsx8(ui12.markdown, { children: body });
-  return /* @__PURE__ */ jsx8(ui12.column, { style: { gap: 29 }, children: parts.map(
+  return /* @__PURE__ */ jsx8(ui12.column, { style: { gap: 36 }, children: parts.map(
     (part, i) => /[*_~`]|https?:/.test(part) ? /* @__PURE__ */ jsx8(ui12.markdown, { style: { fontSize: 15, lineHeight: 1.65 }, children: part }, i) : /* @__PURE__ */ jsx8(ui12.text, { style: { fontSize: 15, lineHeight: 1.65 }, selectable: true, children: part }, i)
   ) });
 }
-function documentView(text, subject, footer) {
+function documentView(text, subject, footer, compact = false) {
   const trimmed = text.trim();
   const first2 = trimmed.split("\n", 1)[0];
   const heading2 = first2.match(/^#{1,3}\s+(.+?)\s*$|^\*\*(.+?)\*\*$/);
@@ -5693,7 +5888,7 @@ function documentView(text, subject, footer) {
     illustrated ? /* @__PURE__ */ jsx8(ui12.image, { src: "landscape.svg", alt: "", style: { width: "100%", aspectRatio: 1200 / 208 } }) : null,
     /* @__PURE__ */ jsxs8(ui12.column, { style: { padding: footer ? 18 : 26, gap: footer ? 8 : 12, media: [{ maxWidth: 540, style: { padding: 14 } }] }, children: [
       title ? /* @__PURE__ */ jsx8(ui12.text, { weight: 650, style: { fontSize: footer ? 19 : 22 }, maxLines: footer ? 2 : void 0, selectable: !footer, children: title }) : null,
-      footer ? snippet && snippet !== title ? /* @__PURE__ */ jsx8(ui12.text, { tone: "muted", maxLines: 2, style: { fontSize: 14, lineHeight: 1.5 }, children: snippet }) : null : draftBody(body)
+      footer ? snippet && snippet !== title ? /* @__PURE__ */ jsx8(ui12.text, { tone: "muted", maxLines: compact ? 3 : 2, style: { fontSize: 14, lineHeight: 1.5 }, children: snippet }) : null : draftBody(body)
     ] }),
     footer ? /* @__PURE__ */ jsxs8(Fragment4, { children: [
       /* @__PURE__ */ jsx8(ui12.divider, {}),
@@ -5788,13 +5983,14 @@ function registerChanges() {
   ui13.overlay({
     id: "changes",
     title: "Changes since thread start",
-    width: 630,
+    width: 480,
+    radius: 20,
     onClose: () => {
       if (current2) current2.diff = void 0;
     },
     render: () => {
       const diff = current2?.diff;
-      return diff ? /* @__PURE__ */ jsxs9(ui13.column, { gap: "s3", style: { minHeight: 0, paddingTop: 10, overflowY: "auto" }, children: [
+      return diff ? /* @__PURE__ */ jsxs9(ui13.column, { gap: "s3", style: { minHeight: 0, padding: 8, paddingTop: 14, gap: 20, overflowY: "auto" }, children: [
         /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", selectable: true, children: diff.path }),
         /* @__PURE__ */ jsx9(ui13.markdown, { children: "```diff\n" + diff.text.replace(/```/g, "` ` `") + "\n```" }),
         diff.cut ? /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "Open the thread for the full diff." }) : null,
@@ -5802,6 +5998,7 @@ function registerChanges() {
           ui13.button,
           {
             kind: "secondary",
+            style: { width: "100%", height: 36 },
             onClick: () => {
               ui13.hideOverlay("changes");
               ui13.openThread(diff.thread);
@@ -5850,10 +6047,25 @@ function roomHead(id, compact, title) {
         children: "Conversation"
       }
     ) : /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: "Only you can approve" }) : s && first2 ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
-      !compact ? /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", style: { media: [{ maxWidth: 495, style: { display: "none" } }] }, children: [
-        /* @__PURE__ */ jsx9(ui13.box, { style: { width: 7, height: 7, borderRadius: "full", backgroundColor: status2 } }),
-        /* @__PURE__ */ jsx9(ui13.text, { size: "small", tone: status2, children: stage })
-      ] }) : null,
+      !compact ? /* @__PURE__ */ jsxs9(
+        ui13.row,
+        {
+          align: "center",
+          gap: "s2",
+          style: {
+            padding: 5,
+            paddingLeft: 8,
+            paddingRight: 8,
+            borderRadius: 6,
+            backgroundColor: status2 === "accent" ? "accentSoft" : status2 === "green" ? "greenSoft" : "transparent",
+            media: [{ maxWidth: 495, style: { display: "none" } }]
+          },
+          children: [
+            /* @__PURE__ */ jsx9(ui13.box, { style: { width: 7, height: 7, borderRadius: "full", backgroundColor: status2 } }),
+            /* @__PURE__ */ jsx9(ui13.text, { size: "small", tone: status2, children: stage })
+          ]
+        }
+      ) : null,
       /* @__PURE__ */ jsxs9(ui13.menu, { label: "", icon: "more", kind: "ghost", tooltip: "Conversation options", children: [
         /* @__PURE__ */ jsx9(
           ui13.item,
@@ -5901,7 +6113,7 @@ function roomHead(id, compact, title) {
     ] }) : null
   ] });
 }
-function prose(s, key5, text) {
+function prose(s, key5, text, compact) {
   let fence = "";
   const lines = text.split("\n"), tasks = lines.map((line) => {
     const edge = line.match(/^\s*(```+|~~~+)/);
@@ -5914,7 +6126,11 @@ function prose(s, key5, text) {
   if (total && total <= 48) {
     let count = 0, part = [];
     const flush = () => {
-      if (part.length) content.push(/* @__PURE__ */ jsx9(ui13.markdown, { children: part.join("\n") }));
+      const markdown = part.join("\n").trim();
+      if (markdown)
+        content.push(
+          /* @__PURE__ */ jsx9(ui13.box, { style: { paddingTop: 6, paddingBottom: 6 }, children: /* @__PURE__ */ jsx9(ui13.markdown, { style: { fontSize: 15, lineHeight: 1.55 }, children: markdown }) })
+        );
       part = [];
     };
     for (const [i, line] of lines.entries()) {
@@ -5931,6 +6147,7 @@ function prose(s, key5, text) {
         /* @__PURE__ */ jsx9(
           ui13.checkbox,
           {
+            style: { minHeight: 22, textDecoration: checked ? "line-through" : "none" },
             tooltip: "Only in this window",
             checked,
             label: match[2],
@@ -5944,10 +6161,20 @@ function prose(s, key5, text) {
       );
     }
     flush();
-    content.unshift(/* @__PURE__ */ jsx9(ui13.meter, { label: "Tasks", amount: count / total, text: count + " of " + total + " tasks complete" }));
+    content.unshift(
+      /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s3", children: [
+        /* @__PURE__ */ jsx9(ui13.box, { style: { width: 110, borderRadius: 3, height: 5, overflow: "hidden", backgroundColor: "border" }, children: /* @__PURE__ */ jsx9(
+          ui13.box,
+          {
+            style: { width: `${100 * count / total}%`, height: 5, backgroundColor: "accent", transition: { duration: 160, size: true } }
+          }
+        ) }),
+        /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: count + " of " + total + " tasks complete" })
+      ] })
+    );
   } else if (!/[#*_~\[\]`<>]|^\s*(?:[-+>]|\d+[.)])\s|https?:/m.test(text))
     content.push(
-      /* @__PURE__ */ jsx9(ui13.text, { selectable: true, style: { fontSize: 15, lineHeight: 1.5 }, children: text })
+      /* @__PURE__ */ jsx9(ui13.text, { selectable: true, style: { fontSize: compact ? 14 : 15, lineHeight: 1.5 }, children: text })
     );
   else content.push(/* @__PURE__ */ jsx9(ui13.markdown, { children: text }));
   if (links2.length) {
@@ -6103,7 +6330,7 @@ function draftView(s, t, rows, compact) {
           }
         ),
         !compact ? /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, backgroundColor: "edge", media: [{ maxWidth: 815, style: { display: "none" } }] } }) : null,
-        /* @__PURE__ */ jsxs9(ui13.column, { style: { width: compact ? "100%" : 316, padding: 22, paddingTop: 30, gap: 14, minHeight: 0, media: narrow }, children: [
+        /* @__PURE__ */ jsxs9(ui13.column, { style: { width: compact ? "100%" : 316, padding: 22, paddingTop: 26, gap: 14, minHeight: 0, media: narrow }, children: [
           /* @__PURE__ */ jsxs9(ui13.column, { style: { gap: 20, flex: compact ? void 0 : 1, overflowY: compact ? "visible" : "auto", minHeight: 0, media: narrow }, children: [
             /* @__PURE__ */ jsx9(ui13.text, { style: { fontSize: 15 }, weight: 600, children: "Destination" }),
             /* @__PURE__ */ jsxs9(ui13.column, { gap: "s1", children: [
@@ -6252,7 +6479,8 @@ function room(id, t, compact) {
       /* @__PURE__ */ jsx9(ui13.icon, { icon: "file-text", tone: "muted" }),
       /* @__PURE__ */ jsx9(ui13.text, { grow: 1, maxLines: 1, tone: "muted", size: "small", children: "Draft by " + name(r) }),
       draftAction("Review draft", "arrow-right", () => reviewDraft(r))
-    ] })
+    ] }),
+    compact
   );
   const collapse = lead && lead.leadThread === lead.thread && completed.length === rows.length && !s.expand;
   const foldedDraft = feature && collapse && feature !== lead && feature.items.filter((m) => m.kind === "user").length <= 1 ? feature : void 0;
@@ -6290,13 +6518,20 @@ function room(id, t, compact) {
         /* @__PURE__ */ jsx9(ui13.row, { justify: "end", children: /* @__PURE__ */ jsxs9(
           ui13.box,
           {
-            style: { maxWidth: "80%", borderRadius: 17, backgroundColor: "accentSoft", padding: 14, paddingTop: 10, paddingBottom: 10 },
+            style: {
+              maxWidth: compact ? "90%" : "80%",
+              borderRadius: 17,
+              backgroundColor: "accentSoft",
+              padding: 14,
+              paddingTop: 10,
+              paddingBottom: 10
+            },
             children: [
               "imageCount" in m && m.imageCount ? /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s1", children: [
                 /* @__PURE__ */ jsx9(ui13.icon, { icon: "paperclip" }),
                 /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: m.imageCount === 1 ? "1 image" : m.imageCount + " images" })
               ] }) : null,
-              /* @__PURE__ */ jsx9(ui13.text, { style: { fontSize: 15, lineHeight: 1.5 }, selectable: true, children: m.text })
+              /* @__PURE__ */ jsx9(ui13.text, { style: { fontSize: compact ? 14 : 15, lineHeight: 1.5 }, selectable: true, children: m.text })
             ]
           }
         ) })
@@ -6313,14 +6548,14 @@ function room(id, t, compact) {
         continue;
       }
       posts.push(
-        /* @__PURE__ */ jsxs9(ui13.row, { align: "start", style: { gap: 12 }, children: [
+        /* @__PURE__ */ jsxs9(ui13.row, { align: "start", style: { gap: compact ? 9 : 12 }, children: [
           p ? avatar(p, 34, 0, false) : null,
           /* @__PURE__ */ jsxs9(ui13.column, { gap: "s3", style: { minWidth: 0, flex: 1 }, children: [
             /* @__PURE__ */ jsxs9(ui13.row, { align: "center", style: { gap: 10 }, children: [
               /* @__PURE__ */ jsx9(ui13.text, { weight: 600, style: { fontSize: 15 }, children: name(r) }),
               /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: clockTime(m.time) })
             ] }),
-            doc ? card(r) : brief2 && s.full !== key5 ? /* @__PURE__ */ jsx9(ui13.text, { maxLines: 4, selectable: true, children: m.text.slice(0, 340) }) : prose(s, key5, m.text),
+            doc ? card(r) : brief2 && s.full !== key5 ? /* @__PURE__ */ jsx9(ui13.text, { maxLines: 4, selectable: true, children: m.text.slice(0, 340) }) : prose(s, key5, m.text, compact),
             brief2 || doc ? /* @__PURE__ */ jsx9(
               ui13.button,
               {
@@ -6332,9 +6567,9 @@ function room(id, t, compact) {
                 children: s.full === key5 ? "Show less" : "Show full reply"
               }
             ) : null,
-            doc && s.full === key5 ? prose(s, key5, m.text) : null,
-            last && r === lead && foldedDraft ? /* @__PURE__ */ jsx9(ui13.box, { style: { paddingTop: 14 }, children: card(foldedDraft) }) : null,
-            last || !collapse ? /* @__PURE__ */ jsxs9(ui13.row, { gap: "s2", align: "center", wrap: true, children: [
+            doc && s.full === key5 ? prose(s, key5, m.text, compact) : null,
+            last && r === lead && foldedDraft ? /* @__PURE__ */ jsx9(ui13.box, { style: { paddingTop: compact ? 8 : 14, marginLeft: compact ? -43 : 0 }, children: card(foldedDraft) }) : null,
+            last || !collapse ? /* @__PURE__ */ jsxs9(ui13.row, { gap: "s2", align: "center", wrap: true, style: { marginLeft: compact && last && r === lead && foldedDraft ? -43 : 0 }, children: [
               /* @__PURE__ */ jsx9(ui13.iconButton, { icon: "copy", label: "Copy reply", onClick: () => ui13.copy(m.text) }),
               /* @__PURE__ */ jsx9(
                 ui13.iconButton,
@@ -6444,7 +6679,7 @@ function room(id, t, compact) {
         peers.map((r) => find2(r) ? avatar(find2(r), 21, 0, false) : null)
       ] })
     );
-  for (const r of people) {
+  for (const r of people.slice().sort(assignmentOrder)) {
     const p = find2(r), plan = r.proposal;
     if (plan)
       posts.push(
@@ -6466,16 +6701,19 @@ function room(id, t, compact) {
     if (r.running && p)
       posts.push(
         /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s3", wrap: true, children: [
-          avatar(p, 43, r.mode || 2),
+          avatar(p, 37, r.mode || 2),
           /* @__PURE__ */ jsxs9(ui13.column, { gap: "s1", children: [
-            /* @__PURE__ */ jsx9(ui13.text, { weight: 600, children: p.name }),
+            /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", children: [
+              /* @__PURE__ */ jsx9(ui13.text, { weight: 600, style: { fontSize: 15 }, children: p.name }),
+              /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: clockTime(new Date(r.updated).toISOString()) })
+            ] }),
             /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", children: [
               /* @__PURE__ */ jsx9(ui13.text, { tone: r.mode === 6 ? "amber" : "accent", children: r.label || "Working" }),
               r.mode !== 6 ? /* @__PURE__ */ jsx9(ui13.spinner, {}) : null
             ] })
           ] }),
           r.mode === 6 ? /* @__PURE__ */ jsx9(ui13.button, { onClick: () => ui13.openThread(r.thread), children: r.label === "Waiting for approval" ? "Review in thread" : "Respond in thread" }) : null
-        ] })
+        ] }, "working-" + r.thread)
       );
   }
   const recipient = people.find((r) => r.thread === s.target), recipientProfile = recipient && find2(recipient);
@@ -6538,13 +6776,13 @@ function room(id, t, compact) {
                     style: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }
                   }
                 ),
-                /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(captain) + " thread", onClick: () => ui13.openThread(captain.thread), children: avatar(find2(captain), 62, captain.running ? captain.mode : 0, captain.running) }),
+                /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(captain) + " thread", onClick: () => ui13.openThread(captain.thread), children: avatar(find2(captain), 64, captain.running ? captain.mode : 0, captain.running) }),
                 /* @__PURE__ */ jsx9(ui13.text, { weight: 550, size: "small", maxLines: 1, children: name(captain) }),
-                peers.length ? /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 21, backgroundColor: "borderStrong" } }) : null,
+                peers.length ? /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 18, backgroundColor: "borderStrong" } }) : null,
                 peers.length > 1 ? /* @__PURE__ */ jsx9(ui13.box, { style: { height: 1, width: `${100 - 100 / peers.length}%`, backgroundColor: "borderStrong" } }) : null,
                 /* @__PURE__ */ jsx9(ui13.row, { style: { width: "100%" }, children: peers.map((q) => /* @__PURE__ */ jsxs9(ui13.column, { align: "center", style: { flex: 1, minWidth: 0 }, children: [
-                  /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 21, backgroundColor: "borderStrong" } }),
-                  find2(q) ? /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(q) + " thread", onClick: () => ui13.openThread(q.thread), children: avatar(find2(q), 41, q.running ? q.mode : 0, q.running) }) : null,
+                  /* @__PURE__ */ jsx9(ui13.box, { style: { width: 1, height: 18, backgroundColor: "borderStrong" } }),
+                  find2(q) ? /* @__PURE__ */ jsx9(ui13.pressable, { label: "Open " + name(q) + " thread", onClick: () => ui13.openThread(q.thread), children: avatar(find2(q), 43, q.running ? q.mode : 0, q.running) }) : null,
                   /* @__PURE__ */ jsx9(ui13.text, { maxLines: 1, size: "small", children: name(q) })
                 ] }, q.thread)) })
               ]
@@ -6618,7 +6856,7 @@ function room(id, t, compact) {
           /* @__PURE__ */ jsx9(ui13.divider, {}),
           listFiles
         ] }) : null,
-        running && first2.group ? /* @__PURE__ */ jsx9(ui13.button, { kind: "danger", onClick: () => stop2(id, true), children: "Stop all" }) : null,
+        running && first2.group ? /* @__PURE__ */ jsx9(ui13.button, { kind: "danger", style: { width: "100%", height: 36 }, onClick: () => stop2(id, true), children: "Stop all" }) : null,
         rows.length > 1 && completed.length === rows.length && !["Working", "Verifying", "Summarizing"].includes(first2.stage || "") ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
           /* @__PURE__ */ jsxs9(
             ui13.pressable,
@@ -6685,54 +6923,67 @@ function room(id, t, compact) {
           media: s.details === true ? [{ maxWidth: 780, style: { display: "none" } }] : void 0
         },
         children: [
-          /* @__PURE__ */ jsx9(ui13.column, { style: { flex: 1, overflowY: "auto", padding: 20, paddingTop: 26, minHeight: 0, alignItems: "center" }, children: /* @__PURE__ */ jsxs9(ui13.column, { style: { width: "100%", maxWidth: 704, gap: 24 }, children: [
-            rows.some((r) => !available(r) || r.earlier || r.limited) ? /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "Showing recent work. Open the original threads for full history." }) : null,
-            posts,
-            !showDetails ? listFiles : null,
-            source ? /* @__PURE__ */ jsxs9(ui13.column, { style: panel2, children: [
-              /* @__PURE__ */ jsx9(
-                ui13.select,
-                {
-                  label: "Hand off to",
-                  options: options(t.profiles.filter((p) => p.id !== source.bud)),
-                  value: s.recipient,
-                  onChange: (v) => {
-                    s.recipient = v;
-                  }
-                }
-              ),
-              /* @__PURE__ */ jsx9(
-                ui13.field,
-                {
-                  placeholder: "Handoff instructions",
-                  value: s.focus,
-                  onChange: (v) => {
-                    s.focus = v;
-                  }
-                }
-              ),
-              /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "A new thread will receive these instructions and an excerpt of the reply." }),
-              /* @__PURE__ */ jsxs9(ui13.row, { gap: "s2", children: [
-                /* @__PURE__ */ jsx9(
-                  ui13.button,
-                  {
-                    onClick: () => {
-                      s.transfer = "";
-                    },
-                    children: "Cancel"
-                  }
-                ),
-                /* @__PURE__ */ jsx9(
-                  ui13.button,
-                  {
-                    kind: "primary",
-                    onClick: () => run(async () => started(await handoff(source.thread, s.recipient, s.focus))),
-                    children: "Start handoff"
-                  }
-                )
+          /* @__PURE__ */ jsx9(
+            ui13.column,
+            {
+              style: {
+                flex: 1,
+                overflowY: "auto",
+                padding: compact ? 16 : 20,
+                paddingTop: compact ? 16 : 26,
+                minHeight: 0,
+                alignItems: "center"
+              },
+              children: /* @__PURE__ */ jsxs9(ui13.column, { style: { width: "100%", maxWidth: 704, gap: compact ? 16 : 24 }, children: [
+                rows.some((r) => !available(r) || r.earlier || r.limited) ? /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "Showing recent work. Open the original threads for full history." }) : null,
+                posts,
+                !showDetails ? listFiles : null,
+                source ? /* @__PURE__ */ jsxs9(ui13.column, { style: panel2, children: [
+                  /* @__PURE__ */ jsx9(
+                    ui13.select,
+                    {
+                      label: "Hand off to",
+                      options: options(t.profiles.filter((p) => p.id !== source.bud)),
+                      value: s.recipient,
+                      onChange: (v) => {
+                        s.recipient = v;
+                      }
+                    }
+                  ),
+                  /* @__PURE__ */ jsx9(
+                    ui13.field,
+                    {
+                      placeholder: "Handoff instructions",
+                      value: s.focus,
+                      onChange: (v) => {
+                        s.focus = v;
+                      }
+                    }
+                  ),
+                  /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", children: "A new thread will receive these instructions and an excerpt of the reply." }),
+                  /* @__PURE__ */ jsxs9(ui13.row, { gap: "s2", children: [
+                    /* @__PURE__ */ jsx9(
+                      ui13.button,
+                      {
+                        onClick: () => {
+                          s.transfer = "";
+                        },
+                        children: "Cancel"
+                      }
+                    ),
+                    /* @__PURE__ */ jsx9(
+                      ui13.button,
+                      {
+                        kind: "primary",
+                        onClick: () => run(async () => started(await handoff(source.thread, s.recipient, s.focus))),
+                        children: "Start handoff"
+                      }
+                    )
+                  ] })
+                ] }) : null
               ] })
-            ] }) : null
-          ] }) }),
+            }
+          ),
           /* @__PURE__ */ jsx9(ui13.column, { style: { padding: 16, paddingTop: 6, alignItems: "center" }, children: /* @__PURE__ */ jsxs9(
             ui13.column,
             {
@@ -6770,23 +7021,31 @@ function room(id, t, compact) {
                 ),
                 suggestions.length ? /* @__PURE__ */ jsx9(ui13.row, { gap: "s2", wrap: true, children: suggestions.map((r) => /* @__PURE__ */ jsx9(ui13.button, { size: "sm", kind: "soft", onClick: () => mention(r), children: "@" + name(r) }, r.thread)) }) : null,
                 /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s1", children: [
-                  /* @__PURE__ */ jsxs9(ui13.row, { align: "center", style: { backgroundColor: "hover", paddingLeft: 6, borderRadius: 18, maxWidth: "55%" }, children: [
-                    recipientProfile ? avatar(recipientProfile, 30, 0, false) : null,
-                    /* @__PURE__ */ jsx9(
-                      ui13.select,
-                      {
-                        label: "Recipient",
-                        value: s.target,
-                        options: [
-                          ...people.map((r) => ({ value: r.thread, label: name(r) })),
-                          ...people.length > 1 ? [{ value: "all", label: "Everyone" }] : []
-                        ],
-                        onChange: (v) => {
-                          s.target = v;
-                        }
-                      }
-                    )
-                  ] }),
+                  /* @__PURE__ */ jsxs9(
+                    ui13.row,
+                    {
+                      align: "center",
+                      style: { backgroundColor: "hover", paddingLeft: 8, paddingRight: 4, borderRadius: 18, maxWidth: "55%" },
+                      children: [
+                        recipientProfile ? avatar(recipientProfile, 32, 0, false) : null,
+                        /* @__PURE__ */ jsx9(
+                          ui13.select,
+                          {
+                            label: "Recipient",
+                            style: { fontSize: 14, fontWeight: 600 },
+                            value: s.target,
+                            options: [
+                              ...people.map((r) => ({ value: r.thread, label: name(r) })),
+                              ...people.length > 1 ? [{ value: "all", label: "Everyone" }] : []
+                            ],
+                            onChange: (v) => {
+                              s.target = v;
+                            }
+                          }
+                        )
+                      ]
+                    }
+                  ),
                   /* @__PURE__ */ jsx9(ui13.menu, { icon: "at", label: "", kind: "ghost", tooltip: "Mention a teammate", children: replying.map((r) => /* @__PURE__ */ jsx9(ui13.item, { label: name(r), mark: portraitMark(find2(r)), onClick: () => mention(r) }, r.thread)) }),
                   paperclip(s, session.pending),
                   /* @__PURE__ */ jsx9(ui13.spacer, {}),
@@ -6832,7 +7091,7 @@ function activate() {
   registerPictures();
   registerChanges();
   registerMemory();
-  ui14.overlay({ id: "review", title: "Review request", width: 568, render: () => assignment(read()) });
+  ui14.overlay({ id: "review", title: "Review request", width: 570, radius: 18, render: () => assignment(read()) });
   catalog();
   beginWork(() => {
     syncCards();

@@ -42,7 +42,7 @@ export function page(content: Child, width = 740) {
 export function heading(title: string, right?: Child) {
 	return (
 		<ui.row gap="s2" align="center" wrap>
-			<ui.text weight={600} style={{ fontSize: 24 }}>
+			<ui.text weight={600} style={{ fontSize: 24, letterSpacing: "-.025em" }}>
 				{title}
 			</ui.text>
 			<ui.spacer />
@@ -306,7 +306,11 @@ export function prepare(
 }
 export function started(result: { threads: string[]; warning?: string }) {
 	if (result.warning) ui.toast(result.warning);
-	if (result.threads.length) go("room/" + result.threads[0], "Conversation", true);
+	const [thread] = result.threads;
+	if (thread) {
+		const item = history().find((j) => j.thread === thread || j.group === thread);
+		go("room/" + thread, item ? label(item).split("\n")[0] : "Conversation", true);
+	}
 }
 export function sendButton(label: string, submit: () => unknown, disabled = false) {
 	return (
@@ -369,14 +373,14 @@ export function home(t: Team, compact: boolean) {
 			<ui.column
 				align="center"
 				gap="s3"
-				style={{ paddingTop: compact ? 8 : 102, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+				style={{ paddingTop: compact ? 8 : 108, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
 			>
 				<ui.row align="end" justify="center" gap="s1" wrap>
 					{others.map((p, i) => (
 						<ui.pressable key={sid(p)} label={"Select " + p.name} tooltip={p.name + " · " + p.role} onClick={() => toggle(p)}>
 							{avatar(
 								p,
-								p === lead ? (compact ? 68 : 126) : compact ? 49 : 96,
+								p === lead ? (compact ? 68 : 132) : compact ? 49 : 100,
 								tagged.includes(sid(p)) ? 1 : picked.includes(sid(p)) && (draft.ids.length || draft.task.trim()) ? 12 : 0,
 								true,
 								i < others.indexOf(lead) ? 1 : -1,
@@ -384,7 +388,10 @@ export function home(t: Team, compact: boolean) {
 						</ui.pressable>
 					))}
 				</ui.row>
-				<ui.text weight={650} style={{ fontSize: compact ? 22 : 26, media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}>
+				<ui.text
+					weight={650}
+					style={{ fontSize: compact ? 22 : 26, letterSpacing: "-.025em", media: [{ maxWidth: 500, style: { fontSize: 21 } }] }}
+				>
 					What should we work on?
 				</ui.text>
 				<ui.text tone="muted" style={{ fontSize: 15 }}>
@@ -558,9 +565,9 @@ export function assignment(t: Team) {
 			started(result);
 		});
 	return (
-		<ui.column style={{ gap: 10, flexShrink: 1, minHeight: 0 }}>
+		<ui.column style={{ gap: 14, flexShrink: 1, minHeight: 0 }}>
 			<ui.column
-				style={{ paddingTop: 6, gap: 10, overflowY: "auto", flexShrink: 1, minHeight: 0, media: [{ maxWidth: 420, style: { gap: 8 } }] }}
+				style={{ paddingTop: 12, gap: 14, overflowY: "auto", flexShrink: 1, minHeight: 0, media: [{ maxWidth: 420, style: { gap: 8 } }] }}
 			>
 				<ui.text tone="muted">Check each assignment before starting work.</ui.text>
 				<ui.box style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
@@ -588,7 +595,7 @@ export function assignment(t: Team) {
 						<ui.field
 							placeholder={p.name + " focus (optional)"}
 							grow={1}
-							style={{ minWidth: 0, height: 38, backgroundColor: "hover", borderRadius: "control" }}
+							style={{ minWidth: 0, height: 40, backgroundColor: "hover", borderRadius: "control" }}
 							value={review.focus[i]}
 							onChange={(v) => {
 								review.focus[i] = v;

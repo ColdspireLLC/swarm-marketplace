@@ -571,7 +571,7 @@ function painter() {
 				const origins = (c.pose.shoulders ??= {});
 				origins[layer] = round2((x + a * side * 80 + d * 32) / 3.1) + "% " + round2((y + b * side * 80 + e * 32) / 3.1) + "%";
 			}
-			const rest = c.split ? -0.3 : -0.3 + 0.13 * sin(3 * t + side);
+			const rest = -0.3 + 0.13 * sin(3 * t + side);
 			const angle = rest + (1.17 - rest) * reach;
 			local(side * (80 - 30 * reach), 32 + 2 * reach, side * angle, side, 1, () => {
 				if (front && !c.split) c.globalAlpha *= depth;
@@ -621,9 +621,9 @@ function painter() {
 			return;
 		}
 		if (!neutral) tail(p);
-		if (i === 21 && !c.split) {
+		if (i === 21) {
 			flippers(q.color, false);
-			c.layer("seal");
+			c.layer(c.split ? "body" : "seal");
 		}
 		const natural = !p.crest || p.crest === "Natural";
 		if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
@@ -675,7 +675,7 @@ function painter() {
 				accessory(p, top, w, bottom),
 			);
 		}
-		if (i === 21) flippers(q.color, true);
+		if (i === 21 && !c.split) flippers(q.color, true);
 	}
 	// The glint travels across the glass as the bulb nods. Keep it in screen
 	// space so ears, hats and head turns don't send it swinging around the face.

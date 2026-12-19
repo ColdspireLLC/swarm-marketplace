@@ -33,6 +33,7 @@ const states = [
 	"Relieved",
 	"Confused",
 ];
+const cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
 const editor = {
 	id: "",
@@ -74,8 +75,6 @@ const palette = [
 	"#ffad18",
 	"#252538",
 	"#a76440",
-	"#d5894c",
-	"#fff0c9",
 ];
 function tileStyle(selected: boolean): Style {
 	return {
@@ -84,7 +83,7 @@ function tileStyle(selected: boolean): Style {
 		alignItems: "center",
 		justifyContent: "center",
 		borderRadius: 20,
-		backgroundColor: selected ? "selected" : "transparent",
+		backgroundColor: selected ? "color-mix(in srgb, text 7%, bg)" : "transparent",
 		hover: selected ? undefined : { backgroundColor: "hover" },
 		transition: { colors: true, duration: 140 },
 	};
@@ -147,10 +146,12 @@ export function openStudio(t: Team, id: string, keepDraft = false, tab: "Appeara
 	ui.showOverlay("studio");
 }
 export function registerStudio(changed: (t: Team) => void) {
+	ui.font({ family: "Studio Heading", src: "fonts/DejaVuSans-Bold.ttf" });
 	ui.overlay({
 		id: "studio",
 		title: "Customize your bot",
 		width: 1120,
+		radius: 28,
 		bare: true,
 		onClose: () => closeStudio(true),
 		render: ({ args }) => (studioID ? customize(read(), studioID, args.compact === "1", changed, undefined, "studio") : null),
@@ -170,7 +171,10 @@ export function customize(
 	const e = editor;
 	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
-	const mode = e.tab === "Motion" && e.cycle && !e.paused ? (e.mode + Math.floor((ui.now(2000) - e.start) / 2000)) % states.length : e.mode;
+	const mode =
+		e.tab === "Motion" && e.cycle && !e.paused
+			? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui.now(2000) - e.start) / 2000))) % cycleOrder.length]
+			: e.mode;
 	function commit(profiles: Profile[]) {
 		const saved = write({ revision: e.rev, profiles });
 		if (studio) {
@@ -377,33 +381,94 @@ export function customize(
 		}
 	}
 
-	function browse(title: string, values: (() => Child)[], count: number, first?: Child) {
+	function browse(title: string, values: (() => Child)[], count: number, peek: (index: number) => Child, first?: Child) {
 		const total = Math.ceil(values.length / count),
 			index = e.pages[title] || 0;
+		const next = (index + 1) * count;
 		const step = (d: number) => {
-			e.pages[title] = (index + d + total) % total;
+			e.pages[title] = Math.min(total - 1, Math.max(0, index + d));
 		};
 		return (
-			<ui.column gap="s3" key={title}>
-				<ui.row align="center">
-					<ui.text weight={500} style={{ fontSize: 18 }}>
+			<ui.column key={title} style={{ gap: 9 }}>
+				<ui.row align="center" style={{ height: 30, paddingRight: compact ? 0 : 28 }}>
+					<ui.text weight={400} style={{ fontSize: 18, letterSpacing: "-.025em" }}>
 						{title}
 					</ui.text>
 					<ui.spacer />
-					{total > 1 ? (
-						<>
-							<ui.box style={{ transform: "rotate(180deg)" }}>
-								<ui.iconButton icon="chevron-right" label={"Previous " + title} onClick={() => step(-1)} />
-							</ui.box>
-							<ui.iconButton icon="chevron-right" label={"Next " + title} onClick={() => step(1)} />
-						</>
+					<ui.box style={{ transform: "rotate(180deg)" }}>
+						<ui.iconButton
+							icon="chevron-right"
+							disabled={!index}
+							label={"Previous " + title}
+							onClick={() => step(-1)}
+							style={{ width: 36 }}
+						/>
+					</ui.box>
+					<ui.iconButton
+						icon="chevron-right"
+						disabled={index === total - 1}
+						label={"Next " + title}
+						onClick={() => step(1)}
+						style={{ width: 36 }}
+					/>
+				</ui.row>
+				<ui.box style={{ overflow: "hidden", position: "relative" }}>
+					<ui.row align="center" style={{ gap: 8, width: "92%", media: [{ maxWidth: 1050, style: { width: "100%", gap: 4 } }] }}>
+						{first}
+						{values.slice(index * count, next).map((render) => render())}
+						{Array.from({ length: Math.max(0, next - values.length) }, (_, i) => (
+							<ui.box key={"space" + i} style={{ flex: 1 }} />
+						))}
+					</ui.row>
+					{next < values.length ? (
+						<ui.box
+							style={{
+								position: "absolute",
+								left: "93%",
+								top: 0,
+								bottom: 0,
+								width: "17.4%",
+								alignItems: "center",
+								justifyContent: "center",
+								pointerEvents: "none",
+								media: [{ maxWidth: 1050, style: { display: "none" } }],
+							}}
+						>
+							{peek(next)}
+							<ui.box
+								style={{
+									position: "absolute",
+									left: 0,
+									top: 0,
+									bottom: 0,
+									width: "41%",
+									backgroundImage: "linear-gradient(to right, transparent, bg)",
+								}}
+							/>
+						</ui.box>
 					) : null}
-				</ui.row>
-				<ui.row align="center" justify="between" gap="s1">
-					{first}
-					{values.slice(index * count, index * count + count).map((render) => render())}
-				</ui.row>
+				</ui.box>
 			</ui.column>
+		);
+	}
+	function ring(c: string) {
+		return (
+			<ui.box
+				style={{
+					height: 85,
+					width: 85,
+					borderRadius: "full",
+					borderWidth: 25,
+					borderColor: c as `#${string}`,
+					alignItems: "center",
+					justifyContent: "center",
+					media: [
+						{ maxWidth: 1050, style: { height: 70, width: 70, borderWidth: 21 } },
+						{ maxWidth: 920, style: { height: 54, width: 54, borderWidth: 16 } },
+						{ maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } },
+					],
+				}}
+			/>
 		);
 	}
 	function tile(name: string, look: Profile, selected: boolean, apply: () => void, preset = "", large = false, part = "") {
@@ -415,7 +480,7 @@ export function customize(
 				checked={selected}
 				tooltip={name}
 				onClick={apply}
-				style={{ ...tileStyle(selected), padding: 2 }}
+				style={{ ...tileStyle(selected), padding: large ? 2 : 0 }}
 			>
 				{thumbnail(look, large, preset, part)}
 			</ui.pressable>
@@ -431,7 +496,7 @@ export function customize(
 					tile(
 						[...labels.shape, ...labels.pet][q.shape],
 						{ ...p, ...q },
-						p.shape === q.shape,
+						Object.keys(q).every((k) => p[k] === q[k]),
 						() => {
 							record();
 							Object.assign(p, q);
@@ -440,6 +505,7 @@ export function customize(
 					),
 			),
 			4,
+			(i) => thumbnail(group[i], false, "tile" + group[i].shape),
 			<ui.pressable
 				label={pets ? "Customize a pet" : "Create a character"}
 				onClick={() => {
@@ -456,8 +522,8 @@ export function customize(
 					style={{
 						backgroundColor: "hover",
 						borderRadius: "full",
-						width: 78,
-						height: 78,
+						width: 85,
+						height: 85,
 						media: [
 							{ maxWidth: 965, style: { width: 54, height: 54 } },
 							{ maxWidth: 380, style: { width: 38, height: 38 } },
@@ -467,7 +533,18 @@ export function customize(
 						hover: { backgroundColor: "selected" },
 					}}
 				>
-					<ui.icon icon={pets ? "sparkle" : "wand"} size="md" />
+					<ui.icon
+						icon={pets ? "sparkle" : "wand"}
+						style={{
+							width: 33,
+							height: 33,
+							color: "text",
+							media: [
+								{ maxWidth: 920, style: { width: 22, height: 22 } },
+								{ maxWidth: 380, style: { width: 16, height: 16 } },
+							],
+						}}
+					/>
 				</ui.box>
 			</ui.pressable>,
 		);
@@ -608,28 +685,20 @@ export function customize(
 										record();
 										p.color = c;
 									}}
-									style={{ ...tileStyle(p.color === c), height: 104 }}
+									style={{
+										...tileStyle(p.color === c),
+										height: 110,
+										media: [
+											{ maxWidth: 920, style: { height: 78 } },
+											{ maxWidth: 520, style: { height: 58 } },
+										],
+									}}
 								>
-									<ui.box
-										style={{
-											height: 84,
-											width: 84,
-											borderRadius: "full",
-											borderWidth: 24,
-											borderColor: c as `#${string}`,
-											alignItems: "center",
-											justifyContent: "center",
-											media: [
-												{ maxWidth: 965, style: { height: 54, width: 54, borderWidth: 16 } },
-												{ maxWidth: 380, style: { height: 38, width: 38, borderWidth: 11 } },
-											],
-										}}
-									>
-										{p.color === c ? <ui.icon icon="check" /> : null}
-									</ui.box>
+									{ring(c)}
 								</ui.pressable>
 							)),
 							5,
+							(i) => ring(palette[i]),
 						)}
 						{collection(false)}
 						{collection(true)}
@@ -1004,14 +1073,22 @@ export function customize(
 				style={{
 					flexDirection: compact ? "column" : "row",
 					gap: 40,
-					paddingTop: compact ? 0 : 10,
+					paddingTop: compact ? 0 : 18,
 					media: [{ maxWidth: 780, style: { flexDirection: "column" } }],
 				}}
 			>
-				<ui.column gap="s4" style={{ flex: compact ? undefined : 1, minWidth: 0, media: [{ maxWidth: 780, style: { flex: "none" } }] }}>
+				<ui.column
+					gap="s4"
+					style={{
+						flex: compact ? undefined : 1,
+						gap: compact ? 12 : 16,
+						minWidth: 0,
+						media: [{ maxWidth: 780, style: { flex: "none" } }],
+					}}
+				>
 					<ui.row gap="s3" align="center">
 						<ui.pressable label="Customize appearance" onClick={customizeLook}>
-							{avatar(p, 92)}
+							{avatar(p, 98)}
 						</ui.pressable>
 						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
 							<ui.text style={{ fontSize: 23 }} weight={650} maxLines={1}>
@@ -1159,6 +1236,7 @@ export function customize(
 		<ui.button
 			icon={name === "Edit look" || name === "Gallery" ? "pencil" : undefined}
 			kind={e.tab === name ? "soft" : "ghost"}
+			style={{ fontSize: 15, height: 36, paddingLeft: compact ? 4 : 12, paddingRight: compact ? 4 : 12 }}
 			onClick={() => {
 				openTab(name === "Gallery" ? "Appearance" : name);
 			}}
@@ -1173,14 +1251,14 @@ export function customize(
 			gap="s2"
 			style={{
 				backgroundColor: "hover",
-				padding: compact ? 10 : 24,
-				paddingBottom: compact ? 12 : 36,
+				padding: compact ? 10 : 20,
+				paddingBottom: compact ? 12 : 40,
 				width: compact || e.expanded ? "100%" : "40%",
 				justifyContent: "center",
 				media: [{ maxWidth: 800, style: { width: "100%", padding: 10 } }],
 			}}
 		>
-			<ui.row align="center" style={{ width: "100%" }}>
+			<ui.row align="center" style={{ width: "100%", gap: 10, height: 36 }}>
 				<ui.iconButton icon="undo" label="Undo" disabled={!e.undo.length} onClick={() => undo(e.undo, e.redo)} />
 				<ui.iconButton icon="redo" label="Redo" disabled={!e.redo.length} onClick={() => undo(e.redo, e.undo)} />
 				<ui.iconButton
@@ -1213,6 +1291,7 @@ export function customize(
 			<ui.box
 				style={{
 					alignItems: "center",
+					marginTop: compact ? 0 : 16,
 					gap: 10,
 					flexDirection: compact ? "row-reverse" : "column",
 					media: [{ maxWidth: 800, style: { flexDirection: "row-reverse" } }],
@@ -1223,14 +1302,16 @@ export function customize(
 						maxLines={1}
 						weight={700}
 						style={{
-							fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 58,
+							fontSize: compact ? 24 : p.name.length > 16 ? 20 : p.name.length > 9 ? 32 : 56,
+							fontFamily: "Studio Heading",
+							letterSpacing: "-.055em",
 							media: [{ maxWidth: 800, style: { fontSize: 24 } }],
 						}}
 					>
 						{p.name || "New Bud"}
 					</ui.text>
 					{p.name ? (
-						<ui.text tone="muted">
+						<ui.text tone="muted" style={{ fontSize: 14 }}>
 							{"@" +
 								p.name
 									.trim()
@@ -1239,7 +1320,7 @@ export function customize(
 						</ui.text>
 					) : null}
 					<ui.box style={{ backgroundColor: "hover", padding: 4, paddingLeft: 12, paddingRight: 12, borderRadius: "full" }}>
-						<ui.text size="small">{String(p.temper)}</ui.text>
+						<ui.text style={{ fontSize: 13 }}>{String(p.temper)}</ui.text>
 					</ui.box>
 				</ui.column>
 				<ui.pressable
@@ -1250,7 +1331,7 @@ export function customize(
 						e.mode = (mode + 1) % states.length;
 					}}
 				>
-					{avatar(p, e.expanded ? 360 : compact ? 128 : 300, mode, !e.paused)}
+					{avatar(p, e.expanded ? 360 : compact ? 128 : 310, mode, !e.paused)}
 				</ui.pressable>
 			</ui.box>
 			{e.tab === "Motion" ? (
@@ -1268,7 +1349,12 @@ export function customize(
 			<ui.row wrap justify="center" gap="s1">
 				{tab(e.tab === "Edit look" ? "Gallery" : "Edit look")}
 				{tab("Wardrobe")}
-				<ui.button icon="sparkle" kind="ghost" onClick={shuffle}>
+				<ui.button
+					icon="sparkle"
+					kind="ghost"
+					onClick={shuffle}
+					style={{ fontSize: 15, height: 36, paddingLeft: compact ? 4 : 12, paddingRight: compact ? 4 : 12 }}
+				>
 					Shuffle
 				</ui.button>
 			</ui.row>
@@ -1277,16 +1363,17 @@ export function customize(
 				disabled={e.rev !== t.revision || session.pending}
 				onClick={save}
 				style={{
-					width: "94%",
+					width: "88%",
+					marginTop: compact ? 0 : 12,
 					backgroundColor: "text",
 					borderRadius: "full",
-					height: 50,
+					height: 49,
 					alignItems: "center",
 					justifyContent: "center",
 					hover: { opacity: 0.88 },
 				}}
 			>
-				<ui.text weight={550} style={{ color: "bg", fontSize: 17 }}>
+				<ui.text weight={500} style={{ color: "bg", fontSize: 18 }}>
 					{embedded ? "Apply look" : "Save"}
 				</ui.text>
 			</ui.pressable>
@@ -1298,14 +1385,27 @@ export function customize(
 				minWidth: 0,
 				flex: compact ? undefined : 1,
 				padding: compact ? 12 : 30,
-				gap: gallery ? 36 : 16,
+				...(gallery && !compact ? { padding: 0, paddingLeft: 32, paddingTop: 12, paddingBottom: 24 } : {}),
+				gap: gallery ? 25 : 16,
 				overflowY: compact ? undefined : "auto",
 				media: [{ maxWidth: 800, style: { padding: 12, gap: 14, flex: "none", overflowY: "visible" } }],
 			}}
 		>
-			<ui.row align="center" gap="s2" wrap>
+			<ui.row
+				align="center"
+				gap="s2"
+				wrap
+				style={
+					gallery && !compact
+						? { height: 64, paddingRight: 28, media: [{ maxWidth: 800, style: { height: "auto", paddingRight: 0 } }] }
+						: undefined
+				}
+			>
 				{gallery ? (
-					<ui.text weight={700} style={{ fontSize: compact ? 21 : 30 }}>
+					<ui.text
+						weight={700}
+						style={{ fontSize: compact ? 21 : 31, fontFamily: "Studio Heading", letterSpacing: "-.045em", marginTop: compact ? 0 : 10 }}
+					>
 						Customize your bot
 					</ui.text>
 				) : (
@@ -1370,7 +1470,7 @@ export function customize(
 					{swatches()}
 				</>
 			) : (
-				<ui.column key={e.tab} style={{ gap: gallery ? 35 : 16 }}>
+				<ui.column key={e.tab} style={{ gap: gallery ? 44 : 16, media: [{ maxWidth: 920, style: { gap: 18 } }] }}>
 					{controls()}
 				</ui.column>
 			)}

@@ -6,9 +6,8 @@ import { portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
-const painter = source
-	.slice(source.indexOf("function painter() {"), source.indexOf("// A companion never needs"))
-	.trim()
+const original = source.slice(source.indexOf("function painter() {"), source.indexOf("// A companion never needs")).trim();
+const painter = original
 	.replace("function painter() {", 'function painter() { let active="body";')
 	.replace(
 		'c = canvas.getContext("2d");',
@@ -16,7 +15,10 @@ const painter = source
  c=new Proxy(canvas.getContext("2d"),{get(o,k){if (["fill","stroke","drawImage","fillRect"].includes(k)&&canvas.only&&active!==canvas.only) return ()=>{}; const v=o[k];return typeof v==="function"?v.bind(o):v},set(o,k,v){o[k]=v;return true}});`,
 	)
 	.replace("if (i === 21) flippers(q.color, false);", 'if (i === 21) flippers(q.color, false);active="body";')
-	.replace("const rest = -0.3 + 0.13 * sin(3 * t + side);", 'active=side<0?"leftFlipper":"rightFlipper";const rest = -0.3;')
+	.replace(
+		"const rest = -0.3 + 0.13 * sin(3 * t + side);",
+		'active=side<0?"leftFlipper":"rightFlipper";const rest = -0.3 + 0.13 * sin(3 * t + side);',
+	)
 	.replace("if (neutral) silhouette(i, q.color);", 'active="material"; if (neutral) silhouette(i, q.color);')
 	.replace("const rise = i === 1", 'active="face";const rise = i === 1')
 	.replace('if (!neutral || part === "eyes")', 'active="eyes";if (!neutral || part === "eyes")')
@@ -27,6 +29,8 @@ const seasons = JSON.parse(fs.readFileSync("seasonal.txt"));
 const browser = await chromium.launch();
 try {
 	const page = await browser.newPage();
+	// Keep the original painter intact for the gallery, including the seal’s asymmetric flippers.
+	await page.addScriptTag({ content: original + ";window.still=painter()" });
 	await page.addScriptTag({ content: painter + ";window.draw=painter()" });
 	const index = {};
 	fs.mkdirSync("artwork", { recursive: true });
@@ -39,9 +43,10 @@ try {
 			const png = await page.evaluate(
 				({ part, p }) => {
 					const c = document.createElement("canvas");
-					c.width = c.height = part === "tile" ? 212 : 384;
+					c.width = c.height = part === "tile" ? 214 : 620;
 					c.only = part === "tile" ? "" : part;
-					window.draw(c, p, 0, undefined, 0, 0, part === "tile" ? "tile" : "");
+					if (part === "tile") window.still(c, p, 0, undefined, 0, 0, "tile");
+					else window.draw(c, p);
 					return c.toDataURL().split(",")[1];
 				},
 				{ part, p },

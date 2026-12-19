@@ -102,14 +102,25 @@ function sway(from: string, to: string, duration: number): Animation {
 		easing: "ease-in-out",
 	};
 }
-const rhythms: Record<string, [number, number, number]> = {
-	Playful: [1.18, 5, 0.038],
-	Sleepy: [0.7, 2, 0.016],
-	Focused: [0.96, 1, 0.012],
-	Curious: [1, 3, 0.024],
-	Calm: [0.84, 2, 0.018],
-	Mischievous: [1.1, 5, 0.026],
-};
+// The studio painter uses radians per second. Let the window play the
+// independent curves from the neutral frame, with no script timer.
+const tempos: Record<string, number> = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
+function wave(rate: number, sample: (phase: number) => string, delay = 0): Animation {
+	const keyframes: NonNullable<Animation["keyframes"]> = {};
+	// Sample one period. Swarm interpolates on its own clock between samples.
+	for (let i = 0; i <= 12; i++) {
+		const at = i === 0 ? "from" : i === 12 ? "to" : (`${Math.round((i * 10000) / 12) / 100}%` as const);
+		keyframes[at] = { transform: sample(((i % 12) * Math.PI) / 6) };
+	}
+	return {
+		keyframes,
+		duration: Math.round((2000 * Math.PI) / rate),
+		delay,
+		pauseWhenHidden: enhancedUI || undefined,
+		iterationCount: "infinite",
+		easing: "linear",
+	};
+}
 export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0) {
 	if (!motion && !mode && size < 54) {
 		const src = portraitMark(p);
@@ -122,21 +133,32 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			/>
 		);
 	}
-	const layers = picture(p, mode, size >= 54 || (motion && size >= 42));
+	const layers = picture(p, mode, size >= 54 || (motion && size >= 37));
 	const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
-	const [speed, tilt, bob] = rhythms[String(p.temper)] || rhythms.Curious;
-	const pace = Number(p.speed || 1) * speed * (0.94 + (seed % 13) / 100);
+	const temper = String(p.temper || "Curious");
+	const speed = tempos[temper] || 1,
+		curious = temper === "Curious";
+	const pace = Number(p.speed || 1) * speed;
 	// Keep the outer loop stable when the expression changes. Changing its
-	// keyframes remounts the whole subtree and interrupts the springs inside.
-	const reach = Math.max(1, Math.round(size * bob));
+	// keyframes remounts the whole subtree and interrupts transitions inside.
+	const reach = temper === "Playful" ? 10 : 4;
+	const delay = size >= 245 ? 0 : seed % 470;
+	const open = { transform: "scaleY(1)" },
+		closed = { transform: "scaleY(.065)" };
 	const blink: Animation = {
 		keyframes: {
-			from: { transform: "scaleY(1)" },
-			"92%": { transform: "scaleY(1)" },
-			"96%": { transform: "scaleY(0.08)" },
-			to: { transform: "scaleY(1)" },
+			from: open,
+			"20%": open,
+			"21.83%": closed,
+			"23.5%": open,
+			...(curious ? { "25.66%": { transform: "scaleY(.1)" }, "27%": open } : {}),
+			"70%": open,
+			"71.83%": closed,
+			"73.5%": open,
+			to: open,
 		},
-		duration: Math.round((3060 + seed) / pace),
+		duration: Math.round(7560 / pace),
+		delay,
 		pauseWhenHidden: enhancedUI || undefined,
 		iterationCount: "infinite",
 	};
@@ -155,7 +177,10 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			const side = layer === "leftFlipper" ? -1 : 1;
 			return {
 				transformOrigin: pose?.shoulders?.[layer],
-				animation: sway("rotate(" + -side * 12 + "deg)", "rotate(" + side * 14 + "deg)", 800 / pace),
+				animation:
+					mode === 3
+						? sway("rotate(0deg)", "rotate(" + -side * 23 + "deg)", 370 / pace)
+						: wave(3 * pace, (t) => "rotate(" + deg(0.13 * side * (Math.sin(t + side) - Math.sin(side))) + ")", delay),
 			};
 		}
 		if (layer === "cue") {
@@ -169,20 +194,24 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 				animation: sway("scale(0.88) rotate(-5deg)", "scale(1.06) rotate(4deg)", 610 / pace),
 			};
 		}
-		if (layer === "eyes" && mode !== 7) return { transformOrigin: "50% 48%", animation: blink };
+		if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
+			// Blink across the eye line even on the frog and high-crested pets.
+			const y = p.shape === 14 ? -24 : p.shape === 5 ? -17 : p.shape === 18 ? 6 : p.extra === 3 || p.extra === 8 ? 9 : -7;
+			return { transformOrigin: "50% " + (50 + y / 3.1).toFixed(2) + "%", animation: blink };
+		}
 		if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
 		return {};
 	}
 	const frame: Style = { width: size, height: size, media };
 	const fill: Style = { ...frame, position: "absolute", left: 0, top: 0 };
 
-	const move = motion ? { spring: { duration: 320, bounce: 0.06 } } : undefined;
+	const move = motion ? { duration: mode === 7 ? 1100 : mode === 2 ? 600 : 420, ease: "inOut" as const } : undefined;
 	const px = (v: number) => Number(((v * size) / 310).toFixed(2)) + "px";
 	const deg = (v: number) => Number(((v * 180) / Math.PI).toFixed(2)) + "deg";
 	const transform = pose
 		? `translate(${px(pose.x)},${px(pose.y)}) rotate(${deg(pose.angle)}) scale(${pose.sx.toFixed(3)},${pose.sy.toFixed(3)})`
 		: undefined;
-	function layerView([layer, src, , source]: [string, string, Pose?, string?]) {
+	function layerView([layer, src, , source]: [string, string, Pose?, string?], front = false) {
 		const eyes = layer === "eyes",
 			face = eyes || layer === "face" || layer === "outfit",
 			collar = layer === "collar";
@@ -219,31 +248,43 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		// together, with the eyes travelling a little further than the glasses.
 		let gaze: Animation | undefined;
 		if (motion && face && mode !== 7) {
-			const side = neighbor || (seed % 2 ? 1 : -1);
-			const end = { transform: "translateX(0px) scaleX(1)" };
-			const glance = { transform: "translateX(" + px(side * (eyes ? 11 : 8)) + ") scaleX(.97)" };
-			if (mode === 0)
+			if (mode === 2) {
+				// The painter samples the thinking pose near the top of the glance.
+				gaze = wave(2.25 * pace, (t) => {
+					const glance = (1 - Math.cos(t)) * 0.5;
+					return "translate(" + px(-10 * glance) + "," + px(7 * glance) + ")";
+				});
+			} else if (mode === 0 && !neighbor) {
+				const yaw = curious || p.shape === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18;
+				const faceAt = (v: number) =>
+					"translateX(" + px(28 * v) + ") rotate(" + deg(0.08 * v) + ") scaleX(" + Math.cos(v * 0.84).toFixed(3) + ")";
+				gaze = wave(1.56 * pace, (t) => faceAt(yaw * Math.sin(t)), delay);
+			} else if (mode === 0) {
+				const end = { transform: "translateX(0px) scaleX(1)" };
+				const glance = { transform: "translateX(" + px(neighbor * (eyes ? 11 : 8)) + ") scaleX(.97)" };
 				gaze = {
 					keyframes: { from: end, "71%": end, "76%": glance, "84%": glance, "92%": end, to: end },
-					duration: neighbor ? 10900 : Math.round((9700 + seed * 2) / pace),
+					duration: 10900,
 					pauseWhenHidden: enhancedUI || undefined,
 					iterationCount: "infinite",
 					easing: "ease-in-out",
 				};
-			else if (eyes && [4, 5, 8, 9].includes(mode))
+			} else if (eyes && [4, 5, 8, 9].includes(mode))
 				gaze = sway("translateX(" + px(-4) + ")", "translateX(" + px(4) + ")", (mode === 5 ? 370 : 820) / pace);
 		}
+		const liftArm = arm && mode === 3;
 		const shift = arm
-			? `rotate(${mode === 3 ? arm * 84 : 0}deg) translate(${px(mode === 3 ? -arm * 32 : 0)},${px(mode === 3 ? 8 : 0)})`
+			? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})`
 			: `translate(${px(turn * (collar ? 10 : 28))},${px(tilt * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt * 0.55).toFixed(3)})`;
 		return (
 			<ui.box
-				key={layer}
+				key={front ? layer + "Front" : layer}
 				style={{
 					...fill,
+					...(front ? { opacity: mode === 3 ? 1 : 0 } : {}),
 					transform: shift,
 					transformOrigin: arm ? pose.shoulders?.[layer] : "50% 50%",
-					transition: arm && motion ? { duration: 380, ease: "inOut" } : move,
+					transition: move,
 				}}
 			>
 				<ui.box parallax={follow || undefined} style={gaze ? { ...fill, animation: gaze } : fill}>
@@ -252,21 +293,43 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			</ui.box>
 		);
 	}
+	// Both passes pivot around the same shoulders. The front pass fades in
+	// over the belly during the clap, without reparenting either moving arm.
+	const rotation = curious ? 0.15 : 0.055;
+	const body = layers.filter(([k]) => k !== "cue");
+	const arms = body.filter(([k]) => k.endsWith("Flipper"));
 	return (
 		<ui.box
 			style={{
-				width: size,
-				height: size,
-				media,
+				...frame,
 				flexShrink: 0,
 				position: "relative",
-				animation: motion
-					? sway("translateY(1px) rotate(-" + tilt + "deg)", "translateY(-" + reach + "px) rotate(" + tilt + "deg)", 1190 / pace)
-					: undefined,
+				animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined,
 			}}
 		>
-			<ui.box style={{ ...fill, transform, transition: move }}>{layers.filter(([k]) => k !== "cue").map(layerView)}</ui.box>
-			{layers.filter(([k]) => k === "cue").map(layerView)}
+			<ui.box
+				style={{
+					...fill,
+					animation: motion
+						? wave(
+								2.65 * pace,
+								(t) => {
+									const bob = Math.sin(t);
+									return (
+										"translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")"
+									);
+								},
+								delay,
+							)
+						: undefined,
+				}}
+			>
+				<ui.box style={{ ...fill, transform, transition: move }}>
+					{body.map((v) => layerView(v))}
+					{arms.map((v) => layerView(v, true))}
+				</ui.box>
+			</ui.box>
+			{layers.filter(([k]) => k === "cue").map((v) => layerView(v))}
 		</ui.box>
 	);
 }
