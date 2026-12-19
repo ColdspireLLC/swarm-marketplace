@@ -101,13 +101,13 @@ async function files(io, paths) {
   if (!Array.isArray(paths) || !paths.length) return [];
   if (paths.length > 3) throw Error("Attach up to three pictures.");
   const images2 = [];
-  for (const path of paths) {
-    const data = await io.readFile(path, { length: maxSize + 1 });
+  for (const path2 of paths) {
+    const data = await io.readFile(path2, { length: maxSize + 1 });
     if (!data || !data.length || data.length > maxSize) throw Error("Choose an image up to 1 MB.");
     const header = data.slice(0, 12).toHex();
     const type = header.startsWith("89504e470d0a1a0a") ? "image/png" : header.startsWith("ffd8ff") ? "image/jpeg" : header.startsWith("47494638") ? "image/gif" : /^52494646.{8}57454250/.test(header) ? "image/webp" : "";
     if (!type) throw Error("Choose a PNG, JPEG, GIF or WebP image.");
-    images2.push({ type, data, name: path.split(/[\\/]/).pop() || "Image" });
+    images2.push({ type, data, name: path2.split(/[\\/]/).pop() || "Image" });
   }
   return images2;
 }
@@ -473,14 +473,14 @@ async function conversation(thread) {
   const memory2 = rows.some((row) => notes2.ids.includes(row.bud)) ? notes2.text : "";
   return { rows: result, related, memory: memory2 };
 }
-async function changes(thread, path) {
+async function changes(thread, path2) {
   const row = recent(thread);
-  if (!path || path.length > 512 || /^[/:]|(^|\/)\.\.(\/|$)|[\0*?\[\]]/.test(path)) throw Error("Open the thread for this file.");
+  if (!path2 || path2.length > 512 || /^[/:]|(^|\/)\.\.(\/|$)|[\0*?\[\]]/.test(path2)) throw Error("Open the thread for this file.");
   const { rows } = await conversation(thread);
   const owner = rows.find((r) => r.thread === thread && r.bud === row.bud);
-  if (!owner?.items.some((m) => "files" in m && m.files?.some((f) => f.path === path)))
+  if (!owner?.items.some((m) => "files" in m && m.files?.some((f) => f.path === path2)))
     throw Error("This change is no longer in the recent conversation.");
-  const data = await call2("Diff", { thread, paths: [path] });
+  const data = await call2("Diff", { thread, paths: [path2] });
   return { text: data.slice(0, 32e3), cut: data.length > 32e3 };
 }
 async function messageTeam(thread, targets, task2, pictures = []) {
@@ -1460,6 +1460,508 @@ function post(thread, updated, task2, channel2) {
 // avatar.tsx
 import { ui as ui6 } from "swarm";
 
+// motion.ts
+var tempos = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
+function buildRig(p, bounds, layers, studio, neighbor, activities) {
+  const nodes = [];
+  const slots = /* @__PURE__ */ new Map();
+  function slot(v) {
+    return typeof v === "number" ? v === 0 ? 0 : op("const", 0, 0, v).id : v.id;
+  }
+  function op(name, x = 0, y = 0, value = 0) {
+    const a = slot(x), b = slot(y), key5 = name + ":" + a + ":" + b + ":" + value;
+    let ref = slots.get(key5);
+    if (!ref) {
+      ref = { id: nodes.push({ op: name, ...a ? { a } : {}, ...b ? { b } : {}, ...value ? { value } : {} }) };
+      slots.set(key5, ref);
+    }
+    return ref;
+  }
+  function reduce(name, terms) {
+    const product = name === "mul", sum = name === "add";
+    return terms.reduce((a, b) => {
+      if (typeof a === "number" && typeof b === "number")
+        return product ? a * b : sum ? a + b : name === "min" ? Math.min(a, b) : Math.max(a, b);
+      if (sum && (a === 0 || b === 0)) return a === 0 ? b : a;
+      if (product && (a === 1 || b === 1)) return a === 1 ? b : a;
+      return op(name, a, b);
+    });
+  }
+  const add = (...v) => reduce("add", v);
+  const mul = (...v) => v.includes(0) ? 0 : reduce("mul", v);
+  const sub = (x, y) => add(x, mul(-1, y));
+  const min = (...v) => reduce("min", v), max = (...v) => reduce("max", v);
+  const sin = (v) => op("sin", v), cos = (v) => op("cos", v), exp = (v) => op("exp", v);
+  const pow = (v, n) => op("pow", v, n), abs = (v) => op("abs", v), gt = (x, y) => op("gt", x, y);
+  const sat = (v) => min(1, max(0, v));
+  const ease = (v) => {
+    const q = sat(v);
+    return mul(q, q, sub(3, mul(2, q)));
+  };
+  const mix = (x, y, f) => add(x, mul(f, sub(y, x)));
+  function bind2({ x = 0, y = 0, r = 0, scale = 1, sx = scale, sy = scale, alpha = 1, ox = 0, oy = 0 }) {
+    const b = {};
+    if (x !== 0) b.x = slot(mul(x, 1 / 310));
+    if (y !== 0) b.y = slot(mul(y, 1 / 310));
+    if (ox) b.originX = slot(0.5 + ox / 310);
+    if (oy) b.originY = slot(0.5 + oy / 310);
+    if (r !== 0) b.angle = slot(r);
+    if (sx !== 1) b.scaleX = slot(sx);
+    if (sy !== 1) b.scaleY = slot(sy);
+    if (alpha !== 1) b.opacity = slot(alpha);
+    return b;
+  }
+  const image = (layer, tr = {}, key5 = layer) => ({ key: key5, layer, bind: bind2(tr) });
+  const group = (key5, tr, children) => ({ key: key5, bind: bind2(tr), children });
+  function vector(key5, svg, tr = {}) {
+    return { key: key5, svg, bind: bind2(tr) };
+  }
+  const t = op("time");
+  const wave2 = (rate, offset = 0) => sin(add(mul(t, rate), offset));
+  const i = Number(p.shape), temper = String(p.temper || "Curious"), tempo = tempos[temper] || 1;
+  const inquisitive = temper === "Curious", sleepy = temper === "Sleepy";
+  const gx = p.tracking ? op("pointerX") : 0, gy = p.tracking ? op("pointerY") : 0;
+  const states2 = Array.from({ length: 15 }, (_, j) => op("input", 0, 0, j));
+  const kick = studio ? op("follow", gt(0.52 * tempo, min(op("entered"), op("since"))), 0, 11 / tempo) : 0;
+  if (studio) {
+    const idle = op("idle");
+    const nap = ease(mul(sub(idle, (sleepy ? 12 : 45) * tempo), 1 / (1.1 * tempo)));
+    states2[6] = add(states2[6], mul(nap, sub(1, sat(add(...states2)))));
+  }
+  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states2;
+  const rest = sub(1, sat(add(...states2, kick)));
+  const stretch = mul(rest, pow(max(0, cos(add(mul(t, 0.45), -4.6))), 18));
+  const glance = mul(0.5, add(1, wave2(2.25))), lean = mul(0.5, add(1, wave2(2.25, -0.32))), light = pow(mul(0.5, add(1, wave2(2.25, -0.55))), 3);
+  const bob = wave2(2.65), z = wave2(1.56);
+  let turn = add(
+    mul(0.46, gx),
+    mul(inquisitive || i === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18, z),
+    mul(0.36, listen),
+    mul(0.37, research, wave2(4)),
+    mul(0.16, code, wave2(7)),
+    mul(0.31, reading, wave2(4)),
+    mul(0.28, testing, wave2(2.6)),
+    mul(0.35, curious),
+    mul(0.21, confused, wave2(3)),
+    mul(0.14, rest, wave2(0.87))
+  );
+  let tilt = add(
+    mul(0.48, gy),
+    mul(0.11, bob),
+    mul(-0.23, listen),
+    mul(0.35, sleep),
+    mul(0.19, code),
+    mul(-0.26, wait),
+    mul(0.43, reading),
+    mul(0.39, testing),
+    mul(0.21, trouble),
+    mul(-0.34, surprise),
+    mul(-0.25, stretch)
+  );
+  turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
+  tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
+  const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
+  const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
+  const gaze = add(mul(2.2, gx), mul(3 * sideLook, glanceAt));
+  turn = add(turn, mul(0.23 * sideLook, glanceAt));
+  tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
+  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done));
+  const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
+  let blink = mul(
+    max(0.065, sub(1, exp(mul(-1, pow(mul(sub(op("mod", add(t, 0.6), 3.78), 2.25), 1 / 0.075), 2))))),
+    sub(1, mul(0.87, stretch))
+  );
+  if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
+  if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave2(2)), 5))));
+  const bounce = add(
+    1,
+    mul(0.09, stretch),
+    mul(0.045, excited, wave2(10)),
+    mul(0.04, surprise),
+    mul(-0.06, relieved),
+    mul(0.022, bob),
+    mul(0.055, listen),
+    mul(0.044, done),
+    mul(-0.08, sleep),
+    mul(0.06, kick, wave2(13)),
+    mul(0.03, code, wave2(13))
+  );
+  const rot = add(
+    mul(inquisitive ? 0.15 : 0.055, z),
+    mul(0.14, listen),
+    mul(-0.12, done),
+    mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
+    mul(0.18, wait),
+    mul(0.29, confused, wave2(2)),
+    mul(0.21, curious),
+    mul(0.06, trouble, wave2(6)),
+    mul(0.13, kick, wave2(10))
+  );
+  const lift = add(
+    mul(temper === "Playful" ? -10 : -4, bob),
+    mul(-4, listen),
+    mul(-7, done),
+    mul(-9, kick),
+    mul(8, sleep),
+    mul(-13, excited, pow(max(0, wave2(7)), 2)),
+    mul(-9, surprise),
+    mul(6, relieved),
+    mul(-4, stretch)
+  );
+  const fit = add(1, mul(-0.09, think), mul(-0.09, max(reading, testing, excited, trouble, confused)));
+  const shrink = sub(1, mul(0.12, max(research, code, wait, sleep)));
+  const tail = p.tail === "Brush" || p.tail === "Curl" || (!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(i);
+  const tall = i === 18 || p.crest === "Antlers";
+  const scarf = p.neck === 11 || p.extra === 11;
+  const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
+  const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
+  const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
+  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+  const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
+  const behind = [], front = [], face2 = [], clothes = [];
+  const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
+  const eyeInk = p.ink === "auto" ? i === 16 || rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
+  if (tail) {
+    const fluffy = p.tail === "Brush" || p.tail === "Natural" && i !== 12;
+    const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
+    let x = 49, y = 42;
+    for (let j = 0; j < 19; j++) {
+      const k = j / 18, a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave2(3.5, -k * 1.7)));
+      x = add(x, mul(5.2, cos(a)));
+      y = add(y, mul(5.2, sin(a)));
+      const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
+      const color = p.tail === "Natural" && i === 23 && Math.floor(j / 4) % 2 ? "#6f3031" : k > 0.77 ? "#fffaf0" : p.color;
+      behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
+    }
+  }
+  for (const key5 of layers) {
+    const s = key5.endsWith("-1") || key5 === "leftFlipper" ? -1 : 1;
+    if (key5 === "body" || key5 === "crest") behind.push(image(key5));
+    else if (key5.startsWith("antler")) behind.push(image(key5, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
+    else if (key5.startsWith("ear") || key5.startsWith("cat") || key5.startsWith("wing")) {
+      const [x, y, angle, initial2] = key5.startsWith("cat") ? [58, -46, mul(0.13, wave2(3, s)), 0.13 * Math.sin(s)] : i === 18 ? [
+        70,
+        -40,
+        add(
+          mul(add(0.22, mul(0.4, kick)), wave2(6, s), pow(max(0, cos(add(mul(t, 1.8), s))), 8)),
+          mul(0.22, kick, wave2(19, s)),
+          mul(-0.14, listen)
+        ),
+        0.22 * Math.sin(s) * Math.cos(s) ** 8
+      ] : i === 20 ? [71, 23, add(mul(0.13, wave2(3, s)), mul(-1.12, done)), 0.13 * Math.sin(s)] : i === 13 ? [37, -45, mul(0.072, wave2(2.6, s)), 0.072 * Math.sin(s)] : [
+        57,
+        -40,
+        add(mul(0.09, wave2(2, s)), mul(0.19, pow(max(0, wave2(1.8, s)), 12), wave2(14)), mul(-0.15, listen)),
+        0.09 * Math.sin(s)
+      ];
+      behind.push(image(key5, { ...pivot(s * x, y), r: mul(s, sub(angle, initial2)) }));
+    } else if (key5.endsWith("Flipper")) {
+      const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
+      const a = mul(s, mix(add(-0.3, mul(0.13, wave2(3, s))), 1.17, reach));
+      const tr = {
+        ...pivot(s * 80, 32),
+        x: mul(unit, reach, add(-30 * s, mul(-8, sin(a)))),
+        y: mul(unit, reach, add(2, mul(8, cos(a)))),
+        r: sub(a, s * (-0.3 + 0.13 * Math.sin(s)))
+      };
+      const depth = ease(mul(reach, 1 / 0.56));
+      behind.push(image(key5, { ...tr, alpha: gt(1, depth) }));
+      front.push(image(key5, { ...tr, alpha: depth }, key5 + "Front"));
+    }
+  }
+  if (layers.includes("face")) face2.push(image("face"));
+  const mouthY = i === 14 ? 16 : i >= 18 ? 39 : i >= 12 ? 30 : 24;
+  function feature(key5, svg, x, y, scale, r = 0) {
+    face2.push(vector(key5, svg, { x: tx + x * unit, y: ty + (rise + y) * unit, scale: mul(unit, scale), r, alpha: gt(scale, 1e-3) }));
+  }
+  if (!p.mouth || p.mouth === "Natural") {
+    if (i < 12) feature("frown", path("M-9 4Q0 -6 9 4", ink, 3), 0, 21, trouble);
+    feature("surprise", oval(0, 0, 5, 8, ink), 0, mouthY, surprise);
+  }
+  feature("yawn", oval(0, 0, 6, 9, "#211d27"), 0, i >= 12 ? 36 : 22, max(stretch, sin(mul(sleep, Math.PI))));
+  const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
+  for (const s of [-1, 1]) {
+    const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
+    face2.push(
+      vector("brow" + s, path("M-8 0Q0 -4 8 0", ink, 3.4), {
+        x: tx + s * (p.frames || i >= 18 ? 31 : 26) * unit,
+        y: add(
+          ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
+          mul(unit, add(mul(-5, surprise), mul(-4 * s, add(curious, confused))))
+        ),
+        r: add(brow === "Determined" ? -0.34 * s : brow === "Curious" ? 0.31 : 0, mul(0.46 * s, trouble), mul(0.22, confused)),
+        scale: mul(unit, show),
+        alpha: gt(show, 1e-3)
+      })
+    );
+    const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
+    const joy = max(e === 7 ? 1 : done, s === 1 ? wink : 0, excited, relieved);
+    const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
+    const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+    const ey = rise + (i === 14 && !p.frames ? -9 : 0);
+    const origin = pivot(s * distance, ey);
+    const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
+    const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
+    const open2 = [];
+    if (layers.includes("eye" + s) && e !== 7) open2.push(image("eye" + s));
+    if (layers.includes("pupil" + s)) open2.push(image("pupil" + s, { x: mul(unit * lens * 4, turn) }));
+    if (layers.includes("shine" + s))
+      open2.push(image("shine" + s, { ...pivot(s * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
+    const lids = [];
+    if (open2.length)
+      lids.push(
+        group("open" + s, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open2)
+      );
+    const edge = slot(mul(2, joy));
+    const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
+    lids.unshift({
+      key: "lid" + s,
+      bind: bind2({ x: origin.ox, y: origin.oy, scale: unit * lens, alpha: ease(mul(closed, 1.9)) }),
+      stroke: {
+        d: "M-11 0Q0 0 11 0",
+        size: 310,
+        stroke: eyeInk,
+        width: slot(add(4, mul(1.6, joy))),
+        coordinates: [0, edge, 0, curve, 0, edge]
+      }
+    });
+    face2.push(group("look" + s, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s, turn))), sy: mul(blink, fit2) }, lids));
+  }
+  if (layers.includes("outfit")) face2.push(image("outfit"));
+  const { top, bottom, w } = bounds;
+  for (const key5 of ["neck", "collar"]) {
+    const a = Number(key5 === "neck" ? p.neck : p.extra);
+    if (!a) continue;
+    const neck = a === 11 || a === 2;
+    const anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
+    const factor = Number(p.scale || 100) / 100;
+    const baseX = Number(p.offsetX || 0), baseY = anchor + Number(p.offsetY || 0) + 1.8 * Math.sin(-0.42);
+    const baseR = Number(p.angle || 0) * Math.PI / 180 + (neck ? -1 : 1) * 0.025 * Math.sin(-0.55);
+    const drift = add(mul(0.025, wave2(2.65, -0.55)), mul(0.08, kick, wave2(10, -0.52)), mul(0.04, excited, wave2(7, -0.3)));
+    const at = (x, y) => pivot(
+      baseX + factor * (x * Math.cos(baseR) - (y - anchor) * Math.sin(baseR)),
+      baseY + factor * (x * Math.sin(baseR) + (y - anchor) * Math.cos(baseR))
+    );
+    const bits = [];
+    if (a === 11) {
+      bits.push(image(key5 + "Scarf", { ...at(34 * Math.min(1, w / 84), bottom - 6), r: mul(0.09, wave2(3)) }));
+      bits.push(image(key5 + "Band"));
+    } else if (a === 3) bits.push(image(key5, { ...at(-12, -top + 7), r: mul(0.035, wave2(3)) }));
+    else if (a === 4) bits.push(image(key5, { ...at(0, -top), r: mul(0.12, wave2(2)) }));
+    else if (a === 9) bits.push(image(key5, { ...at(49, -top + 18), r: mul(0.24, wave2(1)) }));
+    else bits.push(image(key5));
+    const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
+    const item = group(
+      "drift" + key5,
+      {
+        ...pivot(baseX, baseY),
+        r: mul(neck ? -1 : 1, sub(drift, 0.025 * Math.sin(-0.55))),
+        y: add(mul(unit * 1.8, sub(wave2(2.65, -0.42), Math.sin(-0.42))), mul(bow, Math.sin(baseR))),
+        x: mul(bow, Math.cos(baseR))
+      },
+      bits
+    );
+    clothes.push(
+      key5 === "neck" ? item : group(
+        "attachment",
+        {
+          ...pivot(0, 0),
+          x: mul(unit, add(mul([1, 5].includes(a) ? 0 : a === 11 ? 4 : 15, turn), mul(lag, 6))),
+          y: mul(unit, add(mul(tilt, 8), mul(abs(lag), 3))),
+          r: add(mul(0.045, turn), mul(0.105, lag))
+        },
+        [item]
+      )
+    );
+  }
+  const coat = [];
+  if (bounds.bib) {
+    const shift2 = min(1, max(-1, turn));
+    coat.push({
+      ...image("bib"),
+      clip: {
+        size: 310,
+        d: bounds.bib,
+        x: slot(add(tx, mul(unit * (i === 15 ? 12 : 20), shift2))),
+        y: slot(add(ty, mul(unit * 12, min(1, max(-1, tilt))))),
+        scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift2, shift2))) : unit),
+        scaleY: slot(unit)
+      }
+    });
+  }
+  const head = group(
+    "head",
+    {
+      ...pivot(0, 0),
+      y: i === 14 ? mul(-10 * unit, pow(max(0, wave2(3)), 8)) : 0,
+      r: i === 20 ? add(mul(0.21, wave2(1.75)), mul(0.44, listen), mul(0.36, kick)) : 0
+    },
+    [
+      image("material"),
+      ...coat,
+      group(
+        "expression",
+        {
+          ...pivot(0, rise),
+          x: mul(unit * 28, turn),
+          y: mul(unit * 18, tilt),
+          r: mul(0.08, turn),
+          sx: cos(mul(0.84, turn)),
+          sy: cos(mul(0.55, tilt))
+        },
+        face2
+      ),
+      ...front,
+      ...clothes
+    ]
+  );
+  const body = group(
+    "bodyPose",
+    {
+      ox: tx,
+      x: mul(-10 * outer, think),
+      y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
+      r: rot,
+      sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
+      sy: mul(fit, bounce)
+    },
+    [...behind, head]
+  );
+  const props = [body], overlay = [];
+  if (activities) {
+    const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done, trouble, confused))))), 0.06), 1 / 0.84));
+    const nod = wave2(2.25, -0.4), yaw = mul(0.2, wave2(2.25)), rays = ease(mul(sub(light, 0.35), 1 / 0.65));
+    const bulb = [];
+    for (let j = -2; j <= 2; j++) {
+      const a = j * 0.71;
+      bulb.push(
+        group("beam" + j, { x: 27 * Math.sin(a), y: -4 - 27 * Math.cos(a), r: a, alpha: rays }, [
+          vector("line", path("M0 0V-8", "#ffab22", 3.7), { sy: add(0.125, mul(0.875, rays)) })
+        ])
+      );
+    }
+    bulb.push(
+      vector(
+        "glass",
+        oval(0, 24, 6, 5, "#434056") + path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24") + oval(0, -4, 21.5, 21.5, "#ffb72e")
+      )
+    );
+    bulb.push(vector("light", oval(0, -4, 21, 21, "#ffe870"), { alpha: mul(0.63, light) }));
+    bulb.push(
+      vector(
+        "glint",
+        path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8) + path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8),
+        { x: mul(yaw, 12), sx: cos(yaw) }
+      )
+    );
+    bulb.push(
+      vector("socket", rect(0, 20, 21, 11, 4, "#726e82") + rect(0, 17, 22, 4.5, 2.2, "#a8a5b7") + rect(0, 23, 20, 4, 2, "#9691a3"))
+    );
+    overlay.push(
+      group(
+        "idea",
+        {
+          x: add(tall ? 93 : 83, mul(11, rise2)),
+          y: sub(-70, mul(rise2, add(tall ? 31 : 22, mul(4, nod), mul(3, light)))),
+          r: add(-0.15, mul(0.09, nod), mul(0.3, rise2)),
+          scale: add(mul(rise2, add(0.91, mul(0.09, light))), mul(0.085, sin(mul(Math.PI, rise2)))),
+          alpha: gt(rise2, 0)
+        },
+        bulb
+      )
+    );
+    const prop = (key5, x, y, r, amount, pieces, threshold = 0.01) => props.push(
+      group(
+        key5,
+        { x: add(tx, mul(outer, x)), y: mul(outer, add(lift, y)), r, scale: mul(outer, amount), alpha: gt(amount, threshold) },
+        pieces
+      )
+    );
+    let book = rect(0, 0, 129, 81, 10, "#4776d9");
+    for (const s of [-1, 1]) {
+      let page2 = path("M0 -31Q24 -44 58 -36L58 31Q28 23 0 36Z", s < 0 ? "#fffcf1" : "#f1e7cf");
+      for (let j = 0; j < 4; j++) page2 += path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
+      book += '<g transform="scale(' + s + ' 1)">' + page2 + "</g>";
+    }
+    prop(
+      "reading",
+      0,
+      add(71, mul(0.8, wave2(3))),
+      mul(0.04, wave2(2)),
+      reading,
+      [vector("book", book), vector("page", path("M0 -31Q23 -55 57 -41L57 24Q26 15 0 36Z", "#fff9e6"), { sx: cos(mul(t, 2.25)) })],
+      5e-3
+    );
+    let board = rect(0, 0, 139, 54, 14, "#29293c"), computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
+    const checks = [], lines = [];
+    for (let j = 0; j < 4; j++) {
+      const x = j * 30 - 45, y = -20 + j * 13;
+      board += oval(x, 0, 10, 10, "#555368");
+      const progress2 = ease(mul(add(wave2(3, -j * 0.83), 0.5), 1 / 1.2));
+      checks.push(
+        vector("check" + j, oval(0, 0, 10, 10, "#36c59c") + path("M-4 0L-1 4L5 -4", "white", 2.6), {
+          x,
+          scale: progress2,
+          alpha: gt(progress2, 0.01)
+        })
+      );
+      computer += rect(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
+      lines.push(
+        vector("line" + j, rect(0, 0, 26, 5, 2, j % 2 ? "#95edc3" : "#ffe5a7"), { x: -8, y, sx: add(1, mul(12 / 26, wave2(7, j))) })
+      );
+      if (p.celebrate) {
+        const a = j * Math.PI * 0.5 + 0.87;
+        prop(
+          "star" + j,
+          115 * Math.cos(a),
+          115 * Math.sin(a),
+          0,
+          max(done, excited),
+          [
+            vector(
+              "spark",
+              path("M0 -13Q2.73 -2.6 13 0Q2.6 2.86 0 13Q-2.73 2.6 -13 0Q-2.6 -2.73 0 -13", j % 2 ? "#ffae00" : String(p.color)),
+              { scale: add(1, mul(4 / 13, wave2(6, j))) }
+            )
+          ],
+          0.05
+        );
+      }
+    }
+    prop("testing", 0, 77, 0, testing, [vector("board", board), ...checks], 5e-3);
+    prop("code", 0, 70, 0, code, [vector("computer", computer), ...lines]);
+    prop("trouble", 92, add(-83, mul(4, wave2(2))), mul(0.08, wave2(5)), trouble, [
+      vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0"))
+    ]);
+    prop("research", add(57, mul(30, wave2(3))), add(12, mul(18, cos(mul(t, 3)))), 0.18, research, [
+      vector(
+        "lens",
+        path("M16 16L40 40", "#211d27", 10) + '<circle r="26" fill="#dcf6ff" fill-opacity=".61" stroke="#211d27" stroke-width="6"/>' + path("M-15 -4Q-12 -13 -5 -15", "white", 4)
+      )
+    ]);
+    const question = gt(max(wait, confused), sleep);
+    prop("bubble", 92, add(-85, mul(4, wave2(3))), 0, mul(max(wait, sleep, confused), sub(1, ease(mul(think, 2.2)))), [
+      vector("back", oval(0, 0, 31, 27, "#252335") + oval(-20, 23, 6, 6, "#252335")),
+      vector("question", path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4) + oval(0, 12, 2.5, 2.5, "white"), {
+        alpha: question
+      }),
+      vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
+    ]);
+  }
+  return {
+    nodes,
+    pieces: [group("stage", { ox: tx, scale: shrink }, props), ...overlay],
+    sample: { turn, tilt, blink, rot, lift, bounce, gaze, light, stretch, lag, kick }
+  };
+}
+function rgbSum(color) {
+  const n = parseInt(String(color).slice(1), 16);
+  return (n >> 16) + (n >> 8 & 255) + (n & 255);
+}
+var oval = (x, y, w, h, color) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + w + '" ry="' + h + '" fill="' + color + '"/>';
+var path = (d, color, width = 0) => '<path d="' + d + '" ' + (width ? 'stroke="' + color + '" stroke-width="' + width + '" fill="none"' : 'fill="' + color + '"') + "/>";
+var rect = (x, y, w, h, r, color) => '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + color + '"/>';
+
 // material.ts
 import { ui as ui5 } from "swarm";
 
@@ -1582,7 +2084,8 @@ var Scene = class {
 };
 function portrait(p, mode, split, part = "") {
   const scene = new Scene();
-  scene.split = split;
+  scene.split = !!split;
+  scene.rig = split === "motion";
   draw(
     scene,
     p,
@@ -1593,7 +2096,7 @@ function portrait(p, mode, split, part = "") {
     part
   );
   const bleed = p.offsetX || p.offsetY || p.angle || p.scale > 100;
-  const svg = (content, key5) => '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' + (bleed && (key5 === "collar" || !split) ? "-40 -40 390 390" : "0 0 310 310") + '" stroke-linejoin="round" stroke-linecap="round">' + (scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") + content + "</svg>";
+  const svg = (content, key5) => '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' + (bleed && (key5 === "collar" || key5 === "neck" || key5?.endsWith("Scarf") || key5?.endsWith("Band") || !split) ? "-40 -40 390 390" : "0 0 310 310") + '" stroke-linejoin="round" stroke-linecap="round">' + (scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") + content + "</svg>";
   const parts = Object.entries(scene.layers).filter(([, v]) => v.length);
   return split ? parts.map(([key5, v]) => [key5, svg(v.join(""), key5), scene.pose]) : [["body", svg(parts.map(([, v]) => v.join("")).join(""))]];
 }
@@ -1612,12 +2115,12 @@ function painter() {
     fn();
     c.restore();
   }
-  function path(d, color, width = 0) {
+  function path2(d, color, width = 0) {
     c.shape('<path d="' + d + '"', color, width);
   }
-  function oval(x, y, w, h, color, a = 0) {
+  function oval2(x, y, w, h, color, a = 0) {
     c.last = '<ellipse cx="' + x + '" cy="' + y + '" rx="' + w + '" ry="' + h + '"';
-    if (a) local(x, y, a, 1, 1, () => oval(0, 0, w, h, color));
+    if (a) local(x, y, a, 1, 1, () => oval2(0, 0, w, h, color));
     else c.shape(c.last, color);
   }
   function box(x, y, w, h, r, color) {
@@ -1642,20 +2145,20 @@ function painter() {
     "M-85 -11Q-86 -117 -59 -91L-26 -65Q0 -70 26 -65L59 -91Q86 -117 85 -11 C115 102 -115 102 -85 -11Z"
   ];
   function silhouette(i, color) {
-    if (i === 0) oval(0, 0, 94, 94, color);
+    if (i === 0) oval2(0, 0, 94, 94, color);
     else if (i === 2) box(0, 0, 198, 134, 67, color);
     else if (i === 4 || i === 8) {
       let n = i === 4 ? 7 : 12;
-      oval(0, 0, 82, 82, color);
+      oval2(0, 0, 82, 82, color);
       for (let j = 0; j < n; j++) {
         const a = j * tau / n - 0.5 * PI, r = n === 7 ? 60 : 72;
-        oval(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
+        oval2(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
       }
-    } else if (i < 13) path(paths[i], color);
-    else if (i === 15) oval(0, 0, 82, 96, color);
-    else if (i === 18) oval(0, 0, 81, 77, color);
-    else if (i === 20) oval(0, 0, 89, 90, color);
-    else if (i === 21) oval(0, 0, 96, 79, color);
+    } else if (i < 13) path2(paths[i], color);
+    else if (i === 15) oval2(0, 0, 82, 96, color);
+    else if (i === 18) oval2(0, 0, 81, 77, color);
+    else if (i === 20) oval2(0, 0, 89, 90, color);
+    else if (i === 21) oval2(0, 0, 96, 79, color);
     else box(0, 0, 178, 145, 71, color);
   }
   function rgb(color) {
@@ -1673,36 +2176,36 @@ function painter() {
   };
   function fabric(i, color, p) {
     silhouette(i, color);
-    const bib = bibs[i];
+    const bib = !c.rig && bibs[i];
     if (!bib && i !== 12 && (!p.pattern || p.pattern === "Solid")) return;
     c.save();
     const start = c.out.length;
     silhouette(i, "white");
     c.clip(c.out.splice(start).join(""));
     const coat = p.coat || ivory;
-    if (p.pattern === "Tuxedo") oval(0, 84, 60, 66, coat);
+    if (p.pattern === "Tuxedo") oval2(0, 84, 60, 66, coat);
     if (p.pattern === "Patches") {
-      oval(-66, -66, 54, 51, coat);
-      oval(84, 58, 40, 42, coat);
+      oval2(-66, -66, 54, 51, coat);
+      oval2(84, 58, 40, 42, coat);
     }
-    if (p.pattern === "Stripes") for (let x = -64; x <= 64; x += 32) oval(x, -82, 9, 39, coat);
+    if (p.pattern === "Stripes") for (let x = -64; x <= 64; x += 32) oval2(x, -82, 9, 39, coat);
     if (p.pattern === "Speckles") {
-      for (let x = -80; x <= 80; x += 32) for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) oval(x, y, 5, 5, coat);
+      for (let x = -80; x <= 80; x += 32) for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) oval2(x, y, 5, 5, coat);
     }
-    if (bib) path(bib, i === 15 ? "#fff6de" : "#fff5df");
+    if (bib) path2(bib, i === 15 ? "#fff6de" : "#fff5df");
     if (i === 12)
       for (const side2 of [-1, 1])
         local(0, 0, 0, side2, 1, () => {
-          path("M46 -66L69 -87Q74 -88 72 -51Z", "#d76753");
-          path("M74 -6L56 -1L73 5M70 12L57 16L68 20", "#50241055");
+          path2("M46 -66L69 -87Q74 -88 72 -51Z", "#d76753");
+          path2("M74 -6L56 -1L73 5M70 12L57 16L68 20", "#50241055");
         });
     c.restore();
   }
   function plush(x, y, w, h, color, a = 0) {
-    oval(x, y, w, h, color, a);
+    oval2(x, y, w, h, color, a);
   }
   function star(x, y, r, color) {
-    local(x, y, 0, r, r, () => path("M0 -1Q.21 -.2 1 0Q.2 .22 0 1Q-.21 .2 -1 0Q-.2 -.21 0 -1", color));
+    local(x, y, 0, r, r, () => path2("M0 -1Q.21 -.2 1 0Q.2 .22 0 1Q-.21 .2 -1 0Q-.2 -.21 0 -1", color));
   }
   function tail(p) {
     const i = p.shape, kind = p.tail || "Natural";
@@ -1717,38 +2220,39 @@ function painter() {
       y += sin(a) * 5.2;
       const r = (fluffy ? 10 + 11 * sin(k * 3.14) : 8) * (1 - 0.28 * k);
       const band = kind === "Natural" && i === 23 && Math.floor(j / 4) % 2;
-      oval(x, y, r, r, band ? "#6f3031" : k > 0.77 ? ivory : p.color);
+      oval2(x, y, r, r, band ? "#6f3031" : k > 0.77 ? ivory : p.color);
     }
   }
   function crest(p) {
     for (let side2 of [-1, 1])
       local(0, 0, 0, side2, 1, () => {
-        if (p.crest === "Horns") path("M36 -56Q63 -66 65 -110Q99 -71 64 -33Z", "#ffd087");
+        if (p.crest === "Horns") path2("M36 -56Q63 -66 65 -110Q99 -71 64 -33Z", "#ffd087");
         if (p.crest === "Cat ears") {
+          if (c.rig) c.layer("cat" + side2);
           local(58, -46, 0.13 * sin(3 * t + side2), 1, 1, () => {
-            path("M-39 0Q-6 -60 16 -66Q35 -66 28 25Z", p.color);
-            path("M-10 -10Q6 -46 13 -47L18 -6Z", "#ef956f");
+            path2("M-39 0Q-6 -60 16 -66Q35 -66 28 25Z", p.color);
+            path2("M-10 -10Q6 -46 13 -47L18 -6Z", "#ef956f");
           });
         }
         if (p.crest === "Round ears") {
           plush(63, -58, 29, 32, p.color);
-          oval(63, -58, 17, 18, "#ef956f");
+          oval2(63, -58, 17, 18, "#ef956f");
         }
       });
   }
   function marks2(p) {
     for (const side2 of [-1, 1])
       local(0, 0, 0, side2, 1, () => {
-        if (p.mark === "Blush") oval(47, 17, 12, 7, p.detail);
+        if (p.mark === "Blush") oval2(47, 17, 12, 7, p.detail);
         if (p.mark === "Freckles")
           for (const [x, y] of [
             [41, 14],
             [49, 11],
             [49, 20]
           ])
-            oval(x, y, 2.7, 2.7, p.detail);
+            oval2(x, y, 2.7, 2.7, p.detail);
         if (p.mark === "Stars") star(49, 18, 9, p.detail);
-        if (p.mark === "Stripes") for (let j = 0; j < 2; j++) oval(49, 13 + 8 * j, 10, 2.6, p.detail, -0.3);
+        if (p.mark === "Stripes") for (let j = 0; j < 2; j++) oval2(49, 13 + 8 * j, 10, 2.6, p.detail, -0.3);
       });
   }
   function petBack(p) {
@@ -1756,19 +2260,22 @@ function painter() {
     for (let side2 of [-1, 1])
       local(0, 0, 0, side2, 1, () => {
         if (i === 18 || p.crest === "Antlers") {
+          if (c.rig) c.layer("antler" + side2);
           local(39, -52, c.split ? 0 : -0.1 * side2 * turn, 1, 1, () => {
             const branches = "M0 0 Q1 -25 19 -39 Q35 -50 32 -78 M13 -32 Q-4 -42 -1 -67 M29 -51 Q53 -51 57 -67";
-            path(branches, "#59322b", 14);
-            local(-1, -2, 0, 1, 1, () => path(branches, "#784333", 10));
+            path2(branches, "#59322b", 14);
+            local(-1, -2, 0, 1, 1, () => path2(branches, "#784333", 10));
           });
           if (i !== 18) return;
+          if (c.rig) c.layer("ear" + side2);
           const twitch = sin(6 * t + side2) * max(0, cos(t * 1.8 + side2)) ** 8;
           local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side2) - (c.split ? 0 : 0.14 * pose[0]), 1, 1, () => {
             plush(11, -11, 37, 19, b, -0.49);
-            oval(11, -9, 23, 9, "#913b30aa", -0.49);
+            oval2(11, -9, 23, 9, "#913b30aa", -0.49);
           });
         }
         if (i === 19 || i === 22) {
+          if (c.rig) c.layer("ear" + side2);
           local(
             57,
             -40,
@@ -1776,8 +2283,8 @@ function painter() {
             1,
             1,
             () => {
-              path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-              path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+              path2("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+              path2("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
             }
           );
         }
@@ -1786,12 +2293,14 @@ function painter() {
           plush(64, -54, 24, 27, "#633138", 0.52);
         }
         if (i === 20) {
+          if (c.rig) c.layer("wing" + side2);
           local(71, 23, -0.3 + sin(3 * t + side2) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
         }
         if (i === 13) {
+          if (c.rig) c.layer("ear" + side2);
           local(37, -45, 0.2 + sin(t * 2.6 + side2) * 0.072, 1, 1, () => {
             plush(0, -27, 20, 52, b);
-            oval(0, -30, 10, 36, "#f69399");
+            oval2(0, -30, 10, 36, "#f69399");
           });
         }
         if (i === 14) {
@@ -1799,7 +2308,7 @@ function painter() {
         }
         if (i === 16 || i === 17) {
           plush(62, -60, 35, 35, i === 16 ? "#312c3c" : b);
-          if (i === 17) oval(62, -60, 20, 20, "#65261d60");
+          if (i === 17) oval2(62, -60, 20, 20, "#65261d60");
         }
       });
   }
@@ -1808,37 +2317,37 @@ function painter() {
     for (const side2 of [-1, 1])
       local(0, 0, 0, side2, 1, () => {
         if (i === 18) {
-          oval(48, 22, 10, 5, "#e96d51aa");
-          oval(26, -34, 7, 3.8, "#ffe2b4", 0.23);
+          oval2(48, 22, 10, 5, "#e96d51aa");
+          oval2(26, -34, 7, 3.8, "#ffe2b4", 0.23);
         }
         if (i === 19) {
-          oval(31, -29, 7, 4, ivory, 0.26);
+          oval2(31, -29, 7, 4, ivory, 0.26);
         }
         if (i === 20) {
-          oval(31, 1, 38, 42, ivory, side2 * 0.04);
-          oval(31, 0, 25, 25, "#ffd05d");
-          for (let j = 0; j < 2; j++) path("M" + (10 + j * 19) + " 57l4 4 4 -4", "#65729380", 3.6);
+          oval2(31, 1, 38, 42, ivory, side2 * 0.04);
+          oval2(31, 0, 25, 25, "#ffd05d");
+          for (let j = 0; j < 2; j++) path2("M" + (10 + j * 19) + " 57l4 4 4 -4", "#65729380", 3.6);
         }
         if (i === 22) {
-          oval(30, -40, 7, 3, ivory, 0.27);
+          oval2(30, -40, 7, 3, ivory, 0.27);
         }
         if (i === 23) {
-          oval(29, -27, 16, 8, ivory, -0.42);
-          oval(34, 11, 12, 23, "#763137", -0.51);
+          oval2(29, -27, 16, 8, ivory, -0.42);
+          oval2(34, 11, 12, 23, "#763137", -0.51);
         }
         if (i === 21) {
-          for (let j = -1; j <= 1; j++) path("M35 " + (26 + j * 6) + "l26 " + j * 8, cocoa, 2.5);
+          for (let j = -1; j <= 1; j++) path2("M35 " + (26 + j * 6) + "l26 " + j * 8, cocoa, 2.5);
         }
       });
     if (i === 20) {
-      path("M-10 22Q0 14 10 22L0 35Z", "#ed8325");
+      path2("M-10 22Q0 14 10 22L0 35Z", "#ed8325");
       return;
     }
     if (i !== 19 && i !== 22) plush(0, 32, i === 18 ? 36 : 32, i === 18 ? 24 : 21, "#fff1d7");
-    if (natural) path("M-12 36Q-5 41 0 34Q5 41 12 36", cocoa, 2.8);
-    if (natural) path("M0 28V34", cocoa, 2.6);
+    if (natural) path2("M-12 36Q-5 41 0 34Q5 41 12 36", cocoa, 2.8);
+    if (natural) path2("M0 28V34", cocoa, 2.6);
     plush(0, 23, i === 18 ? 15 : 11, i === 18 ? 11 : 8, cocoa);
-    oval(-4, 20, 3.5, 1.8, "#ffffff88", -0.35);
+    oval2(-4, 20, 3.5, 1.8, "#ffffff88", -0.35);
   }
   function petFace(p) {
     const i = p.shape;
@@ -1847,16 +2356,16 @@ function painter() {
     if (i >= 18) return winterFace(i, natural);
     for (let s of [-1, 1])
       local(0, 0, 0, s, 1, () => {
-        if (i === 16) oval(30, -4, 23, 28, "#443847", -0.53);
-        if (i !== 16 && i !== 15) oval(46, 15, 11, 6, "#fc716480");
+        if (i === 16) oval2(30, -4, 23, 28, "#443847", -0.53);
+        if (i !== 16 && i !== 15) oval2(46, 15, 11, 6, "#fc716480");
       });
-    if (i === 12 || i === 17) oval(0, 28, 32, 19, ivory);
+    if (i === 12 || i === 17) oval2(0, 28, 32, 19, ivory);
     if (i === 14 && !natural) return;
-    if (i === 14) path("M-15 13Q0 25 15 13", black, 4);
-    else if (i === 15) path("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");
+    if (i === 14) path2("M-15 13Q0 25 15 13", black, 4);
+    else if (i === 15) path2("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");
     else {
-      path("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
-      if (natural) path("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
+      path2("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
+      if (natural) path2("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
     }
   }
   function eye(p, s) {
@@ -1868,7 +2377,7 @@ function painter() {
       const curve = closed * closed * (sleep * 8 - joy * 13);
       c.save();
       c.globalAlpha *= ease(closed * 1.9);
-      path("M-11 " + 2 * joy + " Q0 " + curve + " 11 " + 2 * joy, ink, 4 + 1.6 * joy);
+      path2("M-11 " + 2 * joy + " Q0 " + curve + " 11 " + 2 * joy, ink, 4 + 1.6 * joy);
       c.restore();
     }
     if (closed === 1) return;
@@ -1876,45 +2385,49 @@ function painter() {
     c.globalAlpha *= 1 - ease((closed - 0.55) / 0.45);
     if (e === 0 || e === 4 || e === 5) {
       const r = [14, 0, 0, 0, 7, 17][e];
-      oval(0, 0, r, r, ink);
+      oval2(0, 0, r, r, ink);
       if (p.shape === 16 && e === 0) {
-        oval(turn * 4, 1, 9, 10, shine);
-        oval(turn * 4 - 3, -3, 3, 3, ink);
+        if (c.rig) c.layer("pupil" + s);
+        oval2(turn * 4, 1, 9, 10, shine);
+        oval2(turn * 4 - 3, -3, 3, 3, ink);
       }
       if (e === 5) {
-        oval(-4, -6, 5, 5, shine);
-        oval(6, 5, 2, 2, shine);
+        oval2(-4, -6, 5, 5, shine);
+        oval2(6, 5, 2, 2, shine);
       }
     } else if (e === 1) box(0, 0, 15, 27, 9, ink);
     else if (e === 2 || e === 3) {
       box(0, 0, e === 2 ? 29 : 23, e === 2 ? 45 : 35, 16, ink);
       if (e === 2) {
+        if (c.rig) c.layer("shine" + s);
         star(-2, -5, 10 + 1.7 * sin(4 * t), shine);
-        oval(6, 6, 2.8, 2.8, shine);
-      } else oval(-3, -7, 4, 4, shine);
+        if (c.rig) c.layer("eye" + s);
+        oval2(6, 6, 2.8, 2.8, shine);
+      } else oval2(-3, -7, 4, 4, shine);
     } else if (e === 6) {
-      oval(0, 0, 14, 14, ink);
-      oval(-6 + turn * 4, 0, 7, 7, shine);
+      oval2(0, 0, 14, 14, ink);
+      if (c.rig) c.layer("pupil" + s);
+      oval2(-6 + turn * 4, 0, 7, 7, shine);
     } else if (e === 8) {
       box(0, -4, 26, 7, 4, ink);
-      oval(0, 1, 8, 8, ink);
+      oval2(0, 1, 8, 8, ink);
     } else {
-      oval(0, 0, 8, 12, ink);
-      path("M" + s * 4 + " -4l" + s * 8 + " -5", ink, 3);
+      oval2(0, 0, 8, 12, ink);
+      path2("M" + s * 4 + " -4l" + s * 8 + " -5", ink, 3);
     }
   }
   function glasses(p) {
     const f = p.frames;
     if (!f) return;
     const ink = p.rim;
-    path("M-9 -1Q0 -9 9 -1", ink, 5);
+    path2("M-9 -1Q0 -9 9 -1", ink, 5);
     for (let s of [-1, 1])
       local(0, 0, 0, s, 1, () => {
-        path("M60 -7L76 -11", ink, 4);
+        path2("M60 -7L76 -11", ink, 4);
         const shape = f === 1 || f === 3 ? "M6 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0" : f === 4 ? "M6 -15Q26 -21 68 -27L61 -2C55 37 9 29 6 -15Z" : f === 5 ? "M6 0a24 32 0 1 0 48 0a24 32 0 1 0 -48 0" : "M8 -13Q8 -20 16 -20H55Q62 -20 61 -12L58 9Q57 19 48 19H20Q10 19 9 10Z";
-        path(shape, f === 3 || f === 6 ? ink : "#ffffff16");
-        path(shape, ink, f === 5 ? 4.5 : 5.6);
-        if (f === 3 || f === 6) path("M23 -5L31 -13M31 -2L38 -9", "#ffffff41", 4);
+        path2(shape, f === 3 || f === 6 ? ink : "#ffffff16");
+        path2(shape, ink, f === 5 ? 4.5 : 5.6);
+        if (f === 3 || f === 6) path2("M23 -5L31 -13M31 -2L38 -9", "#ffffff41", 4);
       });
   }
   function accessory(p, top, w, bottom) {
@@ -1931,7 +2444,7 @@ function painter() {
     if (a === 1) {
       const y = -2, rr = w + 6;
       const crown = max(top + 6, 100);
-      path("M" + -rr + " " + y + "C" + -rr + " " + -crown * 1.37 + " " + rr + " " + -crown * 1.37 + " " + rr + " " + y, b, 9);
+      path2("M" + -rr + " " + y + "C" + -rr + " " + -crown * 1.37 + " " + rr + " " + -crown * 1.37 + " " + rr + " " + y, b, 9);
       for (const s of [-1, 1])
         local(s * rr, y, 0, s, 1, () => {
           box(0, 4, 26, 57, 12, b);
@@ -1942,8 +2455,8 @@ function painter() {
       local(a === 2 ? c.split ? 0 : turn * 18 : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
         for (const s of [-1, 1])
           local(0, 0, 0, s, 1, () => {
-            path("M0 -6L34 -20Q45 -24 45 -12V13Q45 25 34 20L0 6Z", b);
-            path("M6 0L30 -4L23 4Z", "#0002");
+            path2("M0 -6L34 -20Q45 -24 45 -12V13Q45 25 34 20L0 6Z", b);
+            path2("M6 0L30 -4L23 4Z", "#0002");
           });
         plush(0, 0, 11, 11, b);
       });
@@ -1962,13 +2475,13 @@ function painter() {
       c.shape('<ellipse cx="0" cy="' + (-top - 15) + '" rx="57" ry="13"', b, 5);
     } else if (a === 7) {
       local(0, -top + 12, 0.12, 1, 1, () => {
-        path("M-61 7C-61 -56 61 -56 61 7Z", b);
+        path2("M-61 7C-61 -56 61 -56 61 7Z", b);
         box(23, 6, 116, 12, 6, tone(b, -0.15));
         plush(0, -40, 8, 6, b);
       });
     } else if (a === 8) {
       local(0, -top + 18, -0.13, 1, 1, () => {
-        path("M-63 6Q-56 -48 0 -48Q56 -48 63 6", b);
+        path2("M-63 6Q-56 -48 0 -48Q56 -48 63 6", b);
         plush(0, -52, 17, 17, b);
         box(0, 4, 135, 25, 11, tone(b, -0.12));
         for (let j = -5; j <= 5; j++) box(j * 11, 3, 3, 15, 1.5, tone(b, 0.17));
@@ -1980,19 +2493,21 @@ function painter() {
       });
     } else if (a === 10) {
       local(-22, -top + 6, -0.22, 1, 1, () => {
-        path("M-41 6L-50 -34L-21 -16L0 -46L21 -16L50 -34L41 6Z", b);
+        path2("M-41 6L-50 -34L-21 -16L0 -46L21 -16L50 -34L41 6Z", b);
         box(0, 4, 86, 8, 4, tone(b, -0.2));
         star(0, -13, 8, ivory);
       });
     } else if (a === 11) {
       local(0, bottom - 10, 0, min(1, w / 84), 1, () => {
+        if (c.rig) c.layer(c.accessory + "Scarf");
         local(34, 4, -0.33 + 0.09 * sin(3 * t), 1, 1, () => {
           box(0, 15, 24, 49, 7, tone(b, -0.14));
           box(0, 29, 24, 4, 2, ivory);
         });
+        if (c.rig) c.layer(c.accessory + "Band");
         const band = "M-55 -8Q0 10 55 -8";
-        path(band, tone(b, -0.22), 22);
-        local(0, -4, 0, 1, 1, () => path(band, b, 20));
+        path2(band, tone(b, -0.22), 22);
+        local(0, -4, 0, 1, 1, () => path2(band, b, 20));
         for (let side2 of [-1, 1]) local(36 * side2, -7, -0.21 * side2, 1, 1, () => box(0, 0, 5, 20, 2, ivory));
       });
     }
@@ -2054,22 +2569,22 @@ function painter() {
     if (!natural && p.mouth !== "None" && ![15, 20].includes(p.shape)) {
       local(0, y, 0, 1, 1, () => {
         if (p.mouth === "Grin") {
-          path("M-11 -3Q0 0 11 -3Q10 10 0 10Q-10 10 -11 -3", black);
-          oval(0, 7, 6, 2.6, "#fc8496");
-        } else if (p.mouth === "Surprised") oval(0, 1, 5, 7, ink);
-        else if (p.mouth === "Tiny") path("M-4 0Q0 4 4 0", ink, 2.7);
-        else path(p.mouth === "Smile" ? "M-10 -2Q0 9 10 -2" : "M-9 4Q0 -5 9 4", ink, 3.3);
+          path2("M-11 -3Q0 0 11 -3Q10 10 0 10Q-10 10 -11 -3", black);
+          oval2(0, 7, 6, 2.6, "#fc8496");
+        } else if (p.mouth === "Surprised") oval2(0, 1, 5, 7, ink);
+        else if (p.mouth === "Tiny") path2("M-4 0Q0 4 4 0", ink, 2.7);
+        else path2(p.mouth === "Smile" ? "M-10 -2Q0 9 10 -2" : "M-9 4Q0 -5 9 4", ink, 3.3);
       });
     }
     const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
-    if (show > 0)
+    if (show > 0 && !c.rig)
       for (const side2 of [-1, 1]) {
         const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side2 * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side2;
         const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side2 * (curious + confused);
-        local(side2 * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side2, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
+        local(side2 * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side2, show, show, () => path2("M-8 0Q0 -4 8 0", ink, 3.4));
       }
-    if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
-    if (natural && surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
+    if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path2("M-9 4Q0 -6 9 4", ink, 3));
+    if (natural && surprise > 0) oval2(0, y, 5 * surprise, 8 * surprise, ink);
   }
   function character(p, part) {
     const i = p.shape, [w, top, bottom] = dimensions(i);
@@ -2084,13 +2599,15 @@ function painter() {
       silhouette(i, p.color);
       return;
     }
-    if (!neutral) tail(p);
+    if (!neutral && !c.rig) tail(p);
     if (i === 21) {
       flippers(q.color, false);
       c.layer(c.split ? "body" : "seal");
     }
+    if (c.rig) c.pose.bounds = { w, top, bottom };
     const natural = !p.crest || p.crest === "Natural";
     if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
+    if (c.rig) c.layer("crest");
     if (!natural && p.crest !== "Antlers") crest(q);
     const bodyShape = i === 12 && !natural ? 17 : i;
     if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
@@ -2099,6 +2616,11 @@ function painter() {
     else {
       c.layer("material");
       fabric(bodyShape, q.color, q);
+      if (c.rig && bibs[bodyShape]) {
+        c.pose.bounds.bib = bibs[bodyShape];
+        c.layer("bib");
+        silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
+      }
       c.layer("face");
     }
     const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
@@ -2111,12 +2633,13 @@ function painter() {
       }
       if (sleep > 0 && sleep < 1 || stretch > 0) {
         const yawn = max(stretch, sin(sleep * PI));
-        oval(0, i >= 12 ? 36 : 22, 6 * yawn, 9 * yawn, black);
+        oval2(0, i >= 12 ? 36 : 22, 6 * yawn, 9 * yawn, black);
       }
       c.layer("eyes");
       if (!neutral || part === "eyes") {
         for (let s of [-1, 1]) {
           c.save();
+          if (c.rig) c.layer("eye" + s);
           const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
           const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
           local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
@@ -2126,8 +2649,11 @@ function painter() {
       c.layer("outfit");
       if (!neutral || part === "frames") glasses(p);
     });
-    c.layer("collar");
+    c.layer(c.rig ? "neck" : "collar");
+    c.accessory = "neck";
     if (!neutral && p.neck) accessory({ ...p, extra: p.neck, accent: p.neckColor }, top, w, bottom);
+    if (c.rig) c.layer("collar");
+    c.accessory = "collar";
     if (!neutral || part === "extra") {
       const parallax = c.split || [1, 5].includes(p.extra) ? 0 : turn * (p.extra === 11 ? 4 : 15);
       local(
@@ -2154,19 +2680,19 @@ function painter() {
         for (let j = -2; j <= 2; j++) {
           local(0, -4, j * 0.71, 1, 1, () => {
             c.globalAlpha *= rays;
-            path("M0 -27V" + (-28 - 7 * rays), "#ffab22", 3.7);
+            path2("M0 -27V" + (-28 - 7 * rays), "#ffab22", 3.7);
           });
         }
-      oval(0, 24, 6, 5, "#434056");
-      path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24");
+      oval2(0, 24, 6, 5, "#434056");
+      path2("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24");
       plush(0, -4, 21.5, 21.5, "#ffb72e");
       local(0, -4, 0, 1, 1, () => {
         c.globalAlpha = 0.63 * light;
-        oval(0, 0, 21, 21, "#ffe870");
+        oval2(0, 0, 21, 21, "#ffe870");
       });
       local(yaw * 12, 0, 0, cos(yaw), 1, () => {
-        path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8);
-        path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8);
+        path2("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8);
+        path2("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8);
       });
       box(0, 20, 21, 11, 4, "#726e82");
       box(0, 17, 22, 4.5, 2.2, "#a8a5b7");
@@ -2250,39 +2776,39 @@ function painter() {
         box(0, 0, 129, 81, 10, "#4776d9");
         for (const side2 of [-1, 1])
           local(0, 0, 0, side2, 1, () => {
-            path("M0 -31 Q24 -44 58 -36 L58 31Q28 23 0 36Z", side2 < 0 ? "#fffcf1" : "#f1e7cf");
-            for (let j = 0; j < 4; j++) path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
+            path2("M0 -31 Q24 -44 58 -36 L58 31Q28 23 0 36Z", side2 < 0 ? "#fffcf1" : "#f1e7cf");
+            for (let j = 0; j < 4; j++) path2("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
           });
         const leaf = cos(t * 2.25);
-        if (abs(leaf) > 1e-3) local(0, 0, 0, leaf, 1, () => path("M0 -31 Q23 -55 57 -41 L57 24 Q26 15 0 36Z", "#fff9e6"));
+        if (abs(leaf) > 1e-3) local(0, 0, 0, leaf, 1, () => path2("M0 -31 Q23 -55 57 -41 L57 24 Q26 15 0 36Z", "#fff9e6"));
       });
     if (testing > 5e-3)
       local(0, 77, 0, testing, testing, () => {
         box(0, 0, 139, 54, 14, "#29293c");
         for (let j = 0; j < 4; j++) {
           const x = j * 30 - 45, progress2 = ease((sin(t * 3 - j * 0.83) + 0.5) / 1.2);
-          oval(x, 0, 10, 10, "#555368");
+          oval2(x, 0, 10, 10, "#555368");
           if (progress2 > 0.01)
             local(x, 0, 0, progress2, progress2, () => {
-              oval(0, 0, 10, 10, "#36c59c");
-              path("M-4 0L-1 4L5 -4", "white", 2.6);
+              oval2(0, 0, 10, 10, "#36c59c");
+              path2("M-4 0L-1 4L5 -4", "white", 2.6);
             });
         }
       });
     if (trouble > 0.01)
       local(92, -83 + 4 * sin(t * 2), 0.08 * sin(5 * t), trouble, trouble, () => {
-        oval(0, 0, 27, 27, "#ed6344");
+        oval2(0, 0, 27, 27, "#ed6344");
         box(0, -5, 6, 19, 3, ivory);
-        oval(0, 11, 3.5, 3.5, ivory);
+        oval2(0, 11, 3.5, 3.5, ivory);
       });
     if (research > 0.01)
       local(57 + 30 * sin(3 * t), 12 + 18 * cos(3 * t), 0.18, research, research, () => {
-        path("M16 16L40 40", black, 10);
-        oval(0, 0, 26, 26, "#dcf6ff9c");
+        path2("M16 16L40 40", black, 10);
+        oval2(0, 0, 26, 26, "#dcf6ff9c");
         c.lineWidth = 6;
         c.strokeStyle = black;
         c.shape(c.last, c.strokeStyle, c.lineWidth);
-        path("M-15 -4Q-12 -13 -5 -15", "white", 4);
+        path2("M-15 -4Q-12 -13 -5 -15", "white", 4);
       });
     if (code > 0.01)
       local(0, 70, 0, code, code, () => {
@@ -2294,12 +2820,12 @@ function painter() {
     const bubble = max(wait, sleep, confused) * (1 - ease(think * 2.2));
     if (bubble > 0.01)
       local(92, -85 + 4 * sin(t * 3), 0, bubble, bubble, () => {
-        oval(0, 0, 31, 27, "#252335");
-        oval(-20, 23, 6, 6, "#252335");
+        oval2(0, 0, 31, 27, "#252335");
+        oval2(-20, 23, 6, 6, "#252335");
         if (max(wait, confused) > sleep) {
-          path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4);
-          oval(0, 12, 2.5, 2.5, "white");
-        } else path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3);
+          path2("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4);
+          oval2(0, 12, 2.5, 2.5, "white");
+        } else path2("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3);
       });
     if (p.celebrate && max(done, excited) > 0.05)
       for (let j = 0; j < 4; j++) {
@@ -2316,7 +2842,7 @@ function painter() {
 var draw = painter();
 
 // artwork.txt
-var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "Winter": "artwork/Winter-tile.png"\n}\n';
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "vjl3vi": "artwork/15-motion-material.png",\n  "vmfz2i": "artwork/15-motion-bib.png",\n  "5w082n": "artwork/15-motion-eye-1.png",\n  "rrzefc": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "9oerky": "artwork/Summer-motion-material.png",\n  "qgev7g": "artwork/Summer-motion-bib.png",\n  "mj3us6": "artwork/Summer-motion-eye-1.png",\n  "k5hxr3": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
 
 // presets.txt
 var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
@@ -2404,7 +2930,6 @@ function sway(from, to, duration) {
     easing: "ease-in-out"
   };
 }
-var tempos = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
 function wave(rate, sample, delay = 0) {
   const keyframes = {};
   for (let i = 0; i <= 12; i++) {
@@ -2420,7 +2945,7 @@ function wave(rate, sample, delay = 0) {
     easing: "linear"
   };
 }
-function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
+function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio) {
   if (!motion && !mode && size < 54) {
     const src = portraitMark(p);
     return /* @__PURE__ */ jsx2(
@@ -2433,7 +2958,6 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
       }
     );
   }
-  const layers = picture2(p, mode, size >= 54 || motion && size >= 37);
   const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
   const temper = String(p.temper || "Curious");
   const speed = tempos[temper] || 1, curious = temper === "Curious";
@@ -2458,12 +2982,16 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
     pauseWhenHidden: enhancedUI || void 0,
     iterationCount: "infinite"
   };
-  const pose = layers[0][2];
   const narrow = size > 80 ? Math.round(size * 0.63) : size;
   const media = size >= 245 ? [
     { maxWidth: 920, style: { width: 210, height: 210 } },
     { maxWidth: 730, style: { width: 132, height: 132 } }
   ] : [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
+  if (ui6.format >= 39 && (studio || size >= 37 && (motion || mode))) {
+    return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
+  }
+  const layers = picture2(p, mode, size >= 54 || motion && size >= 37);
+  const pose = layers[0][2];
   function animation(layer) {
     if (!motion) return {};
     if (layer.endsWith("Flipper")) {
@@ -2600,6 +3128,74 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0) {
         ),
         layers.filter(([k]) => k === "cue").map((v) => layerView(v))
       ]
+    }
+  );
+}
+var rigs = /* @__PURE__ */ new Map();
+function nativeAvatar(p, frame, mode, playing2, neighbor, studio) {
+  const [look] = visualTeam({ revision: 0, profiles: [p] });
+  const { speed, name, sound, ...geometry } = look;
+  const layers = picture2(p, 0, "motion");
+  const activities = !!studio || mode > 0 || Number(frame.width) >= 120;
+  const key5 = JSON.stringify([geometry, !!studio, neighbor, activities]);
+  let rig = rigs.get(key5);
+  if (!rig) {
+    rig = buildRig(
+      { ...appearance, ...geometry },
+      layers[0][2].bounds,
+      layers.map((l) => l[0]),
+      !!studio,
+      neighbor,
+      activities
+    );
+    if (rigs.size >= 24) rigs.delete(rigs.keys().next().value);
+    rigs.set(key5, rig);
+  }
+  const tempo = tempos[String(p.temper || "Curious")] || 1;
+  const duration = studio?.cycle ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
+  const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
+  const fill = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
+  const expanded = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+  const byLayer = new Map(layers.map((l) => [l[0], l]));
+  function render(piece) {
+    const { key: key6, layer, bind: bind2, children, svg } = piece;
+    const part = layer ? byLayer.get(layer) : void 0;
+    if (layer && !part) return null;
+    const preview = part?.[1];
+    const asset = part?.[3] || (key6 === "glass" || key6 === "sleep" || key6 === "question" ? images[key6] : (layer === "material" || layer === "bib") && preview ? material(preview) : void 0);
+    const src = asset || preview || (svg ? "data:image/svg+xml;base64," + btoa(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="-155 -155 310 310" stroke-linecap="round" stroke-linejoin="round">' + svg + "</svg>"
+    ) : "");
+    const alt = layer === "material" ? p.name : key6 === "glass" && mode === 2 ? p.name + " cue" : "";
+    const oversize = expanded && layer && /^(neck|collar)/.test(layer);
+    return /* @__PURE__ */ jsx2(ui6.box, { style: fill, motionBind: bind2, motionPath: piece.stroke, children: piece.stroke ? null : children ? children.map(render) : /* @__PURE__ */ jsx2(
+      ui6.image,
+      {
+        src,
+        preview: asset ? preview : void 0,
+        motionPath: piece.clip,
+        decorative: !alt,
+        alt,
+        style: oversize ? { ...fill, transform: "scale(1.258065)" } : fill
+      }
+    ) }, key6);
+  }
+  return /* @__PURE__ */ jsx2(
+    ui6.box,
+    {
+      style: { ...frame, flexShrink: 0, position: "relative" },
+      trackPointer: !!studio,
+      motion: {
+        nodes: rig.nodes,
+        rate: tempo * Number(speed || 1),
+        paused: !playing2,
+        inputs,
+        duration: Math.round(duration * tempo),
+        release: [0, Math.round(600 * tempo)],
+        trigger: studio?.trigger,
+        seek: !playing2 ? ([0, 1.8, 4.6, 6.9, 2, 3, 4, 5][mode] ?? 1.2) * tempo : void 0
+      },
+      children: rig.pieces.map(render)
     }
   );
 }
@@ -3087,7 +3683,7 @@ function syncCards() {
 // workspace.tsx
 import { ui as ui9 } from "swarm";
 import { Fragment, jsx as jsx5, jsxs as jsxs5 } from "swarm/jsx-runtime";
-var go = (path, title, replace = false) => ui9.navTo("buds", path, { title, replace });
+var go = (path2, title, replace = false) => ui9.navTo("buds", path2, { title, replace });
 var sid = (p) => String(p.id);
 var options = (profiles) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 var leadOf = (t) => t.profiles.find((p) => p.role === "Team lead") || t.profiles[0];
@@ -3705,6 +4301,7 @@ var editor = {
   custom: false,
   expanded: false,
   mode: 0,
+  trigger: 0,
   cycle: false,
   paused: false,
   lookTitle: "",
@@ -3819,7 +4416,8 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
   const e = editor;
   if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
   const p = e.p;
-  const mode = e.tab === "Motion" && e.cycle && !e.paused ? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui10.now(2e3) - e.start) / 2e3))) % cycleOrder.length] : e.mode;
+  const interval = ui10.format >= 39 ? Math.round(2e3 / Number(p.speed || 1)) : 2e3;
+  const mode = e.tab === "Motion" && e.cycle && !e.paused ? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui10.now(interval) - e.start) / interval))) % cycleOrder.length] : e.mode;
   function commit(profiles) {
     const saved = write({ revision: e.rev, profiles });
     if (studio) {
@@ -4530,7 +5128,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
             {
               icon: e.cycle ? "pause" : "play",
               onClick: () => {
-                e.mode = mode;
+                e.mode = !e.cycle && ui10.format >= 39 ? 1 : mode;
                 e.start = Date.now();
                 e.cycle = !e.cycle;
                 e.paused = false;
@@ -4966,9 +5564,10 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
                   tooltip: "Next expression",
                   onClick: () => {
                     e.cycle = false;
+                    if (!e.paused) e.trigger++;
                     e.mode = (mode + 1) % states.length;
                   },
-                  children: avatar(p, e.expanded ? 360 : compact ? 128 : 310, mode, !e.paused)
+                  children: avatar(p, e.expanded ? 360 : compact ? 128 : 310, mode, !e.paused, 0, { cycle: e.cycle, trigger: e.trigger })
                 }
               )
             ]
@@ -7169,8 +7768,8 @@ function activate() {
           !sidebarControls ? /* @__PURE__ */ jsx10(ui14.iconButton, { icon: "users", label: "Manage team", onClick: () => go("team", "Your team") }) : null,
           /* @__PURE__ */ jsx10(ui14.iconButton, { icon: "plus", label: "Add teammate", onClick: () => go("add", "Add Bud") })
         ] }) : sidebarControls ? /* @__PURE__ */ jsx10(ui14.box, { style: { height: 33 } }) : null;
-      const path = args.path || "new", compact = args.compact === "1", t = read();
-      const [view, id] = path.split("/");
+      const path2 = args.path || "new", compact = args.compact === "1", t = read();
+      const [view, id] = path2.split("/");
       const selected = t.profiles.find((p) => p.id === id);
       const title = {
         new: t.profiles.length ? "New request" : "Get started",

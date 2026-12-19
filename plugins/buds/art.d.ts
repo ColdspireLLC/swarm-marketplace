@@ -7,6 +7,7 @@ export type Pose = {
 	sy: number;
 	turn: number;
 	tilt: number;
+	bounds?: { w: number; top: number; bottom: number; bib?: string };
 	shoulders?: Record<string, string>;
 };
-export function portrait(p: Profile, mode: number, split: boolean, part?: string): [string, string, Pose?][];
+export function portrait(p: Profile, mode: number, split: boolean | "motion", part?: string): [string, string, Pose?][];

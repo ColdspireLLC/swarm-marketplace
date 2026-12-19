@@ -1,4 +1,5 @@
 import { ui, type Animation, type Style } from "swarm";
+import { buildRig, tempos, type Piece } from "./motion";
 import { material } from "./material";
 import { portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
@@ -22,7 +23,7 @@ function layerKey(part: string, svg: string) {
 }
 const marks = new Map<string, string>();
 const cache = new Map<string, [string, string, Pose?, string?][]>();
-function picture(p: Profile, mode: number, split: boolean, part = "") {
+function picture(p: Profile, mode: number, split: boolean | "motion", part = "") {
 	const [look] = visualTeam({ revision: 0, profiles: [p] });
 	// Name, speed and personality configure the motion clock separately.
 	const { name, speed, sound, tracking, ...geometry } = look;
@@ -104,7 +105,7 @@ function sway(from: string, to: string, duration: number): Animation {
 }
 // The studio painter uses radians per second. Let the window play the
 // independent curves from the neutral frame, with no script timer.
-const tempos: Record<string, number> = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
+
 function wave(rate: number, sample: (phase: number) => string, delay = 0): Animation {
 	const keyframes: NonNullable<Animation["keyframes"]> = {};
 	// Sample one period. Swarm interpolates on its own clock between samples.
@@ -121,7 +122,7 @@ function wave(rate: number, sample: (phase: number) => string, delay = 0): Anima
 		easing: "linear",
 	};
 }
-export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0) {
+export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0, studio?: { cycle: boolean; trigger: number }) {
 	if (!motion && !mode && size < 54) {
 		const src = portraitMark(p);
 		return (
@@ -133,7 +134,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 			/>
 		);
 	}
-	const layers = picture(p, mode, size >= 54 || (motion && size >= 37));
+
 	const seed = Array.from(p.name).reduce((n, c) => (31 * n + c.charCodeAt(0)) % 997, 0);
 	const temper = String(p.temper || "Curious");
 	const speed = tempos[temper] || 1,
@@ -162,7 +163,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		pauseWhenHidden: enhancedUI || undefined,
 		iterationCount: "infinite",
 	};
-	const pose = layers[0][2];
+
 	const narrow = size > 80 ? Math.round(size * 0.63) : size;
 	const media: Style["media"] =
 		size >= 245
@@ -171,6 +172,11 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					{ maxWidth: 730, style: { width: 132, height: 132 } },
 				]
 			: [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
+	if (ui.format >= 39 && (studio || (size >= 37 && (motion || mode)))) {
+		return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
+	}
+	const layers = picture(p, mode, size >= 54 || (motion && size >= 37));
+	const pose = layers[0][2];
 	function animation(layer: string): Style {
 		if (!motion) return {};
 		if (layer.endsWith("Flipper")) {
@@ -330,6 +336,103 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 				</ui.box>
 			</ui.box>
 			{layers.filter(([k]) => k === "cue").map((v) => layerView(v))}
+		</ui.box>
+	);
+}
+
+// Geometry and expressions are immutable. Changing mode, speed or playback
+// sends only different targets to the existing clock in the window.
+const rigs = new Map<string, ReturnType<typeof buildRig>>();
+function nativeAvatar(
+	p: Profile,
+	frame: Style,
+	mode: number,
+	playing: boolean,
+	neighbor: number,
+	studio?: { cycle: boolean; trigger: number },
+) {
+	const [look] = visualTeam({ revision: 0, profiles: [p] });
+	const { speed, name, sound, ...geometry } = look;
+	const layers = picture(p, 0, "motion");
+	const activities = !!studio || mode > 0 || Number(frame.width) >= 120;
+	const key = JSON.stringify([geometry, !!studio, neighbor, activities]);
+	let rig = rigs.get(key);
+	if (!rig) {
+		rig = buildRig(
+			{ ...appearance, ...geometry },
+			layers[0][2]!.bounds!,
+			layers.map((l) => l[0]),
+			!!studio,
+			neighbor,
+			activities,
+		);
+		if (rigs.size >= 24) rigs.delete(rigs.keys().next().value!);
+		rigs.set(key, rig);
+	}
+	const tempo = tempos[String(p.temper || "Curious")] || 1;
+	const duration = studio?.cycle ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
+	const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
+	const fill: Style = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
+	const expanded = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+	const byLayer = new Map(layers.map((l) => [l[0], l]));
+	function render(piece: Piece): ReturnType<typeof ui.box> | null {
+		const { key, layer, bind, children, svg } = piece;
+		const part = layer ? byLayer.get(layer) : undefined;
+		if (layer && !part) return null;
+		const preview = part?.[1];
+		const asset =
+			part?.[3] ||
+			(key === "glass" || key === "sleep" || key === "question"
+				? images[key]
+				: (layer === "material" || layer === "bib") && preview
+					? material(preview)
+					: undefined);
+		const src =
+			asset ||
+			preview ||
+			(svg
+				? "data:image/svg+xml;base64," +
+					btoa(
+						'<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="-155 -155 310 310" stroke-linecap="round" stroke-linejoin="round">' +
+							svg +
+							"</svg>",
+					)
+				: "");
+		const alt = layer === "material" ? p.name : key === "glass" && mode === 2 ? p.name + " cue" : "";
+		const oversize = expanded && layer && /^(neck|collar)/.test(layer);
+		return (
+			<ui.box key={key} style={fill} motionBind={bind} motionPath={piece.stroke}>
+				{piece.stroke ? null : children ? (
+					children.map(render)
+				) : (
+					<ui.image
+						src={src}
+						preview={asset ? preview : undefined}
+						motionPath={piece.clip}
+						decorative={!alt}
+						alt={alt}
+						style={oversize ? { ...fill, transform: "scale(1.258065)" } : fill}
+					/>
+				)}
+			</ui.box>
+		);
+	}
+	return (
+		<ui.box
+			style={{ ...frame, flexShrink: 0, position: "relative" }}
+			trackPointer={!!studio}
+			motion={{
+				nodes: rig.nodes,
+				rate: tempo * Number(speed || 1),
+				paused: !playing,
+				inputs,
+				duration: Math.round(duration * tempo),
+				release: [0, Math.round(600 * tempo)],
+				trigger: studio?.trigger,
+				seek: !playing ? ([0, 1.8, 4.6, 6.9, 2, 3, 4, 5][mode] ?? 1.2) * tempo : undefined,
+			}}
+		>
+			{rig.pieces.map(render)}
 		</ui.box>
 	);
 }

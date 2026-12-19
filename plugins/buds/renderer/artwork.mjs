@@ -24,6 +24,31 @@ const painter = original
 	.replace('if (!neutral || part === "eyes")', 'active="eyes";if (!neutral || part === "eyes")')
 	.replace('if (!neutral || part === "frames")', 'active="outfit";if (!neutral || part === "frames")')
 	.replace("if (!neutral && p.neck)", 'active="collar";if (!neutral && p.neck)');
+// The moving version uses the same painter and canvas coordinates,
+// split only where two parts have different pivots or time functions.
+const moving = painter
+	.replace(
+		"coatDetails(bodyShape);",
+		'if([15,19,22,23].includes(bodyShape)){active="bib";c.drawImage(fabric(bodyShape,bodyShape===15?"#fff6de":"#fff5df"),-112,-112,224,224)}else coatDetails(bodyShape);',
+	)
+	.replace("if (!neutral) tail(p);", "")
+	.replace('if (p.crest === "Cat ears") {', 'if (p.crest === "Cat ears") {active="cat"+side;')
+	.replace("local(39, -52,", 'active="antler"+side;local(39, -52,')
+	.replace("const twitch =", 'active="ear"+side;const twitch =')
+	.replace("if (i === 19 || i === 22) {", 'if (i === 19 || i === 22) {active="ear"+side;')
+	.replace("local(71, 23,", 'active="wing"+side;local(71, 23,')
+	.replace("local(37, -45,", 'active="ear"+side;local(37, -45,')
+	.replace('if (!natural && p.crest !== "Antlers") crest(q);', 'active="crest";if (!natural && p.crest !== "Antlers") crest(q);')
+	.replace("const distance = p.frames", 'active="eye"+s;const distance = p.frames')
+	.replace("oval(turn * 4, 1,", 'active="pupil"+s;oval(turn * 4, 1,')
+	.replace("oval(-6 + turn * 4,", 'active="pupil"+s;oval(-6 + turn * 4,')
+	.replace("star(-2, -5,", 'active="shine"+s;star(-2, -5,')
+	.replace("oval(6, 6, 2.8", 'active="eye"+s;oval(6, 6, 2.8')
+	.replace("if (show > 0)", "if (false)")
+	.replace('active="collar";if (!neutral && p.neck)', 'active="neck";if (!neutral && p.neck)')
+	.replace('if (!neutral || part === "extra") {', 'active="collar";if (!neutral || part === "extra") {')
+	.replace("local(34, 4,", 'const slot=active;active=slot+"Scarf";local(34, 4,')
+	.replace('const band = "M-55', 'active=slot+"Band";const band = "M-55');
 const looks = JSON.parse(fs.readFileSync("presets.txt"));
 const seasons = JSON.parse(fs.readFileSync("seasonal.txt"));
 const browser = await chromium.launch();
@@ -32,29 +57,66 @@ try {
 	// Keep the original painter intact for the gallery, including the seal’s asymmetric flippers.
 	await page.addScriptTag({ content: original + ";window.still=painter()" });
 	await page.addScriptTag({ content: painter + ";window.draw=painter()" });
+	await page.addScriptTag({ content: moving + ";window.motion=painter()" });
 	const index = {};
 	fs.mkdirSync("artwork", { recursive: true });
 	for (const { name, look } of [...looks.map((look) => ({ name: "tile" + look.shape, look })), ...seasons]) {
 		const p = { ...JSON.parse(fs.readFileSync("rules.txt")).appearance, ...look };
-		const layers = portrait(p, 0, true);
-		for (const [part, svg] of [...layers, ["tile", ""]]) {
-			let key = part === "tile" ? name : part + ":" + svg;
-			if (index[key]) continue;
-			const png = await page.evaluate(
-				({ part, p }) => {
-					const c = document.createElement("canvas");
-					c.width = c.height = part === "tile" ? 214 : 620;
-					c.only = part === "tile" ? "" : part;
-					if (part === "tile") window.still(c, p, 0, undefined, 0, 0, "tile");
-					else window.draw(c, p);
-					return c.toDataURL().split(",")[1];
-				},
-				{ part, p },
-			);
-			const filename = "artwork/" + (name.startsWith("tile") ? p.shape : name) + "-" + part + ".png";
-			fs.writeFileSync(filename, Buffer.from(png, "base64"));
-			index[key] = filename;
+		for (const rig of [false, true]) {
+			const layers = portrait(p, 0, rig ? "motion" : true);
+			for (const [part, svg] of [...layers, ["tile", ""]]) {
+				let key = part === "tile" ? name : part + ":" + svg;
+				if (index[key]) continue;
+				const png = await page.evaluate(
+					({ part, p, rig }) => {
+						const c = document.createElement("canvas");
+						c.width = c.height = part === "tile" ? 214 : 620;
+						c.only = part === "tile" ? "" : part;
+						if (part === "tile") window.still(c, p, 0, undefined, 0, 0, "tile");
+						else (rig ? window.motion : window.draw)(c, p);
+						return c.toDataURL().split(",")[1];
+					},
+					{ part, p, rig },
+				);
+				const filename = "artwork/" + (name.startsWith("tile") ? p.shape : name) + (rig ? "-motion-" : "-") + part + ".png";
+				fs.writeFileSync(filename, Buffer.from(png, "base64"));
+				index[key] = filename;
+			}
 		}
+	}
+	// Draw the glass at the origin so its pulse and moving highlight can
+	// be composited independently of the character.
+	const bulb = original.replace(
+		'c = canvas.getContext("2d");',
+		'c=canvas.getContext("2d");size=canvas.width;c.setTransform(2,0,0,2,310,310);oval(0,24,6,5,"#434056");path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z","#ffae24");plush(0,-4,21.5,21.5,"#ffb72e");return;',
+	);
+	await page.addScriptTag({ content: bulb + ";window.glass=painter()" });
+	const png = await page.evaluate(() => {
+		const c = document.createElement("canvas");
+		c.width = c.height = 620;
+		window.glass(c, {});
+		return c.toDataURL().split(",")[1];
+	});
+	index.glass = "artwork/glass.png";
+	fs.writeFileSync(index.glass, Buffer.from(png, "base64"));
+	// Keep the two bubble glyphs independent of the host's default font.
+	for (const [key, label] of [
+		["sleep", "Zz"],
+		["question", "?"],
+	]) {
+		const pixels = await page.evaluate((label) => {
+			const c = document.createElement("canvas");
+			c.width = c.height = 620;
+			const g = c.getContext("2d");
+			g.setTransform(2, 0, 0, 2, 310, 310);
+			g.fillStyle = "white";
+			g.font = "bold 27px sans-serif";
+			g.textAlign = "center";
+			g.fillText(label, 0, 9);
+			return c.toDataURL().split(",")[1];
+		}, label);
+		index[key] = "artwork/" + key + ".png";
+		fs.writeFileSync(index[key], Buffer.from(pixels, "base64"));
 	}
 	const hash = (k) => {
 		let v = 2166136261;

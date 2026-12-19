@@ -69,7 +69,8 @@ class Scene {
 }
 export function portrait(p, mode, split, part = "") {
 	const scene = new Scene();
-	scene.split = split;
+	scene.split = !!split;
+	scene.rig = split === "motion";
 	draw(
 		scene,
 		p,
@@ -84,7 +85,9 @@ export function portrait(p, mode, split, part = "") {
 	const bleed = p.offsetX || p.offsetY || p.angle || p.scale > 100;
 	const svg = (content, key) =>
 		'<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' +
-		(bleed && (key === "collar" || !split) ? "-40 -40 390 390" : "0 0 310 310") +
+		(bleed && (key === "collar" || key === "neck" || key?.endsWith("Scarf") || key?.endsWith("Band") || !split)
+			? "-40 -40 390 390"
+			: "0 0 310 310") +
 		'" stroke-linejoin="round" stroke-linecap="round">' +
 		(scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") +
 		content +
@@ -183,7 +186,7 @@ function painter() {
 		silhouette(i, color);
 		// The coat shares the silhouette's transform and lighting. Only the
 		// expression and gaze move on top of it as the head turns.
-		const bib = bibs[i];
+		const bib = !c.rig && bibs[i];
 		if (!bib && i !== 12 && (!p.pattern || p.pattern === "Solid")) return;
 		c.save();
 		const start = c.out.length;
@@ -237,6 +240,7 @@ function painter() {
 			local(0, 0, 0, side, 1, () => {
 				if (p.crest === "Horns") path("M36 -56Q63 -66 65 -110Q99 -71 64 -33Z", "#ffd087");
 				if (p.crest === "Cat ears") {
+					if (c.rig) c.layer("cat" + side);
 					local(58, -46, 0.13 * sin(3 * t + side), 1, 1, () => {
 						path("M-39 0Q-6 -60 16 -66Q35 -66 28 25Z", p.color);
 						path("M-10 -10Q6 -46 13 -47L18 -6Z", "#ef956f");
@@ -269,6 +273,7 @@ function painter() {
 		for (let side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
 				if (i === 18 || p.crest === "Antlers") {
+					if (c.rig) c.layer("antler" + side);
 					// Each antler pivots with the head. The ears flick separately.
 					local(39, -52, c.split ? 0 : -0.1 * side * turn, 1, 1, () => {
 						const branches = "M0 0 Q1 -25 19 -39 Q35 -50 32 -78 M13 -32 Q-4 -42 -1 -67 M29 -51 Q53 -51 57 -67";
@@ -276,6 +281,7 @@ function painter() {
 						local(-1, -2, 0, 1, 1, () => path(branches, "#784333", 10));
 					});
 					if (i !== 18) return;
+					if (c.rig) c.layer("ear" + side);
 					const twitch = sin(6 * t + side) * max(0, cos(t * 1.8 + side)) ** 8;
 					local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side) - (c.split ? 0 : 0.14 * pose[0]), 1, 1, () => {
 						plush(11, -11, 37, 19, b, -0.49);
@@ -283,6 +289,7 @@ function painter() {
 					});
 				}
 				if (i === 19 || i === 22) {
+					if (c.rig) c.layer("ear" + side);
 					local(
 						57,
 						-40,
@@ -300,9 +307,11 @@ function painter() {
 					plush(64, -54, 24, 27, "#633138", 0.52);
 				}
 				if (i === 20) {
+					if (c.rig) c.layer("wing" + side);
 					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
 				}
 				if (i === 13) {
+					if (c.rig) c.layer("ear" + side);
 					local(37, -45, 0.2 + sin(t * 2.6 + side) * 0.072, 1, 1, () => {
 						plush(0, -27, 20, 52, b);
 						oval(0, -30, 10, 36, "#f69399");
@@ -394,6 +403,7 @@ function painter() {
 			const r = [14, 0, 0, 0, 7, 17][e];
 			oval(0, 0, r, r, ink);
 			if (p.shape === 16 && e === 0) {
+				if (c.rig) c.layer("pupil" + s);
 				oval(turn * 4, 1, 9, 10, shine);
 				oval(turn * 4 - 3, -3, 3, 3, ink);
 			}
@@ -405,11 +415,14 @@ function painter() {
 		else if (e === 2 || e === 3) {
 			box(0, 0, e === 2 ? 29 : 23, e === 2 ? 45 : 35, 16, ink);
 			if (e === 2) {
+				if (c.rig) c.layer("shine" + s);
 				star(-2, -5, 10 + 1.7 * sin(4 * t), shine);
+				if (c.rig) c.layer("eye" + s);
 				oval(6, 6, 2.8, 2.8, shine);
 			} else oval(-3, -7, 4, 4, shine);
 		} else if (e === 6) {
 			oval(0, 0, 14, 14, ink);
+			if (c.rig) c.layer("pupil" + s);
 			oval(-6 + turn * 4, 0, 7, 7, shine);
 		} else if (e === 8) {
 			box(0, -4, 26, 7, 4, ink);
@@ -515,10 +528,12 @@ function painter() {
 			});
 		} else if (a === 11) {
 			local(0, bottom - 10, 0, min(1, w / 84), 1, () => {
+				if (c.rig) c.layer(c.accessory + "Scarf");
 				local(34, 4, -0.33 + 0.09 * sin(3 * t), 1, 1, () => {
 					box(0, 15, 24, 49, 7, tone(b, -0.14));
 					box(0, 29, 24, 4, 2, ivory);
 				});
+				if (c.rig) c.layer(c.accessory + "Band");
 				const band = "M-55 -8Q0 10 55 -8";
 				path(band, tone(b, -0.22), 22);
 				local(0, -4, 0, 1, 1, () => path(band, b, 20));
@@ -595,7 +610,7 @@ function painter() {
 		}
 		const brow = p.brows || "Natural",
 			show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
-		if (show > 0)
+		if (show > 0 && !c.rig)
 			for (const side of [-1, 1]) {
 				const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
@@ -620,13 +635,15 @@ function painter() {
 			silhouette(i, p.color);
 			return;
 		}
-		if (!neutral) tail(p);
+		if (!neutral && !c.rig) tail(p);
 		if (i === 21) {
 			flippers(q.color, false);
 			c.layer(c.split ? "body" : "seal");
 		}
+		if (c.rig) c.pose.bounds = { w, top, bottom };
 		const natural = !p.crest || p.crest === "Natural";
 		if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
+		if (c.rig) c.layer("crest");
 		if (!natural && p.crest !== "Antlers") crest(q);
 		const bodyShape = i === 12 && !natural ? 17 : i;
 		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
@@ -636,6 +653,11 @@ function painter() {
 		else {
 			c.layer("material");
 			fabric(bodyShape, q.color, q);
+			if (c.rig && bibs[bodyShape]) {
+				c.pose.bounds.bib = bibs[bodyShape];
+				c.layer("bib");
+				silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
+			}
 			c.layer("face");
 		}
 		const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
@@ -658,6 +680,7 @@ function painter() {
 				for (let s of [-1, 1]) {
 					c.save();
 
+					if (c.rig) c.layer("eye" + s);
 					const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
 					const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
 					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
@@ -667,8 +690,11 @@ function painter() {
 			c.layer("outfit");
 			if (!neutral || part === "frames") glasses(p);
 		});
-		c.layer("collar");
+		c.layer(c.rig ? "neck" : "collar");
+		c.accessory = "neck";
 		if (!neutral && p.neck) accessory({ ...p, extra: p.neck, accent: p.neckColor }, top, w, bottom);
+		if (c.rig) c.layer("collar");
+		c.accessory = "collar";
 		if (!neutral || part === "extra") {
 			const parallax = c.split || [1, 5].includes(p.extra) ? 0 : turn * (p.extra === 11 ? 4 : 15);
 			local(parallax + lag * 6, (c.split ? 0 : tilt) * 8 + abs(lag) * 3, (c.split ? 0 : turn) * 0.045 + lag * 0.105, 1, 1, () =>
