@@ -5,7 +5,8 @@ import { ui, type Child } from "swarm";
 import { conversation, changes, handoff, messageTeam } from "./conversation";
 import { post, stopWork, synthesize, follow } from "./requests";
 import { connections, receipts } from "./delivery";
-import { history, review } from "./work";
+import { summarize, assignmentOrder, isVerification } from "./digest";
+import { history, markReviewed, review } from "./work";
 import { type Team } from "./team";
 import { enhancedUI, portraitMark, avatar } from "./avatar";
 import { go, sendButton, panel, page, prepare, sid, options, started, session, run, label, leadOf } from "./workspace";
@@ -63,7 +64,9 @@ export function invalidate(thread?: string) {
 		if (
 			jobs.length === current.data.rows.length &&
 			jobs.every((j) =>
-				current?.data?.rows.some((r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud),
+				current?.data?.rows.some(
+					(r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.reviewed === r.reviewed && j.bud === r.bud,
+				),
 			)
 		)
 			return;
@@ -149,16 +152,23 @@ export function roomHead(id: string, compact: boolean, title: string) {
 		first = rows[0];
 	const project = session.projects.find((p) => p.id === first?.project);
 	const showDetails = s?.details ?? !compact;
-	const stage = people.some((r) => r.mode === 6)
-		? "Needs you"
-		: first?.stage === "Recap ready"
-			? running
-				? "Working"
-				: completed.length === rows.length
-					? "Needs review"
-					: "Needs you"
-			: first?.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
-	const status = running && stage !== "Needs you" ? "accent" : stage === "Finished" ? "green" : "amber";
+	const summary = rows.length ? summarize(rows) : undefined;
+	const canReview = summary?.ready && completed.length === rows.length;
+	const stage =
+		summary?.bucket === "Needs you" || people.length !== rows.length
+			? "Needs you"
+			: canReview
+				? summary.reviewed
+					? "Reviewed"
+					: "Needs review"
+				: running
+					? first.stage === "Recap ready"
+						? "Working"
+						: first.stage || "Working"
+					: summary?.bucket === "Done"
+						? "Finished"
+						: summary?.detail || "";
+	const status = stage === "Needs you" ? "amber" : running ? "accent" : stage === "Finished" || stage === "Reviewed" ? "green" : "amber";
 	return (
 		<ui.row align="center" gap="s2" grow={1} style={{ minWidth: 0, paddingLeft: compact ? 0 : s?.draft ? 18 : 22, paddingRight: 14 }}>
 			{!compact ? (
@@ -224,6 +234,19 @@ export function roomHead(id: string, compact: boolean, title: string) {
 						</ui.row>
 					) : null}
 					<ui.menu label="" icon="more" kind="ghost" tooltip="Conversation options">
+						{canReview ? (
+							<ui.item
+								label={summary.reviewed ? "Reopen review" : "Mark reviewed"}
+								icon="check"
+								onClick={() =>
+									run(async () => {
+										markReviewed(id, !summary.reviewed, rows);
+										s.dirty = true;
+										ui.update();
+									})
+								}
+							/>
+						) : null}
 						<ui.item
 							label={s.expand ? "Collapse activity" : "Show activity"}
 							onClick={() => {
@@ -390,15 +413,6 @@ function clockTime(timestamp: string) {
 	if (!Number.isFinite(d.getTime())) return timestamp.slice(11, 16);
 	const h = d.getHours();
 	return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h >= 12 ? " PM" : " AM");
-}
-function isVerification(r: Row) {
-	return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
-}
-// Jobs move to the front when they report progress. Keep the diagram, checks
-// and activity avatars in one order as replies arrive.
-function assignmentOrder(a: Row, b: Row) {
-	const rank = (r: Row) => (r.thread === r.group ? 0 : isVerification(r) ? 2 : 1);
-	return rank(a) - rank(b) || a.thread.localeCompare(b.thread);
 }
 function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 	const d = s.draft!,
@@ -917,20 +931,44 @@ export function room(id: string, t: Team, compact: boolean): Child {
 			plan = r.proposal;
 		if (plan)
 			posts.push(
-				<ui.button
-					kind="secondary"
-					onClick={() =>
-						prepare(
-							t,
-							plan.tasks.map((q) => q.id),
-							plan.task,
-							plan.tasks.map((q) => q.focus),
-							r.project,
-						)
-					}
-				>
-					Review assignments
-				</ui.button>,
+				<ui.column key={"proposal-" + r.thread} style={{ ...panel, gap: 14 }}>
+					<ui.text weight={600} style={{ fontSize: 16 }}>
+						{name(r) + "’s proposed team"}
+					</ui.text>
+					{plan.tasks.map((task) => {
+						const person = t.profiles.find((q) => sid(q) === task.id);
+						return person ? (
+							<ui.row key={task.id} align="center" gap="s3">
+								{avatar(person, 38, 0, false)}
+								<ui.column style={{ flex: 1, minWidth: 0, gap: 3 }}>
+									<ui.text weight={550}>{person.name}</ui.text>
+									<ui.text tone="muted" maxLines={3}>
+										{task.focus}
+									</ui.text>
+								</ui.column>
+							</ui.row>
+						) : null;
+					})}
+					<ui.divider />
+					<ui.row align="center" gap="s2" wrap>
+						<ui.text tone="muted" size="small" grow={1}>
+							You can change the team and tasks before starting.
+						</ui.text>
+						<ui.button
+							kind="primary"
+							onClick={() =>
+								prepare(
+									t,
+									plan.tasks.map((q) => q.id),
+									plan.task,
+									{ focus: plan.tasks.map((q) => q.focus), project: r.project, proposal: r },
+								)
+							}
+						>
+							Review assignments
+						</ui.button>
+					</ui.row>
+				</ui.column>,
 			);
 		if (r.running && p)
 			posts.push(
@@ -1279,10 +1317,10 @@ export function room(id: string, t: Team, compact: boolean): Child {
 									autoFocus={s.sent > 0}
 									placeholder="Ask a follow-up…"
 									keys={suggestions.length ? ["Enter", "Tab"] : ["Enter"]}
-									onKeyDown={({ key }) => (key === "Tab" && suggestions.length ? mention(suggestions[0]) : send())}
+									onKeyDown={() => (suggestions.length ? mention(suggestions[0]) : send())}
 									onSubmit={(v) => {
 										s.text = v;
-										return send();
+										return suggestions.length ? mention(suggestions[0]) : send();
 									}}
 									value={s.text}
 									multiline

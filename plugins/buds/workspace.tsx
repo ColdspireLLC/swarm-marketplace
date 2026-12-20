@@ -1,8 +1,9 @@
 import { paperclip, strip, type Picture } from "./attachments";
+import { digest, isWorking, requestTitle } from "./digest";
 import { mentions } from "./activity";
 import { ui, type Child, type IconName, type Style } from "swarm";
 import { directory, dispatch, propose } from "./requests";
-import { history } from "./work";
+import { history, job, markReviewed, type Job } from "./work";
 import { read, type Profile, type Team } from "./team";
 import { enhancedUI, avatar, portraitMark } from "./avatar";
 import { editsAllowed } from "./bindings";
@@ -11,16 +12,7 @@ export const go = (path: string, title?: string, replace = false) => ui.navTo("b
 export const sid = (p: Profile) => String(p.id);
 export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 export const leadOf = (t: Team) => t.profiles.find((p) => p.role === "Team lead") || t.profiles[0];
-export function rows() {
-	const seen = new Set<string>();
-	return history().filter((j) => {
-		const id = j.group || j.thread;
-		if (seen.has(id)) return false;
-		seen.add(id);
-		return true;
-	});
-}
-export const label = (j: ReturnType<typeof history>[number]) => j.requestTitle || j.title;
+export const label = requestTitle;
 export const panel: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 12 };
 export const rowSkin: Style = {
 	width: "100%",
@@ -115,40 +107,34 @@ export const sidebarControls = ui.format >= 39;
 export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 	const result: Parameters<typeof ui.navItems>[1] = [];
 	const active = new Map<string, string>();
-	const workingModes = [1, 2, 4, 5, 6, 8, 9];
-	const groups = new Map<string, ReturnType<typeof history>>();
-	for (const job of history()) {
-		const key = job.group || job.thread;
-		if (!groups.has(key)) groups.set(key, []);
-		groups.get(key)!.push(job);
-		if (workingModes.includes(job.mode) && !active.has(job.bud)) active.set(job.bud, job.label);
-	}
-	for (const [id, group] of [...groups].slice(0, 8)) {
-		const j = group[0];
-		const key = "room/" + id;
-		const needs = group.find((q) => q.mode === 6),
-			working = group.find((q) => workingModes.includes(q.mode));
-		const lead = group.find((q) => q.thread === q.leadThread) || j;
-		const who = t.profiles.find((q) => q.id === lead.bud)?.name || "";
-		const ready = j.stage === "Recap ready" && !working;
+	const requests = digest(history());
+	const needs = requests.filter((r) => r.bucket === "Needs you");
+	for (const j of history()) if ((isWorking(j) || j.mode === 6) && (!active.has(j.bud) || j.mode === 6)) active.set(j.bud, j.label);
+	// Keep older blocked requests reachable even after newer work arrives.
+	const recent = [...needs, ...requests.filter((r) => r.bucket !== "Needs you")].slice(0, 8);
+	for (const r of recent) {
+		const key = "room/" + r.id;
+		const owner = t.profiles.find((p) => p.id === r.owner.bud)?.name || "";
+		const active = r.bucket === "Working",
+			blocked = r.bucket === "Needs you",
+			review = r.bucket === "Review";
 		const detail =
-			needs?.label ||
-			working?.label ||
-			(ready
-				? group.some((q) => /^(write|writing|draft|compose)\b/i.test(q.focus || ""))
-					? "Draft ready for review"
-					: "Ready for review"
-				: j.stage) ||
-			who + (group.length > 1 ? " + " + (group.length - 1) : "");
+			blocked || active
+				? [owner, r.detail].filter(Boolean).join(" · ")
+				: review || r.reviewed
+					? r.detail
+					: [owner + (r.jobs.length > 1 ? " + " + (r.jobs.length - 1) : ""), r.bucket === "Other" ? r.detail : ""]
+							.filter(Boolean)
+							.join(" · ");
 		result.push({
 			id: key,
 			path: key,
 			section: "Recent requests",
 			...(sidebarControls ? { minHeight: 52 } : {}),
-			title: label(j).split("\n")[0],
+			title: r.title.split("\n")[0],
 			detail: enhancedUI ? detail : undefined,
-			mark: needs || ready ? diamond : working ? activeDot : dot,
-			badge: age(j.updated),
+			mark: blocked || review ? diamond : active ? activeDot : dot,
+			badge: age(r.updated),
 		});
 	}
 	if (!t.profiles.length) result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
@@ -173,7 +159,14 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 		["memory", "Team memory", "brain"],
 		["routines", "Routines", "clock"],
 	] as const)
-		result.push({ id, title, icon, path: id, ...(sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" }) });
+		result.push({
+			id,
+			title,
+			icon,
+			path: id,
+			...(id === "activity" && needs.length ? { badge: String(needs.length) } : {}),
+			...(sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" }),
+		});
 	return result;
 }
 export const session = {
@@ -219,9 +212,11 @@ export async function run(fn: () => Promise<unknown>) {
 	}
 }
 let checkout: boolean | undefined;
-const draft = { pictures: [] as Picture[], task: "", ids: [] as string[] };
+const draft = { completion: 0, pictures: [] as Picture[], task: "", ids: [] as string[] };
 // Reviewing a proposed plan or a typed mention must not change the composer.
 const review = {
+	proposal: undefined as Job | undefined,
+	plan: false,
 	pictures: [] as Picture[],
 	fromHome: false,
 	task: "",
@@ -277,11 +272,18 @@ export function prepare(
 	t: Team,
 	ids: string[],
 	task: string,
-	focus?: string[],
-	project = session.project,
-	separate?: boolean,
-	pictures?: Picture[],
+	options: {
+		focus?: string[];
+		project: string;
+		separate?: boolean;
+		pictures?: Picture[];
+		proposal?: Job;
+	},
 ) {
+	const { focus, project, separate, pictures, proposal } = options;
+	const origin = proposal ? job(proposal.thread) : undefined;
+	if (proposal && (!origin || origin.updated !== proposal.updated || origin.bud !== proposal.bud || origin.mode !== 3))
+		return ui.toast("This plan changed. Review the latest assignments before starting.");
 	const crew = ids.map((id) => t.profiles.find((p) => p.id === id));
 	if (!project) return ui.toast("Choose a project first.");
 	if (!task.trim() || task.length > 6000) return ui.toast("Enter a request of up to 6,000 characters.");
@@ -290,6 +292,8 @@ export function prepare(
 		check = crew.find((p) => p !== lead && /qa|verif|review/i.test(String(p?.role)));
 	const first = lead ? sid(lead) : ids[0];
 	Object.assign(review, {
+		proposal: origin,
+		plan: false,
 		ids,
 		task,
 		project,
@@ -352,13 +356,21 @@ export function home(t: Team, compact: boolean) {
 		const id = sid(p);
 		if (tagged.includes(id)) return ui.toast("Remove @" + p.name + " from the request to unmention this Bud.");
 		const explicit = tagged.length ? draft.ids : picked;
-		if (picked.includes(id)) draft.ids = explicit.filter((v) => v !== id);
-		else if (picked.length < 4) draft.ids = [...explicit, id];
+		if (picked.includes(id)) {
+			const remaining = explicit.filter((v) => v !== id);
+			// Removing the last added teammate restores the implicit lead. A later
+			// @mention must not silently add the lead as a second recipient.
+			draft.ids = !tagged.length && remaining.length === 1 && remaining[0] === sid(lead) ? [] : remaining;
+		} else if (picked.length < 4) draft.ids = [...explicit, id];
 		else ui.toast("Choose up to four Buds.");
 	};
 	const submit = () => {
 		if (session.pending || !draft.task.trim()) return;
-		prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout, draft.pictures);
+		prepare(t, recipients(mentions(draft.task, all)), draft.task, {
+			project: session.project,
+			separate: checkout,
+			pictures: draft.pictures,
+		});
 	};
 	const token = /(?:^|\s)@([^@\s]*)$/u.exec(draft.task);
 	const suggestions =
@@ -366,6 +378,7 @@ export function home(t: Team, compact: boolean) {
 			? all.filter((p) => p.name.toLowerCase().startsWith(token[1].toLowerCase())).slice(0, 5)
 			: [];
 	const complete = (p: Profile) => {
+		draft.completion++;
 		draft.task = draft.task.slice(0, draft.task.lastIndexOf("@")) + "@" + p.name + " ";
 	};
 	return page(
@@ -373,11 +386,23 @@ export function home(t: Team, compact: boolean) {
 			<ui.column
 				align="center"
 				gap="s3"
-				style={{ paddingTop: compact ? 8 : 108, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
+				style={{ paddingTop: compact ? 8 : 72, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] }}
 			>
 				<ui.row align="end" justify="center" gap="s1" wrap>
 					{others.map((p, i) => (
-						<ui.pressable key={sid(p)} label={"Select " + p.name} tooltip={p.name + " · " + p.role} onClick={() => toggle(p)}>
+						<ui.pressable
+							key={sid(p)}
+							label={"Select " + p.name}
+							role="checkbox"
+							checked={picked.includes(sid(p))}
+							style={{
+								borderRadius: 18,
+								backgroundColor: (draft.ids.length || tagged.length) && picked.includes(sid(p)) ? "hover" : "transparent",
+								hover: { backgroundColor: "hover" },
+							}}
+							tooltip={p.name + " · " + p.role}
+							onClick={() => toggle(p)}
+						>
 							{avatar(
 								p,
 								p === lead ? (compact ? 68 : 132) : compact ? 49 : 100,
@@ -395,20 +420,26 @@ export function home(t: Team, compact: boolean) {
 					What should we work on?
 				</ui.text>
 				<ui.text tone="muted" style={{ fontSize: 15 }}>
-					{all.length > 1
-						? lead.name + " can split up the work and bring it together."
-						: "Send a task to " + lead.name + " or add a teammate to work together."}
+					{people.length > 1
+						? people.length + " Buds selected. Review their assignments before they start."
+						: people[0] !== lead
+							? "Send this request to " + people[0].name + " or add a teammate."
+							: all.length > 1
+								? lead.name + " can split up the work and bring it together."
+								: "Send a task to " + lead.name + " or add a teammate to work together."}
 				</ui.text>
 			</ui.column>
 			<ui.column style={{ ...panel, padding: 14, paddingLeft: 17, borderRadius: 19, boxShadow: "0 4px 16px #00000009" }}>
 				{strip(draft.pictures, (i) => (draft.pictures = draft.pictures.filter((_, n) => n !== i)))}
 				<ui.field
 					multiline
+					key={"request-" + draft.completion}
+					autoFocus={draft.completion > 0}
 					keys={suggestions.length ? ["Enter", "Tab"] : ["Enter"]}
-					onKeyDown={({ key }) => (key === "Tab" && suggestions.length ? complete(suggestions[0]) : submit())}
+					onKeyDown={() => (suggestions.length ? complete(suggestions[0]) : submit())}
 					onSubmit={(v) => {
 						draft.task = v;
-						submit();
+						suggestions.length ? complete(suggestions[0]) : submit();
 					}}
 					placeholder="Ask for anything, or @mention a teammate…"
 					value={draft.task}
@@ -542,13 +573,49 @@ export function assignment(t: Team) {
 		);
 	const team = review.ids.map((id) => t.profiles.find((p) => p.id === id)!);
 	const project = session.projects.find((p) => p.id === review.project);
-	const begin = (plan = false) =>
+	const canPlan = review.fromHome && team.length === 1 && t.profiles.length > 1 && !review.pictures.length && review.task.length <= 4000;
+	const plan = canPlan && review.plan;
+	const assignments = team
+		.map((p, i) => {
+			const order = !review.auto ? 0 : sid(p) === review.lead ? 2 : sid(p) === review.verifier ? 1 : 0;
+			return { p, i, order, limit: order ? 180 : 300 };
+		})
+		.sort((a, b) => a.order - b.order);
+	const tooLong = !plan && assignments.find(({ i, limit }) => (review.focus[i] || "").trim().length > limit);
+	const conflict = review.auto && review.lead === review.verifier;
+	const specialists = assignments.filter((a) => !a.order).map((a) => a.p.name);
+	const who = (id: string) => team.find((p) => sid(p) === id)?.name;
+	const available = t.profiles.filter((p) => !review.ids.includes(sid(p)));
+	const replaceAssignment = (i: number, replacement?: Profile) => {
+		if (session.pending) return;
+		const old = review.ids[i];
+		const added = replacement ? sid(replacement) : "";
+		if (replacement) {
+			if (!old) {
+				review.focus.push(String(replacement.role || ""));
+				if (team.length === 1) review.isolated = !!project && !project.noGit;
+			}
+			review.ids[i] = added;
+		} else {
+			review.ids.splice(i, 1);
+			review.focus.splice(i, 1);
+		}
+		if (review.lead === old) review.lead = added || review.ids.find((id) => id !== review.verifier) || review.ids[0];
+		if (review.verifier === old || !review.ids.includes(review.verifier))
+			review.verifier = added || review.ids.find((id) => id !== review.lead) || "";
+		if (review.ids.length < 3) review.auto = false;
+	};
+	const begin = () =>
 		run(async () => {
 			if (read().revision !== review.revision) throw Error("Check assignments after the team changed.");
-			const result = plan
+			const source = review.proposal;
+			if (source && job(source.thread) !== source) throw Error("This plan changed. Review the latest assignments before starting.");
+			const result: { threads: string[]; warning?: string } = plan
 				? await propose(review.ids[0], review.project, review.task)
 				: await dispatch({
 						...review,
+						ids: review.ids.slice(),
+						focus: review.focus.slice(),
 						lead: review.auto ? review.lead : undefined,
 						verifier: review.auto ? review.verifier : undefined,
 					});
@@ -559,6 +626,10 @@ export function assignment(t: Team) {
 				draft.pictures = [];
 				checkout = undefined;
 			}
+			// A successfully launched plan has already been reviewed. Don't
+			// acknowledge a different reply that arrived while threads were starting.
+			if (!result.warning && source?.planning && job(source.thread) === source) markReviewed(source.thread, true, [source]);
+			review.proposal = undefined;
 			review.ids = [];
 			review.task = "";
 			review.pictures = [];
@@ -581,28 +652,77 @@ export function assignment(t: Team) {
 						</ui.text>
 					) : null}
 				</ui.box>
-				{team.map((p, i) => (
-					<ui.row align="center" gap="s3" key={sid(p)}>
-						{avatar(p, 44, 0, false)}
-						<ui.column style={{ width: "37%", minWidth: 0, media: [{ maxWidth: 415, style: { width: "32%" } }] }}>
-							<ui.text weight={600} maxLines={1}>
-								{p.name}
-							</ui.text>
-							<ui.text tone="muted" size="small" maxLines={2}>
-								{[p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ")}
-							</ui.text>
-						</ui.column>
-						<ui.field
-							placeholder={p.name + " focus (optional)"}
-							grow={1}
-							style={{ minWidth: 0, height: 40, backgroundColor: "hover", borderRadius: "control" }}
-							value={review.focus[i]}
+				{canPlan ? (
+					<ui.column gap="s2">
+						<ui.checkbox
+							checked={plan}
+							label={"Ask " + team[0].name + " to divide the work"}
 							onChange={(v) => {
-								review.focus[i] = v;
+								review.plan = v;
 							}}
 						/>
-					</ui.row>
-				))}
+						{plan ? (
+							<ui.text tone="muted">
+								{team[0].name + " will propose assignments in one planning thread. You can edit the plan before starting any work."}
+							</ui.text>
+						) : null}
+					</ui.column>
+				) : null}
+				{!plan
+					? assignments.map(({ p, i, order }) => (
+							<ui.row align="center" gap="s3" key={sid(p)}>
+								{avatar(p, 44, 0, false)}
+								<ui.column style={{ width: "37%", minWidth: 0, media: [{ maxWidth: 415, style: { width: "32%" } }] }}>
+									<ui.row align="center">
+										<ui.text weight={600} maxLines={1} style={{ minWidth: 0, flexShrink: 1 }}>
+											{p.name}
+										</ui.text>
+										{review.proposal && (available.length || team.length > 1) ? (
+											<ui.menu label="" icon="chevron-down" tooltip={"Change assignment for " + p.name} kind="ghost">
+												{available.map((q) => (
+													<ui.item
+														key={sid(q)}
+														mark={portraitMark(q)}
+														label={"Assign to " + q.name}
+														detail={String(q.role || "")}
+														onClick={() => replaceAssignment(i, q)}
+													/>
+												))}
+												{team.length > 1 ? <ui.item label={"Remove " + p.name} icon="x" onClick={() => replaceAssignment(i)} /> : null}
+											</ui.menu>
+										) : null}
+									</ui.row>
+									<ui.text tone="muted" size="small" maxLines={2}>
+										{[order === 2 ? "Recap" : order === 1 ? "Verification" : p.role, p.model || p.provider || "Project default"]
+											.filter(Boolean)
+											.join(" · ")}
+									</ui.text>
+								</ui.column>
+								<ui.field
+									placeholder={p.name + " focus (optional)"}
+									grow={1}
+									style={{ minWidth: 0, height: 40, backgroundColor: "hover", borderRadius: "control" }}
+									value={review.focus[i]}
+									onChange={(v) => {
+										review.focus[i] = v;
+									}}
+								/>
+							</ui.row>
+						))
+					: null}
+				{review.proposal && team.length < 4 && available.length ? (
+					<ui.menu icon="plus" kind="ghost" label="Add assignment">
+						{available.map((q) => (
+							<ui.item
+								key={sid(q)}
+								mark={portraitMark(q)}
+								label={"Add " + q.name}
+								detail={String(q.role || "")}
+								onClick={() => replaceAssignment(team.length, q)}
+							/>
+						))}
+					</ui.menu>
+				) : null}
 				{team.length >= 3 && review.task.length <= 4000 ? (
 					<ui.column gap="s3" style={{ ...panel, backgroundColor: "hover", borderWidth: 0 }}>
 						<ui.checkbox
@@ -642,27 +762,28 @@ export function assignment(t: Team) {
 										);
 									})}
 								</ui.box>
-								<ui.text tone="muted">
-									Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses
-									its selected provider.
-								</ui.text>
+								{!conflict ? (
+									<ui.text tone="muted">
+										{specialists.join(" and ") +
+											(specialists.length === 1 ? " starts first. " : " work in parallel. ") +
+											who(review.verifier) +
+											" verifies the replies. " +
+											who(review.lead) +
+											" writes the recap. Reply excerpts pass between their selected providers."}
+									</ui.text>
+								) : null}
 							</>
 						) : null}
 					</ui.column>
-				) : null}
-				{team.length === 1 && !review.pictures.length && review.task.length <= 4000 ? (
-					<ui.button kind="secondary" disabled={session.pending} onClick={() => begin(true)}>
-						{"Ask " + team[0].name + " to divide the work"}
-					</ui.button>
 				) : null}
 			</ui.column>
 			<ui.text tone="muted">
 				{(project?.name || "Project") +
 					" · " +
-					(team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") +
+					(!plan && team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") +
 					" · Each thread uses provider quota."}
 			</ui.text>
-			{!project?.noGit ? (
+			{!plan && !project?.noGit ? (
 				<ui.checkbox
 					label={review.auto ? "Separate specialist worktrees" : "New worktree per Bud"}
 					checked={review.isolated}
@@ -672,11 +793,12 @@ export function assignment(t: Team) {
 				/>
 			) : null}
 			{team.length > 1 && !review.isolated ? <ui.text tone="amber">Edits in a shared checkout can conflict.</ui.text> : null}
-			{review.auto && review.lead === review.verifier ? <ui.text tone="red">Choose a different verifier and team lead.</ui.text> : null}
+			{tooLong ? <ui.text tone="red">{"Shorten " + tooLong.p.name + "’s focus to " + tooLong.limit + " characters."}</ui.text> : null}
+			{conflict ? <ui.text tone="red">Choose a different verifier and team lead.</ui.text> : null}
 			{accentAction(
-				team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
-				() => begin(),
-				session.pending || (review.auto && review.lead === review.verifier),
+				plan ? "Create plan" : team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
+				begin,
+				session.pending || !!tooLong || conflict,
 			)}
 		</ui.column>
 	);

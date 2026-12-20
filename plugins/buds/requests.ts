@@ -55,7 +55,7 @@ export async function propose(bud: string, project: string, task: string) {
 		"\n\nRequest\n" +
 		task;
 	const id = await launch(lead, project, prompt, { title: "Plan · " + task.slice(0, 72), proposal: task });
-	groupJob(id, id, "Plan · " + task.slice(0, 100));
+	groupJob(id, id, "Plan · " + task.slice(0, 100), { planning: true });
 	return { threads: [id] };
 }
 export async function recap(id: string) {
@@ -123,7 +123,7 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 	const contributors: string[] = [];
 	for (const [i, p] of crew.entries()) {
 		if (p.id === lead || p.id === verifier) continue;
-		const role = String(focus?.[i] || p.role || "Contribute an independent perspective")
+		const role = String(focus?.[i]?.trim() || p.role || "Contribute an independent perspective")
 			.trim()
 			.slice(0, 300);
 		const prompt =
@@ -147,7 +147,7 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 			});
 			started.push(id);
 			contributors.push(String(p.id));
-			groupJob(id, started[0], task.trim().slice(0, 120), crew.length > 1 || focus?.[i] ? role : undefined);
+			groupJob(id, started[0], task.trim().slice(0, 120), { focus: crew.length > 1 || focus?.[i]?.trim() ? role : undefined });
 		} catch (e) {
 			if (!started.length) throw e;
 			return { threads: started, warning: "Started " + started.length + " of " + crew.length + ". " + String(e) };
@@ -156,7 +156,7 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 	if (lead && verifier) {
 		const seat = (id: string) => ({
 			id,
-			focus: String(focus?.[ids.indexOf(id)] || crew[ids.indexOf(id)].role || "").slice(0, 300),
+			focus: String(focus?.[ids.indexOf(id)]?.trim() || crew[ids.indexOf(id)].role || "").slice(0, 300),
 		});
 		if (
 			!beginFlow({

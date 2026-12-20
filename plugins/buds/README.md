@@ -17,10 +17,16 @@ On Swarm UI format 39 or later, open the **Buds** menu to manage the team or its
 ## Give the team a request
 
 1. Open **Buds → New request** and select a project. Pick up to four Buds, click an animated character, or type an exact @name. Names you type appear in the recipient row as you write. A mention replaces the default lead and keeps anyone you selected explicitly. Remove the @name from the request to remove that mention. Review the final recipients before launching. A mention in Swarm’s regular composer adds that Bud’s name, role and working instructions as context without assigning the thread or launching another agent.
-2. Write a task or try a starter. The **@** menu adds teammates. In Git projects the branch menu lets you select a shared checkout or separate worktrees. Automatic uses separate worktrees for groups. Enter or the up arrow opens **Review request**. Shift+Enter adds a line break. In review you can check your selection, edit each teammate’s focus and choose separate Git worktrees. Sharing a checkout can cause conflicting edits. Each launch starts a separate Swarm thread and may incur provider charges. Group requests use approval mode Ask.
-3. To delegate planning, select a single Bud and choose **Ask … to divide the work** for a request of up to 4,000 characters. The planning thread receives the team names and roles. If the model returns a valid plan, **Review assignments** lets you edit the proposed tasks before starting them. For a free-form reply, use the regular team picker.
+2. Write a task or try a starter. The **@** menu adds teammates. In Git projects the branch menu lets you select a shared checkout or separate worktrees. Automatic uses separate worktrees for groups. When suggestions are open, Enter or Tab completes the first @mention. Otherwise Enter or the up arrow opens **Review request**. Shift+Enter adds a line break. In review you can check your selection, edit each teammate’s focus and choose separate Git worktrees. Sharing a checkout can cause conflicting edits. Each launch starts a separate Swarm thread and may incur provider charges. Group requests use approval mode Ask.
+3. To delegate planning, select a single Bud and select **Ask … to divide the work**, then **Create plan** for a request of up to 4,000 characters. The planning thread receives the team names and roles. If the model returns a valid plan, the conversation shows each proposed teammate and task. Choose **Review assignments** to edit the tasks. Use the arrow beside a name to reassign or remove a task, or choose **Add assignment**. Launching the whole plan marks its reply reviewed. For a free-form reply, use the regular team picker.
 4. Choose a recent request in the sidebar, or use **Activity** to filter recent work. **Team details** shows individual work threads. Open a thread for full history and approval requests. **Stop all** stops the request’s active threads. If a launch partially succeeds, check the threads before retrying.
 5. **Review draft** opens the document with related work and verification replies. **Edit draft** lets you revise a temporary copy. **Copy draft** puts the text on your clipboard. **Save Markdown** exports the current draft as a file. Copying stays local. Optional Slack delivery requires a separate confirmation. **Request changes** sends your draft and instructions back to the same Bud after you confirm. **Combine replies** asks a Bud you select to summarize excerpts of completed replies in a new thread. This sends the excerpts to its provider. Check the original threads for full replies.
+
+### Activity and review
+
+Activity groups up to 64 recent work threads by request. **Needs you** comes first. **Respond** or **Review in thread** opens the question or permission request in Swarm. Use the arrow beside a group to inspect each thread. Search matches teammates, projects, assignments and status as well as request titles.
+
+**Ready for review** collects planning replies and completed team recaps. Open a request and choose **Conversation options → Mark reviewed** to move it to Completed. **Reopen review** puts it back. New work clears the acknowledgment. Reviewing a request never approves a tool, posts a draft or changes the original threads.
 
 ### Attach pictures
 
@@ -104,6 +110,9 @@ swarm buds assign --thread THREAD_ID --name pip
 swarm buds current --thread THREAD_ID
 swarm buds assignments
 swarm buds history
+swarm buds history --requests
+swarm buds reviewed --thread THREAD_ID
+swarm buds reviewed --thread THREAD_ID --reopen
 swarm buds shared --project PROJECT_ID --names maple,pip --text "Keep summaries short."
 swarm buds shared --project PROJECT_ID
 swarm buds shared --project PROJECT_ID --clear

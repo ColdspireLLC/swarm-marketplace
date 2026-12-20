@@ -3,7 +3,8 @@ import { checkSlack, connections, receipts } from "./delivery";
 import { conversation, changes, messageTeam, handoff } from "./conversation";
 import { pruneNotes, shared, updateNotes } from "./collaboration";
 import { members, propose, follow, dispatch, stopWork, recap, synthesize } from "./requests";
-import { history, review, routine, routines, sampleJob, syncJobs } from "./work";
+import { digest } from "./digest";
+import { history, markReviewed, review, routine, routines, sampleJob, syncJobs } from "./work";
 import { editsAllowed, setApproval, assigned, bind, links, prune, brief } from "./bindings";
 import { launch } from "./agents";
 import { call, storage, PluginCliError, defineCli } from "swarm";
@@ -299,10 +300,38 @@ export function commands(changed: (next: Team) => void) {
 				},
 			},
 			history: {
-				summary: "Recent assigned work",
-				run: (_, io) => {
+				summary: "Recent assigned work, optionally grouped by request",
+				options: { requests: { type: "boolean" } },
+				run: ({ options }, io) => {
 					user(io);
-					return { stdout: JSON.stringify(history()) + "\n" };
+					const list = history();
+					return {
+						stdout:
+							JSON.stringify(
+								options.requests
+									? digest(list).map(({ id, title, updated, bucket, detail, done, jobs, blocked }) => ({
+											id,
+											title,
+											updated,
+											bucket,
+											detail,
+											done,
+											threads: jobs.map((j) => j.thread),
+											blocked: blocked.map((j) => j.thread),
+										}))
+									: list,
+							) + "\n",
+					};
+				},
+			},
+			reviewed: {
+				summary: "Mark a planning reply or recap reviewed, or reopen it in Activity",
+				options: { thread: { type: "string", required: true }, reopen: { type: "boolean" } },
+				run: ({ options }, io) => {
+					user(io);
+					const row = members(String(options.thread))[0];
+					markReviewed(row.group || row.thread, !options.reopen);
+					return { stdout: JSON.stringify({ reviewed: !options.reopen }) + "\n" };
 				},
 			},
 			remember: {

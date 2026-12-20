@@ -19,7 +19,23 @@ function updateNavigation() {
 	const key =
 		t.revision +
 		"|" +
-		JSON.stringify(history().map((j) => [j.thread, j.group, j.leadThread, label(j), j.bud, j.stage, j.label, j.mode, age(j.updated)]));
+		JSON.stringify(
+			history().map((j) => [
+				j.thread,
+				j.group,
+				j.leadThread,
+				label(j),
+				j.bud,
+				j.stage,
+				j.reviewed,
+				j.planning,
+				j.focus,
+				j.progress,
+				j.label,
+				j.mode,
+				age(j.updated),
+			]),
+		);
 	if (navKey !== key) {
 		ui.navItems("buds", nav(t));
 		navKey = key;

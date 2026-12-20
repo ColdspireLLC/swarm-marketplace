@@ -300,6 +300,15 @@ test("Group stop targets only threads started for the request", async (t) => {
 	);
 	const { threads } = JSON.parse(result.stdout);
 	for (const thread of threads) await t.until(async () => !!(await t.call("ThreadInfo", { thread })).waiting, { timeout: 3500 });
+	await t.until(
+		async () => {
+			const requests = JSON.parse((await t.run("history", "--requests")).stdout);
+			const request = requests.find((r: any) => r.id === threads[0]);
+			return request?.bucket === "Needs you" && request.blocked.length === 2 && request.threads.length === 2;
+		},
+		{ what: "one request with two blocked threads" },
+	);
+	expect((await t.run("reviewed", "--thread", threads[0])).code).toBe(1);
 	const res = await t.run("stop", "--thread", threads[0], "--group");
 	if (res.code) throw Error(res.stderr);
 	expect(JSON.parse(res.stdout).count).toBe(2);
@@ -321,7 +330,7 @@ test("A lead can only propose a bounded set of distinct team members", () => {
 		expect(!!proposedTasks(JSON.stringify(invalid), team)).toBe(false);
 	expect(!!proposedTasks("Bad response", team)).toBe(false);
 });
-test("A planning request launches only the lead with approval required", async (t) => {
+test("A planning request launches only the lead with approval required until the user reviews the team", async (t) => {
 	await seedTeam(t);
 	const seed = await t.thread("say ready");
 	const info = await seed.idle();
@@ -331,6 +340,51 @@ test("A planning request launches only the lead with approval required", async (
 	expect(threads.length).toBe(1);
 	expect((await t.call("ThreadInfo", { thread: threads[0] })).approval).toBe("ask");
 	expect(JSON.parse((await t.run("current", "--thread", threads[0])).stdout).name).toBe("miso");
+	const thread = threads[0];
+	// The demo provider pauses for permission on arbitrary input. Stop it before supplying the proposed assignments.
+	await t.until(async () => !!(await t.call("ThreadInfo", { thread })).waiting);
+	expect((await t.run("stop", "--thread", thread)).code).toBe(0);
+	await t.until(async () => (await t.call("ThreadInfo", { thread })).status === "idle");
+	// Ask the demo provider for a valid plan in the planning thread.
+	const tasks = [
+		{ name: "fig", focus: "Check dependencies" },
+		{ name: "pip", focus: "Verify the build" },
+	];
+	const reply = await t.run("message", "--thread", thread, "--names", "miso", "--task", "say " + JSON.stringify(tasks));
+	if (reply.code) throw Error(reply.stderr);
+	await t.until(async () => !!JSON.parse((await t.run("recap", "--thread", thread)).stdout)[0]?.proposal, {
+		what: "a validated plan",
+		timeout: 2600,
+	});
+	const w = await t.window();
+	await w.click("Buds");
+	await w.click("Activity");
+	await w.click("Review plan");
+	await w.see("Check dependencies");
+	await w.screenshot("Buds-proposed");
+	await w.click("Review assignments");
+	await w.see("Start 2 threads");
+	await w.screenshot("Buds-assign");
+	await w.click("Change assignment for fig");
+	await w.click("Assign to maple");
+	await w.see("maple focus (optional)");
+	expect(await w.value("maple focus (optional)")).toBe("Check dependencies");
+	await w.click("Add assignment");
+	await w.click("Add lulu");
+	await w.see("Start 3 threads");
+	await w.click("Change assignment for pip");
+	await w.click("Remove pip");
+	await w.see("Start 2 threads");
+	expect(JSON.parse((await t.run("history")).stdout).length).toBe(1);
+	await w.click("Start 2 threads");
+	await t.until(
+		async () => JSON.parse((await t.run("history", "--requests")).stdout).some((r: any) => r.id === thread && r.detail === "Reviewed"),
+		{ what: "a launched plan leaving the review queue", timeout: 3500 },
+	);
+	const jobs = JSON.parse((await t.run("history")).stdout);
+	const team = JSON.parse((await t.run("list")).stdout);
+	const names = jobs.filter((j: any) => j.thread !== thread).map((j: any) => team.profiles.find((p: any) => p.id === j.bud)?.name);
+	expect(names.sort().join(",")).toBe("lulu,maple");
 });
 test("Shared project notes retain selected members only and are user managed", async (t) => {
 	await seedTeam(t);
@@ -426,9 +480,19 @@ test("Coordinated work waits for specialists, verification and one final recap",
 	const lead = jobs.find((j: any) => j.thread === j.leadThread);
 	expect(lead.focus).toBe("Team lead");
 	for (const j of jobs) expect((await t.call("ThreadInfo", { thread: j.thread })).approval).toBe("ask");
+	const requests = async () => JSON.parse((await t.run("history", "--requests")).stdout);
+	await t.until(async () => (await requests())[0]?.bucket === "Review", { what: "a completed request awaiting review" });
+	expect((await requests()).length).toBe(1);
+	expect((await requests())[0].done).toBe(3);
+	expect((await t.runIn(seed, "reviewed", "--thread", group)).code).toBe(1);
+	expect((await t.run("reviewed", "--thread", lead.thread)).code).toBe(0);
+	expect((await requests())[0].bucket).toBe("Done");
 	await t.reload();
 	await t.idle();
 	expect((await rows()).length).toBe(3);
+	expect((await requests())[0].detail).toBe("Reviewed");
+	expect((await t.run("reviewed", "--thread", group, "--reopen")).code).toBe(0);
+	expect((await requests())[0].bucket).toBe("Review");
 });
 test("Connection status never exports a Slack secret or allows agent access", async (t) => {
 	const missing = await t.run("connections", "--check-slack");

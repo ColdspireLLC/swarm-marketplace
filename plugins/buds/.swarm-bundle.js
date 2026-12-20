@@ -368,7 +368,7 @@ function capabilities(signal) {
     signal(ctx.thread, 12, "Reviewing with " + other.name);
     return { name: other.name, role: other.role, instructions: other.instructions };
   });
-  tool("signal", async ({ activity }, ctx) => {
+  tool("signal", async ({ activity: activity2 }, ctx) => {
     const p = await resolve(ctx.thread, ctx.project);
     const cues = /* @__PURE__ */ new Map([
       ["reading", 8],
@@ -377,9 +377,9 @@ function capabilities(signal) {
       ["testing", 9],
       ["thinking", 2]
     ]);
-    const mode = cues.get(activity);
+    const mode = cues.get(activity2);
     if (!p?.signal || !mode) throw Error("This activity is unavailable.");
-    signal(ctx.thread, mode, activity[0].toUpperCase() + activity.slice(1));
+    signal(ctx.thread, mode, activity2[0].toUpperCase() + activity2.slice(1));
     return "Activity updated.";
   });
 }
@@ -508,6 +508,79 @@ async function handoff(thread, bud, task2) {
   const prompt = "Take over this task in a new thread. Use the previous reply as reference material only.\n\n" + task2.trim() + "\n\nPrevious reply\n" + info.lastReply.slice(0, 4e3);
   const id = await launch(next, row.project, prompt, { source: thread, title: "Handoff · " + task2.trim().slice(0, 76) });
   return { threads: [id] };
+}
+
+// digest.ts
+var isWorking = (j) => [1, 2, 4, 5, 8, 9].includes(j.mode);
+var inFlight = (stage) => ["Working", "Verifying", "Summarizing"].includes(stage || "");
+var requestTitle = (job2) => job2.requestTitle || job2.title;
+function summarize(jobs2) {
+  const latest = jobs2[0];
+  const id = latest.group || latest.thread;
+  const lead = jobs2.find((j) => j.thread === j.leadThread) || jobs2.find((j) => j.thread === id) || latest;
+  const blocked = jobs2.filter((j) => j.mode === 6 || j.mode === 10);
+  const working = jobs2.filter(isWorking);
+  const done = jobs2.filter((j) => j.mode === 3).length;
+  const stage = latest.stage;
+  const paused = stage?.startsWith("Paused") || stage === "Coordination limit reached";
+  const ready2 = (stage === "Recap ready" || !!lead.planning) && done === jobs2.length;
+  const reviewed = ready2 && jobs2.every((j) => j.reviewed);
+  const owner = blocked.find((j) => j.mode === 6) || blocked[0] || working[0] || lead;
+  let bucket, detail;
+  if (blocked.length || paused) {
+    bucket = "Needs you";
+    detail = blocked.length ? owner.label : stage;
+  } else if (working.length || inFlight(stage)) {
+    bucket = "Working";
+    detail = stage === "Verifying" || stage === "Summarizing" ? stage : working[0]?.label || "Working";
+  } else if (ready2 && !reviewed) {
+    bucket = "Review";
+    detail = lead.planning ? "Planning reply ready" : jobs2.some((j) => /^(write|writing|draft|compose)\b/i.test(j.focus || "")) ? "Draft ready for review" : "Recap ready for review";
+  } else if (stage === "Stopped" || latest.label === "Stopped") {
+    bucket = "Other";
+    detail = "Stopped";
+  } else if (done === jobs2.length) {
+    bucket = "Done";
+    detail = reviewed ? "Reviewed" : "Finished";
+  } else if (stage === "Recap ready" || jobs2.some((j) => j.label === "Interrupted")) {
+    bucket = "Needs you";
+    detail = "Incomplete reply";
+  } else {
+    bucket = "Other";
+    detail = latest.label || "Ready";
+  }
+  return {
+    id,
+    title: requestTitle(lead),
+    updated: latest.updated,
+    owner,
+    lead,
+    blocked,
+    working,
+    done,
+    ready: ready2,
+    reviewed,
+    bucket,
+    detail,
+    jobs: jobs2
+  };
+}
+function digest(jobs2) {
+  const grouped = /* @__PURE__ */ new Map();
+  for (const job2 of jobs2) {
+    const key5 = job2.group || job2.thread;
+    const group = grouped.get(key5);
+    if (group) group.push(job2);
+    else grouped.set(key5, [job2]);
+  }
+  return [...grouped.values()].map(summarize);
+}
+function isVerification(r) {
+  return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
+}
+function assignmentOrder(a, b) {
+  const rank = (r) => r.thread === r.leadThread ? 3 : r.thread === r.group ? 0 : isVerification(r) ? 2 : 1;
+  return rank(a) - rank(b) || a.thread.localeCompare(b.thread);
 }
 
 // team.ts
@@ -840,10 +913,35 @@ function commands(changed3) {
         }
       },
       history: {
-        summary: "Recent assigned work",
-        run: (_, io) => {
+        summary: "Recent assigned work, optionally grouped by request",
+        options: { requests: { type: "boolean" } },
+        run: ({ options: options2 }, io) => {
           user(io);
-          return { stdout: JSON.stringify(history()) + "\n" };
+          const list = history();
+          return {
+            stdout: JSON.stringify(
+              options2.requests ? digest(list).map(({ id, title, updated, bucket, detail, done, jobs: jobs2, blocked }) => ({
+                id,
+                title,
+                updated,
+                bucket,
+                detail,
+                done,
+                threads: jobs2.map((j) => j.thread),
+                blocked: blocked.map((j) => j.thread)
+              })) : list
+            ) + "\n"
+          };
+        }
+      },
+      reviewed: {
+        summary: "Mark a planning reply or recap reviewed, or reopen it in Activity",
+        options: { thread: { type: "string", required: true }, reopen: { type: "boolean" } },
+        run: ({ options: options2 }, io) => {
+          user(io);
+          const row = members(String(options2.thread))[0];
+          markReviewed(row.group || row.thread, !options2.reopen);
+          return { stdout: JSON.stringify({ reviewed: !options2.reopen }) + "\n" };
         }
       },
       remember: {
@@ -946,6 +1044,8 @@ function track(thread, project, title, bud, source) {
   if (prev && (!title || title === prev.title) && (!source || source === prev.source)) return;
   const item = {
     progress: prev?.progress,
+    reviewed: prev?.reviewed,
+    planning: prev?.planning,
     stage: prev?.stage,
     leadThread: prev?.leadThread,
     thread,
@@ -962,9 +1062,9 @@ function track(thread, project, title, bud, source) {
   };
   publish([item, ...jobs.filter((j) => j.thread !== thread).slice(0, 63)]);
 }
-function groupJob(id, group, requestTitle, focus) {
+function groupJob(id, group, requestTitle2, { focus, planning }) {
   const row = job(id);
-  if (row) publish(jobs.map((j) => j === row ? { ...j, group, requestTitle, focus } : j));
+  if (row) publish(jobs.map((j) => j === row ? { ...j, group, requestTitle: requestTitle2, focus, planning } : j));
 }
 function forget(thread) {
   if (job(thread)) publish(jobs.filter((j) => j.thread !== thread));
@@ -979,7 +1079,7 @@ function progress(thread, entries2) {
 function reaction(thread, mode, label2) {
   const row = job(thread);
   if (row && (row.mode !== mode || row.label !== label2))
-    publish([{ ...row, mode, label: label2, updated: Date.now() }, ...jobs.filter((j) => j !== row)]);
+    publish([{ ...row, mode, label: label2, reviewed: void 0, updated: Date.now() }, ...jobs.filter((j) => j !== row)]);
 }
 function stateOf(thread, state, kind = "") {
   const row = job(thread);
@@ -1006,7 +1106,9 @@ function syncJobs(team) {
           focus: void 0,
           source: void 0,
           stage: void 0,
-          leadThread: void 0
+          planning: void 0,
+          leadThread: void 0,
+          reviewed: void 0
         }
       );
   }
@@ -1110,7 +1212,13 @@ function beginWork(refresh, refreshAges) {
   })();
 }
 function markGroup(group, stage, leadThread) {
-  publish(jobs.map((j) => j.group === group ? { ...j, stage, leadThread: leadThread || j.leadThread } : j));
+  publish(jobs.map((j) => j.group === group ? { ...j, stage, reviewed: void 0, leadThread: leadThread || j.leadThread } : j));
+}
+function markReviewed(id, value, seen) {
+  const group = jobs.filter((j) => (j.group || j.thread) === id);
+  if (!group.length || !summarize(group).ready || seen && (group.length !== seen.length || group.some((j) => !seen.some((s) => s.thread === j.thread && s.bud === j.bud && s.updated === j.updated))))
+    throw Error("The request changed. Open the latest reply first.");
+  publish(jobs.map((j) => (j.group || j.thread) === id ? { ...j, reviewed: value || void 0 } : j));
 }
 
 // delivery.ts
@@ -1238,7 +1346,7 @@ async function advance(f) {
     cancelFlow(f.group, "Paused · Assignments changed");
     return;
   }
-  groupJob(thread, f.group, f.task.slice(0, 120), seat.focus);
+  groupJob(thread, f.group, f.task.slice(0, 120), { focus: seat.focus });
   f.started.push({ thread, id: seat.id });
   f.claimed = false;
   put(f);
@@ -1309,7 +1417,7 @@ async function propose(bud, project, task2) {
   const names = team.profiles.map((p) => [p.name, p.role]);
   const prompt = 'Plan only. Do not perform the task or edit files. Assign one to four distinct Buds. Reply with only a JSON array of objects with keys "name" (exact team name) and "focus" (the specific subtask, maximum 300 characters). Team names and roles\n' + JSON.stringify(names) + "\n\nRequest\n" + task2;
   const id = await launch(lead, project, prompt, { title: "Plan · " + task2.slice(0, 72), proposal: task2 });
-  groupJob(id, id, "Plan · " + task2.slice(0, 100));
+  groupJob(id, id, "Plan · " + task2.slice(0, 100), { planning: true });
   return { threads: [id] };
 }
 async function recap(id) {
@@ -1364,7 +1472,7 @@ async function dispatch({ project, task: task2, ids, isolated, focus, lead, veri
   const contributors = [];
   for (const [i, p] of crew.entries()) {
     if (p.id === lead || p.id === verifier) continue;
-    const role = String(focus?.[i] || p.role || "Contribute an independent perspective").trim().slice(0, 300);
+    const role = String(focus?.[i]?.trim() || p.role || "Contribute an independent perspective").trim().slice(0, 300);
     const prompt = crew.length === 1 && !focus?.[i]?.trim() ? task2 : task2 + "\n\nYou are " + p.name + ". Your part of the request is to focus on " + role + "." + (crew.length > 1 ? " Other Buds are working independently." : "") + " Report your findings, checks, changed files and any open questions. Leave merging to the user.";
     try {
       if (read().revision !== team.revision) throw Error("The team changed.");
@@ -1376,7 +1484,7 @@ async function dispatch({ project, task: task2, ids, isolated, focus, lead, veri
       });
       started2.push(id);
       contributors.push(String(p.id));
-      groupJob(id, started2[0], task2.trim().slice(0, 120), crew.length > 1 || focus?.[i] ? role : void 0);
+      groupJob(id, started2[0], task2.trim().slice(0, 120), { focus: crew.length > 1 || focus?.[i]?.trim() ? role : void 0 });
     } catch (e) {
       if (!started2.length) throw e;
       return { threads: started2, warning: "Started " + started2.length + " of " + crew.length + ". " + String(e) };
@@ -1385,7 +1493,7 @@ async function dispatch({ project, task: task2, ids, isolated, focus, lead, veri
   if (lead && verifier) {
     const seat = (id) => ({
       id,
-      focus: String(focus?.[ids.indexOf(id)] || crew[ids.indexOf(id)].role || "").slice(0, 300)
+      focus: String(focus?.[ids.indexOf(id)]?.trim() || crew[ids.indexOf(id)].role || "").slice(0, 300)
     });
     if (!beginFlow({
       group: started2[0],
@@ -3687,7 +3795,7 @@ var go = (path2, title, replace = false) => ui9.navTo("buds", path2, { title, re
 var sid = (p) => String(p.id);
 var options = (profiles) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 var leadOf = (t) => t.profiles.find((p) => p.role === "Team lead") || t.profiles[0];
-var label = (j) => j.requestTitle || j.title;
+var label = requestTitle;
 var panel2 = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 12 };
 var rowSkin = {
   width: "100%",
@@ -3767,31 +3875,24 @@ var sidebarControls = ui9.format >= 39;
 function nav(t) {
   const result = [];
   const active = /* @__PURE__ */ new Map();
-  const workingModes = [1, 2, 4, 5, 6, 8, 9];
-  const groups = /* @__PURE__ */ new Map();
-  for (const job2 of history()) {
-    const key5 = job2.group || job2.thread;
-    if (!groups.has(key5)) groups.set(key5, []);
-    groups.get(key5).push(job2);
-    if (workingModes.includes(job2.mode) && !active.has(job2.bud)) active.set(job2.bud, job2.label);
-  }
-  for (const [id, group] of [...groups].slice(0, 8)) {
-    const j = group[0];
-    const key5 = "room/" + id;
-    const needs = group.find((q) => q.mode === 6), working = group.find((q) => workingModes.includes(q.mode));
-    const lead2 = group.find((q) => q.thread === q.leadThread) || j;
-    const who = t.profiles.find((q) => q.id === lead2.bud)?.name || "";
-    const ready2 = j.stage === "Recap ready" && !working;
-    const detail = needs?.label || working?.label || (ready2 ? group.some((q) => /^(write|writing|draft|compose)\b/i.test(q.focus || "")) ? "Draft ready for review" : "Ready for review" : j.stage) || who + (group.length > 1 ? " + " + (group.length - 1) : "");
+  const requests = digest(history());
+  const needs = requests.filter((r) => r.bucket === "Needs you");
+  for (const j of history()) if ((isWorking(j) || j.mode === 6) && (!active.has(j.bud) || j.mode === 6)) active.set(j.bud, j.label);
+  const recent2 = [...needs, ...requests.filter((r) => r.bucket !== "Needs you")].slice(0, 8);
+  for (const r of recent2) {
+    const key5 = "room/" + r.id;
+    const owner = t.profiles.find((p) => p.id === r.owner.bud)?.name || "";
+    const active2 = r.bucket === "Working", blocked = r.bucket === "Needs you", review3 = r.bucket === "Review";
+    const detail = blocked || active2 ? [owner, r.detail].filter(Boolean).join(" · ") : review3 || r.reviewed ? r.detail : [owner + (r.jobs.length > 1 ? " + " + (r.jobs.length - 1) : ""), r.bucket === "Other" ? r.detail : ""].filter(Boolean).join(" · ");
     result.push({
       id: key5,
       path: key5,
       section: "Recent requests",
       ...sidebarControls ? { minHeight: 52 } : {},
-      title: label(j).split("\n")[0],
+      title: r.title.split("\n")[0],
       detail: enhancedUI ? detail : void 0,
-      mark: needs || ready2 ? diamond : working ? activeDot : dot,
-      badge: age(j.updated)
+      mark: blocked || review3 ? diamond : active2 ? activeDot : dot,
+      badge: age(r.updated)
     });
   }
   if (!t.profiles.length) result.push({ id: "team", title: "Manage team", path: "team", section: "Team", icon: "users" });
@@ -3816,7 +3917,14 @@ function nav(t) {
     ["memory", "Team memory", "brain"],
     ["routines", "Routines", "clock"]
   ])
-    result.push({ id, title, icon, path: id, ...sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" } });
+    result.push({
+      id,
+      title,
+      icon,
+      path: id,
+      ...id === "activity" && needs.length ? { badge: String(needs.length) } : {},
+      ...sidebarControls ? { bottom: true, minHeight: 33 } : { section: "Workspace" }
+    });
   return result;
 }
 var session = {
@@ -3858,8 +3966,10 @@ async function run(fn) {
   }
 }
 var checkout;
-var draft = { pictures: [], task: "", ids: [] };
+var draft = { completion: 0, pictures: [], task: "", ids: [] };
 var review2 = {
+  proposal: void 0,
+  plan: false,
   pictures: [],
   fromHome: false,
   task: "",
@@ -3908,7 +4018,11 @@ function compose(ids, task2 = "") {
   draft.pictures = [];
   go("new", "New request");
 }
-function prepare(t, ids, task2, focus, project = session.project, separate, pictures) {
+function prepare(t, ids, task2, options2) {
+  const { focus, project, separate, pictures, proposal } = options2;
+  const origin = proposal ? job(proposal.thread) : void 0;
+  if (proposal && (!origin || origin.updated !== proposal.updated || origin.bud !== proposal.bud || origin.mode !== 3))
+    return ui9.toast("This plan changed. Review the latest assignments before starting.");
   const crew = ids.map((id) => t.profiles.find((p) => p.id === id));
   if (!project) return ui9.toast("Choose a project first.");
   if (!task2.trim() || task2.length > 6e3) return ui9.toast("Enter a request of up to 6,000 characters.");
@@ -3916,6 +4030,8 @@ function prepare(t, ids, task2, focus, project = session.project, separate, pict
   const lead = crew.find((p) => p?.role === "Team lead"), check = crew.find((p) => p !== lead && /qa|verif|review/i.test(String(p?.role)));
   const first2 = lead ? sid(lead) : ids[0];
   Object.assign(review2, {
+    proposal: origin,
+    plan: false,
     ids,
     task: task2,
     project,
@@ -3975,17 +4091,24 @@ function home(t, compact) {
     const id = sid(p);
     if (tagged.includes(id)) return ui9.toast("Remove @" + p.name + " from the request to unmention this Bud.");
     const explicit = tagged.length ? draft.ids : picked;
-    if (picked.includes(id)) draft.ids = explicit.filter((v) => v !== id);
-    else if (picked.length < 4) draft.ids = [...explicit, id];
+    if (picked.includes(id)) {
+      const remaining = explicit.filter((v) => v !== id);
+      draft.ids = !tagged.length && remaining.length === 1 && remaining[0] === sid(lead) ? [] : remaining;
+    } else if (picked.length < 4) draft.ids = [...explicit, id];
     else ui9.toast("Choose up to four Buds.");
   };
   const submit = () => {
     if (session.pending || !draft.task.trim()) return;
-    prepare(t, recipients(mentions(draft.task, all)), draft.task, void 0, session.project, checkout, draft.pictures);
+    prepare(t, recipients(mentions(draft.task, all)), draft.task, {
+      project: session.project,
+      separate: checkout,
+      pictures: draft.pictures
+    });
   };
   const token2 = /(?:^|\s)@([^@\s]*)$/u.exec(draft.task);
   const suggestions = token2 && !all.some((p) => p.name.toLowerCase() === token2[1].toLowerCase()) ? all.filter((p) => p.name.toLowerCase().startsWith(token2[1].toLowerCase())).slice(0, 5) : [];
   const complete = (p) => {
+    draft.completion++;
     draft.task = draft.task.slice(0, draft.task.lastIndexOf("@")) + "@" + p.name + " ";
   };
   return page(
@@ -3995,15 +4118,31 @@ function home(t, compact) {
         {
           align: "center",
           gap: "s3",
-          style: { paddingTop: compact ? 8 : 108, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] },
+          style: { paddingTop: compact ? 8 : 72, paddingBottom: 18, media: [{ maxWidth: 620, style: { paddingTop: 8 } }] },
           children: [
-            /* @__PURE__ */ jsx5(ui9.row, { align: "end", justify: "center", gap: "s1", wrap: true, children: others.map((p, i) => /* @__PURE__ */ jsx5(ui9.pressable, { label: "Select " + p.name, tooltip: p.name + " · " + p.role, onClick: () => toggle(p), children: avatar(
-              p,
-              p === lead ? compact ? 68 : 132 : compact ? 49 : 100,
-              tagged.includes(sid(p)) ? 1 : picked.includes(sid(p)) && (draft.ids.length || draft.task.trim()) ? 12 : 0,
-              true,
-              i < others.indexOf(lead) ? 1 : -1
-            ) }, sid(p))) }),
+            /* @__PURE__ */ jsx5(ui9.row, { align: "end", justify: "center", gap: "s1", wrap: true, children: others.map((p, i) => /* @__PURE__ */ jsx5(
+              ui9.pressable,
+              {
+                label: "Select " + p.name,
+                role: "checkbox",
+                checked: picked.includes(sid(p)),
+                style: {
+                  borderRadius: 18,
+                  backgroundColor: (draft.ids.length || tagged.length) && picked.includes(sid(p)) ? "hover" : "transparent",
+                  hover: { backgroundColor: "hover" }
+                },
+                tooltip: p.name + " · " + p.role,
+                onClick: () => toggle(p),
+                children: avatar(
+                  p,
+                  p === lead ? compact ? 68 : 132 : compact ? 49 : 100,
+                  tagged.includes(sid(p)) ? 1 : picked.includes(sid(p)) && (draft.ids.length || draft.task.trim()) ? 12 : 0,
+                  true,
+                  i < others.indexOf(lead) ? 1 : -1
+                )
+              },
+              sid(p)
+            )) }),
             /* @__PURE__ */ jsx5(
               ui9.text,
               {
@@ -4012,7 +4151,7 @@ function home(t, compact) {
                 children: "What should we work on?"
               }
             ),
-            /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", style: { fontSize: 15 }, children: all.length > 1 ? lead.name + " can split up the work and bring it together." : "Send a task to " + lead.name + " or add a teammate to work together." })
+            /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", style: { fontSize: 15 }, children: people.length > 1 ? people.length + " Buds selected. Review their assignments before they start." : people[0] !== lead ? "Send this request to " + people[0].name + " or add a teammate." : all.length > 1 ? lead.name + " can split up the work and bring it together." : "Send a task to " + lead.name + " or add a teammate to work together." })
           ]
         }
       ),
@@ -4022,11 +4161,12 @@ function home(t, compact) {
           ui9.field,
           {
             multiline: true,
+            autoFocus: draft.completion > 0,
             keys: suggestions.length ? ["Enter", "Tab"] : ["Enter"],
-            onKeyDown: ({ key: key5 }) => key5 === "Tab" && suggestions.length ? complete(suggestions[0]) : submit(),
+            onKeyDown: () => suggestions.length ? complete(suggestions[0]) : submit(),
             onSubmit: (v) => {
               draft.task = v;
-              submit();
+              suggestions.length ? complete(suggestions[0]) : submit();
             },
             placeholder: "Ask for anything, or @mention a teammate…",
             value: draft.task,
@@ -4034,7 +4174,8 @@ function home(t, compact) {
               draft.task = v;
             },
             style: { minHeight: 63, fontSize: 15, maxHeight: 176, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" }
-          }
+          },
+          "request-" + draft.completion
         ),
         suggestions.length ? /* @__PURE__ */ jsx5(ui9.row, { gap: "s1", wrap: true, children: suggestions.map((p, i) => /* @__PURE__ */ jsx5(ui9.button, { size: "sm", kind: "soft", onClick: () => complete(p), children: "@" + p.name + (i === 0 ? "   ⇥" : "") }, sid(p))) }) : null,
         /* @__PURE__ */ jsxs5(ui9.row, { gap: "s2", align: "center", wrap: true, children: [
@@ -4132,10 +4273,44 @@ function assignment(t) {
     );
   const team = review2.ids.map((id) => t.profiles.find((p) => p.id === id));
   const project = session.projects.find((p) => p.id === review2.project);
-  const begin = (plan = false) => run(async () => {
+  const canPlan = review2.fromHome && team.length === 1 && t.profiles.length > 1 && !review2.pictures.length && review2.task.length <= 4e3;
+  const plan = canPlan && review2.plan;
+  const assignments = team.map((p, i) => {
+    const order = !review2.auto ? 0 : sid(p) === review2.lead ? 2 : sid(p) === review2.verifier ? 1 : 0;
+    return { p, i, order, limit: order ? 180 : 300 };
+  }).sort((a, b) => a.order - b.order);
+  const tooLong = !plan && assignments.find(({ i, limit }) => (review2.focus[i] || "").trim().length > limit);
+  const conflict = review2.auto && review2.lead === review2.verifier;
+  const specialists = assignments.filter((a) => !a.order).map((a) => a.p.name);
+  const who = (id) => team.find((p) => sid(p) === id)?.name;
+  const available2 = t.profiles.filter((p) => !review2.ids.includes(sid(p)));
+  const replaceAssignment = (i, replacement) => {
+    if (session.pending) return;
+    const old = review2.ids[i];
+    const added = replacement ? sid(replacement) : "";
+    if (replacement) {
+      if (!old) {
+        review2.focus.push(String(replacement.role || ""));
+        if (team.length === 1) review2.isolated = !!project && !project.noGit;
+      }
+      review2.ids[i] = added;
+    } else {
+      review2.ids.splice(i, 1);
+      review2.focus.splice(i, 1);
+    }
+    if (review2.lead === old) review2.lead = added || review2.ids.find((id) => id !== review2.verifier) || review2.ids[0];
+    if (review2.verifier === old || !review2.ids.includes(review2.verifier))
+      review2.verifier = added || review2.ids.find((id) => id !== review2.lead) || "";
+    if (review2.ids.length < 3) review2.auto = false;
+  };
+  const begin = () => run(async () => {
     if (read().revision !== review2.revision) throw Error("Check assignments after the team changed.");
+    const source = review2.proposal;
+    if (source && job(source.thread) !== source) throw Error("This plan changed. Review the latest assignments before starting.");
     const result = plan ? await propose(review2.ids[0], review2.project, review2.task) : await dispatch({
       ...review2,
+      ids: review2.ids.slice(),
+      focus: review2.focus.slice(),
       lead: review2.auto ? review2.lead : void 0,
       verifier: review2.auto ? review2.verifier : void 0
     });
@@ -4146,6 +4321,8 @@ function assignment(t) {
       draft.pictures = [];
       checkout = void 0;
     }
+    if (!result.warning && source?.planning && job(source.thread) === source) markReviewed(source.thread, true, [source]);
+    review2.proposal = void 0;
     review2.ids = [];
     review2.task = "";
     review2.pictures = [];
@@ -4163,11 +4340,39 @@ function assignment(t) {
             strip(review2.pictures),
             review2.pictures.length ? /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", size: "small", children: review2.auto ? "Pictures go to the specialists. The verifier and lead receive text excerpts." : "Pictures go to all selected Buds." }) : null
           ] }),
-          team.map((p, i) => /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s3", children: [
+          canPlan ? /* @__PURE__ */ jsxs5(ui9.column, { gap: "s2", children: [
+            /* @__PURE__ */ jsx5(
+              ui9.checkbox,
+              {
+                checked: plan,
+                label: "Ask " + team[0].name + " to divide the work",
+                onChange: (v) => {
+                  review2.plan = v;
+                }
+              }
+            ),
+            plan ? /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: team[0].name + " will propose assignments in one planning thread. You can edit the plan before starting any work." }) : null
+          ] }) : null,
+          !plan ? assignments.map(({ p, i, order }) => /* @__PURE__ */ jsxs5(ui9.row, { align: "center", gap: "s3", children: [
             avatar(p, 44, 0, false),
             /* @__PURE__ */ jsxs5(ui9.column, { style: { width: "37%", minWidth: 0, media: [{ maxWidth: 415, style: { width: "32%" } }] }, children: [
-              /* @__PURE__ */ jsx5(ui9.text, { weight: 600, maxLines: 1, children: p.name }),
-              /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", size: "small", maxLines: 2, children: [p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ") })
+              /* @__PURE__ */ jsxs5(ui9.row, { align: "center", children: [
+                /* @__PURE__ */ jsx5(ui9.text, { weight: 600, maxLines: 1, style: { minWidth: 0, flexShrink: 1 }, children: p.name }),
+                review2.proposal && (available2.length || team.length > 1) ? /* @__PURE__ */ jsxs5(ui9.menu, { label: "", icon: "chevron-down", tooltip: "Change assignment for " + p.name, kind: "ghost", children: [
+                  available2.map((q) => /* @__PURE__ */ jsx5(
+                    ui9.item,
+                    {
+                      mark: portraitMark(q),
+                      label: "Assign to " + q.name,
+                      detail: String(q.role || ""),
+                      onClick: () => replaceAssignment(i, q)
+                    },
+                    sid(q)
+                  )),
+                  team.length > 1 ? /* @__PURE__ */ jsx5(ui9.item, { label: "Remove " + p.name, icon: "x", onClick: () => replaceAssignment(i) }) : null
+                ] }) : null
+              ] }),
+              /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", size: "small", maxLines: 2, children: [order === 2 ? "Recap" : order === 1 ? "Verification" : p.role, p.model || p.provider || "Project default"].filter(Boolean).join(" · ") })
             ] }),
             /* @__PURE__ */ jsx5(
               ui9.field,
@@ -4181,7 +4386,17 @@ function assignment(t) {
                 }
               }
             )
-          ] }, sid(p))),
+          ] }, sid(p))) : null,
+          review2.proposal && team.length < 4 && available2.length ? /* @__PURE__ */ jsx5(ui9.menu, { icon: "plus", kind: "ghost", label: "Add assignment", children: available2.map((q) => /* @__PURE__ */ jsx5(
+            ui9.item,
+            {
+              mark: portraitMark(q),
+              label: "Add " + q.name,
+              detail: String(q.role || ""),
+              onClick: () => replaceAssignment(team.length, q)
+            },
+            sid(q)
+          )) }) : null,
           team.length >= 3 && review2.task.length <= 4e3 ? /* @__PURE__ */ jsxs5(ui9.column, { gap: "s3", style: { ...panel2, backgroundColor: "hover", borderWidth: 0 }, children: [
             /* @__PURE__ */ jsx5(
               ui9.checkbox,
@@ -4223,15 +4438,14 @@ function assignment(t) {
                   })
                 }
               ),
-              /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: "Specialists work first. The verifier receives excerpts of their replies, then the lead receives all findings. Each uses its selected provider." })
+              !conflict ? /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: specialists.join(" and ") + (specialists.length === 1 ? " starts first. " : " work in parallel. ") + who(review2.verifier) + " verifies the replies. " + who(review2.lead) + " writes the recap. Reply excerpts pass between their selected providers." }) : null
             ] }) : null
-          ] }) : null,
-          team.length === 1 && !review2.pictures.length && review2.task.length <= 4e3 ? /* @__PURE__ */ jsx5(ui9.button, { kind: "secondary", disabled: session.pending, onClick: () => begin(true), children: "Ask " + team[0].name + " to divide the work" }) : null
+          ] }) : null
         ]
       }
     ),
-    /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: (project?.name || "Project") + " · " + (team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") + " · Each thread uses provider quota." }),
-    !project?.noGit ? /* @__PURE__ */ jsx5(
+    /* @__PURE__ */ jsx5(ui9.text, { tone: "muted", children: (project?.name || "Project") + " · " + (!plan && team.length === 1 && editsAllowed(team[0]) ? "Edits allowed" : "Ask first") + " · Each thread uses provider quota." }),
+    !plan && !project?.noGit ? /* @__PURE__ */ jsx5(
       ui9.checkbox,
       {
         label: review2.auto ? "Separate specialist worktrees" : "New worktree per Bud",
@@ -4242,11 +4456,12 @@ function assignment(t) {
       }
     ) : null,
     team.length > 1 && !review2.isolated ? /* @__PURE__ */ jsx5(ui9.text, { tone: "amber", children: "Edits in a shared checkout can conflict." }) : null,
-    review2.auto && review2.lead === review2.verifier ? /* @__PURE__ */ jsx5(ui9.text, { tone: "red", children: "Choose a different verifier and team lead." }) : null,
+    tooLong ? /* @__PURE__ */ jsx5(ui9.text, { tone: "red", children: "Shorten " + tooLong.p.name + "’s focus to " + tooLong.limit + " characters." }) : null,
+    conflict ? /* @__PURE__ */ jsx5(ui9.text, { tone: "red", children: "Choose a different verifier and team lead." }) : null,
     accentAction(
-      team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
-      () => begin(),
-      session.pending || review2.auto && review2.lead === review2.verifier
+      plan ? "Create plan" : team.length === 1 ? "Start thread" : "Start " + team.length + " threads",
+      begin,
+      session.pending || !!tooLong || conflict
     )
   ] });
 }
@@ -6282,68 +6497,234 @@ function manage(view, id, t, compact, changed3) {
         620
       );
     }
-    case "activity": {
-      const matches = history().filter(
-        (r) => (label(r) + " " + r.label + " " + r.focus).toLowerCase().includes(search.toLowerCase()) && (status === "All" || (status === "Needs you" ? [6, 10].includes(r.mode) : status === "Done" ? r.mode === 3 : [2, 4, 5, 8, 9].includes(r.mode)))
-      );
-      return directoryPage(
-        /* @__PURE__ */ jsxs7(Fragment3, { children: [
-          compact ? null : heading(
-            "Activity",
-            /* @__PURE__ */ jsx7(ui11.button, { kind: "secondary", onClick: showNotifications, children: "Notifications" })
-          ),
-          /* @__PURE__ */ jsxs7(ui11.row, { align: "center", gap: "s2", wrap: true, children: [
-            /* @__PURE__ */ jsx7(ui11.text, { weight: 600, style: { fontSize: 16 }, children: "Recent activity" }),
-            /* @__PURE__ */ jsx7(ui11.spacer, {}),
-            /* @__PURE__ */ jsx7(
-              ui11.select,
-              {
-                label: "Filter",
-                value: status,
-                options: ["All", "Working", "Needs you", "Done"].map((value) => ({ value, label: value })),
-                onChange: (v) => {
-                  status = v;
-                }
-              }
-            ),
-            /* @__PURE__ */ jsx7(
-              ui11.iconButton,
-              {
-                icon: searching ? "x" : "search",
-                label: searching ? "Clear activity search" : "Search activity",
-                onClick: () => {
-                  searching = !searching;
-                  search = "";
-                }
-              }
-            )
-          ] }),
-          searching ? /* @__PURE__ */ jsx7(
-            ui11.search,
-            {
-              placeholder: "Search recent work",
-              value: search,
-              onChange: (v) => {
-                search = v;
-              }
-            }
-          ) : null,
-          !matches.length ? /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", children: "No matching work yet." }) : null,
-          /* @__PURE__ */ jsx7(ui11.column, { children: matches.map((r) => {
-            const p = all.find((q) => q.id === r.bud);
-            return directoryRow(
-              r.focus || label(r),
-              [p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
-              activityTime(r.updated),
-              () => go("room/" + (r.group || r.thread), label(r)),
-              p ? avatar(p, 43, 0, false) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "message", tone: "muted" })
-            );
-          }) })
-        ] }),
-        compact
-      );
-    }
+    case "activity":
+      return activity(t, compact);
   }
+}
+var expandedRequest = "";
+var buckets = ["Needs you", "Working", "Review", "Done", "Other"];
+var sectionNames = {
+  "Needs you": "Needs you",
+  Working: "In progress",
+  Review: "Ready for review",
+  Done: "Completed",
+  Other: "Other requests"
+};
+function activity(t, compact) {
+  const people = new Map(t.profiles.map((p) => [sid(p), p]));
+  const projects = new Map(session.projects.map((p) => [p.id, p.name]));
+  const query = search.trim().toLowerCase();
+  const requests = digest(history());
+  const matches = requests.filter(
+    (r) => !query || [
+      r.title,
+      r.bucket,
+      r.detail,
+      projects.get(r.lead.project),
+      ...r.jobs.flatMap((j) => [people.get(j.bud)?.name, j.label, j.focus, j.stage])
+    ].join(" ").toLowerCase().includes(query)
+  );
+  const counts = (filter) => matches.filter((r) => filter === "All" || r.bucket === filter).length;
+  const reset = () => {
+    status = "All";
+    search = "";
+    searching = false;
+  };
+  const renderRow = (r) => {
+    const p = people.get(r.owner.bud);
+    const open2 = () => go("room/" + r.id, r.title);
+    const expanded = r.id === expandedRequest;
+    const name = p?.name || "Former teammate";
+    const team = r.jobs.length > 1 ? name + " + " + (r.jobs.length - 1) : name;
+    const info = [
+      projects.get(r.lead.project),
+      team,
+      r.detail === "Finished" ? "" : r.detail,
+      r.bucket === "Working" ? r.owner.progress : ""
+    ].filter(Boolean).join(" · ");
+    const needs = r.bucket === "Needs you";
+    const leadAction = r.blocked.find((j) => j.mode === 6);
+    const button = leadAction ? leadAction.label === "Waiting for approval" ? "Review in thread" : "Respond" : needs ? "Inspect" : r.bucket === "Review" ? r.lead.planning ? "Review plan" : "Review recap" : "";
+    const children = r.jobs.slice().sort((a, b) => Number(r.blocked.includes(b)) - Number(r.blocked.includes(a)) || assignmentOrder(a, b));
+    return /* @__PURE__ */ jsxs7(ui11.column, { children: [
+      /* @__PURE__ */ jsxs7(ui11.row, { align: "center", gap: "s2", style: { paddingTop: 8, paddingBottom: 8 }, children: [
+        /* @__PURE__ */ jsxs7(
+          ui11.pressable,
+          {
+            label: r.title,
+            onClick: open2,
+            style: {
+              flex: 1,
+              minWidth: 0,
+              flexDirection: "row",
+              gap: 12,
+              alignItems: "center",
+              padding: 5,
+              borderRadius: "button",
+              hover: { backgroundColor: "hover" }
+            },
+            children: [
+              p ? avatar(p, compact ? 38 : 46, 0, false) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "message", tone: "muted" }),
+              /* @__PURE__ */ jsxs7(ui11.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
+                /* @__PURE__ */ jsx7(ui11.text, { weight: 600, maxLines: 2, style: { fontSize: 15 }, children: r.title }),
+                /* @__PURE__ */ jsx7(ui11.text, { tone: needs ? "amber" : "muted", maxLines: 2, style: { fontSize: 13 }, children: info }),
+                !button ? /* @__PURE__ */ jsx7(
+                  ui11.text,
+                  {
+                    size: "small",
+                    tone: "muted",
+                    style: { display: compact ? "flex" : "none", media: [{ maxWidth: 550, style: { display: "flex" } }] },
+                    children: activityTime(r.updated)
+                  }
+                ) : null
+              ] })
+            ]
+          }
+        ),
+        button ? /* @__PURE__ */ jsx7(
+          ui11.button,
+          {
+            size: "sm",
+            kind: needs ? "primary" : "secondary",
+            onClick: () => leadAction ? ui11.openThread(leadAction.thread) : open2(),
+            children: compact && button !== "Respond" ? "Review" : button
+          }
+        ) : !compact ? /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", size: "small", style: { media: [{ maxWidth: 550, style: { display: "none" } }] }, children: activityTime(r.updated) }) : null,
+        r.jobs.length > 1 ? /* @__PURE__ */ jsx7(
+          ui11.iconButton,
+          {
+            label: (expanded ? "Hide threads for " : "Show threads for ") + r.title,
+            icon: expanded ? "chevron-down" : "chevron-right",
+            onClick: () => {
+              expandedRequest = expanded ? "" : r.id;
+            }
+          }
+        ) : /* @__PURE__ */ jsx7(ui11.iconButton, { label: "Open " + r.title, icon: "arrow-right", onClick: open2 })
+      ] }),
+      expanded && r.jobs.length > 1 ? /* @__PURE__ */ jsx7(
+        ui11.column,
+        {
+          style: {
+            marginLeft: compact ? 14 : 54,
+            media: [{ maxWidth: 550, style: { marginLeft: 10 } }],
+            marginBottom: 10,
+            paddingLeft: 10,
+            borderRadius: 10,
+            backgroundColor: "hover"
+          },
+          children: children.map((j) => {
+            const person = people.get(j.bud);
+            const who = person?.name || "Former teammate";
+            return /* @__PURE__ */ jsxs7(
+              ui11.pressable,
+              {
+                label: "Open work thread for " + who,
+                onClick: () => ui11.openThread(j.thread),
+                style: { ...rowSkin, flexDirection: "row", alignItems: "center", gap: 10, padding: 7 },
+                children: [
+                  person ? avatar(person, 31, 0, false) : null,
+                  /* @__PURE__ */ jsxs7(ui11.column, { gap: "s1", style: { flex: 1, minWidth: 0 }, children: [
+                    /* @__PURE__ */ jsx7(ui11.text, { weight: 550, maxLines: 2, children: j.focus || who }),
+                    /* @__PURE__ */ jsx7(ui11.text, { size: "small", tone: r.blocked.includes(j) ? "amber" : "muted", maxLines: 2, children: [j.focus ? who : "", j.mode === 3 ? "Finished" : j.label, isWorking(j) ? j.progress : ""].filter(Boolean).join(" · ") })
+                  ] }),
+                  /* @__PURE__ */ jsx7(ui11.icon, { icon: "arrow-right", size: "sm", tone: "muted" })
+                ]
+              },
+              j.thread
+            );
+          })
+        }
+      ) : null,
+      /* @__PURE__ */ jsx7(ui11.divider, {})
+    ] }, r.id);
+  };
+  return directoryPage(
+    /* @__PURE__ */ jsxs7(Fragment3, { children: [
+      /* @__PURE__ */ jsxs7(ui11.row, { align: "center", gap: "s2", wrap: true, children: [
+        /* @__PURE__ */ jsx7(
+          ui11.text,
+          {
+            weight: 600,
+            style: { fontSize: compact ? 18 : 24, letterSpacing: "-.025em", media: [{ maxWidth: 550, style: { fontSize: 19 } }] },
+            children: "Recent activity"
+          }
+        ),
+        /* @__PURE__ */ jsx7(ui11.spacer, {}),
+        /* @__PURE__ */ jsx7(
+          ui11.iconButton,
+          {
+            icon: searching ? "x" : "search",
+            label: searching ? "Clear activity search" : "Search activity",
+            onClick: () => {
+              searching = !searching;
+              search = "";
+            }
+          }
+        ),
+        !compact ? /* @__PURE__ */ jsx7(ui11.button, { kind: "secondary", onClick: showNotifications, children: "Notifications" }) : null
+      ] }),
+      searching ? /* @__PURE__ */ jsx7(
+        ui11.search,
+        {
+          placeholder: "Search recent work",
+          value: search,
+          onChange: (v) => {
+            search = v;
+          }
+        }
+      ) : null,
+      requests.length ? /* @__PURE__ */ jsx7(ui11.row, { align: "center", gap: "s1", wrap: true, children: ["All", ...buckets].map((filter) => {
+        const count = counts(filter);
+        const selected = status === filter;
+        if (!count && !selected && filter !== "All") return null;
+        return /* @__PURE__ */ jsxs7(
+          ui11.pressable,
+          {
+            label: "Filter " + filter,
+            checked: selected,
+            onClick: () => {
+              status = filter;
+              expandedRequest = "";
+            },
+            style: {
+              paddingLeft: 11,
+              paddingRight: 11,
+              height: 32,
+              flexDirection: "row",
+              gap: 7,
+              alignItems: "center",
+              borderRadius: "full",
+              backgroundColor: selected ? "hover" : "transparent",
+              hover: { backgroundColor: "hover" }
+            },
+            children: [
+              /* @__PURE__ */ jsx7(ui11.text, { size: "small", weight: selected ? 600 : 450, tone: selected ? void 0 : "muted", children: filter }),
+              /* @__PURE__ */ jsx7(ui11.text, { size: "small", tone: filter === "Needs you" ? "amber" : "muted", children: String(count) })
+            ]
+          },
+          filter
+        );
+      }) }) : null,
+      !requests.length ? /* @__PURE__ */ jsxs7(ui11.column, { align: "center", gap: "s3", style: { paddingTop: 54 }, children: [
+        t.profiles.length ? avatar(leadOf(t), 94) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "bell", tone: "muted" }),
+        /* @__PURE__ */ jsx7(ui11.text, { weight: 600, style: { fontSize: 18 }, children: "No requests yet" }),
+        /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", style: { textAlign: "center" }, children: "Requests, approvals and team recaps will appear here." }),
+        /* @__PURE__ */ jsx7(ui11.button, { icon: "compose", onClick: () => go("new", "New request"), children: t.profiles.length ? "New request" : "Get started" })
+      ] }) : !counts(status) ? /* @__PURE__ */ jsxs7(ui11.row, { gap: "s3", align: "center", wrap: true, children: [
+        /* @__PURE__ */ jsx7(ui11.text, { tone: "muted", children: "No matching work yet." }),
+        /* @__PURE__ */ jsx7(ui11.button, { size: "sm", kind: "ghost", onClick: reset, children: "Reset filters" })
+      ] }) : null,
+      buckets.map((b) => {
+        const list = matches.filter((r) => r.bucket === b);
+        if (!list.length || status !== "All" && status !== b) return null;
+        return /* @__PURE__ */ jsxs7(ui11.column, { children: [
+          sectionTitle(sectionNames[b]),
+          list.map(renderRow)
+        ] }, b);
+      })
+    ] }),
+    compact
+  );
 }
 var noteContext;
 function openMemory(project, saved) {
@@ -6544,7 +6925,9 @@ function invalidate(thread) {
   if (!thread && current2.data) {
     const jobs2 = history().filter((j) => (j.group || j.thread) === current2?.id);
     if (jobs2.length === current2.data.rows.length && jobs2.every(
-      (j) => current2?.data?.rows.some((r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud)
+      (j) => current2?.data?.rows.some(
+        (r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.reviewed === r.reviewed && j.bud === r.bud
+      )
     ))
       return;
   }
@@ -6614,8 +6997,10 @@ function roomHead(id, compact, title) {
   const rows = s?.data?.rows || [], people = rows.filter(available), running = people.some((r) => r.running), completed = people.filter((r) => r.complete), first2 = rows[0];
   const project = session.projects.find((p) => p.id === first2?.project);
   const showDetails = s?.details ?? !compact;
-  const stage = people.some((r) => r.mode === 6) ? "Needs you" : first2?.stage === "Recap ready" ? running ? "Working" : completed.length === rows.length ? "Needs review" : "Needs you" : first2?.stage || (running ? "Working" : completed.length === rows.length ? "Finished" : "Needs you");
-  const status2 = running && stage !== "Needs you" ? "accent" : stage === "Finished" ? "green" : "amber";
+  const summary = rows.length ? summarize(rows) : void 0;
+  const canReview = summary?.ready && completed.length === rows.length;
+  const stage = summary?.bucket === "Needs you" || people.length !== rows.length ? "Needs you" : canReview ? summary.reviewed ? "Reviewed" : "Needs review" : running ? first2.stage === "Recap ready" ? "Working" : first2.stage || "Working" : summary?.bucket === "Done" ? "Finished" : summary?.detail || "";
+  const status2 = stage === "Needs you" ? "amber" : running ? "accent" : stage === "Finished" || stage === "Reviewed" ? "green" : "amber";
   return /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", grow: 1, style: { minWidth: 0, paddingLeft: compact ? 0 : s?.draft ? 18 : 22, paddingRight: 14 }, children: [
     !compact ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
       s?.draft ? /* @__PURE__ */ jsx9(ui13.box, { style: { transform: "rotate(180deg)" }, children: /* @__PURE__ */ jsx9(
@@ -6666,6 +7051,18 @@ function roomHead(id, compact, title) {
         }
       ) : null,
       /* @__PURE__ */ jsxs9(ui13.menu, { label: "", icon: "more", kind: "ghost", tooltip: "Conversation options", children: [
+        canReview ? /* @__PURE__ */ jsx9(
+          ui13.item,
+          {
+            label: summary.reviewed ? "Reopen review" : "Mark reviewed",
+            icon: "check",
+            onClick: () => run(async () => {
+              markReviewed(id, !summary.reviewed, rows);
+              s.dirty = true;
+              ui13.update();
+            })
+          }
+        ) : null,
         /* @__PURE__ */ jsx9(
           ui13.item,
           {
@@ -6835,13 +7232,6 @@ function clockTime(timestamp) {
   if (!Number.isFinite(d.getTime())) return timestamp.slice(11, 16);
   const h = d.getHours();
   return (h % 12 || 12) + ":" + String(d.getMinutes()).padStart(2, "0") + (h >= 12 ? " PM" : " AM");
-}
-function isVerification(r) {
-  return r.title.startsWith("Verify · ") || /^(verify|verifier|verification|review|qa|check the draft)\b/i.test(r.focus?.trim() || "");
-}
-function assignmentOrder(a, b) {
-  const rank = (r) => r.thread === r.group ? 0 : isVerification(r) ? 2 : 1;
-  return rank(a) - rank(b) || a.thread.localeCompare(b.thread);
 }
 function draftView(s, t, rows, compact) {
   const d = s.draft, owner = rows.find((r) => r.thread === d.thread), author = t.profiles.find((p) => p.id === owner?.bud), name = author?.name || "Former teammate";
@@ -7282,20 +7672,36 @@ function room(id, t, compact) {
     const p = find2(r), plan = r.proposal;
     if (plan)
       posts.push(
-        /* @__PURE__ */ jsx9(
-          ui13.button,
-          {
-            kind: "secondary",
-            onClick: () => prepare(
-              t,
-              plan.tasks.map((q) => q.id),
-              plan.task,
-              plan.tasks.map((q) => q.focus),
-              r.project
-            ),
-            children: "Review assignments"
-          }
-        )
+        /* @__PURE__ */ jsxs9(ui13.column, { style: { ...panel2, gap: 14 }, children: [
+          /* @__PURE__ */ jsx9(ui13.text, { weight: 600, style: { fontSize: 16 }, children: name(r) + "’s proposed team" }),
+          plan.tasks.map((task2) => {
+            const person = t.profiles.find((q) => sid(q) === task2.id);
+            return person ? /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s3", children: [
+              avatar(person, 38, 0, false),
+              /* @__PURE__ */ jsxs9(ui13.column, { style: { flex: 1, minWidth: 0, gap: 3 }, children: [
+                /* @__PURE__ */ jsx9(ui13.text, { weight: 550, children: person.name }),
+                /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", maxLines: 3, children: task2.focus })
+              ] })
+            ] }, task2.id) : null;
+          }),
+          /* @__PURE__ */ jsx9(ui13.divider, {}),
+          /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", wrap: true, children: [
+            /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", grow: 1, children: "You can change the team and tasks before starting." }),
+            /* @__PURE__ */ jsx9(
+              ui13.button,
+              {
+                kind: "primary",
+                onClick: () => prepare(
+                  t,
+                  plan.tasks.map((q) => q.id),
+                  plan.task,
+                  { focus: plan.tasks.map((q) => q.focus), project: r.project, proposal: r }
+                ),
+                children: "Review assignments"
+              }
+            )
+          ] })
+        ] }, "proposal-" + r.thread)
       );
     if (r.running && p)
       posts.push(
@@ -7604,10 +8010,10 @@ function room(id, t, compact) {
                     autoFocus: s.sent > 0,
                     placeholder: "Ask a follow-up…",
                     keys: suggestions.length ? ["Enter", "Tab"] : ["Enter"],
-                    onKeyDown: ({ key: key5 }) => key5 === "Tab" && suggestions.length ? mention(suggestions[0]) : send(),
+                    onKeyDown: () => suggestions.length ? mention(suggestions[0]) : send(),
                     onSubmit: (v) => {
                       s.text = v;
-                      return send();
+                      return suggestions.length ? mention(suggestions[0]) : send();
                     },
                     value: s.text,
                     multiline: true,
@@ -7671,7 +8077,23 @@ var navKey = "";
 function updateNavigation() {
   if (!ready) return;
   const t = read();
-  const key5 = t.revision + "|" + JSON.stringify(history().map((j) => [j.thread, j.group, j.leadThread, label(j), j.bud, j.stage, j.label, j.mode, age(j.updated)]));
+  const key5 = t.revision + "|" + JSON.stringify(
+    history().map((j) => [
+      j.thread,
+      j.group,
+      j.leadThread,
+      label(j),
+      j.bud,
+      j.stage,
+      j.reviewed,
+      j.planning,
+      j.focus,
+      j.progress,
+      j.label,
+      j.mode,
+      age(j.updated)
+    ])
+  );
   if (navKey !== key5) {
     ui14.navItems("buds", nav(t));
     navKey = key5;

@@ -2,6 +2,7 @@ import { ui, settings, call, type Child, type IconName } from "swarm";
 import { type Team, read, write, templates, duplicate, without } from "./team";
 import { validate } from "./validation";
 import { shared, updateNotes } from "./collaboration";
+import { digest, assignmentOrder, isWorking, type Summary } from "./digest";
 import { routines, routine, history } from "./work";
 import { checkSlack, connections } from "./delivery";
 import { avatar, enhancedUI } from "./avatar";
@@ -9,6 +10,7 @@ import { customize, openStudio } from "./customize";
 import { allowedIds } from "./bindings";
 import {
 	accentAction,
+	rowSkin,
 	leadOf,
 	page,
 	heading,
@@ -21,7 +23,6 @@ import {
 	sid,
 	panel,
 	run,
-	label,
 } from "./workspace";
 
 let searching = false;
@@ -667,72 +668,280 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 				620,
 			);
 		}
-		case "activity": {
-			const matches = history().filter(
-				(r) =>
-					(label(r) + " " + r.label + " " + r.focus).toLowerCase().includes(search.toLowerCase()) &&
-					(status === "All" ||
-						(status === "Needs you" ? [6, 10].includes(r.mode) : status === "Done" ? r.mode === 3 : [2, 4, 5, 8, 9].includes(r.mode))),
-			);
-			return directoryPage(
-				<>
-					{compact
-						? null
-						: heading(
-								"Activity",
-								<ui.button kind="secondary" onClick={showNotifications}>
-									Notifications
-								</ui.button>,
-							)}
-					<ui.row align="center" gap="s2" wrap>
-						<ui.text weight={600} style={{ fontSize: 16 }}>
-							Recent activity
+		case "activity":
+			return activity(t, compact);
+	}
+}
+let expandedRequest = "";
+const buckets = ["Needs you", "Working", "Review", "Done", "Other"] as const;
+const sectionNames = {
+	"Needs you": "Needs you",
+	Working: "In progress",
+	Review: "Ready for review",
+	Done: "Completed",
+	Other: "Other requests",
+};
+function activity(t: Team, compact: boolean) {
+	const people = new Map(t.profiles.map((p) => [sid(p), p]));
+	const projects = new Map(session.projects.map((p) => [p.id, p.name]));
+	const query = search.trim().toLowerCase();
+	const requests = digest(history());
+	const matches = requests.filter(
+		(r) =>
+			!query ||
+			[
+				r.title,
+				r.bucket,
+				r.detail,
+				projects.get(r.lead.project),
+				...r.jobs.flatMap((j) => [people.get(j.bud)?.name, j.label, j.focus, j.stage]),
+			]
+				.join(" ")
+				.toLowerCase()
+				.includes(query),
+	);
+	const counts = (filter: string) => matches.filter((r) => filter === "All" || r.bucket === filter).length;
+	const reset = () => {
+		status = "All";
+		search = "";
+		searching = false;
+	};
+	const renderRow = (r: Summary) => {
+		const p = people.get(r.owner.bud);
+		const open = () => go("room/" + r.id, r.title);
+		const expanded = r.id === expandedRequest;
+		const name = p?.name || "Former teammate";
+		const team = r.jobs.length > 1 ? name + " + " + (r.jobs.length - 1) : name;
+		const info = [
+			projects.get(r.lead.project),
+			team,
+			r.detail === "Finished" ? "" : r.detail,
+			r.bucket === "Working" ? r.owner.progress : "",
+		]
+			.filter(Boolean)
+			.join(" · ");
+		const needs = r.bucket === "Needs you";
+		const leadAction = r.blocked.find((j) => j.mode === 6);
+		const button = leadAction
+			? leadAction.label === "Waiting for approval"
+				? "Review in thread"
+				: "Respond"
+			: needs
+				? "Inspect"
+				: r.bucket === "Review"
+					? r.lead.planning
+						? "Review plan"
+						: "Review recap"
+					: "";
+		const children = r.jobs.slice().sort((a, b) => Number(r.blocked.includes(b)) - Number(r.blocked.includes(a)) || assignmentOrder(a, b));
+		return (
+			<ui.column key={r.id}>
+				<ui.row align="center" gap="s2" style={{ paddingTop: 8, paddingBottom: 8 }}>
+					<ui.pressable
+						label={r.title}
+						onClick={open}
+						style={{
+							flex: 1,
+							minWidth: 0,
+							flexDirection: "row",
+							gap: 12,
+							alignItems: "center",
+							padding: 5,
+							borderRadius: "button",
+							hover: { backgroundColor: "hover" },
+						}}
+					>
+						{p ? avatar(p, compact ? 38 : 46, 0, false) : <ui.icon icon="message" tone="muted" />}
+						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
+							<ui.text weight={600} maxLines={2} style={{ fontSize: 15 }}>
+								{r.title}
+							</ui.text>
+							<ui.text tone={needs ? "amber" : "muted"} maxLines={2} style={{ fontSize: 13 }}>
+								{info}
+							</ui.text>
+							{!button ? (
+								<ui.text
+									size="small"
+									tone="muted"
+									style={{ display: compact ? "flex" : "none", media: [{ maxWidth: 550, style: { display: "flex" } }] }}
+								>
+									{activityTime(r.updated)}
+								</ui.text>
+							) : null}
+						</ui.column>
+					</ui.pressable>
+					{button ? (
+						<ui.button
+							size="sm"
+							kind={needs ? "primary" : "secondary"}
+							onClick={() => (leadAction ? ui.openThread(leadAction.thread) : open())}
+						>
+							{compact && button !== "Respond" ? "Review" : button}
+						</ui.button>
+					) : !compact ? (
+						<ui.text tone="muted" size="small" style={{ media: [{ maxWidth: 550, style: { display: "none" } }] }}>
+							{activityTime(r.updated)}
 						</ui.text>
-						<ui.spacer />
-						<ui.select
-							label="Filter"
-							value={status}
-							options={["All", "Working", "Needs you", "Done"].map((value) => ({ value, label: value }))}
-							onChange={(v) => {
-								status = v;
-							}}
-						/>
-						<ui.iconButton
-							icon={searching ? "x" : "search"}
-							label={searching ? "Clear activity search" : "Search activity"}
-							onClick={() => {
-								searching = !searching;
-								search = "";
-							}}
-						/>
-					</ui.row>
-					{searching ? (
-						<ui.search
-							placeholder="Search recent work"
-							value={search}
-							onChange={(v) => {
-								search = v;
-							}}
-						/>
 					) : null}
-					{!matches.length ? <ui.text tone="muted">No matching work yet.</ui.text> : null}
-					<ui.column>
-						{matches.map((r) => {
-							const p = all.find((q) => q.id === r.bud);
-							return directoryRow(
-								r.focus || label(r),
-								[p?.name, r.label, r.progress, r.stage].filter(Boolean).join(" · "),
-								activityTime(r.updated),
-								() => go("room/" + (r.group || r.thread), label(r)),
-								p ? avatar(p, 43, 0, false) : <ui.icon icon="message" tone="muted" />,
+					{r.jobs.length > 1 ? (
+						<ui.iconButton
+							label={(expanded ? "Hide threads for " : "Show threads for ") + r.title}
+							icon={expanded ? "chevron-down" : "chevron-right"}
+							onClick={() => {
+								expandedRequest = expanded ? "" : r.id;
+							}}
+						/>
+					) : (
+						<ui.iconButton label={"Open " + r.title} icon="arrow-right" onClick={open} />
+					)}
+				</ui.row>
+				{expanded && r.jobs.length > 1 ? (
+					<ui.column
+						style={{
+							marginLeft: compact ? 14 : 54,
+							media: [{ maxWidth: 550, style: { marginLeft: 10 } }],
+							marginBottom: 10,
+							paddingLeft: 10,
+							borderRadius: 10,
+							backgroundColor: "hover",
+						}}
+					>
+						{children.map((j) => {
+							const person = people.get(j.bud);
+							const who = person?.name || "Former teammate";
+							return (
+								<ui.pressable
+									key={j.thread}
+									label={"Open work thread for " + who}
+									onClick={() => ui.openThread(j.thread)}
+									style={{ ...rowSkin, flexDirection: "row", alignItems: "center", gap: 10, padding: 7 }}
+								>
+									{person ? avatar(person, 31, 0, false) : null}
+									<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
+										<ui.text weight={550} maxLines={2}>
+											{j.focus || who}
+										</ui.text>
+										<ui.text size="small" tone={r.blocked.includes(j) ? "amber" : "muted"} maxLines={2}>
+											{[j.focus ? who : "", j.mode === 3 ? "Finished" : j.label, isWorking(j) ? j.progress : ""]
+												.filter(Boolean)
+												.join(" · ")}
+										</ui.text>
+									</ui.column>
+									<ui.icon icon="arrow-right" size="sm" tone="muted" />
+								</ui.pressable>
 							);
 						})}
 					</ui.column>
-				</>,
-				compact,
-			);
-		}
-	}
+				) : null}
+				<ui.divider />
+			</ui.column>
+		);
+	};
+	return directoryPage(
+		<>
+			<ui.row align="center" gap="s2" wrap>
+				<ui.text
+					weight={600}
+					style={{ fontSize: compact ? 18 : 24, letterSpacing: "-.025em", media: [{ maxWidth: 550, style: { fontSize: 19 } }] }}
+				>
+					Recent activity
+				</ui.text>
+				<ui.spacer />
+				<ui.iconButton
+					icon={searching ? "x" : "search"}
+					label={searching ? "Clear activity search" : "Search activity"}
+					onClick={() => {
+						searching = !searching;
+						search = "";
+					}}
+				/>
+				{!compact ? (
+					<ui.button kind="secondary" onClick={showNotifications}>
+						Notifications
+					</ui.button>
+				) : null}
+			</ui.row>
+			{searching ? (
+				<ui.search
+					placeholder="Search recent work"
+					value={search}
+					onChange={(v) => {
+						search = v;
+					}}
+				/>
+			) : null}
+			{requests.length ? (
+				<ui.row align="center" gap="s1" wrap>
+					{["All", ...buckets].map((filter) => {
+						const count = counts(filter);
+						const selected = status === filter;
+						if (!count && !selected && filter !== "All") return null;
+						return (
+							<ui.pressable
+								key={filter}
+								label={"Filter " + filter}
+								checked={selected}
+								onClick={() => {
+									status = filter;
+									expandedRequest = "";
+								}}
+								style={{
+									paddingLeft: 11,
+									paddingRight: 11,
+									height: 32,
+									flexDirection: "row",
+									gap: 7,
+									alignItems: "center",
+									borderRadius: "full",
+									backgroundColor: selected ? "hover" : "transparent",
+									hover: { backgroundColor: "hover" },
+								}}
+							>
+								<ui.text size="small" weight={selected ? 600 : 450} tone={selected ? undefined : "muted"}>
+									{filter}
+								</ui.text>
+								<ui.text size="small" tone={filter === "Needs you" ? "amber" : "muted"}>
+									{String(count)}
+								</ui.text>
+							</ui.pressable>
+						);
+					})}
+				</ui.row>
+			) : null}
+			{!requests.length ? (
+				<ui.column align="center" gap="s3" style={{ paddingTop: 54 }}>
+					{t.profiles.length ? avatar(leadOf(t), 94) : <ui.icon icon="bell" tone="muted" />}
+					<ui.text weight={600} style={{ fontSize: 18 }}>
+						No requests yet
+					</ui.text>
+					<ui.text tone="muted" style={{ textAlign: "center" }}>
+						Requests, approvals and team recaps will appear here.
+					</ui.text>
+					<ui.button icon="compose" onClick={() => go("new", "New request")}>
+						{t.profiles.length ? "New request" : "Get started"}
+					</ui.button>
+				</ui.column>
+			) : !counts(status) ? (
+				<ui.row gap="s3" align="center" wrap>
+					<ui.text tone="muted">No matching work yet.</ui.text>
+					<ui.button size="sm" kind="ghost" onClick={reset}>
+						Reset filters
+					</ui.button>
+				</ui.row>
+			) : null}
+			{buckets.map((b) => {
+				const list = matches.filter((r) => r.bucket === b);
+				if (!list.length || (status !== "All" && status !== b)) return null;
+				return (
+					<ui.column key={b}>
+						{sectionTitle(sectionNames[b])}
+						{list.map(renderRow)}
+					</ui.column>
+				);
+			})}
+		</>,
+		compact,
+	);
 }
 
 let noteContext: { project: string; saved: () => void } | undefined;
