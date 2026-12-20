@@ -158,7 +158,10 @@ function questionCard(q: Item, compact: boolean): Child {
 			) : null}
 			{opts.length ? (
 				compact ? (
-					<ui.box style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 6 }}>
+					// Two a row, as the design's, where they fit; one a row where one's long.
+					<ui.box
+						style={{ display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 }}
+					>
 						{opts.map((o) => (
 							<ui.button key={o} kind="secondary" style={{ width: "100%" }} onClick={() => run(() => answer(q.id, o))}>
 								{o}

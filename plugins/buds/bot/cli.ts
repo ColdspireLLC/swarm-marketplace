@@ -357,7 +357,9 @@ export function registerCli() {
 						}
 					})();
 					return {
-						stdout: options.json ? JSON.stringify({ id: item.id }) + "\n" : `Asked. End your turn: the answer comes to you as a message.\n`,
+						stdout: options.json
+							? JSON.stringify({ id: item.id }) + "\n"
+							: `Asked: it shows in your thread, where you asked it, and on Buds' Team page. End your turn: the answer comes to you as a message.\n`,
 					};
 				},
 			}),

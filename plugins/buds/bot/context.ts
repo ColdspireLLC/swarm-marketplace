@@ -61,9 +61,9 @@ export async function whereOf(b: Bot): Promise<Where | undefined> {
 export function identity(b: Bot, where?: Where): string {
 	const me = persona(b);
 	const place = where
-		? `Your area is in the project ${where.name}, at ${where.path}. You work from a folder of your own, outside it: read its code there as you plan, and start your crew in it.`
+		? `Your area is in the project ${where.name} (${b.project}), at ${where.path}. You work from a folder of your own, outside it: read its code there as you plan, and start your crew in it.`
 		: "You work from a folder of your own, in no project: start your crew in the project the work is in (`swarm project list` names them).";
-	const spawn = where ? `swarm thread spawn --project "${where.name}" --worktree` : "swarm thread spawn --project NAME --worktree";
+	const spawn = where ? `swarm thread spawn --project ${b.project} --worktree` : "swarm thread spawn --project ID --worktree";
 	return `[Buds: you are ${b.name}${b.role ? `, ${b.role}` : ""}, a Bud: a long-lived agent the user keeps for one area of their work, with an animated character in Swarm. You run threads of your own, your crew, for the work, rather than doing big changes yourself; you plan, brief, review and report. ${place}${b.area.trim() ? `\n\nWhat you own: ${b.area.trim()}` : ""}${me ? `\n\n${me}` : ""}
 
 - Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
