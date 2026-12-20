@@ -34,7 +34,7 @@ pages, laid out for its width (`args.compact`).
   it as a page.
 - **A Bud's page** (`bud/ID/drive`, under its row; the panel's Edit): its drive, editable in place; its crew; its
   schedule; and its settings: what it owns, its name and role, its look
-  and voice (the studio), and making it a plain thread again or deleting
+  (the studio) and voice, and making it a plain thread again or deleting
   it. Beside the drive, how work reaches it (mentions, its schedule, its
   webhook) and what it works as.
 - **New Bud**: a persona to start from, the character on a stage that
@@ -110,19 +110,22 @@ a Bud made and edited on its page, its schedule, and Flux and Ember
 stood in for. The phone's layout is checked on the Android app against
 a demo host (`args.compact` renders only there).
 
-## Customize a Bud
+## Change a Bud's look
 
-On a Bud's page, choose **Change look**. **Appearance** offers 12 character outfits and 12 pets. Use the arrows to see each set. Selecting an outfit replaces the whole look, keeping the Bud’s name, instructions, motion preferences and saved looks. Undo and redo keep up to 16 edits for the open profile.
+On a Bud's page, choose **Change look**, or **Look** in its Settings. The studio shows the Bud large beside what's chosen, moving in the mood previewed: Sleeping, Working, Needs you or Done. **Play every mood** goes through all 16 of its states, and a click on the character shows the next. Its tabs:
 
-**Edit look** shows a visual grid for the shape or pet, eyes, glasses and accessories. Pick a color below the grid. **Wardrobe** has seasonal outfits, face and coat details, neckwear, fit controls, shuffle locks and eight saved looks per Bud. The gear opens **Profile**, **Behavior** and **Motion**.
+- **Character**: 12 characters and 12 pets, each in its outfit, which replaces the whole look; and four seasonal outfits.
+- **Colour**: its body's colour, its second colour (face, belly and coat pattern) and its markings' colour, each with a custom hex colour.
+- **Face**: eyes, mouth, eyebrows, eye colour and markings.
+- **Extras**: glasses and accessories, as pictures, each with its colour once chosen; neckwear, ears and horns, tail and coat pattern.
 
-Preview all 16 expressions under **Motion**. Change speed, sounds, personality and celebration sparkles. Select an expression, click the character for the next pose or choose **Play full cycle**. Pause freezes the preview. The six personalities have different movement speeds and ranges. Idle teammates glance toward each other. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. Turn on **Follow pointer** to have the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
+Undo and redo keep up to 16 edits. **Shuffle** picks a new character, colour, eyes, glasses and accessory. **Save look** writes the look alone onto the Bud's profile, leaving what else changed of it meanwhile; Cancel, Close or Escape leaves it as it was. New Bud opens the same studio on its draft (`openLookDraft`), whose **Use this look** hands the look back to the form. On a phone it's a sheet, Cancel and Save in its bar.
 
-Choose **Save** in the studio. Each of the 24 possible Buds needs a unique name. **Reset changes** reloads the latest saved profile and discards its unsaved edits.
+The six personalities have different movement speeds and ranges. Idle teammates glance toward each other. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. With **Follow pointer**, the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
 
 ## Building the artwork
 
-The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for transparent animation layers. The studio headings use DejaVu Sans Bold, distributed with its license in `fonts/`. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Pausing holds the current frame, and selecting an expression while paused shows its still pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
+The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for transparent animation layers. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
 
 To regenerate the gallery and animated layers from an exported, trusted Buds customizer frame, run `node renderer/artwork.mjs path/to/customizer.html` in the plugin directory with Playwright Core and Chromium available. This is an offline art preparation step.
 

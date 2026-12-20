@@ -1,6 +1,6 @@
 Buds are animated agents you name and keep. Each one owns an area of a project, such as releases, triage, review, the docs or the codebase's health. It runs threads of its own, its crew, for the work, checks what they did, and asks you when it needs a call.
 
-Each Bud has a name, a role and an animated character: a pet or a figure with its own face, outfit and motion. It works when its threads work, frets when it needs you and rests when nothing is going on. Change its look, voice and expressions in its studio.
+Each Bud has a name, a role and an animated character: a pet or a figure with its own face, outfit and motion. It works when its threads work, frets when it needs you and rests when nothing is going on. Change its look in its studio, and watch it in each of its moods there.
 
 Buds has a page of its own. Team shows what needs you first, with each question's answers as buttons you tap, then every Bud with what it's doing and its crew at work. Inbox keeps what the Buds asked and said lately. Each Bud's page shows its drive, its crew, its schedule and how work reaches it. On a phone, the same pages fit the screen.
 
