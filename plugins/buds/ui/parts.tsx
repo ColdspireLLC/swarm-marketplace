@@ -150,9 +150,10 @@ export function statusLine(b: Bot | undefined, p?: Profile): { text: string; ton
 export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
 /** The Bud's character in its mood: animated where it's large, a still where it's small. */
-export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean }) {
+export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean; state?: number }) {
 	const mood = props.mood ?? "resting";
-	const pose = poseOf(mood);
+	// What it's doing, as its character shows it (doing.ts), where it's started; else its mood's.
+	const pose = props.state ?? poseOf(mood);
 	const dim = mood === "resting" || mood === "new";
 	return (
 		<ui.box style={{ width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }}>

@@ -3,6 +3,7 @@
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type Remove } from "swarm";
 import { adopt, BotError, threadInfo, USER } from "../bot/bots";
 import { startPromote } from "./newbud";
@@ -186,7 +187,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 		return (
 			<ui.column style={{ padding: "4 16 24", gap: 0 }}>
 				<ui.row align="center" gap="s4" style={{ padding: "4 4 12" }}>
-					<Face p={p} size={56} mood={moodOf(b)} />
+					<Face p={p} size={56} mood={moodOf(b)} state={stateOf(b)} />
 					<ui.column grow={1} style={{ minWidth: 0, gap: 2 }}>
 						<ui.text weight={600} style={{ fontSize: 18, ...line }}>{`${b.name}'s crew`}</ui.text>
 						<ui.text size="md" tone="muted" style={line}>
@@ -212,7 +213,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 		<ui.scroll style={{ flexGrow: 1 }}>
 			<ui.column style={{ paddingBottom: 16 }}>
 				<ui.column style={{ alignItems: "center", gap: 6, padding: "22 20 18", borderBottom: "1px solid divider" }}>
-					<Face p={p} size={88} mood={moodOf(b)} />
+					<Face p={p} size={88} mood={moodOf(b)} state={stateOf(b)} />
 					<ui.text weight={600} style={{ fontSize: 17, marginTop: 4 }}>
 						{b.name}
 					</ui.text>

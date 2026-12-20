@@ -8,6 +8,7 @@ import { inbox, openQuestions } from "../bot/inbox";
 import { wakes } from "../bot/schedules";
 import { NAV, needCount, roster, statusLine, type Mood } from "./parts";
 import { lookStatus } from "./look";
+import { stateOf } from "../bot/doing";
 
 const SECTION: { [m in Mood]: string } = {
 	needs: "Needs you",
@@ -39,7 +40,8 @@ export function navItems(): Parameters<typeof ui.navItems>[1] {
 			aside: p.role ? String(p.role) : undefined,
 			detail: s.text,
 			dot: b ? lookStatus(b, mood).tone : undefined,
-			mark: portraitMark(p),
+			// A still of what it's doing (doing.ts), as its face in its thread moves.
+			mark: portraitMark(p, b ? stateOf(b) : 0),
 			markSize: 32,
 			minHeight: 48,
 			initial: p.name.slice(0, 1),

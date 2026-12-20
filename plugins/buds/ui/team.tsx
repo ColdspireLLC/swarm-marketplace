@@ -2,6 +2,7 @@
 // each Bud as itself (its character in its mood, what it owns, what it's
 // doing and its crew at work). A phone stacks it: the questions a row to
 // swipe, the Buds a list.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
 	goBud,
@@ -229,7 +230,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} size={52} mood={mood} />
+				<Face p={p} size={52} mood={mood} state={b ? stateOf(b) : undefined} />
 				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
 						{p.name}
@@ -276,7 +277,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.box style={{ position: "relative" }}>
-				<Face p={p} size={48} mood={mood} still={mood === "resting" || mood === "new"} />
+				<Face p={p} size={48} mood={mood} state={b ? stateOf(b) : undefined} still={mood === "resting" || mood === "new"} />
 			</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">

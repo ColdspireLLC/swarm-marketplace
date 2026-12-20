@@ -1,3 +1,4 @@
+import { STATE_NAMES } from "./bot/doing";
 import { ui, type Child, type Style } from "swarm";
 import { templates, read, write, type Team, type Profile } from "./team";
 import { enhancedUI, avatar, thumbnail } from "./avatar";
@@ -14,24 +15,7 @@ const labels = {
 	frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers"],
 	extra: ["None", "Headphones", "Bow tie", "Beret", "Sprout", "Halo", "Ribbon", "Cap", "Beanie", "Flower", "Crown", "Scarf"],
 };
-const states = [
-	"Idle",
-	"Listening",
-	"Thinking",
-	"Done",
-	"Researching",
-	"Coding",
-	"Waiting",
-	"Sleeping",
-	"Reading",
-	"Testing",
-	"Error",
-	"Excited",
-	"Curious",
-	"Surprised",
-	"Relieved",
-	"Confused",
-];
+const states = STATE_NAMES;
 const cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
 // The Bud a window is changing, as it's changed, and the studio it has open

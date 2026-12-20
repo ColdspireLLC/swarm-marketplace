@@ -2,6 +2,7 @@
 // and notes, which it writes and the user edits), its crew, what wakes it,
 // how work reaches it, and its settings. A Bud not started yet shows how
 // to start it. A phone stacks it, its tabs a segmented control.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
 	APPROVAL_NAMES,
@@ -579,7 +580,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	if (compact)
 		return (
 			<ui.column style={{ alignItems: "center", gap: 6, paddingTop: 8 }}>
-				<Face p={p} size={96} mood={mood} />
+				<Face p={p} size={96} mood={mood} state={b ? stateOf(b) : undefined} />
 				<ui.text weight={600} style={{ fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }}>
 					{p.name}
 				</ui.text>
@@ -598,7 +599,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 		);
 	return (
 		<ui.row align="center" gap="s5">
-			<Face p={p} size={88} mood={mood} />
+			<Face p={p} size={88} mood={mood} state={b ? stateOf(b) : undefined} />
 			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
 				<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
 					{p.name}

@@ -3,6 +3,7 @@
 // with --json. A Bud's own commands (its drive, its crew, asking the user)
 // need no name from its thread: the Bud is the thread's, or the one whose
 // crew it's on.
+import { STATE_NAMES, stateOf } from "./doing";
 import { cliCommand, defineCli, http, PluginCliError, type CliOption, type CliResult, type CommandIO } from "swarm";
 import {
 	adopt,
@@ -86,6 +87,7 @@ function json(b: Bot, full: boolean) {
 		created: iso(b.created),
 		updated: iso(b.updated),
 		state: o ? standing(o).label : "",
+		doing: STATE_NAMES[stateOf(b)],
 		crew: (crew.get(b.id) ?? []).map(memberJson),
 		schedule: wakesOf(b.id).map((w) => ({ id: w.id, when: when(w), task: w.task, paused: !!w.paused })),
 		questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, options: q.options ?? [] })),
@@ -109,6 +111,7 @@ function detail(b: Bot): string {
 	const lines = [
 		`${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
 		`Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
+		`Doing:    ${STATE_NAMES[stateOf(b)]}`,
 		`Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`,
 	];
 	if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);

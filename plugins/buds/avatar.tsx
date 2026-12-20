@@ -49,15 +49,15 @@ export function layersOf(p: Profile): string[] {
 // Match the actual rendered geometry. A saved look can use the same
 // silhouette as a preset while changing its expression or accessories.
 const tiles = new Map((JSON.parse(presets) as Profile[]).map((p) => [p.shape, p]));
-export function portraitMark(p: Profile) {
+export function portraitMark(p: Profile, mode = 0) {
 	const preset = tiles.get(p.shape);
-	if (enhancedUI && preset && picture(p, 0, false)[0][1] === picture(preset, 0, false)[0][1]) {
+	if (!mode && enhancedUI && preset && picture(p, 0, false)[0][1] === picture(preset, 0, false)[0][1]) {
 		return images["tile" + p.shape];
 	}
-	return mark(p);
+	return mark(p, mode);
 }
-export function mark(p: Profile) {
-	const src = picture(p, 0, false)[0][1];
+export function mark(p: Profile, mode = 0) {
+	const src = picture(p, mode, false)[0][1];
 	let value = marks.get(src);
 	if (!value) {
 		const svg = atob(src.split(",")[1]);
@@ -131,7 +131,15 @@ function cycle(rate: number, sample: (phase: number) => Pick<Style, "transform" 
 	};
 }
 /** fit: a large one shrinks on a narrow window, for the studio; false keeps its size, for a page laid out for the phone. */
-export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0, studio?: { cycle: boolean; trigger: number }, fit = true) {
+export function avatar(
+	p: Profile,
+	size: number,
+	mode = 0,
+	motion = true,
+	neighbor = 0,
+	studio?: { cycle: boolean; trigger: number },
+	fit = true,
+) {
 	if (!motion && !mode && size < 54) {
 		const src = portraitMark(p);
 		return (

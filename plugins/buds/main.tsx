@@ -28,6 +28,7 @@ import { newBud } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
 import { registerThread, syncBadges, syncMenus } from "./ui/thread";
 import { syncCards, syncLooks } from "./ui/look";
+import { doingListeners, followDoing, forgetDoing, turnEnded } from "./bot/doing";
 
 /** What a webhook may send a Bud in an hour: more is refused, so a sender in a loop can't flood it. */
 export const HOOKS_PER_HOUR = 30;
@@ -169,6 +170,7 @@ export function activate() {
 		touched(thread);
 		answered(thread, reason, said);
 		const b = botOfThread(thread);
+		if (b) turnEnded(b, reason);
 		if (b && reason === "end_turn" && said?.trim()) replied(b, said);
 	});
 
@@ -208,11 +210,14 @@ export function activate() {
 	listeners.push(() => {
 		// A Bud gone: what it left in the inbox and its schedule go with it.
 		for (const i of inbox.items) if (!bots.has(i.bud)) forgetBud(i.bud);
+		for (const p of read().profiles) if (!bots.has(String(p.id))) forgetDoing(String(p.id));
 		for (const id of read().profiles.map((p) => String(p.id))) if (!bots.has(id)) forgetWakes(id);
 		sync();
 		refreshAll(400);
 	});
 	crewListeners.push(sync);
+	doingListeners.push(sync);
+	followDoing();
 	inboxListeners.push(sync);
 	wakeListeners.push(sync);
 	follow();

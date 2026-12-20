@@ -363,6 +363,11 @@ test("a Bud wakes on its schedule", async (t) => {
 	const b = await bud(t, "Maple");
 	await idle(t, b.thread);
 	const clock = await t.clock();
+	// What it's doing follows its thread: done a while after a turn, then idle.
+	const doing = async () => JSON.parse((await t.run("show", "Maple", "--json")).stdout).doing;
+	expect(await doing()).toBe("Done");
+	await clock.advance(100_000);
+	expect(await doing()).toBe("Idle");
 	const at = new Date(clock.now() + 2 * 60_000);
 	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(

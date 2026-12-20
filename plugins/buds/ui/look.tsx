@@ -6,7 +6,8 @@ import { ui, type Child, type Remove } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { crewAtWork, crewOpen, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
+import { crewAtWork, crewOpen, Face, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
+import { stateOf } from "../bot/doing";
 import { nextWake } from "../bot/schedules";
 
 /** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
@@ -77,6 +78,12 @@ export function syncLooks(again: () => void) {
 			crew: "crew",
 			panel: "bud",
 			panelIcon: "users",
+			// Its character, moving, in the state it's in (doing.ts): where the thread shows it.
+			face: ({ args }) => {
+				const now = bots.get(b.id);
+				const p = now && profileOf(now);
+				return p ? <Face p={p} size={Number(args?.size) || 30} state={stateOf(now)} /> : null;
+			},
 		});
 	}
 	for (const t of drawn) if (!now.has(t)) ui.look(t, null);
