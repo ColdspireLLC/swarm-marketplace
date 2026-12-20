@@ -129,7 +129,13 @@ function budPanel(b: Bot, compact: boolean): Child {
 	const owns = [about ? "Owns " + about.charAt(0).toLowerCase() + about.slice(1) : "", `since ${MONTHS[made.getMonth()]} ${made.getDate()}`]
 		.filter(Boolean)
 		.join(" · ");
-	const rules = b.rules.trim();
+	// Its rules as prose, a preview: a heading or a list's marks are its drive's page's.
+	const rules = b.rules
+		.split("\n")
+		.map((l) => l.trim())
+		.filter((l) => l && !l.startsWith("#"))
+		.map((l) => l.replace(/^([-*+]|\d+[.)])\s+/, ""))
+		.join(" ");
 	const rulesBox = (
 		<ui.column
 			style={{
