@@ -101,7 +101,7 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 						i === 0 ? (
 							<ui.box key={o}>{accentAction(o, () => send(o), false, undefined, compact)}</ui.box>
 						) : (
-							<ui.button key={o} kind="secondary" onClick={() => send(o)} style={compact ? { width: "100%", height: 44 } : undefined}>
+							<ui.button key={o} kind="secondary" onClick={() => send(o)} style={compact ? { width: "100%" } : undefined}>
 								{o}
 							</ui.button>
 						),

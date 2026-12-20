@@ -220,32 +220,12 @@ export function page(content: Child, compact: boolean, width = 1040): Child {
 export const card: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 10 };
 export const sunk: Style = { borderRadius: "card", backgroundColor: "hover", padding: 16, gap: 10 };
 
+/** The page's main action: Swarm's own primary button, its height and corners the theme's, as every other button beside it; full width where wide. */
 export function accentAction(label: string, onClick: () => unknown, disabled = false, icon?: IconName, wide = false): Child {
 	return (
-		<ui.pressable
-			label={label}
-			disabled={disabled}
-			onClick={onClick}
-			style={{
-				flexDirection: "row",
-				gap: 6,
-				backgroundColor: "accent",
-				borderRadius: "button",
-				height: 36,
-				paddingLeft: 14,
-				paddingRight: 14,
-				alignItems: "center",
-				justifyContent: "center",
-				opacity: disabled ? 0.5 : 1,
-				hover: { opacity: 0.9 },
-				...(wide ? { width: "100%", height: 44 } : {}),
-			}}
-		>
-			{icon ? <ui.icon icon={icon} style={{ color: "accentText" }} /> : null}
-			<ui.text weight={600} style={{ color: "accentText" }}>
-				{label}
-			</ui.text>
-		</ui.pressable>
+		<ui.button kind="primary" icon={icon} disabled={disabled} onClick={onClick} style={wide ? { width: "100%" } : undefined}>
+			{label}
+		</ui.button>
 	);
 }
 
