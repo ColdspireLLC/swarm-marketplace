@@ -8,45 +8,34 @@ import { face, toolKind, type State } from "./activity";
 import { setApproval, editsAllowed, assigned, bind, bound } from "./bindings";
 import { capabilities, launch } from "./agents";
 
-// What's typed in a thread's panel and companion, whether what it began is
-// starting, and what it says back: each window's own (window), by surface
-// and thread, the last few.
-const typed = ui.store({ by: new Map<string, { task: string; note: string; creating: boolean }>() }, { window: true, shallow: true });
 class Surface {
 	thread = "";
 	project = "";
-	private mine() {
-		const key = (this.sidebar ? "side\n" : "panel\n") + this.thread,
-			by = typed.by;
-		let t = by.get(key);
-		if (!t) {
-			by.set(key, (t = { task: "", note: "", creating: false }));
-			while (by.size > 16) by.delete(by.keys().next().value!);
-		}
-		return t;
-	}
-	get task() {
-		return this.mine().task;
-	}
-	set task(v: string) {
-		this.mine().task = v;
-	}
-	get note() {
-		return this.mine().note;
-	}
-	set note(v: string) {
-		this.mine().note = v;
-	}
-	get creating() {
-		return this.mine().creating;
-	}
-	set creating(v: boolean) {
-		this.mine().creating = v;
-	}
+	task = "";
+	creating = false;
+
+	note = "";
 
 	controls(thread: string, team: Team) {
 		const project = this.project;
 		const bud = assigned(team, thread, project);
+		const start = async () => {
+			if (!bud || this.creating || this.thread !== thread) return;
+			const task = this.task;
+			this.creating = true;
+			this.note = "";
+			ui.update();
+			try {
+				const id = await launch(bud, project, task, { edits: editsAllowed(bud) });
+				if (thread === this.thread && this.task === task) this.task = "";
+				ui.openThread(id);
+			} catch (e) {
+				if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
+			} finally {
+				this.creating = false;
+				ui.update();
+			}
+		};
 		const partner = team.profiles.find((p) => p.id === bud?.partner);
 		const check = bud && routines().find((q) => q.bud === bud.id);
 
@@ -95,6 +84,10 @@ class Surface {
 						<ui.field
 							key={thread}
 							value={this.task}
+							onSubmit={(v) => {
+								this.task = v;
+								return start();
+							}}
 							placeholder={"New task for " + bud.name}
 							onChange={(v) => {
 								this.task = v;
@@ -123,27 +116,7 @@ class Surface {
 									ui.update();
 								}}
 							/>
-							<ui.button
-								kind="secondary"
-								icon="plus"
-								disabled={this.creating}
-								onClick={async () => {
-									if (this.creating || this.thread !== thread) return;
-									this.creating = true;
-									this.note = "";
-									ui.update();
-									try {
-										const id = await launch(bud, project, this.task, { edits: editsAllowed(bud) });
-										if (thread === this.thread) this.task = "";
-										ui.openThread(id);
-									} catch (e) {
-										if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
-									} finally {
-										this.creating = false;
-										ui.update();
-									}
-								}}
-							>
+							<ui.button kind="secondary" icon="plus" disabled={this.creating} onClick={start}>
 								{this.creating ? "Starting…" : "Start thread" + (bud.model ? " · " + String(bud.model).slice(0, 18) : "")}
 							</ui.button>
 						</ui.row>
@@ -331,6 +304,12 @@ class Surface {
 		}
 		const t = read(),
 			p = assigned(t, thread, this.project) || t.profiles[0];
+		if (!p)
+			return (
+				<ui.button icon="plus" onClick={() => ui.navTo("buds", "add")}>
+					Create a Bud
+				</ui.button>
+			);
 		return (
 			<ui.column trackPointer={enhancedUI || undefined} align="center" gap="s2" padding="s3" style={{ minWidth: 180 }}>
 				<ui.pressable label={"Customize " + p.name} onClick={() => ui.navTo("buds", "bud/" + p.id)}>
@@ -352,27 +331,17 @@ class Surface {
 		);
 	}
 }
-// Each thread's panel and companion, by thread, the last few shown: a
-// window on another thread (a phone beside a desktop) has its own.
-const panels = new Map<string, Surface>(),
-	sides = new Map<string, Surface>();
-function surfaceOf(all: Map<string, Surface>, sidebar: boolean, thread: string) {
-	let s = all.get(thread);
-	if (s) all.delete(thread);
-	else s = new Surface(sidebar);
-	all.set(thread, s);
-	while (all.size > 4) all.delete(all.keys().next().value!);
-	return s;
-}
-const surfaces = () => [...panels.values(), ...sides.values()];
+const panel = new Surface(false),
+	side = new Surface(true);
 export function refreshBuds() {
-	for (const s of surfaces()) s.sync();
+	panel.sync();
+	side.sync();
 	ui.update();
 }
 export function presence() {
 	const feedback = (thread: string, n: number, text: string) => {
 		reaction(thread, n, text);
-		for (const surface of surfaces())
+		for (const surface of [panel, side])
 			if (surface.thread === thread && surface.shown) {
 				surface.last = text;
 				surface.mode = n;
@@ -380,16 +349,15 @@ export function presence() {
 			}
 	};
 	capabilities(feedback);
-	ui.panel({ id: "buddy", title: "Buds", icon: "paw", render: ({ thread }) => surfaceOf(panels, false, thread).view(thread) });
-	ui.sidebarFooter({ id: "companion", title: "Buds companion", icon: "paw", popover: ({ thread }) => surfaceOf(sides, true, thread).render(thread) });
+	ui.panel({ id: "buddy", title: "Buds", icon: "paw", render: ({ thread }) => panel.view(thread) });
+	ui.sidebarFooter({ id: "companion", title: "Buds companion", icon: "paw", popover: ({ thread }) => side.render(thread) });
 	try {
 		on("event", (e) => {
 			if (e.thread && (e.type === "thread.archived" || e.type === "thread.deleted")) forget(e.thread);
 			if (e.type === "project.removed") {
 				pruneNotes(read(), e.data.ID);
 				for (const item of history()) if (item.project === e.data.ID) forget(item.thread);
-				for (const p of read().profiles)
-					if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
+				for (const p of read().profiles) if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
 			}
 			if (e.type === "project.removed" && bound("project", e.data.ID)) bind("project", e.data.ID, "", read());
 			if (!e.thread) return;
@@ -407,11 +375,10 @@ export function presence() {
 			// Assistant item boundaries are enough. Ignore token deltas and content.
 			if (e.type === "item.added" && e.data.Item?.kind === "assistant") {
 				if (job(e.thread)) stateOf(e.thread, { status: "running" }, "typing");
-				for (const surface of surfaces()) surface.tool(e.thread, e.data.Item.id, "typing", "in_progress");
+				for (const surface of [side, panel]) surface.tool(e.thread, e.data.Item.id, "typing", "in_progress");
 			}
 			if (e.type === "item.done") {
-				for (const surface of surfaces())
-					if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
+				for (const surface of [side, panel]) if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
 			}
 			const tool = e.type === "item.added" ? e.data.Item?.tool : e.type === "tool.updated" ? e.data.Call : undefined;
 			if (tool && job(e.thread)) {
@@ -428,17 +395,15 @@ export function presence() {
 
 			if (e.type === "thread.deleted" && e.thread && bound("thread", e.thread)) bind("thread", e.thread, "", read());
 
-			const panel = panels.get(e.thread),
-				side = sides.get(e.thread);
-			if (!panel && !side) return;
+			if (!e.thread || (e.thread !== panel.thread && e.thread !== side.thread)) return;
 			if (e.type === "item.added" && e.data.Item?.tool) {
 				const { id, tool } = e.data.Item;
-				panel?.tool(e.thread, id, toolKind(tool.Kind, tool.Input, tool.Title), tool.Status);
-				side?.tool(e.thread, id, toolKind(tool.Kind, tool.Input, tool.Title), tool.Status);
+				panel.tool(e.thread, id, toolKind(tool.Kind, tool.Input, tool.Title), tool.Status);
+				side.tool(e.thread, id, toolKind(tool.Kind, tool.Input, tool.Title), tool.Status);
 			} else if (e.type === "tool.updated") {
 				const { ID, Call } = e.data;
-				panel?.tool(e.thread, ID, toolKind(Call.Kind, Call.Input, Call.Title), Call.Status);
-				side?.tool(e.thread, ID, toolKind(Call.Kind, Call.Input, Call.Title), Call.Status);
+				panel.tool(e.thread, ID, toolKind(Call.Kind, Call.Input, Call.Title), Call.Status);
+				side.tool(e.thread, ID, toolKind(Call.Kind, Call.Input, Call.Title), Call.Status);
 			}
 		});
 		on("live", ({ thread, live }) => {
@@ -448,13 +413,13 @@ export function presence() {
 					if (live.status === "idle" ? [2, 4, 5, 6, 8, 9].includes(row.mode) : row.mode !== 6) void sampleJob(thread);
 				} else if (!(live.running && [4, 5, 8, 9].includes(row.mode))) stateOf(thread, live);
 			}
-			panels.get(thread)?.update(thread, live);
-			sides.get(thread)?.update(thread, live);
+			panel.update(thread, live);
+			side.update(thread, live);
 		});
 		on("attention", ({ thread }) => {
 			if (job(thread)) void sampleJob(thread);
-			panels.get(thread)?.sample();
-			sides.get(thread)?.sample();
+			if (thread === panel.thread) panel.sample();
+			if (thread === side.thread) side.sample();
 		});
 	} catch {
 		/* Optional read access. The characters still work without it. */

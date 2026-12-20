@@ -43,8 +43,7 @@ export function beginFlow(f: Flow) {
 }
 function valid(f: Flow) {
 	return (
-		f.revision === read().revision &&
-		f.started.every(({ thread, id }) => job(thread)?.group === f.group && bound("thread", thread) === id)
+		f.revision === read().revision && f.started.every(({ thread, id }) => job(thread)?.group === f.group && bound("thread", thread) === id)
 	);
 }
 async function advance(f: Flow) {
@@ -97,7 +96,7 @@ async function advance(f: Flow) {
 		cancelFlow(f.group, "Paused · Assignments changed");
 		return;
 	}
-	groupJob(thread, f.group, f.task.slice(0, 120), seat.focus);
+	groupJob(thread, f.group, f.task.slice(0, 120), { focus: seat.focus });
 	f.started.push({ thread, id: seat.id });
 	f.claimed = false;
 	put(f);

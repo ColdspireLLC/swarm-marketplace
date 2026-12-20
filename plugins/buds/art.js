@@ -67,21 +67,27 @@ class Scene {
 		this.out.push(svg);
 	}
 }
-export function portrait(p, mode, split) {
+export function portrait(p, mode, split, part = "") {
 	const scene = new Scene();
-	scene.split = split;
+	scene.split = !!split;
+	scene.rig = split === "motion";
 	draw(
 		scene,
 		p,
 		mode === 2 ? 0.94 : 0,
 		Array.from({ length: 15 }, (_, i) => +(mode === i + 1)),
+		0,
+		0,
+		part,
 	);
 	// Rotated accessories can extend beyond the body canvas. Preserve the
 	// original coordinate system for the material shader and shoulder pivots.
 	const bleed = p.offsetX || p.offsetY || p.angle || p.scale > 100;
 	const svg = (content, key) =>
 		'<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' +
-		(bleed && (key === "collar" || !split) ? "-40 -40 390 390" : "0 0 310 310") +
+		(bleed && (key === "collar" || key === "neck" || key?.endsWith("Scarf") || key?.endsWith("Band") || !split)
+			? "-40 -40 390 390"
+			: "0 0 310 310") +
 		'" stroke-linejoin="round" stroke-linecap="round">' +
 		(scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") +
 		content +
@@ -120,17 +126,7 @@ function painter() {
 	}
 	function box(x, y, w, h, r, color) {
 		c.shape(
-			'<rect x="' +
-				(x - w / 2) +
-				'" y="' +
-				(y - h / 2) +
-				'" width="' +
-				w +
-				'" height="' +
-				h +
-				'" rx="' +
-				Math.min(r, w / 2, h / 2) +
-				'"',
+			'<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + Math.min(r, w / 2, h / 2) + '"',
 			color,
 		);
 	}
@@ -190,7 +186,7 @@ function painter() {
 		silhouette(i, color);
 		// The coat shares the silhouette's transform and lighting. Only the
 		// expression and gaze move on top of it as the head turns.
-		const bib = bibs[i];
+		const bib = !c.rig && bibs[i];
 		if (!bib && i !== 12 && (!p.pattern || p.pattern === "Solid")) return;
 		c.save();
 		const start = c.out.length;
@@ -228,7 +224,7 @@ function painter() {
 		const fluffy = kind === "Brush" || (kind === "Natural" && i !== 12);
 		let x = 49,
 			y = 42;
-		const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + 0.22 * excited + 0.25 * pose[2] + kick * 0.28;
+		const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + (c.split ? 0 : 0.22 * excited + 0.25 * pose[2] + kick * 0.28);
 		for (let j = 0; j < 19; j++) {
 			const k = j / 18;
 			const a = -0.04 - k * (kind === "Curl" ? 3.7 : 2.03) + wag * sin(t * 3.5 - k * 1.7);
@@ -244,6 +240,7 @@ function painter() {
 			local(0, 0, 0, side, 1, () => {
 				if (p.crest === "Horns") path("M36 -56Q63 -66 65 -110Q99 -71 64 -33Z", "#ffd087");
 				if (p.crest === "Cat ears") {
+					if (c.rig) c.layer("cat" + side);
 					local(58, -46, 0.13 * sin(3 * t + side), 1, 1, () => {
 						path("M-39 0Q-6 -60 16 -66Q35 -66 28 25Z", p.color);
 						path("M-10 -10Q6 -46 13 -47L18 -6Z", "#ef956f");
@@ -276,24 +273,27 @@ function painter() {
 		for (let side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
 				if (i === 18 || p.crest === "Antlers") {
+					if (c.rig) c.layer("antler" + side);
 					// Each antler pivots with the head. The ears flick separately.
-					local(39, -52, -0.1 * side * turn, 1, 1, () => {
+					local(39, -52, c.split ? 0 : -0.1 * side * turn, 1, 1, () => {
 						const branches = "M0 0 Q1 -25 19 -39 Q35 -50 32 -78 M13 -32 Q-4 -42 -1 -67 M29 -51 Q53 -51 57 -67";
 						path(branches, "#59322b", 14);
 						local(-1, -2, 0, 1, 1, () => path(branches, "#784333", 10));
 					});
 					if (i !== 18) return;
+					if (c.rig) c.layer("ear" + side);
 					const twitch = sin(6 * t + side) * max(0, cos(t * 1.8 + side)) ** 8;
-					local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side) - 0.14 * pose[0], 1, 1, () => {
+					local(70, -40, (0.22 + kick * 0.4) * twitch + 0.22 * kick * sin(19 * t + side) - (c.split ? 0 : 0.14 * pose[0]), 1, 1, () => {
 						plush(11, -11, 37, 19, b, -0.49);
 						oval(11, -9, 23, 9, "#913b30aa", -0.49);
 					});
 				}
 				if (i === 19 || i === 22) {
+					if (c.rig) c.layer("ear" + side);
 					local(
 						57,
 						-40,
-						0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - 0.15 * pose[0],
+						0.09 * sin(t * 2 + side) + 0.19 * max(0, sin(t * 1.8 + side)) ** 12 * sin(t * 14) - (c.split ? 0 : 0.15 * pose[0]),
 						1,
 						1,
 						() => {
@@ -307,9 +307,11 @@ function painter() {
 					plush(64, -54, 24, 27, "#633138", 0.52);
 				}
 				if (i === 20) {
-					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - pose[2] * 1.12, 1, 1, () => plush(0, 14, 20, 36, b));
+					if (c.rig) c.layer("wing" + side);
+					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
 				}
 				if (i === 13) {
+					if (c.rig) c.layer("ear" + side);
 					local(37, -45, 0.2 + sin(t * 2.6 + side) * 0.072, 1, 1, () => {
 						plush(0, -27, 20, 52, b);
 						oval(0, -30, 10, 36, "#f69399");
@@ -401,6 +403,7 @@ function painter() {
 			const r = [14, 0, 0, 0, 7, 17][e];
 			oval(0, 0, r, r, ink);
 			if (p.shape === 16 && e === 0) {
+				if (c.rig) c.layer("pupil" + s);
 				oval(turn * 4, 1, 9, 10, shine);
 				oval(turn * 4 - 3, -3, 3, 3, ink);
 			}
@@ -412,11 +415,14 @@ function painter() {
 		else if (e === 2 || e === 3) {
 			box(0, 0, e === 2 ? 29 : 23, e === 2 ? 45 : 35, 16, ink);
 			if (e === 2) {
+				if (c.rig) c.layer("shine" + s);
 				star(-2, -5, 10 + 1.7 * sin(4 * t), shine);
+				if (c.rig) c.layer("eye" + s);
 				oval(6, 6, 2.8, 2.8, shine);
 			} else oval(-3, -7, 4, 4, shine);
 		} else if (e === 6) {
 			oval(0, 0, 14, 14, ink);
+			if (c.rig) c.layer("pupil" + s);
 			oval(-6 + turn * 4, 0, 7, 7, shine);
 		} else if (e === 8) {
 			box(0, -4, 26, 7, 4, ink);
@@ -456,7 +462,7 @@ function painter() {
 		// Pivot at the actual attachment point. A delayed sway follows the body's bounce.
 		const neck = a === 11 || a === 2,
 			anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-		const drift = sin(t * 2.65 - 0.55) * 0.025 + kick * 0.08 * sin(t * 10 - 0.52) + 0.04 * excited * sin(7 * t - 0.3);
+		const drift = sin(t * 2.65 - 0.55) * 0.025 + kick * 0.08 * sin(t * 10 - 0.52) + (c.split ? 0 : 0.04 * excited * sin(7 * t - 0.3));
 		const factor = (p.scale ?? 100) / 100;
 		c.translate(p.offsetX || 0, anchor + (p.offsetY || 0) + 1.8 * sin(t * 2.65 - 0.42));
 		c.rotate(((p.angle || 0) * PI) / 180 + (neck ? -1 : 1) * drift);
@@ -475,7 +481,7 @@ function painter() {
 					box(-6, 4, 5, 39, 3, tone(b, 0.28));
 				});
 		} else if (a === 2 || a === 6) {
-			local(a === 2 ? turn * 18 : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
+			local(a === 2 ? (c.split ? 0 : turn * 18) : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
 				for (const s of [-1, 1])
 					local(0, 0, 0, s, 1, () => {
 						path("M0 -6L34 -20Q45 -24 45 -12V13Q45 25 34 20L0 6Z", b);
@@ -522,10 +528,12 @@ function painter() {
 			});
 		} else if (a === 11) {
 			local(0, bottom - 10, 0, min(1, w / 84), 1, () => {
+				if (c.rig) c.layer(c.accessory + "Scarf");
 				local(34, 4, -0.33 + 0.09 * sin(3 * t), 1, 1, () => {
 					box(0, 15, 24, 49, 7, tone(b, -0.14));
 					box(0, 29, 24, 4, 2, ivory);
 				});
+				if (c.rig) c.layer(c.accessory + "Band");
 				const band = "M-55 -8Q0 10 55 -8";
 				path(band, tone(b, -0.22), 22);
 				local(0, -4, 0, 1, 1, () => path(band, b, 20));
@@ -578,7 +586,7 @@ function painter() {
 				const origins = (c.pose.shoulders ??= {});
 				origins[layer] = round2((x + a * side * 80 + d * 32) / 3.1) + "% " + round2((y + b * side * 80 + e * 32) / 3.1) + "%";
 			}
-			const rest = c.split ? -0.3 : -0.3 + 0.13 * sin(3 * t + side);
+			const rest = -0.3 + 0.13 * sin(3 * t + side);
 			const angle = rest + (1.17 - rest) * reach;
 			local(side * (80 - 30 * reach), 32 + 2 * reach, side * angle, side, 1, () => {
 				if (front && !c.split) c.globalAlpha *= depth;
@@ -602,14 +610,11 @@ function painter() {
 		}
 		const brow = p.brows || "Natural",
 			show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
-		if (show > 0)
+		if (show > 0 && !c.rig)
 			for (const side of [-1, 1]) {
-				const angle =
-					(brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
+				const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () =>
-					path("M-8 0Q0 -4 8 0", ink, 3.4),
-				);
+				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
 			}
 		if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
 		if (natural && surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
@@ -630,22 +635,29 @@ function painter() {
 			silhouette(i, p.color);
 			return;
 		}
-		if (!neutral) tail(p);
-		if (i === 21 && !c.split) {
+		if (!neutral && !c.rig) tail(p);
+		if (i === 21) {
 			flippers(q.color, false);
-			c.layer("seal");
+			c.layer(c.split ? "body" : "seal");
 		}
+		if (c.rig) c.pose.bounds = { w, top, bottom };
 		const natural = !p.crest || p.crest === "Natural";
 		if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
+		if (c.rig) c.layer("crest");
 		if (!natural && p.crest !== "Antlers") crest(q);
 		const bodyShape = i === 12 && !natural ? 17 : i;
-		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + 0.44 * pose[0] + kick * 0.36);
+		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
 		if (!part && i === 14) c.translate(0, -10 * max(0, sin(t * 3)) ** 8);
 
 		if (neutral) silhouette(i, q.color);
 		else {
 			c.layer("material");
 			fabric(bodyShape, q.color, q);
+			if (c.rig && bibs[bodyShape]) {
+				c.pose.bounds.bib = bibs[bodyShape];
+				c.layer("bib");
+				silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
+			}
 			c.layer("face");
 		}
 		const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
@@ -668,26 +680,28 @@ function painter() {
 				for (let s of [-1, 1]) {
 					c.save();
 
+					if (c.rig) c.layer("eye" + s);
 					const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
 					const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () =>
-						eye(q, s),
-					);
+					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
 					c.restore();
 				}
 			}
 			c.layer("outfit");
 			if (!neutral || part === "frames") glasses(p);
 		});
-		c.layer("collar");
+		c.layer(c.rig ? "neck" : "collar");
+		c.accessory = "neck";
 		if (!neutral && p.neck) accessory({ ...p, extra: p.neck, accent: p.neckColor }, top, w, bottom);
+		if (c.rig) c.layer("collar");
+		c.accessory = "collar";
 		if (!neutral || part === "extra") {
 			const parallax = c.split || [1, 5].includes(p.extra) ? 0 : turn * (p.extra === 11 ? 4 : 15);
 			local(parallax + lag * 6, (c.split ? 0 : tilt) * 8 + abs(lag) * 3, (c.split ? 0 : turn) * 0.045 + lag * 0.105, 1, 1, () =>
 				accessory(p, top, w, bottom),
 			);
 		}
-		if (i === 21) flippers(q.color, true);
+		if (i === 21 && !c.split) flippers(q.color, true);
 	}
 	// The glint travels across the glass as the bulb nods. Keep it in screen
 	// space so ears, hats and head turns don't send it swinging around the face.
@@ -823,8 +837,7 @@ function painter() {
 
 		c.save();
 		if (!still) {
-			const hasTail =
-				p.tail === "Brush" || p.tail === "Curl" || ((!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(p.shape));
+			const hasTail = p.tail === "Brush" || p.tail === "Curl" || ((!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(p.shape));
 			if (hasTail) {
 				c.translate(-13, 0);
 				c.scale(0.94, 0.94);
@@ -847,11 +860,12 @@ function painter() {
 				turn,
 				tilt,
 			};
+			// Bake each moving piece in its rest orientation. The native parent
+			// carries its turn and tilt, so the same texture survives a pose change.
+			t = 0;
 			character(p, part);
-		} else
-			local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () =>
-				character(p, part),
-			);
+			t = time;
+		} else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
 		c.layer("cue");
 		if (reading > 0.005)
 			local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {

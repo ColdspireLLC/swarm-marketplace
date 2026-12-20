@@ -1,3 +1,4 @@
+import { withPictures, type Picture } from "./attachments";
 import { deliver } from "./delivery";
 import { beginFlow, cancelFlow } from "./coordination";
 import { proposedTasks } from "./activity";
@@ -45,8 +46,7 @@ export function members(id: string) {
 export async function propose(bud: string, project: string, task: string) {
 	const team = read(),
 		lead = team.profiles.find((p) => p.id === bud);
-	if (!lead || !(await call("Projects", {})).some((q) => q.id === project && !q.chats))
-		throw Error("Choose a Bud and project first.");
+	if (!lead || !(await call("Projects", {})).some((q) => q.id === project && !q.chats)) throw Error("Choose a Bud and project first.");
 	if (!task?.trim() || task.length > 4000) throw Error("Enter a request of up to 4,000 characters to delegate.");
 	const names = team.profiles.map((p) => [p.name, p.role]);
 	const prompt =
@@ -55,7 +55,7 @@ export async function propose(bud: string, project: string, task: string) {
 		"\n\nRequest\n" +
 		task;
 	const id = await launch(lead, project, prompt, { title: "Plan · " + task.slice(0, 72), proposal: task });
-	groupJob(id, id, "Plan · " + task.slice(0, 100));
+	groupJob(id, id, "Plan · " + task.slice(0, 100), { planning: true });
 	return { threads: [id] };
 }
 export async function recap(id: string) {
@@ -98,8 +98,9 @@ type Request = {
 	focus?: string[];
 	lead?: string;
 	verifier?: string;
+	pictures?: Picture[];
 };
-export async function dispatch({ project, task, ids, isolated, focus, lead, verifier }: Request) {
+export async function dispatch({ project, task, ids, isolated, focus, lead, verifier, pictures = [] }: Request) {
 	const team = read();
 	if (!Array.isArray(ids) || ids.length < 1 || ids.length > 4 || new Set(ids).size !== ids.length)
 		throw Error("Pick one to four different Buds.");
@@ -116,19 +117,13 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 	const coordinated = !!(lead || verifier);
 	if (
 		coordinated &&
-		(!lead ||
-			!verifier ||
-			lead === verifier ||
-			ids.length < 3 ||
-			!ids.includes(lead) ||
-			!ids.includes(verifier) ||
-			task.length > 4000)
+		(!lead || !verifier || lead === verifier || ids.length < 3 || !ids.includes(lead) || !ids.includes(verifier) || task.length > 4000)
 	)
 		throw Error("Choose a lead, an independent verifier and one or two specialists. Limit the request to 4,000 characters.");
 	const contributors: string[] = [];
 	for (const [i, p] of crew.entries()) {
 		if (p.id === lead || p.id === verifier) continue;
-		const role = String(focus?.[i] || p.role || "Contribute an independent perspective")
+		const role = String(focus?.[i]?.trim() || p.role || "Contribute an independent perspective")
 			.trim()
 			.slice(0, 300);
 		const prompt =
@@ -144,14 +139,15 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 					" Report your findings, checks, changed files and any open questions. Leave merging to the user.";
 		try {
 			if (read().revision !== team.revision) throw Error("The team changed.");
-			const id = await launch(p, project, prompt, {
+			const id = await launch(p, project, withPictures(prompt, pictures.length), {
+				images: pictures.map(({ type, data }) => ({ type, data })),
 				worktree: !!isolated,
 				edits: crew.length === 1 && editsAllowed(p),
 				title: task.trim().split("\n")[0].slice(0, 96),
 			});
 			started.push(id);
 			contributors.push(String(p.id));
-			groupJob(id, started[0], task.trim().slice(0, 120), crew.length > 1 || focus?.[i] ? role : undefined);
+			groupJob(id, started[0], task.trim().slice(0, 120), { focus: crew.length > 1 || focus?.[i]?.trim() ? role : undefined });
 		} catch (e) {
 			if (!started.length) throw e;
 			return { threads: started, warning: "Started " + started.length + " of " + crew.length + ". " + String(e) };
@@ -160,7 +156,7 @@ export async function dispatch({ project, task, ids, isolated, focus, lead, veri
 	if (lead && verifier) {
 		const seat = (id: string) => ({
 			id,
-			focus: String(focus?.[ids.indexOf(id)] || crew[ids.indexOf(id)].role || "").slice(0, 300),
+			focus: String(focus?.[ids.indexOf(id)]?.trim() || crew[ids.indexOf(id)].role || "").slice(0, 300),
 		});
 		if (
 			!beginFlow({
@@ -217,10 +213,16 @@ export async function stopWork(id: string, all = false) {
 	}
 	return { count };
 }
-export function follow(thread: string, bud: string, task: string) {
+export function follow(thread: string, bud: string, task: string, pictures: Picture[] = []) {
 	const row = job(thread);
 	if (!row || row.bud !== bud || !task?.trim() || task.length > 6000)
 		throw Error("Choose a recent thread and enter a follow-up of up to 6,000 characters.");
+	if (pictures.length)
+		return call("SendImages", {
+			thread,
+			text: withPictures(task, pictures.length),
+			images: pictures.map((p) => ({ MimeType: p.type, Data: p.data.toBase64() })),
+		});
 	return call("Tell", { thread, text: task.trim() });
 }
 export function post(thread: string, updated: number, task: string, channel: string) {

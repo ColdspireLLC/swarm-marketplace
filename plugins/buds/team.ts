@@ -1,8 +1,10 @@
+import { files, imageOption } from "./attachments";
 import { checkSlack, connections, receipts } from "./delivery";
 import { conversation, changes, messageTeam, handoff } from "./conversation";
 import { pruneNotes, shared, updateNotes } from "./collaboration";
 import { members, propose, follow, dispatch, stopWork, recap, synthesize } from "./requests";
-import { history, review, routine, routines, sampleJob, syncJobs } from "./work";
+import { digest } from "./digest";
+import { history, markReviewed, review, routine, routines, sampleJob, syncJobs } from "./work";
 import { editsAllowed, setApproval, assigned, bind, links, prune, brief } from "./bindings";
 import { launch } from "./agents";
 import { call, storage, PluginCliError, defineCli } from "swarm";
@@ -12,9 +14,23 @@ const key = "team.v1";
 export type Profile = Record<string, unknown> & { name: string };
 export type Team = { revision: number; profiles: Profile[] };
 import { validate } from "./validation";
+// Through 0.12.3, assignments could reference implicit profiles without a team
+// record. Keep their identities on upgrade, but never populate a clean install.
+export function migrateTeam() {
+	if (storage.get(key)) return;
+	const referenced = new Set<string>();
+	for (const k of ["assignments.v1", "jobs.v1", "routines.v1", "shared.v1", "allowEdits.v1"]) {
+		for (const row of storage.get<(string | { ids?: string[]; id?: string; bud?: string })[]>(k) || []) {
+			for (const id of typeof row === "string" ? [row] : row.ids || [row.id, row.bud]) if (id) referenced.add(id);
+		}
+	}
+	const profiles = templates.map((p, i) => ({ ...p, id: "original-" + i })).filter((p) => referenced.has(p.id));
+	if (profiles.length) storage.set(key, { revision: 1, profiles });
+}
+export const templates = JSON.parse(defaults) as Profile[];
 // Assign identities once when older teams first load, independent of display names.
 export function read(): Team {
-	const t: Team = storage.get<Team>(key) ?? { revision: 0, profiles: JSON.parse(defaults) };
+	const t: Team = storage.get<Team>(key) ?? { revision: 0, profiles: [] };
 	t.profiles.forEach((p, i) => {
 		p.id ??= "original-" + i;
 	});
@@ -33,6 +49,20 @@ export function write(team: Team): Team {
 	pruneNotes(next);
 	syncJobs(next);
 	return next;
+}
+export function without(t: Team, id: string) {
+	return t.profiles.filter((q) => q.id !== id).map((q) => (q.partner === id ? { ...q, partner: "" } : q));
+}
+export function duplicate(t: Team, p: Profile) {
+	const names = new Set(t.profiles.map((q) => q.name.toLowerCase()));
+	const { id, ...rest } = p;
+	let i = 1;
+	while (true) {
+		const suffix = i === 1 ? " copy" : " copy " + i;
+		const name = p.name.slice(0, 28 - suffix.length).trimEnd() + suffix;
+		if (!names.has(name.toLowerCase())) return [...t.profiles, { ...rest, name }];
+		i++;
+	}
 }
 export function remember(id: string, text: string) {
 	const t = read(),
@@ -68,6 +98,7 @@ export function commands(changed: (next: Team) => void) {
 			message: {
 				summary: "Send a follow-up to selected members of one request",
 				options: {
+					image: imageOption,
 					thread: { type: "string", required: true },
 					names: { type: "string", required: true },
 					task: { type: "string", required: true, stdin: true },
@@ -83,7 +114,7 @@ export function commands(changed: (next: Team) => void) {
 							if (!row) throw Error("Choose a member of this request.");
 							return { thread: row.thread, bud };
 						});
-					return { stdout: JSON.stringify(await messageTeam(id, targets, String(o.task))) + "\n" };
+					return { stdout: JSON.stringify(await messageTeam(id, targets, String(o.task), await files(io, o.image))) + "\n" };
 				},
 			},
 			handoff: {
@@ -157,6 +188,7 @@ export function commands(changed: (next: Team) => void) {
 			request: {
 				summary: "Give a shared task to up to four Buds",
 				options: {
+					image: imageOption,
 					project: { type: "string", required: true },
 					task: { type: "string", required: true, stdin: true },
 					names: { type: "string", required: true },
@@ -174,6 +206,7 @@ export function commands(changed: (next: Team) => void) {
 						stdout:
 							JSON.stringify(
 								await dispatch({
+									pictures: await files(io, o.image),
 									ids,
 									project: String(o.project),
 									task: String(o.task),
@@ -214,6 +247,13 @@ export function commands(changed: (next: Team) => void) {
 					const info = await call("ThreadInfo", { thread });
 					const p = assigned(read(), thread, info.project);
 					return { stdout: JSON.stringify(p ? { id: p.id, name: p.name, role: p.role } : null) + "\n" };
+				},
+			},
+			templates: {
+				summary: "Read optional starter profiles for creating a Bud",
+				run: (_, io) => {
+					user(io);
+					return { stdout: JSON.stringify(templates) + "\n" };
 				},
 			},
 			list: {
@@ -260,10 +300,38 @@ export function commands(changed: (next: Team) => void) {
 				},
 			},
 			history: {
-				summary: "Recent assigned work",
-				run: (_, io) => {
+				summary: "Recent assigned work, optionally grouped by request",
+				options: { requests: { type: "boolean" } },
+				run: ({ options }, io) => {
 					user(io);
-					return { stdout: JSON.stringify(history()) + "\n" };
+					const list = history();
+					return {
+						stdout:
+							JSON.stringify(
+								options.requests
+									? digest(list).map(({ id, title, updated, bucket, detail, done, jobs, blocked }) => ({
+											id,
+											title,
+											updated,
+											bucket,
+											detail,
+											done,
+											threads: jobs.map((j) => j.thread),
+											blocked: blocked.map((j) => j.thread),
+										}))
+									: list,
+							) + "\n",
+					};
+				},
+			},
+			reviewed: {
+				summary: "Mark a planning reply or recap reviewed, or reopen it in Activity",
+				options: { thread: { type: "string", required: true }, reopen: { type: "boolean" } },
+				run: ({ options }, io) => {
+					user(io);
+					const row = members(String(options.thread))[0];
+					markReviewed(row.group || row.thread, !options.reopen);
+					return { stdout: JSON.stringify({ reviewed: !options.reopen }) + "\n" };
 				},
 			},
 			remember: {

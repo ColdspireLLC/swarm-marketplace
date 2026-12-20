@@ -2,6 +2,7 @@ import { call, schedule, storage, ui } from "swarm";
 import { assigned, links } from "./bindings";
 import { read, type Profile, type Team } from "./team";
 import { launch } from "./agents";
+import { summarize } from "./digest";
 import { due, face, type State } from "./activity";
 
 export type Job = {
@@ -19,6 +20,8 @@ export type Job = {
 	progress?: string;
 	stage?: string;
 	leadThread?: string;
+	reviewed?: boolean;
+	planning?: boolean;
 };
 type Routine = { bud: string; project: string; task: string; days: string; at: string; last?: string; status?: string };
 const activityKey = "jobs.v1",
@@ -40,6 +43,8 @@ export function track(thread: string, project: string, title: string, bud: strin
 	if (prev && (!title || title === prev.title) && (!source || source === prev.source)) return;
 	const item: Job = {
 		progress: prev?.progress,
+		reviewed: prev?.reviewed,
+		planning: prev?.planning,
 		stage: prev?.stage,
 		leadThread: prev?.leadThread,
 		thread,
@@ -56,9 +61,9 @@ export function track(thread: string, project: string, title: string, bud: strin
 	};
 	publish([item, ...jobs.filter((j) => j.thread !== thread).slice(0, 63)]);
 }
-export function groupJob(id: string, group: string, requestTitle: string, focus?: string) {
+export function groupJob(id: string, group: string, requestTitle: string, { focus, planning }: Pick<Job, "focus" | "planning">) {
 	const row = job(id);
-	if (row) publish(jobs.map((j) => (j === row ? { ...j, group, requestTitle, focus } : j)));
+	if (row) publish(jobs.map((j) => (j === row ? { ...j, group, requestTitle, focus, planning } : j)));
 }
 export function forget(thread: string) {
 	if (job(thread)) publish(jobs.filter((j) => j.thread !== thread));
@@ -73,15 +78,14 @@ export function progress(thread: string, entries: { Status: string }[]) {
 export function reaction(thread: string, mode: number, label: string) {
 	const row = job(thread);
 	if (row && (row.mode !== mode || row.label !== label))
-		publish([{ ...row, mode, label, updated: Date.now() }, ...jobs.filter((j) => j !== row)]);
+		publish([{ ...row, mode, label, reviewed: undefined, updated: Date.now() }, ...jobs.filter((j) => j !== row)]);
 }
 export function stateOf(thread: string, state: State, kind = "") {
 	const row = job(thread);
 	if (!row) return;
 	const [mode, label] = face(state, state.lastStop === "end_turn", kind);
 	const next =
-		label ||
-		(state.lastStop === "cancelled" ? "Stopped" : state.lastStop && state.lastStop !== "end_turn" ? "Interrupted" : "Ready");
+		label || (state.lastStop === "cancelled" ? "Stopped" : state.lastStop && state.lastStop !== "end_turn" ? "Interrupted" : "Ready");
 	if (row.mode === mode && row.label === next) return;
 	reaction(thread, mode, next);
 }
@@ -104,7 +108,9 @@ export function syncJobs(team: Team) {
 							focus: undefined,
 							source: undefined,
 							stage: undefined,
+							planning: undefined,
 							leadThread: undefined,
+							reviewed: undefined,
 						},
 			);
 	}
@@ -141,8 +147,7 @@ export async function review(thread: string, expected?: string) {
 	const team = read(),
 		p = assigned(team, thread, info.project);
 	const other = team.profiles.find((q) => q.id === p?.partner);
-	if (!p || !other || other.id === p.id || (expected && expected !== other.id))
-		throw Error("Choose a partner in Preferences first.");
+	if (!p || !other || other.id === p.id || (expected && expected !== other.id)) throw Error("Choose a partner in Preferences first.");
 	if (info.status !== "idle" || info.lastStop !== "end_turn" || !info.lastReply?.trim())
 		throw Error("Wait for a completed reply to review.");
 	const prompt =
@@ -157,8 +162,7 @@ export function routine(p: Profile, project: string, task: string) {
 	if (project) {
 		if (!read().profiles.some((q) => q.id === p.id && q.checkin === p.checkin && q.at === p.at))
 			throw Error("The profile changed. Try again.");
-		if (!task.trim() || task.length > 2000 || project.length > 180)
-			throw Error("Enter a routine task of up to 2,000 characters.");
+		if (!task.trim() || task.length > 2000 || project.length > 180) throw Error("Enter a routine task of up to 2,000 characters.");
 		if (p.checkin === "Off") throw Error("Choose check-in days and time in Preferences first.");
 		list.push({ bud: String(p.id), project, task: task.trim(), days: String(p.checkin), at: String(p.at) });
 	}
@@ -201,12 +205,15 @@ export async function checkins(now: Date) {
 		}
 	}
 }
-export function beginWork(refresh: () => void) {
+export function beginWork(refresh: () => void, refreshAges: () => void) {
 	jobs = storage.get<Job[]>(activityKey) || [];
 	changed = refresh;
 	syncJobs(read());
 	refresh();
-	schedule("checkins", "* * * * *", () => checkins(new Date()));
+	schedule("checkins", "* * * * *", () => {
+		if (jobs.length) refreshAges();
+		return checkins(new Date());
+	});
 	// Reconcile only recent assignments, sequentially, without opening timelines.
 	void (async () => {
 		const ids = new Set([
@@ -220,5 +227,20 @@ export function beginWork(refresh: () => void) {
 }
 
 export function markGroup(group: string, stage: string, leadThread?: string) {
-	publish(jobs.map((j) => (j.group === group ? { ...j, stage, leadThread: leadThread || j.leadThread } : j)));
+	publish(jobs.map((j) => (j.group === group ? { ...j, stage, reviewed: undefined, leadThread: leadThread || j.leadThread } : j)));
+}
+
+// An acknowledgement belongs to the completed request. It grants no
+// permission, changes no thread, and expires when a participant resumes.
+export function markReviewed(id: string, value: boolean, seen?: Job[]) {
+	const group = jobs.filter((j) => (j.group || j.thread) === id);
+	if (
+		!group.length ||
+		!summarize(group).ready ||
+		(seen &&
+			(group.length !== seen.length ||
+				group.some((j) => !seen.some((s) => s.thread === j.thread && s.bud === j.bud && s.updated === j.updated))))
+	)
+		throw Error("The request changed. Open the latest reply first.");
+	publish(jobs.map((j) => ((j.group || j.thread) === id ? { ...j, reviewed: value || undefined } : j)));
 }

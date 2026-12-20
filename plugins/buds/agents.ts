@@ -56,7 +56,14 @@ export async function launch(
 	p: Profile,
 	project: string,
 	text: string,
-	opts: { source?: string; title?: string; edits?: boolean; worktree?: boolean; proposal?: string } = {},
+	opts: {
+		source?: string;
+		title?: string;
+		edits?: boolean;
+		worktree?: boolean;
+		proposal?: string;
+		images?: { type: string; data: Uint8Array }[];
+	} = {},
 ) {
 	if (starting) throw Error("A Bud is already starting.");
 	if (!text.trim() || text.length > 8000) throw Error("Enter a task of up to 8,000 characters.");
@@ -68,6 +75,7 @@ export async function launch(
 			provider: String(p.provider || ""),
 			model: String(p.model || ""),
 			prompt: text.trim(),
+			images: opts.images,
 			worktree: !!opts.worktree,
 			approval: opts.edits ? "edits" : "ask",
 			title: opts.title || p.name + " · " + text.trim().split("\n")[0].slice(0, 60),

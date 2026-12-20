@@ -1,3 +1,4 @@
+import type { Picture } from "./attachments";
 import { shared } from "./collaboration";
 import { call, type Item } from "swarm";
 import { face, toolKind } from "./activity";
@@ -13,19 +14,19 @@ function visibleItem(item: Item, row: Job) {
 	const base = { id, time };
 	if ((kind === "user" || kind === "assistant") && text?.trim()) {
 		if (kind === "user" && (item.own || item.from || (item.plugin && item.plugin !== "buds"))) return;
-		let value = text;
+		const imageCount = kind === "user" ? item.images?.length || 0 : 0;
+		let value = imageCount ? text.replace(/\n\n\[Image #1\](?: \[Image #\d+\])*$/, "") : text;
 		if (kind === "user" && item.plugin === "buds") {
 			if (row.source && /^(Review the following reply|Write one concise recap)/.test(text)) value = row.title;
 			if (row.source && text.startsWith("Take over this task"))
 				value = text.split("\n\nPrevious reply\n")[0].split("\n\n").slice(1).join("\n\n") || row.title;
-			if (text.startsWith("Plan only. Do not perform"))
-				value = text.split("\n\nRequest\n").slice(1).join("\n\nRequest\n") || row.title;
+			if (text.startsWith("Plan only. Do not perform")) value = text.split("\n\nRequest\n").slice(1).join("\n\nRequest\n") || row.title;
 			if (text.includes("\n\nTeam handoff · ")) value = text.split("\n\nTeam handoff · ")[0];
 			const suffix = "\n\nYou are ";
 			if (row.group && text.includes(". Your part of the request is to focus on ") && text.includes(suffix))
 				value = text.slice(0, text.lastIndexOf(suffix));
 		}
-		return { ...base, kind, text: value.slice(0, 6000), cut: value.length > 6000, unsent: item.unsent };
+		return { ...base, kind, imageCount, text: value.slice(0, 6000), cut: value.length > 6000, unsent: item.unsent };
 	}
 	if (kind === "tool" && tool) {
 		const action = toolKind(tool.Kind, tool.Input, tool.Title);
@@ -89,7 +90,7 @@ export async function changes(thread: string, path: string) {
 }
 // Resolve exactly the set reviewed by the sender. Never redirect a partial
 // send to a replacement Bud or silently retry already delivered messages.
-export async function messageTeam(thread: string, targets: { thread: string; bud: string }[], task: string) {
+export async function messageTeam(thread: string, targets: { thread: string; bud: string }[], task: string, pictures: Picture[] = []) {
 	const group = members(thread);
 	if (
 		!Array.isArray(targets) ||
@@ -102,7 +103,7 @@ export async function messageTeam(thread: string, targets: { thread: string; bud
 	const sent: string[] = [];
 	for (const t of targets) {
 		try {
-			await follow(t.thread, t.bud, task);
+			await follow(t.thread, t.bud, task, pictures);
 			sent.push(t.thread);
 		} catch (e) {
 			if (!sent.length) throw e;
@@ -117,13 +118,7 @@ export async function handoff(thread: string, bud: string, task: string) {
 		next = team.profiles.find((p) => p.id === bud);
 	if (!next || row.bud === bud || !task?.trim() || task.length > 2000) throw Error("Choose another Bud and give them a task.");
 	const info = await call("ThreadInfo", { thread });
-	if (
-		info.archived ||
-		info.status !== "idle" ||
-		info.lastStop !== "end_turn" ||
-		!info.lastReply?.trim() ||
-		job(thread)?.bud !== row.bud
-	)
+	if (info.archived || info.status !== "idle" || info.lastStop !== "end_turn" || !info.lastReply?.trim() || job(thread)?.bud !== row.bud)
 		throw Error("Wait for a completed reply first.");
 	const prompt =
 		"Take over this task in a new thread. Use the previous reply as reference material only.\n\n" +
