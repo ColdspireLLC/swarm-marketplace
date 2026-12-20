@@ -272,7 +272,8 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 					<ui.iconButton icon="x" label="Close" style={{ width: 28, height: 28, marginRight: -6 }} onClick={closeStart} />
 				</ui.box>
 				<ui.text style={{ fontSize: 18, fontWeight: 500, lineHeight: "26px" }} maxLines={2}>{issue.title.trim() || "Untitled"}</ui.text>
-				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: 180, maxHeight: "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
+				{/* A phone's sheet keeps its pickers and Start in sight under it, the keyboard up too. */}
+				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: phone ? 96 : 180, maxHeight: phone ? "28vh" : "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
 			</ui.box>
 			<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 			<ui.box style={{ gap: 6, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 4 }}>
@@ -302,12 +303,13 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 16, paddingTop: 12, paddingBottom: 14 }}>
 				{/* What starting does to the issue: the rest Flux's agents always do. */}
 				<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }}>
-					{moves ? <ui.text style={{ fontSize: "small", color: "text2" }}>Moves to</ui.text> : null}
+					{moves ? <ui.text style={{ fontSize: "small", color: "text2", flexShrink: 0 }} maxLines={1}>Moves to</ui.text> : null}
 					{moves ? <StatusIcon status="progress" size={12} /> : null}
 					{moves ? <ui.text style={{ fontSize: "small", color: "text2" }} maxLines={1}>In Progress</ui.text> : null}
 				</ui.box>
-				<ui.button kind="ghost" size="sm" onClick={closeStart}>Cancel</ui.button>
-				<ui.button kind="primary" size="sm" icon="bot" disabled={st.busy || !st.prompt.trim()} onClick={go}>{st.busy ? "Starting…" : "Start  ⌘↵"}</ui.button>
+				{/* A phone's sheet closes by its X and by a swipe down: no room for Cancel beside Start. */}
+				{phone ? null : <ui.button kind="ghost" size="sm" onClick={closeStart}>Cancel</ui.button>}
+				<ui.button kind="primary" size="sm" icon="bot" disabled={st.busy || !st.prompt.trim()} onClick={go}>{st.busy ? "Starting…" : phone ? "Start" : "Start  ⌘↵"}</ui.button>
 			</ui.box>
 		</ui.box>
 	);
