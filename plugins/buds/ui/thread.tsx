@@ -3,13 +3,16 @@
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type Remove } from "swarm";
 import { adopt, BotError, threadInfo, USER } from "../bot/bots";
 import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
-import { Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
+import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
+import { lookAbout } from "./look";
+import { clip } from "../bot/text";
 
 /** The Bud whose crew a thread is on, as we follow it. */
 function bossOf(thread: string): Bot | undefined {
@@ -50,8 +53,11 @@ export function syncBadges() {
 	}
 }
 
-function memberRow(m: Member): Child {
+/** A crew thread, as the panel lists it: how it stands, its title, its branch and how long since. */
+function memberRow(m: Member, compact = false): Child {
 	const s = standing(m);
+	const since = m.updated ? age(Date.parse(m.updated)) : "";
+	const small = [m.branch, s.tone === "accent" ? "working" : since].filter(Boolean).join(" · ");
 	return (
 		<ui.pressable
 			key={m.id}
@@ -60,40 +66,37 @@ function memberRow(m: Member): Child {
 			style={{
 				flexDirection: "row",
 				alignItems: "center",
-				gap: 10,
-				padding: "8 10",
-				minHeight: 48,
+				gap: compact ? 14 : 10,
+				padding: compact ? "10 4" : "9 10",
+				minHeight: compact ? 60 : 46,
 				borderRadius: "button",
 				hover: { backgroundColor: "hover" },
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			<ui.box style={{ width: 18, alignItems: "center" }}>
-				{s.tone === "accent" ? (
-					<ui.spinner tone="accent" style={{ width: 15, height: 15 }} />
-				) : (
-					<ui.icon
-						icon={s.tone === "amber" ? "alert-circle" : s.tone === "red" ? "alert" : "check-circle"}
-						style={{ color: s.tone === "muted" ? "text3" : s.tone }}
-					/>
-				)}
-			</ui.box>
-			<ui.column grow={1} style={{ minWidth: 0 }}>
-				<ui.text weight={500} style={line}>
+			{standingMark(s.tone)}
+			<ui.column grow={1} style={{ minWidth: 0, gap: 1 }}>
+				<ui.text weight={500} size={compact ? "md" : undefined} style={line}>
 					{m.title}
 				</ui.text>
-				<ui.text size="caption" tone="muted" style={line}>
-					{[m.branch, s.label].filter(Boolean).join(" · ")}
-				</ui.text>
+				{small ? (
+					<ui.row align="center" gap="s1" style={{ minWidth: 0 }}>
+						{m.branch ? <ui.icon icon="branch" size="sm" tone="muted" /> : null}
+						<ui.text size={compact ? "small" : "caption"} tone="muted" style={line}>
+							{small}
+						</ui.text>
+					</ui.row>
+				) : null}
 			</ui.column>
+			{compact ? <ui.icon icon="chevron-right" size="sm" tone="muted" /> : null}
 		</ui.pressable>
 	);
 }
 
-function heading(title: string, end?: Child): Child {
+function heading(title: string, end?: Child, compact = false): Child {
 	return (
-		<ui.row align="center" style={{ padding: "14 10 6" }}>
-			<ui.text size="small" tone="muted" weight={550}>
+		<ui.row align="center" style={{ padding: compact ? "18 4 8" : "14 10 6" }}>
+			<ui.text size={compact ? "md" : "small"} tone="muted" weight={500}>
 				{title}
 			</ui.text>
 			<ui.spacer />
@@ -102,80 +105,125 @@ function heading(title: string, end?: Child): Child {
 	);
 }
 
-function budPanel(b: Bot): Child {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Its panel beside its thread, a sheet over it on a phone: who it is, its crew, its rules, and how work reaches it. */
+function budPanel(b: Bot, compact: boolean): Child {
 	const p = profileOf(b);
 	if (!p) return null;
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
+	const working = list.filter((m) => standing(m).tone === "accent").length;
 	const done = list.filter((m) => !needsYou(m) && standing(m).tone !== "accent").length;
 	const ws = wakesOf(b.id).filter((w) => !w.paused);
+	const made = new Date(b.created);
+	const about = lookAbout(b);
+	const owns = [about ? "Owns " + about.charAt(0).toLowerCase() + about.slice(1) : "", `since ${MONTHS[made.getMonth()]} ${made.getDate()}`]
+		.filter(Boolean)
+		.join(" · ");
+	// Its rules as prose, a preview: a heading or a list's marks are its drive's page's.
+	const rules = b.rules
+		.split("\n")
+		.map((l) => l.trim())
+		.filter((l) => l && !l.startsWith("#"))
+		.map((l) => l.replace(/^([-*+]|\d+[.)])\s+/, ""))
+		.join(" ");
+	const rulesBox = (
+		<ui.column
+			style={{
+				margin: compact ? 0 : "0 10",
+				padding: compact ? "14 16" : "10 12",
+				borderRadius: compact ? 16 : 10,
+				backgroundColor: "hover",
+			}}
+		>
+			<ui.text size={compact ? "md" : "small"} tone="muted" maxLines={compact ? 4 : 6} style={{ lineHeight: 1.5 }}>
+				{rules ? (
+					<>
+						<ui.text weight={500} style={{ color: "text" }}>
+							{compact ? "" : "Rules. "}
+						</ui.text>
+						{rules}
+					</>
+				) : (
+					"None yet. Tell it how you want things done."
+				)}
+			</ui.text>
+		</ui.column>
+	);
+	const way = (icon: "at" | "calendar" | "webhook", text: string, value?: string, key?: string) => (
+		<ui.row key={key ?? text} gap="s3" align="center" style={{ padding: compact ? "10 4" : "7 10", minHeight: compact ? 48 : 0 }}>
+			<ui.icon icon={icon} size={compact ? "md" : "sm"} tone="muted" />
+			<ui.text size={compact ? "md" : "small"} style={{ ...line, flexGrow: 1 }}>
+				{text}
+			</ui.text>
+			{value ? (
+				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexShrink: 0 }}>
+					{value}
+				</ui.text>
+			) : null}
+		</ui.row>
+	);
+	const ways = (
+		<ui.column style={{ gap: 2 }}>
+			{way("at", `@${b.name.toLowerCase()} ${b.outside ? "in Flux and Ember" : "in threads"}`)}
+			{ws.map((w) => way("calendar", when(w), clip(w.task, 24), w.id))}
+			{b.hookKey && !compact ? way("webhook", "Webhook", "On") : null}
+		</ui.column>
+	);
+	if (compact) {
+		const counts = [list.length ? `${done} of ${list.length} done` : "No crew at work", working ? `${working} at work` : ""]
+			.filter(Boolean)
+			.join(" · ");
+		return (
+			<ui.column style={{ padding: "4 16 24", gap: 0 }}>
+				<ui.row align="center" gap="s4" style={{ padding: "4 4 12" }}>
+					<Face p={p} size={56} mood={moodOf(b)} state={stateOf(b)} />
+					<ui.column grow={1} style={{ minWidth: 0, gap: 2 }}>
+						<ui.text weight={600} style={{ fontSize: 18, ...line }}>{`${b.name}'s crew`}</ui.text>
+						<ui.text size="md" tone="muted" style={line}>
+							{counts}
+						</ui.text>
+					</ui.column>
+				</ui.row>
+				{list.length ? (
+					list.map((m) => memberRow(m, true))
+				) : (
+					<ui.text size="md" tone="muted" style={{ padding: "8 4" }}>
+						It starts threads as it takes things on.
+					</ui.text>
+				)}
+				{heading("Rules", <ui.link label="Drive" onClick={() => goBud(b.id, b.name, true)} />, true)}
+				{rulesBox}
+				{heading("Ways in", undefined, true)}
+				{ways}
+			</ui.column>
+		);
+	}
 	return (
 		<ui.scroll style={{ flexGrow: 1 }}>
 			<ui.column style={{ paddingBottom: 16 }}>
-				<ui.pressable
-					label={`${b.name}'s page`}
-					onClick={() => ui.navTo(NAV, "bud/" + b.id, { title: b.name })}
-					style={{
-						flexDirection: "column",
-						alignItems: "center",
-						gap: 6,
-						padding: "20 16 16",
-						borderBottom: "1px solid divider",
-						hover: { backgroundColor: "hover" },
-					}}
-				>
-					<Face p={p} size={84} mood={moodOf(b)} />
+				<ui.column style={{ alignItems: "center", gap: 6, padding: "22 20 18", borderBottom: "1px solid divider" }}>
+					<Face p={p} size={88} mood={moodOf(b)} state={stateOf(b)} />
 					<ui.text weight={600} style={{ fontSize: 17, marginTop: 4 }}>
 						{b.name}
 					</ui.text>
 					<ui.text size="small" tone="muted" style={{ textAlign: "center" }} maxLines={2}>
-						{b.role || "Bud"}
+						{owns}
 					</ui.text>
-				</ui.pressable>
+				</ui.column>
 				<ui.column style={{ padding: "0 6" }}>
 					{heading("Crew", list.length ? <ui.text size="small" tone="muted">{`${done} of ${list.length} done`}</ui.text> : null)}
 					{list.length ? (
-						list.map(memberRow)
+						list.map((m) => memberRow(m))
 					) : (
 						<ui.text size="small" tone="muted" style={{ padding: "0 10" }}>
 							No crew at work. It starts threads as it takes things on.
 						</ui.text>
 					)}
-					{heading("Rules", <ui.link label="Drive" onClick={() => ui.navTo(NAV, "bud/" + b.id, { title: b.name })} size="small" />)}
-					<ui.column style={{ margin: "0 4", padding: "10 12", borderRadius: "control", backgroundColor: "hover" }}>
-						{b.rules.trim() ? (
-							<ui.text size="small" tone="muted" maxLines={6} style={{ lineHeight: 1.5 }}>
-								{b.rules.trim()}
-							</ui.text>
-						) : (
-							<ui.text size="small" tone="muted">
-								None yet. Tell it how you want things done.
-							</ui.text>
-						)}
-					</ui.column>
+					{heading("Drive", <ui.link label="Edit" onClick={() => goBud(b.id, b.name, false)} size="small" />)}
+					{rulesBox}
 					{heading("Ways in")}
-					<ui.column style={{ padding: "0 10", gap: 10 }}>
-						<ui.row gap="s2" align="center">
-							<ui.icon icon="at" tone="muted" size="sm" />
-							<ui.text size="small" style={line}>
-								@{b.name}
-								{b.outside ? " in threads, Flux and Ember" : " in threads"}
-							</ui.text>
-						</ui.row>
-						{ws.map((w) => (
-							<ui.row key={w.id} gap="s2" align="center">
-								<ui.icon icon="calendar" tone="muted" size="sm" />
-								<ui.text size="small" style={line}>
-									{when(w)}
-								</ui.text>
-							</ui.row>
-						))}
-						{b.hookKey ? (
-							<ui.row gap="s2" align="center">
-								<ui.icon icon="webhook" tone="muted" size="sm" />
-								<ui.text size="small">Webhook on</ui.text>
-							</ui.row>
-						) : null}
-					</ui.column>
+					{ways}
 				</ui.column>
 			</ui.column>
 		</ui.scroll>
@@ -188,7 +236,7 @@ function details(b: Bot, compact: boolean): Child {
 	return (
 		<ui.column style={{ gap: 2, paddingBottom: 6 }}>
 			{list.length ? (
-				list.slice(0, 6).map(memberRow)
+				list.slice(0, 6).map((m) => memberRow(m))
 			) : (
 				<ui.text size="small" tone="muted" style={{ padding: "6 10" }}>
 					No crew at work. It starts threads as it takes things on.
@@ -244,50 +292,61 @@ export function registerThread() {
 		title: "Bud",
 		icon: "bot",
 		group: "buds",
-		summary: ({ thread }): Child => {
+		summary: ({ thread, args }): Child => {
 			const b = botOfThread(thread);
 			if (b) {
-				const n = needsOf(b);
-				const count = n.questions.length + n.threads.filter((m) => m.id !== thread).length;
-				if (!count) {
-					// Its crew in a word, which opens its panel: a phone's only way to it.
-					const open = (crew.get(b.id) ?? []).filter((m) => !m.archived);
-					const working = open.filter((m) => m.status === "running" || m.status === "starting").length;
-					const words = working ? `${working} crew at work` : open.length ? `${open.length} crew` : "No crew at work";
+				// Its questions are in its thread, and its header says how it
+				// stands: here, only its crew's threads that need the user, and
+				// on a phone what its crew is at.
+				const count = needsOf(b).threads.filter((m) => m.id !== thread).length;
+				if (count) {
+					const words = count === 1 ? "Its crew needs you" : `${count} crew threads need you`;
 					return (
-						<ui.row align="center" gap="s1" style={{ height: 22 }}>
-							{working ? <ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} /> : null}
-							<ui.text size="caption" tone="muted" style={{ whiteSpace: "nowrap" }}>
+						<ui.pressable
+							label={words}
+							onClick={() => void ui.showPanel(thread, "bud")}
+							style={{
+								flexDirection: "row",
+								gap: 5,
+								alignItems: "center",
+								height: 22,
+								padding: "0 9 0 8",
+								borderRadius: "full",
+								backgroundColor: "amberSoft",
+								hover: { opacity: 0.85 },
+							}}
+						>
+							<ui.icon icon="alert-circle" size="sm" style={{ color: "amber" }} />
+							<ui.text size="caption" weight={600} style={{ color: "amber", whiteSpace: "nowrap" }}>
 								{words}
 							</ui.text>
-						</ui.row>
+						</ui.pressable>
 					);
 				}
-				const words = n.questions.length
-					? `${b.name} asked you something`
-					: count === 1
-						? "Its crew needs you"
-						: `${count} things need you`;
+				// Its crew at work, by name, each opening its thread, as Capy's live line.
+				const at = crewAtWork(b);
+				if (!at.length) return null;
+				const shown = at.slice(0, args?.compact === "1" ? 1 : 3);
 				return (
-					<ui.pressable
-						label={words}
-						onClick={() => (n.questions.length ? ui.navTo(NAV, "inbox", { title: "Inbox" }) : void ui.showPanel(thread, "bud"))}
-						style={{
-							flexDirection: "row",
-							gap: 5,
-							alignItems: "center",
-							height: 22,
-							padding: "0 9 0 8",
-							borderRadius: "full",
-							backgroundColor: "amberSoft",
-							hover: { opacity: 0.85 },
-						}}
-					>
-						<ui.icon icon="alert-circle" size="sm" style={{ color: "amber" }} />
-						<ui.text size="caption" weight={600} style={{ color: "amber", whiteSpace: "nowrap" }}>
-							{words}
+					<ui.row align="center" gap="s2" style={{ minWidth: 0, height: 24 }}>
+						{standingMark("accent")}
+						<ui.text tone="muted" style={{ flexShrink: 0 }}>
+							Crew
 						</ui.text>
-					</ui.pressable>
+						{shown.map((m, i) => (
+							<ui.row key={m.id} align="center" gap="s2" style={{ minWidth: 0, flexShrink: 1 }}>
+								{i ? (
+									<ui.text tone="muted" style={{ flexShrink: 0 }}>
+										·
+									</ui.text>
+								) : null}
+								<ui.link label={m.title} onClick={() => ui.openThread(m.id)} style={line} />
+							</ui.row>
+						))}
+						{at.length > shown.length ? (
+							<ui.text tone="muted" style={{ flexShrink: 0 }}>{`and ${at.length - shown.length} more`}</ui.text>
+						) : null}
+					</ui.row>
 				);
 			}
 			const boss = bossOf(thread);
@@ -305,26 +364,17 @@ export function registerThread() {
 				</ui.row>
 			);
 		},
-		badge: ({ thread }) => {
-			const b = botOfThread(thread);
-			return b && (crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting")) ? (
-				<ui.box label="Crew at work" style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} />
-			) : null;
-		},
+
 		// Open, below the row: its crew and rules, as its panel has them; a phone, which has no side panels, sees them here.
 		details: ({ thread, args }) => {
-			const b = botOfThread(thread) ?? bossOf(thread);
+			const b = bossOf(thread);
 			return b ? details(b, args?.compact === "1") : null;
 		},
 		action: ({ thread }) => {
 			const own = botOfThread(thread);
 			const b = own ?? bossOf(thread);
 			if (!b) return null;
-			return own ? (
-				<ui.iconButton icon="users" label="Show its crew" onClick={() => void ui.showPanel(thread, "bud")} />
-			) : (
-				<ui.iconButton icon="arrow-right" label={`Open ${b.name}`} onClick={() => openBud(b)} />
-			);
+			return own ? null : <ui.iconButton icon="arrow-right" label={`Open ${b.name}`} onClick={() => openBud(b)} />;
 		},
 	});
 
@@ -332,11 +382,12 @@ export function registerThread() {
 		id: "bud",
 		title: "Bud",
 		icon: "bot",
-		render: ({ thread }) => {
+		render: ({ thread, args }) => {
+			const compact = args?.compact === "1";
 			const b = botOfThread(thread);
-			if (b) return budPanel(b);
+			if (b) return budPanel(b, compact);
 			const boss = bossOf(thread);
-			if (boss) return budPanel(boss);
+			if (boss) return budPanel(boss, compact);
 			return (
 				<ui.column style={{ padding: 24, gap: 8, alignItems: "center" }}>
 					<ui.icon icon="bot" tone="muted" />

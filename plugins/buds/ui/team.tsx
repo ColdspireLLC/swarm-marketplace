@@ -2,8 +2,10 @@
 // each Bud as itself (its character in its mood, what it owns, what it's
 // doing and its crew at work). A phone stacks it: the questions a row to
 // swipe, the Buds a list.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
+	standingMark,
 	goBud,
 	pathFor,
 	crewOpen,
@@ -177,14 +179,9 @@ function crewLines(b: Bot): Child {
 		<ui.column gap="s1">
 			{list.map((m) => {
 				const s = standing(m);
-				const done = s.tone === "green" || s.tone === "muted";
 				return (
 					<ui.row key={m.id} align="center" gap="s2">
-						{s.tone === "accent" ? (
-							<ui.spinner tone="accent" style={{ width: 13, height: 13 }} />
-						) : (
-							<ui.icon icon={done ? "check-circle" : "alert-circle"} size="sm" style={{ color: done ? "green" : "amber" }} />
-						)}
+						{standingMark(s.tone)}
 						<ui.text size="small" tone="muted" style={{ ...line, flex: 1 }}>
 							{m.title}
 						</ui.text>
@@ -229,7 +226,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} size={52} mood={mood} />
+				<Face p={p} size={52} mood={mood} state={b ? stateOf(b) : undefined} />
 				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
 						{p.name}
@@ -238,7 +235,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 						{p.role ? String(p.role) : b ? "" : "Not started"}
 					</ui.text>
 				</ui.column>
-				{moodPill(mood)}
+				{moodPill(mood, b)}
 			</ui.row>
 			<ui.text maxLines={2} style={{ lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }}>
 				{b ? (s.tone === "muted" && b.area ? b.area : s.text) : "Give it an area to own and it starts its own thread."}
@@ -264,7 +261,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
 		<ui.pressable
 			key={String(p.id)}
 			label={`${p.name}: ${s.text}`}
-			onClick={() => goBud(String(p.id), p.name, true)}
+			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name, true))}
 			style={{
 				flexDirection: "row",
 				alignItems: "center",
@@ -276,7 +273,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.box style={{ position: "relative" }}>
-				<Face p={p} size={48} mood={mood} still={mood === "resting" || mood === "new"} />
+				<Face p={p} size={48} mood={mood} state={b ? stateOf(b) : undefined} still={mood === "resting" || mood === "new"} />
 			</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">

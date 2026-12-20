@@ -2,6 +2,7 @@
 // and notes, which it writes and the user edits), its crew, what wakes it,
 // how work reaches it, and its settings. A Bud not started yet shows how
 // to start it. A phone stacks it, its tabs a segmented control.
+import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
 	APPROVAL_NAMES,
@@ -26,6 +27,7 @@ import { inbox } from "../bot/inbox";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
 import {
+	standingMark,
 	Face,
 	accentAction,
 	age,
@@ -277,15 +279,7 @@ function aside(b: Bot, compact: boolean): Child {
 
 function crewRow(m: Member, compact: boolean): Child {
 	const s = standing(m);
-	const icon: Child =
-		s.tone === "accent" ? (
-			<ui.spinner tone="accent" style={{ width: 16, height: 16 }} />
-		) : (
-			<ui.icon
-				icon={s.tone === "amber" ? "alert-circle" : s.tone === "red" ? "alert" : "check-circle"}
-				style={{ color: s.tone === "muted" ? "text3" : s.tone }}
-			/>
-		);
+	const icon: Child = standingMark(s.tone);
 	return (
 		<ui.pressable
 			key={m.id}
@@ -579,7 +573,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	if (compact)
 		return (
 			<ui.column style={{ alignItems: "center", gap: 6, paddingTop: 8 }}>
-				<Face p={p} size={96} mood={mood} />
+				<Face p={p} size={96} mood={mood} state={b ? stateOf(b) : undefined} />
 				<ui.text weight={600} style={{ fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }}>
 					{p.name}
 				</ui.text>
@@ -598,14 +592,14 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 		);
 	return (
 		<ui.row align="center" gap="s5">
-			<Face p={p} size={88} mood={mood} />
+			<Face p={p} size={88} mood={mood} state={b ? stateOf(b) : undefined} />
 			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
 				<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
 					{p.name}
 				</ui.text>
 				<ui.row align="center" gap="s2">
 					<ui.text tone="muted">{sub}</ui.text>
-					{moodPill(mood)}
+					{moodPill(mood, b)}
 				</ui.row>
 				{b && s.tone !== "muted" ? (
 					<ui.text size="small" style={{ ...line, color: s.tone === "amber" ? "amber" : "text2" }}>

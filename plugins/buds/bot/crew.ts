@@ -34,6 +34,9 @@ export const own = ui.store(new Map<string, Member | null>(), { shallow: true })
 export const hook = ui.store({ heard: false, missing: false });
 const turnsAtStart = new Map<string, number>();
 
+/** Told a request of a bot's crew merged, by the bot's id. */
+export const mergeListeners: Array<(bot: string) => void> = [];
+
 /** Told after a read changed what a bot's threads are doing: the sidebar's rows and badges follow it. */
 export const crewListeners: Array<() => void> = [];
 
@@ -59,19 +62,31 @@ const slim = (t: ThreadInfo): Member => ({
 const same = (a: Member[] | undefined, b: Member[]) =>
 	!!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 
-/** Reads each bot of project's threads again, and keeps what changed. */
-async function read(project: string) {
+/**
+ * Reads every bot's threads again, and keeps what changed: its own, in a
+ * folder of its own, and its crew, in whichever projects they work in,
+ * from one listing of the threads, the hidden ones with them.
+ */
+async function read() {
 	let list: ThreadInfo[];
 	try {
-		list = await call("Threads", { project });
+		list = await call("Threads", {});
 	} catch (e) {
-		console.error(`Buds: couldn't read ${project}'s threads: ${e instanceof Error ? e.message : e}`);
+		console.error(`Buds: couldn't read the threads: ${e instanceof Error ? e.message : e}`);
 		return;
 	}
+	const byId = new Map(list.map((t) => [t.id, t]));
+	const kids = new Map<string, ThreadInfo[]>();
+	for (const t of list)
+		if (t.parent) {
+			const k = kids.get(t.parent);
+			if (k) k.push(t);
+			else kids.set(t.parent, [t]);
+		}
 	let moved = false;
 	for (const b of bots.values()) {
-		if (b.project !== project) continue;
-		const mine = list.find((t) => t.id === b.thread);
+		if (!b.thread) continue;
+		const mine = byId.get(b.thread);
 		if (mine) {
 			if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
 			else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)!) hook.missing = true;
@@ -79,7 +94,7 @@ async function read(project: string) {
 		const m = mine ? slim(mine) : null;
 		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) (moved = true), own.set(b.id, m);
 		known.set(b.thread, b.id);
-		const members = list.filter((t) => t.parent === b.thread);
+		const members = kids.get(b.thread) ?? [];
 		const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
 		const done = members
 			.filter((t) => t.archived)
@@ -87,43 +102,43 @@ async function read(project: string) {
 			.slice(0, KEEP_ARCHIVED);
 		const next = [...open, ...done].map(slim);
 		for (const m of next) known.set(m.id, b.id);
+		// A request of its crew's merged since it was last read.
+		const had = crew.get(b.id);
+		if (had && next.some((m) => m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")))
+			mergeListeners.forEach((f) => f(b.id));
 		if (!same(crew.get(b.id), next)) (moved = true), crew.set(b.id, next);
 	}
 	if (moved) crewListeners.forEach((f) => f());
 }
 
-const due = new Map<string, number>();
-/** Reads project's threads again in a moment: what changes together is read once. */
-export function refreshProject(project: string, wait = 400) {
-	if (!project || due.has(project)) return;
-	due.set(
-		project,
-		setTimeout(() => {
-			due.delete(project);
-			void read(project);
-		}, wait),
-	);
+let due: number | undefined;
+/** Reads the threads again in a moment: what changes together is read once. */
+function soon(wait = 400) {
+	if (due !== undefined) return;
+	due = setTimeout(() => {
+		due = undefined;
+		void read();
+	}, wait);
 }
 
-export function refreshBot(b: Bot, wait = 400) {
-	refreshProject(b.project, wait);
+export function refreshBot(_b: Bot, wait = 400) {
+	soon(wait);
 }
 
 export function refreshAll(wait = 0) {
-	for (const p of new Set([...bots.values()].map((b) => b.project))) refreshProject(p, wait);
+	if (bots.size) soon(wait);
 }
 
 /** Reads now, for a command that answers with what's there. */
-export async function readNow(b: Bot) {
-	const t = due.get(b.project);
-	if (t !== undefined) clearTimeout(t), due.delete(b.project);
-	await read(b.project);
+export async function readNow(_b: Bot) {
+	if (due !== undefined) clearTimeout(due), (due = undefined);
+	await read();
 }
 
 /** The bot a thread we follow belongs to, its own or of its crew. */
 export const botIdOf = (thread: string) => known.get(thread);
 
-/** A thread a bot of ours changed, or may have: read its bot's project again. */
+/** A thread a bot of ours changed, or may have: read the threads again. */
 export function touched(thread: string | undefined) {
 	if (!thread) return;
 	const id = known.get(thread);

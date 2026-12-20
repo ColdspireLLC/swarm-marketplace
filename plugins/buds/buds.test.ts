@@ -52,7 +52,8 @@ test("a reply's summary and what's kept of a profile for drawing", () => {
 	expect(JSON.stringify(shown)).toBe('{"name":"Maple"}');
 });
 
-// A Bud is a thread of its own, in its own worktree, told who it is (with
+// A Bud is a thread of its own, out of the sidebar in a folder of its own
+// (no project, no worktree), told who it is (with
 // what it owns and its profile's voice) and its drive as its messages go:
 // whole as the drive changes and every few messages, a line and its
 // crew's state between. Only it, or the user, changes its drive.
@@ -61,9 +62,10 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(made.stdout).toMatch(/^Made Fig \(bud-[a-z0-9]+\): its thread is \S+\.\n$/);
 	const b = await bud(t, "Fig");
 	const info = await t.call("ThreadInfo", { thread: b.thread });
-	expect([info.title, info.worktree, b.approval, b.role, b.area, b.webhook]).toEqual([
+	expect([info.title, info.hidden, !!info.worktree, b.approval, b.role, b.area, b.webhook]).toEqual([
 		"Fig",
 		true,
+		false,
 		"auto",
 		"Triage",
 		"The bug reports.",
@@ -137,11 +139,12 @@ test("a Bud's crew", async (t) => {
 	);
 	expect(await reply(t, b.thread, "say status")).toContain(`- ${worker.id} "`);
 
-	// Its page shows it on its crew.
+	// Its row opens its thread, drawn as Atlas's, in Buds; its panel shows it on its crew.
 	const w = await t.window();
 	await w.click("Buds");
 	await w.click("Atlas");
-	await w.click("Crew");
+	await w.see("· Feature lead in project");
+	await w.click("Show Atlas's panel");
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 
@@ -185,17 +188,17 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.run("profile", "Helper", "--name", "Hawk", "--role", "Review")).stdout).toBe("Hawk, Review.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).title).toBe("Hawk");
 
-	// A thread of the user's made a Bud: its conversation stays, and it's told it's a Bud now.
+	// A thread of the user's made a Bud: a Bud of its own thread, told of it, with it on its crew.
 	const old = await t.thread("say I was QA.", { approval: "auto" });
 	await old.idle();
 	expect((await t.runIn(agent, "promote", old.id)).stderr).toContain("Only the user");
-	expect((await t.run("promote", old.id, "--name", "QA", "--role", "QA agent", "--persona", "review")).stdout).toBe(
-		`QA is a Bud now: its thread is ${old.id}.\n`,
-	);
+	const promoted = (await t.run("promote", old.id, "--name", "QA", "--role", "QA agent", "--persona", "review")).stdout;
 	const qa = await bud(t, "QA");
-	expect([qa.thread, qa.role, qa.rules.includes("Review for bugs first")]).toEqual([old.id, "QA agent", true]);
-	await t.until(async () => ((await textOf(t, old.id)).includes("You're a Bud now, called QA") ? true : null), {
-		what: "QA told it's a Bud",
+	expect(promoted).toBe(`QA is a Bud now: its thread is ${qa.thread}.\n`);
+	expect([qa.thread !== old.id, qa.role, qa.rules.includes("Review for bugs first")]).toEqual([true, "QA agent", true]);
+	expect((await old.info()).parent).toBe(qa.thread);
+	await t.until(async () => ((await textOf(t, qa.thread)).includes(`You were made from my thread ${old.id}`) ? true : null), {
+		what: "QA told of the thread it was made from",
 	});
 	await t.run("delete", "QA", "--yes");
 
@@ -233,7 +236,7 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 				"Wait",
 			)
 		).stdout,
-	).toContain("Asked.");
+	).toContain("Asked: it shows in your thread");
 	expect((await bud(t, "Pip")).questions.map((q) => q.options)).toEqual([["Merge", "Wait"]]);
 	expect((await t.notifications()).some((n) => n.text.startsWith("Pip asks:"))).toBe(true);
 
@@ -245,10 +248,10 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.screenshot("buds-team-dark", { delay: 300 });
 	await w.dark(false);
 	await w.click("Merge");
-	await t.until(async () => ((await textOf(t, b.thread)).includes('the user answered your question "!1391') ? true : null), {
+	// Said as the user's reply, in the user's words: its agent is told what it answers with it.
+	await t.until(async () => ((await textOf(t, b.thread)).split("\n").includes("Merge") ? true : null), {
 		what: "Pip told the answer",
 	});
-	expect(await textOf(t, b.thread)).toContain("Merge");
 	await w.gone("!1391 is green and reviewed. Merge it into main?");
 	expect((await bud(t, "Pip")).questions).toEqual([]);
 
@@ -267,6 +270,40 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.type("release/0.11");
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("release/0.11") ? true : null), { what: "the typed answer told" });
+
+	// In its own thread, which its row opens: the question where it asked it, answered there.
+	await t.runIn(
+		b.thread,
+		"ask",
+		"--question",
+		"Ship the hotfix now?",
+		"--context",
+		"It's green on main and the release line.",
+		"--option",
+		"Ship",
+		"--option",
+		"Hold",
+	);
+	await w.click("Pip");
+	await w.see("Ship the hotfix now?");
+	await w.screenshot("buds-thread", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-thread-dark", { delay: 300 });
+	await w.dark(false);
+	await w.click("Ship");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
+	// What the user writes to it while it asks answers it too; what another thread tells it doesn't.
+	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?");
+	await w.see("Tag it as 0.11.1?");
+	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
+	await idle(t, b.thread);
+	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Tag it as 0.11.1?"]);
+	await w.click("Message");
+	await w.type("Yes, 0.11.1.");
+	await w.key("Enter");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the typed reply answered it" });
+	await w.resize(390, 844);
+	await w.screenshot("buds-thread-phone", { delay: 600 });
 });
 
 // Made on the page: a persona to start from, Create, and its page shows
@@ -326,6 +363,19 @@ test("a Bud wakes on its schedule", async (t) => {
 	const b = await bud(t, "Maple");
 	await idle(t, b.thread);
 	const clock = await t.clock();
+	// What it's doing follows its thread: done a while after a turn, then idle.
+	const doing = async () => JSON.parse((await t.run("show", "Maple", "--json")).stdout).doing;
+	expect(await doing()).toBe("Done");
+	await clock.advance(100_000);
+	expect(await doing()).toBe("Idle");
+	// Written to by another thread's agent, not the user: surprised a moment.
+	const other = await t.thread("say Here.");
+	await other.idle();
+	await t.runIn(other.id, "tell", "Maple", "say Noted.");
+	await t.until(async () => ((await doing()) === "Surprised" ? true : null), { what: "Maple surprised" });
+	await clock.advance(6_000);
+	await idle(t, b.thread);
+	expect(await doing()).not.toBe("Surprised");
 	const at = new Date(clock.now() + 2 * 60_000);
 	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(

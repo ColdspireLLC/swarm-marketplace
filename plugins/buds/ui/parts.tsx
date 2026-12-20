@@ -8,6 +8,7 @@ import { crew, needsYou, own, standing, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
+import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
 import { read, type Profile } from "../team";
 
 export const NAV = "buds";
@@ -24,6 +25,8 @@ export const PHONE_PATHS: { [path: string]: string } = { bud: "b", inbox: "in", 
 export const VIEW_OF: { [alias: string]: string } = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
 export function pathFor(view: string, id: string | undefined, compact: boolean): string {
 	const v = compact ? (PHONE_PATHS[view] ?? view) : view;
+	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
+	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
 	return id ? `${v}/${id}` : v;
 }
 /** Opens a Bud's page. */
@@ -136,11 +139,18 @@ export function statusLine(b: Bot | undefined, p?: Profile): { text: string; ton
 	const working = crewAtWork(b);
 	if (working.length)
 		return { text: working.length === 1 ? working[0]!.title : `${working.length} crew at work · ${working[0]!.title}`, tone: "accent" };
-	if (o && (o.status === "running" || o.status === "starting")) return { text: "Thinking", tone: "accent" };
+	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
+	const state = stateOf(b);
+	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
+	if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
+		return {
+			text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
+			tone: "muted",
+		};
 	const wake = nextWake(b.id);
 	if (wake) return { text: wakeWords(wake), tone: "muted" };
 	void p;
-	return { text: "Resting", tone: "muted" };
+	return { text: STATE_NAMES[state]!, tone: "muted" };
 }
 
 // Pieces.
@@ -148,9 +158,10 @@ export function statusLine(b: Bot | undefined, p?: Profile): { text: string; ton
 export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
 /** The Bud's character in its mood: animated where it's large, a still where it's small. */
-export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean }) {
+export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean; state?: number }) {
 	const mood = props.mood ?? "resting";
-	const pose = poseOf(mood);
+	// What it's doing, as its character shows it (doing.ts), where it's started; else its mood's.
+	const pose = props.state ?? poseOf(mood);
 	const dim = mood === "resting" || mood === "new";
 	return (
 		<ui.box style={{ width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }}>
@@ -180,7 +191,17 @@ export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" 
 	);
 }
 
-export function moodPill(m: Mood): Child {
+export function moodPill(m: Mood, b?: Bot): Child {
+	// A started Bud's, in its state's words, as its thread's header says them (doing.ts).
+	if (b && m !== "needs" && m !== "gone") {
+		const s = stateOf(b);
+		if (s === STATE.done || s === STATE.relieved || s === STATE.excited) return pill("Done", "green", "check");
+		if (s === STATE.curious) return pill("Watching its crew", "accent");
+		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
+		if (s === STATE.error) return pill("Error", "red", "alert");
+		if (s === STATE.waiting) return pill("Needs you", "amber");
+		return pill(STATE_NAMES[s]!, "accent");
+	}
 	return m === "needs"
 		? pill("Needs you", "amber")
 		: m === "working"
@@ -244,4 +265,21 @@ export function roster(): { p: Profile; b?: Bot; mood: Mood }[] {
 
 function profilesWithBots(): { p: Profile; b?: Bot }[] {
 	return read().profiles.map((p) => ({ p, b: bots.get(sid(p)) }));
+}
+
+/** How a crew thread stands, as a mark: Swarm's spinner at work, a check done, an alert waiting on the user or failed; in an icon's box, the same everywhere. */
+export function standingMark(tone: "accent" | "amber" | "red" | "green" | "muted"): Child {
+	return (
+		<ui.box style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+			{tone === "accent" ? (
+				<ui.spinner tone="accent" />
+			) : (
+				<ui.icon
+					icon={tone === "amber" ? "alert-circle" : tone === "red" ? "alert" : "check-circle"}
+					size="sm"
+					style={{ color: tone === "amber" ? "amber" : tone === "red" ? "red" : "green" }}
+				/>
+			)}
+		</ui.box>
+	);
 }

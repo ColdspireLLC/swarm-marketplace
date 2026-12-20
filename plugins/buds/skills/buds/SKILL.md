@@ -49,9 +49,12 @@ after telling it, don't wait or poll.
 ## Making one
 
 `swarm buds create` adds its character to the team and starts its thread
-at once, in its own worktree, told what it owns (`--owns`, or its
-persona's). Made from a thread, it's that thread's project's, and may do
-no more without asking than you may (`--approval` lowers it). A Bud, or a
+at once, told what it owns (`--owns`, or its persona's). Its thread is
+in a folder of its own, out of the sidebar (Buds shows it, drawn as the
+Bud's), and so are its crew's; `--project` is the project its area is
+in, which its crew works in. Made from a thread, it's that thread's
+project's, and may do no more without asking than you may (`--approval`
+lowers it). A Bud, or a
 thread on a Bud's crew, can't make Buds. Starting a Bud that has no
 thread, making a Bud of one of the user's threads (`promote`), giving a Bud one of the user's threads (`adopt`), its name and
 role (`profile`), its look, its webhook, and ending it (`demote`,
@@ -68,16 +71,18 @@ You're told who you are, your drive and your crew's state as your
 messages come. Beyond that:
 
 - Plan in your notes first, in pieces of one merge request each. Then
-  start a crew thread per piece: `swarm thread spawn --worktree --title
-  "…" --prompt-file brief.md` (`--base BRANCH` to build on another's
-  branch). A brief stands alone.
+  start a crew thread per piece in your project: `swarm thread spawn
+  --project P --worktree --title "…" --prompt-file brief.md` (`--base
+  BRANCH` to build on another's branch). A brief stands alone. You work
+  from a folder of your own: read the project's code at its path.
 - After starting crew, end your turn: you're woken as each finishes.
   At most 8 at work at once; archive the ones that are done.
 - Review each one's diff and checks before telling the user it's ready.
   Send it back with `swarm thread tell ID "…"`.
 - When you need the user to decide, `swarm buds ask` with two to four
-  short options, then end your turn: they answer from Buds' Team page or
-  Inbox, on any of their devices, and the answer comes as a message.
+  short options, then end your turn: the question shows in your thread,
+  where you asked it, and on Buds' Team page and Inbox, on any of their
+  devices; the answer comes as a message, told as the answer.
 - When the user tells you how to work, put it in your rules at once
   (`swarm buds rules --append "…"`), and keep your notes current as the
   plan moves. Keep both short: what to do, not a log of what was done.
