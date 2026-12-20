@@ -509,14 +509,14 @@
     {
       "id": "buds",
       "displayName": "Buds",
-      "description": "Build a team of animated agents, split work across Swarm threads and bring their replies together in one recap.",
+      "description": "Animated agents you name and keep: each Bud owns an area of a project, runs threads of its own (its crew) for the work, remembers how you want things done, and asks you when it needs a call. Chat with one, @-mention it from any thread or from Flux and Ember, wake it on a schedule or from a webhook.",
       "icon": "plugins/buds/icon.svg",
       "tags": [
         "agents",
-        "teammates",
+        "bots",
         "avatars",
-        "worktrees",
-        "routines"
+        "crew",
+        "schedules"
       ],
       "author": "Coldspire",
       "overview": "plugins/buds/PLUGIN_OVERVIEW.md",
@@ -524,18 +524,19 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/buds",
-          "range": "^0.12.3",
+          "range": "^0.13.0",
           "tagPrefix": "buds/"
         }
       },
       "adds": [
         "App page",
-        "Command line",
         "Side panel",
-        "Sidebar footer",
+        "Composer status",
+        "Thread menu",
         "Mentions",
-        "Agent tools",
-        "Agent skills"
+        "Command line",
+        "Agent skill",
+        "Flux and Ember"
       ],
       "permissions": {
         "storage": true,
@@ -543,13 +544,21 @@
           "read",
           "threads"
         ],
-        "mentions": true,
-        "required": [
-          "storage"
-        ],
         "threads": true,
+        "mentions": true,
+        "http": true,
+        "publicHttp": true,
+        "rpcTo": [
+          "flux"
+        ],
         "network": [
-          "slack.com"
+          "*"
+        ],
+        "required": [
+          "storage",
+          "api:read",
+          "api:threads",
+          "threads"
         ]
       }
     }
