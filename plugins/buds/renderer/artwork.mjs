@@ -2,7 +2,7 @@
 // frame to bake transparent layers. The native plugin loads the PNGs.
 import fs from "node:fs";
 import { chromium } from "playwright-core";
-import { portrait } from "../art.js";
+import { naturalMouth, portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
@@ -76,7 +76,8 @@ try {
 						else (rig ? window.motion : window.draw)(c, p);
 						return c.toDataURL().split(",")[1];
 					},
-					{ part, p, rig },
+					// Leave the mouth out of the animated face texture only.
+					{ part, p: rig && part === "face" && naturalMouth(p) ? { ...p, mouth: "None" } : p, rig },
 				);
 				const filename = "artwork/" + (name.startsWith("tile") ? p.shape : name) + (rig ? "-motion-" : "-") + part + ".png";
 				fs.writeFileSync(filename, Buffer.from(png, "base64"));

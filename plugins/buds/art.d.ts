@@ -19,3 +19,4 @@ export const book: {
 	spread: string;
 	sheets: { key: string; svg: string; show: number; hide: number; start?: number }[];
 };
+export function naturalMouth(p: Profile): boolean;
