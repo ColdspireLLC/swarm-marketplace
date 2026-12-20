@@ -1,8 +1,7 @@
 import { ui, type Child, type Style } from "swarm";
 import { templates, duplicate, without, read, write, type Team, type Profile } from "./team";
-import { setApproval, editsAllowed } from "./bindings";
 import { enhancedUI, avatar, thumbnail } from "./avatar";
-import { go, page, options, session, compose, run, sid, accentAction } from "./workspace";
+import { page, run, sid, accentAction, session } from "./ui/parts";
 import rules from "./rules.txt";
 import presets from "./presets.txt";
 import seasonal from "./seasonal.txt";
@@ -134,7 +133,7 @@ function closeStudio(cancel: boolean) {
 	editing.snapshot = undefined;
 	editing.embedded = false;
 }
-export function openStudio(t: Team, id: string, keepDraft = false, tab: "Appearance" | "Preferences" = "Appearance") {
+export function openStudio(t: Team, id: string, keepDraft = false, tab: "Appearance" | "Profile" | "Behavior" = "Appearance") {
 	const p = t.profiles.find((q) => q.id === id);
 	if (!keepDraft) init(t, p);
 	editing.embedded = keepDraft;
@@ -176,7 +175,7 @@ export function customize(
 ) {
 	const studio = surface === "studio";
 	const original = t.profiles.find((p) => p.id === id);
-	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>);
+	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>, compact);
 	const e = editing.editor;
 	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
@@ -193,7 +192,6 @@ export function customize(
 		}
 		changed(saved);
 		e.id = "";
-		if (!studio || !profiles.length) go(t.profiles.length && profiles.length ? "team" : "new", "Buds", true);
 	}
 	function save() {
 		return run(async () => {
@@ -212,23 +210,6 @@ export function customize(
 			commit(original ? t.profiles.map((q) => (q.id === id ? p : q)) : [...t.profiles, p]);
 		});
 	}
-	if (surface === "header")
-		return (
-			<ui.row align="center" gap="s2">
-				{compact ? null : (
-					<ui.button
-						kind="ghost"
-						onClick={() => {
-							e.id = "";
-							go(t.profiles.length ? "team" : "new", "Buds", true);
-						}}
-					>
-						Cancel
-					</ui.button>
-				)}
-				{accentAction("Save changes", save, session.pending || e.rev !== t.revision, undefined, true)}
-			</ui.row>
-		);
 	const input = (k: string, title: string, multi = false) => (
 		<ui.column gap="s2" key={k}>
 			<ui.text weight={550}>{title}</ui.text>
@@ -925,60 +906,7 @@ export function customize(
 						{input("rules", "Working rules", true)}
 						{input("tools", "Preferred tools")}
 						{input("memory", "Private memory", true)}
-						<ui.text tone="muted">Future sessions with this Bud can use these notes across projects.</ui.text>
-						{toggle("plan", "Planning skill")}
-						{toggle("review", "Review skill")}
-						{toggle("signal", "Show activity")}
-						{toggle("consult", "Consult partner")}
-						<ui.select
-							label="Partner"
-							options={[{ value: "", label: "No partner" }, ...options(t.profiles.filter((v) => v.id !== id))]}
-							value={String(p.partner || "")}
-							onChange={(v) => {
-								p.partner = v;
-							}}
-						/>
-					</>
-				);
-			case "Preferences":
-				return (
-					<>
-						<ui.text weight={600}>Provider for new threads</ui.text>
-						<ui.select
-							label="Provider"
-							kind="field"
-							options={[{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
-							value={String(p.provider || "")}
-							onChange={(v) => {
-								p.provider = v;
-								p.model = "";
-							}}
-						/>
-						{input("model", "Model override")}
-						{pick("checkin", "Check-in days")}
-						{input("at", "Local time (HH:mm)")}
-						<ui.text tone="muted">Changing the schedule clears the current routine. Set the task in Routines after saving.</ui.text>
-						{original ? (
-							<ui.toggle
-								label="Allow edits for new individual threads"
-								checked={editsAllowed(original)}
-								onChange={(v) =>
-									run(async () => {
-										if (
-											v &&
-											!(await ui.confirm({
-												title: "Allow edits for " + original.name + "?",
-												text: "New individual threads can edit without asking in any project. This permission takes effect immediately.",
-												action: "Allow edits",
-												danger: true,
-											}))
-										)
-											return;
-										if (read().profiles.some((q) => q.id === id)) setApproval(original, v ? "edits" : "ask");
-									})
-								}
-							/>
-						) : null}
+						<ui.text tone="muted">Its thread is given these as its messages go, with its drive.</ui.text>
 					</>
 				);
 			default:
@@ -990,258 +918,11 @@ export function customize(
 						<ui.button kind="secondary" onClick={() => init(t, original, template)}>
 							Reset changes
 						</ui.button>
-						{original ? (
-							<>
-								<ui.divider />
-								<ui.row gap="s2" wrap>
-									<ui.button
-										icon="message"
-										kind="secondary"
-										onClick={() => {
-											closeStudio(false);
-											ui.hideOverlay("studio");
-											compose([id]);
-										}}
-									>
-										Message
-									</ui.button>
-									<ui.button
-										icon="copy"
-										disabled={t.profiles.length >= 24}
-										onClick={() =>
-											run(async () => {
-												commit(duplicate(t, p));
-											})
-										}
-									>
-										Duplicate
-									</ui.button>
-									<ui.spacer />
-									<ui.button
-										kind="danger"
-
-										onClick={() =>
-											run(async () => {
-												if (
-													await ui.confirm({
-														title: "Remove " + original.name + "?",
-														text: "This clears the Bud’s assignments, routine and notes. Existing threads remain available in Swarm.",
-														action: "Remove",
-														danger: true,
-													})
-												)
-													commit(without(t, id));
-											})
-										}
-									>
-										Remove
-									</ui.button>
-								</ui.row>
-							</>
-						) : null}
 					</>
 				);
 		}
 	}
 
-	if (!studio) {
-		const customizeLook = () => openStudio(t, id, true);
-		function setting(title: string, text: string, icon: import("swarm").IconName, action: string, click: () => void) {
-			return (
-				<ui.pressable
-					label={title}
-					onClick={click}
-					style={{ width: "100%", padding: 6, borderRadius: "button", hover: { backgroundColor: "hover" } }}
-				>
-					<ui.row gap="s4" align="center" style={{ width: "100%", minHeight: 44 }}>
-						<ui.icon icon={icon} tone="muted" />
-						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
-							<ui.text weight={550} style={{ fontSize: 14 }}>
-								{title}
-							</ui.text>
-							<ui.text tone="muted">{text}</ui.text>
-						</ui.column>
-						<ui.box
-							style={{
-								borderWidth: 1,
-								borderColor: "border",
-								borderRadius: "button",
-								padding: 7,
-								paddingLeft: 12,
-								paddingRight: 12,
-								media: [{ maxWidth: 490, style: { display: "none" } }],
-							}}
-						>
-							<ui.text weight={500}>{action}</ui.text>
-						</ui.box>
-					</ui.row>
-				</ui.pressable>
-			);
-		}
-		return page(
-			<ui.box
-				style={{
-					flexDirection: compact ? "column" : "row",
-					gap: 40,
-					paddingTop: compact ? 0 : 18,
-					media: [{ maxWidth: 780, style: { flexDirection: "column" } }],
-				}}
-			>
-				<ui.column
-					gap="s4"
-					style={{
-						flex: compact ? undefined : 1,
-						gap: compact ? 12 : 16,
-						minWidth: 0,
-						media: [{ maxWidth: 780, style: { flex: "none" } }],
-					}}
-				>
-					<ui.row gap="s3" align="center">
-						<ui.pressable label="Customize appearance" onClick={customizeLook}>
-							{avatar(p, 98)}
-						</ui.pressable>
-						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
-							<ui.text style={{ fontSize: 23 }} weight={650} maxLines={1}>
-								{p.name || "New Bud"}
-							</ui.text>
-							<ui.text tone="muted" maxLines={1}>
-								{String(p.role || "Choose a role")}
-							</ui.text>
-						</ui.column>
-						{original ? (
-							<ui.button kind="secondary" icon="message" onClick={() => compose([id])}>
-								Message
-							</ui.button>
-						) : (
-							<ui.menu label="Templates" kind="secondary">
-								{templates.map((q, i) => (
-									<ui.item
-										key={i}
-										label={String(q.role)}
-										detail={q.name}
-										onClick={async () => {
-											if (
-												JSON.stringify(initial(template)) !== JSON.stringify(p) &&
-												!(await ui.confirm({
-													title: "Use the " + q.name + " template?",
-													text: "This will replace your unsaved draft.",
-													action: "Use template",
-												}))
-											)
-												return;
-											e.id = "";
-											go("add/" + i, "Add Bud", true);
-										}}
-									/>
-								))}
-							</ui.menu>
-						)}
-					</ui.row>
-					<ui.box
-						style={{
-							display: "grid",
-							gridTemplateColumns: compact ? 1 : 2,
-							gap: 12,
-							media: [{ maxWidth: 540, style: { gridTemplateColumns: 1 } }],
-						}}
-					>
-						{input("name", "Name")}
-						{input("role", "Role")}
-					</ui.box>
-					{input("instructions", "Instructions", true)}
-					<ui.text weight={650} style={{ fontSize: 17 }}>
-						{p.name ? "How " + p.name + " works" : "How this Bud works"}
-					</ui.text>
-					<ui.row align="center" gap="s2">
-						<ui.icon icon="bot" tone="muted" />
-						<ui.column gap="s1" style={{ flex: 1, minWidth: 0 }}>
-							<ui.text weight={550} style={{ fontSize: 14 }}>
-								Agent
-							</ui.text>
-							<ui.text tone="muted">The provider and model this Bud uses.</ui.text>
-						</ui.column>
-						<ui.select
-							label="Agent provider"
-							kind="field"
-							style={{ maxWidth: "45%" }}
-							options={[{ value: "", label: "Project default" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
-							value={String(p.provider || "")}
-							onChange={(v) => {
-								p.provider = v;
-								p.model = "";
-							}}
-						/>
-					</ui.row>
-					<ui.divider />
-					{setting(
-						"Model and permissions",
-						String(p.model || "Project default") + " · " + (original && editsAllowed(original) ? "Edits allowed" : "Ask first"),
-						"sliders",
-						"Preferences",
-						() => {
-							customizeLook();
-							openTab("Preferences");
-						},
-					)}
-					<ui.divider />
-					{setting("Appearance", "Edit the character, wardrobe and motion.", "pencil", "Customize", customizeLook)}
-					<ui.divider />
-					{setting("Behavior", "Tone, working rules and partner preferences.", "brain", "Behavior", () => {
-						customizeLook();
-						openTab("Behavior");
-					})}
-					<ui.divider />
-					{setting("External actions", "Posting and account access are controlled by Swarm.", "shield", "Tools and access", () =>
-						go("access"),
-					)}
-					{e.rev !== t.revision ? <ui.button onClick={() => init(t, original, template)}>Reload changed profile</ui.button> : null}
-				</ui.column>
-				<ui.column
-					gap="s4"
-					style={{
-						width: compact ? "100%" : 294,
-						padding: 18,
-						gap: 16,
-
-						media: [{ maxWidth: 780, style: { width: "100%" } }],
-					}}
-				>
-					{compact ? null : (
-						<ui.box
-							style={{
-								position: "absolute",
-								left: 0,
-								top: 0,
-								height: "100%",
-								width: 1,
-								backgroundColor: "border",
-								media: [{ maxWidth: 780, style: { display: "none" } }],
-							}}
-						/>
-					)}
-					<ui.text weight={600}>Workspace</ui.text>
-					<ui.text tone="muted">{session.projects.find((q) => q.id === session.project)?.name || "All projects"}</ui.text>
-					<ui.divider />
-					<ui.text weight={600}>Buds tools and skills</ui.text>
-					{toggle("plan", "Planner")}
-					{toggle("review", "Reviewer")}
-					{toggle("signal", "Activity signals")}
-					{toggle("consult", "Consult partner")}
-					<ui.divider />
-					<ui.text weight={600} style={{ fontSize: 16 }}>
-						Memory
-					</ui.text>
-					{input("memory", "Private notes", true)}
-					{original ? (
-						<ui.button kind="ghost" onClick={() => go("memory")}>
-							View team memory
-						</ui.button>
-					) : null}
-				</ui.column>
-			</ui.box>,
-			1030,
-		);
-	}
 	const tab = (name: string) => (
 		<ui.button
 			icon={name === "Edit look" || name === "Gallery" ? "pencil" : undefined}
@@ -1447,7 +1128,7 @@ export function customize(
 										</ui.text>
 									</ui.pressable>
 								))
-							: ["Profile", "Behavior", "Preferences", "Motion", "Wardrobe"].map((name) => (
+							: ["Profile", "Behavior", "Motion", "Wardrobe"].map((name) => (
 									<ui.pressable
 										label={name}
 										key={name}

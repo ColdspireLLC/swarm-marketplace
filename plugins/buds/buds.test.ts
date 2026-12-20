@@ -1,637 +1,445 @@
-import { checkSlackToken, postDraft } from "./posting";
-import { test, expect, type T } from "swarm/test";
+import { expect, test } from "swarm/test";
+import { visualTeam } from "./activity";
+import { clip, summary } from "./bot/text";
 
-import { mentions, proposedTasks, due, face, toolKind, visualTeam } from "./activity";
+type T = Parameters<Parameters<typeof test>[1]>[0];
 
-async function seedTeam(t: T) {
-	const profiles = JSON.parse((await t.run("templates")).stdout);
-	expect((await t.run("save", "--team", JSON.stringify({ revision: 0, profiles }))).code).toBe(0);
+/** The demo agent says what follows "say ", and a message's context comes after it: a reply shows what the agent was told. */
+async function reply(t: T, thread: string, text: string): Promise<string> {
+	const before = (await t.call("ThreadInfo", { thread })).turns;
+	await t.call("Tell", { thread, text });
+	const said = await t.until(
+		async () => {
+			const i = await t.call("ThreadInfo", { thread });
+			return i.turns > before && i.status === "idle" ? (i.lastReply ?? "") : null;
+		},
+		{ what: `${thread}'s reply to ${text}` },
+	);
+	return said ?? "";
 }
 
-test("Companions use thread status and tool kinds without showing private instructions", () => {
-	expect(face({ status: "running" }, true, "typing")[1]).toBe("Writing a reply");
-	expect(face({ status: "running" }, false)[0]).toBe(2);
-	expect(face({ status: "running", lastStop: "error" }, false, "edit")[0]).toBe(5);
-	expect(face({ status: "running" }, false, "fetch")[0]).toBe(4);
-	expect(face({ status: "waiting", waiting: "question" }, true, "execute")[0]).toBe(6);
-	expect(face({ status: "idle", lastStop: "cancelled" }, true)[0]).toBe(0);
-	expect(face({ status: "idle", lastStop: "end_turn" }, true)[0]).toBe(3);
-	expect(face({ status: "idle", lastStop: "end_turn" }, false)[0]).toBe(0);
-	expect(face({ status: "waiting", waiting: "permission" }, true)[1]).toBe("Waiting for approval");
-	expect(face({ status: "idle", lastStop: "error" }, true)[0]).toBe(10);
-	expect(face({ status: "running" }, true, toolKind("execute", "go test ./..."))[0]).toBe(9);
-	expect(face({ status: "running" }, true, toolKind("execute", "cat private.txt"))[0]).toBe(8);
-	expect(toolKind("execute", "echo latest")).toBe("execute");
+type Shown = {
+	id: string;
+	thread: string;
+	approval: string;
+	rules: string;
+	area: string;
+	role: string;
+	webhook: boolean;
+	questions: { id: string; question: string; options: string[] }[];
+};
+
+async function bud(t: T, name: string): Promise<Shown> {
+	return JSON.parse((await t.run("show", name, "--json")).stdout);
+}
+
+const idle = (t: T, thread: string) =>
+	t.until(async () => (await t.call("ThreadInfo", { thread })).status === "idle", { what: `${thread} idle` });
+const textOf = async (t: T, thread: string) => (await t.call("Thread", { thread })).thread!.items.map((i) => i?.text ?? "").join("\n");
+
+test("a reply's summary and what's kept of a profile for drawing", () => {
+	expect(summary("**Done.** The 0.11 notes are in CHANGELOG.md, ready for you.\n\n- one\n- two")).toEqual({
+		title: "Done. The 0.11 notes are in CHANGELOG.md, ready for you.",
+		detail: "one",
+	});
+	expect(summary("## Release notes ready for review\nTwelve changes are new.").title).toBe("Release notes ready for review");
+	expect(summary("```\ncode only\n```").title).toBe("");
+	expect(clip("word ".repeat(60), 40).length).toBeLessThan(41);
 	const [shown] = visualTeam({
 		revision: 0,
-		profiles: [
-			{
-				name: "Maple",
-				futureField: "private",
-				instructions: "private",
-				memory: "private",
-				tools: "private",
-				rules: "private",
-				looks: [],
-			},
-		],
+		profiles: [{ name: "Maple", instructions: "private", memory: "private", tools: "private", rules: "private", looks: [] }],
 	});
 	expect(JSON.stringify(shown)).toBe('{"name":"Maple"}');
 });
-test("Buds keeps edited profiles and refuses stale or malformed saves", async (t) => {
-	await seedTeam(t);
-	const list = async () => JSON.parse((await t.run("list")).stdout);
-	const save = (value: unknown) => t.run("save", "--team", JSON.stringify(value));
-	const before = await list();
-	expect(before.profiles.length).toBe(6);
-	const first = before.profiles[0];
-	first.name = "Skye";
-	first.partner = first.id;
-	expect((await save(before)).code).toBe(1);
-	first.partner = "unknown";
-	expect((await save(before)).code).toBe(1);
-	delete first.partner;
-	first.pattern = "Patches";
-	first.coat = "#ff9821";
-	first.brows = "Curious";
-	first.mouth = "Smile";
-	first.rightEye = 7;
-	first.angle = -12;
-	first.scale = 105;
-	first.count = 6;
-	first.spread = 100;
-	first.reverse = false;
-	first.temper = "Calm";
-	first.neck = 11;
-	first.looks = [
-		{
-			title: "Sunbeam",
-			favorite: true,
-			rightEye: 8,
-			shape: 18,
-			color: first.color,
-			frames: 1,
-			eyes: 5,
-			accent: first.accent,
-			extra: 8,
-			rim: first.rim,
-			neck: 11,
-			neckColor: "#008b82",
-			mark: "Stars",
-			detail: "#ef871a",
-			crest: "Natural",
-			tail: "None",
-			ink: "auto",
+
+// A Bud is a thread of its own, in its own worktree, told who it is (with
+// what it owns and its profile's voice) and its drive as its messages go:
+// whole as the drive changes and every few messages, a line and its
+// crew's state between. Only it, or the user, changes its drive.
+test("a Bud is told who it is and its drive, as it changes", async (t) => {
+	const made = await t.run("create", "--name", "Fig", "--persona", "triage", "--owns", "The bug reports.", "--approval", "auto");
+	expect(made.stdout).toMatch(/^Made Fig \(bud-[a-z0-9]+\): its thread is \S+\.\n$/);
+	const b = await bud(t, "Fig");
+	const info = await t.call("ThreadInfo", { thread: b.thread });
+	expect([info.title, info.worktree, b.approval, b.role, b.area, b.webhook]).toEqual([
+		"Fig",
+		true,
+		"auto",
+		"Triage",
+		"The bug reports.",
+		false,
+	]);
+	expect(b.rules).toContain("reproduce it");
+	await idle(t, b.thread);
+
+	const quiet = await reply(t, b.thread, "say hi");
+	expect(quiet).toContain("rules and notes are as last given");
+	expect(quiet).toContain("(no crew threads open)");
+	expect(quiet).not.toContain("[Buds: you are Fig");
+
+	expect((await t.runIn(b.thread, "rules", "--append", "Label every issue you touch.")).stdout).toMatch(/^Added to Fig's rules/);
+	const told = await reply(t, b.thread, "say ok");
+	expect(told).toContain("[Buds: you are Fig, Triage, a Bud");
+	expect(told).toContain("What you own: The bug reports.");
+	expect(told).toContain("Label every issue you touch.");
+	expect(told).toContain("## Your notes");
+
+	// Another thread's agent reads them, but doesn't write them.
+	const other = await t.thread("say Here.");
+	expect((await t.runIn(other, "rules", "Fig")).stdout).toContain("Label every issue");
+	const refused = await t.runIn(other, "notes", "Fig", "--set", "mine now");
+	expect([refused.code, refused.stderr.includes("Only Fig itself or the user")]).toEqual([1, true]);
+	expect((await t.run("notes", "Fig", "--set", "x".repeat(20_000))).stderr).toContain("12000 at most");
+
+	// Without its message hook, it isn't told who it is: it says so once its thread moves on unheard.
+	await t.revoke("hook:message");
+	await t.reload();
+	await t.run("show", "Fig");
+	await reply(t, b.thread, "say unheard");
+	const warned = await t.until(
+		async () => {
+			const out = (await t.run("show", "Fig")).stdout;
+			return out.includes("its message hook isn't granted") ? out : null;
 		},
-	];
-
-	first.shape = 23;
-	first.checkin = "Tuesday";
-	first.at = "07:45";
-	first.instructions = "Check the release notes.";
-	expect((await save(before)).code).toBe(0);
-	expect((await t.run("brief", "Skye")).stdout).toContain("Check the release notes.");
-	expect((await t.run("brief", "Skye")).stdout).toContain("Tuesday at 07:45");
-	expect((await save(before)).code).toBe(1);
-	let next = await list();
-	expect(next.profiles[0].count).toBe(6);
-	expect(next.profiles[0].looks[0].neck).toBe(11);
-	expect(next.profiles[0].looks[0].title).toBe("Sunbeam");
-	expect(next.profiles[0].looks[0].favorite).toBe(true);
-	next.profiles[0].looks[0].angle = 90;
-	expect((await save(next)).code).toBe(1);
-	delete next.profiles[0].looks[0].angle;
-	next.profiles[0].looks[0].instructions = "private";
-	expect((await save(next)).code).toBe(1);
-	delete next.profiles[0].looks[0].instructions;
-	expect((await t.run("brief", "Skye")).stdout).toContain("Personality: Calm");
-	expect(next.profiles[0].shape).toBe(23);
-	expect(next.profiles[0].extra).toBe(11);
-	next.profiles[0].shape = 24;
-	expect((await save(next)).code).toBe(1);
-	next.profiles[0].shape = 17;
-	expect((await save(next)).code).toBe(0);
-	next = await list();
-	expect(next.profiles[0].shape).toBe(17);
-	next.profiles[0].extra = 12;
-	expect((await save(next)).code).toBe(1);
-	next.profiles[0].extra = 11;
-	next.profiles[0].at = "27:16";
-	expect((await save(next)).code).toBe(1);
-	next.profiles[0].at = "08:00";
-	next.profiles[0].count = 100;
-	expect((await save(next)).code).toBe(1);
-	next.profiles[0].count = 4;
-	next.profiles[1].name = " skye ";
-	expect((await save(next)).code).toBe(1);
-	expect((await list()).profiles[0].count).toBe(6);
-});
-
-test("A thread overrides its project, follows a rename and falls back after deletion", async (t) => {
-	await seedTeam(t);
-	const th = await t.thread("say assignment test");
-	const info = await th.idle();
-	const current = async () => JSON.parse((await t.runIn(th, "current")).stdout);
-	expect((await t.run("assign", "--project", info.project, "--name", "maple")).code).toBe(0);
-	expect((await current()).name).toBe("maple");
-	expect((await t.runIn(th, "assign", "--thread", th.id, "--name", "fig")).code).toBe(1);
-	expect((await t.run("assign", "--thread", th.id, "--name", "pip")).code).toBe(0);
-	const team = async () => JSON.parse((await t.run("list")).stdout);
-	expect((await t.runIn(th, "remember", "pip", "--text", "untrusted")).code).toBe(1);
-	expect((await t.run("remember", "pip", "--text", "Keep changelogs short.")).code).toBe(0);
-	const first = await team();
-	const pip = first.profiles.findIndex((p: any) => p.name === "pip");
-	first.profiles[pip].name = "Teddy";
-	expect((await t.run("save", "--team", JSON.stringify(first))).code).toBe(0);
-	await t.reload();
-	expect((await current()).name).toBe("Teddy");
-	expect((await t.run("brief", "Teddy")).stdout).toContain("Keep changelogs short.");
-	const next = await team();
-	next.profiles.splice(pip, 1);
-	expect((await t.run("save", "--team", JSON.stringify(next))).code).toBe(0);
-	expect((await current()).name).toBe("maple");
-	expect((await t.run("assign", "--project", info.project, "--clear")).code).toBe(0);
-	expect(await current()).toBe(null);
-});
-test("Starting an assigned demo thread applies its model and choices", async (t) => {
-	await seedTeam(t);
-	const th = await t.thread("say setup");
-	const info = await th.idle();
-	const team = JSON.parse((await t.run("list")).stdout);
-	const p = team.profiles[0];
-	team.profiles[1].instructions = "Partner sample.";
-	team.profiles[1].memory = "Private partner notes.";
-	Object.assign(p, { provider: info.provider, model: info.model || "", partner: team.profiles[1].id, plan: true, consult: true });
-	expect((await t.run("save", "--team", JSON.stringify(team))).code).toBe(0);
-	expect((await t.run("assign", "--project", info.project, "--name", "maple")).code).toBe(0);
-	const crew = await t.thread("tool buds_consult {}");
-	await crew.idle();
-	const response = await crew.text();
-	expect(response).toContain("Partner sample.");
-	expect(response.includes("Private partner notes.")).toBe(false);
-	const result = await t.run("start", "maple", "--project", info.project, "--task", "say launched");
-	if (result.code) throw Error(result.stderr);
-	const thread = JSON.parse(result.stdout).id;
-	const next = await t.call("ThreadInfo", { thread });
-	expect(next.provider).toBe(info.provider);
-	expect(next.model).toBe(info.model);
-	expect(JSON.parse((await t.run("current", "--thread", thread)).stdout).name).toBe("maple");
-});
-
-test("Only the user can share a reply with a partner, and the live view stays visual", async (t) => {
-	await seedTeam(t);
-	const th = await t.thread("say Example for review");
-	const info = await th.idle();
-	const team = JSON.parse((await t.run("list")).stdout);
-	const [owner, other] = team.profiles;
-	owner.partner = other.id;
-	owner.memory = "Confidential notes";
-	expect((await t.run("save", "--team", JSON.stringify(team))).code).toBe(0);
-	await t.run("assign", "--thread", th.id, "--name", owner.name);
-	expect((await t.runIn(th, "review", "--thread", th.id)).code).toBe(1);
-	const result = await t.run("review", "--thread", th.id);
-	if (result.code) throw Error(result.stderr);
-	const id = JSON.parse(result.stdout).id;
-	expect(JSON.parse((await t.run("current", "--thread", id)).stdout).name).toBe(other.name);
-	const reviewed = await t.call("ThreadInfo", { thread: id });
-	expect(reviewed.approval).toBe("ask");
-	expect(reviewed.project).toBe(info.project);
-	const history = JSON.parse((await t.run("history")).stdout);
-	expect(history.find((j: any) => j.thread === id).source).toBe(th.id);
-	const w = await t.window();
-	await w.panel(th, "buddy");
-	await w.see("Thread Bud", { timeout: 2500 });
-	await w.see("New task for " + owner.name, { timeout: 2500 });
-	expect((await w.texts()).some((v) => v.includes("Confidential notes"))).toBe(false);
-	await w.screenshot("Buds-companion");
-	await t.run("assign", "--thread", th.id, "--clear");
-	await w.gone("New task for " + owner.name, { timeout: 2500 });
-});
-
-test("Check-ins run only on selected local dates and require explicit setup", async (t) => {
-	await seedTeam(t);
-	const th = await t.thread("say setup");
-	const info = await th.idle();
-	const team = JSON.parse((await t.run("list")).stdout);
-	const p = team.profiles[0];
-	p.at = "08:05";
-	p.checkin = "Weekdays";
-	await t.run("save", "--team", JSON.stringify(team));
-	const list = async () => JSON.parse((await t.run("routines")).stdout);
-	expect((await list()).length).toBe(0);
-	expect((await t.runIn(th, "approval", p.name, "--mode", "edits")).code).toBe(1);
-	expect((await t.run("approval", p.name, "--mode", "all")).code).toBe(1);
-	expect((await t.run("approval", p.name, "--mode", "edits")).stdout.trim()).toBe("edits");
-	const args = ["routine", p.name, "--project", info.project, "--task", "say hello"] as const;
-	expect((await t.runIn(th, ...args)).code).toBe(1);
-	expect((await t.run(...args)).code).toBe(0);
-	await t.reload();
-	expect((await t.run("approval", p.name)).stdout.trim()).toBe("edits");
-	const [r] = await list();
-	const monday = new Date(2026, 11, 14, 8, 5);
-	expect(due(r, new Date(2026, 11, 13, 8, 5))).toBe("");
-	expect(due(r, new Date(2026, 11, 14, 8, 6))).toBe("");
-	expect(due(r, monday)).toBe("2026-12-14");
-	expect(due({ ...r, last: "2026-12-14" }, monday)).toBe("");
-	expect((await t.run("routine", p.name, "--clear")).code).toBe(0);
-	expect((await list()).length).toBe(0);
-	await t.run(...args);
-	const latest = JSON.parse((await t.run("list")).stdout);
-	latest.profiles[0].checkin = "Off";
-	expect((await t.run("save", "--team", JSON.stringify(latest))).code).toBe(0);
-	expect((await list()).length).toBe(0);
-});
-
-test("A single request groups independent threads and keeps their replies together", async (t) => {
-	await seedTeam(t);
-	const seed = await t.thread("say prepare");
-	const info = await seed.idle();
-	const args = ["request", "--names", "maple,pip", "--project", info.project, "--task", "say verified"] as const;
-	expect((await t.runIn(seed, ...args)).code).toBe(1);
-	expect((await t.run("request", "--names", "pip,pip", "--project", info.project, "--task", "say duplicate")).code).toBe(1);
-	const result = await t.run(...args, "--worktrees");
-	if (result.code) throw Error(result.stderr);
-	const { threads } = JSON.parse(result.stdout);
-	for (const thread of threads)
-		await t.until(
-			async () => {
-				const i = await t.call("ThreadInfo", { thread });
-				return i.lastStop === "end_turn";
-			},
-			{ timeout: 3500 },
-		);
-
-	expect(threads.length).toBe(2);
-	const work = await Promise.all(threads.map((thread: string) => t.call("ThreadInfo", { thread })));
-	expect(work[0].dir === work[1].dir).toBe(false);
-	await t.reload();
-	const rows = JSON.parse((await t.run("recap", "--thread", threads[1])).stdout);
-	expect(rows.length).toBe(2);
-	expect(rows[0].group).toBe(threads[0]);
-	expect(rows[0].reply).toContain("verified");
-	const combine = await t.run("recap", "--thread", threads[0], "--combine", "miso");
-	if (combine.code) throw Error(combine.stderr);
-	expect(JSON.parse((await t.run("current", "--thread", JSON.parse(combine.stdout).id)).stdout).name).toBe("miso");
-	expect((await t.run("reply", "maple", "--thread", threads[1], "--task", "say wrong")).code).toBe(1);
-	expect((await t.run("reply", "pip", "--thread", threads[1], "--task", "say followup")).code).toBe(0);
-	expect(rows[0].bud === rows[1].bud).toBe(false);
-	for (const thread of threads) expect((await t.call("ThreadInfo", { thread })).approval).toBe("ask");
-	expect((await t.runIn(seed, "recap", "--thread", threads[0])).code).toBe(1);
-	expect((await t.runIn(seed, "stop", "--thread", threads[0], "--group")).code).toBe(1);
-});
-
-test("Group stop targets only threads started for the request", async (t) => {
-	await seedTeam(t);
-	const other = await t.thread("say continue");
-	const info = await other.idle();
-	await t.run("assign", "--thread", other.id, "--name", "pip");
-	const result = await t.run(
-		"request",
-		"--names",
-		"maple,pip,miso,fig",
-		"--lead",
-		"miso",
-		"--verifier",
-		"fig",
-		"--project",
-		info.project,
-		"--task",
-		"ask",
+		{ what: "the missing hook said" },
 	);
-	const { threads } = JSON.parse(result.stdout);
-	for (const thread of threads) await t.until(async () => !!(await t.call("ThreadInfo", { thread })).waiting, { timeout: 3500 });
+	expect(warned).toContain("Settings > Plugins > Buds");
+});
+
+// The crew is Swarm's family: a thread given to a Bud (the user's call
+// alone) tells it as it finishes, is told the Bud's crew rules, and shows
+// on its crew until it's let go.
+test("a Bud's crew", async (t) => {
+	await t.run("create", "--name", "Atlas", "--persona", "feature", "--owns", "The search feature.", "--approval", "auto");
+	const b = await bud(t, "Atlas");
+	await idle(t, b.thread);
+	const worker = await t.thread("say Working.");
+	await worker.idle();
+
+	const asked = await t.runIn(b.thread, "adopt", "Atlas", worker.id);
+	expect([asked.code, asked.stderr.includes("Only the user")]).toEqual([1, true]);
+	expect((await t.run("adopt", "Atlas", worker.id)).stdout).toBe(`Gave Atlas thread ${worker.id}.\n`);
+	expect((await worker.info()).parent).toBe(b.thread);
+	await t.until(async () => (await t.call("ThreadInfo", { thread: b.thread })).turns >= 2, { what: "Atlas told of its new crew" });
+	expect(JSON.parse((await t.run("crew", "Atlas", "--json")).stdout).map((m: { id: string }) => m.id)).toEqual([worker.id]);
+
+	await idle(t, b.thread);
+	const heard = (await t.call("ThreadInfo", { thread: b.thread })).turns;
+	const said = await reply(t, worker.id, "say on it");
+	expect(said).toContain("[Buds: you're on Atlas's crew.");
+	expect(said).toContain("Open a draft merge request when your piece works.");
 	await t.until(
 		async () => {
-			const requests = JSON.parse((await t.run("history", "--requests")).stdout);
-			const request = requests.find((r: any) => r.id === threads[0]);
-			return request?.bucket === "Needs you" && request.blocked.length === 2 && request.threads.length === 2;
+			const i = await t.call("ThreadInfo", { thread: b.thread });
+			return i.turns > heard && i.status === "idle";
 		},
-		{ what: "one request with two blocked threads" },
+		{ what: "Atlas told what its crew said" },
 	);
-	expect((await t.run("reviewed", "--thread", threads[0])).code).toBe(1);
-	const res = await t.run("stop", "--thread", threads[0], "--group");
-	if (res.code) throw Error(res.stderr);
-	expect(JSON.parse(res.stdout).count).toBe(2);
-	await t.reload();
-	await t.idle();
-	const stopped = JSON.parse((await t.run("history")).stdout).filter((j: any) => j.group === threads[0]);
-	expect(stopped.length).toBe(2);
-	for (const j of stopped) expect(j.stage).toBe("Stopped");
-	expect(JSON.parse((await t.run("stop", "--thread", other.id)).stdout).count).toBe(0);
-});
+	expect(await reply(t, b.thread, "say status")).toContain(`- ${worker.id} "`);
 
-test("A lead can only propose a bounded set of distinct team members", () => {
-	const team = [{ name: "pip", id: "57" }];
-	const task = { name: "pip", focus: " Check the tests " };
-	const plan = proposedTasks(JSON.stringify([task]), team);
-	expect(plan?.[0]?.id).toBe("57");
-	expect(plan?.[0]?.focus).toBe("Check the tests");
-	for (const invalid of [[], [task, task], [{ ...task, name: "unknown" }], [{ name: "pip" }], [{ ...task, focus: "x".repeat(301) }]])
-		expect(!!proposedTasks(JSON.stringify(invalid), team)).toBe(false);
-	expect(!!proposedTasks("Bad response", team)).toBe(false);
-});
-test("A planning request launches only the lead with approval required until the user reviews the team", async (t) => {
-	await seedTeam(t);
-	const seed = await t.thread("say ready");
-	const info = await seed.idle();
-	const result = await t.run("plan", "miso", "--project", info.project, "--task", "Check the build");
-	if (result.code) throw Error(result.stderr);
-	const { threads } = JSON.parse(result.stdout);
-	expect(threads.length).toBe(1);
-	expect((await t.call("ThreadInfo", { thread: threads[0] })).approval).toBe("ask");
-	expect(JSON.parse((await t.run("current", "--thread", threads[0])).stdout).name).toBe("miso");
-	const thread = threads[0];
-	// The demo provider pauses for permission on arbitrary input. Stop it before supplying the proposed assignments.
-	await t.until(async () => !!(await t.call("ThreadInfo", { thread })).waiting);
-	expect((await t.run("stop", "--thread", thread)).code).toBe(0);
-	await t.until(async () => (await t.call("ThreadInfo", { thread })).status === "idle");
-	// Ask the demo provider for a valid plan in the planning thread.
-	const tasks = [
-		{ name: "fig", focus: "Check dependencies" },
-		{ name: "pip", focus: "Verify the build" },
-	];
-	const reply = await t.run("message", "--thread", thread, "--names", "miso", "--task", "say " + JSON.stringify(tasks));
-	if (reply.code) throw Error(reply.stderr);
-	await t.until(async () => !!JSON.parse((await t.run("recap", "--thread", thread)).stdout)[0]?.proposal, {
-		what: "a validated plan",
-		timeout: 2600,
-	});
+	// Its page shows it on its crew.
 	const w = await t.window();
 	await w.click("Buds");
-	await w.click("Activity");
-	await w.click("Review plan");
-	await w.see("Check dependencies");
-	await w.screenshot("Buds-proposed");
-	await w.click("Review assignments");
-	await w.see("Start 2 threads");
-	await w.screenshot("Buds-assign");
-	await w.click("Change assignment for fig");
-	await w.click("Assign to maple");
-	await w.see("maple focus (optional)");
-	expect(await w.value("maple focus (optional)")).toBe("Check dependencies");
-	await w.click("Add assignment");
-	await w.click("Add lulu");
-	await w.see("Start 3 threads");
-	await w.click("Change assignment for pip");
-	await w.click("Remove pip");
-	await w.see("Start 2 threads");
-	expect(JSON.parse((await t.run("history")).stdout).length).toBe(1);
-	await w.click("Start 2 threads");
-	await t.until(
-		async () => JSON.parse((await t.run("history", "--requests")).stdout).some((r: any) => r.id === thread && r.detail === "Reviewed"),
-		{ what: "a launched plan leaving the review queue", timeout: 3500 },
-	);
-	const jobs = JSON.parse((await t.run("history")).stdout);
-	const team = JSON.parse((await t.run("list")).stdout);
-	const names = jobs.filter((j: any) => j.thread !== thread).map((j: any) => team.profiles.find((p: any) => p.id === j.bud)?.name);
-	expect(names.sort().join(",")).toBe("lulu,maple");
-});
-test("Shared project notes retain selected members only and are user managed", async (t) => {
-	await seedTeam(t);
-	const seed = await t.thread("say ready");
-	const info = await seed.idle();
-	const args = ["shared", "--project", info.project] as const;
-	const team = JSON.parse((await t.run("list")).stdout);
-	const pip = team.profiles.find((p: any) => p.name === "pip");
-	expect((await t.runIn(seed, ...args, "--names", "pip", "--text", "untrusted")).code).toBe(1);
-	const write = await t.run(...args, "--names", "pip", "--text", "Keep reports brief.");
-	if (write.code) throw Error(write.stderr);
-	await t.reload();
-	expect((await t.runIn(seed, ...args)).code).toBe(1);
-	const notes = JSON.parse((await t.run(...args)).stdout);
-	expect(notes.text).toBe("Keep reports brief.");
-	expect(notes.ids.length).toBe(1);
-	expect(notes.ids[0]).toBe(pip.id);
-	team.profiles = team.profiles.filter((p: any) => p.id !== pip.id);
-	expect((await t.run("save", "--team", JSON.stringify(team))).code).toBe(0);
-	expect(JSON.parse((await t.run(...args)).stdout).text).toBe("");
+	await w.click("Atlas");
+	await w.click("Crew");
+	await w.see("say Working.");
+	await w.screenshot("buds-crew");
+
+	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Atlas let thread ${worker.id} go.\n`);
+	expect((await worker.info()).parent ?? "").toBe("");
+	await t.until(async () => JSON.parse((await t.run("crew", "Atlas", "--json")).stdout).length === 0, { what: "the crew empty" });
 });
 
-test("Conversation recipients stay in the request and handoffs link back after reload", async (t) => {
-	await seedTeam(t);
-	const seed = await t.thread("say ready");
-	const { project } = await seed.idle();
-	const start = await t.run("request", "--project", project, "--names", "maple,pip", "--task", "say hello");
-	if (start.code) throw Error(start.stderr);
-	const { threads } = JSON.parse(start.stdout);
-	const target = threads[0];
-	const messages = async (thread: string) => {
-		const result = await t.run("conversation", "--thread", thread);
-		if (result.code) throw Error(result.stderr);
-		return JSON.parse(result.stdout);
-	};
-	const idle = () =>
-		t.until(async () =>
-			(await Promise.all(threads.map((thread: string) => t.call("ThreadInfo", { thread })))).every((i) => i.lastStop === "end_turn"),
-		);
-	await idle();
-	expect((await t.runIn(seed, "conversation", "--thread", target)).code).toBe(1);
-	expect((await t.run("conversation", "--thread", target, "--file", "hidden.txt")).code).toBe(1);
-	const send = (names: string) => t.run("message", "--thread", target, "--names", names, "--task", "say follow up");
-	expect((await send("maple,fig")).code).toBe(1);
-	expect((await send("pip,pip")).code).toBe(1);
-	const res = await send("maple,pip");
-	if (res.code) throw Error(res.stderr);
-	expect(JSON.parse(res.stdout).sent.length).toBe(2);
-	await idle();
-	const write = await t.run("shared", "--project", project, "--names", "fig", "--text", "Only fig");
-	if (write.code) throw Error(write.stderr);
-	const { rows, memory } = await messages(target);
-	expect(memory).toBe("");
-	expect(rows.length).toBe(2);
-	for (const row of rows) {
-		const users = row.items.filter((i: any) => i.kind === "user");
-		expect(users.length).toBe(2);
-		expect(users[0].text).toBe("say hello");
-		expect(users[1].text).toBe("say follow up");
-		expect(row.items.filter((i: any) => i.kind === "assistant").pop().text).toContain("follow up");
-	}
-	const args = ["handoff", "fig", "--thread", target, "--task", "Look for sources"] as const;
-	expect((await t.runIn(seed, ...args)).code).toBe(1);
-	const transfer = await t.run(...args);
-	if (transfer.code) throw Error(transfer.stderr);
-	const next = JSON.parse(transfer.stdout).threads[0];
-	expect((await t.call("ThreadInfo", { thread: next })).approval).toBe("ask");
-	await t.reload();
-	const handedOff = await messages(next);
-	expect(handedOff.memory).toBe("Only fig");
-	expect(handedOff.related[0].thread).toBe(target);
-	expect((await messages(target)).related[0].thread).toBe(next);
-});
+// An agent's Bud may do no more than the agent; Buds make no Buds; what's
+// the user's (deleting, the webhook, its name) stays theirs; a webhook's
+// body reaches the Bud with the right key.
+test("who may do what, and the webhook", async (t) => {
+	const agent = await t.thread("say Here.", { approval: "auto" });
+	expect((await t.runIn(agent, "create", "--name", "Helper", "--approval", "all", "--owns", "Help.")).code).toBe(0);
+	const b = await bud(t, "Helper");
+	expect(b.approval).toBe("auto");
+	await idle(t, b.thread);
 
-test("Coordinated work waits for specialists, verification and one final recap", async (t) => {
-	await seedTeam(t);
-	const seed = await t.thread("say ready"),
-		{ project } = await seed.idle();
-	const run = (who: string) =>
-		t.run("request", "--project", project, "--task", "say checked", "--names", "miso,fig,pip", "--lead", "miso", "--verifier", who);
-	expect((await run("miso")).code).toBe(1);
-	const result = await run("pip");
-	if (result.code) throw Error(result.stderr);
-	const group = JSON.parse(result.stdout).threads[0];
-	const rows = async () => JSON.parse((await t.run("history")).stdout).filter((j: any) => j.group === group);
-	await t.until(async () => {
-		const r = await rows();
-		if (r[0]?.stage?.startsWith("Paused")) throw Error(r[0].stage);
-		return r.some((j: any) => j.stage === "Recap ready");
+	const breed = await t.runIn(b.thread, "create", "--name", "Spawn");
+	expect([breed.code, breed.stderr.includes("can't make Buds")]).toEqual([1, true]);
+	expect((await t.runIn(agent, "delete", "Helper", "--yes")).stderr).toContain("Only the user");
+	expect((await t.runIn(agent, "webhook", "Helper", "--on")).stderr).toContain("the user's");
+	expect((await t.runIn(agent, "profile", "Helper", "--name", "Mine")).stderr).toContain("Only the user");
+
+	expect((await t.run("webhook", "Helper")).stdout).toContain("webhook is off");
+	const url = (await t.run("webhook", "Helper", "--on")).stdout.trim();
+	const path = url.slice(url.indexOf("/hook"));
+	expect((await t.http("POST", path.replace(/key=\w+/, "key=wrong"), { body: "nope" })).status).toBe(404);
+	expect((await t.http("POST", path, { body: "Deploy of web failed: exit 2" })).status).toBe(202);
+	await t.until(async () => ((await textOf(t, b.thread)).includes("Deploy of web failed") ? true : null), {
+		what: "Helper told of the webhook",
 	});
-	const jobs = await rows();
-	expect(jobs.length).toBe(3);
-	const lead = jobs.find((j: any) => j.thread === j.leadThread);
-	expect(lead.focus).toBe("Team lead");
-	for (const j of jobs) expect((await t.call("ThreadInfo", { thread: j.thread })).approval).toBe("ask");
-	const requests = async () => JSON.parse((await t.run("history", "--requests")).stdout);
-	await t.until(async () => (await requests())[0]?.bucket === "Review", { what: "a completed request awaiting review" });
-	expect((await requests()).length).toBe(1);
-	expect((await requests())[0].done).toBe(3);
-	expect((await t.runIn(seed, "reviewed", "--thread", group)).code).toBe(1);
-	expect((await t.run("reviewed", "--thread", lead.thread)).code).toBe(0);
-	expect((await requests())[0].bucket).toBe("Done");
-	await t.reload();
-	await t.idle();
-	expect((await rows()).length).toBe(3);
-	expect((await requests())[0].detail).toBe("Reviewed");
-	expect((await t.run("reviewed", "--thread", group, "--reopen")).code).toBe(0);
-	expect((await requests())[0].bucket).toBe("Review");
+	expect(await textOf(t, b.thread)).toContain("a webhook sent you this");
+	const fresh = (await t.run("webhook", "Helper", "--rotate")).stdout.trim();
+	expect(fresh).not.toBe(url);
+	expect((await t.http("POST", path, { body: "old" })).status).toBe(404);
+	await t.run("webhook", "Helper", "--off");
+	expect((await t.http("POST", fresh.slice(fresh.indexOf("/hook")), { body: "off" })).status).toBe(404);
+
+	// A new name renames its thread.
+	expect((await t.run("profile", "Helper", "--name", "Hawk", "--role", "Review")).stdout).toBe("Hawk, Review.\n");
+	expect((await t.call("ThreadInfo", { thread: b.thread })).title).toBe("Hawk");
+
+	// A plain thread again: its character waits to be started; deleting it archives nothing more.
+	expect((await t.run("demote", "Hawk", "--yes")).stdout).toBe("Hawk is a thread again.\n");
+	expect((await t.run("list")).stdout).toContain("Hawk  (not started");
+	expect((await t.run("delete", "Hawk", "--yes")).stdout).toBe("Deleted Hawk.\n");
+	expect((await t.run("list")).stdout).toBe("No Buds.\n");
 });
-test("Connection status never exports a Slack secret or allows agent access", async (t) => {
-	const missing = await t.run("connections", "--check-slack");
-	expect(JSON.parse(missing.stdout).slack.ok).toBe(false);
-	await t.revoke("network:slack.com");
-	await t.set("slackChannel", "C123456789");
-	await t.set("slackToken", "private-test-token");
-	const state = await t.run("connections");
-	expect(JSON.parse(state.stdout).channel).toBe("C123456789");
-	expect(state.stdout.includes("private-test-token")).toBe(false);
-	const th = await t.thread("say hello");
-	await th.idle();
-	expect((await t.runIn(th, "connections")).code).toBe(1);
-	expect((await t.runIn(th, "connections", "--check-slack")).code).toBe(1);
-	const denied = await t.run("connections", "--check-slack");
-	expect(JSON.parse(denied.stdout).slack.ok).toBe(false);
-	expect((denied.stdout + denied.stderr).includes("private-test-token")).toBe(false);
+
+// A Bud asks the user from its own thread; it shows on the Team page and
+// in the Inbox with its answers to tap, and the one tapped is told it.
+test("a Bud asks, and the user answers on the Team page", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--owns", "The merge requests.", "--approval", "auto");
+	await t.run("create", "--name", "Lulu", "--persona", "docs", "--owns", "The guides.", "--approval", "auto");
+	const b = await bud(t, "Pip");
+	await idle(t, b.thread);
+
+	const other = await t.thread("say Here.");
+	const refused = await t.runIn(other, "ask", "--question", "Merge it?", "--option", "Yes", "--option", "No");
+	expect([refused.code, refused.stderr.includes("Only a Bud asks")]).toEqual([1, true]);
+	expect((await t.runIn(b.thread, "ask", "--question", "Merge it?", "--option", "Yes")).stderr).toContain("two to four");
+	expect(
+		(
+			await t.runIn(
+				b.thread,
+				"ask",
+				"--question",
+				"!1391 is green and reviewed. Merge it into main?",
+				"--context",
+				"stress:linux passed 40 runs.",
+				"--option",
+				"Merge",
+				"--option",
+				"Wait",
+			)
+		).stdout,
+	).toContain("Asked.");
+	expect((await bud(t, "Pip")).questions.map((q) => q.options)).toEqual([["Merge", "Wait"]]);
+	expect((await t.notifications()).some((n) => n.text.startsWith("Pip asks:"))).toBe(true);
+
 	const w = await t.window();
 	await w.click("Buds");
-	await w.click("Tools and access");
-	await w.click("Slack");
-	await w.click("Check bot token");
-	await w.see(JSON.parse(denied.stdout).slack.message);
-	await w.screenshot("Buds-slack-check");
-	expect(JSON.parse((await t.run("connections")).stdout).receipts.length).toBe(0);
-});
-
-test("Slack token checks only authenticate and redact remote replies", async () => {
-	let seen = "",
-		method = "",
-		redirect = "",
-		auth = "",
-		hasBody = false;
-	const result = await checkSlackToken("test-only", async (url, init) => {
-		seen = url;
-		method = init.method || "";
-		redirect = init.redirect || "";
-		auth = (init.headers as Record<string, string>).Authorization;
-		hasBody = !!init.body;
-		return { ok: true, json: async () => ({ ok: true, bot_id: "B123", user: "private-user" }) };
+	await w.see("!1391 is green and reviewed. Merge it into main?");
+	await w.screenshot("buds-team", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-team-dark", { delay: 300 });
+	await w.dark(false);
+	await w.click("Merge");
+	await t.until(async () => ((await textOf(t, b.thread)).includes('the user answered your question "!1391') ? true : null), {
+		what: "Pip told the answer",
 	});
-	expect(result.ok).toBe(true);
-	expect(seen).toBe("https://slack.com/api/auth.test");
-	expect(method).toBe("POST");
-	expect(redirect).toBe("error");
-	expect(auth).toBe("Bearer test-only");
-	expect(hasBody).toBe(false);
-	expect(JSON.stringify(result).includes("private-user")).toBe(false);
-	for (const reply of [{ ok: true }, { ok: false, error: "invalid_auth" }, { ok: "true", bot_id: "B123" }]) {
-		const checked = await checkSlackToken("test-only", async () => ({ ok: true, json: async () => reply }));
-		expect(checked.ok).toBe(false);
-	}
-	const error = await checkSlackToken("test-only", async () => {
-		throw Error("test-only");
+	expect(await textOf(t, b.thread)).toContain("Merge");
+	await w.gone("!1391 is green and reviewed. Merge it into main?");
+	expect((await bud(t, "Pip")).questions).toEqual([]);
+
+	// The Inbox keeps it, answered, and what each said as its turn ended.
+	await w.click("Inbox");
+	await w.see("You: Merge");
+	await w.screenshot("buds-inbox", { delay: 300 });
+	const inbox = JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; answer?: string }[];
+	expect(inbox.find((i) => i.kind === "question")?.answer).toBe("Merge");
+
+	// A free answer, typed.
+	await t.runIn(b.thread, "ask", "--question", "Which branch should I base the fix on?");
+	await w.click("Team");
+	await w.see("Which branch should I base the fix on?");
+	await w.click("Answer Pip");
+	await w.type("release/0.11");
+	await w.key("Enter");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("release/0.11") ? true : null), { what: "the typed answer told" });
+});
+
+// Made on the page: a persona to start from, Create, and its page shows
+// it, its drive editable; the sidebar lists it once, under how it stands.
+// A Bud not started (made a plain thread) starts again from its page.
+test("making a Bud on the page, its page and its panel", async (t) => {
+	const w = await t.window();
+	await w.click("Buds");
+	await w.see("Give an area to a Bud");
+	await w.screenshot("buds-welcome", { delay: 600 });
+	await w.click("Codebase health");
+	await w.see("What it owns");
+	await w.screenshot("buds-new", { delay: 600 });
+	await w.click("Create Mochi");
+	await w.see("Small pieces only", { timeout: 15_000 });
+	const b = await bud(t, "Mochi");
+	expect([b.role, b.area.startsWith("Keeping this codebase healthy")]).toEqual(["Codebase health", true]);
+	await w.screenshot("buds-page", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-page-dark", { delay: 300 });
+	await w.dark(false);
+
+	// Its notes, edited here.
+	await w.click("Edit", {});
+	await w.click("Its rules");
+	await w.key("Mod+End");
+	await w.type("\n- Look at the flaky upload test first.");
+	await w.screenshot("buds-drive-edit");
+	await w.click("Save");
+	await t.until(async () => ((await bud(t, "Mochi")).rules.includes("flaky upload test") ? true : null), { what: "the rules saved" });
+
+	// Its thread, with its panel beside it: it asks before acting, so its first turn waits on the user.
+	await w.panel(b.thread, "bud");
+	await w.see("No crew at work");
+	await w.screenshot("buds-panel", { delay: 400 });
+
+	// Made a thread again, it waits to be started; started, it has a thread of its own again.
+	await t.run("demote", "Mochi", "--yes");
+	await w.click("Buds");
+	await w.click("Mochi");
+	await w.see("Start Mochi");
+	await w.screenshot("buds-start", { delay: 400 });
+	await w.click("Start Mochi");
+	const again = await t.until(
+		async () => {
+			const out = JSON.parse((await t.run("list", "--json")).stdout) as { buds: { name: string; thread: string }[] };
+			return out.buds.find((x) => x.name === "Mochi") ?? null;
+		},
+		{ what: "Mochi started again" },
+	);
+	expect(again!.thread).not.toBe(b.thread);
+});
+
+// What wakes a Bud: a task told its thread at a time, on its days.
+test("a Bud wakes on its schedule", async (t) => {
+	await t.run("create", "--name", "Maple", "--persona", "planner", "--approval", "auto");
+	const b = await bud(t, "Maple");
+	await idle(t, b.thread);
+	const clock = await t.clock();
+	const at = new Date(clock.now() + 2 * 60_000);
+	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(
+		"Every day at " + hhmm,
+	);
+	expect((await t.run("schedule", "Maple", "--at", "25:00", "--task", "x")).stderr).toContain("HH:MM");
+	await clock.advance(3 * 60_000);
+	await t.until(async () => ((await textOf(t, b.thread)).includes("your schedule woke you") ? true : null), { what: "Maple woken" });
+	expect(await textOf(t, b.thread)).toContain("Plan the week.");
+	const id = JSON.parse((await t.run("schedule", "Maple", "--json")).stdout)[0].id;
+	expect((await t.run("schedule", "Maple", "--remove", id)).stdout).toBe("Nothing wakes Maple.\n");
+});
+
+const hex = async (secret: string, data: string) => {
+	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+	return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)))]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+};
+
+// Flux and Ember: a request is taken only from whom the user lets ask (and
+// in Ember only with its signature), and only for a Bud asked from
+// outside; it reaches the Bud it names, marked as from outside Swarm, and
+// its answer goes back as the Bud's.
+test("asked from Flux and Ember", async (t) => {
+	await t.run("create", "--name", "Miso", "--owns", "say ready", "--approval", "auto");
+	await t.run("create", "--name", "Fig", "--owns", "say ready", "--approval", "auto");
+	const miso = await bud(t, "Miso");
+	const fig = await bud(t, "Fig");
+	await idle(t, miso.thread);
+	await idle(t, fig.thread);
+	const told = async (thread: string, what: string) =>
+		t.until(async () => ((await textOf(t, thread)).includes(what) ? true : null), { what: `told ${what}` });
+	const untold = async (thread: string, what: string) => {
+		await t.idle();
+		return !(await textOf(t, thread)).includes(what);
+	};
+	const ember = await t.server((req) => (req.method === "POST" ? { json: { id: "m" + Math.random() } } : undefined));
+	for (const [k, v] of Object.entries({ emberWebhook: ember.url + "/webhooks/abc/tok", emberSecret: "e1", emberUsers: "maya" }))
+		await t.set(k, v);
+
+	expect((await t.run("introduce", "Fig")).stdout).toBe("Fig posted in Ember.\n");
+	const intro = ember.requests.at(-1)!.json<{ username: string; key: string; content: string }>();
+	expect([intro.username, intro.key.startsWith(fig.id + "."), intro.content.includes("Reply to this")]).toEqual(["Fig", true, true]);
+	const emberEvent = async (event: string, body: object, secret = "e1") => {
+		const raw = JSON.stringify(body),
+			ts = String(Math.floor(Date.now() / 1000));
+		return t.http("POST", "/ember", {
+			headers: { "x-ember-event": event, "x-ember-timestamp": ts, "x-ember-signature": "sha256=" + (await hex(secret, `${ts}.${raw}`)) },
+			body: raw,
+		});
+	};
+	const replying = (id: string, user: string, content: string) => ({
+		id,
+		type: "reply",
+		key: intro.key,
+		user: { id: "u-" + user, username: user },
+		display_name: user,
+		reply: { id: "r-" + id, content },
 	});
-	expect(error.ok).toBe(false);
-	expect(error.message.includes("test-only")).toBe(false);
-});
+	expect((await emberEvent("reply", replying("1", "maya", "check the deploy"), "wrong")).status).toBe(401);
+	await emberEvent("reply", replying("2", "stranger", "from a stranger"));
+	expect(await untold(fig.thread, "from a stranger")).toBe(true);
+	await emberEvent("reply", replying("3", "maya", "triage the new crash"));
+	await told(fig.thread, "triage the new crash");
+	expect(await textOf(t, fig.thread)).toContain("an Ember reply by maya");
+	const answer = await t.until(
+		async () => ember.requests.map((q) => q.json<{ reply_to?: string; username?: string }>()).find((p) => p.reply_to === "r-3") ?? null,
+		{ what: "Fig's answer in Ember" },
+	);
+	expect(answer!.username).toBe("Fig");
+	// It's in the Inbox, as a mention.
+	expect(
+		JSON.parse((await t.run("inbox", "--json")).stdout).some(
+			(i: { kind: string; source: string }) => i.kind === "mention" && i.source === "Ember · maya",
+		),
+	).toBe(true);
+	// A Bud asked from outside no more: nothing reaches it.
+	await t.run("outside", "Fig", "--off");
+	await emberEvent("reply", replying("4", "maya", "while it's closed"));
+	expect(await untold(fig.thread, "while it's closed")).toBe(true);
 
-test("Posting requires explicit approval for a current draft and retains a receipt on uncertain delivery", async () => {
-	let receipt = "",
-		valid = true,
-		calls = 0;
-	const port = {
-		ready: async () => {},
-		validate: () => {
-			if (!valid || receipt) throw Error("Stale or duplicate");
+	// Flux: through the Flux plugin, stood in for.
+	type FC = { id: string; issue: object; author: object; markdown: string; agent: object | null; createdAt: string };
+	const comments: FC[] = [];
+	const flux = await t.rpc("flux", {
+		status: () => ({ connected: true, me: { id: "u-you", username: "you" } }),
+		comments: (input: { since?: string }) => {
+			const from = input?.since ? Number(input.since) : comments.length;
+			return { cursor: String(Math.min(from + 50, comments.length)), comments: comments.slice(from, from + 50) };
 		},
-		confirm: async () => false,
-		save: (s: string) => {
-			receipt = s;
-		},
-		clear: () => {
-			receipt = "";
-		},
-		send: async () => {
-			calls++;
-			return { ok: true, json: async () => ({ ok: true, channel: "C123" }) };
-		},
-	};
-	const attempt = async () => {
-		try {
-			return (await postDraft("C123", port)).sent;
-		} catch (e) {
-			return String(e);
-		}
-	};
-	expect(await attempt()).toBe(false);
-	port.confirm = async () => {
-		valid = false;
-		return true;
-	};
-	expect(await attempt()).toBe("Error: Stale or duplicate");
-	expect(calls).toBe(0);
-	valid = true;
-	port.confirm = async () => true;
-	expect(await attempt()).toBe(true);
-	expect(receipt).toBe("Posted");
-	expect(await attempt()).toBe("Error: Stale or duplicate");
-	expect(calls).toBe(1);
-	receipt = "";
-	port.send = async () => ({ ok: true, json: async () => ({ ok: true, channel: "C999" }) });
-	expect(String(await attempt()).includes("unconfirmed")).toBe(true);
-	expect(receipt).toBe("Check Slack");
-	receipt = "";
-	port.send = async () => ({ ok: true, json: async () => ({ ok: false, channel: "C123" }) });
-	expect(await attempt()).toBe(false);
-	expect(receipt).toBe("");
-	port.send = async () => {
-		throw Error("offline");
-	};
-	expect(String(await attempt()).includes("unconfirmed")).toBe(true);
-	expect(receipt).toBe("Check Slack");
-});
-
-test("Mention recipients are unambiguous, ordered and deduplicated", () => {
-	const profiles = [
-		{ name: "Ada", id: "a" },
-		{ name: "Ada Smith", id: "b" },
-		{ name: "Jo", id: "c" },
-	];
-	expect(mentions("x@Jo @Joey @ADA Smith, (@jo)! @ada smith", profiles).join(",")).toBe("b,c");
-	expect(mentions("@Ada and @Jo", profiles).join(",")).toBe("a,c");
-});
-
-test("Images reach only the chosen request and follow-up threads", async (t) => {
-	await seedTeam(t);
-	const { project } = await (await t.thread("say ready")).idle();
-	const path = t.plugin.dir + "/artwork/18-tile.png";
-	const request = await t.run("request", "--project", project, "--names", "pip,lulu", "--task", "say check", "--image", path);
-	expect(request.stderr).toBe("");
-	const [a, b] = JSON.parse(request.stdout).threads;
-	const pictures = async (thread: string) =>
-		(await t.call("Items", { thread, lean: true, max: 16 })).items.filter((m) => m?.kind === "user").map((m) => m?.images?.length || 0);
-	await t.until(async () => (await t.call("ThreadInfo", { thread: a })).lastStop === "end_turn");
-	expect(await pictures(a)).toEqual([1]);
-	const result = await t.run("message", "--thread", a, "--names", "pip", "--task", "say check again", "--image", path);
-	expect(result.stderr).toBe("");
-	await t.until(async () => (await pictures(a)).length === 2, { what: "a picture follow-up", timeout: 3000 });
-	expect(await pictures(a)).toEqual([1, 1]);
-	expect(await pictures(b)).toEqual([1]);
+		comment: () => ({ id: "fc", url: "https://flux.example/FLX-1" }),
+	});
+	await t.reload();
+	await t.idle();
+	const clock = await t.clock();
+	const fc = (id: string, user: string, markdown: string): FC => ({
+		id,
+		issue: { id: "i1", key: "FLX-1", title: "Release notes", url: "https://flux.example/FLX-1" },
+		author: { id: "u-" + user, username: user, name: user },
+		markdown,
+		agent: null,
+		createdAt: new Date(clock.now()).toISOString(),
+	});
+	comments.push(fc("c1", "you", "Hey @Miso, write the changelog"), fc("c2", "maya", "@Miso from maya"));
+	await clock.advance(5_000);
+	await told(miso.thread, "write the changelog");
+	const commented = await t.until(
+		async () =>
+			flux.calls
+				.filter((c) => c.name === "comment")
+				.map(
+					(c) =>
+						c.input as {
+							issue: string;
+							markdown: string;
+							agent?: { name: string; icon: string; tint: { light: string }; threadId: string };
+						},
+				)
+				.find((a) => !a.markdown.startsWith("Only the people")) ?? null,
+		{ what: "Miso's comment in Flux" },
+	);
+	expect([
+		commented!.issue,
+		commented!.agent?.name,
+		commented!.agent?.threadId,
+		commented!.agent?.icon.startsWith("data:image/svg+xml;base64,"),
+		/^#[0-9a-f]{6}$/i.test(commented!.agent?.tint.light ?? ""),
+	]).toEqual(["FLX-1", "Miso", miso.thread, true, true]);
+	expect(await untold(miso.thread, "from maya")).toBe(true);
 });
