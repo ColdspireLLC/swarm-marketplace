@@ -169,16 +169,31 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 		});
 	return result;
 }
+// The project a window chose, its checkout choice, and whether its own
+// action is under way: each window's own, so a project chosen on a desktop
+// isn't the phone's.
+const chosen = ui.store({ project: "", pending: false, checkout: undefined as boolean | undefined }, { window: true });
 export const session = {
-	project: "",
 	projects: [] as Awaited<ReturnType<typeof directory>>["projects"],
 	providers: [] as Awaited<ReturnType<typeof directory>>["providers"],
-	pending: false,
+	// The window's project: the one it chose while Swarm has it, else the first.
+	get project() {
+		const id = chosen.project;
+		return this.projects.some((p) => p.id === id) ? id : this.projects[0]?.id || "";
+	},
+	set project(id: string) {
+		chosen.project = id;
+	},
+	get pending() {
+		return chosen.pending;
+	},
+	set pending(v: boolean) {
+		chosen.pending = v;
+	},
 };
 export async function refreshDirectory() {
 	const { projects, providers } = await directory();
 	Object.assign(session, { projects, providers });
-	if (!projects.some((p) => p.id === session.project)) session.project = projects[0]?.id || "";
 	ui.update();
 }
 export const projectPicker = (field = false) =>
@@ -190,7 +205,7 @@ export const projectPicker = (field = false) =>
 			options={session.projects.map((p) => ({ value: p.id, label: p.name }))}
 			onChange={(v) => {
 				session.project = v;
-				checkout = undefined;
+				chosen.checkout = undefined;
 			}}
 		/>
 	) : (
@@ -211,24 +226,28 @@ export async function run(fn: () => Promise<unknown>) {
 		ui.update();
 	}
 }
-let checkout: boolean | undefined;
-const draft = { completion: 0, pictures: [] as Picture[], task: "", ids: [] as string[] };
+// The request a window is typing: each window's own.
+const draft = ui.store({ completion: 0, pictures: [] as Picture[], task: "", ids: [] as string[] }, { window: true, shallow: true });
 // Reviewing a proposed plan or a typed mention must not change the composer.
-const review = {
-	proposal: undefined as Job | undefined,
-	plan: false,
-	pictures: [] as Picture[],
-	fromHome: false,
-	task: "",
-	ids: [] as string[],
-	focus: [] as string[],
-	isolated: false,
-	lead: "",
-	verifier: "",
-	auto: false,
-	project: "",
-	revision: 0,
-};
+// What the review dialog is open for: each window's own.
+const review = ui.store(
+	{
+		proposal: undefined as Job | undefined,
+		plan: false,
+		pictures: [] as Picture[],
+		fromHome: false,
+		task: "",
+		ids: [] as string[],
+		focus: [] as string[],
+		isolated: false,
+		lead: "",
+		verifier: "",
+		auto: false,
+		project: "",
+		revision: 0,
+	},
+	{ window: true, shallow: true },
+);
 const starters = [
 	[
 		"Prepare release notes",
@@ -262,7 +281,7 @@ function selectRoles(t: Team, roles: string[]) {
 	return [...new Set(ids.length ? ids : [sid(leadOf(t))])];
 }
 export function compose(ids: string[], task = "") {
-	checkout = undefined;
+	chosen.checkout = undefined;
 	draft.ids = ids;
 	draft.task = task;
 	draft.pictures = [];
@@ -368,7 +387,7 @@ export function home(t: Team, compact: boolean) {
 		if (session.pending || !draft.task.trim()) return;
 		prepare(t, recipients(mentions(draft.task, all)), draft.task, {
 			project: session.project,
-			separate: checkout,
+			separate: chosen.checkout,
 			pictures: draft.pictures,
 		});
 	};
@@ -504,23 +523,23 @@ export function home(t: Team, compact: boolean) {
 							<ui.item
 								label="Automatic"
 								detail="Separate worktrees for a group"
-								checked={checkout === undefined}
+								checked={chosen.checkout === undefined}
 								onClick={() => {
-									checkout = undefined;
+									chosen.checkout = undefined;
 								}}
 							/>
 							<ui.item
 								label="New worktree per Bud"
-								checked={checkout === true}
+								checked={chosen.checkout === true}
 								onClick={() => {
-									checkout = true;
+									chosen.checkout = true;
 								}}
 							/>
 							<ui.item
 								label="Current checkout"
-								checked={checkout === false}
+								checked={chosen.checkout === false}
 								onClick={() => {
-									checkout = false;
+									chosen.checkout = false;
 								}}
 							/>
 						</ui.menu>
@@ -624,7 +643,7 @@ export function assignment(t: Team) {
 				draft.ids = [];
 				draft.task = "";
 				draft.pictures = [];
-				checkout = undefined;
+				chosen.checkout = undefined;
 			}
 			// A successfully launched plan has already been reviewed. Don't
 			// acknowledge a different reply that arrived while threads were starting.

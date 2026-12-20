@@ -44,39 +44,59 @@ function open(id: string) {
 	};
 }
 type Room = ReturnType<typeof open>;
-let current: Room | undefined,
-	pulse = 0;
-const drafts = new Map<string, { text: string; target: string; roster: string; pictures: Picture[] }>();
+// The conversation a window shows, and what was typed in the few it left,
+// by id: each window's own, so one open on a desktop isn't on the phone,
+// nor what's typed there.
+const here = ui.store(
+	{
+		current: undefined as Room | undefined,
+		drafts: new Map<string, { text: string; target: string; roster: string; pictures: Picture[] }>(),
+	},
+	{ window: true, shallow: true },
+);
+// The conversations the windows show, the last few, for the events that
+// change them: every window's, as events come for none.
+const showing = new Set<Room>(),
+	due = new Set<Room>();
+let pulse = 0;
 export function leave() {
-	if (current && (current.text || current.pictures.length)) {
+	const current = here.current,
+		drafts = here.drafts;
+	if (!current) return;
+	showing.delete(current);
+	if (current.text || current.pictures.length) {
 		if (drafts.size >= 8) drafts.delete(drafts.keys().next().value!);
 		drafts.set(current.id, { text: current.text, target: current.target, roster: current.roster, pictures: current.pictures });
 	}
-	current = undefined;
+	here.current = undefined;
 }
-// Events only invalidate the selected conversation. Read its bounded pages
-// from a visible render, coalescing bursts and discarding obsolete results.
-export function invalidate(thread?: string) {
-	if (!current || pulse) return;
-	if (thread && !current.data?.rows.some((r) => r.thread === thread) && thread !== current.id) return;
-	if (!thread && current.data) {
-		const jobs = history().filter((j) => (j.group || j.thread) === current?.id);
+// Whether an event of thread (none: the jobs changed) changes what s shows.
+function touches(s: Room, thread?: string) {
+	if (thread && !s.data?.rows.some((r) => r.thread === thread) && thread !== s.id) return false;
+	if (!thread && s.data) {
+		const jobs = history().filter((j) => (j.group || j.thread) === s.id);
 		if (
-			jobs.length === current.data.rows.length &&
+			jobs.length === s.data.rows.length &&
 			jobs.every((j) =>
-				current?.data?.rows.some(
+				s.data?.rows.some(
 					(r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.reviewed === r.reviewed && j.bud === r.bud,
 				),
 			)
 		)
-			return;
+			return false;
 	}
+	return true;
+}
+// Events only invalidate the conversations shown. Read their bounded pages
+// from a visible render, coalescing bursts and discarding obsolete results.
+export function invalidate(thread?: string) {
+	for (const s of showing) if (touches(s, thread)) due.add(s);
+	if (pulse || !due.size) return;
 	pulse = setTimeout(() => {
 		pulse = 0;
-		if (current) {
-			current.dirty = true;
-			ui.update();
-		}
+		for (const s of due) s.dirty = true;
+		due.clear();
+		ui.update();
 	}, 350);
 }
 async function load(s: Room) {
@@ -106,7 +126,7 @@ async function load(s: Room) {
 		s.error = String(e);
 	} finally {
 		s.loading = false;
-		if (s === current) ui.update();
+		if (showing.has(s)) ui.update();
 	}
 }
 
@@ -117,10 +137,10 @@ export function registerChanges() {
 		width: 480,
 		radius: 20,
 		onClose: () => {
-			if (current) current.diff = undefined;
+			if (here.current) here.current.diff = undefined;
 		},
 		render: () => {
-			const diff = current?.diff;
+			const diff = here.current?.diff;
 			return diff ? (
 				<ui.column gap="s3" style={{ minHeight: 0, padding: 8, paddingTop: 14, gap: 20, overflowY: "auto" }}>
 					<ui.text tone="muted" selectable>
@@ -144,7 +164,7 @@ export function registerChanges() {
 	});
 }
 export function roomHead(id: string, compact: boolean, title: string) {
-	const s = current?.id === id ? current : undefined;
+	const s = here.current?.id === id ? here.current : undefined;
 	const rows = s?.data?.rows || [],
 		people = rows.filter(available),
 		running = people.some((r) => r.running),
@@ -588,12 +608,16 @@ function draftView(s: Room, t: Team, rows: Row[], compact: boolean) {
 	);
 }
 export function room(id: string, t: Team, compact: boolean): Child {
-	if (current?.id !== id) {
+	if (here.current?.id !== id) {
 		leave();
-		current = Object.assign(open(id), drafts.get(id));
-		drafts.delete(id);
+		here.current = Object.assign(open(id), here.drafts.get(id));
+		here.drafts.delete(id);
 	}
-	const s = current;
+	const s = here.current!;
+	// Shown, the latest last: what events change, they mark to read again.
+	showing.delete(s);
+	showing.add(s);
+	if (showing.size > 8) showing.delete(showing.values().next().value!);
 	if (s.dirty && !s.loading) void load(s);
 	if (s.error)
 		return page(
@@ -631,10 +655,11 @@ export function room(id: string, t: Team, compact: boolean): Child {
 		return run(async () => {
 			const result = await messageTeam(id, targets, text, pictures);
 			if (s.pictures === pictures) s.pictures = [];
-			const held = drafts.get(id);
+			const held = here.drafts.get(id),
+				current = here.current;
 			if (held?.pictures === pictures) {
 				held.pictures = [];
-				if (held.text === text) drafts.delete(id);
+				if (held.text === text) here.drafts.delete(id);
 			}
 			// A fast send may finish before the window ever renders the nonempty
 			// draft. Replace the field on acknowledgement so its local text clears
@@ -868,7 +893,7 @@ export function room(id: string, t: Team, compact: boolean): Child {
 				const open = () =>
 					run(async () => {
 						const diff = await changes(r.thread, f.path);
-						if (current !== s) return;
+						if (here.current !== s) return;
 						s.diff = { path: f.path, thread: r.thread, ...diff };
 						ui.showOverlay("changes");
 					});
