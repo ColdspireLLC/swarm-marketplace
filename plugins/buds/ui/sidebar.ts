@@ -7,6 +7,7 @@ import { portraitMark } from "../avatar";
 import { inbox, openQuestions } from "../bot/inbox";
 import { wakes } from "../bot/schedules";
 import { NAV, needCount, roster, statusLine, type Mood } from "./parts";
+import { lookStatus } from "./look";
 
 const SECTION: { [m in Mood]: string } = {
 	needs: "Needs you",
@@ -27,17 +28,21 @@ export function navItems(): Parameters<typeof ui.navItems>[1] {
 	const items: Parameters<typeof ui.navItems>[1] = [{ id: "team", title: "Team", icon: "house", path: "team" }];
 	for (const { p, b, mood } of roster()) {
 		const s = statusLine(b, p);
+		// A started Bud's row opens its thread, Buds beside it; one not
+		// started, its page, to start it.
 		items.push({
 			id: "bud/" + p.id,
 			path: "bud/" + p.id,
+			thread: b?.thread || undefined,
 			section: SECTION[mood],
 			title: p.name,
+			aside: p.role ? String(p.role) : undefined,
 			detail: s.text,
+			dot: b ? lookStatus(b, mood).tone : undefined,
 			mark: portraitMark(p),
 			markSize: 32,
 			minHeight: 48,
 			initial: p.name.slice(0, 1),
-			badge: b && needCount(b) ? String(needCount(b)) : undefined,
 		} as Parameters<typeof ui.navItems>[1][number]);
 	}
 	const unread = inbox.items.filter((i) => !i.read).length;

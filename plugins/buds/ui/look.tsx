@@ -1,0 +1,179 @@
+// A Bud's own thread, drawn as the Bud's (ui.look): its name and face over
+// each of its answers, who it is and what it's doing in the thread's
+// header, its crew called crew, and its panel beside it. Its questions sit
+// in the thread where it asked them, as cards the user answers in place.
+import { ui, type Child, type Remove } from "swarm";
+import { lookKey, portraitPng } from "../portrait";
+import { answer, inbox, type Item } from "../bot/inbox";
+import { bots, profileOf, type Bot } from "../bot/store";
+import { crewAtWork, crewOpen, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
+import { nextWake } from "../bot/schedules";
+
+/** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
+const faces = new Map<string, { key: string; png?: Uint8Array; drawing?: boolean }>();
+
+function faceOf(b: Bot, then: () => void): Uint8Array | undefined {
+	const p = profileOf(b);
+	if (!p) return undefined;
+	const key = lookKey(p);
+	const f = faces.get(b.id);
+	if (f && f.key === key) return f.png;
+	const next = { key, png: f?.png, drawing: true };
+	faces.set(b.id, next);
+	void portraitPng(p, 128)
+		.then((png) => {
+			if (faces.get(b.id) === next) {
+				next.png = png;
+				next.drawing = false;
+				then();
+			}
+		})
+		.catch(() => (next.drawing = false));
+	return next.png;
+}
+
+/** What a Bud's doing, as its thread's header says it, and its dot's tone. */
+export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" } {
+	switch (mood) {
+		case "working": {
+			const open = crewOpen(b).length;
+			const left = crewAtWork(b).length;
+			return { text: open > 1 && left ? `Working · ${left} of ${open} left` : "Working", tone: "accent" };
+		}
+		case "needs": {
+			const n = needsOf(b);
+			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
+		}
+		case "gone":
+			return { text: "Its thread is gone", tone: "red" };
+	}
+	const wake = nextWake(b.id);
+	return { text: wake ? "Resting · " + wakeWords(wake).toLowerCase() : "Resting", tone: "muted" };
+}
+
+/** What a Bud is about, after its name: its role, and where. */
+export function lookAbout(b: Bot): string {
+	const where = projectName(b.project);
+	const role = b.role.trim();
+	return role && where ? `${role} in ${where}` : role || (where ? `In ${where}` : "");
+}
+
+const drawn = new Set<string>();
+
+/** Each Bud's thread drawn as the Bud's; a thread no Bud's any more, as any. */
+export function syncLooks(again: () => void) {
+	const now = new Set<string>();
+	for (const b of bots.values()) {
+		if (!b.thread) continue;
+		now.add(b.thread);
+		const s = lookStatus(b);
+		ui.look(b.thread, {
+			name: b.name,
+			mark: faceOf(b, again),
+			initial: b.name.slice(0, 1),
+			about: lookAbout(b),
+			status: s.text,
+			tone: s.tone,
+			crew: "crew",
+			panel: "bud",
+			panelIcon: "users",
+		});
+	}
+	for (const t of drawn) if (!now.has(t)) ui.look(t, null);
+	drawn.clear();
+	for (const t of now) drawn.add(t);
+}
+
+// Its questions, in its thread.
+
+const cards = new Map<string, { thread: string; after: number; update(): void; remove: Remove }>();
+
+/** A card in its Bud's thread for each question it asked, where it asked it: open, its answers; answered, what the user said. */
+export function syncCards() {
+	const want = new Map<string, { item: Item; b: Bot }>();
+	for (const item of inbox.items) {
+		const b = item.kind === "question" ? bots.get(item.bud) : undefined;
+		// Placed once it's known where it was asked; at the thread's end until then.
+		if (b?.thread) want.set(item.id, { item, b });
+	}
+	for (const [id, c] of cards) {
+		const w = want.get(id);
+		if (!w || w.b.thread !== c.thread || (w.item.after ?? 0) !== c.after) {
+			c.remove();
+			cards.delete(id);
+		}
+	}
+	for (const [id, { item, b }] of want) {
+		const had = cards.get(id);
+		if (had) {
+			had.update();
+			continue;
+		}
+		const h = ui.timelineCard(b.thread, {
+			id: "q-" + id,
+			after: item.after || undefined,
+			render: ({ args }) => {
+				const now = inbox.items.find((i) => i.id === id);
+				return now ? questionCard(now, args?.compact === "1") : null;
+			},
+		});
+		cards.set(id, { thread: b.thread, after: item.after ?? 0, ...h });
+	}
+}
+
+/** A question in its Bud's thread: what it asks, why, and its answers to tap; answered, the one the user chose. */
+function questionCard(q: Item, compact: boolean): Child {
+	const opts = q.options ?? [];
+	if (q.answer) {
+		return (
+			<ui.row
+				align="center"
+				gap="s3"
+				style={{ borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 }}
+			>
+				<ui.icon icon="check" size="sm" style={{ color: "green", flexShrink: 0 }} />
+				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }} maxLines={2}>
+					{q.title}
+				</ui.text>
+				<ui.text size={compact ? "md" : "small"} weight={500} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+					{q.answer}
+				</ui.text>
+			</ui.row>
+		);
+	}
+	return (
+		<ui.column style={{ borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 }}>
+			<ui.text weight={600} style={{ fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }}>
+				{q.title}
+			</ui.text>
+			{q.detail ? (
+				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ lineHeight: 1.5 }}>
+					{q.detail}
+				</ui.text>
+			) : null}
+			{opts.length ? (
+				compact ? (
+					<ui.box style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 6 }}>
+						{opts.map((o) => (
+							<ui.button key={o} kind="secondary" style={{ width: "100%" }} onClick={() => run(() => answer(q.id, o))}>
+								{o}
+							</ui.button>
+						))}
+					</ui.box>
+				) : (
+					<ui.row gap="s2" wrap style={{ marginTop: 6 }}>
+						{opts.map((o) => (
+							<ui.button key={o} kind="secondary" size="sm" onClick={() => run(() => answer(q.id, o))}>
+								{o}
+							</ui.button>
+						))}
+					</ui.row>
+				)
+			) : (
+				<ui.text size="small" tone="muted">
+					Answer it in the composer.
+				</ui.text>
+			)}
+		</ui.column>
+	);
+}

@@ -2,12 +2,16 @@
 
 Buds are animated agents you name and keep, after Capy's Captains (and
 Swarm's Bots, whose engine Buds carries). Each one owns an area of a
-project: it is a thread of its own, which you chat with; the threads it
-starts are its **crew**, which Swarm's thread family tells it about as
-each finishes or needs you; and what it must remember is its **drive**
-(its rules, its crew's rules and its notes), given to it and its crew
-as their messages go. When it needs a decision it asks you, and the
-question shows on Buds' Team page and Inbox with its answers as buttons.
+project: it is a thread of its own, which you chat with in Buds, drawn
+as the Bud's (Swarm's `ui.look`: its face and name on each answer, its
+work told as its steps, its panel beside it) and out of Swarm's sidebar,
+in a folder of its own; the threads it starts are its **crew**, which
+Swarm's thread family tells it about as each finishes or needs you, out
+of the sidebar with it; and what it must remember is its **drive** (its
+rules, its crew's rules and its notes), given to it and its crew as
+their messages go. When it needs a decision it asks you, and the
+question shows in its thread, where it asked, and on Buds' Team page
+and Inbox, with its answers as buttons.
 
 Everything is drawn with Swarm's native UI. A phone gets the same
 pages, laid out for its width (`args.compact`).
@@ -19,11 +23,16 @@ pages, laid out for its width (`args.compact`).
   permission, a question of their agent's or a plan, or that failed —
   then each Bud as a card: its character in its mood (working, needs
   you, resting), what it's doing, and its crew at work.
+- **A Bud's thread**, which its row in the sidebar opens (`UINavItem.thread`),
+  Buds' sidebar beside it, its panel beside that: its face and name on
+  each answer, its status in the header, its steps, its crew's rows and
+  its questions as cards where it asked them. On a phone it opens over
+  Team, its panel a sheet from the bar.
 - **Inbox**: what the Buds asked and said lately (a line of each reply
   as its turn ends), and what reached them from Flux, Ember or a
   webhook. A desktop shows the one chosen beside the list; a phone opens
   it as a page.
-- **A Bud's page**: its drive, editable in place; its crew; its
+- **A Bud's page** (`bud/ID/drive`, under its row; the panel's Edit): its drive, editable in place; its crew; its
   schedule; and its settings: what it owns, its name and role, its look
   and voice (the studio), and making it a plain thread again or deleting
   it. Beside the drive, how work reaches it (mentions, its schedule, its

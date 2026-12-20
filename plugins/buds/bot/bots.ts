@@ -117,6 +117,7 @@ export interface Spec {
 	outside?: boolean;
 }
 
+/** The project a Bud's area is in: the one named, the asking thread's, the only one, or none. */
 export async function resolveProject(ref: string | undefined, who: Who): Promise<string> {
 	const list = (await call("Projects", {})).filter((p) => !p.chats);
 	if (ref) {
@@ -130,7 +131,7 @@ export async function resolveProject(ref: string | undefined, who: Who): Promise
 		if (t?.project) return t.project;
 	}
 	if (list.length === 1) return list[0]!.id;
-	throw new BotError("Which project? Say --project.", "missing", `Projects: ${list.map((x) => x.name).join(", ") || "none"}.`);
+	return "";
 }
 
 /** NAME_MAX and ROLE_MAX are the profile's (rules.txt). */
@@ -169,20 +170,23 @@ function addProfile(p: Profile): Profile {
 }
 
 /** Starts b's own thread, told who it is and what it owns. */
-async function begin(b: Bot): Promise<Bot> {
+async function begin(b: Bot, from?: { id: string; title: string }): Promise<Bot> {
 	pending.set(b.id, b);
 	let th: { id: string };
 	try {
 		th = await threads.spawn({
-			project: b.project,
+			// A folder of its own, out of the sidebar: Buds shows it, and it
+			// tells the user when it needs them as any thread does. What it
+			// starts stays out of the sidebar with it.
+			noProject: true,
+			hidden: true,
+			notify: true,
 			provider: b.provider,
 			model: b.model,
 			effort: b.effort,
 			approval: b.approval,
-			// Its own worktree: it reads the code to plan, and never touches the user's checkout.
-			worktree: true,
 			title: b.name,
-			prompt: openingPrompt(b),
+			prompt: openingPrompt(b, from),
 			metadata: { [META]: b.id },
 		});
 	} catch (e) {
@@ -283,7 +287,7 @@ export async function start(id: string, spec: Spec, who: Who): Promise<Bot> {
 	return begin(b);
 }
 
-/** Makes a Bud of a thread the user has: its conversation, folder and threads stay, and it's told it's a Bud now. */
+/** Makes a Bud of a thread the user has: a Bud of its own thread, told of the thread, which goes on its crew with what it started. */
 export async function promote(thread: string, spec: Spec, who: Who): Promise<Bot> {
 	userOnly(who, "make a Bud of a thread");
 	if (bots.size >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
@@ -295,17 +299,26 @@ export async function promote(thread: string, spec: Spec, who: Who): Promise<Bot
 	const name = checkName(spec.name || tp?.name || t.title.slice(0, NAME_MAX) || "Bud");
 	const role = checkRole(spec.role ?? tp?.role ?? "");
 	const profile = addProfile({ ...(spec.profile ?? profileFor(name, role, tp)), name, role });
-	const b: Bot = {
-		...record(String(profile.id), spec, t.project, t.approval, who, null, name, role),
-		thread: t.id,
-		provider: t.provider,
-		model: t.model,
-	};
-	save(b);
-	await threads.setMetadata(t.id, { set: { [META]: b.id } }).catch(() => {});
-	await call("Tell", { thread: t.id, text: openingPrompt(b, true) });
-	refreshBot(b, 0);
-	return b;
+	const b = record(
+		String(profile.id),
+		{ ...spec, provider: spec.provider || t.provider, model: spec.model || t.model },
+		t.project,
+		t.approval,
+		who,
+		null,
+		name,
+		role,
+	);
+	let started: Bot;
+	try {
+		started = await begin(b, { id: t.id, title: t.title });
+	} catch (e) {
+		const team = read();
+		write({ revision: team.revision, profiles: team.profiles.filter((p) => p.id !== profile.id) });
+		throw e;
+	}
+	await adopt(started, t.id, who).catch(() => {});
+	return started;
 }
 
 /** Its name and role: the user's. A new name renames its thread. */
@@ -354,7 +367,6 @@ export async function adopt(b: Bot, thread: string, who: Who) {
 	if (!t) throw new BotError(`No thread ${thread}.`, "not_found");
 	if (t.id === b.thread) throw new BotError(`That's ${b.name}'s own thread.`);
 	if (botOfThread(t.id)) throw new BotError("A Bud can't be on another Bud's crew.");
-	if (t.project !== b.project) throw new BotError(`That thread isn't in ${b.name}'s project.`);
 	if (t.archived) throw new BotError("That thread is archived: unarchive it first.");
 	if (t.parent === b.thread) return;
 	await call("SetParent", { thread: t.id, text: b.thread, value: "" });

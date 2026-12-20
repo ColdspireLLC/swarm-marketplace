@@ -8,6 +8,7 @@ import { call, threads, type ThreadInfo } from "swarm";
 import { botIdOf, crew, hook, own, standing } from "./crew";
 import { botOfThread, bots, profileOf, type Bot } from "./store";
 import { shared } from "../collaboration";
+import { answering } from "./inbox";
 
 /** Every this many messages a Bud or crew thread gets its drive again, whole. */
 export const REFRESH_EVERY = 8;
@@ -37,15 +38,38 @@ function persona(b: Bot): string {
 		.join("\n");
 }
 
-/** Who a Bud is and how it works: the same each time, so the agent can rely on it. */
-export function identity(b: Bot): string {
-	const me = persona(b);
-	return `[Buds: you are ${b.name}${b.role ? `, ${b.role}` : ""}, a Bud: a long-lived agent the user keeps for one area of this project, with an animated character in Swarm. You run threads of your own, your crew, for the work, rather than doing big changes yourself; you plan, brief, review and report.${b.area.trim() ? `\n\nWhat you own: ${b.area.trim()}` : ""}${me ? `\n\n${me}` : ""}
+/** Where a Bud's area is: its project's name and folder, as Swarm has them. */
+export interface Where {
+	name: string;
+	path: string;
+}
 
-- Start a crew thread for each piece of work: \`swarm thread spawn --worktree --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules. Keep crew in this project.
+let projects: { at: number; list: { id: string; name: string; path: string }[] } = { at: 0, list: [] };
+/** The project b's area is in, read again a minute after it last was. */
+export async function whereOf(b: Bot): Promise<Where | undefined> {
+	if (!b.project) return undefined;
+	if (Date.now() - projects.at > 60_000)
+		projects = {
+			at: Date.now(),
+			list: (await call("Projects", {}).catch(() => [])).map((p) => ({ id: p.id, name: p.name, path: p.path })),
+		};
+	const p = projects.list.find((x) => x.id === b.project);
+	return p ? { name: p.name, path: p.path } : undefined;
+}
+
+/** Who a Bud is and how it works: the same each time, so the agent can rely on it. */
+export function identity(b: Bot, where?: Where): string {
+	const me = persona(b);
+	const place = where
+		? `Your area is in the project ${where.name}, at ${where.path}. You work from a folder of your own, outside it: read its code there as you plan, and start your crew in it.`
+		: "You work from a folder of your own, in no project: start your crew in the project the work is in (`swarm project list` names them).";
+	const spawn = where ? `swarm thread spawn --project "${where.name}" --worktree` : "swarm thread spawn --project NAME --worktree";
+	return `[Buds: you are ${b.name}${b.role ? `, ${b.role}` : ""}, a Bud: a long-lived agent the user keeps for one area of their work, with an animated character in Swarm. You run threads of your own, your crew, for the work, rather than doing big changes yourself; you plan, brief, review and report. ${place}${b.area.trim() ? `\n\nWhat you own: ${b.area.trim()}` : ""}${me ? `\n\n${me}` : ""}
+
+- Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
 - You hear from each as it finishes or needs the user, by yourself: after starting crew, end your turn rather than wait or poll. At most 8 at work at once: archive the ones that are done (\`swarm thread archive ID\`).
 - Review what a crew thread did (\`swarm thread show ID\`, \`swarm thread log ID\`, its diff in its folder) before you tell the user it's ready; send it back with \`swarm thread tell ID "…"\`.
-- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the user answers from Buds' Team page or Inbox, and the answer comes to you as a message.
+- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message.
 - Keep what you must remember in your drive, not the chat or your agent's own memory (which other Buds in this project share), short and current: \`swarm buds rules\` (how you work), \`swarm buds crew-rules\` (what every crew thread is told), \`swarm buds notes\` (your plan, what's open, what's done). Change one with \`--set "…"\` or \`--append "…"\` as soon as the user tells you how to work or the plan moves. You're given them again as they change.
 - To be woken on a schedule: \`swarm buds schedule --days Weekdays --at 09:00 --task "…"\`.
 - Never merge a pull request unless the user asked for that merge in this thread. Ask before anything that can't be undone or that publishes.
@@ -79,9 +103,9 @@ export function digest(b: Bot): string {
 }
 
 /** A Bud's first message, as the timeline shows it: what it's for. Who it is and its drive go with it, as context (contextFor). */
-export function openingPrompt(b: Bot, promoted = false): string {
-	const lead = promoted
-		? `You're a Bud now, called ${b.name}: what came before stays yours, and the threads you started are your crew.\n\n`
+export function openingPrompt(b: Bot, from?: { id: string; title: string }): string {
+	const lead = from
+		? `You were made from my thread ${from.id} ("${from.title}"), which is on your crew now: read what it did with \`swarm thread show ${from.id}\` and carry its work on.\n\n`
 		: "";
 	const what = b.area.trim()
 		? `What you own:\n\n${b.area.trim()}\n\nWrite how you'll keep it into your rules and your first plan into your notes, then say in a few lines how you'll go about it and what you need from me.`
@@ -144,8 +168,12 @@ async function pendingOf(thread: string): Promise<Bot | undefined> {
 export async function contextFor(thread: string): Promise<string | undefined> {
 	if (!hook.heard) Object.assign(hook, { heard: true, missing: false });
 	const b = botOfThread(thread) ?? (pending.size ? await pendingOf(thread) : undefined);
+	const answers = answering.get(thread);
+	if (answers) answering.delete(thread);
+	const lead = answers ? `[Buds: this message is the user's answer to your question "${answers}".]\n\n` : "";
+	if (b && lead) return lead + ((await contextFor(thread)) ?? "");
 	if (b) {
-		const full = identity({ ...b, thread }) + "\n\n" + driveText(b);
+		const full = identity({ ...b, thread }, await whereOf(b)) + "\n\n" + driveText(b);
 		if (whole(thread, full)) return `${full}\n\n${digest(b)}`;
 		return `[Buds: you're ${b.name}; your rules and notes are as last given (\`swarm buds show\` to read them again).]\n\n${digest(b)}`;
 	}

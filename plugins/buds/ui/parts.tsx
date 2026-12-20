@@ -24,6 +24,8 @@ export const PHONE_PATHS: { [path: string]: string } = { bud: "b", inbox: "in", 
 export const VIEW_OF: { [alias: string]: string } = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
 export function pathFor(view: string, id: string | undefined, compact: boolean): string {
 	const v = compact ? (PHONE_PATHS[view] ?? view) : view;
+	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
+	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
 	return id ? `${v}/${id}` : v;
 }
 /** Opens a Bud's page. */

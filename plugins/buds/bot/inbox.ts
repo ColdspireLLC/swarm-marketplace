@@ -26,6 +26,8 @@ export interface Item {
 	options?: string[];
 	/** The answer the user gave, once they did. */
 	answer?: string;
+	/** A question's place in its Bud's thread: the item it came after, once read (0 before). */
+	after?: number;
 	/** Where it came from, for a mention or a webhook: "Flux SWARM-451", "Ember". */
 	source?: string;
 	at: number;
@@ -77,7 +79,18 @@ export function ask(b: Bot, question: string, context: string, options: string[]
 	};
 	// A Bud's newer question takes the place of one it asked of the same, still open.
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
-	ui.notify(`${b.name} asks: ${clip(q, 120)}`, { title: "Buds", href: "swarm://plugin/buds/inbox" });
+	ui.notify(`${b.name} asks: ${clip(q, 120)}`, {
+		title: "Buds",
+		href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox",
+	});
+	// Where it was asked in its thread: its card sits there as the thread goes on.
+	if (b.thread)
+		void call("Items", { thread: b.thread, max: 1, lean: true })
+			.then((r) => {
+				const last = r.items[r.items.length - 1];
+				if (last) put(inbox.items.map((x) => (x.id === item.id ? { ...x, after: last.id } : x)));
+			})
+			.catch(() => {});
 	return item;
 }
 
@@ -106,6 +119,9 @@ export function arrived(b: Bot, kind: "mention" | "webhook", source: string, tex
 	]);
 }
 
+/** The question each Bud's thread's next message answers, by its thread: its agent is told so with it. */
+export const answering = new Map<string, string>();
+
 /** Open questions: asked, not answered. */
 export const openQuestions = (bud?: string) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
 
@@ -117,7 +133,9 @@ export async function answer(id: string, text: string) {
 	if (item.answer) throw new BotError("That's answered already.", "exists");
 	const said = text.trim();
 	if (!said) throw new BotError("Say the answer.", "missing");
-	await call("Tell", { thread: b.thread, text: `[Buds: the user answered your question "${item.title}"]\n\n${said}` });
+	// Said as the user's reply; its agent is told which question it answers (answering).
+	answering.set(b.thread, item.title);
+	await call("Tell", { thread: b.thread, text: said });
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }
 
@@ -134,4 +152,12 @@ export function dismiss(id: string) {
 /** Forgets a Bud's items as it goes. */
 export function forgetBud(bud: string) {
 	if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
+}
+
+/** The user wrote to b's thread while it asked them something: its newest open question is answered by what they wrote. */
+export function settle(b: Bot, text: string) {
+	const q = openQuestions(b.id)[0];
+	const said = text.trim();
+	if (!q || !said) return;
+	put(inbox.items.map((i) => (i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }

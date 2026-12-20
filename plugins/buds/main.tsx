@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { arrived, forgetBud, inbox, inboxListeners, loadInbox, replied } from "./bot/inbox";
+import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitMark } from "./avatar";
@@ -27,6 +27,7 @@ import { budHead, budPage } from "./ui/bud";
 import { newBud } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
 import { registerThread, syncBadges, syncMenus } from "./ui/thread";
+import { syncCards, syncLooks } from "./ui/look";
 
 /** What a webhook may send a Bud in an hour: more is refused, so a sender in a loop can't flood it. */
 export const HOOKS_PER_HOUR = 30;
@@ -156,7 +157,11 @@ export function activate() {
 	registerThread();
 	registerConnectors();
 
-	hook("message", async ({ thread }) => {
+	hook("message", async ({ thread, text, from, plugin, swarm }) => {
+		// The user's own words to a Bud while it asked something, other
+		// than an answer tapped (which says so itself): that answers it.
+		const b = botOfThread(thread);
+		if (b && !from && !plugin && !swarm && !answering.has(thread)) settle(b, text);
 		const context = await contextFor(thread);
 		return context ? { context } : undefined;
 	});
@@ -196,6 +201,8 @@ export function activate() {
 		syncNav();
 		syncBadges();
 		syncMenus();
+		syncLooks(sync);
+		syncCards();
 		ui.update();
 	};
 	listeners.push(() => {
