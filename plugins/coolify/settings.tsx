@@ -51,7 +51,7 @@ async function connect() {
 
 const MCP_NAME = "coolify";
 /** Swarm's agents, by ID, which the server is added to where they take remote servers. */
-const AGENTS: { [id: string]: string } = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build" };
+const AGENTS: { [id: string]: string } = { claude: "Claude Code", codex: "Codex", grok: "Grok Build" };
 
 const mcp = { state: "" as string, checking: false, busy: false, err: "" };
 
