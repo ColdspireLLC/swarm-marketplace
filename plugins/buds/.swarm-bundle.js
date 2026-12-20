@@ -1571,571 +1571,24 @@ function post(thread, updated, task, channel2) {
 // avatar.tsx
 import { ui as ui6 } from "swarm";
 
-// motion.ts
-var tempos = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
-function buildRig(p, bounds, layers, studio, neighbor, activities) {
-  const nodes = [];
-  const slots = /* @__PURE__ */ new Map();
-  function slot(v) {
-    return typeof v === "number" ? v === 0 ? 0 : op("const", 0, 0, v).id : v.id;
-  }
-  function op(name, x = 0, y = 0, value = 0) {
-    const a = slot(x), b = slot(y), key5 = name + ":" + a + ":" + b + ":" + value;
-    let ref = slots.get(key5);
-    if (!ref) {
-      ref = { id: nodes.push({ op: name, ...a ? { a } : {}, ...b ? { b } : {}, ...value ? { value } : {} }) };
-      slots.set(key5, ref);
-    }
-    return ref;
-  }
-  function reduce(name, terms) {
-    const product = name === "mul", sum = name === "add";
-    return terms.reduce((a, b) => {
-      if (typeof a === "number" && typeof b === "number")
-        return product ? a * b : sum ? a + b : name === "min" ? Math.min(a, b) : Math.max(a, b);
-      if (sum && (a === 0 || b === 0)) return a === 0 ? b : a;
-      if (product && (a === 1 || b === 1)) return a === 1 ? b : a;
-      return op(name, a, b);
-    });
-  }
-  const add = (...v) => reduce("add", v);
-  const mul = (...v) => v.includes(0) ? 0 : reduce("mul", v);
-  const sub = (x, y) => add(x, mul(-1, y));
-  const min = (...v) => reduce("min", v), max = (...v) => reduce("max", v);
-  const sin = (v) => op("sin", v), cos = (v) => op("cos", v), exp = (v) => op("exp", v);
-  const pow = (v, n) => op("pow", v, n), abs = (v) => op("abs", v), gt = (x, y) => op("gt", x, y);
-  const sat = (v) => min(1, max(0, v));
-  const ease = (v) => {
-    const q = sat(v);
-    return mul(q, q, sub(3, mul(2, q)));
-  };
-  const mix = (x, y, f) => add(x, mul(f, sub(y, x)));
-  function bind2({ x = 0, y = 0, r = 0, scale = 1, sx = scale, sy = scale, alpha = 1, ox = 0, oy = 0 }) {
-    const b = {};
-    if (x !== 0) b.x = slot(mul(x, 1 / 310));
-    if (y !== 0) b.y = slot(mul(y, 1 / 310));
-    if (ox) b.originX = slot(0.5 + ox / 310);
-    if (oy) b.originY = slot(0.5 + oy / 310);
-    if (r !== 0) b.angle = slot(r);
-    if (sx !== 1) b.scaleX = slot(sx);
-    if (sy !== 1) b.scaleY = slot(sy);
-    if (alpha !== 1) b.opacity = slot(alpha);
-    return b;
-  }
-  const image = (layer, tr = {}, key5 = layer) => ({ key: key5, layer, bind: bind2(tr) });
-  const group = (key5, tr, children) => ({ key: key5, bind: bind2(tr), children });
-  function vector(key5, svg, tr = {}) {
-    return { key: key5, svg, bind: bind2(tr) };
-  }
-  const t = op("time");
-  const wave2 = (rate, offset = 0) => sin(add(mul(t, rate), offset));
-  const i = Number(p.shape), temper = String(p.temper || "Curious"), tempo = tempos[temper] || 1;
-  const inquisitive = temper === "Curious", sleepy = temper === "Sleepy";
-  const gx = p.tracking ? op("pointerX") : 0, gy = p.tracking ? op("pointerY") : 0;
-  const states2 = Array.from({ length: 15 }, (_, j) => op("input", 0, 0, j));
-  const kick = studio ? op("follow", gt(0.52 * tempo, min(op("entered"), op("since"))), 0, 11 / tempo) : 0;
-  if (studio) {
-    const idle = op("idle");
-    const nap = ease(mul(sub(idle, (sleepy ? 12 : 45) * tempo), 1 / (1.1 * tempo)));
-    states2[6] = add(states2[6], mul(nap, sub(1, sat(add(...states2)))));
-  }
-  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states2;
-  const rest = sub(1, sat(add(...states2, kick)));
-  const stretch = mul(rest, pow(max(0, cos(add(mul(t, 0.45), -4.6))), 18));
-  const glance = mul(0.5, add(1, wave2(2.25))), lean = mul(0.5, add(1, wave2(2.25, -0.32))), light = pow(mul(0.5, add(1, wave2(2.25, -0.55))), 3);
-  const bob = wave2(2.65), z = wave2(1.56);
-  let turn = add(
-    mul(0.46, gx),
-    mul(inquisitive || i === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18, z),
-    mul(0.36, listen),
-    mul(0.37, research, wave2(4)),
-    mul(0.16, code, wave2(7)),
-    mul(0.31, reading, wave2(4)),
-    mul(0.28, testing, wave2(2.6)),
-    mul(0.35, curious),
-    mul(0.21, confused, wave2(3)),
-    mul(0.14, rest, wave2(0.87))
-  );
-  let tilt = add(
-    mul(0.48, gy),
-    mul(0.11, bob),
-    mul(-0.23, listen),
-    mul(0.35, sleep),
-    mul(0.19, code),
-    mul(-0.26, wait),
-    mul(0.43, reading),
-    mul(0.39, testing),
-    mul(0.21, trouble),
-    mul(-0.34, surprise),
-    mul(-0.25, stretch)
-  );
-  turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
-  tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
-  const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
-  const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
-  const gaze = add(mul(2.2, gx), mul(3 * sideLook, glanceAt));
-  turn = add(turn, mul(0.23 * sideLook, glanceAt));
-  tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
-  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done));
-  const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
-  let blink = mul(
-    max(0.065, sub(1, exp(mul(-1, pow(mul(sub(op("mod", add(t, 0.6), 3.78), 2.25), 1 / 0.075), 2))))),
-    sub(1, mul(0.87, stretch))
-  );
-  if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
-  if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave2(2)), 5))));
-  const bounce = add(
-    1,
-    mul(0.09, stretch),
-    mul(0.045, excited, wave2(10)),
-    mul(0.04, surprise),
-    mul(-0.06, relieved),
-    mul(0.022, bob),
-    mul(0.055, listen),
-    mul(0.044, done),
-    mul(-0.08, sleep),
-    mul(0.06, kick, wave2(13)),
-    mul(0.03, code, wave2(13))
-  );
-  const rot = add(
-    mul(inquisitive ? 0.15 : 0.055, z),
-    mul(0.14, listen),
-    mul(-0.12, done),
-    mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
-    mul(0.18, wait),
-    mul(0.29, confused, wave2(2)),
-    mul(0.21, curious),
-    mul(0.06, trouble, wave2(6)),
-    mul(0.13, kick, wave2(10))
-  );
-  const lift = add(
-    mul(temper === "Playful" ? -10 : -4, bob),
-    mul(-4, listen),
-    mul(-7, done),
-    mul(-9, kick),
-    mul(8, sleep),
-    mul(-13, excited, pow(max(0, wave2(7)), 2)),
-    mul(-9, surprise),
-    mul(6, relieved),
-    mul(-4, stretch)
-  );
-  const fit = add(1, mul(-0.09, think), mul(-0.09, max(reading, testing, excited, trouble, confused)));
-  const shrink = sub(1, mul(0.12, max(research, code, wait, sleep)));
-  const tail = p.tail === "Brush" || p.tail === "Curl" || (!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(i);
-  const tall = i === 18 || p.crest === "Antlers";
-  const scarf = p.neck === 11 || p.extra === 11;
-  const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
-  const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
-  const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
-  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
-  const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
-  const behind = [], front = [], face2 = [], clothes = [];
-  const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
-  const eyeInk = p.ink === "auto" ? i === 16 || rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
-  if (tail) {
-    const fluffy = p.tail === "Brush" || p.tail === "Natural" && i !== 12;
-    const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
-    let x = 49, y = 42;
-    for (let j = 0; j < 19; j++) {
-      const k = j / 18, a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave2(3.5, -k * 1.7)));
-      x = add(x, mul(5.2, cos(a)));
-      y = add(y, mul(5.2, sin(a)));
-      const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
-      const color = p.tail === "Natural" && i === 23 && Math.floor(j / 4) % 2 ? "#6f3031" : k > 0.77 ? "#fffaf0" : p.color;
-      behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
-    }
-  }
-  for (const key5 of layers) {
-    const s = key5.endsWith("-1") || key5 === "leftFlipper" ? -1 : 1;
-    if (key5 === "body" || key5 === "crest") behind.push(image(key5));
-    else if (key5.startsWith("antler")) behind.push(image(key5, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
-    else if (key5.startsWith("ear") || key5.startsWith("cat") || key5.startsWith("wing")) {
-      const [x, y, angle, initial2] = key5.startsWith("cat") ? [58, -46, mul(0.13, wave2(3, s)), 0.13 * Math.sin(s)] : i === 18 ? [
-        70,
-        -40,
-        add(
-          mul(add(0.22, mul(0.4, kick)), wave2(6, s), pow(max(0, cos(add(mul(t, 1.8), s))), 8)),
-          mul(0.22, kick, wave2(19, s)),
-          mul(-0.14, listen)
-        ),
-        0.22 * Math.sin(s) * Math.cos(s) ** 8
-      ] : i === 20 ? [71, 23, add(mul(0.13, wave2(3, s)), mul(-1.12, done)), 0.13 * Math.sin(s)] : i === 13 ? [37, -45, mul(0.072, wave2(2.6, s)), 0.072 * Math.sin(s)] : [
-        57,
-        -40,
-        add(mul(0.09, wave2(2, s)), mul(0.19, pow(max(0, wave2(1.8, s)), 12), wave2(14)), mul(-0.15, listen)),
-        0.09 * Math.sin(s)
-      ];
-      behind.push(image(key5, { ...pivot(s * x, y), r: mul(s, sub(angle, initial2)) }));
-    } else if (key5.endsWith("Flipper")) {
-      const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
-      const a = mul(s, mix(add(-0.3, mul(0.13, wave2(3, s))), 1.17, reach));
-      const tr = {
-        ...pivot(s * 80, 32),
-        x: mul(unit, reach, add(-30 * s, mul(-8, sin(a)))),
-        y: mul(unit, reach, add(2, mul(8, cos(a)))),
-        r: sub(a, s * (-0.3 + 0.13 * Math.sin(s)))
-      };
-      const depth = ease(mul(reach, 1 / 0.56));
-      behind.push(image(key5, { ...tr, alpha: gt(1, depth) }));
-      front.push(image(key5, { ...tr, alpha: depth }, key5 + "Front"));
-    }
-  }
-  if (layers.includes("face")) face2.push(image("face"));
-  const mouthY = i === 14 ? 16 : i >= 18 ? 39 : i >= 12 ? 30 : 24;
-  function feature(key5, svg, x, y, scale, r = 0) {
-    face2.push(vector(key5, svg, { x: tx + x * unit, y: ty + (rise + y) * unit, scale: mul(unit, scale), r, alpha: gt(scale, 1e-3) }));
-  }
-  if (!p.mouth || p.mouth === "Natural") {
-    if (i < 12) feature("frown", path("M-9 4Q0 -6 9 4", ink, 3), 0, 21, trouble);
-    feature("surprise", oval(0, 0, 5, 8, ink), 0, mouthY, surprise);
-  }
-  feature("yawn", oval(0, 0, 6, 9, "#211d27"), 0, i >= 12 ? 36 : 22, max(stretch, sin(mul(sleep, Math.PI))));
-  const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
-  for (const s of [-1, 1]) {
-    const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
-    face2.push(
-      vector("brow" + s, path("M-8 0Q0 -4 8 0", ink, 3.4), {
-        x: tx + s * (p.frames || i >= 18 ? 31 : 26) * unit,
-        y: add(
-          ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
-          mul(unit, add(mul(-5, surprise), mul(-4 * s, add(curious, confused))))
-        ),
-        r: add(brow === "Determined" ? -0.34 * s : brow === "Curious" ? 0.31 : 0, mul(0.46 * s, trouble), mul(0.22, confused)),
-        scale: mul(unit, show),
-        alpha: gt(show, 1e-3)
-      })
-    );
-    const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-    const joy = max(e === 7 ? 1 : done, s === 1 ? wink : 0, excited, relieved);
-    const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
-    const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
-    const ey = rise + (i === 14 && !p.frames ? -9 : 0);
-    const origin = pivot(s * distance, ey);
-    const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
-    const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
-    const open2 = [];
-    if (layers.includes("eye" + s) && e !== 7) open2.push(image("eye" + s));
-    if (layers.includes("pupil" + s)) open2.push(image("pupil" + s, { x: mul(unit * lens * 4, turn) }));
-    if (layers.includes("shine" + s))
-      open2.push(image("shine" + s, { ...pivot(s * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
-    const lids = [];
-    if (open2.length)
-      lids.push(
-        group("open" + s, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open2)
-      );
-    const edge = slot(mul(2, joy));
-    const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
-    lids.unshift({
-      key: "lid" + s,
-      bind: bind2({ x: origin.ox, y: origin.oy, scale: unit * lens, alpha: ease(mul(closed, 1.9)) }),
-      stroke: {
-        d: "M-11 0Q0 0 11 0",
-        size: 310,
-        stroke: eyeInk,
-        width: slot(add(4, mul(1.6, joy))),
-        coordinates: [0, edge, 0, curve, 0, edge]
-      }
-    });
-    face2.push(group("look" + s, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s, turn))), sy: mul(blink, fit2) }, lids));
-  }
-  if (layers.includes("outfit")) face2.push(image("outfit"));
-  const { top, bottom, w } = bounds;
-  for (const key5 of ["neck", "collar"]) {
-    const a = Number(key5 === "neck" ? p.neck : p.extra);
-    if (!a) continue;
-    const neck = a === 11 || a === 2;
-    const anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-    const factor = Number(p.scale || 100) / 100;
-    const baseX = Number(p.offsetX || 0), baseY = anchor + Number(p.offsetY || 0) + 1.8 * Math.sin(-0.42);
-    const baseR = Number(p.angle || 0) * Math.PI / 180 + (neck ? -1 : 1) * 0.025 * Math.sin(-0.55);
-    const drift = add(mul(0.025, wave2(2.65, -0.55)), mul(0.08, kick, wave2(10, -0.52)), mul(0.04, excited, wave2(7, -0.3)));
-    const at = (x, y) => pivot(
-      baseX + factor * (x * Math.cos(baseR) - (y - anchor) * Math.sin(baseR)),
-      baseY + factor * (x * Math.sin(baseR) + (y - anchor) * Math.cos(baseR))
-    );
-    const bits = [];
-    if (a === 11) {
-      bits.push(image(key5 + "Scarf", { ...at(34 * Math.min(1, w / 84), bottom - 6), r: mul(0.09, wave2(3)) }));
-      bits.push(image(key5 + "Band"));
-    } else if (a === 3) bits.push(image(key5, { ...at(-12, -top + 7), r: mul(0.035, wave2(3)) }));
-    else if (a === 4) bits.push(image(key5, { ...at(0, -top), r: mul(0.12, wave2(2)) }));
-    else if (a === 9) bits.push(image(key5, { ...at(49, -top + 18), r: mul(0.24, wave2(1)) }));
-    else bits.push(image(key5));
-    const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
-    const item = group(
-      "drift" + key5,
-      {
-        ...pivot(baseX, baseY),
-        r: mul(neck ? -1 : 1, sub(drift, 0.025 * Math.sin(-0.55))),
-        y: add(mul(unit * 1.8, sub(wave2(2.65, -0.42), Math.sin(-0.42))), mul(bow, Math.sin(baseR))),
-        x: mul(bow, Math.cos(baseR))
-      },
-      bits
-    );
-    clothes.push(
-      key5 === "neck" ? item : group(
-        "attachment",
-        {
-          ...pivot(0, 0),
-          x: mul(unit, add(mul([1, 5].includes(a) ? 0 : a === 11 ? 4 : 15, turn), mul(lag, 6))),
-          y: mul(unit, add(mul(tilt, 8), mul(abs(lag), 3))),
-          r: add(mul(0.045, turn), mul(0.105, lag))
-        },
-        [item]
-      )
-    );
-  }
-  const coat = [];
-  if (bounds.bib) {
-    const shift2 = min(1, max(-1, turn));
-    coat.push({
-      ...image("bib"),
-      clip: {
-        size: 310,
-        d: bounds.bib,
-        x: slot(add(tx, mul(unit * (i === 15 ? 12 : 20), shift2))),
-        y: slot(add(ty, mul(unit * 12, min(1, max(-1, tilt))))),
-        scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift2, shift2))) : unit),
-        scaleY: slot(unit)
-      }
-    });
-  }
-  const head = group(
-    "head",
-    {
-      ...pivot(0, 0),
-      y: i === 14 ? mul(-10 * unit, pow(max(0, wave2(3)), 8)) : 0,
-      r: i === 20 ? add(mul(0.21, wave2(1.75)), mul(0.44, listen), mul(0.36, kick)) : 0
-    },
-    [
-      image("material"),
-      ...coat,
-      group(
-        "expression",
-        {
-          ...pivot(0, rise),
-          x: mul(unit * 28, turn),
-          y: mul(unit * 18, tilt),
-          r: mul(0.08, turn),
-          sx: cos(mul(0.84, turn)),
-          sy: cos(mul(0.55, tilt))
-        },
-        face2
-      ),
-      ...front,
-      ...clothes
-    ]
-  );
-  const body = group(
-    "bodyPose",
-    {
-      ox: tx,
-      x: mul(-10 * outer, think),
-      y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
-      r: rot,
-      sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
-      sy: mul(fit, bounce)
-    },
-    [...behind, head]
-  );
-  const props = [body], overlay = [];
-  if (activities) {
-    const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done, trouble, confused))))), 0.06), 1 / 0.84));
-    const nod = wave2(2.25, -0.4), yaw = mul(0.2, wave2(2.25)), rays = ease(mul(sub(light, 0.35), 1 / 0.65));
-    const bulb = [];
-    for (let j = -2; j <= 2; j++) {
-      const a = j * 0.71;
-      bulb.push(
-        group("beam" + j, { x: 27 * Math.sin(a), y: -4 - 27 * Math.cos(a), r: a, alpha: rays }, [
-          vector("line", path("M0 0V-8", "#ffab22", 3.7), { sy: add(0.125, mul(0.875, rays)) })
-        ])
-      );
-    }
-    bulb.push(
-      vector(
-        "glass",
-        oval(0, 24, 6, 5, "#434056") + path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24") + oval(0, -4, 21.5, 21.5, "#ffb72e")
-      )
-    );
-    bulb.push(vector("light", oval(0, -4, 21, 21, "#ffe870"), { alpha: mul(0.63, light) }));
-    bulb.push(
-      vector(
-        "glint",
-        path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8) + path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8),
-        { x: mul(yaw, 12), sx: cos(yaw) }
-      )
-    );
-    bulb.push(
-      vector("socket", rect(0, 20, 21, 11, 4, "#726e82") + rect(0, 17, 22, 4.5, 2.2, "#a8a5b7") + rect(0, 23, 20, 4, 2, "#9691a3"))
-    );
-    overlay.push(
-      group(
-        "idea",
-        {
-          x: add(tall ? 93 : 83, mul(11, rise2)),
-          y: sub(-70, mul(rise2, add(tall ? 31 : 22, mul(4, nod), mul(3, light)))),
-          r: add(-0.15, mul(0.09, nod), mul(0.3, rise2)),
-          scale: add(mul(rise2, add(0.91, mul(0.09, light))), mul(0.085, sin(mul(Math.PI, rise2)))),
-          alpha: gt(rise2, 0)
-        },
-        bulb
-      )
-    );
-    const prop = (key5, x, y, r, amount, pieces, threshold = 0.01) => props.push(
-      group(
-        key5,
-        { x: add(tx, mul(outer, x)), y: mul(outer, add(lift, y)), r, scale: mul(outer, amount), alpha: gt(amount, threshold) },
-        pieces
-      )
-    );
-    let book = rect(0, 0, 129, 81, 10, "#4776d9");
-    for (const s of [-1, 1]) {
-      let page2 = path("M0 -31Q24 -44 58 -36L58 31Q28 23 0 36Z", s < 0 ? "#fffcf1" : "#f1e7cf");
-      for (let j = 0; j < 4; j++) page2 += path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
-      book += '<g transform="scale(' + s + ' 1)">' + page2 + "</g>";
-    }
-    prop(
-      "reading",
-      0,
-      add(71, mul(0.8, wave2(3))),
-      mul(0.04, wave2(2)),
-      reading,
-      [vector("book", book), vector("page", path("M0 -31Q23 -55 57 -41L57 24Q26 15 0 36Z", "#fff9e6"), { sx: cos(mul(t, 2.25)) })],
-      5e-3
-    );
-    let board = rect(0, 0, 139, 54, 14, "#29293c"), computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
-    const checks = [], lines = [];
-    for (let j = 0; j < 4; j++) {
-      const x = j * 30 - 45, y = -20 + j * 13;
-      board += oval(x, 0, 10, 10, "#555368");
-      const progress2 = ease(mul(add(wave2(3, -j * 0.83), 0.5), 1 / 1.2));
-      checks.push(
-        vector("check" + j, oval(0, 0, 10, 10, "#36c59c") + path("M-4 0L-1 4L5 -4", "white", 2.6), {
-          x,
-          scale: progress2,
-          alpha: gt(progress2, 0.01)
-        })
-      );
-      computer += rect(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
-      lines.push(
-        vector("line" + j, rect(0, 0, 26, 5, 2, j % 2 ? "#95edc3" : "#ffe5a7"), { x: -8, y, sx: add(1, mul(12 / 26, wave2(7, j))) })
-      );
-      if (p.celebrate) {
-        const a = j * Math.PI * 0.5 + 0.87;
-        prop(
-          "star" + j,
-          115 * Math.cos(a),
-          115 * Math.sin(a),
-          0,
-          max(done, excited),
-          [
-            vector(
-              "spark",
-              path("M0 -13Q2.73 -2.6 13 0Q2.6 2.86 0 13Q-2.73 2.6 -13 0Q-2.6 -2.73 0 -13", j % 2 ? "#ffae00" : String(p.color)),
-              { scale: add(1, mul(4 / 13, wave2(6, j))) }
-            )
-          ],
-          0.05
-        );
-      }
-    }
-    prop("testing", 0, 77, 0, testing, [vector("board", board), ...checks], 5e-3);
-    prop("code", 0, 70, 0, code, [vector("computer", computer), ...lines]);
-    prop("trouble", 92, add(-83, mul(4, wave2(2))), mul(0.08, wave2(5)), trouble, [
-      vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0"))
-    ]);
-    prop("research", add(57, mul(30, wave2(3))), add(12, mul(18, cos(mul(t, 3)))), 0.18, research, [
-      vector(
-        "lens",
-        path("M16 16L40 40", "#211d27", 10) + '<circle r="26" fill="#dcf6ff" fill-opacity=".61" stroke="#211d27" stroke-width="6"/>' + path("M-15 -4Q-12 -13 -5 -15", "white", 4)
-      )
-    ]);
-    const question = gt(max(wait, confused), sleep);
-    prop("bubble", 92, add(-85, mul(4, wave2(3))), 0, mul(max(wait, sleep, confused), sub(1, ease(mul(think, 2.2)))), [
-      vector("back", oval(0, 0, 31, 27, "#252335") + oval(-20, 23, 6, 6, "#252335")),
-      vector("question", path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4) + oval(0, 12, 2.5, 2.5, "white"), {
-        alpha: question
-      }),
-      vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
-    ]);
-  }
-  return {
-    nodes,
-    pieces: [group("stage", { ox: tx, scale: shrink }, props), ...overlay],
-    sample: { turn, tilt, blink, rot, lift, bounce, gaze, light, stretch, lag, kick }
-  };
-}
-function rgbSum(color) {
-  const n = parseInt(String(color).slice(1), 16);
-  return (n >> 16) + (n >> 8 & 255) + (n & 255);
-}
-var oval = (x, y, w, h, color) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + w + '" ry="' + h + '" fill="' + color + '"/>';
-var path = (d, color, width = 0) => '<path d="' + d + '" ' + (width ? 'stroke="' + color + '" stroke-width="' + width + '" fill="none"' : 'fill="' + color + '"') + "/>";
-var rect = (x, y, w, h, r, color) => '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + color + '"/>';
-
-// material.ts
-import { ui as ui5 } from "swarm";
-
-// textures.txt
-var textures_default = '{\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MSIgcnk9Ijc3IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSIjZDU4OTRjIi8+PC9zdmc+": "textures/maple.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MiIgcnk9IjgyIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNzEpIiBmaWxsPSIjZmZhZDE4Ii8+PGVsbGlwc2UgY3g9IjMuNjdlLTE1IiBjeT0iLTYwIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSI0Ni45MSIgY3k9Ii0zNy40MSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iNTguNSIgY3k9IjEzLjM1IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSIyNi4wMyIgY3k9IjU0LjA2IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSItMjYuMDMiIGN5PSI1NC4wNiIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTU4LjUiIGN5PSIxMy4zNSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTQ2LjkxIiBjeT0iLTM3LjQxIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjwvc3ZnPg==": "textures/miso.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cmVjdCB4PSItODkiIHk9Ii03Mi41IiB3aWR0aD0iMTc4IiBoZWlnaHQ9IjE0NSIgcng9IjcxIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSIjNzZjZjMzIi8+PC9zdmc+": "textures/fig.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNLTU1IDY4IEMtMTE5IDY2IC0xMjMgLTIwIC03NiAtMzQgQy03MyAtNzcgLTExIC0xMDYgMjQgLTYwIEM1OCAtNzAgNzYgLTQzIDc1IC0yMiBDMTIwIC0yIDEwNCA2NyA1NyA2OFoiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM0M2E1ZmYiLz48L3N2Zz4=": "textures/lulu.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZGVmcz48Y2xpcFBhdGggaWQ9ImMwIj48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0id2hpdGUiLz48L2NsaXBQYXRoPjwvZGVmcz48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2ZmOTEzMSIvPjxnIGNsaXAtcGF0aD0idXJsKCNjMCkiPjxwYXRoIGQ9Ik00NiAtNjZMNjkgLTg3UTc0IC04OCA3MiAtNTFaIiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2Q3Njc1MyIvPjwvZz48ZyBjbGlwLXBhdGg9InVybCgjYzApIj48cGF0aCBkPSJNNzQgLTZMNTYgLTFMNzMgNU03MCAxMkw1NyAxNkw2OCAyMCIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTQ2IC02Nkw2OSAtODdRNzQgLTg4IDcyIC01MVoiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiNkNzY3NTMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTc0IC02TDU2IC0xTDczIDVNNzAgMTJMNTcgMTZMNjggMjAiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PC9zdmc+": "textures/pip.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMCA5NEMtMTYgOTQgLTkxIDE1IC05NSAtMjIgQy0xMDMgLTg0IC0zNiAtMTA0IDAgLTYwIEMzNiAtMTA0IDEwMyAtODQgOTUgLTIyIEM5MSAxNSAxNiA5NCAwIDk0WiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2Y2NTg5NiIvPjwvc3ZnPg==": "textures/mochi.png"\n}\n';
-
-// material.ts
-var textures = JSON.parse(textures_default);
-var finished = ui5.store(/* @__PURE__ */ new Map());
-var pending2 = /* @__PURE__ */ new Set();
-var worker;
-var current = "";
-var bytes = 0;
-var failed = false;
-function stop(error) {
-  failed = true;
-  worker?.terminate();
-  worker = void 0;
-  current = "";
-  pending2.clear();
-  console.warn("Using vector portraits. " + error);
-}
-function pump() {
-  if (current || !pending2.size || failed) return;
-  try {
-    if (!worker) {
-      worker = new Worker("shade.ts", { type: "module" });
-      worker.onerror = (e) => stop(e.message);
-      worker.onmessage = (e) => {
-        const { png, error } = e.data;
-        if (error) return stop(error);
-        const key5 = current;
-        current = "";
-        while (finished.size && (finished.size >= 48 || bytes + png.length > 4 * 1024 * 1024)) {
-          const oldest = finished.keys().next().value;
-          bytes -= finished.get(oldest).byteLength;
-          finished.delete(oldest);
-        }
-        bytes += png.length;
-        finished.set(key5, png);
-        pump();
-      };
-    }
-    current = pending2.values().next().value;
-    pending2.delete(current);
-    worker.postMessage(atob(current.slice(current.indexOf(",") + 1)));
-  } catch (err) {
-    stop(String(err));
-  }
-}
-function material(svg) {
-  if (textures[svg]) return textures[svg];
-  const cached = finished.get(svg);
-  if (cached) return cached;
-  if (!failed && current !== svg && !pending2.has(svg) && pending2.size < 32) {
-    pending2.add(svg);
-    if (pending2.size === 1) void Promise.resolve().then(pump);
-  }
-  return svg;
-}
-
 // art.js
 var round2 = (x) => Math.round(x * 100) / 100;
+function paper(lines) {
+  return '<path d="M0 -31Q24 -44 58 -36V32Q28 25 0 36Z" fill="#e2d3b8"/><path d="M0 -31Q24 -44 56 -36V29Q28 21 0 35Z" fill="#fffaea"/>' + lines.map((w, j) => '<path d="M11 ' + (-19 + j * 12) + "l" + w + ' -3" fill="none" stroke="#998e82" stroke-width="3"/>').join("");
+}
+var first = paper([34, 28, 35, 19]);
+var second = paper([24, 35, 21, 33]);
+var book = {
+  period: 5.2,
+  duration: 0.9,
+  lift: 0.17,
+  spread: '<g transform="scale(-1 1)">' + second + "</g>" + second,
+  sheets: [
+    { key: "Next", svg: first, show: 3.48, hide: 5.2 },
+    { key: "First", svg: first, show: 0, hide: 4.68, start: 1.04 },
+    { key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 }
+  ]
+};
 var Scene = class {
   constructor() {
     this.matrix = [1, 0, 0, 1, 0, 0];
@@ -2910,14 +2363,13 @@ function painter() {
       local2(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {
         c.cue();
         box(0, 0, 129, 81, 10, "#4776d9");
-        for (const side of [-1, 1])
-          local2(0, 0, 0, side, 1, () => {
-            path2("M0 -31 Q24 -44 58 -36 L58 31Q28 23 0 36Z", side < 0 ? "#fffcf1" : "#f1e7cf");
-            for (let j = 0; j < 4; j++) path2("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
-          });
-        c.cue("Page");
-        const leaf = cos(t * 2.25);
-        if (abs(leaf) > 1e-3) local2(0, 0, 0, leaf, 1, () => path2("M0 -31 Q23 -55 57 -41 L57 24 Q26 15 0 36Z", "#fff9e6"));
+        const drawPage = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
+        drawPage(book.spread);
+        for (const sheet2 of book.sheets) {
+          if (!c.animated && sheet2.show) continue;
+          c.cue(sheet2.key);
+          drawPage(sheet2.svg);
+        }
       });
     if (testing > 5e-3)
       local2(0, 77, 0, testing, testing, () => {
@@ -2986,6 +2438,570 @@ function painter() {
   return draw2;
 }
 var draw = painter();
+
+// motion.ts
+var tempos = { Playful: 1.28, Calm: 0.72, Curious: 1, Sleepy: 0.58, Focused: 0.91, Mischievous: 1.14 };
+function buildRig(p, bounds, layers, studio, neighbor, activities) {
+  const nodes = [];
+  const slots = /* @__PURE__ */ new Map();
+  function slot(v) {
+    return typeof v === "number" ? v === 0 ? 0 : op("const", 0, 0, v).id : v.id;
+  }
+  function op(name, x = 0, y = 0, value = 0) {
+    const a = slot(x), b = slot(y), key5 = name + ":" + a + ":" + b + ":" + value;
+    let ref = slots.get(key5);
+    if (!ref) {
+      ref = { id: nodes.push({ op: name, ...a ? { a } : {}, ...b ? { b } : {}, ...value ? { value } : {} }) };
+      slots.set(key5, ref);
+    }
+    return ref;
+  }
+  function reduce(name, terms) {
+    const product = name === "mul", sum = name === "add";
+    return terms.reduce((a, b) => {
+      if (typeof a === "number" && typeof b === "number")
+        return product ? a * b : sum ? a + b : name === "min" ? Math.min(a, b) : Math.max(a, b);
+      if (sum && (a === 0 || b === 0)) return a === 0 ? b : a;
+      if (product && (a === 1 || b === 1)) return a === 1 ? b : a;
+      return op(name, a, b);
+    });
+  }
+  const add = (...v) => reduce("add", v);
+  const mul = (...v) => v.includes(0) ? 0 : reduce("mul", v);
+  const sub = (x, y) => add(x, mul(-1, y));
+  const min = (...v) => reduce("min", v), max = (...v) => reduce("max", v);
+  const sin = (v) => op("sin", v), cos = (v) => op("cos", v), exp = (v) => op("exp", v);
+  const pow = (v, n) => op("pow", v, n), abs = (v) => op("abs", v), gt = (x, y) => op("gt", x, y);
+  const sat = (v) => min(1, max(0, v));
+  const ease = (v) => {
+    const q = sat(v);
+    return mul(q, q, sub(3, mul(2, q)));
+  };
+  const mix = (x, y, f) => add(x, mul(f, sub(y, x)));
+  function bind2({ x = 0, y = 0, r = 0, scale = 1, sx = scale, sy = scale, alpha = 1, ox = 0, oy = 0 }) {
+    const b = {};
+    if (x !== 0) b.x = slot(mul(x, 1 / 310));
+    if (y !== 0) b.y = slot(mul(y, 1 / 310));
+    if (ox) b.originX = slot(0.5 + ox / 310);
+    if (oy) b.originY = slot(0.5 + oy / 310);
+    if (r !== 0) b.angle = slot(r);
+    if (sx !== 1) b.scaleX = slot(sx);
+    if (sy !== 1) b.scaleY = slot(sy);
+    if (alpha !== 1) b.opacity = slot(alpha);
+    return b;
+  }
+  const image = (layer, tr = {}, key5 = layer) => ({ key: key5, layer, bind: bind2(tr) });
+  const group = (key5, tr, children) => ({ key: key5, bind: bind2(tr), children });
+  function vector(key5, svg, tr = {}) {
+    return { key: key5, svg, bind: bind2(tr) };
+  }
+  const t = op("time");
+  const wave2 = (rate, offset = 0) => sin(add(mul(t, rate), offset));
+  const i = Number(p.shape), temper = String(p.temper || "Curious"), tempo = tempos[temper] || 1;
+  const inquisitive = temper === "Curious", sleepy = temper === "Sleepy";
+  const gx = p.tracking ? op("pointerX") : 0, gy = p.tracking ? op("pointerY") : 0;
+  const states2 = Array.from({ length: 15 }, (_, j) => op("input", 0, 0, j));
+  const kick = studio ? op("follow", gt(0.52 * tempo, min(op("entered"), op("since"))), 0, 11 / tempo) : 0;
+  if (studio) {
+    const idle = op("idle");
+    const nap = ease(mul(sub(idle, (sleepy ? 12 : 45) * tempo), 1 / (1.1 * tempo)));
+    states2[6] = add(states2[6], mul(nap, sub(1, sat(add(...states2)))));
+  }
+  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states2;
+  const rest = sub(1, sat(add(...states2, kick)));
+  const stretch = mul(rest, pow(max(0, cos(add(mul(t, 0.45), -4.6))), 18));
+  const glance = mul(0.5, add(1, wave2(2.25))), lean = mul(0.5, add(1, wave2(2.25, -0.32))), light = pow(mul(0.5, add(1, wave2(2.25, -0.55))), 3);
+  const bob = wave2(2.65), z = wave2(1.56);
+  let turn = add(
+    mul(0.46, gx),
+    mul(inquisitive || i === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18, z),
+    mul(0.36, listen),
+    mul(0.37, research, wave2(4)),
+    mul(0.16, code, wave2(7)),
+    mul(0.31, reading, wave2(4)),
+    mul(0.28, testing, wave2(2.6)),
+    mul(0.35, curious),
+    mul(0.21, confused, wave2(3)),
+    mul(0.14, rest, wave2(0.87))
+  );
+  let tilt = add(
+    mul(0.48, gy),
+    mul(0.11, bob),
+    mul(-0.23, listen),
+    mul(0.35, sleep),
+    mul(0.19, code),
+    mul(-0.26, wait),
+    mul(0.43, reading),
+    mul(0.39, testing),
+    mul(0.21, trouble),
+    mul(-0.34, surprise),
+    mul(-0.25, stretch)
+  );
+  turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
+  tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
+  const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
+  const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
+  const gaze = add(mul(2.2, gx), mul(3 * sideLook, glanceAt));
+  turn = add(turn, mul(0.23 * sideLook, glanceAt));
+  tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
+  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done));
+  const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
+  let blink = mul(
+    max(0.065, sub(1, exp(mul(-1, pow(mul(sub(op("mod", add(t, 0.6), 3.78), 2.25), 1 / 0.075), 2))))),
+    sub(1, mul(0.87, stretch))
+  );
+  if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
+  if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave2(2)), 5))));
+  const bounce = add(
+    1,
+    mul(0.09, stretch),
+    mul(0.045, excited, wave2(10)),
+    mul(0.04, surprise),
+    mul(-0.06, relieved),
+    mul(0.022, bob),
+    mul(0.055, listen),
+    mul(0.044, done),
+    mul(-0.08, sleep),
+    mul(0.06, kick, wave2(13)),
+    mul(0.03, code, wave2(13))
+  );
+  const rot = add(
+    mul(inquisitive ? 0.15 : 0.055, z),
+    mul(0.14, listen),
+    mul(-0.12, done),
+    mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
+    mul(0.18, wait),
+    mul(0.29, confused, wave2(2)),
+    mul(0.21, curious),
+    mul(0.06, trouble, wave2(6)),
+    mul(0.13, kick, wave2(10))
+  );
+  const lift = add(
+    mul(temper === "Playful" ? -10 : -4, bob),
+    mul(-4, listen),
+    mul(-7, done),
+    mul(-9, kick),
+    mul(8, sleep),
+    mul(-13, excited, pow(max(0, wave2(7)), 2)),
+    mul(-9, surprise),
+    mul(6, relieved),
+    mul(-4, stretch)
+  );
+  const fit = add(1, mul(-0.09, think), mul(-0.09, max(reading, testing, excited, trouble, confused)));
+  const shrink = sub(1, mul(0.12, max(research, code, wait, sleep)));
+  const tail = p.tail === "Brush" || p.tail === "Curl" || (!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(i);
+  const tall = i === 18 || p.crest === "Antlers";
+  const scarf = p.neck === 11 || p.extra === 11;
+  const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
+  const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
+  const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
+  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+  const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
+  const behind = [], front = [], face2 = [], clothes = [];
+  const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
+  const eyeInk = p.ink === "auto" ? i === 16 || rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
+  if (tail) {
+    const fluffy = p.tail === "Brush" || p.tail === "Natural" && i !== 12;
+    const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
+    let x = 49, y = 42;
+    for (let j = 0; j < 19; j++) {
+      const k = j / 18, a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave2(3.5, -k * 1.7)));
+      x = add(x, mul(5.2, cos(a)));
+      y = add(y, mul(5.2, sin(a)));
+      const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
+      const color = p.tail === "Natural" && i === 23 && Math.floor(j / 4) % 2 ? "#6f3031" : k > 0.77 ? "#fffaf0" : p.color;
+      behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
+    }
+  }
+  for (const key5 of layers) {
+    const s = key5.endsWith("-1") || key5 === "leftFlipper" ? -1 : 1;
+    if (key5 === "body" || key5 === "crest") behind.push(image(key5));
+    else if (key5.startsWith("antler")) behind.push(image(key5, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
+    else if (key5.startsWith("ear") || key5.startsWith("cat") || key5.startsWith("wing")) {
+      const [x, y, angle, initial2] = key5.startsWith("cat") ? [58, -46, mul(0.13, wave2(3, s)), 0.13 * Math.sin(s)] : i === 18 ? [
+        70,
+        -40,
+        add(
+          mul(add(0.22, mul(0.4, kick)), wave2(6, s), pow(max(0, cos(add(mul(t, 1.8), s))), 8)),
+          mul(0.22, kick, wave2(19, s)),
+          mul(-0.14, listen)
+        ),
+        0.22 * Math.sin(s) * Math.cos(s) ** 8
+      ] : i === 20 ? [71, 23, add(mul(0.13, wave2(3, s)), mul(-1.12, done)), 0.13 * Math.sin(s)] : i === 13 ? [37, -45, mul(0.072, wave2(2.6, s)), 0.072 * Math.sin(s)] : [
+        57,
+        -40,
+        add(mul(0.09, wave2(2, s)), mul(0.19, pow(max(0, wave2(1.8, s)), 12), wave2(14)), mul(-0.15, listen)),
+        0.09 * Math.sin(s)
+      ];
+      behind.push(image(key5, { ...pivot(s * x, y), r: mul(s, sub(angle, initial2)) }));
+    } else if (key5.endsWith("Flipper")) {
+      const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
+      const a = mul(s, mix(add(-0.3, mul(0.13, wave2(3, s))), 1.17, reach));
+      const tr = {
+        ...pivot(s * 80, 32),
+        x: mul(unit, reach, add(-30 * s, mul(-8, sin(a)))),
+        y: mul(unit, reach, add(2, mul(8, cos(a)))),
+        r: sub(a, s * (-0.3 + 0.13 * Math.sin(s)))
+      };
+      const depth = ease(mul(reach, 1 / 0.56));
+      behind.push(image(key5, { ...tr, alpha: gt(1, depth) }));
+      front.push(image(key5, { ...tr, alpha: depth }, key5 + "Front"));
+    }
+  }
+  if (layers.includes("face")) face2.push(image("face"));
+  const mouthY = i === 14 ? 16 : i >= 18 ? 39 : i >= 12 ? 30 : 24;
+  function feature(key5, svg, x, y, scale, r = 0) {
+    face2.push(vector(key5, svg, { x: tx + x * unit, y: ty + (rise + y) * unit, scale: mul(unit, scale), r, alpha: gt(scale, 1e-3) }));
+  }
+  if (!p.mouth || p.mouth === "Natural") {
+    if (i < 12) feature("frown", path("M-9 4Q0 -6 9 4", ink, 3), 0, 21, trouble);
+    feature("surprise", oval(0, 0, 5, 8, ink), 0, mouthY, surprise);
+  }
+  feature("yawn", oval(0, 0, 6, 9, "#211d27"), 0, i >= 12 ? 36 : 22, max(stretch, sin(mul(sleep, Math.PI))));
+  const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
+  for (const s of [-1, 1]) {
+    const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
+    face2.push(
+      vector("brow" + s, path("M-8 0Q0 -4 8 0", ink, 3.4), {
+        x: tx + s * (p.frames || i >= 18 ? 31 : 26) * unit,
+        y: add(
+          ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
+          mul(unit, add(mul(-5, surprise), mul(-4 * s, add(curious, confused))))
+        ),
+        r: add(brow === "Determined" ? -0.34 * s : brow === "Curious" ? 0.31 : 0, mul(0.46 * s, trouble), mul(0.22, confused)),
+        scale: mul(unit, show),
+        alpha: gt(show, 1e-3)
+      })
+    );
+    const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
+    const joy = max(e === 7 ? 1 : done, s === 1 ? wink : 0, excited, relieved);
+    const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
+    const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+    const ey = rise + (i === 14 && !p.frames ? -9 : 0);
+    const origin = pivot(s * distance, ey);
+    const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
+    const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
+    const open2 = [];
+    if (layers.includes("eye" + s) && e !== 7) open2.push(image("eye" + s));
+    if (layers.includes("pupil" + s)) open2.push(image("pupil" + s, { x: mul(unit * lens * 4, turn) }));
+    if (layers.includes("shine" + s))
+      open2.push(image("shine" + s, { ...pivot(s * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
+    const lids = [];
+    if (open2.length)
+      lids.push(
+        group("open" + s, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open2)
+      );
+    const edge = slot(mul(2, joy));
+    const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
+    lids.unshift({
+      key: "lid" + s,
+      bind: bind2({ x: origin.ox, y: origin.oy, scale: unit * lens, alpha: ease(mul(closed, 1.9)) }),
+      stroke: {
+        d: "M-11 0Q0 0 11 0",
+        size: 310,
+        stroke: eyeInk,
+        width: slot(add(4, mul(1.6, joy))),
+        coordinates: [0, edge, 0, curve, 0, edge]
+      }
+    });
+    face2.push(group("look" + s, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s, turn))), sy: mul(blink, fit2) }, lids));
+  }
+  if (layers.includes("outfit")) face2.push(image("outfit"));
+  const { top, bottom, w } = bounds;
+  for (const key5 of ["neck", "collar"]) {
+    const a = Number(key5 === "neck" ? p.neck : p.extra);
+    if (!a) continue;
+    const neck = a === 11 || a === 2;
+    const anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
+    const factor = Number(p.scale || 100) / 100;
+    const baseX = Number(p.offsetX || 0), baseY = anchor + Number(p.offsetY || 0) + 1.8 * Math.sin(-0.42);
+    const baseR = Number(p.angle || 0) * Math.PI / 180 + (neck ? -1 : 1) * 0.025 * Math.sin(-0.55);
+    const drift = add(mul(0.025, wave2(2.65, -0.55)), mul(0.08, kick, wave2(10, -0.52)), mul(0.04, excited, wave2(7, -0.3)));
+    const at = (x, y) => pivot(
+      baseX + factor * (x * Math.cos(baseR) - (y - anchor) * Math.sin(baseR)),
+      baseY + factor * (x * Math.sin(baseR) + (y - anchor) * Math.cos(baseR))
+    );
+    const bits = [];
+    if (a === 11) {
+      bits.push(image(key5 + "Scarf", { ...at(34 * Math.min(1, w / 84), bottom - 6), r: mul(0.09, wave2(3)) }));
+      bits.push(image(key5 + "Band"));
+    } else if (a === 3) bits.push(image(key5, { ...at(-12, -top + 7), r: mul(0.035, wave2(3)) }));
+    else if (a === 4) bits.push(image(key5, { ...at(0, -top), r: mul(0.12, wave2(2)) }));
+    else if (a === 9) bits.push(image(key5, { ...at(49, -top + 18), r: mul(0.24, wave2(1)) }));
+    else bits.push(image(key5));
+    const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
+    const item = group(
+      "drift" + key5,
+      {
+        ...pivot(baseX, baseY),
+        r: mul(neck ? -1 : 1, sub(drift, 0.025 * Math.sin(-0.55))),
+        y: add(mul(unit * 1.8, sub(wave2(2.65, -0.42), Math.sin(-0.42))), mul(bow, Math.sin(baseR))),
+        x: mul(bow, Math.cos(baseR))
+      },
+      bits
+    );
+    clothes.push(
+      key5 === "neck" ? item : group(
+        "attachment",
+        {
+          ...pivot(0, 0),
+          x: mul(unit, add(mul([1, 5].includes(a) ? 0 : a === 11 ? 4 : 15, turn), mul(lag, 6))),
+          y: mul(unit, add(mul(tilt, 8), mul(abs(lag), 3))),
+          r: add(mul(0.045, turn), mul(0.105, lag))
+        },
+        [item]
+      )
+    );
+  }
+  const coat = [];
+  if (bounds.bib) {
+    const shift2 = min(1, max(-1, turn));
+    coat.push({
+      ...image("bib"),
+      clip: {
+        size: 310,
+        d: bounds.bib,
+        x: slot(add(tx, mul(unit * (i === 15 ? 12 : 20), shift2))),
+        y: slot(add(ty, mul(unit * 12, min(1, max(-1, tilt))))),
+        scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift2, shift2))) : unit),
+        scaleY: slot(unit)
+      }
+    });
+  }
+  const head = group(
+    "head",
+    {
+      ...pivot(0, 0),
+      y: i === 14 ? mul(-10 * unit, pow(max(0, wave2(3)), 8)) : 0,
+      r: i === 20 ? add(mul(0.21, wave2(1.75)), mul(0.44, listen), mul(0.36, kick)) : 0
+    },
+    [
+      image("material"),
+      ...coat,
+      group(
+        "expression",
+        {
+          ...pivot(0, rise),
+          x: mul(unit * 28, turn),
+          y: mul(unit * 18, tilt),
+          r: mul(0.08, turn),
+          sx: cos(mul(0.84, turn)),
+          sy: cos(mul(0.55, tilt))
+        },
+        face2
+      ),
+      ...front,
+      ...clothes
+    ]
+  );
+  const body = group(
+    "bodyPose",
+    {
+      ox: tx,
+      x: mul(-10 * outer, think),
+      y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
+      r: rot,
+      sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
+      sy: mul(fit, bounce)
+    },
+    [...behind, head]
+  );
+  const props = [body], overlay = [];
+  if (activities) {
+    const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done, trouble, confused))))), 0.06), 1 / 0.84));
+    const nod = wave2(2.25, -0.4), yaw = mul(0.2, wave2(2.25)), rays = ease(mul(sub(light, 0.35), 1 / 0.65));
+    const bulb = [];
+    for (let j = -2; j <= 2; j++) {
+      const a = j * 0.71;
+      bulb.push(
+        group("beam" + j, { x: 27 * Math.sin(a), y: -4 - 27 * Math.cos(a), r: a, alpha: rays }, [
+          vector("line", path("M0 0V-8", "#ffab22", 3.7), { sy: add(0.125, mul(0.875, rays)) })
+        ])
+      );
+    }
+    bulb.push(
+      vector(
+        "glass",
+        oval(0, 24, 6, 5, "#434056") + path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24") + oval(0, -4, 21.5, 21.5, "#ffb72e")
+      )
+    );
+    bulb.push(vector("light", oval(0, -4, 21, 21, "#ffe870"), { alpha: mul(0.63, light) }));
+    bulb.push(
+      vector(
+        "glint",
+        path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8) + path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8),
+        { x: mul(yaw, 12), sx: cos(yaw) }
+      )
+    );
+    bulb.push(
+      vector("socket", rect(0, 20, 21, 11, 4, "#726e82") + rect(0, 17, 22, 4.5, 2.2, "#a8a5b7") + rect(0, 23, 20, 4, 2, "#9691a3"))
+    );
+    overlay.push(
+      group(
+        "idea",
+        {
+          x: add(tall ? 93 : 83, mul(11, rise2)),
+          y: sub(-70, mul(rise2, add(tall ? 31 : 22, mul(4, nod), mul(3, light)))),
+          r: add(-0.15, mul(0.09, nod), mul(0.3, rise2)),
+          scale: add(mul(rise2, add(0.91, mul(0.09, light))), mul(0.085, sin(mul(Math.PI, rise2)))),
+          alpha: gt(rise2, 0)
+        },
+        bulb
+      )
+    );
+    const prop = (key5, x, y, r, amount, pieces, threshold = 0.01) => props.push(
+      group(
+        key5,
+        { x: add(tx, mul(outer, x)), y: mul(outer, add(lift, y)), r, scale: mul(outer, amount), alpha: gt(amount, threshold) },
+        pieces
+      )
+    );
+    const elapsed = op("mod", t, book.period);
+    const sheets = book.sheets.map(({ key: key5, svg, start, show, hide }) => {
+      const alpha = mul(show ? gt(elapsed, show) : 1, gt(hide, elapsed));
+      if (start === void 0) return vector(key5, svg, { alpha });
+      const angle = mul(Math.PI, ease(mul(sub(elapsed, start), 1 / book.duration)));
+      const lift2 = mul(book.lift, sin(angle));
+      const sec = pow(cos(lift2), -1);
+      const stretch2 = mul(sec, sin(lift2));
+      const turn2 = mul(-0.5, lift2);
+      return group(key5, { sx: cos(angle), alpha }, [
+        group("lift", { r: add(turn2, -Math.PI / 4), sx: add(sec, stretch2), sy: sub(sec, stretch2) }, [
+          vector("paper", svg, { r: add(turn2, Math.PI / 4) })
+        ])
+      ]);
+    });
+    prop("reading", 0, 71, 0, reading, [vector("book", rect(0, 0, 129, 81, 10, "#4776d9") + book.spread), ...sheets], 5e-3);
+    let board = rect(0, 0, 139, 54, 14, "#29293c"), computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
+    const checks = [], lines = [];
+    for (let j = 0; j < 4; j++) {
+      const x = j * 30 - 45, y = -20 + j * 13;
+      board += oval(x, 0, 10, 10, "#555368");
+      const progress2 = ease(mul(add(wave2(3, -j * 0.83), 0.5), 1 / 1.2));
+      checks.push(
+        vector("check" + j, oval(0, 0, 10, 10, "#36c59c") + path("M-4 0L-1 4L5 -4", "white", 2.6), {
+          x,
+          scale: progress2,
+          alpha: gt(progress2, 0.01)
+        })
+      );
+      computer += rect(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
+      lines.push(
+        vector("line" + j, rect(0, 0, 26, 5, 2, j % 2 ? "#95edc3" : "#ffe5a7"), { x: -8, y, sx: add(1, mul(12 / 26, wave2(7, j))) })
+      );
+      if (p.celebrate) {
+        const a = j * Math.PI * 0.5 + 0.87;
+        prop(
+          "star" + j,
+          115 * Math.cos(a),
+          115 * Math.sin(a),
+          0,
+          max(done, excited),
+          [
+            vector(
+              "spark",
+              path("M0 -13Q2.73 -2.6 13 0Q2.6 2.86 0 13Q-2.73 2.6 -13 0Q-2.6 -2.73 0 -13", j % 2 ? "#ffae00" : String(p.color)),
+              { scale: add(1, mul(4 / 13, wave2(6, j))) }
+            )
+          ],
+          0.05
+        );
+      }
+    }
+    prop("testing", 0, 77, 0, testing, [vector("board", board), ...checks], 5e-3);
+    prop("code", 0, 70, 0, code, [vector("computer", computer), ...lines]);
+    prop("trouble", 92, add(-83, mul(4, wave2(2))), mul(0.08, wave2(5)), trouble, [
+      vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0"))
+    ]);
+    prop("research", add(57, mul(30, wave2(3))), add(12, mul(18, cos(mul(t, 3)))), 0.18, research, [
+      vector(
+        "lens",
+        path("M16 16L40 40", "#211d27", 10) + '<circle r="26" fill="#dcf6ff" fill-opacity=".61" stroke="#211d27" stroke-width="6"/>' + path("M-15 -4Q-12 -13 -5 -15", "white", 4)
+      )
+    ]);
+    const question = gt(max(wait, confused), sleep);
+    prop("bubble", 92, add(-85, mul(4, wave2(3))), 0, mul(max(wait, sleep, confused), sub(1, ease(mul(think, 2.2)))), [
+      vector("back", oval(0, 0, 31, 27, "#252335") + oval(-20, 23, 6, 6, "#252335")),
+      vector("question", path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4) + oval(0, 12, 2.5, 2.5, "white"), {
+        alpha: question
+      }),
+      vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
+    ]);
+  }
+  return {
+    nodes,
+    pieces: [group("stage", { ox: tx, scale: shrink }, props), ...overlay],
+    sample: { turn, tilt, blink, rot, lift, bounce, gaze, light, stretch, lag, kick }
+  };
+}
+function rgbSum(color) {
+  const n = parseInt(String(color).slice(1), 16);
+  return (n >> 16) + (n >> 8 & 255) + (n & 255);
+}
+var oval = (x, y, w, h, color) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + w + '" ry="' + h + '" fill="' + color + '"/>';
+var path = (d, color, width = 0) => '<path d="' + d + '" ' + (width ? 'stroke="' + color + '" stroke-width="' + width + '" fill="none"' : 'fill="' + color + '"') + "/>";
+var rect = (x, y, w, h, r, color) => '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + color + '"/>';
+
+// material.ts
+import { ui as ui5 } from "swarm";
+
+// textures.txt
+var textures_default = '{\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MSIgcnk9Ijc3IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSIjZDU4OTRjIi8+PC9zdmc+": "textures/maple.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MiIgcnk9IjgyIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNzEpIiBmaWxsPSIjZmZhZDE4Ii8+PGVsbGlwc2UgY3g9IjMuNjdlLTE1IiBjeT0iLTYwIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSI0Ni45MSIgY3k9Ii0zNy40MSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iNTguNSIgY3k9IjEzLjM1IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSIyNi4wMyIgY3k9IjU0LjA2IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSItMjYuMDMiIGN5PSI1NC4wNiIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTU4LjUiIGN5PSIxMy4zNSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTQ2LjkxIiBjeT0iLTM3LjQxIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjwvc3ZnPg==": "textures/miso.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cmVjdCB4PSItODkiIHk9Ii03Mi41IiB3aWR0aD0iMTc4IiBoZWlnaHQ9IjE0NSIgcng9IjcxIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSIjNzZjZjMzIi8+PC9zdmc+": "textures/fig.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNLTU1IDY4IEMtMTE5IDY2IC0xMjMgLTIwIC03NiAtMzQgQy03MyAtNzcgLTExIC0xMDYgMjQgLTYwIEM1OCAtNzAgNzYgLTQzIDc1IC0yMiBDMTIwIC0yIDEwNCA2NyA1NyA2OFoiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM0M2E1ZmYiLz48L3N2Zz4=": "textures/lulu.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZGVmcz48Y2xpcFBhdGggaWQ9ImMwIj48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0id2hpdGUiLz48L2NsaXBQYXRoPjwvZGVmcz48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2ZmOTEzMSIvPjxnIGNsaXAtcGF0aD0idXJsKCNjMCkiPjxwYXRoIGQ9Ik00NiAtNjZMNjkgLTg3UTc0IC04OCA3MiAtNTFaIiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2Q3Njc1MyIvPjwvZz48ZyBjbGlwLXBhdGg9InVybCgjYzApIj48cGF0aCBkPSJNNzQgLTZMNTYgLTFMNzMgNU03MCAxMkw1NyAxNkw2OCAyMCIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTQ2IC02Nkw2OSAtODdRNzQgLTg4IDcyIC01MVoiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiNkNzY3NTMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTc0IC02TDU2IC0xTDczIDVNNzAgMTJMNTcgMTZMNjggMjAiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PC9zdmc+": "textures/pip.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMCA5NEMtMTYgOTQgLTkxIDE1IC05NSAtMjIgQy0xMDMgLTg0IC0zNiAtMTA0IDAgLTYwIEMzNiAtMTA0IDEwMyAtODQgOTUgLTIyIEM5MSAxNSAxNiA5NCAwIDk0WiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2Y2NTg5NiIvPjwvc3ZnPg==": "textures/mochi.png"\n}\n';
+
+// material.ts
+var textures = JSON.parse(textures_default);
+var finished = ui5.store(/* @__PURE__ */ new Map());
+var pending2 = /* @__PURE__ */ new Set();
+var worker;
+var current = "";
+var bytes = 0;
+var failed = false;
+function stop(error) {
+  failed = true;
+  worker?.terminate();
+  worker = void 0;
+  current = "";
+  pending2.clear();
+  console.warn("Using vector portraits. " + error);
+}
+function pump() {
+  if (current || !pending2.size || failed) return;
+  try {
+    if (!worker) {
+      worker = new Worker("shade.ts", { type: "module" });
+      worker.onerror = (e) => stop(e.message);
+      worker.onmessage = (e) => {
+        const { png, error } = e.data;
+        if (error) return stop(error);
+        const key5 = current;
+        current = "";
+        while (finished.size && (finished.size >= 48 || bytes + png.length > 4 * 1024 * 1024)) {
+          const oldest = finished.keys().next().value;
+          bytes -= finished.get(oldest).byteLength;
+          finished.delete(oldest);
+        }
+        bytes += png.length;
+        finished.set(key5, png);
+        pump();
+      };
+    }
+    current = pending2.values().next().value;
+    pending2.delete(current);
+    worker.postMessage(atob(current.slice(current.indexOf(",") + 1)));
+  } catch (err) {
+    stop(String(err));
+  }
+}
+function material(svg) {
+  if (textures[svg]) return textures[svg];
+  const cached = finished.get(svg);
+  if (cached) return cached;
+  if (!failed && current !== svg && !pending2.has(svg) && pending2.size < 32) {
+    pending2.add(svg);
+    if (pending2.size === 1) void Promise.resolve().then(pump);
+  }
+  return svg;
+}
 
 // artwork.txt
 var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "vjl3vi": "artwork/15-motion-material.png",\n  "vmfz2i": "artwork/15-motion-bib.png",\n  "5w082n": "artwork/15-motion-eye-1.png",\n  "rrzefc": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "9oerky": "artwork/Summer-motion-material.png",\n  "qgev7g": "artwork/Summer-motion-bib.png",\n  "mj3us6": "artwork/Summer-motion-eye-1.png",\n  "k5hxr3": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
@@ -3248,7 +3264,43 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio) {
     const factor = (n) => (Math.abs(n) < 1e-4 ? 1e-4 : n).toFixed(5);
     function part(key5) {
       const j = Number(key5.slice(-1));
-      if (key5 === "cuePage") return loop(2.25, (t) => ({ transform: "scaleX(" + factor(Math.cos(t)) + ")" }));
+      const sheet2 = mode === 8 && book.sheets.find((s) => "cue" + s.key === key5);
+      if (sheet2) {
+        const keyframes = {};
+        const frame2 = (time, opacity, angle = 0) => {
+          const at = time === 0 ? "from" : time === book.period ? "to" : `${Math.round(time * 1e5 / book.period) / 1e3}%`;
+          const skew = -Math.atan(2 * Math.tan(book.lift * Math.sin(angle)));
+          keyframes[at] = { opacity, transform: "skewY(" + deg(skew) + ") scaleX(" + factor(Math.cos(angle)) + ")" };
+        };
+        const initial2 = sheet2.show === 0 ? 1 : 0;
+        frame2(0, initial2);
+        if (sheet2.show) {
+          frame2(sheet2.show - 0.04, 0);
+          frame2(sheet2.show, 1);
+        }
+        if (sheet2.start !== void 0) {
+          for (let step = 0; step <= 24; step++) {
+            const u = step / 24;
+            frame2(sheet2.start + book.duration * u, 1, Math.PI * smooth(u));
+          }
+        }
+        const end = sheet2.start === void 0 ? 0 : Math.PI;
+        if (sheet2.hide < book.period) {
+          frame2(sheet2.hide, 1, end);
+          frame2(sheet2.hide + 0.04, 0, end);
+          frame2(sheet2.hide + 0.12, 0);
+        } else frame2(book.period - 0.04, 1);
+        if (initial2) frame2(book.period - 0.08, 1);
+        frame2(book.period, initial2);
+        return {
+          keyframes,
+          duration: Math.round(book.period * 1e3 / pace),
+          delay,
+          pauseWhenHidden: enhancedUI || void 0,
+          iterationCount: "infinite",
+          easing: "linear"
+        };
+      }
       if (key5.startsWith("cueCheck"))
         return loop(3, (t) => {
           const progress2 = smooth((Math.sin(t - j * 0.83) + 0.5) / 1.2);
@@ -3278,8 +3330,6 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio) {
         });
       if (mode === 4)
         return loop(3, (t) => ({ transform: "translate(" + px(26.4 * Math.sin(t)) + "," + px(15.84 * (Math.cos(t) - 1)) + ")" }));
-      if (mode === 8)
-        return loop(1, (t) => ({ transform: "translateY(" + px(0.8 * Math.sin(3 * t)) + ") rotate(" + deg(0.04 * Math.sin(2 * t)) + ")" }));
       if (mode === 10)
         return cycle(
           pace,
@@ -4181,7 +4231,7 @@ function prepare(t, ids, task, options2) {
   if (!task.trim() || task.length > 6e3) return ui9.toast("Enter a request of up to 6,000 characters.");
   if (!ids.length || ids.length > 4 || crew.some((p) => !p)) return ui9.toast("Pick one to four Buds.");
   const lead = crew.find((p) => p?.role === "Team lead"), check = crew.find((p) => p !== lead && /qa|verif|review/i.test(String(p?.role)));
-  const first = lead ? sid(lead) : ids[0];
+  const first2 = lead ? sid(lead) : ids[0];
   Object.assign(review2, {
     proposal: origin,
     plan: false,
@@ -4192,8 +4242,8 @@ function prepare(t, ids, task, options2) {
     pictures: pictures || [],
     fromHome: pictures !== void 0,
     focus: focus || crew.map((p) => crew.length > 1 ? String(p?.role || "") : ""),
-    lead: first,
-    verifier: check ? sid(check) : ids.find((id) => id !== first),
+    lead: first2,
+    verifier: check ? sid(check) : ids.find((id) => id !== first2),
     auto: !!lead && !!check && ids.length > 2 && task.length <= 4e3,
     isolated: (separate ?? ids.length > 1) && !session.projects.find((p) => p.id === project)?.noGit
   });
@@ -4984,7 +5034,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
       Object.assign(p, q);
     }
   }
-  function browse(title, values, count, peek, first) {
+  function browse(title, values, count, peek, first2) {
     const total = Math.ceil(values.length / count), index = e.pages[title] || 0;
     const next = (index + 1) * count;
     const step = (d) => {
@@ -5017,7 +5067,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
       ] }),
       /* @__PURE__ */ jsxs6(ui10.box, { style: { overflow: "hidden", position: "relative" }, children: [
         /* @__PURE__ */ jsxs6(ui10.row, { align: "center", style: { gap: 8, width: "92%", media: [{ maxWidth: 1050, style: { width: "100%", gap: 4 } }] }, children: [
-          first,
+          first2,
           values.slice(index * count, next).map((render) => render()),
           Array.from({ length: Math.max(0, next - values.length) }, (_, i) => /* @__PURE__ */ jsx6(ui10.box, { style: { flex: 1 } }, "space" + i))
         ] }),
@@ -7021,10 +7071,10 @@ function draftBody(body) {
 }
 function documentView(text, subject, footer, compact = false) {
   const trimmed = text.trim();
-  const first = trimmed.split("\n", 1)[0];
-  const heading2 = first.match(/^#{1,3}\s+(.+?)\s*$|^\*\*(.+?)\*\*$/);
+  const first2 = trimmed.split("\n", 1)[0];
+  const heading2 = first2.match(/^#{1,3}\s+(.+?)\s*$|^\*\*(.+?)\*\*$/);
   const title = heading2?.[1] || heading2?.[2] || subject;
-  const body = heading2 ? trimmed.slice(first.length).trim() : trimmed;
+  const body = heading2 ? trimmed.slice(first2.length).trim() : trimmed;
   const illustrated = /release notes|what.s new|announcement|changelog|launch post/i.test(title + " " + subject);
   const snippet = body.split(/\n\s*\n/, 1)[0].slice(0, 360).replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/^(#+|[-*])\s+/gm, "").replace(/\*\*|`/g, "").replace(/\s+/g, " ");
   return /* @__PURE__ */ jsxs8(ui12.column, { style: sheet, children: [
@@ -7170,12 +7220,12 @@ function registerChanges() {
 }
 function roomHead(id, compact, title) {
   const s = here.current?.id === id ? here.current : void 0;
-  const rows = s?.data?.rows || [], people = rows.filter(available), running = people.some((r) => r.running), completed = people.filter((r) => r.complete), first = rows[0];
-  const project = session.projects.find((p) => p.id === first?.project);
+  const rows = s?.data?.rows || [], people = rows.filter(available), running = people.some((r) => r.running), completed = people.filter((r) => r.complete), first2 = rows[0];
+  const project = session.projects.find((p) => p.id === first2?.project);
   const showDetails = s?.details ?? !compact;
   const summary = rows.length ? summarize(rows) : void 0;
   const canReview = summary?.ready && completed.length === rows.length;
-  const stage = summary?.bucket === "Needs you" || people.length !== rows.length ? "Needs you" : canReview ? summary.reviewed ? "Reviewed" : "Needs review" : running ? first.stage === "Recap ready" ? "Working" : first.stage || "Working" : summary?.bucket === "Done" ? "Finished" : summary?.detail || "";
+  const stage = summary?.bucket === "Needs you" || people.length !== rows.length ? "Needs you" : canReview ? summary.reviewed ? "Reviewed" : "Needs review" : running ? first2.stage === "Recap ready" ? "Working" : first2.stage || "Working" : summary?.bucket === "Done" ? "Finished" : summary?.detail || "";
   const status = stage === "Needs you" ? "amber" : running ? "accent" : stage === "Finished" || stage === "Reviewed" ? "green" : "amber";
   return /* @__PURE__ */ jsxs9(ui13.row, { align: "center", gap: "s2", grow: 1, style: { minWidth: 0, paddingLeft: compact ? 0 : s?.draft ? 18 : 22, paddingRight: 14 }, children: [
     !compact ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
@@ -7206,7 +7256,7 @@ function roomHead(id, compact, title) {
         },
         children: "Conversation"
       }
-    ) : /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: "Only you can approve" }) : s && first ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
+    ) : /* @__PURE__ */ jsx9(ui13.text, { tone: "muted", size: "small", children: "Only you can approve" }) : s && first2 ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
       !compact ? /* @__PURE__ */ jsxs9(
         ui13.row,
         {
@@ -7585,7 +7635,7 @@ function room(id, t, compact) {
     );
   if (!s.data)
     return /* @__PURE__ */ jsx9(ui13.column, { align: "center", padding: "s6", children: /* @__PURE__ */ jsx9(ui13.spinner, {}) });
-  const { rows, memory: memory2, related } = s.data, people = rows.filter(available), first = rows[0];
+  const { rows, memory: memory2, related } = s.data, people = rows.filter(available), first2 = rows[0];
   const find2 = (r) => t.profiles.find((p) => p.id === r.bud);
   const name = (r) => find2(r)?.name || "Unavailable";
   const running = people.some((r) => r.running), completed = people.filter((r) => r.complete), lead = people.find((r) => r.leadThread === r.thread) || people.find((r) => find2(r)?.role === "Team lead");
@@ -8014,7 +8064,7 @@ function room(id, t, compact) {
           {
             label: "Project team memory",
             onClick: () => {
-              openMemory(first.project, () => {
+              openMemory(first2.project, () => {
                 s.dirty = true;
               });
             },
@@ -8040,8 +8090,8 @@ function room(id, t, compact) {
           /* @__PURE__ */ jsx9(ui13.divider, {}),
           listFiles
         ] }) : null,
-        running && first.group ? /* @__PURE__ */ jsx9(ui13.button, { kind: "danger", style: { width: "100%", height: 36 }, onClick: () => stop2(id, true), children: "Stop all" }) : null,
-        rows.length > 1 && completed.length === rows.length && !["Working", "Verifying", "Summarizing"].includes(first.stage || "") ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
+        running && first2.group ? /* @__PURE__ */ jsx9(ui13.button, { kind: "danger", style: { width: "100%", height: 36 }, onClick: () => stop2(id, true), children: "Stop all" }) : null,
+        rows.length > 1 && completed.length === rows.length && !["Working", "Verifying", "Summarizing"].includes(first2.stage || "") ? /* @__PURE__ */ jsxs9(Fragment5, { children: [
           /* @__PURE__ */ jsxs9(
             ui13.pressable,
             {

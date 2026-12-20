@@ -1,5 +1,5 @@
 import type { UIMotionNode, UIMotionBind, UIMotionPath } from "swarm";
-import type { Pose } from "./art";
+import { book, type Pose } from "./art";
 import type { Profile } from "./team";
 
 // Build a shared expression graph once per look. A result is an index
@@ -484,21 +484,25 @@ export function buildRig(
 					pieces,
 				),
 			);
-		let book = rect(0, 0, 129, 81, 10, "#4776d9");
-		for (const s of [-1, 1]) {
-			let page = path("M0 -31Q24 -44 58 -36L58 31Q28 23 0 36Z", s < 0 ? "#fffcf1" : "#f1e7cf");
-			for (let j = 0; j < 4; j++) page += path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
-			book += '<g transform="scale(' + s + ' 1)">' + page + "</g>";
-		}
-		prop(
-			"reading",
-			0,
-			add(71, mul(0.8, wave(3))),
-			mul(0.04, wave(2)),
-			reading,
-			[vector("book", book), vector("page", path("M0 -31Q23 -55 57 -41L57 24Q26 15 0 36Z", "#fff9e6"), { sx: cos(mul(t, 2.25)) })],
-			0.005,
-		);
+		const elapsed = op("mod", t, book.period);
+		const sheets = book.sheets.map(({ key, svg, start, show, hide }) => {
+			const alpha = mul(show ? gt(elapsed, show) : 1, gt(hide, elapsed));
+			if (start === undefined) return vector(key, svg, { alpha });
+			const angle = mul(Math.PI, ease(mul(sub(elapsed, start), 1 / book.duration)));
+			// Project the page about the spine. Lift the free edge by a
+			// vertical shear, then foreshorten the width. Native motion
+			// expresses shear as a diagonal stretch between two rotations.
+			const lift = mul(book.lift, sin(angle));
+			const sec = pow(cos(lift), -1);
+			const stretch = mul(sec, sin(lift));
+			const turn = mul(-0.5, lift);
+			return group(key, { sx: cos(angle), alpha }, [
+				group("lift", { r: add(turn, -Math.PI / 4), sx: add(sec, stretch), sy: sub(sec, stretch) }, [
+					vector("paper", svg, { r: add(turn, Math.PI / 4) }),
+				]),
+			]);
+		});
+		prop("reading", 0, 71, 0, reading, [vector("book", rect(0, 0, 129, 81, 10, "#4776d9") + book.spread), ...sheets], 0.005);
 		let board = rect(0, 0, 139, 54, 14, "#29293c"),
 			computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
 		const checks: Piece[] = [],

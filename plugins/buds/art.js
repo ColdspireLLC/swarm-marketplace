@@ -1,6 +1,28 @@
 // Vector shapes only. Every layer has the same origin, so Swarm can move
 // the eyes, clothing and activity separately on the window's animation clock.
 const round2 = (x) => Math.round(x * 100) / 100;
+// The two printed sheets take turns covering each other. Reset each
+// sheet only when the next one covers it, so no return stroke is visible.
+function paper(lines) {
+	return (
+		'<path d="M0 -31Q24 -44 58 -36V32Q28 25 0 36Z" fill="#e2d3b8"/>' +
+		'<path d="M0 -31Q24 -44 56 -36V29Q28 21 0 35Z" fill="#fffaea"/>' +
+		lines.map((w, j) => '<path d="M11 ' + (-19 + j * 12) + "l" + w + ' -3" fill="none" stroke="#998e82" stroke-width="3"/>').join("")
+	);
+}
+const first = paper([34, 28, 35, 19]);
+const second = paper([24, 35, 21, 33]);
+export const book = {
+	period: 5.2,
+	duration: 0.9,
+	lift: 0.17,
+	spread: '<g transform="scale(-1 1)">' + second + "</g>" + second,
+	sheets: [
+		{ key: "Next", svg: first, show: 3.48, hide: 5.2 },
+		{ key: "First", svg: first, show: 0, hide: 4.68, start: 1.04 },
+		{ key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 },
+	],
+};
 class Scene {
 	constructor() {
 		this.matrix = [1, 0, 0, 1, 0, 0];
@@ -895,14 +917,13 @@ function painter() {
 			local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {
 				c.cue();
 				box(0, 0, 129, 81, 10, "#4776d9");
-				for (const side of [-1, 1])
-					local(0, 0, 0, side, 1, () => {
-						path("M0 -31 Q24 -44 58 -36 L58 31Q28 23 0 36Z", side < 0 ? "#fffcf1" : "#f1e7cf");
-						for (let j = 0; j < 4; j++) path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
-					});
-				c.cue("Page");
-				const leaf = cos(t * 2.25);
-				if (abs(leaf) > 0.001) local(0, 0, 0, leaf, 1, () => path("M0 -31 Q23 -55 57 -41 L57 24 Q26 15 0 36Z", "#fff9e6"));
+				const drawPage = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
+				drawPage(book.spread);
+				for (const sheet of book.sheets) {
+					if (!c.animated && sheet.show) continue;
+					c.cue(sheet.key);
+					drawPage(sheet.svg);
+				}
 			});
 		if (testing > 0.005)
 			local(0, 77, 0, testing, testing, () => {
