@@ -409,7 +409,7 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 						value={view.wakeAt}
 						placeholder="09:00"
 						onChange={(v) => (view.wakeAt = v)}
-						style={{ width: compact ? undefined : 90, flex: compact ? 1 : undefined, height: compact ? 44 : 36 }}
+						style={{ width: compact ? undefined : 90, flex: compact ? 1 : undefined }}
 					/>
 				</ui.row>
 				<ui.field
