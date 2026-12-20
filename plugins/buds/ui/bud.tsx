@@ -599,7 +599,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 				</ui.text>
 				<ui.row align="center" gap="s2">
 					<ui.text tone="muted">{sub}</ui.text>
-					{moodPill(mood)}
+					{moodPill(mood, b)}
 				</ui.row>
 				{b && s.tone !== "muted" ? (
 					<ui.text size="small" style={{ ...line, color: s.tone === "amber" ? "amber" : "text2" }}>

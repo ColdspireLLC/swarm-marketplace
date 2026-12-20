@@ -8,6 +8,7 @@ import { crew, needsYou, own, standing, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
+import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
 import { read, type Profile } from "../team";
 
 export const NAV = "buds";
@@ -138,11 +139,18 @@ export function statusLine(b: Bot | undefined, p?: Profile): { text: string; ton
 	const working = crewAtWork(b);
 	if (working.length)
 		return { text: working.length === 1 ? working[0]!.title : `${working.length} crew at work · ${working[0]!.title}`, tone: "accent" };
-	if (o && (o.status === "running" || o.status === "starting")) return { text: "Thinking", tone: "accent" };
+	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
+	const state = stateOf(b);
+	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
+	if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
+		return {
+			text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
+			tone: "muted",
+		};
 	const wake = nextWake(b.id);
 	if (wake) return { text: wakeWords(wake), tone: "muted" };
 	void p;
-	return { text: "Resting", tone: "muted" };
+	return { text: STATE_NAMES[state]!, tone: "muted" };
 }
 
 // Pieces.
@@ -183,7 +191,17 @@ export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" 
 	);
 }
 
-export function moodPill(m: Mood): Child {
+export function moodPill(m: Mood, b?: Bot): Child {
+	// A started Bud's, in its state's words, as its thread's header says them (doing.ts).
+	if (b && m !== "needs" && m !== "gone") {
+		const s = stateOf(b);
+		if (s === STATE.done || s === STATE.relieved || s === STATE.excited) return pill("Done", "green", "check");
+		if (s === STATE.curious) return pill("Watching its crew", "accent");
+		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
+		if (s === STATE.error) return pill("Error", "red", "alert");
+		if (s === STATE.waiting) return pill("Needs you", "amber");
+		return pill(STATE_NAMES[s]!, "accent");
+	}
 	return m === "needs"
 		? pill("Needs you", "amber")
 		: m === "working"

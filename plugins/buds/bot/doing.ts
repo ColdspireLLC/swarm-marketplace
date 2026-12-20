@@ -178,6 +178,19 @@ export function stateOf(b: Bot | undefined): number {
 	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
 		return was.state;
 	if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;
+	// At rest after a step of its work: its turn ended, though its end
+	// isn't heard yet (or the hook isn't granted): done, from then.
+	const resting = [
+		STATE.done,
+		STATE.idle,
+		STATE.error,
+		STATE.relieved,
+		STATE.excited,
+		STATE.sleeping,
+		STATE.curious,
+		STATE.waiting,
+	] as number[];
+	if (was && !resting.includes(was.state) && now - was.at < DONE_FOR) return STATE.done;
 	const since = was?.at ?? (o?.updated ? Date.parse(o.updated) : now);
 	return now - since > SLEEP_AFTER ? STATE.sleeping : STATE.idle;
 }

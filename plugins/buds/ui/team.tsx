@@ -235,7 +235,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 						{p.role ? String(p.role) : b ? "" : "Not started"}
 					</ui.text>
 				</ui.column>
-				{moodPill(mood)}
+				{moodPill(mood, b)}
 			</ui.row>
 			<ui.text maxLines={2} style={{ lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }}>
 				{b ? (s.tone === "muted" && b.area ? b.area : s.text) : "Give it an area to own and it starts its own thread."}
