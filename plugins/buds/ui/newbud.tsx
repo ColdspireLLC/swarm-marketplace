@@ -11,7 +11,7 @@ import { bots } from "../bot/store";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
 import type { Profile } from "../team";
-import { accentAction, card, go, goBud, line, run, session, type Mood } from "./parts";
+import { accentAction, card, go, goBud, line, projectOptions, run, session, type Mood } from "./parts";
 
 const LOOKS = JSON.parse(presets) as Profile[];
 
@@ -245,7 +245,7 @@ function nameError(f: Form): string {
 
 function create(f: Form, thread: string, compact: boolean) {
 	return run(async () => {
-		const project = f.project || session.project;
+		const project = f.project;
 		const spec = {
 			name: f.name,
 			role: f.role,
@@ -283,9 +283,9 @@ export function startPromote(thread: string, title: string) {
 export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	const f = formOf(thread + "|" + (start ?? ""), start || (thread ? "own" : TEMPLATES[0]!.id));
 	const set = (patch: Partial<Form>) => edit(f, patch);
-	const project = f.project || session.project;
+	const project = f.project;
 	const err = nameError(f);
-	const ready = !!f.name.trim() && !err && (!!project || !!thread) && !session.pending;
+	const ready = !!f.name.trim() && !err && !session.pending;
 	const field = (label: string, value: string, set: (v: string) => void, placeholder: string, extra?: Child) => (
 		<ui.column gap="s2" style={compact ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
 			<ui.text weight={550}>{label}</ui.text>
@@ -358,7 +358,7 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 						label="Project"
 						kind="field"
 						value={project}
-						options={session.projects.map((q) => ({ value: q.id, label: q.name }))}
+						options={projectOptions()}
 						onChange={(v) => set({ project: v })}
 					/>
 				</ui.column>

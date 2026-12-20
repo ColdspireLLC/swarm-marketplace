@@ -63,6 +63,9 @@ export async function refreshDirectory() {
 }
 export const projectName = (id: string) => session.projects.find((p) => p.id === id)?.name ?? "";
 
+/** A Bud's project, to choose: none first, as a Bud needs none and starts its crew where the work is. */
+export const projectOptions = () => [{ value: "", label: "No project" }, ...session.projects.map((q) => ({ value: q.id, label: q.name }))];
+
 /** Runs a user's action once at a time in this window, saying what went wrong as a toast. */
 export async function run(fn: () => Promise<unknown>) {
 	if (session.pending) return;

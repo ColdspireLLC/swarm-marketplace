@@ -171,7 +171,7 @@ const s = (o: { [k: string]: unknown }, k: string) => (typeof o[k] === "string" 
 export function registerCli() {
 	defineCli({
 		summary:
-			"Buds: animated, long-lived agents that each own an area of a project, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. From a Bud's thread, or its crew's, the Bud needn't be named.",
+			"Buds: animated, long-lived agents that each own an area of your work, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. From a Bud's thread, or its crew's, the Bud needn't be named.",
 		commands: {
 			list: cliCommand({
 				summary: "The Buds: each one's thread, how it stands and its crew",
@@ -231,7 +231,7 @@ export function registerCli() {
 					"Make a Bud: its thread starts at once, told what it owns. From a thread, it's that thread's project's and may do no more than its agent",
 				options: {
 					name: { type: "string", description: "What it's called, 28 characters at most (the persona's name when left out)" },
-					project: { type: "string", description: "Its project, by id or name (this thread's, else the only one)" },
+					project: { type: "string", description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)" },
 					persona: { type: "string", description: "Start from one: swarm buds personas lists them" },
 					owns: {
 						type: "string",
@@ -295,7 +295,7 @@ export function registerCli() {
 				summary: "Start a Bud that has no thread yet (the user's alone): its thread starts, told what it owns",
 				positionals: [{ name: "bud", required: true, description: "Its name or id" }],
 				options: {
-					project: { type: "string", description: "Its project, by id or name (the only one when left out)" },
+					project: { type: "string", description: "Its project, by id or name (none when left out)" },
 					owns: { type: "string", description: "What it owns" },
 					approval: { type: "enum", values: APPROVALS, description: "What it may do without asking (ask when left out)" },
 					...J,
@@ -463,7 +463,7 @@ export function registerCli() {
 				},
 			}),
 			adopt: cliCommand({
-				summary: "Give a Bud a thread of its project for its crew (the user's alone): it hears from it as from the threads it starts",
+				summary: "Give a Bud a thread for its crew (the user's alone): it hears from it as from the threads it starts",
 				positionals: [
 					{ name: "bud", required: true, description: "Its name or id" },
 					{ name: "thread", required: true, description: "The thread's id" },
@@ -530,15 +530,15 @@ export function registerCli() {
 				},
 			}),
 			memory: cliCommand({
-				summary: "Read or change the team memory for a project: notes every Bud you list there is given",
+				summary: "Read or change the team memory for a project, or for the Buds in none: notes every Bud you list there is given",
 				options: {
-					project: { type: "string", required: true, description: "The project's id" },
+					project: { type: "string", description: "The project's id; the Buds in no project's when left out" },
 					buds: { type: "string", description: "The Buds that get it, by name, comma-separated" },
 					text: { type: "string", stdin: true, description: "The notes, 2,000 characters at most" },
 					...J,
 				},
 				run: async ({ options }, io) => {
-					const project = String(options.project);
+					const project = typeof options.project === "string" ? options.project : "";
 					if (typeof options.text === "string" || typeof options.buds === "string") {
 						if (!io.user) throw new PluginCliError("Team memory is the user's to change.", { code: "forbidden" });
 						const now = shared(project);
@@ -558,7 +558,9 @@ export function registerCli() {
 					return {
 						stdout: n.text.trim()
 							? `${n.text.trim()}\n\nFor: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}\n`
-							: "No team memory for that project.\n",
+							: project
+								? "No team memory for that project.\n"
+								: "No team memory for the Buds in no project.\n",
 					};
 				},
 			}),

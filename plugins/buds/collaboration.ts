@@ -22,7 +22,8 @@ export async function updateNotes(team: Team, note: Notes) {
 		throw Error("Check the list of Buds.");
 	const text = note.text.trim();
 	if (text && !note.ids.length) throw Error("Select who can use these notes.");
-	if (!(await call("Projects", {})).some((p) => p.id === note.project && !p.chats)) throw Error("Choose an available project.");
+	// "" is the Buds in no project's: a Bud needs none.
+	if (note.project && !(await call("Projects", {})).some((p) => p.id === note.project && !p.chats)) throw Error("Choose an available project.");
 	const all = entries().filter((n) => n.project !== note.project);
 	if (text) {
 		if (all.length >= 64) throw Error("Clear a project's notes to make room.");

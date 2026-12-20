@@ -393,7 +393,7 @@ export function registerThread() {
 					<ui.icon icon="bot" tone="muted" />
 					<ui.text weight={600}>Not a Bud's thread</ui.text>
 					<ui.text size="small" tone="muted" style={{ textAlign: "center" }}>
-						A Bud keeps an area of a project and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's
+						A Bud keeps an area of your work and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's
 						crew.
 					</ui.text>
 				</ui.column>

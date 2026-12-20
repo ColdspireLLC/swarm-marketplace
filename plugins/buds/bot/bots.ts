@@ -117,7 +117,7 @@ export interface Spec {
 	outside?: boolean;
 }
 
-/** The project a Bud's area is in: the one named, the asking thread's, the only one, or none. */
+/** The project a Bud's area is in: the one named, the asking thread's, or none: a Bud needs none, and starts its crew where the work is. */
 export async function resolveProject(ref: string | undefined, who: Who): Promise<string> {
 	const list = (await call("Projects", {})).filter((p) => !p.chats);
 	if (ref) {
@@ -130,7 +130,6 @@ export async function resolveProject(ref: string | undefined, who: Who): Promise
 		const t = await threadInfo(who.thread);
 		if (t?.project) return t.project;
 	}
-	if (list.length === 1) return list[0]!.id;
 	return "";
 }
 

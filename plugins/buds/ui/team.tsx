@@ -302,7 +302,7 @@ function welcome(compact: boolean): Child {
 					Give an area to a Bud
 				</ui.text>
 				<ui.text tone="muted" style={{ textAlign: compact ? "left" : "center", lineHeight: 1.5 }}>
-					A Bud keeps one area of a project from now on: it runs threads of its own for the work, remembers how you like things done, and
+					A Bud keeps one area of your work from now on: it runs threads of its own for the work, remembers how you like things done, and
 					asks only when it needs you.
 				</ui.text>
 			</ui.column>

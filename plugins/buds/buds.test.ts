@@ -21,6 +21,7 @@ async function reply(t: T, thread: string, text: string): Promise<string> {
 type Shown = {
 	id: string;
 	thread: string;
+	project: string;
 	approval: string;
 	rules: string;
 	area: string;
@@ -53,7 +54,8 @@ test("a reply's summary and what's kept of a profile for drawing", () => {
 });
 
 // A Bud is a thread of its own, out of the sidebar in a folder of its own
-// (no project, no worktree), told who it is (with
+// (no project, no worktree), in no project unless one's named, though
+// there's one to take, told who it is (with
 // what it owns and its profile's voice) and its drive as its messages go:
 // whole as the drive changes and every few messages, a line and its
 // crew's state between. Only it, or the user, changes its drive.
@@ -62,10 +64,11 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(made.stdout).toMatch(/^Made Fig \(bud-[a-z0-9]+\): its thread is \S+\.\n$/);
 	const b = await bud(t, "Fig");
 	const info = await t.call("ThreadInfo", { thread: b.thread });
-	expect([info.title, info.hidden, !!info.worktree, b.approval, b.role, b.area, b.webhook]).toEqual([
+	expect([info.title, info.hidden, !!info.worktree, b.project, b.approval, b.role, b.area, b.webhook]).toEqual([
 		"Fig",
 		true,
 		false,
+		"",
 		"auto",
 		"Triage",
 		"The bug reports.",
@@ -79,12 +82,19 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(quiet).toContain("(no crew threads open)");
 	expect(quiet).not.toContain("[Buds: you are Fig");
 
+	// Team memory reaches a Bud in no project too, kept for the Buds in none.
+	expect((await t.run("memory", "--buds", "Fig", "--text", "Ship nothing on Fridays.")).stdout).toContain("For: Fig");
 	expect((await t.runIn(b.thread, "rules", "--append", "Label every issue you touch.")).stdout).toMatch(/^Added to Fig's rules/);
 	const told = await reply(t, b.thread, "say ok");
 	expect(told).toContain("[Buds: you are Fig, Triage, a Bud");
 	expect(told).toContain("What you own: The bug reports.");
 	expect(told).toContain("Label every issue you touch.");
 	expect(told).toContain("## Your notes");
+	expect(told).toContain("Ship nothing on Fridays.");
+	const page = await t.window();
+	await page.click("Buds");
+	await page.click("Team memory");
+	await page.see(`${"Ship nothing on Fridays.".length} / 2,000`); // the notes kept, in its field
 
 	// Another thread's agent reads them, but doesn't write them.
 	const other = await t.thread("say Here.");
@@ -112,7 +122,7 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 // alone) tells it as it finishes, is told the Bud's crew rules, and shows
 // on its crew until it's let go.
 test("a Bud's crew", async (t) => {
-	await t.run("create", "--name", "Atlas", "--persona", "feature", "--owns", "The search feature.", "--approval", "auto");
+	await t.run("create", "--name", "Atlas", "--persona", "feature", "--owns", "The search feature.", "--project", "project", "--approval", "auto");
 	const b = await bud(t, "Atlas");
 	await idle(t, b.thread);
 	const worker = await t.thread("say Working.");
@@ -320,7 +330,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Create Mochi");
 	await w.see("Small pieces only", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
-	expect([b.role, b.area.startsWith("Keeping this codebase healthy")]).toEqual(["Codebase health", true]);
+	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
 	await w.screenshot("buds-page", { delay: 600 });
 	await w.dark(true);
 	await w.screenshot("buds-page-dark", { delay: 300 });

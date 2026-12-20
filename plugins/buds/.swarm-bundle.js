@@ -19,7 +19,7 @@ async function updateNotes(team2, note2) {
     throw Error("Check the list of Buds.");
   const text2 = note2.text.trim();
   if (text2 && !note2.ids.length) throw Error("Select who can use these notes.");
-  if (!(await call("Projects", {})).some((p) => p.id === note2.project && !p.chats)) throw Error("Choose an available project.");
+  if (note2.project && !(await call("Projects", {})).some((p) => p.id === note2.project && !p.chats)) throw Error("Choose an available project.");
   const all = entries().filter((n) => n.project !== note2.project);
   if (text2) {
     if (all.length >= 64) throw Error("Clear a project's notes to make room.");
@@ -414,7 +414,7 @@ function driveText(b) {
     section("Your notes", b.notes, "(none yet: keep your plan here with `swarm buds notes --set`)")
   ];
   const memory = shared(b.project);
-  if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section("Team memory for this project", memory.text, ""));
+  if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section(b.project ? "Team memory for this project" : "Team memory", memory.text, ""));
   return parts.join("\n\n");
 }
 function digest(b) {
@@ -703,7 +703,6 @@ async function resolveProject(ref, who2) {
     const t = await threadInfo(who2.thread);
     if (t?.project) return t.project;
   }
-  if (list2.length === 1) return list2[0].id;
   return "";
 }
 var NAME_MAX = 28;
@@ -3331,6 +3330,7 @@ async function refreshDirectory() {
   ui7.update();
 }
 var projectName = (id) => session.projects.find((p) => p.id === id)?.name ?? "";
+var projectOptions = () => [{ value: "", label: "No project" }, ...session.projects.map((q) => ({ value: q.id, label: q.name }))];
 async function run(fn) {
   if (session.pending) return;
   session.pending = true;
@@ -5025,7 +5025,7 @@ function driveCommand(file) {
 var s = (o, k) => typeof o[k] === "string" ? o[k] : void 0;
 function registerCli() {
   defineCli({
-    summary: "Buds: animated, long-lived agents that each own an area of a project, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. From a Bud's thread, or its crew's, the Bud needn't be named.",
+    summary: "Buds: animated, long-lived agents that each own an area of your work, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. From a Bud's thread, or its crew's, the Bud needn't be named.",
     commands: {
       list: cliCommand({
         summary: "The Buds: each one's thread, how it stands and its crew",
@@ -5082,7 +5082,7 @@ function registerCli() {
         summary: "Make a Bud: its thread starts at once, told what it owns. From a thread, it's that thread's project's and may do no more than its agent",
         options: {
           name: { type: "string", description: "What it's called, 28 characters at most (the persona's name when left out)" },
-          project: { type: "string", description: "Its project, by id or name (this thread's, else the only one)" },
+          project: { type: "string", description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)" },
           persona: { type: "string", description: "Start from one: swarm buds personas lists them" },
           owns: {
             type: "string",
@@ -5146,7 +5146,7 @@ function registerCli() {
         summary: "Start a Bud that has no thread yet (the user's alone): its thread starts, told what it owns",
         positionals: [{ name: "bud", required: true, description: "Its name or id" }],
         options: {
-          project: { type: "string", description: "Its project, by id or name (the only one when left out)" },
+          project: { type: "string", description: "Its project, by id or name (none when left out)" },
           owns: { type: "string", description: "What it owns" },
           approval: { type: "enum", values: APPROVALS, description: "What it may do without asking (ask when left out)" },
           ...J
@@ -5310,7 +5310,7 @@ function registerCli() {
         }
       }),
       adopt: cliCommand({
-        summary: "Give a Bud a thread of its project for its crew (the user's alone): it hears from it as from the threads it starts",
+        summary: "Give a Bud a thread for its crew (the user's alone): it hears from it as from the threads it starts",
         positionals: [
           { name: "bud", required: true, description: "Its name or id" },
           { name: "thread", required: true, description: "The thread's id" }
@@ -5376,15 +5376,15 @@ function registerCli() {
         }
       }),
       memory: cliCommand({
-        summary: "Read or change the team memory for a project: notes every Bud you list there is given",
+        summary: "Read or change the team memory for a project, or for the Buds in none: notes every Bud you list there is given",
         options: {
-          project: { type: "string", required: true, description: "The project's id" },
+          project: { type: "string", description: "The project's id; the Buds in no project's when left out" },
           buds: { type: "string", description: "The Buds that get it, by name, comma-separated" },
           text: { type: "string", stdin: true, description: "The notes, 2,000 characters at most" },
           ...J
         },
         run: async ({ options }, io) => {
-          const project = String(options.project);
+          const project = typeof options.project === "string" ? options.project : "";
           if (typeof options.text === "string" || typeof options.buds === "string") {
             if (!io.user) throw new PluginCliError("Team memory is the user's to change.", { code: "forbidden" });
             const now = shared(project);
@@ -5398,7 +5398,7 @@ function registerCli() {
             stdout: n.text.trim() ? `${n.text.trim()}
 
 For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
-` : "No team memory for that project.\n"
+` : project ? "No team memory for that project.\n" : "No team memory for the Buds in no project.\n"
           };
         }
       }),
@@ -5888,7 +5888,7 @@ function welcome(compact) {
   return /* @__PURE__ */ jsxs5(ui12.column, { gap: "s5", style: { alignItems: compact ? "stretch" : "center", paddingTop: compact ? 8 : 40 }, children: [
     /* @__PURE__ */ jsxs5(ui12.column, { gap: "s2", style: { alignItems: compact ? "flex-start" : "center", maxWidth: 560 }, children: [
       /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: compact ? 24 : 28, letterSpacing: "-.02em", textAlign: compact ? "left" : "center" }, children: "Give an area to a Bud" }),
-      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", style: { textAlign: compact ? "left" : "center", lineHeight: 1.5 }, children: "A Bud keeps one area of a project from now on: it runs threads of its own for the work, remembers how you like things done, and asks only when it needs you." })
+      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", style: { textAlign: compact ? "left" : "center", lineHeight: 1.5 }, children: "A Bud keeps one area of your work from now on: it runs threads of its own for the work, remembers how you like things done, and asks only when it needs you." })
     ] }),
     /* @__PURE__ */ jsx5(
       ui12.box,
@@ -6742,7 +6742,7 @@ function tabs(b, compact) {
 function startForm(p, compact) {
   const mine = view2.startFor === String(p.id);
   const area = mine ? view2.startArea : "";
-  const project = mine && view2.startProject || session.project;
+  const project = mine ? view2.startProject : "";
   return /* @__PURE__ */ jsxs7(ui14.column, { style: { ...card, padding: 20, gap: 14, maxWidth: 640 }, children: [
     /* @__PURE__ */ jsxs7(ui14.text, { weight: 600, style: { fontSize: 17 }, children: [
       "Start ",
@@ -6750,7 +6750,7 @@ function startForm(p, compact) {
     ] }),
     /* @__PURE__ */ jsxs7(ui14.text, { tone: "muted", style: { lineHeight: 1.5 }, children: [
       p.name,
-      " starts a thread of its own in the project you choose, told what it owns. From then on it keeps that area: it runs crew threads for the work and asks you when it needs a call."
+      " starts a thread of its own, told what it owns. From then on it keeps that area: it runs crew threads for the work, in the project each is in, and asks you when it needs a call."
     ] }),
     /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
       /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Project" }),
@@ -6760,7 +6760,7 @@ function startForm(p, compact) {
           label: "Project",
           kind: "field",
           value: project,
-          options: session.projects.map((q) => ({ value: q.id, label: q.name })),
+          options: projectOptions(),
           onChange: (v) => Object.assign(view2, { startFor: String(p.id), startProject: v })
         }
       )
@@ -6797,7 +6797,7 @@ function startForm(p, compact) {
         view2.startFor = "";
         ui14.toast(`${b.name} is starting`);
       }),
-      session.pending || !project,
+      session.pending,
       "play",
       compact
     ) })
@@ -7027,7 +7027,7 @@ function nameError(f) {
 }
 function create(f, thread, compact) {
   return run(async () => {
-    const project = f.project || session.project;
+    const project = f.project;
     const spec3 = {
       name: f.name,
       role: f.role,
@@ -7062,9 +7062,9 @@ function startPromote(thread, title) {
 function newBud(compact, start2, thread = "") {
   const f = formOf(thread + "|" + (start2 ?? ""), start2 || (thread ? "own" : TEMPLATES[0].id));
   const set = (patch) => edit(f, patch);
-  const project = f.project || session.project;
+  const project = f.project;
   const err = nameError(f);
-  const ready = !!f.name.trim() && !err && (!!project || !!thread) && !session.pending;
+  const ready = !!f.name.trim() && !err && !session.pending;
   const field = (label, value, set2, placeholder, extra) => /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", style: compact ? { width: "100%" } : { flex: 1, minWidth: 0 }, children: [
     /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: label }),
     /* @__PURE__ */ jsx8(ui15.field, { value, placeholder, onChange: set2, style: { height: compact ? 48 : 38, width: "100%" } }),
@@ -7121,7 +7121,7 @@ function newBud(compact, start2, thread = "") {
           label: "Project",
           kind: "field",
           value: project,
-          options: session.projects.map((q) => ({ value: q.id, label: q.name })),
+          options: projectOptions(),
           onChange: (v) => set({ project: v })
         }
       )
@@ -7227,19 +7227,19 @@ function schedulesPage(compact) {
     820
   );
 }
-var notes = ui16.store({ project: "", text: "", ids: [], loaded: "" }, { window: true });
+var notes = ui16.store({ project: "", text: "", ids: [], edited: false, of: "" }, { window: true });
 function memoryPage(compact) {
   const t = read();
-  const project = notes.project || session.project;
+  const project = notes.project;
   const kept2 = shared(project);
-  const mine = notes.loaded === project;
+  const mine = notes.edited && notes.of === project;
   const cur = mine ? { text: notes.text, ids: notes.ids } : { text: kept2.text, ids: kept2.ids };
-  const set = (patch) => Object.assign(notes, mine ? {} : { project, text: kept2.text, ids: kept2.ids, loaded: project }, patch);
+  const set = (patch) => Object.assign(notes, mine ? {} : { of: project, text: kept2.text, ids: kept2.ids, edited: true }, patch);
   return page(
     /* @__PURE__ */ jsxs9(Fragment5, { children: [
       /* @__PURE__ */ jsxs9(ui16.column, { gap: "s1", children: [
         compact ? null : /* @__PURE__ */ jsx9(ui16.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: "Team memory" }),
-        /* @__PURE__ */ jsx9(ui16.text, { tone: "muted", children: "What every Bud you choose is told about a project, with its own rules." })
+        /* @__PURE__ */ jsx9(ui16.text, { tone: "muted", children: "What every Bud you choose in a project, or in none, is told with its own rules." })
       ] }),
       /* @__PURE__ */ jsx9(
         ui16.select,
@@ -7247,10 +7247,10 @@ function memoryPage(compact) {
           label: "Project",
           kind: "field",
           value: project,
-          options: session.projects.map((q) => ({ value: q.id, label: q.name })),
+          options: projectOptions(),
           onChange: (v) => {
             notes.project = v;
-            notes.loaded = "";
+            notes.edited = false;
           }
         }
       ),
@@ -7308,10 +7308,10 @@ function memoryPage(compact) {
         "Save",
         () => run(async () => {
           await updateNotes(read(), { project, text: cur.text, ids: cur.ids });
-          notes.loaded = "";
+          notes.edited = false;
           ui16.toast("Team memory saved");
         }),
-        session.pending || !project || cur.text.length > 2e3,
+        session.pending || cur.text.length > 2e3,
         void 0,
         compact
       ) })
@@ -7585,7 +7585,7 @@ function registerThread() {
       return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: 24, gap: 8, alignItems: "center" }, children: [
         /* @__PURE__ */ jsx10(ui17.icon, { icon: "bot", tone: "muted" }),
         /* @__PURE__ */ jsx10(ui17.text, { weight: 600, children: "Not a Bud's thread" }),
-        /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { textAlign: "center" }, children: "A Bud keeps an area of a project and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's crew." })
+        /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { textAlign: "center" }, children: "A Bud keeps an area of your work and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's crew." })
       ] });
     }
   });

@@ -88,7 +88,7 @@ export function driveText(b: Bot): string {
 		section("Your notes", b.notes, "(none yet: keep your plan here with `swarm buds notes --set`)"),
 	];
 	const memory = shared(b.project);
-	if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section("Team memory for this project", memory.text, ""));
+	if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section(b.project ? "Team memory for this project" : "Team memory", memory.text, ""));
 	return parts.join("\n\n");
 }
 

@@ -1,8 +1,8 @@
 # Buds
 
 Buds are animated agents you name and keep, after Capy's Captains (and
-Swarm's Bots, whose engine Buds carries). Each one owns an area of a
-project: it is a thread of its own, which you chat with in Buds, drawn
+Swarm's Bots, whose engine Buds carries). Each one owns an area of your
+work, in a project or none: it is a thread of its own, which you chat with in Buds, drawn
 as the Bud's (Swarm's `ui.look`: its face and name on each answer, its
 work told as its steps, its panel beside it) and out of Swarm's sidebar,
 in a folder of its own; the threads it starts are its **crew**, which
@@ -81,7 +81,7 @@ swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F
 swarm buds owns [BUD] [--set "…"]
 swarm buds crew [BUD] | adopt BUD THREAD | release THREAD
 swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
-swarm buds memory --project P [--buds A,B --text "…"]
+swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
 swarm buds introduce BUD | ember
 swarm buds promote THREAD [--name N --role R --persona ID] | start BUD
