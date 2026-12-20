@@ -23,7 +23,7 @@ function layerKey(part: string, svg: string) {
 }
 const marks = new Map<string, string>();
 const cache = new Map<string, [string, string, Pose?, string?][]>();
-function picture(p: Profile, mode: number, split: boolean | "motion", part = "") {
+function picture(p: Profile, mode: number, split: boolean | "motion" | "activity", part = "") {
 	const [look] = visualTeam({ revision: 0, profiles: [p] });
 	// Name, speed and personality configure the motion clock separately.
 	const { name, speed, sound, tracking, ...geometry } = look;
@@ -107,11 +107,14 @@ function sway(from: string, to: string, duration: number): Animation {
 // independent curves from the neutral frame, with no script timer.
 
 function wave(rate: number, sample: (phase: number) => string, delay = 0): Animation {
+	return cycle(rate, (phase) => ({ transform: sample(phase) }), delay, 12);
+}
+function cycle(rate: number, sample: (phase: number) => Pick<Style, "transform" | "opacity">, delay: number, steps = 24): Animation {
 	const keyframes: NonNullable<Animation["keyframes"]> = {};
 	// Sample one period. Swarm interpolates on its own clock between samples.
-	for (let i = 0; i <= 12; i++) {
-		const at = i === 0 ? "from" : i === 12 ? "to" : (`${Math.round((i * 10000) / 12) / 100}%` as const);
-		keyframes[at] = { transform: sample(((i % 12) * Math.PI) / 6) };
+	for (let i = 0; i <= steps; i++) {
+		const at = i === 0 ? "from" : i === steps ? "to" : (`${Math.round((i * 10000) / steps) / 100}%` as const);
+		keyframes[at] = sample(((i % steps) * 2 * Math.PI) / steps);
 	}
 	return {
 		keyframes,
@@ -172,10 +175,12 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					{ maxWidth: 730, style: { width: 132, height: 132 } },
 				]
 			: [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
+	// Keep thread-list badges on lightweight native keyframes. A full
+	// motion graph per working row would exhaust the window's node limit.
 	if (ui.format >= 40 && (studio || (size >= 37 && (motion || mode)))) {
 		return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
 	}
-	const layers = picture(p, mode, size >= 54 || (motion && size >= 37));
+	const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || (motion && size >= 37));
 	const pose = layers[0][2];
 	function animation(layer: string): Style {
 		if (!motion) return {};
@@ -187,17 +192,6 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					mode === 3
 						? sway("rotate(0deg)", "rotate(" + -side * 23 + "deg)", 370 / pace)
 						: wave(3 * pace, (t) => "rotate(" + deg(0.13 * side * (Math.sin(t + side) - Math.sin(side))) + ")", delay),
-			};
-		}
-		if (layer === "cue") {
-			if (mode === 4) return { animation: sway("translate(-2px,1px) rotate(-4deg)", "translate(2px,-2px) rotate(5deg)", 840 / pace) };
-			if (mode === 5 || mode === 9)
-				return { transformOrigin: "50% 76%", animation: sway("scaleY(.97)", "scaleY(1.01)", (mode === 5 ? 215 : 480) / pace) };
-			if (mode === 8) return { transformOrigin: "50% 72%", animation: sway("rotate(-2deg)", "rotate(2deg)", 1250 / pace) };
-			if (mode === 3 || mode === 11) return { animation: sway("scale(.86)", "scale(1.04)", 470 / pace) };
-			return {
-				transformOrigin: mode === 2 ? "80% 20%" : "50% 60%",
-				animation: sway("scale(0.88) rotate(-5deg)", "scale(1.06) rotate(4deg)", 610 / pace),
 			};
 		}
 		if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
@@ -239,13 +233,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		);
 		if (!pose || (!face && !collar && !arm))
 			return (
-				<ui.box
-					key={layer === "cue" ? "cue-" + mode : layer}
-					style={fill}
-					transition={
-						motion && layer === "cue" ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : undefined
-					}
-				>
+				<ui.box key={layer} style={fill}>
 					{image}
 				</ui.box>
 			);
@@ -275,8 +263,18 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					iterationCount: "infinite",
 					easing: "ease-in-out",
 				};
-			} else if (eyes && [4, 5, 8, 9].includes(mode))
-				gaze = sway("translateX(" + px(-4) + ")", "translateX(" + px(4) + ")", (mode === 5 ? 370 : 820) / pace);
+			} else if ([4, 5, 8, 9].includes(mode)) {
+				const rate = mode === 5 ? 7 : mode === 9 ? 2.6 : 4;
+				const yaw = mode === 5 ? 0.16 : mode === 9 ? 0.28 : mode === 8 ? 0.31 : 0.37;
+				gaze = wave(
+					rate * pace,
+					(t) => {
+						const turn = yaw * Math.sin(t);
+						return "translateX(" + px(28 * turn) + ") rotate(" + deg(0.08 * turn) + ") scaleX(" + Math.cos(turn * 0.84).toFixed(4) + ")";
+					},
+					delay,
+				);
+			}
 		}
 		const liftArm = arm && mode === 3;
 		const shift = arm
@@ -302,40 +300,128 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 	// Both passes pivot around the same shoulders. The front pass fades in
 	// over the belly during the clap, without reparenting either moving arm.
 	const rotation = curious ? 0.15 : 0.055;
-	const body = layers.filter(([k]) => k !== "cue");
-	const arms = body.filter(([k]) => k.endsWith("Flipper"));
-	return (
-		<ui.box
-			style={{
-				...frame,
-				flexShrink: 0,
-				position: "relative",
-				animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined,
-			}}
-		>
+	const body = layers.filter(([k]) => !k.startsWith("cue"));
+	const cues = layers.filter(([k]) => k.startsWith("cue"));
+	// The prop follows the vertical lift, outside the head turn. Its moving
+	// parts share the same clock and local coordinates, including on resize.
+	function prop() {
+		if (!cues.length) return null;
+		const pivot = pose?.pivots;
+		const smooth = (x: number) => {
+			const u = Math.min(1, Math.max(0, x));
+			return u * u * (3 - 2 * u);
+		};
+		const light = (t: number) => ((1 + Math.sin(t - 0.55)) / 2) ** 3;
+		const loop = (rate: number, sample: (t: number) => Pick<Style, "transform" | "opacity">) => cycle(rate * pace, sample, delay);
+		// A zero scale defaults to one in the native transform. Keep
+		// the page edge-on when the cosine crosses zero.
+		const factor = (n: number) => (Math.abs(n) < 0.0001 ? 0.0001 : n).toFixed(5);
+		function part(key: string) {
+			const j = Number(key.slice(-1));
+			if (key === "cuePage") return loop(2.25, (t) => ({ transform: "scaleX(" + factor(Math.cos(t)) + ")" }));
+			if (key.startsWith("cueCheck"))
+				return loop(3, (t) => {
+					const progress = smooth((Math.sin(t - j * 0.83) + 0.5) / 1.2);
+					return { transform: "scale(" + factor(progress) + ")", opacity: progress > 0.01 ? 1 : 0 };
+				});
+			if (key.startsWith("cueLine")) return loop(7, (t) => ({ transform: "scaleX(" + factor(1 + (12 / 26) * Math.sin(t + j)) + ")" }));
+			if (key.startsWith("cueSpark")) return loop(6, (t) => ({ transform: "scale(" + factor(1 + (4 / 13) * Math.sin(t + j)) + ")" }));
+			if (key === "cueGlow") return loop(2.25, (t) => ({ opacity: light(t) }));
+			if (key === "cueRays")
+				return loop(2.25, (t) => {
+					const u = smooth((light(t) - 0.35) / 0.65);
+					return { opacity: u, transform: "scale(" + factor(0.8 + 0.2 * u) + ")" };
+				});
+			if (key === "cueGlint")
+				return loop(2.25, (t) => {
+					const yaw = 0.2 * Math.sin(t);
+					return { transform: "translateX(" + px(12 * yaw) + ") scaleX(" + factor(Math.cos(yaw)) + ")" };
+				});
+		}
+		function whole() {
+			if (mode === 2)
+				return loop(2.25, (t) => {
+					const nod = Math.sin(t - 0.4);
+					return {
+						transform:
+							"translateY(" +
+							px(-4 * nod - 3 * light(t)) +
+							") rotate(" +
+							deg(0.15 + 0.09 * nod) +
+							") scale(" +
+							factor(0.91 + 0.09 * light(t)) +
+							")",
+					};
+				});
+			if (mode === 4)
+				return loop(3, (t) => ({ transform: "translate(" + px(26.4 * Math.sin(t)) + "," + px(15.84 * (Math.cos(t) - 1)) + ")" }));
+			if (mode === 8)
+				return loop(1, (t) => ({ transform: "translateY(" + px(0.8 * Math.sin(3 * t)) + ") rotate(" + deg(0.04 * Math.sin(2 * t)) + ")" }));
+			if (mode === 10)
+				return cycle(
+					pace,
+					(t) => ({ transform: "translateY(" + px(4 * Math.sin(2 * t)) + ") rotate(" + deg(0.08 * Math.sin(5 * t)) + ")" }),
+					delay,
+					48,
+				);
+			if ([6, 7, 15].includes(mode)) return loop(3, (t) => ({ transform: "translateY(" + px(4 * Math.sin(t)) + ")" }));
+		}
+		const bob = motion && mode !== 2 ? wave(2.65 * pace, (t) => "translateY(" + px(-reach * Math.sin(t)) + ")", delay) : undefined;
+		return (
 			<ui.box
-				style={{
-					...fill,
-					animation: motion
-						? wave(
-								2.65 * pace,
-								(t) => {
-									const bob = Math.sin(t);
-									return (
-										"translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")"
-									);
-								},
-								delay,
-							)
-						: undefined,
-				}}
+				key={"cue-" + mode}
+				style={{ ...fill, animation: bob }}
+				transition={motion ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : undefined}
 			>
-				<ui.box style={{ ...fill, transform, transition: move }}>
-					{body.map((v) => layerView(v))}
-					{arms.map((v) => layerView(v, true))}
+				<ui.box style={{ ...fill, transformOrigin: pivot?.cue, animation: motion ? whole() : undefined }}>
+					{cues.map(([key, src], i) => (
+						<ui.image
+							key={key}
+							alt={i === 0 ? p.name + " cue" : ""}
+							src={src}
+							style={{ ...fill, transformOrigin: pivot?.[key], animation: motion ? part(key) : undefined }}
+						/>
+					))}
 				</ui.box>
 			</ui.box>
-			{layers.filter(([k]) => k === "cue").map((v) => layerView(v))}
+		);
+	}
+	const arms = body.filter(([k]) => k.endsWith("Flipper"));
+	return (
+		<ui.box style={{ ...frame, flexShrink: 0, position: "relative" }}>
+			<ui.box
+				style={{ ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined }}
+			>
+				<ui.box
+					style={{
+						...fill,
+						animation: motion
+							? wave(
+									2.65 * pace,
+									(t) => {
+										const bob = Math.sin(t);
+										return (
+											"translateY(" +
+											px(-reach * bob) +
+											") scale(" +
+											(1 - 0.022 * bob).toFixed(4) +
+											"," +
+											(1 + 0.022 * bob).toFixed(4) +
+											")"
+										);
+									},
+									delay,
+								)
+							: undefined,
+					}}
+				>
+					<ui.box style={{ ...fill, transform, transition: move }}>
+						{body.map((v) => layerView(v))}
+						{arms.map((v) => layerView(v, true))}
+					</ui.box>
+				</ui.box>
+			</ui.box>
+			{prop()}
 		</ui.box>
 	);
 }
