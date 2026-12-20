@@ -81771,7 +81771,7 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
       /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: 18, fontWeight: 500, lineHeight: "26px" }, maxLines: 2, children: issue2.title.trim() || "Untitled" }),
       /* @__PURE__ */ jsx7(ui11.field, { value: st4.prompt, multiline: true, autoFocus: true, placeholder: "What should the agent do?", onChange: (value) => {
         st4.prompt = value;
-      }, style: { minHeight: 180, maxHeight: "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 } }, "agent-prompt-" + issue2.id)
+      }, style: { minHeight: phone ? 96 : 180, maxHeight: phone ? "28vh" : "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 } }, "agent-prompt-" + issue2.id)
     ] }),
     /* @__PURE__ */ jsx7(ui11.box, { style: { height: 1, backgroundColor: "divider" } }),
     /* @__PURE__ */ jsxs6(ui11.box, { style: { gap: 6, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 4 }, children: [
@@ -81806,12 +81806,12 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
     ] }),
     /* @__PURE__ */ jsxs6(ui11.box, { style: { flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 16, paddingTop: 12, paddingBottom: 14 }, children: [
       /* @__PURE__ */ jsxs6(ui11.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }, children: [
-        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "text2" }, children: "Moves to" }) : null,
+        moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "text2", flexShrink: 0 }, maxLines: 1, children: "Moves to" }) : null,
         moves ? /* @__PURE__ */ jsx7(StatusIcon, { status: "progress", size: 12 }) : null,
         moves ? /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "small", color: "text2" }, maxLines: 1, children: "In Progress" }) : null
       ] }),
-      /* @__PURE__ */ jsx7(ui11.button, { kind: "ghost", size: "sm", onClick: closeStart, children: "Cancel" }),
-      /* @__PURE__ */ jsx7(ui11.button, { kind: "primary", size: "sm", icon: "bot", disabled: st4.busy || !st4.prompt.trim(), onClick: go, children: st4.busy ? "Starting…" : "Start  ⌘↵" })
+      phone ? null : /* @__PURE__ */ jsx7(ui11.button, { kind: "ghost", size: "sm", onClick: closeStart, children: "Cancel" }),
+      /* @__PURE__ */ jsx7(ui11.button, { kind: "primary", size: "sm", icon: "bot", disabled: st4.busy || !st4.prompt.trim(), onClick: go, children: st4.busy ? "Starting…" : phone ? "Start" : "Start  ⌘↵" })
     ] })
   ] });
 }
