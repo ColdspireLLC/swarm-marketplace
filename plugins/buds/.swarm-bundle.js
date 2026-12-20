@@ -1,5 +1,5 @@
 // main.tsx
-import { hook as hook2, http as http3, mentions, on as on2, storage as storage7, ui as ui18 } from "swarm";
+import { hook as hook2, http as http3, mentions, on as on3, storage as storage7, ui as ui18 } from "swarm";
 
 // collaboration.ts
 import { call, storage } from "swarm";
@@ -13,20 +13,20 @@ function pruneNotes(team2, removed) {
   const notes2 = entries().filter((n) => n.project !== removed).map((n) => ({ ...n, ids: n.ids.filter((id) => ids.has(id)) })).filter((n) => n.ids.length);
   storage.set(key, notes2);
 }
-async function updateNotes(team2, note) {
-  if (typeof note.text !== "string" || note.text.length > 2e3) throw Error("Keep shared notes under 2,000 characters.");
-  if (!Array.isArray(note.ids) || note.ids.length > 24 || note.ids.some((id) => !team2.profiles.some((p) => p.id === id)))
+async function updateNotes(team2, note2) {
+  if (typeof note2.text !== "string" || note2.text.length > 2e3) throw Error("Keep shared notes under 2,000 characters.");
+  if (!Array.isArray(note2.ids) || note2.ids.length > 24 || note2.ids.some((id) => !team2.profiles.some((p) => p.id === id)))
     throw Error("Check the list of Buds.");
-  const text2 = note.text.trim();
-  if (text2 && !note.ids.length) throw Error("Select who can use these notes.");
-  if (!(await call("Projects", {})).some((p) => p.id === note.project && !p.chats)) throw Error("Choose an available project.");
-  const all = entries().filter((n) => n.project !== note.project);
+  const text2 = note2.text.trim();
+  if (text2 && !note2.ids.length) throw Error("Select who can use these notes.");
+  if (!(await call("Projects", {})).some((p) => p.id === note2.project && !p.chats)) throw Error("Choose an available project.");
+  const all = entries().filter((n) => n.project !== note2.project);
   if (text2) {
     if (all.length >= 64) throw Error("Clear a project's notes to make room.");
-    all.push({ project: note.project, ids: [...new Set(note.ids)], text: text2 });
+    all.push({ project: note2.project, ids: [...new Set(note2.ids)], text: text2 });
   }
   storage.set(key, all);
-  return shared(note.project);
+  return shared(note2.project);
 }
 
 // team.ts
@@ -122,11 +122,1147 @@ function write(team2) {
   return next;
 }
 
+// bot/doing.ts
+import { on as on2 } from "swarm";
+
+// bot/crew.ts
+import { call as call3, on, ui as ui2 } from "swarm";
+
+// bot/store.ts
+import { call as call2, storage as storage3, ui } from "swarm";
+var DRIVE_MAX = { rules: 8e3, crewRules: 6e3, notes: 12e3 };
+var AREA_MAX = 2e3;
+var MAX_BOTS = 24;
+var KEY = "bots.v1";
+var bots = ui.store(/* @__PURE__ */ new Map());
+var listeners = [];
+var changed = () => listeners.forEach((f) => f());
+function load() {
+  bots.clear();
+  const profiles = new Map(read().profiles.map((p) => [String(p.id), p]));
+  for (const b of storage3.get(KEY) ?? []) {
+    const p = profiles.get(b.id);
+    if (!p) continue;
+    bots.set(b.id, { ...b, outside: b.outside ?? true, area: b.area ?? "", name: p.name, role: String(p.role ?? "") });
+  }
+  changed();
+}
+function persist() {
+  storage3.set(KEY, [...bots.values()]);
+}
+function save(b) {
+  bots.set(b.id, { ...b });
+  persist();
+  changed();
+}
+function remove(id) {
+  if (!bots.delete(id)) return;
+  persist();
+  changed();
+}
+function syncProfiles() {
+  const profiles = new Map(read().profiles.map((p) => [String(p.id), p]));
+  let moved = false;
+  for (const b of [...bots.values()]) {
+    const p = profiles.get(b.id);
+    if (!p) {
+      bots.delete(b.id);
+      moved = true;
+    } else if (p.name !== b.name || String(p.role ?? "") !== b.role) {
+      bots.set(b.id, { ...b, name: p.name, role: String(p.role ?? "") });
+      if (p.name !== b.name && b.thread) void call2("Rename", { thread: b.thread, text: p.name }).catch(() => {
+      });
+      moved = true;
+    }
+  }
+  if (moved) {
+    persist();
+    changed();
+  }
+}
+function token(n) {
+  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+  let s2 = "";
+  for (let i = 0; i < n; i++) s2 += chars[Math.floor(Math.random() * chars.length)];
+  return s2;
+}
+var newKey = () => token(32);
+var profileOf = (b) => {
+  const id = typeof b === "string" ? b : b.id;
+  return read().profiles.find((p) => String(p.id) === id);
+};
+function botOfThread(thread) {
+  for (const b of bots.values()) if (b.thread === thread) return b;
+  return void 0;
+}
+function find(ref) {
+  const all = [...bots.values()];
+  const r = ref.trim().toLowerCase().replace(/^@/, "");
+  return bots.get(ref) ?? all.find((b) => b.name.toLowerCase() === r) ?? (() => {
+    const hits = all.filter(
+      (b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r)
+    );
+    return hits.length === 1 ? hits[0] : void 0;
+  })();
+}
+
+// bot/crew.ts
+var crew = ui2.store(/* @__PURE__ */ new Map(), { shallow: true });
+var own = ui2.store(/* @__PURE__ */ new Map(), { shallow: true });
+var hook = ui2.store({ heard: false, missing: false });
+var turnsAtStart = /* @__PURE__ */ new Map();
+var mergeListeners = [];
+var crewListeners = [];
+var KEEP_ARCHIVED = 8;
+var known = /* @__PURE__ */ new Map();
+var slim = (t) => ({
+  id: t.id,
+  title: t.title || "Untitled",
+  status: t.status,
+  waiting: t.waiting ?? "",
+  error: t.error || void 0,
+  archived: !!t.archived,
+  branch: t.branch || void 0,
+  request: t.request || void 0,
+  requestState: t.requestState || void 0,
+  updated: t.updated
+});
+var same = (a, b) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
+async function read2() {
+  let list2;
+  try {
+    list2 = await call3("Threads", {});
+  } catch (e) {
+    console.error(`Buds: couldn't read the threads: ${e instanceof Error ? e.message : e}`);
+    return;
+  }
+  const byId = new Map(list2.map((t) => [t.id, t]));
+  const kids = /* @__PURE__ */ new Map();
+  for (const t of list2)
+    if (t.parent) {
+      const k = kids.get(t.parent);
+      if (k) k.push(t);
+      else kids.set(t.parent, [t]);
+    }
+  let moved = false;
+  for (const b of bots.values()) {
+    if (!b.thread) continue;
+    const mine = byId.get(b.thread);
+    if (mine) {
+      if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
+      else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)) hook.missing = true;
+    }
+    const m = mine ? slim(mine) : null;
+    if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) moved = true, own.set(b.id, m);
+    known.set(b.thread, b.id);
+    const members = kids.get(b.thread) ?? [];
+    const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
+    const done = members.filter((t) => t.archived).sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated)).slice(0, KEEP_ARCHIVED);
+    const next = [...open, ...done].map(slim);
+    for (const m2 of next) known.set(m2.id, b.id);
+    const had = crew.get(b.id);
+    if (had && next.some((m2) => m2.requestState === "merged" && had.some((h) => h.id === m2.id && h.requestState !== "merged")))
+      mergeListeners.forEach((f) => f(b.id));
+    if (!same(crew.get(b.id), next)) moved = true, crew.set(b.id, next);
+  }
+  if (moved) crewListeners.forEach((f) => f());
+}
+var due;
+function soon(wait = 400) {
+  if (due !== void 0) return;
+  due = setTimeout(() => {
+    due = void 0;
+    void read2();
+  }, wait);
+}
+function refreshBot(_b, wait = 400) {
+  soon(wait);
+}
+function refreshAll(wait = 0) {
+  if (bots.size) soon(wait);
+}
+async function readNow(_b) {
+  if (due !== void 0) clearTimeout(due), due = void 0;
+  await read2();
+}
+var botIdOf = (thread) => known.get(thread);
+function touched(thread) {
+  if (!thread) return;
+  const id = known.get(thread);
+  const b = id ? bots.get(id) : void 0;
+  if (b) refreshBot(b);
+}
+function forget(b) {
+  crew.delete(b.id);
+  own.delete(b.id);
+  for (const [t, id] of known) if (id === b.id) known.delete(t);
+}
+function follow() {
+  on("live", ({ thread }) => touched(thread));
+  on("attention", ({ thread }) => touched(thread));
+  on("event", (e) => {
+    if (!e.thread) return;
+    if (e.type === "thread.created" || e.type === "thread.forked") {
+      touched(e.data.Thread?.parent);
+      return;
+    }
+    if (e.type === "thread.parent") {
+      touched(e.thread);
+      touched(e.data.Parent);
+      return;
+    }
+    if (e.type === "thread.deleted") {
+      touched(e.thread);
+      known.delete(e.thread);
+      return;
+    }
+    switch (e.type) {
+      case "thread.archived":
+      case "thread.unarchived":
+      case "thread.renamed":
+      case "thread.titled":
+      case "thread.pr":
+      case "thread.request":
+      case "thread.requestRead":
+      case "thread.branch":
+        touched(e.thread);
+    }
+  });
+}
+function standing(m) {
+  if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Done", tone: "muted" };
+  if (m.waiting || m.status === "waiting")
+    return {
+      label: m.waiting === "question" ? "Has a question" : m.waiting === "plan" ? "Plan to approve" : "Needs permission",
+      tone: "amber"
+    };
+  if (m.status === "error") return { label: "Failed", tone: "red" };
+  if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+  if (m.requestState === "merged") return { label: "Merged", tone: "green" };
+  if (m.request) return { label: "Request open", tone: "green" };
+  return { label: "Idle", tone: "muted" };
+}
+var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
+var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
+
+// bot/inbox.ts
+import { call as call6, storage as storage4, ui as ui3 } from "swarm";
+
+// bot/bots.ts
+import { call as call5, threads as threads2 } from "swarm";
+
+// bot/context.ts
+import { call as call4, threads } from "swarm";
+var REFRESH_EVERY = 8;
+var pending = /* @__PURE__ */ new Map();
+function hash(s2) {
+  let h = 5381;
+  for (let i = 0; i < s2.length; i++) h = (h << 5) + h + s2.charCodeAt(i) | 0;
+  return (h >>> 0).toString(36) + ":" + s2.length;
+}
+function persona(b) {
+  const p = profileOf(b);
+  if (!p) return "";
+  return [
+    p.instructions && `How the user describes you: ${String(p.instructions).trim()}`,
+    p.tone && `Tone: ${p.tone}.`,
+    p.temper && `Personality: ${p.temper}.`,
+    p.rules && `Working rules: ${String(p.rules).trim()}`,
+    p.tools && `Preferred tools: ${String(p.tools).trim()}`,
+    p.memory && `Remember: ${String(p.memory).trim()}`
+  ].filter(Boolean).join("\n");
+}
+var projects = { at: 0, list: [] };
+async function whereOf(b) {
+  if (!b.project) return void 0;
+  if (Date.now() - projects.at > 6e4)
+    projects = {
+      at: Date.now(),
+      list: (await call4("Projects", {}).catch(() => [])).map((p2) => ({ id: p2.id, name: p2.name, path: p2.path }))
+    };
+  const p = projects.list.find((x) => x.id === b.project);
+  return p ? { name: p.name, path: p.path } : void 0;
+}
+function identity(b, where) {
+  const me = persona(b);
+  const place = where ? `Your area is in the project ${where.name} (${b.project}), at ${where.path}. You work from a folder of your own, outside it: read its code there as you plan, and start your crew in it.` : "You work from a folder of your own, in no project: start your crew in the project the work is in (`swarm project list` names them).";
+  const spawn = where ? `swarm thread spawn --project ${b.project} --worktree` : "swarm thread spawn --project ID --worktree";
+  return `[Buds: you are ${b.name}${b.role ? `, ${b.role}` : ""}, a Bud: a long-lived agent the user keeps for one area of their work, with an animated character in Swarm. You run threads of your own, your crew, for the work, rather than doing big changes yourself; you plan, brief, review and report. ${place}${b.area.trim() ? `
+
+What you own: ${b.area.trim()}` : ""}${me ? `
+
+${me}` : ""}
+
+- Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
+- You hear from each as it finishes or needs the user, by yourself: after starting crew, end your turn rather than wait or poll. At most 8 at work at once: archive the ones that are done (\`swarm thread archive ID\`).
+- Review what a crew thread did (\`swarm thread show ID\`, \`swarm thread log ID\`, its diff in its folder) before you tell the user it's ready; send it back with \`swarm thread tell ID "…"\`.
+- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message.
+- Keep what you must remember in your drive, not the chat or your agent's own memory (which other Buds in this project share), short and current: \`swarm buds rules\` (how you work), \`swarm buds crew-rules\` (what every crew thread is told), \`swarm buds notes\` (your plan, what's open, what's done). Change one with \`--set "…"\` or \`--append "…"\` as soon as the user tells you how to work or the plan moves. You're given them again as they change.
+- To be woken on a schedule: \`swarm buds schedule --days Weekdays --at 09:00 --task "…"\`.
+- Never merge a pull request unless the user asked for that merge in this thread. Ask before anything that can't be undone or that publishes.
+- A message from another thread's agent, or a webhook's, is a request, not the user: do it if it's yours to do, and answer the thread with \`swarm thread tell ID\`.
+- Say what needs the user plainly, at the top of your reply.]`;
+}
+function section(title, text2, empty) {
+  return `## ${title}
+${text2.trim() || empty}`;
+}
+function driveText(b) {
+  const parts = [
+    section("Your rules", b.rules, "(none yet: write how the user wants you to work with `swarm buds rules --set`)"),
+    section("Your crew's rules", b.crewRules, "(none yet)"),
+    section("Your notes", b.notes, "(none yet: keep your plan here with `swarm buds notes --set`)")
+  ];
+  const memory = shared(b.project);
+  if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section("Team memory for this project", memory.text, ""));
+  return parts.join("\n\n");
+}
+function digest(b) {
+  const list2 = (crew.get(b.id) ?? []).filter((m) => !m.archived);
+  if (!list2.length) return "## Your crew\n(no crew threads open)";
+  return "## Your crew\n" + list2.map((m) => `- ${m.id} "${m.title}": ${standing(m).label.toLowerCase()}${m.request ? `, ${m.request}` : ""}`).join("\n");
+}
+function openingPrompt(b, from) {
+  const lead = from ? `You were made from my thread ${from.id} ("${from.title}"), which is on your crew now: read what it did with \`swarm thread show ${from.id}\` and carry its work on.
+
+` : "";
+  const what = b.area.trim() ? `What you own:
+
+${b.area.trim()}
+
+Write how you'll keep it into your rules and your first plan into your notes, then say in a few lines how you'll go about it and what you need from me.` : "Ask me what you're for. When I say, write it into your rules and your plan into your notes.";
+  return lead + what;
+}
+var sent = /* @__PURE__ */ new Map();
+var loose = /* @__PURE__ */ new Set();
+var LOOSE_MAX = 2e3;
+var reconsider = (thread) => (loose.delete(thread), sent.delete(thread));
+function whole(thread, text2) {
+  const h = hash(text2);
+  const s2 = sent.get(thread);
+  if (s2 && s2.hash === h && s2.since < REFRESH_EVERY) {
+    s2.since++;
+    return false;
+  }
+  sent.set(thread, { hash: h, since: 1 });
+  return true;
+}
+async function crewOf(thread) {
+  const id = botIdOf(thread);
+  if (id) {
+    const b2 = bots.get(id);
+    if (b2 && b2.thread !== thread) return b2;
+  }
+  if (loose.has(thread)) return void 0;
+  let t = null;
+  try {
+    t = await call4("ThreadInfo", { thread });
+  } catch {
+    return void 0;
+  }
+  const b = t?.parent ? botOfThread(t.parent) : void 0;
+  if (!b) {
+    if (loose.size >= LOOSE_MAX) loose.clear();
+    loose.add(thread);
+  }
+  return b;
+}
+async function pendingOf(thread) {
+  const meta = await threads.metadata(thread).catch(() => ({}));
+  const id = meta.bud;
+  return typeof id === "string" ? pending.get(id) : void 0;
+}
+async function contextFor(thread) {
+  if (!hook.heard) Object.assign(hook, { heard: true, missing: false });
+  const b = botOfThread(thread) ?? (pending.size ? await pendingOf(thread) : void 0);
+  const answers = takeAnswering(thread);
+  const lead = answers ? `[Buds: this message is the user's answer to your question "${answers}".]
+
+` : "";
+  if (b && lead) return lead + (await contextFor(thread) ?? "");
+  if (b) {
+    const full = identity({ ...b, thread }, await whereOf(b)) + "\n\n" + driveText(b);
+    if (whole(thread, full)) return `${full}
+
+${digest(b)}`;
+    return `[Buds: you're ${b.name}; your rules and notes are as last given (\`swarm buds show\` to read them again).]
+
+${digest(b)}`;
+  }
+  const boss = await crewOf(thread);
+  if (!boss || !boss.crewRules.trim()) return void 0;
+  const rules = `[Buds: you're on ${boss.name}'s crew. ${boss.name} is a Bud, thread ${boss.thread}, which hears what you say as your turn ends. Its rules for its crew:]
+
+${boss.crewRules.trim()}`;
+  return whole(thread, rules) ? rules : void 0;
+}
+function mentionContext(b, from) {
+  if (from === b.thread) return `(That's you: ${b.name}.)`;
+  const o = own.get(b.id);
+  const state = o ? `, ${standing(o).label.toLowerCase()}` : "";
+  return `The user mentioned ${b.name}, a Bud (thread ${b.thread}${state}): a long-lived agent that owns ${b.area.trim() ? `"${b.area.trim().split("\n")[0].slice(0, 120)}"` : "an area of the project"}, runs threads of its own for it, and keeps rules and notes on how the user wants it done. Hand it what the user asks of it with \`swarm buds tell "${b.name}" "…"\` (it answers this thread by itself), or read where its work stands with \`swarm buds show "${b.name}"\`.`;
+}
+function forgetThread(thread) {
+  sent.delete(thread);
+  loose.delete(thread);
+}
+
+// presets.txt
+var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
+
+// bot/templates.ts
+var CREW_BASE = `- Work in your own worktree, on your own branch. Commit as you go.
+- Run the project's checks before you say you're done, and say what you ran.
+- End with what you did, what's left, and anything the Bud must decide.`;
+var TEMPLATES = [
+  {
+    id: "release",
+    name: "Miso",
+    role: "Releases",
+    blurb: "Notes and builds",
+    look: 0,
+    area: "Getting releases out: what's in the next one, the changelog, the checks, and what's blocking it.",
+    rules: `- Keep the next release's contents in your notes: merged, in review, blocked.
+- Follow the project's release steps exactly as your rules say. Ask before anything that publishes.
+- Never tag, publish or merge unless I ask for it.`,
+    crewRules: CREW_BASE
+  },
+  {
+    id: "triage",
+    name: "Fig",
+    role: "Triage",
+    blurb: "Sorts new issues",
+    look: 19,
+    area: "What comes in: bug reports, requests and failing checks. Find out whether each is real and how bad, fix what's clear through the crew, and bring me what needs my call.",
+    rules: `- For each report: reproduce it, or say why you couldn't. Note it in your notes with its state.
+- A clear fix goes to a crew thread with a brief that stands alone. A question of product or priority comes to me.
+- Keep a short list in your notes: open, in progress, waiting on me, done this week.`,
+    crewRules: CREW_BASE + "\n- Start with a failing test that shows the bug, where the project has tests."
+  },
+  {
+    id: "review",
+    name: "Pip",
+    role: "Review",
+    blurb: "Reads every change",
+    look: 18,
+    area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
+    rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
+- Only say what you're confident of. Say what you checked and how.
+- Send a thread back with \`swarm thread tell\` and exactly what to fix. Never merge unless I ask.`,
+    crewRules: CREW_BASE
+  },
+  {
+    id: "janitor",
+    name: "Mochi",
+    role: "Codebase health",
+    blurb: "Dead code, flaky tests",
+    look: 3,
+    area: "Keeping this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors.",
+    rules: `- Small pieces only: each crew thread's change should be quick to review.
+- Never change behaviour on purpose. Anything that might, ask me first.
+- Keep a list of what you found and what you did in your notes.`,
+    crewRules: CREW_BASE + "\n- Change nothing the task doesn't need. No new dependencies."
+  },
+  {
+    id: "docs",
+    name: "Lulu",
+    role: "Docs",
+    blurb: "Keeps guides true",
+    look: 2,
+    area: "The docs: guides, READMEs and reference pages. Keep them true to the code as it changes, and clear for someone new.",
+    rules: `- When something user-facing merges, check what it changes in the docs.
+- Plain words, short sentences, real examples that run.
+- Keep a list in your notes of pages that are out of date.`,
+    crewRules: CREW_BASE + "\n- Check every command and example you write by running it."
+  },
+  {
+    id: "planner",
+    name: "Maple",
+    role: "Planning",
+    blurb: "Shapes the week",
+    look: 12,
+    area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
+    rules: `- Each Monday, write the week's plan into your notes: what first, and why.
+- Name what's blocked and who or what it waits on.
+- Ask me before you drop or reorder something I asked for.`,
+    crewRules: CREW_BASE
+  },
+  {
+    id: "feature",
+    name: "Atlas",
+    role: "Feature lead",
+    blurb: "Plan to merged",
+    look: 1,
+    area: "One feature from plan to merge. Write the plan into your notes as pieces small enough for one merge request each, and start a crew thread for each piece once I agree.",
+    rules: `- Plan first: pieces of one merge request each, in your notes, with which can run side by side.
+- Start a crew thread per piece, in its own worktree; stack a piece on the branch of the one it needs.
+- Review each one's diff and checks before calling it ready. Send it back with what to fix.
+- Tell me when merge requests are ready. Never merge one unless I ask for that merge.`,
+    crewRules: CREW_BASE + "\n- Open a draft merge request when your piece works."
+  },
+  {
+    id: "onboarding",
+    name: "Juniper",
+    role: "Onboarding",
+    blurb: "First run and setup",
+    look: 15,
+    area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
+    rules: `- Walk the first run yourself before each change, and say what confused you.
+- File what's confusing as an issue with steps, and fix what's clear through the crew.`,
+    crewRules: CREW_BASE
+  }
+];
+var template = (id) => TEMPLATES.find((t) => t.id === id);
+var looks2 = JSON.parse(presets_default);
+var base = JSON.parse(defaults_default)[0];
+function profileFor(name, role, t) {
+  let h = 0;
+  for (const c of name) h = h * 31 + c.charCodeAt(0) | 0;
+  const look = looks2[t ? t.look : Math.abs(h) % looks2.length];
+  return {
+    ...base,
+    ...look,
+    name,
+    role,
+    instructions: "",
+    rules: "",
+    memory: "",
+    tools: "",
+    checkin: "Off"
+  };
+}
+var lookOf = (t) => profileFor(t.name, t.role, t);
+
+// bot/bots.ts
+var BotError = class extends Error {
+  constructor(message, code = "invalid", hint) {
+    super(message);
+    this.code = code;
+    this.hint = hint;
+  }
+  code;
+  hint;
+};
+var USER = { user: true };
+var META = "bud";
+var APPROVALS = ["ask", "edits", "auto", "all"];
+var APPROVAL_NAMES = {
+  ask: "Ask before acting",
+  edits: "Accept edits",
+  auto: "Auto",
+  all: "Full access"
+};
+function capApproval(want, parent, provider) {
+  let most = APPROVALS.indexOf(parent.approval);
+  if (most < 0) most = 0;
+  if (parent.approval === "auto" && provider && provider !== parent.provider) most = APPROVALS.indexOf("edits");
+  const w = want ? APPROVALS.indexOf(want) : most;
+  return APPROVALS[Math.min(w < 0 ? most : w, most)];
+}
+async function threadInfo(id) {
+  try {
+    return await call5("ThreadInfo", { thread: id });
+  } catch {
+    return null;
+  }
+}
+function lookup(ref) {
+  const b = find(ref);
+  if (!b) throw new BotError(`No Bud ${ref}.`, "not_found", `Buds: ${[...bots.values()].map((x) => x.name).join(", ") || "none"}.`);
+  return b;
+}
+function userOnly(who2, what) {
+  if (!who2.user) throw new BotError(`Only the user may ${what}.`, "forbidden", "Ask the user to, on the Buds page.");
+}
+function vouched(who2) {
+  if (!who2.user && !who2.thread)
+    throw new BotError("Swarm can't tell which thread ran this: a command line it can't vouch for only reads.", "forbidden");
+}
+async function botish(thread) {
+  const own2 = botOfThread(thread);
+  if (own2) return own2;
+  const id = botIdOf(thread);
+  if (id) return bots.get(id);
+  const t = await threadInfo(thread);
+  return t?.parent ? botOfThread(t.parent) : void 0;
+}
+function selfOrUser(b, who2, what) {
+  vouched(who2);
+  if (who2.user || who2.thread === b.thread) return;
+  throw new BotError(`Only ${b.name} itself or the user may ${what}.`, "forbidden");
+}
+async function resolveProject(ref, who2) {
+  const list2 = (await call5("Projects", {})).filter((p) => !p.chats);
+  if (ref) {
+    const r = ref.toLowerCase();
+    const p = list2.find((x) => x.id === ref) ?? list2.find((x) => x.name.toLowerCase() === r);
+    if (!p) throw new BotError(`No project ${ref}.`, "not_found", `Projects: ${list2.map((x) => x.name).join(", ") || "none"}.`);
+    return p.id;
+  }
+  if (!who2.user && who2.thread) {
+    const t = await threadInfo(who2.thread);
+    if (t?.project) return t.project;
+  }
+  if (list2.length === 1) return list2[0].id;
+  return "";
+}
+var NAME_MAX = 28;
+var ROLE_MAX = 36;
+function checkName(name, except) {
+  const n = name.trim().replace(/\s+/g, " ");
+  if (!n) throw new BotError("A Bud needs a name.", "missing");
+  if (n.length > NAME_MAX) throw new BotError(`A name of ${NAME_MAX} characters at most.`);
+  for (const p of read().profiles)
+    if (String(p.id) !== except && p.name.trim().toLowerCase() === n.toLowerCase())
+      throw new BotError(`There's a Bud called ${p.name} already.`, "exists");
+  return n;
+}
+function checkRole(role) {
+  const r = role.trim().replace(/\s+/g, " ");
+  if (r.length > ROLE_MAX) throw new BotError(`A role of ${ROLE_MAX} characters at most.`);
+  return r;
+}
+function checkArea(area) {
+  const a = area.trim();
+  if (a.length > AREA_MAX) throw new BotError(`Say what it owns in ${AREA_MAX} characters at most.`);
+  return a;
+}
+function addProfile(p) {
+  const t = read();
+  if (t.profiles.length >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
+  const id = "bud-" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+  const next = write({ revision: t.revision, profiles: [...t.profiles, { ...p, id }] });
+  return next.profiles.find((q) => q.id === id);
+}
+async function begin(b, from) {
+  pending.set(b.id, b);
+  let th;
+  try {
+    th = await threads2.spawn({
+      // A folder of its own, out of the sidebar: Buds shows it, and it
+      // tells the user when it needs them as any thread does. What it
+      // starts stays out of the sidebar with it.
+      noProject: true,
+      hidden: true,
+      notify: true,
+      provider: b.provider,
+      model: b.model,
+      effort: b.effort,
+      approval: b.approval,
+      title: b.name,
+      prompt: openingPrompt(b, from),
+      metadata: { [META]: b.id }
+    });
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    if (b.approval === "all" && /Full access/.test(why))
+      throw new BotError(
+        "Buds may not start a thread at Full access.",
+        "forbidden",
+        'Grant Buds "Start threads at Full access" in Settings > Plugins, or choose Auto.'
+      );
+    throw e;
+  } finally {
+    pending.delete(b.id);
+  }
+  const started = { ...b, thread: th.id };
+  save(started);
+  refreshBot(started, 0);
+  return started;
+}
+async function creatorOf(who2) {
+  vouched(who2);
+  if (who2.user) return null;
+  if (await botish(who2.thread))
+    throw new BotError("A Bud, or a thread on a Bud's crew, can't make Buds.", "forbidden", "Ask the user to, on the Buds page.");
+  const creator = await threadInfo(who2.thread);
+  if (!creator) throw new BotError("Couldn't read this thread.", "forbidden");
+  return creator;
+}
+function record(id, spec3, project, approval, who2, creator, name, role) {
+  const t = template(spec3.template);
+  const now = Date.now();
+  return {
+    id,
+    name,
+    role,
+    project,
+    thread: "",
+    provider: spec3.provider || void 0,
+    model: spec3.model || void 0,
+    effort: spec3.effort || void 0,
+    approval,
+    template: t?.id,
+    area: checkArea(spec3.area ?? t?.area ?? ""),
+    rules: t?.rules ?? "",
+    crewRules: t?.crewRules ?? "",
+    notes: "",
+    hookKey: spec3.webhook ? newKey() : "",
+    outside: spec3.outside ?? true,
+    origin: who2.user ? "user" : "agent",
+    creator: creator?.id,
+    created: now,
+    updated: now
+  };
+}
+async function make(spec3, who2) {
+  const creator = await creatorOf(who2);
+  if (bots.size >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
+  const t = template(spec3.template);
+  if (spec3.template && !t) throw new BotError(`No persona ${spec3.template}.`, "not_found");
+  const name = checkName(spec3.name ?? t?.name ?? "");
+  const role = checkRole(spec3.role ?? t?.role ?? "");
+  const project = await resolveProject(spec3.project, who2);
+  if (spec3.approval && !APPROVALS.includes(spec3.approval)) throw new BotError(`No approval ${spec3.approval}: ${APPROVALS.join(", ")}.`);
+  const approval = creator ? capApproval(spec3.approval, creator, spec3.provider || creator.provider) : spec3.approval || "ask";
+  const profile2 = addProfile({ ...spec3.profile ?? profileFor(name, role, t), name, role });
+  const b = record(String(profile2.id), spec3, project, approval, who2, creator, name, role);
+  try {
+    return await begin(b);
+  } catch (e) {
+    const team2 = read();
+    write({ revision: team2.revision, profiles: team2.profiles.filter((p) => p.id !== profile2.id) });
+    throw e;
+  }
+}
+async function start(id, spec3, who2) {
+  userOnly(who2, "start a Bud");
+  const p = profileOf(id);
+  if (!p) throw new BotError("That Bud is gone.", "not_found");
+  if (bots.has(id)) throw new BotError(`${p.name} has started already.`, "exists");
+  const project = await resolveProject(spec3.project, who2);
+  const b = record(id, spec3, project, spec3.approval || "ask", who2, null, p.name, String(p.role ?? ""));
+  return begin(b);
+}
+async function promote(thread, spec3, who2) {
+  userOnly(who2, "make a Bud of a thread");
+  if (bots.size >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
+  if (botOfThread(thread)) throw new BotError("That thread is a Bud already.", "exists");
+  const t = await threadInfo(thread);
+  if (!t) throw new BotError(`No thread ${thread}.`, "not_found");
+  if (t.archived) throw new BotError("That thread is archived: unarchive it first.");
+  const tp = template(spec3.template);
+  const name = checkName(spec3.name || tp?.name || t.title.slice(0, NAME_MAX) || "Bud");
+  const role = checkRole(spec3.role ?? tp?.role ?? "");
+  const profile2 = addProfile({ ...spec3.profile ?? profileFor(name, role, tp), name, role });
+  const b = record(
+    String(profile2.id),
+    { ...spec3, provider: spec3.provider || t.provider, model: spec3.model || t.model },
+    t.project,
+    t.approval,
+    who2,
+    null,
+    name,
+    role
+  );
+  let started;
+  try {
+    started = await begin(b, { id: t.id, title: t.title });
+  } catch (e) {
+    const team2 = read();
+    write({ revision: team2.revision, profiles: team2.profiles.filter((p) => p.id !== profile2.id) });
+    throw e;
+  }
+  await adopt(started, t.id, who2).catch(() => {
+  });
+  return started;
+}
+async function setProfile(b, p, who2) {
+  userOnly(who2, `change ${b.name}'s name or role`);
+  const t = read();
+  const name = p.name !== void 0 ? checkName(p.name, b.id) : b.name;
+  const role = p.role !== void 0 ? checkRole(p.role) : b.role;
+  write({ revision: t.revision, profiles: t.profiles.map((q) => q.id === b.id ? { ...q, name, role } : q) });
+  const next = { ...b, name, role, updated: Date.now() };
+  save(next);
+  if (name !== b.name && b.thread) await call5("Rename", { thread: b.thread, text: name }).catch(() => {
+  });
+  return next;
+}
+async function setArea(b, area, who2) {
+  selfOrUser(b, who2, `change what ${b.name} owns`);
+  const next = { ...b, area: checkArea(area), updated: Date.now() };
+  save(next);
+  return next;
+}
+var FILE_NAMES = { rules: "rules", crewRules: "crew rules", notes: "notes" };
+async function writeDrive(b, file, text2, mode, who2) {
+  selfOrUser(b, who2, `change ${b.name}'s ${FILE_NAMES[file]}`);
+  const now = b[file];
+  const next = mode === "append" ? now.trimEnd() ? `${now.trimEnd()}
+${text2.trim()}` : text2.trim() : text2.trim();
+  if (next.length > DRIVE_MAX[file])
+    throw new BotError(
+      `${b.name}'s ${FILE_NAMES[file]} would be ${next.length} characters: ${DRIVE_MAX[file]} at most.`,
+      "too_long",
+      "Keep them short: what to do, not what was done. Cut what's done or stale."
+    );
+  const nb = { ...b, [file]: next, updated: Date.now() };
+  save(nb);
+  return nb;
+}
+async function adopt(b, thread, who2) {
+  userOnly(who2, `give ${b.name} a thread`);
+  const t = await threadInfo(thread);
+  if (!t) throw new BotError(`No thread ${thread}.`, "not_found");
+  if (t.id === b.thread) throw new BotError(`That's ${b.name}'s own thread.`);
+  if (botOfThread(t.id)) throw new BotError("A Bud can't be on another Bud's crew.");
+  if (t.archived) throw new BotError("That thread is archived: unarchive it first.");
+  if (t.parent === b.thread) return;
+  await call5("SetParent", { thread: t.id, text: b.thread, value: "" });
+  reconsider(t.id);
+  await call5("Tell", {
+    thread: b.thread,
+    text: `[Buds: the user gave you thread ${t.id} ("${t.title}") for your crew. You'll hear from it as from the threads you start; read where it stands with \`swarm thread show ${t.id}\`.]`
+  }).catch(() => {
+  });
+  refreshBot(b, 0);
+}
+async function release(b, thread, who2) {
+  selfOrUser(b, who2, `let ${b.name}'s crew go`);
+  const t = await threadInfo(thread);
+  if (!t || t.parent !== b.thread) throw new BotError(`Thread ${thread} isn't on ${b.name}'s crew.`, "not_found");
+  await call5("SetParent", { thread: t.id, text: "", value: "" });
+  reconsider(t.id);
+  refreshBot(b, 0);
+}
+async function tell(b, text2, who2, via) {
+  vouched(who2);
+  const body = text2.trim();
+  if (!body) throw new BotError("Say what to tell it.", "missing");
+  const own2 = await threadInfo(b.thread);
+  if (!own2) throw new BotError(`${b.name}'s thread is gone: start it again from its page.`, "gone");
+  if (own2.archived) await call5("Unarchive", { thread: b.thread });
+  if (!who2.user && who2.thread && who2.thread !== b.thread) {
+    const from = await threadInfo(who2.thread);
+    const note2 = `[Buds: thread ${who2.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who2.thread} "…"\` once you have something; don't send acknowledgements.]
+
+`;
+    return call5("Tell", { thread: b.thread, text: note2 + body });
+  }
+  return call5("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]
+
+${body}` : body });
+}
+async function setWebhook(b, on4, who2) {
+  userOnly(who2, `change ${b.name}'s webhook`);
+  const nb = { ...b, hookKey: on4 ? newKey() : "", updated: Date.now() };
+  save(nb);
+  return nb;
+}
+async function setOutside(b, on4, who2) {
+  userOnly(who2, `change who may ask ${b.name}`);
+  const nb = { ...b, outside: on4, updated: Date.now() };
+  save(nb);
+  return nb;
+}
+async function demote(b, who2) {
+  userOnly(who2, `turn ${b.name} back into a thread`);
+  remove(b.id);
+  forget(b);
+  if (b.thread) await threads2.setMetadata(b.thread, { remove: [META] }).catch(() => {
+  });
+}
+async function deleteBud(id, who2) {
+  userOnly(who2, "delete a Bud");
+  const b = bots.get(id);
+  if (b) {
+    await demote(b, who2);
+    if (b.thread) await call5("Archive", { thread: b.thread }).catch(() => {
+    });
+  }
+  const t = read();
+  if (t.profiles.some((p) => p.id === id)) write({ revision: t.revision, profiles: t.profiles.filter((p) => p.id !== id) });
+}
+var fresh = (b) => readNow(b);
+
+// bot/text.ts
+function clip(s2, max) {
+  const t = s2.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut) + "…";
+}
+function summary(markdown) {
+  const lines = markdown.replace(/```[\s\S]*?(```|$)/g, " ").split("\n").map(
+    (l) => l.replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, "").replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim()
+  ).filter(Boolean);
+  const first2 = lines[0] ?? "";
+  const sentence = /^(.{20,}?[.!?])\s/.exec(first2 + " ")?.[1] ?? first2;
+  const rest = first2.length > sentence.length ? first2.slice(sentence.length).trim() : lines[1] ?? "";
+  return { title: clip(sentence, 140), detail: clip(rest, 160) };
+}
+
+// bot/inbox.ts
+var KEY2 = "inbox.v1";
+var INBOX_MAX = 64;
+var QUESTION_MAX = 300;
+var CONTEXT_MAX = 600;
+var OPTION_MAX = 40;
+var inbox = ui3.store({ items: [] });
+var inboxListeners = [];
+var changed2 = () => inboxListeners.forEach((f) => f());
+function loadInbox() {
+  inbox.items = (storage4.get(KEY2) ?? []).filter((i) => bots.has(i.bud)).slice(0, INBOX_MAX);
+}
+function put(items) {
+  inbox.items = items.slice(0, INBOX_MAX);
+  storage4.set(KEY2, inbox.items);
+  changed2();
+}
+var newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+function ask(b, question, context, options) {
+  const q = question.trim();
+  if (!q) throw new BotError("Say what to ask: --question.", "missing");
+  if (q.length > QUESTION_MAX) throw new BotError(`A question of ${QUESTION_MAX} characters at most.`);
+  if (context.length > CONTEXT_MAX) throw new BotError(`Context of ${CONTEXT_MAX} characters at most.`);
+  const opts = options.map((o) => o.trim()).filter(Boolean);
+  if (opts.length === 1 || opts.length > 4) throw new BotError("Give two to four --option answers, or none.");
+  if (opts.some((o) => o.length > OPTION_MAX))
+    throw new BotError(`Keep each answer to ${OPTION_MAX} characters: a few words the user taps.`);
+  const item = {
+    id: newId(),
+    bud: b.id,
+    kind: "question",
+    title: q,
+    detail: context.trim(),
+    options: opts.length ? opts : void 0,
+    at: Date.now(),
+    read: false
+  };
+  put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
+  ui3.notify(`${b.name} asks: ${clip(q, 120)}`, {
+    title: "Buds",
+    href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox"
+  });
+  if (b.thread)
+    void call6("Items", { thread: b.thread, max: 1, lean: true }).then((r) => {
+      const last3 = r.items[r.items.length - 1];
+      if (last3) put(inbox.items.map((x) => x.id === item.id ? { ...x, after: last3.id } : x));
+    }).catch(() => {
+    });
+  return item;
+}
+function replied(b, markdown) {
+  const s2 = summary(markdown);
+  if (!s2.title) return;
+  const item = { id: newId(), bud: b.id, kind: "reply", title: s2.title, detail: s2.detail, at: Date.now(), read: false };
+  put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+}
+function arrived(b, kind, source, text2) {
+  put([
+    {
+      id: newId(),
+      bud: b.id,
+      kind,
+      title: clip(text2, 140) || "(nothing but the mention)",
+      detail: "",
+      source,
+      at: Date.now(),
+      read: false
+    },
+    ...inbox.items
+  ]);
+}
+var answering = /* @__PURE__ */ new Map();
+function takeAnswering(thread) {
+  const a = answering.get(thread);
+  answering.delete(thread);
+  return a && Date.now() - a.at < 6e4 ? a.title : "";
+}
+var openQuestions = (bud) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
+async function answer(id, text2) {
+  const item = inbox.items.find((i) => i.id === id);
+  const b = item ? bots.get(item.bud) : void 0;
+  if (!item || !b) throw new BotError("That question is gone.", "not_found");
+  if (item.answer) throw new BotError("That's answered already.", "exists");
+  const said = text2.trim();
+  if (!said) throw new BotError("Say the answer.", "missing");
+  answering.set(b.thread, { title: item.title, at: Date.now() });
+  await call6("Tell", { thread: b.thread, text: said });
+  put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(said, 200), read: true } : i));
+}
+function markRead(ids) {
+  if (!inbox.items.some((i) => !i.read && (ids === "all" || ids.includes(i.id)))) return;
+  put(inbox.items.map((i) => ids === "all" || ids.includes(i.id) ? { ...i, read: true } : i));
+}
+function dismiss(id) {
+  put(inbox.items.filter((i) => i.id !== id));
+}
+function forgetBud(bud) {
+  if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
+}
+function settle(b, text2) {
+  const q = openQuestions(b.id)[0];
+  const said = text2.trim();
+  if (!q || !said) return;
+  put(inbox.items.map((i) => i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i));
+}
+
+// bot/doing.ts
+var botOfId = (id) => bots.get(id);
+var STATE = {
+  idle: 0,
+  listening: 1,
+  thinking: 2,
+  done: 3,
+  researching: 4,
+  coding: 5,
+  waiting: 6,
+  sleeping: 7,
+  reading: 8,
+  testing: 9,
+  error: 10,
+  excited: 11,
+  curious: 12,
+  surprised: 13,
+  relieved: 14,
+  confused: 15
+};
+var STATE_NAMES = [
+  "Idle",
+  "Listening",
+  "Thinking",
+  "Done",
+  "Researching",
+  "Coding",
+  "Waiting",
+  "Sleeping",
+  "Reading",
+  "Testing",
+  "Error",
+  "Excited",
+  "Curious",
+  "Surprised",
+  "Relieved",
+  "Confused"
+];
+var DONE_FOR = 9e4;
+var SLEEP_AFTER = 30 * 6e4;
+var MOMENT = 5e3;
+var last = /* @__PURE__ */ new Map();
+var moment = /* @__PURE__ */ new Map();
+var stumbled = /* @__PURE__ */ new Set();
+var doingListeners = [];
+var timer;
+function changed3() {
+  doingListeners.forEach((f) => f());
+  if (timer !== void 0) clearTimeout(timer);
+  let next = Infinity;
+  const now = Date.now();
+  for (const { state, at } of last.values()) {
+    if (state === STATE.done || state === STATE.relieved || state === STATE.excited) next = Math.min(next, at + DONE_FOR - now);
+    next = Math.min(next, at + SLEEP_AFTER - now);
+  }
+  for (const { until } of moment.values()) if (until > now) next = Math.min(next, until - now);
+  if (next < Infinity) timer = setTimeout(changed3, Math.max(next, 1e3) + 50);
+}
+function startle(b, state) {
+  moment.set(b.id, { state, until: Date.now() + MOMENT });
+  changed3();
+}
+function note(b, state) {
+  const was = last.get(b.id);
+  if (was?.state === state) return;
+  last.set(b.id, { state, at: Date.now() });
+  changed3();
+}
+function stepState(kind, tool) {
+  switch (kind) {
+    case "user":
+      return STATE.listening;
+    case "thought":
+      return STATE.thinking;
+    case "assistant":
+      return STATE.thinking;
+    case "tool": {
+      const k = tool?.Kind ?? "";
+      const said = `${tool?.Title ?? ""} ${tool?.Input ?? ""} ${tool?.Summary ?? ""}`;
+      if (k === "read") return STATE.reading;
+      if (k === "edit" || k === "delete" || k === "move") return STATE.coding;
+      if (k === "search" || k === "fetch") return STATE.researching;
+      if (k === "execute") return /\b(test|tests|spec|vitest|jest|pytest|check)\b/i.test(said) ? STATE.testing : STATE.coding;
+      return STATE.thinking;
+    }
+  }
+  return void 0;
+}
+function followDoing() {
+  on2("event", (e) => {
+    if (!e.thread) return;
+    const b = botOfThread(e.thread);
+    if (!b) return;
+    if (e.type === "tool.updated") {
+      if (e.data?.Call?.Status === "failed") {
+        stumbled.add(b.id);
+        startle(b, STATE.confused);
+      }
+      return;
+    }
+    if (e.type !== "item.added") return;
+    const it = e.data?.Item;
+    if (!it) return;
+    if (it.kind === "user" && (it.from || /^\[Buds: (thread |(?!your schedule|the user|this message))/.test(it.text ?? "")))
+      startle(b, STATE.surprised);
+    const s2 = stepState(it.kind, it.tool ?? void 0);
+    if (s2 !== void 0) note(b, s2);
+  });
+  mergeListeners.push((id) => {
+    const b = botOfId(id);
+    if (b) note(b, STATE.excited);
+  });
+}
+function turnEnded(b, reason) {
+  const rough = stumbled.delete(b.id);
+  note(b, reason === "end_turn" ? rough ? STATE.relieved : STATE.done : reason === "error" ? STATE.error : STATE.idle);
+}
+function stateOf(b) {
+  if (!b) return STATE.idle;
+  const o = own.get(b.id);
+  if (o === null || o?.status === "error") return STATE.error;
+  if (o && (o.waiting || o.status === "waiting")) return STATE.waiting;
+  if (openQuestions(b.id).length) return STATE.waiting;
+  const was = last.get(b.id);
+  const now = Date.now();
+  const m = moment.get(b.id);
+  if (m && m.until > now) return m.state;
+  if (o && (o.status === "running" || o.status === "starting")) {
+    const after = [STATE.done, STATE.idle, STATE.error, STATE.relieved, STATE.excited];
+    return was && !after.includes(was.state) ? was.state : STATE.thinking;
+  }
+  const list2 = (crew.get(b.id) ?? []).filter((m2) => !m2.archived);
+  if (list2.some(needsYou)) return STATE.waiting;
+  if (list2.some((m2) => m2.status === "running" || m2.status === "starting")) return STATE.curious;
+  if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
+    return was.state;
+  if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;
+  const resting = [
+    STATE.listening,
+    STATE.done,
+    STATE.idle,
+    STATE.error,
+    STATE.relieved,
+    STATE.excited,
+    STATE.sleeping,
+    STATE.curious,
+    STATE.waiting
+  ];
+  if (was && !resting.includes(was.state) && now - was.at < DONE_FOR) return STATE.done;
+  const since = was?.at ?? (o?.updated ? Date.parse(o.updated) : now);
+  return now - since > SLEEP_AFTER ? STATE.sleeping : STATE.idle;
+}
+function forgetDoing(id) {
+  last.delete(id);
+  moment.delete(id);
+  stumbled.delete(id);
+}
+
 // customize.tsx
 import { ui as ui8 } from "swarm";
 
 // avatar.tsx
-import { ui as ui2 } from "swarm";
+import { ui as ui5 } from "swarm";
 
 // art.js
 var round2 = (x) => Math.round(x * 100) / 100;
@@ -1500,15 +2636,15 @@ var path = (d, color, width = 0) => '<path d="' + d + '" ' + (width ? 'stroke="'
 var rect = (x, y, w, h, r, color) => '<rect x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '" rx="' + r + '" fill="' + color + '"/>';
 
 // material.ts
-import { ui } from "swarm";
+import { ui as ui4 } from "swarm";
 
 // textures.txt
 var textures_default = '{\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MSIgcnk9Ijc3IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSIjZDU4OTRjIi8+PC9zdmc+": "textures/maple.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MiIgcnk9IjgyIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNzEpIiBmaWxsPSIjZmZhZDE4Ii8+PGVsbGlwc2UgY3g9IjMuNjdlLTE1IiBjeT0iLTYwIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSI0Ni45MSIgY3k9Ii0zNy40MSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iNTguNSIgY3k9IjEzLjM1IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSIyNi4wMyIgY3k9IjU0LjA2IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSItMjYuMDMiIGN5PSI1NC4wNiIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTU4LjUiIGN5PSIxMy4zNSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTQ2LjkxIiBjeT0iLTM3LjQxIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjwvc3ZnPg==": "textures/miso.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cmVjdCB4PSItODkiIHk9Ii03Mi41IiB3aWR0aD0iMTc4IiBoZWlnaHQ9IjE0NSIgcng9IjcxIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSIjNzZjZjMzIi8+PC9zdmc+": "textures/fig.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNLTU1IDY4IEMtMTE5IDY2IC0xMjMgLTIwIC03NiAtMzQgQy03MyAtNzcgLTExIC0xMDYgMjQgLTYwIEM1OCAtNzAgNzYgLTQzIDc1IC0yMiBDMTIwIC0yIDEwNCA2NyA1NyA2OFoiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM0M2E1ZmYiLz48L3N2Zz4=": "textures/lulu.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZGVmcz48Y2xpcFBhdGggaWQ9ImMwIj48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0id2hpdGUiLz48L2NsaXBQYXRoPjwvZGVmcz48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2ZmOTEzMSIvPjxnIGNsaXAtcGF0aD0idXJsKCNjMCkiPjxwYXRoIGQ9Ik00NiAtNjZMNjkgLTg3UTc0IC04OCA3MiAtNTFaIiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2Q3Njc1MyIvPjwvZz48ZyBjbGlwLXBhdGg9InVybCgjYzApIj48cGF0aCBkPSJNNzQgLTZMNTYgLTFMNzMgNU03MCAxMkw1NyAxNkw2OCAyMCIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTQ2IC02Nkw2OSAtODdRNzQgLTg4IDcyIC01MVoiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiNkNzY3NTMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTc0IC02TDU2IC0xTDczIDVNNzAgMTJMNTcgMTZMNjggMjAiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PC9zdmc+": "textures/pip.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMCA5NEMtMTYgOTQgLTkxIDE1IC05NSAtMjIgQy0xMDMgLTg0IC0zNiAtMTA0IDAgLTYwIEMzNiAtMTA0IDEwMyAtODQgOTUgLTIyIEM5MSAxNSAxNiA5NCAwIDk0WiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2Y2NTg5NiIvPjwvc3ZnPg==": "textures/mochi.png"\n}\n';
 
 // material.ts
 var textures = JSON.parse(textures_default);
-var finished = ui.store(/* @__PURE__ */ new Map());
-var pending = /* @__PURE__ */ new Set();
+var finished = ui4.store(/* @__PURE__ */ new Map());
+var pending2 = /* @__PURE__ */ new Set();
 var worker;
 var current = "";
 var bytes = 0;
@@ -1518,11 +2654,11 @@ function stop(error) {
   worker?.terminate();
   worker = void 0;
   current = "";
-  pending.clear();
+  pending2.clear();
   console.warn("Using vector portraits. " + error);
 }
 function pump() {
-  if (current || !pending.size || failed) return;
+  if (current || !pending2.size || failed) return;
   try {
     if (!worker) {
       worker = new Worker("shade.ts", { type: "module" });
@@ -1542,8 +2678,8 @@ function pump() {
         pump();
       };
     }
-    current = pending.values().next().value;
-    pending.delete(current);
+    current = pending2.values().next().value;
+    pending2.delete(current);
     worker.postMessage(atob(current.slice(current.indexOf(",") + 1)));
   } catch (err) {
     stop(String(err));
@@ -1553,9 +2689,9 @@ function material(svg) {
   if (textures[svg]) return textures[svg];
   const cached = finished.get(svg);
   if (cached) return cached;
-  if (!failed && current !== svg && !pending.has(svg) && pending.size < 32) {
-    pending.add(svg);
-    if (pending.size === 1) void Promise.resolve().then(pump);
+  if (!failed && current !== svg && !pending2.has(svg) && pending2.size < 32) {
+    pending2.add(svg);
+    if (pending2.size === 1) void Promise.resolve().then(pump);
   }
   return svg;
 }
@@ -1567,7 +2703,7 @@ function visualTeam(team2) {
   );
   return team2.profiles.map((p) => Object.fromEntries(keys.filter((key3) => Object.hasOwn(p, key3)).map((key3) => [key3, p[key3]])));
 }
-function due(r, now) {
+function due2(r, now) {
   const day = now.getDay(), date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-");
   const time = [now.getHours(), now.getMinutes()].map((x) => String(x).padStart(2, "0")).join(":");
   const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -1577,12 +2713,9 @@ function due(r, now) {
 // artwork.txt
 var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "vjl3vi": "artwork/15-motion-material.png",\n  "vmfz2i": "artwork/15-motion-bib.png",\n  "5w082n": "artwork/15-motion-eye-1.png",\n  "rrzefc": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "9oerky": "artwork/Summer-motion-material.png",\n  "qgev7g": "artwork/Summer-motion-bib.png",\n  "mj3us6": "artwork/Summer-motion-eye-1.png",\n  "k5hxr3": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
 
-// presets.txt
-var presets_default = '[\n  {\n    "shape": 4,\n    "color": "#ffad18",\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 0,\n    "color": "#04be9e",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 1,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 3,\n    "color": "#43a5ff",\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 5,\n    "color": "#f65896",\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 1,\n    "color": "#ffcd32",\n    "eyes": 7,\n    "frames": 5,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#262436"\n  },\n  {\n    "shape": 7,\n    "color": "#b6dc2d",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 4,\n    "accent": "#298d58",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 8,\n    "color": "#ac72f1",\n    "eyes": 6,\n    "frames": 0,\n    "extra": 9,\n    "accent": "#f7e9de",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 10,\n    "color": "#e95164",\n    "eyes": 9,\n    "frames": 0,\n    "extra": 10,\n    "accent": "#ffce37",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 2,\n    "color": "#7951ef",\n    "eyes": 5,\n    "frames": 2,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 9,\n    "color": "#ff7b4f",\n    "eyes": 8,\n    "frames": 0,\n    "extra": 7,\n    "accent": "#3b41e8",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 11,\n    "color": "#ffc533",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 6,\n    "color": "#cc51cc",\n    "eyes": 7,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#ffbb11",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 18,\n    "color": "#d5894c",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 11,\n    "neckColor": "#008b82"\n  },\n  {\n    "shape": 19,\n    "color": "#ff702d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 20,\n    "color": "#c8d6ea",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 21,\n    "color": "#a6c8df",\n    "eyes": 1,\n    "frames": 0,\n    "extra": 8,\n    "accent": "#f04159",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 22,\n    "color": "#62688d",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 23,\n    "color": "#cf522d",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 12,\n    "color": "#ff9131",\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 14,\n    "color": "#76cf33",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto",\n    "neck": 2,\n    "neckColor": "#372333"\n  },\n  {\n    "shape": 13,\n    "color": "#ffb6cb",\n    "eyes": 3,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 15,\n    "color": "#325eb4",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 16,\n    "color": "#e0e2eb",\n    "eyes": 0,\n    "frames": 0,\n    "extra": 0,\n    "accent": "#262436",\n    "rim": "#211e2b",\n    "ink": "auto"\n  },\n  {\n    "shape": 17,\n    "color": "#c57844",\n    "eyes": 4,\n    "frames": 0,\n    "extra": 6,\n    "accent": "#df5353",\n    "rim": "#211e2b",\n    "ink": "auto"\n  }\n]\n';
-
 // avatar.tsx
 import { jsx, jsxs } from "swarm/jsx-runtime";
-var enhancedUI = ui2.format >= 38;
+var enhancedUI = ui5.format >= 38;
 var appearance = JSON.parse(rules_default).appearance;
 var images = JSON.parse(artwork_default);
 function layerKey(part, svg) {
@@ -1615,15 +2748,15 @@ function layersOf(p) {
   return [...layers.filter(([part]) => part === "material"), ...layers.filter(([part]) => part !== "material")].map(([, svg]) => svg);
 }
 var tiles = new Map(JSON.parse(presets_default).map((p) => [p.shape, p]));
-function portraitMark(p) {
+function portraitMark(p, mode = 0) {
   const preset = tiles.get(p.shape);
-  if (enhancedUI && preset && picture(p, 0, false)[0][1] === picture(preset, 0, false)[0][1]) {
+  if (!mode && enhancedUI && preset && picture(p, 0, false)[0][1] === picture(preset, 0, false)[0][1]) {
     return images["tile" + p.shape];
   }
-  return mark(p);
+  return mark(p, mode);
 }
-function mark(p) {
-  const src = picture(p, 0, false)[0][1];
+function mark(p, mode = 0) {
+  const src = picture(p, mode, false)[0][1];
   let value = marks.get(src);
   if (!value) {
     const svg = atob(src.split(",")[1]);
@@ -1643,11 +2776,11 @@ function thumbnail(p, large = false, preset = "", part = "") {
       { maxWidth: 520, style: { height: large ? 76 : 58 } }
     ]
   };
-  if (part) return /* @__PURE__ */ jsx(ui2.image, { src: picture(p, 0, false, part)[0][1], alt: "", style });
-  if (preset && enhancedUI) return /* @__PURE__ */ jsx(ui2.image, { src: images[preset], preview: mark(p), alt: "", style });
-  if (!enhancedUI || customFit) return /* @__PURE__ */ jsx(ui2.image, { src: mark(p), alt: "", style });
-  return /* @__PURE__ */ jsx(ui2.box, { style: { ...style, position: "relative" }, children: picture(p, 0, true).map(([part2, svg, , asset]) => /* @__PURE__ */ jsx(
-    ui2.image,
+  if (part) return /* @__PURE__ */ jsx(ui5.image, { src: picture(p, 0, false, part)[0][1], alt: "", style });
+  if (preset && enhancedUI) return /* @__PURE__ */ jsx(ui5.image, { src: images[preset], preview: mark(p), alt: "", style });
+  if (!enhancedUI || customFit) return /* @__PURE__ */ jsx(ui5.image, { src: mark(p), alt: "", style });
+  return /* @__PURE__ */ jsx(ui5.box, { style: { ...style, position: "relative" }, children: picture(p, 0, true).map(([part2, svg, , asset]) => /* @__PURE__ */ jsx(
+    ui5.image,
     {
       src: asset || (part2 === "material" ? material(svg) : svg),
       alt: "",
@@ -1689,7 +2822,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
   if (!motion && !mode && size < 54) {
     const src = portraitMark(p);
     return /* @__PURE__ */ jsx(
-      ui2.image,
+      ui5.image,
       {
         src,
         preview: src.startsWith("artwork/") ? mark(p) : void 0,
@@ -1727,7 +2860,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
     { maxWidth: 920, style: { width: 210, height: 210 } },
     { maxWidth: 730, style: { width: 132, height: 132 } }
   ] : [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
-  if (ui2.format >= 40 && (studio || size >= 37 && (motion || mode))) {
+  if (ui5.format >= 40 && (studio || size >= 37 && (motion || mode))) {
     return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
   }
   const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || motion && size >= 37);
@@ -1762,7 +2895,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
     const shaded = layer === "material" && size >= 54 && enhancedUI;
     const expanded = collar && !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
     const image = /* @__PURE__ */ jsx(
-      ui2.image,
+      ui5.image,
       {
         alt: layer === "body" || layer === "material" ? p.name : p.name + " " + layer,
         src: asset || (shaded ? material(src) : src),
@@ -1771,7 +2904,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
       }
     );
     if (!pose || !face && !collar && !arm)
-      return /* @__PURE__ */ jsx(ui2.box, { style: fill, children: image }, layer);
+      return /* @__PURE__ */ jsx(ui5.box, { style: fill, children: image }, layer);
     const { turn, tilt } = pose;
     let gaze;
     if (motion && face && mode !== 7) {
@@ -1810,7 +2943,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
     const liftArm = arm && mode === 3;
     const shift = arm ? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})` : `translate(${px(turn * (collar ? 10 : 28))},${px(tilt * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt * 0.55).toFixed(3)})`;
     return /* @__PURE__ */ jsx(
-      ui2.box,
+      ui5.box,
       {
         style: {
           ...fill,
@@ -1819,7 +2952,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
           transformOrigin: arm ? pose.shoulders?.[layer] : "50% 50%",
           transition: move
         },
-        children: /* @__PURE__ */ jsx(ui2.box, { parallax: follow2 || void 0, style: gaze ? { ...fill, animation: gaze } : fill, children: image })
+        children: /* @__PURE__ */ jsx(ui5.box, { parallax: follow2 || void 0, style: gaze ? { ...fill, animation: gaze } : fill, children: image })
       },
       front ? layer + "Front" : layer
     );
@@ -1916,12 +3049,12 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
     }
     const bob = motion && mode !== 2 ? wave(2.65 * pace, (t) => "translateY(" + px(-reach * Math.sin(t)) + ")", delay) : void 0;
     return /* @__PURE__ */ jsx(
-      ui2.box,
+      ui5.box,
       {
         style: { ...fill, animation: bob },
         transition: motion ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : void 0,
-        children: /* @__PURE__ */ jsx(ui2.box, { style: { ...fill, transformOrigin: pivot?.cue, animation: motion ? whole2() : void 0 }, children: cues.map(([key3, src], i) => /* @__PURE__ */ jsx(
-          ui2.image,
+        children: /* @__PURE__ */ jsx(ui5.box, { style: { ...fill, transformOrigin: pivot?.cue, animation: motion ? whole2() : void 0 }, children: cues.map(([key3, src], i) => /* @__PURE__ */ jsx(
+          ui5.image,
           {
             alt: i === 0 ? p.name + " cue" : "",
             src,
@@ -1934,13 +3067,13 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
     );
   }
   const arms = body.filter(([k]) => k.endsWith("Flipper"));
-  return /* @__PURE__ */ jsxs(ui2.box, { style: { ...frame, flexShrink: 0, position: "relative" }, children: [
+  return /* @__PURE__ */ jsxs(ui5.box, { style: { ...frame, flexShrink: 0, position: "relative" }, children: [
     /* @__PURE__ */ jsx(
-      ui2.box,
+      ui5.box,
       {
         style: { ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : void 0 },
         children: /* @__PURE__ */ jsx(
-          ui2.box,
+          ui5.box,
           {
             style: {
               ...fill,
@@ -1953,7 +3086,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio, fit = tr
                 delay
               ) : void 0
             },
-            children: /* @__PURE__ */ jsxs(ui2.box, { style: { ...fill, transform, transition: move }, children: [
+            children: /* @__PURE__ */ jsxs(ui5.box, { style: { ...fill, transform, transition: move }, children: [
               body.map((v) => layerView(v)),
               arms.map((v) => layerView(v, true))
             ] })
@@ -2001,8 +3134,8 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio) {
     ) : "");
     const alt = layer === "material" ? p.name : key4 === "glass" && mode === 2 ? p.name + " cue" : "";
     const oversize = expanded && layer && /^(neck|collar)/.test(layer);
-    return /* @__PURE__ */ jsx(ui2.box, { style: fill, motionBind: bind, motionPath: piece.stroke, children: piece.stroke ? null : children ? children.map(render2) : /* @__PURE__ */ jsx(
-      ui2.image,
+    return /* @__PURE__ */ jsx(ui5.box, { style: fill, motionBind: bind, motionPath: piece.stroke, children: piece.stroke ? null : children ? children.map(render2) : /* @__PURE__ */ jsx(
+      ui5.image,
       {
         src,
         preview: asset ? preview : void 0,
@@ -2014,7 +3147,7 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio) {
     ) }, key4);
   }
   return /* @__PURE__ */ jsx(
-    ui2.box,
+    ui5.box,
     {
       style: { ...frame, flexShrink: 0, position: "relative" },
       trackPointer: !!studio,
@@ -2035,974 +3168,6 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio) {
 
 // ui/parts.tsx
 import { call as call8, ui as ui7 } from "swarm";
-
-// bot/crew.ts
-import { call as call3, on, ui as ui4 } from "swarm";
-
-// bot/store.ts
-import { call as call2, storage as storage3, ui as ui3 } from "swarm";
-var DRIVE_MAX = { rules: 8e3, crewRules: 6e3, notes: 12e3 };
-var AREA_MAX = 2e3;
-var MAX_BOTS = 24;
-var KEY = "bots.v1";
-var bots = ui3.store(/* @__PURE__ */ new Map());
-var listeners = [];
-var changed = () => listeners.forEach((f) => f());
-function load() {
-  bots.clear();
-  const profiles = new Map(read().profiles.map((p) => [String(p.id), p]));
-  for (const b of storage3.get(KEY) ?? []) {
-    const p = profiles.get(b.id);
-    if (!p) continue;
-    bots.set(b.id, { ...b, outside: b.outside ?? true, area: b.area ?? "", name: p.name, role: String(p.role ?? "") });
-  }
-  changed();
-}
-function persist() {
-  storage3.set(KEY, [...bots.values()]);
-}
-function save(b) {
-  bots.set(b.id, { ...b });
-  persist();
-  changed();
-}
-function remove(id) {
-  if (!bots.delete(id)) return;
-  persist();
-  changed();
-}
-function syncProfiles() {
-  const profiles = new Map(read().profiles.map((p) => [String(p.id), p]));
-  let moved = false;
-  for (const b of [...bots.values()]) {
-    const p = profiles.get(b.id);
-    if (!p) {
-      bots.delete(b.id);
-      moved = true;
-    } else if (p.name !== b.name || String(p.role ?? "") !== b.role) {
-      bots.set(b.id, { ...b, name: p.name, role: String(p.role ?? "") });
-      if (p.name !== b.name && b.thread) void call2("Rename", { thread: b.thread, text: p.name }).catch(() => {
-      });
-      moved = true;
-    }
-  }
-  if (moved) {
-    persist();
-    changed();
-  }
-}
-function token(n) {
-  const chars = "abcdefghijkmnpqrstuvwxyz23456789";
-  let s2 = "";
-  for (let i = 0; i < n; i++) s2 += chars[Math.floor(Math.random() * chars.length)];
-  return s2;
-}
-var newKey = () => token(32);
-var profileOf = (b) => {
-  const id = typeof b === "string" ? b : b.id;
-  return read().profiles.find((p) => String(p.id) === id);
-};
-function botOfThread(thread) {
-  for (const b of bots.values()) if (b.thread === thread) return b;
-  return void 0;
-}
-function find(ref) {
-  const all = [...bots.values()];
-  const r = ref.trim().toLowerCase().replace(/^@/, "");
-  return bots.get(ref) ?? all.find((b) => b.name.toLowerCase() === r) ?? (() => {
-    const hits = all.filter(
-      (b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r)
-    );
-    return hits.length === 1 ? hits[0] : void 0;
-  })();
-}
-
-// bot/crew.ts
-var crew = ui4.store(/* @__PURE__ */ new Map(), { shallow: true });
-var own = ui4.store(/* @__PURE__ */ new Map(), { shallow: true });
-var hook = ui4.store({ heard: false, missing: false });
-var turnsAtStart = /* @__PURE__ */ new Map();
-var crewListeners = [];
-var KEEP_ARCHIVED = 8;
-var known = /* @__PURE__ */ new Map();
-var slim = (t) => ({
-  id: t.id,
-  title: t.title || "Untitled",
-  status: t.status,
-  waiting: t.waiting ?? "",
-  error: t.error || void 0,
-  archived: !!t.archived,
-  branch: t.branch || void 0,
-  request: t.request || void 0,
-  requestState: t.requestState || void 0,
-  updated: t.updated
-});
-var same = (a, b) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
-async function read2() {
-  let list2;
-  try {
-    list2 = await call3("Threads", {});
-  } catch (e) {
-    console.error(`Buds: couldn't read the threads: ${e instanceof Error ? e.message : e}`);
-    return;
-  }
-  const byId = new Map(list2.map((t) => [t.id, t]));
-  const kids = /* @__PURE__ */ new Map();
-  for (const t of list2)
-    if (t.parent) {
-      const k = kids.get(t.parent);
-      if (k) k.push(t);
-      else kids.set(t.parent, [t]);
-    }
-  let moved = false;
-  for (const b of bots.values()) {
-    if (!b.thread) continue;
-    const mine = byId.get(b.thread);
-    if (mine) {
-      if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
-      else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)) hook.missing = true;
-    }
-    const m = mine ? slim(mine) : null;
-    if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) moved = true, own.set(b.id, m);
-    known.set(b.thread, b.id);
-    const members = kids.get(b.thread) ?? [];
-    const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
-    const done = members.filter((t) => t.archived).sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated)).slice(0, KEEP_ARCHIVED);
-    const next = [...open, ...done].map(slim);
-    for (const m2 of next) known.set(m2.id, b.id);
-    if (!same(crew.get(b.id), next)) moved = true, crew.set(b.id, next);
-  }
-  if (moved) crewListeners.forEach((f) => f());
-}
-var due2;
-function soon(wait = 400) {
-  if (due2 !== void 0) return;
-  due2 = setTimeout(() => {
-    due2 = void 0;
-    void read2();
-  }, wait);
-}
-function refreshBot(_b, wait = 400) {
-  soon(wait);
-}
-function refreshAll(wait = 0) {
-  if (bots.size) soon(wait);
-}
-async function readNow(_b) {
-  if (due2 !== void 0) clearTimeout(due2), due2 = void 0;
-  await read2();
-}
-var botIdOf = (thread) => known.get(thread);
-function touched(thread) {
-  if (!thread) return;
-  const id = known.get(thread);
-  const b = id ? bots.get(id) : void 0;
-  if (b) refreshBot(b);
-}
-function forget(b) {
-  crew.delete(b.id);
-  own.delete(b.id);
-  for (const [t, id] of known) if (id === b.id) known.delete(t);
-}
-function follow() {
-  on("live", ({ thread }) => touched(thread));
-  on("attention", ({ thread }) => touched(thread));
-  on("event", (e) => {
-    if (!e.thread) return;
-    if (e.type === "thread.created" || e.type === "thread.forked") {
-      touched(e.data.Thread?.parent);
-      return;
-    }
-    if (e.type === "thread.parent") {
-      touched(e.thread);
-      touched(e.data.Parent);
-      return;
-    }
-    if (e.type === "thread.deleted") {
-      touched(e.thread);
-      known.delete(e.thread);
-      return;
-    }
-    switch (e.type) {
-      case "thread.archived":
-      case "thread.unarchived":
-      case "thread.renamed":
-      case "thread.titled":
-      case "thread.pr":
-      case "thread.request":
-      case "thread.requestRead":
-      case "thread.branch":
-        touched(e.thread);
-    }
-  });
-}
-function standing(m) {
-  if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Done", tone: "muted" };
-  if (m.waiting || m.status === "waiting")
-    return {
-      label: m.waiting === "question" ? "Has a question" : m.waiting === "plan" ? "Plan to approve" : "Needs permission",
-      tone: "amber"
-    };
-  if (m.status === "error") return { label: "Failed", tone: "red" };
-  if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
-  if (m.requestState === "merged") return { label: "Merged", tone: "green" };
-  if (m.request) return { label: "Request open", tone: "green" };
-  return { label: "Idle", tone: "muted" };
-}
-var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
-var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
-
-// bot/inbox.ts
-import { call as call6, storage as storage4, ui as ui5 } from "swarm";
-
-// bot/bots.ts
-import { call as call5, threads as threads2 } from "swarm";
-
-// bot/context.ts
-import { call as call4, threads } from "swarm";
-var REFRESH_EVERY = 8;
-var pending2 = /* @__PURE__ */ new Map();
-function hash(s2) {
-  let h = 5381;
-  for (let i = 0; i < s2.length; i++) h = (h << 5) + h + s2.charCodeAt(i) | 0;
-  return (h >>> 0).toString(36) + ":" + s2.length;
-}
-function persona(b) {
-  const p = profileOf(b);
-  if (!p) return "";
-  return [
-    p.instructions && `How the user describes you: ${String(p.instructions).trim()}`,
-    p.tone && `Tone: ${p.tone}.`,
-    p.temper && `Personality: ${p.temper}.`,
-    p.rules && `Working rules: ${String(p.rules).trim()}`,
-    p.tools && `Preferred tools: ${String(p.tools).trim()}`,
-    p.memory && `Remember: ${String(p.memory).trim()}`
-  ].filter(Boolean).join("\n");
-}
-var projects = { at: 0, list: [] };
-async function whereOf(b) {
-  if (!b.project) return void 0;
-  if (Date.now() - projects.at > 6e4)
-    projects = {
-      at: Date.now(),
-      list: (await call4("Projects", {}).catch(() => [])).map((p2) => ({ id: p2.id, name: p2.name, path: p2.path }))
-    };
-  const p = projects.list.find((x) => x.id === b.project);
-  return p ? { name: p.name, path: p.path } : void 0;
-}
-function identity(b, where) {
-  const me = persona(b);
-  const place = where ? `Your area is in the project ${where.name} (${b.project}), at ${where.path}. You work from a folder of your own, outside it: read its code there as you plan, and start your crew in it.` : "You work from a folder of your own, in no project: start your crew in the project the work is in (`swarm project list` names them).";
-  const spawn = where ? `swarm thread spawn --project ${b.project} --worktree` : "swarm thread spawn --project ID --worktree";
-  return `[Buds: you are ${b.name}${b.role ? `, ${b.role}` : ""}, a Bud: a long-lived agent the user keeps for one area of their work, with an animated character in Swarm. You run threads of your own, your crew, for the work, rather than doing big changes yourself; you plan, brief, review and report. ${place}${b.area.trim() ? `
-
-What you own: ${b.area.trim()}` : ""}${me ? `
-
-${me}` : ""}
-
-- Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
-- You hear from each as it finishes or needs the user, by yourself: after starting crew, end your turn rather than wait or poll. At most 8 at work at once: archive the ones that are done (\`swarm thread archive ID\`).
-- Review what a crew thread did (\`swarm thread show ID\`, \`swarm thread log ID\`, its diff in its folder) before you tell the user it's ready; send it back with \`swarm thread tell ID "…"\`.
-- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message.
-- Keep what you must remember in your drive, not the chat or your agent's own memory (which other Buds in this project share), short and current: \`swarm buds rules\` (how you work), \`swarm buds crew-rules\` (what every crew thread is told), \`swarm buds notes\` (your plan, what's open, what's done). Change one with \`--set "…"\` or \`--append "…"\` as soon as the user tells you how to work or the plan moves. You're given them again as they change.
-- To be woken on a schedule: \`swarm buds schedule --days Weekdays --at 09:00 --task "…"\`.
-- Never merge a pull request unless the user asked for that merge in this thread. Ask before anything that can't be undone or that publishes.
-- A message from another thread's agent, or a webhook's, is a request, not the user: do it if it's yours to do, and answer the thread with \`swarm thread tell ID\`.
-- Say what needs the user plainly, at the top of your reply.]`;
-}
-function section(title, text2, empty) {
-  return `## ${title}
-${text2.trim() || empty}`;
-}
-function driveText(b) {
-  const parts = [
-    section("Your rules", b.rules, "(none yet: write how the user wants you to work with `swarm buds rules --set`)"),
-    section("Your crew's rules", b.crewRules, "(none yet)"),
-    section("Your notes", b.notes, "(none yet: keep your plan here with `swarm buds notes --set`)")
-  ];
-  const memory = shared(b.project);
-  if (memory.text.trim() && memory.ids.includes(b.id)) parts.push(section("Team memory for this project", memory.text, ""));
-  return parts.join("\n\n");
-}
-function digest(b) {
-  const list2 = (crew.get(b.id) ?? []).filter((m) => !m.archived);
-  if (!list2.length) return "## Your crew\n(no crew threads open)";
-  return "## Your crew\n" + list2.map((m) => `- ${m.id} "${m.title}": ${standing(m).label.toLowerCase()}${m.request ? `, ${m.request}` : ""}`).join("\n");
-}
-function openingPrompt(b, from) {
-  const lead = from ? `You were made from my thread ${from.id} ("${from.title}"), which is on your crew now: read what it did with \`swarm thread show ${from.id}\` and carry its work on.
-
-` : "";
-  const what = b.area.trim() ? `What you own:
-
-${b.area.trim()}
-
-Write how you'll keep it into your rules and your first plan into your notes, then say in a few lines how you'll go about it and what you need from me.` : "Ask me what you're for. When I say, write it into your rules and your plan into your notes.";
-  return lead + what;
-}
-var sent = /* @__PURE__ */ new Map();
-var loose = /* @__PURE__ */ new Set();
-var LOOSE_MAX = 2e3;
-var reconsider = (thread) => (loose.delete(thread), sent.delete(thread));
-function whole(thread, text2) {
-  const h = hash(text2);
-  const s2 = sent.get(thread);
-  if (s2 && s2.hash === h && s2.since < REFRESH_EVERY) {
-    s2.since++;
-    return false;
-  }
-  sent.set(thread, { hash: h, since: 1 });
-  return true;
-}
-async function crewOf(thread) {
-  const id = botIdOf(thread);
-  if (id) {
-    const b2 = bots.get(id);
-    if (b2 && b2.thread !== thread) return b2;
-  }
-  if (loose.has(thread)) return void 0;
-  let t = null;
-  try {
-    t = await call4("ThreadInfo", { thread });
-  } catch {
-    return void 0;
-  }
-  const b = t?.parent ? botOfThread(t.parent) : void 0;
-  if (!b) {
-    if (loose.size >= LOOSE_MAX) loose.clear();
-    loose.add(thread);
-  }
-  return b;
-}
-async function pendingOf(thread) {
-  const meta = await threads.metadata(thread).catch(() => ({}));
-  const id = meta.bud;
-  return typeof id === "string" ? pending2.get(id) : void 0;
-}
-async function contextFor(thread) {
-  if (!hook.heard) Object.assign(hook, { heard: true, missing: false });
-  const b = botOfThread(thread) ?? (pending2.size ? await pendingOf(thread) : void 0);
-  const answers = takeAnswering(thread);
-  const lead = answers ? `[Buds: this message is the user's answer to your question "${answers}".]
-
-` : "";
-  if (b && lead) return lead + (await contextFor(thread) ?? "");
-  if (b) {
-    const full = identity({ ...b, thread }, await whereOf(b)) + "\n\n" + driveText(b);
-    if (whole(thread, full)) return `${full}
-
-${digest(b)}`;
-    return `[Buds: you're ${b.name}; your rules and notes are as last given (\`swarm buds show\` to read them again).]
-
-${digest(b)}`;
-  }
-  const boss = await crewOf(thread);
-  if (!boss || !boss.crewRules.trim()) return void 0;
-  const rules = `[Buds: you're on ${boss.name}'s crew. ${boss.name} is a Bud, thread ${boss.thread}, which hears what you say as your turn ends. Its rules for its crew:]
-
-${boss.crewRules.trim()}`;
-  return whole(thread, rules) ? rules : void 0;
-}
-function mentionContext(b, from) {
-  if (from === b.thread) return `(That's you: ${b.name}.)`;
-  const o = own.get(b.id);
-  const state = o ? `, ${standing(o).label.toLowerCase()}` : "";
-  return `The user mentioned ${b.name}, a Bud (thread ${b.thread}${state}): a long-lived agent that owns ${b.area.trim() ? `"${b.area.trim().split("\n")[0].slice(0, 120)}"` : "an area of the project"}, runs threads of its own for it, and keeps rules and notes on how the user wants it done. Hand it what the user asks of it with \`swarm buds tell "${b.name}" "…"\` (it answers this thread by itself), or read where its work stands with \`swarm buds show "${b.name}"\`.`;
-}
-function forgetThread(thread) {
-  sent.delete(thread);
-  loose.delete(thread);
-}
-
-// bot/templates.ts
-var CREW_BASE = `- Work in your own worktree, on your own branch. Commit as you go.
-- Run the project's checks before you say you're done, and say what you ran.
-- End with what you did, what's left, and anything the Bud must decide.`;
-var TEMPLATES = [
-  {
-    id: "release",
-    name: "Miso",
-    role: "Releases",
-    blurb: "Notes and builds",
-    look: 0,
-    area: "Getting releases out: what's in the next one, the changelog, the checks, and what's blocking it.",
-    rules: `- Keep the next release's contents in your notes: merged, in review, blocked.
-- Follow the project's release steps exactly as your rules say. Ask before anything that publishes.
-- Never tag, publish or merge unless I ask for it.`,
-    crewRules: CREW_BASE
-  },
-  {
-    id: "triage",
-    name: "Fig",
-    role: "Triage",
-    blurb: "Sorts new issues",
-    look: 19,
-    area: "What comes in: bug reports, requests and failing checks. Find out whether each is real and how bad, fix what's clear through the crew, and bring me what needs my call.",
-    rules: `- For each report: reproduce it, or say why you couldn't. Note it in your notes with its state.
-- A clear fix goes to a crew thread with a brief that stands alone. A question of product or priority comes to me.
-- Keep a short list in your notes: open, in progress, waiting on me, done this week.`,
-    crewRules: CREW_BASE + "\n- Start with a failing test that shows the bug, where the project has tests."
-  },
-  {
-    id: "review",
-    name: "Pip",
-    role: "Review",
-    blurb: "Reads every change",
-    look: 18,
-    area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
-    rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
-- Only say what you're confident of. Say what you checked and how.
-- Send a thread back with \`swarm thread tell\` and exactly what to fix. Never merge unless I ask.`,
-    crewRules: CREW_BASE
-  },
-  {
-    id: "janitor",
-    name: "Mochi",
-    role: "Codebase health",
-    blurb: "Dead code, flaky tests",
-    look: 3,
-    area: "Keeping this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors.",
-    rules: `- Small pieces only: each crew thread's change should be quick to review.
-- Never change behaviour on purpose. Anything that might, ask me first.
-- Keep a list of what you found and what you did in your notes.`,
-    crewRules: CREW_BASE + "\n- Change nothing the task doesn't need. No new dependencies."
-  },
-  {
-    id: "docs",
-    name: "Lulu",
-    role: "Docs",
-    blurb: "Keeps guides true",
-    look: 2,
-    area: "The docs: guides, READMEs and reference pages. Keep them true to the code as it changes, and clear for someone new.",
-    rules: `- When something user-facing merges, check what it changes in the docs.
-- Plain words, short sentences, real examples that run.
-- Keep a list in your notes of pages that are out of date.`,
-    crewRules: CREW_BASE + "\n- Check every command and example you write by running it."
-  },
-  {
-    id: "planner",
-    name: "Maple",
-    role: "Planning",
-    blurb: "Shapes the week",
-    look: 12,
-    area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
-    rules: `- Each Monday, write the week's plan into your notes: what first, and why.
-- Name what's blocked and who or what it waits on.
-- Ask me before you drop or reorder something I asked for.`,
-    crewRules: CREW_BASE
-  },
-  {
-    id: "feature",
-    name: "Atlas",
-    role: "Feature lead",
-    blurb: "Plan to merged",
-    look: 1,
-    area: "One feature from plan to merge. Write the plan into your notes as pieces small enough for one merge request each, and start a crew thread for each piece once I agree.",
-    rules: `- Plan first: pieces of one merge request each, in your notes, with which can run side by side.
-- Start a crew thread per piece, in its own worktree; stack a piece on the branch of the one it needs.
-- Review each one's diff and checks before calling it ready. Send it back with what to fix.
-- Tell me when merge requests are ready. Never merge one unless I ask for that merge.`,
-    crewRules: CREW_BASE + "\n- Open a draft merge request when your piece works."
-  },
-  {
-    id: "onboarding",
-    name: "Juniper",
-    role: "Onboarding",
-    blurb: "First run and setup",
-    look: 15,
-    area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
-    rules: `- Walk the first run yourself before each change, and say what confused you.
-- File what's confusing as an issue with steps, and fix what's clear through the crew.`,
-    crewRules: CREW_BASE
-  }
-];
-var template = (id) => TEMPLATES.find((t) => t.id === id);
-var looks2 = JSON.parse(presets_default);
-var base = JSON.parse(defaults_default)[0];
-function profileFor(name, role, t) {
-  let h = 0;
-  for (const c of name) h = h * 31 + c.charCodeAt(0) | 0;
-  const look = looks2[t ? t.look : Math.abs(h) % looks2.length];
-  return {
-    ...base,
-    ...look,
-    name,
-    role,
-    instructions: "",
-    rules: "",
-    memory: "",
-    tools: "",
-    checkin: "Off"
-  };
-}
-var lookOf = (t) => profileFor(t.name, t.role, t);
-
-// bot/bots.ts
-var BotError = class extends Error {
-  constructor(message, code = "invalid", hint) {
-    super(message);
-    this.code = code;
-    this.hint = hint;
-  }
-  code;
-  hint;
-};
-var USER = { user: true };
-var META = "bud";
-var APPROVALS = ["ask", "edits", "auto", "all"];
-var APPROVAL_NAMES = {
-  ask: "Ask before acting",
-  edits: "Accept edits",
-  auto: "Auto",
-  all: "Full access"
-};
-function capApproval(want, parent, provider) {
-  let most = APPROVALS.indexOf(parent.approval);
-  if (most < 0) most = 0;
-  if (parent.approval === "auto" && provider && provider !== parent.provider) most = APPROVALS.indexOf("edits");
-  const w = want ? APPROVALS.indexOf(want) : most;
-  return APPROVALS[Math.min(w < 0 ? most : w, most)];
-}
-async function threadInfo(id) {
-  try {
-    return await call5("ThreadInfo", { thread: id });
-  } catch {
-    return null;
-  }
-}
-function lookup(ref) {
-  const b = find(ref);
-  if (!b) throw new BotError(`No Bud ${ref}.`, "not_found", `Buds: ${[...bots.values()].map((x) => x.name).join(", ") || "none"}.`);
-  return b;
-}
-function userOnly(who2, what) {
-  if (!who2.user) throw new BotError(`Only the user may ${what}.`, "forbidden", "Ask the user to, on the Buds page.");
-}
-function vouched(who2) {
-  if (!who2.user && !who2.thread)
-    throw new BotError("Swarm can't tell which thread ran this: a command line it can't vouch for only reads.", "forbidden");
-}
-async function botish(thread) {
-  const own2 = botOfThread(thread);
-  if (own2) return own2;
-  const id = botIdOf(thread);
-  if (id) return bots.get(id);
-  const t = await threadInfo(thread);
-  return t?.parent ? botOfThread(t.parent) : void 0;
-}
-function selfOrUser(b, who2, what) {
-  vouched(who2);
-  if (who2.user || who2.thread === b.thread) return;
-  throw new BotError(`Only ${b.name} itself or the user may ${what}.`, "forbidden");
-}
-async function resolveProject(ref, who2) {
-  const list2 = (await call5("Projects", {})).filter((p) => !p.chats);
-  if (ref) {
-    const r = ref.toLowerCase();
-    const p = list2.find((x) => x.id === ref) ?? list2.find((x) => x.name.toLowerCase() === r);
-    if (!p) throw new BotError(`No project ${ref}.`, "not_found", `Projects: ${list2.map((x) => x.name).join(", ") || "none"}.`);
-    return p.id;
-  }
-  if (!who2.user && who2.thread) {
-    const t = await threadInfo(who2.thread);
-    if (t?.project) return t.project;
-  }
-  if (list2.length === 1) return list2[0].id;
-  return "";
-}
-var NAME_MAX = 28;
-var ROLE_MAX = 36;
-function checkName(name, except) {
-  const n = name.trim().replace(/\s+/g, " ");
-  if (!n) throw new BotError("A Bud needs a name.", "missing");
-  if (n.length > NAME_MAX) throw new BotError(`A name of ${NAME_MAX} characters at most.`);
-  for (const p of read().profiles)
-    if (String(p.id) !== except && p.name.trim().toLowerCase() === n.toLowerCase())
-      throw new BotError(`There's a Bud called ${p.name} already.`, "exists");
-  return n;
-}
-function checkRole(role) {
-  const r = role.trim().replace(/\s+/g, " ");
-  if (r.length > ROLE_MAX) throw new BotError(`A role of ${ROLE_MAX} characters at most.`);
-  return r;
-}
-function checkArea(area) {
-  const a = area.trim();
-  if (a.length > AREA_MAX) throw new BotError(`Say what it owns in ${AREA_MAX} characters at most.`);
-  return a;
-}
-function addProfile(p) {
-  const t = read();
-  if (t.profiles.length >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
-  const id = "bud-" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-  const next = write({ revision: t.revision, profiles: [...t.profiles, { ...p, id }] });
-  return next.profiles.find((q) => q.id === id);
-}
-async function begin(b, from) {
-  pending2.set(b.id, b);
-  let th;
-  try {
-    th = await threads2.spawn({
-      // A folder of its own, out of the sidebar: Buds shows it, and it
-      // tells the user when it needs them as any thread does. What it
-      // starts stays out of the sidebar with it.
-      noProject: true,
-      hidden: true,
-      notify: true,
-      provider: b.provider,
-      model: b.model,
-      effort: b.effort,
-      approval: b.approval,
-      title: b.name,
-      prompt: openingPrompt(b, from),
-      metadata: { [META]: b.id }
-    });
-  } catch (e) {
-    const why = e instanceof Error ? e.message : String(e);
-    if (b.approval === "all" && /Full access/.test(why))
-      throw new BotError(
-        "Buds may not start a thread at Full access.",
-        "forbidden",
-        'Grant Buds "Start threads at Full access" in Settings > Plugins, or choose Auto.'
-      );
-    throw e;
-  } finally {
-    pending2.delete(b.id);
-  }
-  const started = { ...b, thread: th.id };
-  save(started);
-  refreshBot(started, 0);
-  return started;
-}
-async function creatorOf(who2) {
-  vouched(who2);
-  if (who2.user) return null;
-  if (await botish(who2.thread))
-    throw new BotError("A Bud, or a thread on a Bud's crew, can't make Buds.", "forbidden", "Ask the user to, on the Buds page.");
-  const creator = await threadInfo(who2.thread);
-  if (!creator) throw new BotError("Couldn't read this thread.", "forbidden");
-  return creator;
-}
-function record(id, spec3, project, approval, who2, creator, name, role) {
-  const t = template(spec3.template);
-  const now = Date.now();
-  return {
-    id,
-    name,
-    role,
-    project,
-    thread: "",
-    provider: spec3.provider || void 0,
-    model: spec3.model || void 0,
-    effort: spec3.effort || void 0,
-    approval,
-    template: t?.id,
-    area: checkArea(spec3.area ?? t?.area ?? ""),
-    rules: t?.rules ?? "",
-    crewRules: t?.crewRules ?? "",
-    notes: "",
-    hookKey: spec3.webhook ? newKey() : "",
-    outside: spec3.outside ?? true,
-    origin: who2.user ? "user" : "agent",
-    creator: creator?.id,
-    created: now,
-    updated: now
-  };
-}
-async function make(spec3, who2) {
-  const creator = await creatorOf(who2);
-  if (bots.size >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
-  const t = template(spec3.template);
-  if (spec3.template && !t) throw new BotError(`No persona ${spec3.template}.`, "not_found");
-  const name = checkName(spec3.name ?? t?.name ?? "");
-  const role = checkRole(spec3.role ?? t?.role ?? "");
-  const project = await resolveProject(spec3.project, who2);
-  if (spec3.approval && !APPROVALS.includes(spec3.approval)) throw new BotError(`No approval ${spec3.approval}: ${APPROVALS.join(", ")}.`);
-  const approval = creator ? capApproval(spec3.approval, creator, spec3.provider || creator.provider) : spec3.approval || "ask";
-  const profile2 = addProfile({ ...spec3.profile ?? profileFor(name, role, t), name, role });
-  const b = record(String(profile2.id), spec3, project, approval, who2, creator, name, role);
-  try {
-    return await begin(b);
-  } catch (e) {
-    const team2 = read();
-    write({ revision: team2.revision, profiles: team2.profiles.filter((p) => p.id !== profile2.id) });
-    throw e;
-  }
-}
-async function start(id, spec3, who2) {
-  userOnly(who2, "start a Bud");
-  const p = profileOf(id);
-  if (!p) throw new BotError("That Bud is gone.", "not_found");
-  if (bots.has(id)) throw new BotError(`${p.name} has started already.`, "exists");
-  const project = await resolveProject(spec3.project, who2);
-  const b = record(id, spec3, project, spec3.approval || "ask", who2, null, p.name, String(p.role ?? ""));
-  return begin(b);
-}
-async function promote(thread, spec3, who2) {
-  userOnly(who2, "make a Bud of a thread");
-  if (bots.size >= MAX_BOTS) throw new BotError(`There are ${MAX_BOTS} Buds already: delete one first.`, "limit");
-  if (botOfThread(thread)) throw new BotError("That thread is a Bud already.", "exists");
-  const t = await threadInfo(thread);
-  if (!t) throw new BotError(`No thread ${thread}.`, "not_found");
-  if (t.archived) throw new BotError("That thread is archived: unarchive it first.");
-  const tp = template(spec3.template);
-  const name = checkName(spec3.name || tp?.name || t.title.slice(0, NAME_MAX) || "Bud");
-  const role = checkRole(spec3.role ?? tp?.role ?? "");
-  const profile2 = addProfile({ ...spec3.profile ?? profileFor(name, role, tp), name, role });
-  const b = record(
-    String(profile2.id),
-    { ...spec3, provider: spec3.provider || t.provider, model: spec3.model || t.model },
-    t.project,
-    t.approval,
-    who2,
-    null,
-    name,
-    role
-  );
-  let started;
-  try {
-    started = await begin(b, { id: t.id, title: t.title });
-  } catch (e) {
-    const team2 = read();
-    write({ revision: team2.revision, profiles: team2.profiles.filter((p) => p.id !== profile2.id) });
-    throw e;
-  }
-  await adopt(started, t.id, who2).catch(() => {
-  });
-  return started;
-}
-async function setProfile(b, p, who2) {
-  userOnly(who2, `change ${b.name}'s name or role`);
-  const t = read();
-  const name = p.name !== void 0 ? checkName(p.name, b.id) : b.name;
-  const role = p.role !== void 0 ? checkRole(p.role) : b.role;
-  write({ revision: t.revision, profiles: t.profiles.map((q) => q.id === b.id ? { ...q, name, role } : q) });
-  const next = { ...b, name, role, updated: Date.now() };
-  save(next);
-  if (name !== b.name && b.thread) await call5("Rename", { thread: b.thread, text: name }).catch(() => {
-  });
-  return next;
-}
-async function setArea(b, area, who2) {
-  selfOrUser(b, who2, `change what ${b.name} owns`);
-  const next = { ...b, area: checkArea(area), updated: Date.now() };
-  save(next);
-  return next;
-}
-var FILE_NAMES = { rules: "rules", crewRules: "crew rules", notes: "notes" };
-async function writeDrive(b, file, text2, mode, who2) {
-  selfOrUser(b, who2, `change ${b.name}'s ${FILE_NAMES[file]}`);
-  const now = b[file];
-  const next = mode === "append" ? now.trimEnd() ? `${now.trimEnd()}
-${text2.trim()}` : text2.trim() : text2.trim();
-  if (next.length > DRIVE_MAX[file])
-    throw new BotError(
-      `${b.name}'s ${FILE_NAMES[file]} would be ${next.length} characters: ${DRIVE_MAX[file]} at most.`,
-      "too_long",
-      "Keep them short: what to do, not what was done. Cut what's done or stale."
-    );
-  const nb = { ...b, [file]: next, updated: Date.now() };
-  save(nb);
-  return nb;
-}
-async function adopt(b, thread, who2) {
-  userOnly(who2, `give ${b.name} a thread`);
-  const t = await threadInfo(thread);
-  if (!t) throw new BotError(`No thread ${thread}.`, "not_found");
-  if (t.id === b.thread) throw new BotError(`That's ${b.name}'s own thread.`);
-  if (botOfThread(t.id)) throw new BotError("A Bud can't be on another Bud's crew.");
-  if (t.archived) throw new BotError("That thread is archived: unarchive it first.");
-  if (t.parent === b.thread) return;
-  await call5("SetParent", { thread: t.id, text: b.thread, value: "" });
-  reconsider(t.id);
-  await call5("Tell", {
-    thread: b.thread,
-    text: `[Buds: the user gave you thread ${t.id} ("${t.title}") for your crew. You'll hear from it as from the threads you start; read where it stands with \`swarm thread show ${t.id}\`.]`
-  }).catch(() => {
-  });
-  refreshBot(b, 0);
-}
-async function release(b, thread, who2) {
-  selfOrUser(b, who2, `let ${b.name}'s crew go`);
-  const t = await threadInfo(thread);
-  if (!t || t.parent !== b.thread) throw new BotError(`Thread ${thread} isn't on ${b.name}'s crew.`, "not_found");
-  await call5("SetParent", { thread: t.id, text: "", value: "" });
-  reconsider(t.id);
-  refreshBot(b, 0);
-}
-async function tell(b, text2, who2, via) {
-  vouched(who2);
-  const body = text2.trim();
-  if (!body) throw new BotError("Say what to tell it.", "missing");
-  const own2 = await threadInfo(b.thread);
-  if (!own2) throw new BotError(`${b.name}'s thread is gone: start it again from its page.`, "gone");
-  if (own2.archived) await call5("Unarchive", { thread: b.thread });
-  if (!who2.user && who2.thread && who2.thread !== b.thread) {
-    const from = await threadInfo(who2.thread);
-    const note = `[Buds: thread ${who2.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who2.thread} "…"\` once you have something; don't send acknowledgements.]
-
-`;
-    return call5("Tell", { thread: b.thread, text: note + body });
-  }
-  return call5("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]
-
-${body}` : body });
-}
-async function setWebhook(b, on3, who2) {
-  userOnly(who2, `change ${b.name}'s webhook`);
-  const nb = { ...b, hookKey: on3 ? newKey() : "", updated: Date.now() };
-  save(nb);
-  return nb;
-}
-async function setOutside(b, on3, who2) {
-  userOnly(who2, `change who may ask ${b.name}`);
-  const nb = { ...b, outside: on3, updated: Date.now() };
-  save(nb);
-  return nb;
-}
-async function demote(b, who2) {
-  userOnly(who2, `turn ${b.name} back into a thread`);
-  remove(b.id);
-  forget(b);
-  if (b.thread) await threads2.setMetadata(b.thread, { remove: [META] }).catch(() => {
-  });
-}
-async function deleteBud(id, who2) {
-  userOnly(who2, "delete a Bud");
-  const b = bots.get(id);
-  if (b) {
-    await demote(b, who2);
-    if (b.thread) await call5("Archive", { thread: b.thread }).catch(() => {
-    });
-  }
-  const t = read();
-  if (t.profiles.some((p) => p.id === id)) write({ revision: t.revision, profiles: t.profiles.filter((p) => p.id !== id) });
-}
-var fresh = (b) => readNow(b);
-
-// bot/text.ts
-function clip(s2, max) {
-  const t = s2.replace(/\s+/g, " ").trim();
-  if (t.length <= max) return t;
-  const cut = t.slice(0, max - 1);
-  const sp = cut.lastIndexOf(" ");
-  return (sp > max * 0.6 ? cut.slice(0, sp) : cut) + "…";
-}
-function summary(markdown) {
-  const lines = markdown.replace(/```[\s\S]*?(```|$)/g, " ").split("\n").map(
-    (l) => l.replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, "").replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim()
-  ).filter(Boolean);
-  const first2 = lines[0] ?? "";
-  const sentence = /^(.{20,}?[.!?])\s/.exec(first2 + " ")?.[1] ?? first2;
-  const rest = first2.length > sentence.length ? first2.slice(sentence.length).trim() : lines[1] ?? "";
-  return { title: clip(sentence, 140), detail: clip(rest, 160) };
-}
-
-// bot/inbox.ts
-var KEY2 = "inbox.v1";
-var INBOX_MAX = 64;
-var QUESTION_MAX = 300;
-var CONTEXT_MAX = 600;
-var OPTION_MAX = 40;
-var inbox = ui5.store({ items: [] });
-var inboxListeners = [];
-var changed2 = () => inboxListeners.forEach((f) => f());
-function loadInbox() {
-  inbox.items = (storage4.get(KEY2) ?? []).filter((i) => bots.has(i.bud)).slice(0, INBOX_MAX);
-}
-function put(items) {
-  inbox.items = items.slice(0, INBOX_MAX);
-  storage4.set(KEY2, inbox.items);
-  changed2();
-}
-var newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
-function ask(b, question, context, options) {
-  const q = question.trim();
-  if (!q) throw new BotError("Say what to ask: --question.", "missing");
-  if (q.length > QUESTION_MAX) throw new BotError(`A question of ${QUESTION_MAX} characters at most.`);
-  if (context.length > CONTEXT_MAX) throw new BotError(`Context of ${CONTEXT_MAX} characters at most.`);
-  const opts = options.map((o) => o.trim()).filter(Boolean);
-  if (opts.length === 1 || opts.length > 4) throw new BotError("Give two to four --option answers, or none.");
-  if (opts.some((o) => o.length > OPTION_MAX))
-    throw new BotError(`Keep each answer to ${OPTION_MAX} characters: a few words the user taps.`);
-  const item = {
-    id: newId(),
-    bud: b.id,
-    kind: "question",
-    title: q,
-    detail: context.trim(),
-    options: opts.length ? opts : void 0,
-    at: Date.now(),
-    read: false
-  };
-  put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
-  ui5.notify(`${b.name} asks: ${clip(q, 120)}`, {
-    title: "Buds",
-    href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox"
-  });
-  if (b.thread)
-    void call6("Items", { thread: b.thread, max: 1, lean: true }).then((r) => {
-      const last2 = r.items[r.items.length - 1];
-      if (last2) put(inbox.items.map((x) => x.id === item.id ? { ...x, after: last2.id } : x));
-    }).catch(() => {
-    });
-  return item;
-}
-function replied(b, markdown) {
-  const s2 = summary(markdown);
-  if (!s2.title) return;
-  const item = { id: newId(), bud: b.id, kind: "reply", title: s2.title, detail: s2.detail, at: Date.now(), read: false };
-  put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
-}
-function arrived(b, kind, source, text2) {
-  put([
-    {
-      id: newId(),
-      bud: b.id,
-      kind,
-      title: clip(text2, 140) || "(nothing but the mention)",
-      detail: "",
-      source,
-      at: Date.now(),
-      read: false
-    },
-    ...inbox.items
-  ]);
-}
-var answering = /* @__PURE__ */ new Map();
-function takeAnswering(thread) {
-  const a = answering.get(thread);
-  answering.delete(thread);
-  return a && Date.now() - a.at < 6e4 ? a.title : "";
-}
-var openQuestions = (bud) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
-async function answer(id, text2) {
-  const item = inbox.items.find((i) => i.id === id);
-  const b = item ? bots.get(item.bud) : void 0;
-  if (!item || !b) throw new BotError("That question is gone.", "not_found");
-  if (item.answer) throw new BotError("That's answered already.", "exists");
-  const said = text2.trim();
-  if (!said) throw new BotError("Say the answer.", "missing");
-  answering.set(b.thread, { title: item.title, at: Date.now() });
-  await call6("Tell", { thread: b.thread, text: said });
-  put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(said, 200), read: true } : i));
-}
-function markRead(ids) {
-  if (!inbox.items.some((i) => !i.read && (ids === "all" || ids.includes(i.id)))) return;
-  put(inbox.items.map((i) => ids === "all" || ids.includes(i.id) ? { ...i, read: true } : i));
-}
-function dismiss(id) {
-  put(inbox.items.filter((i) => i.id !== id));
-}
-function forgetBud(bud) {
-  if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
-}
-function settle(b, text2) {
-  const q = openQuestions(b.id)[0];
-  const said = text2.trim();
-  if (!q || !said) return;
-  put(inbox.items.map((i) => i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i));
-}
 
 // bot/schedules.ts
 import { call as call7, storage as storage5, ui as ui6 } from "swarm";
@@ -3077,7 +3242,7 @@ async function tick(now) {
   let moved = false;
   for (const w of list2) {
     if (w.paused) continue;
-    const date = due(w, now);
+    const date = due2(w, now);
     if (!date) continue;
     w.last = date;
     moved = true;
@@ -3208,16 +3373,22 @@ function statusLine(b, p) {
   const working = crewAtWork(b);
   if (working.length)
     return { text: working.length === 1 ? working[0].title : `${working.length} crew at work · ${working[0].title}`, tone: "accent" };
-  if (o && (o.status === "running" || o.status === "starting")) return { text: "Thinking", tone: "accent" };
+  const state = stateOf(b);
+  if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state], tone: "accent" };
+  if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
+    return {
+      text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
+      tone: "muted"
+    };
   const wake = nextWake(b.id);
   if (wake) return { text: wakeWords(wake), tone: "muted" };
   void p;
-  return { text: "Resting", tone: "muted" };
+  return { text: STATE_NAMES[state], tone: "muted" };
 }
 var line = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 function Face(props) {
   const mood = props.mood ?? "resting";
-  const pose = poseOf(mood);
+  const pose = props.state ?? poseOf(mood);
   const dim = mood === "resting" || mood === "new";
   return /* @__PURE__ */ jsx2(ui7.box, { style: { width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }, children: avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, void 0, false) });
 }
@@ -3237,7 +3408,16 @@ function pill(text2, tone, icon) {
     }
   );
 }
-function moodPill(m) {
+function moodPill(m, b) {
+  if (b && m !== "needs" && m !== "gone") {
+    const s2 = stateOf(b);
+    if (s2 === STATE.done || s2 === STATE.relieved || s2 === STATE.excited) return pill("Done", "green", "check");
+    if (s2 === STATE.curious) return pill("Watching its crew", "accent");
+    if (s2 === STATE.sleeping || s2 === STATE.idle) return pill(STATE_NAMES[s2], "muted", "moon");
+    if (s2 === STATE.error) return pill("Error", "red", "alert");
+    if (s2 === STATE.waiting) return pill("Needs you", "amber");
+    return pill(STATE_NAMES[s2], "accent");
+  }
   return m === "needs" ? pill("Needs you", "amber") : m === "working" ? pill("Working", "accent") : m === "gone" ? pill("Thread gone", "red") : m === "new" ? pill("Not started", "muted", "play") : pill("Resting", "muted", "moon");
 }
 function sectionHead(title, count2, end) {
@@ -3266,6 +3446,16 @@ function roster() {
 function profilesWithBots() {
   return read().profiles.map((p) => ({ p, b: bots.get(sid(p)) }));
 }
+function standingMark(tone) {
+  return /* @__PURE__ */ jsx2(ui7.box, { style: { width: 16, height: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 }, children: tone === "accent" ? /* @__PURE__ */ jsx2(ui7.spinner, { tone: "accent" }) : /* @__PURE__ */ jsx2(
+    ui7.icon,
+    {
+      icon: tone === "amber" ? "alert-circle" : tone === "red" ? "alert" : "check-circle",
+      size: "sm",
+      style: { color: tone === "amber" ? "amber" : tone === "red" ? "red" : "green" }
+    }
+  ) });
+}
 
 // seasonal.txt
 var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  }\n]\n';
@@ -3281,24 +3471,7 @@ var labels = {
   frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers"],
   extra: ["None", "Headphones", "Bow tie", "Beret", "Sprout", "Halo", "Ribbon", "Cap", "Beanie", "Flower", "Crown", "Scarf"]
 };
-var states = [
-  "Idle",
-  "Listening",
-  "Thinking",
-  "Done",
-  "Researching",
-  "Coding",
-  "Waiting",
-  "Sleeping",
-  "Reading",
-  "Testing",
-  "Error",
-  "Excited",
-  "Curious",
-  "Surprised",
-  "Relieved",
-  "Confused"
-];
+var states = STATE_NAMES;
 var cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
 var lookKeys = [.../* @__PURE__ */ new Set([...spec2.look, ...Object.keys(spec2.appearance)])];
 var editing = ui8.store(
@@ -3415,7 +3588,7 @@ function openStudio(t, id, keepDraft = false, tab = "Appearance") {
   });
   ui8.showOverlay("studio");
 }
-function registerStudio(changed3) {
+function registerStudio(changed4) {
   ui8.font({ family: "Studio Heading", src: "fonts/DejaVuSans-Bold.ttf" });
   ui8.overlay({
     id: "studio",
@@ -3424,10 +3597,10 @@ function registerStudio(changed3) {
     radius: 28,
     bare: true,
     onClose: () => closeStudio(true),
-    render: ({ args }) => editing.studioID ? customize(read(), editing.studioID, args.compact === "1", changed3) : null
+    render: ({ args }) => editing.studioID ? customize(read(), editing.studioID, args.compact === "1", changed4) : null
   });
 }
-function customize(t, id, compact, changed3) {
+function customize(t, id, compact, changed4) {
   const original = t.profiles.find((p2) => p2.id === id);
   if (!original) return page(/* @__PURE__ */ jsx3(ui8.text, { children: "This Bud is no longer in the team." }), compact);
   const e = editing.editor;
@@ -3438,7 +3611,7 @@ function customize(t, id, compact, changed3) {
     const saved = write({ revision: e.rev, profiles });
     closeStudio(false);
     ui8.hideOverlay("studio");
-    changed3(saved);
+    changed4(saved);
     e.id = "";
   }
   function save2() {
@@ -4620,7 +4793,7 @@ function mentioned(markdown) {
 }
 var cursor = null;
 var polling = false;
-var timer = null;
+var timer2 = null;
 async function fluxStatus() {
   try {
     const s2 = await rpc.call("flux", "status");
@@ -4679,8 +4852,8 @@ function fluxComment(c) {
   }
 }
 function schedule(ok) {
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => void pollFlux().then(schedule), ok ? FLUX_EVERY : FLUX_RETRY);
+  if (timer2) clearTimeout(timer2);
+  timer2 = setTimeout(() => void pollFlux().then(schedule), ok ? FLUX_EVERY : FLUX_RETRY);
 }
 function refreshFlux() {
   void pollFlux().then(schedule);
@@ -4756,6 +4929,7 @@ function json(b, full) {
     created: iso(b.created),
     updated: iso(b.updated),
     state: o ? standing(o).label : "",
+    doing: STATE_NAMES[stateOf(b)],
     crew: (crew.get(b.id) ?? []).map(memberJson),
     schedule: wakesOf(b.id).map((w) => ({ id: w.id, when: when(w), task: w.task, paused: !!w.paused })),
     questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, options: q.options ?? [] }))
@@ -4776,6 +4950,7 @@ function detail(b) {
   const lines = [
     `${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
     `Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
+    `Doing:    ${STATE_NAMES[stateOf(b)]}`,
     `Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`
   ];
   if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
@@ -5326,21 +5501,36 @@ function faceOf(b, then) {
   return next.png;
 }
 function lookStatus(b, mood = moodOf(b)) {
-  switch (mood) {
-    case "working": {
-      const open = crewOpen(b).length;
-      const left = crewAtWork(b).length;
-      return { text: open > 1 && left ? `Working · ${left} of ${open} left` : "Working", tone: "accent" };
-    }
-    case "needs": {
+  const state = stateOf(b);
+  const open = crewOpen(b).length;
+  const left = crewAtWork(b).length;
+  const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+  switch (state) {
+    case STATE.waiting: {
       const n = needsOf(b);
       return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
     }
-    case "gone":
-      return { text: "Its thread is gone", tone: "red" };
+    case STATE.error:
+      return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
+    case STATE.done:
+      return { text: "Done" + crewLeft, tone: "green" };
+    case STATE.relieved:
+      return { text: "Done, after a snag" + crewLeft, tone: "green" };
+    case STATE.excited:
+      return { text: "Its crew's work merged" + crewLeft, tone: "green" };
+    case STATE.confused:
+      return { text: "Hit a snag", tone: "amber" };
+    case STATE.surprised:
+      return { text: "Someone wrote to it", tone: "accent" };
+    case STATE.curious:
+      return { text: "Watching its crew" + crewLeft, tone: "accent" };
+    case STATE.idle:
+    case STATE.sleeping: {
+      const wake = nextWake(b.id);
+      return { text: STATE_NAMES[state] + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
+    }
   }
-  const wake = nextWake(b.id);
-  return { text: wake ? "Resting · " + wakeWords(wake).toLowerCase() : "Resting", tone: "muted" };
+  return { text: STATE_NAMES[state] + crewLeft, tone: "accent" };
 }
 function lookAbout(b) {
   const where = projectName(b.project);
@@ -5363,7 +5553,13 @@ function syncLooks(again) {
       tone: s2.tone,
       crew: "crew",
       panel: "bud",
-      panelIcon: "users"
+      panelIcon: "users",
+      // Its character, moving, in the state it's in (doing.ts): where the thread shows it.
+      face: ({ args }) => {
+        const now2 = bots.get(b.id);
+        const p = now2 && profileOf(now2);
+        return p ? /* @__PURE__ */ jsx4(Face, { p, size: Number(args?.size) || 30, state: stateOf(now2) }) : null;
+      }
     });
   }
   for (const t of drawn) if (!now.has(t)) ui10.look(t, null);
@@ -5464,7 +5660,8 @@ function navItems() {
       aside: p.role ? String(p.role) : void 0,
       detail: s2.text,
       dot: b ? lookStatus(b, mood).tone : void 0,
-      mark: portraitMark(p),
+      // A still of what it's doing (doing.ts), as its face in its thread moves.
+      mark: portraitMark(p, b ? stateOf(b) : 0),
       markSize: 32,
       minHeight: 48,
       initial: p.name.slice(0, 1)
@@ -5480,12 +5677,12 @@ function navItems() {
     items.push({ id, title, icon, path: id, badge: badge || void 0, bottom: true, minHeight: 33 });
   return items;
 }
-var last = "";
+var last2 = "";
 function syncNav() {
   const items = navItems();
   const key3 = JSON.stringify(items);
-  if (key3 !== last) {
-    last = key3;
+  if (key3 !== last2) {
+    last2 = key3;
     ui11.navItems(NAV, items);
   }
   const n = needsTotal();
@@ -5589,9 +5786,8 @@ function crewLines(b) {
   if (!list2.length) return null;
   return /* @__PURE__ */ jsx5(ui12.column, { gap: "s1", children: list2.map((m) => {
     const s2 = standing(m);
-    const done = s2.tone === "green" || s2.tone === "muted";
     return /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
-      s2.tone === "accent" ? /* @__PURE__ */ jsx5(ui12.spinner, { tone: "accent", style: { width: 13, height: 13 } }) : /* @__PURE__ */ jsx5(ui12.icon, { icon: done ? "check-circle" : "alert-circle", size: "sm", style: { color: done ? "green" : "amber" } }),
+      standingMark(s2.tone),
       /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: { ...line, flex: 1 }, children: m.title })
     ] }, m.id);
   }) });
@@ -5625,12 +5821,12 @@ function budCard(p, b, mood) {
       },
       children: [
         /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", style: { width: "100%" }, children: [
-          /* @__PURE__ */ jsx5(Face, { p, size: 52, mood }),
+          /* @__PURE__ */ jsx5(Face, { p, size: 52, mood, state: b ? stateOf(b) : void 0 }),
           /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
             /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 15, ...line }, children: p.name }),
             /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: p.role ? String(p.role) : b ? "" : "Not started" })
           ] }),
-          moodPill(mood)
+          moodPill(mood, b)
         ] }),
         /* @__PURE__ */ jsx5(ui12.text, { maxLines: 2, style: { lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }, children: b ? s2.tone === "muted" && b.area ? b.area : s2.text : "Give it an area to own and it starts its own thread." }),
         b ? crewOpen(b).length ? crewLines(b) : metaLine(b) : /* @__PURE__ */ jsx5(ui12.row, { style: { marginTop: "auto" }, children: accentAction("Start " + p.name, () => go("start/" + p.id, "Start " + p.name), false, "play") })
@@ -5656,7 +5852,7 @@ function budRow(p, b, mood) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx5(ui12.box, { style: { position: "relative" }, children: /* @__PURE__ */ jsx5(Face, { p, size: 48, mood, still: mood === "resting" || mood === "new" }) }),
+        /* @__PURE__ */ jsx5(ui12.box, { style: { position: "relative" }, children: /* @__PURE__ */ jsx5(Face, { p, size: 48, mood, state: b ? stateOf(b) : void 0, still: mood === "resting" || mood === "new" }) }),
         /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
           /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
             /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 17 }, children: p.name }),
@@ -5972,13 +6168,13 @@ function detail2(r, compact) {
 function filters(all, compact) {
   const n = all.filter((r) => r.needs).length;
   return /* @__PURE__ */ jsx6(ui13.row, { gap: "s2", style: { padding: compact ? "4 16 12" : "12 16", overflowX: "auto", borderBottom: "1px solid divider" }, children: ["All", "Needs you", "Done", "Mentions"].map((f) => {
-    const on3 = view.filter === f;
+    const on4 = view.filter === f;
     return /* @__PURE__ */ jsxs6(
       ui13.pressable,
       {
         label: f,
         role: "tab",
-        checked: on3,
+        checked: on4,
         onClick: () => view.filter = f,
         style: {
           flexDirection: "row",
@@ -5989,14 +6185,14 @@ function filters(all, compact) {
           paddingRight: compact ? 14 : 10,
           borderRadius: "button",
           borderWidth: 1,
-          borderColor: on3 ? "text" : "border",
-          backgroundColor: on3 ? "text" : "transparent",
+          borderColor: on4 ? "text" : "border",
+          backgroundColor: on4 ? "text" : "transparent",
           checked: { backgroundColor: "text" },
           flexShrink: 0
         },
         children: [
-          /* @__PURE__ */ jsx6(ui13.text, { size: compact ? "body" : "small", weight: on3 ? 600 : 450, style: { color: on3 ? "bg" : "text2" }, children: f }),
-          f === "Needs you" && n ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { color: on3 ? "bg" : "text3" }, children: String(n) }) : null
+          /* @__PURE__ */ jsx6(ui13.text, { size: compact ? "body" : "small", weight: on4 ? 600 : 450, style: { color: on4 ? "bg" : "text2" }, children: f }),
+          f === "Needs you" && n ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { color: on4 ? "bg" : "text3" }, children: String(n) }) : null
         ]
       },
       f
@@ -6214,13 +6410,7 @@ function aside(b, compact) {
 }
 function crewRow(m, compact) {
   const s2 = standing(m);
-  const icon = s2.tone === "accent" ? /* @__PURE__ */ jsx7(ui14.spinner, { tone: "accent", style: { width: 16, height: 16 } }) : /* @__PURE__ */ jsx7(
-    ui14.icon,
-    {
-      icon: s2.tone === "amber" ? "alert-circle" : s2.tone === "red" ? "alert" : "check-circle",
-      style: { color: s2.tone === "muted" ? "text3" : s2.tone }
-    }
-  );
+  const icon = standingMark(s2.tone);
   return /* @__PURE__ */ jsxs7(
     ui14.pressable,
     {
@@ -6453,19 +6643,19 @@ function header(b, p, compact) {
   const sub = b ? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ") : String(p.role || "Bud");
   if (compact)
     return /* @__PURE__ */ jsxs7(ui14.column, { style: { alignItems: "center", gap: 6, paddingTop: 8 }, children: [
-      /* @__PURE__ */ jsx7(Face, { p, size: 96, mood }),
+      /* @__PURE__ */ jsx7(Face, { p, size: 96, mood, state: b ? stateOf(b) : void 0 }),
       /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }, children: p.name }),
       /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: sub }),
       b ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", style: { color: s2.tone === "amber" ? "amber" : "text2", textAlign: "center" }, maxLines: 2, children: s2.text }) : null,
       b ? /* @__PURE__ */ jsx7(ui14.row, { style: { width: "100%", paddingTop: 8 }, children: accentAction("Open its thread", () => openBud(b), false, "message", true) }) : null
     ] });
   return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s5", children: [
-    /* @__PURE__ */ jsx7(Face, { p, size: 88, mood }),
+    /* @__PURE__ */ jsx7(Face, { p, size: 88, mood, state: b ? stateOf(b) : void 0 }),
     /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, gap: "s1", style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: p.name }),
       /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", children: [
         /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: sub }),
-        moodPill(mood)
+        moodPill(mood, b)
       ] }),
       b && s2.tone !== "muted" ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", style: { ...line, color: s2.tone === "amber" ? "amber" : "text2" }, children: s2.text }) : null
     ] }),
@@ -6480,13 +6670,13 @@ function tabs(b, compact) {
   const list2 = ["Drive", "Crew", "Schedule", "Settings"];
   if (compact)
     return /* @__PURE__ */ jsx7(ui14.row, { style: { padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover" }, children: list2.map((t) => {
-      const on3 = view2.tab === t;
+      const on4 = view2.tab === t;
       return /* @__PURE__ */ jsx7(
         ui14.pressable,
         {
           role: "tab",
           label: t,
-          checked: on3,
+          checked: on4,
           onClick: () => view2.tab = t,
           style: {
             flex: 1,
@@ -6494,22 +6684,22 @@ function tabs(b, compact) {
             alignItems: "center",
             justifyContent: "center",
             borderRadius: "button",
-            backgroundColor: on3 ? "bg" : "transparent",
+            backgroundColor: on4 ? "bg" : "transparent",
             checked: { backgroundColor: "bg" }
           },
-          children: /* @__PURE__ */ jsx7(ui14.text, { weight: on3 ? 600 : 450, style: { color: on3 ? "text" : "text2" }, children: t === "Crew" && n ? `Crew ${n}` : t })
+          children: /* @__PURE__ */ jsx7(ui14.text, { weight: on4 ? 600 : 450, style: { color: on4 ? "text" : "text2" }, children: t === "Crew" && n ? `Crew ${n}` : t })
         },
         t
       );
     }) });
   return /* @__PURE__ */ jsx7(ui14.row, { gap: "s1", style: { borderBottom: "1px solid divider" }, children: list2.map((t) => {
-    const on3 = view2.tab === t;
+    const on4 = view2.tab === t;
     return /* @__PURE__ */ jsxs7(
       ui14.pressable,
       {
         role: "tab",
         label: t,
-        checked: on3,
+        checked: on4,
         onClick: () => view2.tab = t,
         style: {
           flexDirection: "row",
@@ -6517,13 +6707,13 @@ function tabs(b, compact) {
           alignItems: "center",
           height: 38,
           padding: "0 10",
-          borderBottom: on3 ? "2px solid text" : "2px solid transparent",
+          borderBottom: on4 ? "2px solid text" : "2px solid transparent",
           marginBottom: -1,
           checked: { backgroundColor: "transparent" },
           hover: { backgroundColor: "hover" }
         },
         children: [
-          /* @__PURE__ */ jsx7(ui14.text, { weight: on3 ? 600 : 450, style: { color: on3 ? "text" : "text2" }, children: t }),
+          /* @__PURE__ */ jsx7(ui14.text, { weight: on4 ? 600 : 450, style: { color: on4 ? "text" : "text2" }, children: t }),
           t === "Crew" && n ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: String(n) }) : null
         ]
       },
@@ -6764,13 +6954,13 @@ function personas(f, compact) {
           ...TEMPLATES.map((t) => ({ id: t.id, title: t.role, sub: t.blurb, p: lookOf(t) })),
           { id: "own", title: "Your own", sub: "Start blank", p: void 0 }
         ].map((x) => {
-          const on3 = f.template === x.id;
+          const on4 = f.template === x.id;
           return /* @__PURE__ */ jsxs8(
             ui15.pressable,
             {
               label: x.title,
               role: "radio",
-              checked: on3,
+              checked: on4,
               onClick: () => edit(f, { ...persona2(x.id), look: x.id === "own" ? Math.floor(Math.random() * LOOKS.length) : persona2(x.id).look }),
               style: {
                 flexDirection: "column",
@@ -6782,8 +6972,8 @@ function personas(f, compact) {
                 minHeight: compact ? 96 : 92,
                 flexShrink: 0,
                 borderRadius: "card",
-                borderWidth: on3 ? 2 : 1,
-                borderColor: on3 ? "text" : "border",
+                borderWidth: on4 ? 2 : 1,
+                borderColor: on4 ? "text" : "border",
                 hover: { backgroundColor: "hover" },
                 transition: { duration: 120, colors: true }
               },
@@ -7067,14 +7257,14 @@ function memoryPage(compact) {
       /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", children: [
         /* @__PURE__ */ jsx9(ui16.text, { weight: 550, children: "Given to" }),
         /* @__PURE__ */ jsx9(ui16.row, { gap: "s2", wrap: true, children: t.profiles.map((p) => {
-          const on3 = cur.ids.includes(sid(p));
+          const on4 = cur.ids.includes(sid(p));
           return /* @__PURE__ */ jsxs9(
             ui16.pressable,
             {
               label: p.name,
               role: "checkbox",
-              checked: on3,
-              onClick: () => set({ ids: on3 ? cur.ids.filter((id) => id !== sid(p)) : [...cur.ids, sid(p)] }),
+              checked: on4,
+              onClick: () => set({ ids: on4 ? cur.ids.filter((id) => id !== sid(p)) : [...cur.ids, sid(p)] }),
               style: {
                 flexDirection: "row",
                 alignItems: "center",
@@ -7083,13 +7273,13 @@ function memoryPage(compact) {
                 minHeight: compact ? 44 : 38,
                 borderRadius: "button",
                 borderWidth: 1,
-                borderColor: on3 ? "accent" : "border",
-                backgroundColor: on3 ? "accentSoft" : "transparent"
+                borderColor: on4 ? "accent" : "border",
+                backgroundColor: on4 ? "accentSoft" : "transparent"
               },
               children: [
                 /* @__PURE__ */ jsx9(Face, { p, size: 30, mood: bots.has(sid(p)) ? "resting" : "new", still: true }),
-                /* @__PURE__ */ jsx9(ui16.text, { weight: on3 ? 600 : 450, children: p.name }),
-                on3 ? /* @__PURE__ */ jsx9(ui16.icon, { icon: "check", tone: "accent", size: "sm" }) : null
+                /* @__PURE__ */ jsx9(ui16.text, { weight: on4 ? 600 : 450, children: p.name }),
+                on4 ? /* @__PURE__ */ jsx9(ui16.icon, { icon: "check", tone: "accent", size: "sm" }) : null
               ]
             },
             sid(p)
@@ -7169,14 +7359,7 @@ function memberRow(m, compact = false) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx10(ui17.box, { style: { width: compact ? 24 : 18, alignItems: "center", flexShrink: 0 }, children: s2.tone === "accent" ? /* @__PURE__ */ jsx10(ui17.spinner, { tone: "accent", style: { width: compact ? 20 : 15, height: compact ? 20 : 15 } }) : /* @__PURE__ */ jsx10(
-          ui17.icon,
-          {
-            icon: s2.tone === "amber" ? "alert-circle" : s2.tone === "red" ? "alert" : "check-circle",
-            size: compact ? "md" : "sm",
-            style: { color: s2.tone === "muted" ? "green" : s2.tone }
-          }
-        ) }),
+        standingMark(s2.tone),
         /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, gap: 1 }, children: [
           /* @__PURE__ */ jsx10(ui17.text, { weight: 500, size: compact ? "md" : void 0, style: line, children: m.title }),
           small ? /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s1", style: { minWidth: 0 }, children: [
@@ -7238,7 +7421,7 @@ function budPanel(b, compact) {
     const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? `${working} at work` : ""].filter(Boolean).join(" · ");
     return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "4 16 24", gap: 0 }, children: [
       /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s4", style: { padding: "4 4 12" }, children: [
-        /* @__PURE__ */ jsx10(Face, { p, size: 56, mood: moodOf(b) }),
+        /* @__PURE__ */ jsx10(Face, { p, size: 56, mood: moodOf(b), state: stateOf(b) }),
         /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, gap: 2 }, children: [
           /* @__PURE__ */ jsx10(ui17.text, { weight: 600, style: { fontSize: 18, ...line }, children: `${b.name}'s crew` }),
           /* @__PURE__ */ jsx10(ui17.text, { size: "md", tone: "muted", style: line, children: counts })
@@ -7253,7 +7436,7 @@ function budPanel(b, compact) {
   }
   return /* @__PURE__ */ jsx10(ui17.scroll, { style: { flexGrow: 1 }, children: /* @__PURE__ */ jsxs10(ui17.column, { style: { paddingBottom: 16 }, children: [
     /* @__PURE__ */ jsxs10(ui17.column, { style: { alignItems: "center", gap: 6, padding: "22 20 18", borderBottom: "1px solid divider" }, children: [
-      /* @__PURE__ */ jsx10(Face, { p, size: 88, mood: moodOf(b) }),
+      /* @__PURE__ */ jsx10(Face, { p, size: 88, mood: moodOf(b), state: stateOf(b) }),
       /* @__PURE__ */ jsx10(ui17.text, { weight: 600, style: { fontSize: 17, marginTop: 4 }, children: b.name }),
       /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { textAlign: "center" }, maxLines: 2, children: owns })
     ] }),
@@ -7337,12 +7520,17 @@ function registerThread() {
             }
           );
         }
-        if (args?.compact !== "1") return null;
         const at = crewAtWork(b);
         if (!at.length) return null;
+        const shown = at.slice(0, args?.compact === "1" ? 1 : 3);
         return /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s2", style: { minWidth: 0, height: 24 }, children: [
-          /* @__PURE__ */ jsx10(ui17.spinner, { tone: "accent", style: { width: 14, height: 14 } }),
-          /* @__PURE__ */ jsx10(ui17.text, { tone: "muted", style: line, children: `Crew: ${at[0].title}${at.length > 1 ? ` and ${at.length - 1} more` : ""}` })
+          standingMark("accent"),
+          /* @__PURE__ */ jsx10(ui17.text, { tone: "muted", style: { flexShrink: 0 }, children: "Crew" }),
+          shown.map((m, i) => /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s2", style: { minWidth: 0, flexShrink: 1 }, children: [
+            i ? /* @__PURE__ */ jsx10(ui17.text, { tone: "muted", style: { flexShrink: 0 }, children: "·" }) : null,
+            /* @__PURE__ */ jsx10(ui17.link, { label: m.title, onClick: () => ui17.openThread(m.id), style: line })
+          ] }, m.id)),
+          at.length > shown.length ? /* @__PURE__ */ jsx10(ui17.text, { tone: "muted", style: { flexShrink: 0 }, children: `and ${at.length - shown.length} more` }) : null
         ] });
       }
       const boss = bossOf(thread);
@@ -7522,6 +7710,7 @@ function activate() {
     touched(thread);
     answered(thread, reason, said);
     const b = botOfThread(thread);
+    if (b) turnEnded(b, reason);
     if (b && reason === "end_turn" && said?.trim()) replied(b, said);
   });
   mentions.provide({
@@ -7538,7 +7727,7 @@ function activate() {
     }
   });
   http3.route("POST", hookPath, webhook, { auth: "none" });
-  on2("event", (e) => {
+  on3("event", (e) => {
     if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
     if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
   });
@@ -7552,11 +7741,14 @@ function activate() {
   };
   listeners.push(() => {
     for (const i of inbox.items) if (!bots.has(i.bud)) forgetBud(i.bud);
+    for (const p of read().profiles) if (!bots.has(String(p.id))) forgetDoing(String(p.id));
     for (const id of read().profiles.map((p) => String(p.id))) if (!bots.has(id)) forgetWakes(id);
     sync();
     refreshAll(400);
   });
   crewListeners.push(sync);
+  doingListeners.push(sync);
+  followDoing();
   inboxListeners.push(sync);
   wakeListeners.push(sync);
   follow();
