@@ -33,6 +33,68 @@ pub extern "C" fn render(len: usize, size: usize) -> usize {
     })
 }
 
+/// The whole character as one picture, for where only a picture goes (an
+/// Ember post's avatar): its layers, each an SVG of the same 310 frame,
+/// separated by a zero byte; the first, its body, shaded as `render` shades
+/// it, the rest (face, outfit) drawn over it as they are.
+#[no_mangle]
+pub extern "C" fn compose(len: usize, size: usize) -> usize {
+    if len > LIMIT || !(64..=384).contains(&size) {
+        return 0;
+    }
+    INPUT.with(|src| {
+        OUTPUT.with(|dest| {
+            let mut png = dest.borrow_mut();
+            png.clear();
+            if layered(&src.borrow()[..len], size, &mut png).is_some() {
+                png.len()
+            } else {
+                0
+            }
+        })
+    })
+}
+
+fn tree(svg: &[u8]) -> Option<usvg::Tree> {
+    usvg::Tree::from_str(std::str::from_utf8(svg).ok()?, &usvg::Options::default()).ok()
+}
+
+fn layered(input: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
+    let mut layers = input.split(|&b| b == 0).filter(|l| !l.is_empty());
+    let body = tree(layers.next()?)?;
+    let scale = n as f32 / 310.;
+    let at = tiny_skia::Transform::from_scale(scale, scale);
+    let mut pix = tiny_skia::Pixmap::new(n as u32, n as u32)?;
+    resvg::render(&body, at, &mut pix.as_mut());
+    // shade leaves straight alpha; what's drawn over it needs it premultiplied.
+    let mut data = pix.take();
+    shade(&mut data, n);
+    for p in data.chunks_exact_mut(4) {
+        let a = p[3] as u32;
+        for c in &mut p[..3] {
+            *c = (*c as u32 * a / 255) as u8;
+        }
+    }
+    let mut pix = tiny_skia::Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(n as u32, n as u32)?)?;
+    for layer in layers {
+        resvg::render(&tree(layer)?, at, &mut pix.as_mut());
+    }
+    let mut data = pix.take();
+    for p in data.chunks_exact_mut(4) {
+        let a = p[3] as u32;
+        if a > 0 {
+            for c in &mut p[..3] {
+                *c = (*c as u32 * 255 / a).min(255) as u8;
+            }
+        }
+    }
+    let mut encoder = png::Encoder::new(png, n as u32, n as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_compression(png::Compression::Fast);
+    encoder.write_header().ok()?.write_image_data(&data).ok()?;
+    Some(())
+}
+
 fn draw(svg: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
     let tree =
         usvg::Tree::from_str(std::str::from_utf8(svg).ok()?, &usvg::Options::default()).ok()?;
@@ -135,6 +197,29 @@ mod tests {
             reader.next_frame(&mut bytes).unwrap();
             assert_eq!(bytes[3], 0);
             assert_eq!(bytes[(64 * 128 + 64) * 4 + 3], 255);
+        });
+    }
+
+    #[test]
+    fn compose_draws_layers_over_the_shaded_body() {
+        let body = br#"<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310"><circle cx="155" cy="155" r="90" fill="red"/></svg>"#;
+        let eye = br#"<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310"><rect x="145" y="145" width="20" height="20" fill="blue"/></svg>"#;
+        let input = [&body[..], &[0], &eye[..]].concat();
+        INPUT.with(|v| v.borrow_mut()[..input.len()].copy_from_slice(&input));
+        assert_eq!(compose(input.len(), 63), 0);
+        assert!(compose(input.len(), 128) > 0);
+        OUTPUT.with(|v| {
+            let png = v.borrow();
+            let mut reader = png::Decoder::new(&png[..]).read_info().unwrap();
+            let mut bytes = vec![0; reader.output_buffer_size()];
+            reader.next_frame(&mut bytes).unwrap();
+            let px = |x: usize, y: usize| &bytes[(y * 128 + x) * 4..(y * 128 + x) * 4 + 4];
+            assert_eq!(px(0, 0)[3], 0);
+            // The eye, drawn as it is, over the body.
+            assert_eq!(px(64, 64), &[0, 0, 255, 255]);
+            // The body, shaded: red, never the eye's blue.
+            let b = px(64, 40);
+            assert!(b[0] > b[2] && b[3] == 255);
         });
     }
 }
