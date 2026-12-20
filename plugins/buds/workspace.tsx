@@ -102,16 +102,30 @@ export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 		result.push({ id, title, icon, path: id, section: "Workspace" });
 	return result;
 }
+// The project a window chose and whether its own action is under way: each
+// window's own (window), so a project chosen on a desktop isn't the phone's.
+const chosen = ui.store({ project: "", pending: false }, { window: true });
 export const session = {
-	project: "",
 	projects: [] as Awaited<ReturnType<typeof directory>>["projects"],
 	providers: [] as Awaited<ReturnType<typeof directory>>["providers"],
-	pending: false,
+	// The window's project: the one it chose while Swarm has it, else the first.
+	get project() {
+		const id = chosen.project;
+		return this.projects.some((p) => p.id === id) ? id : this.projects[0]?.id || "";
+	},
+	set project(id: string) {
+		chosen.project = id;
+	},
+	get pending() {
+		return chosen.pending;
+	},
+	set pending(v: boolean) {
+		chosen.pending = v;
+	},
 };
 export async function refreshDirectory() {
 	const { projects, providers } = await directory();
 	Object.assign(session, { projects, providers });
-	if (!projects.some((p) => p.id === session.project)) session.project = projects[0]?.id || "";
 	ui.update();
 }
 export const projectPicker = () =>
@@ -122,7 +136,7 @@ export const projectPicker = () =>
 			options={session.projects.map((p) => ({ value: p.id, label: p.name }))}
 			onChange={(v) => {
 				session.project = v;
-				checkout = undefined;
+				checkout.value = undefined;
 			}}
 		/>
 	) : (
@@ -143,8 +157,10 @@ export async function run(fn: () => Promise<unknown>) {
 		ui.update();
 	}
 }
-let checkout: boolean | undefined;
-const draft = {
+// The request as it's written, and where it's checked out: each window's
+// own (window), so one written on a desktop isn't on the phone.
+const checkout = ui.state<boolean | undefined>(undefined, { window: true });
+const draft = ui.store({
 	task: "",
 	ids: [] as string[],
 	focus: [] as string[],
@@ -154,7 +170,7 @@ const draft = {
 	auto: false,
 	project: "",
 	revision: 0,
-};
+}, { window: true, shallow: true });
 const starters = [
 	[
 		"Prepare release notes",
@@ -188,7 +204,7 @@ function selectRoles(t: Team, roles: string[]) {
 	return [...new Set(ids.length ? ids : [sid(leadOf(t))])];
 }
 export function compose(ids: string[], task = "") {
-	checkout = undefined;
+	checkout.value = undefined;
 	draft.ids = ids;
 	draft.task = task;
 	go("new", "New request");
@@ -261,7 +277,7 @@ export function home(t: Team, compact: boolean) {
 		else if (picked.length < 4) draft.ids = [...explicit, id];
 		else ui.toast("Choose up to four Buds.");
 	};
-	const submit = () => prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout);
+	const submit = () => prepare(t, recipients(mentions(draft.task, all)), draft.task, undefined, session.project, checkout.value);
 	return page(
 		<>
 			<ui.column
@@ -349,23 +365,23 @@ export function home(t: Team, compact: boolean) {
 							<ui.item
 								label="Automatic"
 								detail="Separate worktrees for a group"
-								checked={checkout === undefined}
+								checked={checkout.value === undefined}
 								onClick={() => {
-									checkout = undefined;
+									checkout.value = undefined;
 								}}
 							/>
 							<ui.item
 								label="New worktree per Bud"
-								checked={checkout === true}
+								checked={checkout.value === true}
 								onClick={() => {
-									checkout = true;
+									checkout.value = true;
 								}}
 							/>
 							<ui.item
 								label="Current checkout"
-								checked={checkout === false}
+								checked={checkout.value === false}
 								onClick={() => {
-									checkout = false;
+									checkout.value = false;
 								}}
 							/>
 						</ui.menu>
@@ -425,7 +441,7 @@ export function assignment(t: Team) {
 					});
 			draft.ids = [];
 			draft.task = "";
-			checkout = undefined;
+			checkout.value = undefined;
 			started(result);
 		});
 	return page(

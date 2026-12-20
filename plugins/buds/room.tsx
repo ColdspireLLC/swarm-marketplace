@@ -34,39 +34,51 @@ function open(id: string) {
 	};
 }
 type Room = ReturnType<typeof open>;
-let current: Room | undefined,
-	pulse = 0;
-const drafts = new Map<string, { text: string; target: string }>();
-export function leave() {
-	if (current?.text) {
-		if (drafts.size >= 8) drafts.delete(drafts.keys().next().value!);
-		drafts.set(current.id, { text: current.text, target: current.target });
+// The conversation a window shows, and what was typed in the few it left,
+// by id: each window's own (window), so one open on a desktop isn't on the
+// phone, nor what's typed there. Changed in place: a render that opens one
+// for no window, before Swarm renders the page for each, opens no window's.
+const looking = ui.store({ rooms: new Map<string, Room>() }, { window: true, shallow: true });
+// The conversations the windows show, the last few, for the events that
+// change them: every window's, as events come for none.
+const showing = new Set<Room>(),
+	due = new Set<Room>();
+let pulse = 0;
+// Leaves the conversations the window shows but id: what's typed in one
+// stays, for the last few, and the rest of what it read goes.
+export function leave(id?: string) {
+	const rooms = looking.rooms;
+	for (const [k, s] of rooms) {
+		if (k === id || !showing.delete(s)) continue;
+		if (s.text) rooms.set(k, Object.assign(open(k), { text: s.text, target: s.target }));
+		else rooms.delete(k);
 	}
-	current = undefined;
 }
-// Events only invalidate the selected conversation. Read its bounded pages
-// from a visible render, coalescing bursts and discarding obsolete results.
-export function invalidate(thread?: string) {
-	if (!current || pulse) return;
-	if (thread && !current.data?.rows.some((r) => r.thread === thread) && thread !== current.id) return;
-	if (!thread && current.data) {
-		const jobs = history().filter((j) => (j.group || j.thread) === current?.id);
+// Whether an event of thread (none: the jobs changed) changes what s shows.
+function touches(s: Room, thread?: string) {
+	if (thread && !s.data?.rows.some((r) => r.thread === thread) && thread !== s.id) return false;
+	if (!thread && s.data) {
+		const jobs = history().filter((j) => (j.group || j.thread) === s.id);
 		if (
-			jobs.length === current.data.rows.length &&
+			jobs.length === s.data.rows.length &&
 			jobs.every((j) =>
-				current?.data?.rows.some(
-					(r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud,
-				),
+				s.data?.rows.some((r) => r.thread === j.thread && j.updated === r.updated && j.stage === r.stage && j.bud === r.bud),
 			)
 		)
-			return;
+			return false;
 	}
+	return true;
+}
+// Events only invalidate the conversations shown. Read their bounded pages
+// from a visible render, coalescing bursts and discarding obsolete results.
+export function invalidate(thread?: string) {
+	for (const s of showing) if (!due.has(s) && touches(s, thread)) due.add(s);
+	if (pulse || !due.size) return;
 	pulse = setTimeout(() => {
 		pulse = 0;
-		if (current) {
-			current.dirty = true;
-			ui.update();
-		}
+		for (const s of due) s.dirty = true;
+		due.clear();
+		ui.update();
 	}, 350);
 }
 async function load(s: Room) {
@@ -95,7 +107,7 @@ async function load(s: Room) {
 		s.error = String(e);
 	} finally {
 		s.loading = false;
-		if (s === current) ui.update();
+		if (showing.has(s)) ui.update();
 	}
 }
 function prose(s: Room, key: string, text: string) {
@@ -268,12 +280,16 @@ function draftView(s: Room, t: Team, rows: Row[]) {
 	);
 }
 export function room(id: string, t: Team, compact: boolean): Child {
-	if (current?.id !== id) {
-		leave();
-		current = Object.assign(open(id), drafts.get(id));
-		drafts.delete(id);
-	}
-	const s = current;
+	leave(id);
+	const rooms = looking.rooms;
+	const s = rooms.get(id) ?? open(id);
+	rooms.delete(id);
+	rooms.set(id, s);
+	while (rooms.size > 9) rooms.delete(rooms.keys().next().value!);
+	// Shown, the latest last: what events change, they mark to read again.
+	showing.delete(s);
+	showing.add(s);
+	while (showing.size > 8) showing.delete(showing.values().next().value!);
 	if (s.dirty && !s.loading) void load(s);
 	if (s.error)
 		return page(

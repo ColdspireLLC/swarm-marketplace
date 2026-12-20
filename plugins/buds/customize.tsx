@@ -33,7 +33,11 @@ const states = [
 	"Confused",
 ];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
-const editor = {
+// The Bud being changed, as it's changed: each window's own (window), so
+// one changed on a desktop isn't on the phone. One object (e) changed in
+// place: a render that starts it for no window, before Swarm renders the
+// page for each, starts no window's.
+const editing = ui.store({ e: {
 	id: "",
 	pages: {} as Record<string, number>,
 	hex: {} as Record<string, string>,
@@ -47,7 +51,7 @@ const editor = {
 	lookTitle: "",
 	undo: [] as Profile[],
 	redo: [] as Profile[],
-};
+} }, { window: true, shallow: true });
 const copy = <T,>(p: T): T => JSON.parse(JSON.stringify(p));
 
 const outfits = (
@@ -120,7 +124,7 @@ function initial(p?: Profile) {
 	return { ...spec.appearance, ...spec.extras, ...data } as Profile;
 }
 function init(t: Team, p?: Profile) {
-	Object.assign(editor, {
+	Object.assign(editing.e, {
 		id: p ? sid(p) : "add",
 		p: initial(p),
 		rev: t.revision,
@@ -138,7 +142,7 @@ function init(t: Team, p?: Profile) {
 export function customize(t: Team, id: string, compact: boolean, changed: (t: Team) => void) {
 	const original = t.profiles.find((p) => p.id === id);
 	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>);
-	const e = editor;
+	const e = editing.e;
 	if (e.id !== id || !e.p) init(t, original);
 	const p = e.p!;
 	const mode =

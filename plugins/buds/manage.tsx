@@ -8,16 +8,28 @@ import { avatar, enhancedUI } from "./avatar";
 import { customize } from "./customize";
 import { page, heading, entry, go, session, refreshDirectory, projectPicker, options, sid, panel, run, label } from "./workspace";
 
-let notes: ReturnType<typeof shared> | undefined,
-	task = "",
-	member = "",
-	backup = "",
-	search = "",
-	status = "All",
-	first = "",
-	second = "",
-	playing = true;
+// What's typed and chosen in these pages: each window's own (window), so
+// what's typed on a desktop isn't on the phone. One object (f) changed in
+// place: a render that fills it in for no window, before Swarm renders the
+// page for each, fills in no window's.
+const typed = ui.store(
+	{
+		f: {
+			notes: undefined as ReturnType<typeof shared> | undefined,
+			task: "",
+			member: "",
+			backup: "",
+			search: "",
+			status: "All",
+			first: "",
+			second: "",
+			playing: true,
+		},
+	},
+	{ window: true, shallow: true },
+);
 export function manage(view: string, id: string, t: Team, compact: boolean, changed: (t: Team) => void) {
+	const f = typed.f;
 	const all = t.profiles;
 	const open = (id: string) => go("bud/" + id, all.find((p) => p.id === id)?.name);
 	switch (view) {
@@ -83,8 +95,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 				</>,
 			);
 		case "play": {
-			const a = all.find((p) => p.id === first) || all[0],
-				b = all.find((p) => p.id === second && p !== a) || all.find((p) => p !== a);
+			const a = all.find((p) => p.id === f.first) || all[0],
+				b = all.find((p) => p.id === f.second && p !== a) || all.find((p) => p !== a);
 			if (!b) return page(entry("Add another Bud", "Choose a partner for catch.", () => go("add")));
 			return page(
 				<>
@@ -92,10 +104,10 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						"Play together",
 						<ui.button
 							onClick={() => {
-								playing = !playing;
+								f.playing = !f.playing;
 							}}
 						>
-							{playing ? "Pause" : "Play"}
+							{f.playing ? "Pause" : "Play"}
 						</ui.button>,
 					)}
 					<ui.row gap="s4" justify="center">
@@ -104,7 +116,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							options={options(all)}
 							value={sid(a)}
 							onChange={(v) => {
-								first = v;
+								f.first = v;
 							}}
 						/>
 						<ui.select
@@ -112,19 +124,19 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							value={sid(b)}
 							options={options(all.filter((p) => p !== a))}
 							onChange={(v) => {
-								second = v;
+								f.second = v;
 							}}
 						/>
 					</ui.row>
 					<ui.row justify="center" align="center" style={{ paddingTop: 95 }}>
-						{avatar(a, compact ? 110 : 185, 3, playing)}
+						{avatar(a, compact ? 110 : 185, 3, f.playing)}
 						<ui.box
 							style={{
 								backgroundColor: "accent",
 								width: 22,
 								height: 22,
 								borderRadius: "full",
-								animation: playing
+								animation: f.playing
 									? {
 											keyframes: {
 												from: { transform: "translate(-48px,0px)" },
@@ -139,14 +151,14 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 									: undefined,
 							}}
 						/>
-						{avatar(b, compact ? 110 : 185, 11, playing)}
+						{avatar(b, compact ? 110 : 185, 11, f.playing)}
 					</ui.row>
 				</>,
 			);
 		}
 		case "memory": {
-			if (notes?.project !== session.project) notes = shared(session.project);
-			const d = notes;
+			if (f.notes?.project !== session.project) f.notes = shared(session.project);
+			const d = f.notes;
 			return page(
 				<>
 					{heading("Team memory", projectPicker())}
@@ -186,7 +198,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							onClick={() =>
 								run(async () => {
 									await updateNotes(read(), { ...d });
-									notes = undefined;
+									f.notes = undefined;
 									ui.toast("Team memory saved");
 								})
 							}
@@ -196,7 +208,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						<ui.button
 							kind="ghost"
 							onClick={() => {
-								notes = undefined;
+								f.notes = undefined;
 							}}
 						>
 							Reload
@@ -207,11 +219,11 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 			);
 		}
 		case "routines": {
-			const bud = all.find((p) => p.id === member) || all[0];
+			const bud = all.find((p) => p.id === f.member) || all[0];
 			const schedule = () =>
 				run(async () => {
 					const project = session.project,
-						value = task.trim();
+						value = f.task.trim();
 					if (!value || value.length > 2000 || !project) throw Error("Choose a project and a task of up to 2,000 characters.");
 					if (
 						!(await ui.confirm({
@@ -228,7 +240,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						return;
 					if (!(await call("Projects", {})).some((p) => p.id === project && !p.chats)) throw Error("Choose a project.");
 					routine(bud, project, value);
-					task = "";
+					f.task = "";
 				});
 			return page(
 				<>
@@ -260,7 +272,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								options={options(all)}
 								value={sid(bud)}
 								onChange={(v) => {
-									member = v;
+									f.member = v;
 								}}
 							/>
 						</ui.row>
@@ -273,12 +285,12 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							</ui.button>
 						</ui.row>
 						<ui.field
-							value={task}
+							value={f.task}
 							multiline
 							placeholder="What should this Bud do?"
 							style={{ height: 94 }}
 							onChange={(v) => {
-								task = v;
+								f.task = v;
 							}}
 						/>
 						<ui.button kind="primary" disabled={bud.checkin === "Off" || session.pending} onClick={schedule}>
@@ -361,10 +373,10 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					<ui.divider />
 					<ui.field
 						multiline
-						value={backup}
+						value={f.backup}
 						placeholder="Paste a trusted Buds backup"
 						onChange={(v) => {
-							backup = v;
+							f.backup = v;
 						}}
 						style={{ height: 172 }}
 					/>
@@ -372,8 +384,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						kind="secondary"
 						onClick={() =>
 							run(async () => {
-								if (backup.length > 500000) throw Error("This backup is too large.");
-								const profiles: Team["profiles"] = JSON.parse(backup).profiles;
+								if (f.backup.length > 500000) throw Error("This backup is too large.");
+								const profiles: Team["profiles"] = JSON.parse(f.backup).profiles;
 								validate(profiles);
 								const ids = new Map(profiles.map((p, i) => [p.id, "restore-" + (t.revision + 1) + "-" + i]));
 								const next = profiles.map((p, i) => ({
@@ -394,7 +406,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								)
 									return;
 								changed(write({ revision: t.revision, profiles: next }));
-								backup = "";
+								f.backup = "";
 								go("team");
 							})
 						}
@@ -408,11 +420,11 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 		case "activity": {
 			const matches = history().filter(
 				(r) =>
-					(label(r) + " " + r.label + " " + r.focus).toLowerCase().includes(search.toLowerCase()) &&
-					(status === "All" ||
-						(status === "Needs you"
+					(label(r) + " " + r.label + " " + r.focus).toLowerCase().includes(f.search.toLowerCase()) &&
+					(f.status === "All" ||
+						(f.status === "Needs you"
 							? [6, 10].includes(r.mode)
-							: status === "Done"
+							: f.status === "Done"
 								? r.mode === 3
 								: [2, 4, 5, 8, 9].includes(r.mode))),
 			);
@@ -422,18 +434,18 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						"Activity",
 						<ui.select
 							label="Filter"
-							value={status}
+							value={f.status}
 							options={["All", "Working", "Needs you", "Done"].map((value) => ({ value, label: value }))}
 							onChange={(v) => {
-								status = v;
+								f.status = v;
 							}}
 						/>,
 					)}
 					<ui.search
 						placeholder="Search recent work"
-						value={search}
+						value={f.search}
 						onChange={(v) => {
-							search = v;
+							f.search = v;
 						}}
 					/>
 					{!matches.length ? <ui.text tone="muted">No matching work yet.</ui.text> : null}
