@@ -21,11 +21,14 @@ import { tell, USER } from "./bots";
 import { bots, find, profileOf, type Bot } from "./store";
 import { arrived } from "./inbox";
 import { mark } from "../avatar";
+import { lookKey, portraitPng } from "../portrait";
 
 export type Service = "flux" | "ember";
 export const SERVICES: Service[] = ["flux", "ember"];
 /** Ember's public route: Flux needs none. */
 export const EMBER_PATH = "/ember";
+/** Where Ember fetches a Bud's character from, as a PNG (it takes no SVG): public with Ember's own address. */
+export const AVATAR_PATH = "/avatar";
 export const SERVICE_NAMES: { [s in Service]: string } = { flux: "Flux", ember: "Ember" };
 
 /** Where a request came from, for its answer to go back to. */
@@ -148,15 +151,50 @@ async function ember(req: HTTPRequest) {
 	return reply(204);
 }
 
+function hashOf(s: string): string {
+	let h = 5381;
+	for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+	return (h >>> 0).toString(36);
+}
+
+/** A Bud's character as a PNG: what Ember shows beside its posts. */
+async function avatarRoute(req: HTTPRequest) {
+	const b = bots.get(/(?:^|[?&])bud=([\w-]+)/.exec(req.query)?.[1] ?? "");
+	const p = b && profileOf(b);
+	if (!b || !p) return { status: 404, body: "no such Bud" };
+	try {
+		const png = await portraitPng(p);
+		return { status: 200, headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" }, bodyBase64: png.toBase64() };
+	} catch {
+		return { status: 503, body: "characters can't be drawn" };
+	}
+}
+
+/** The address Ember fetches b's character at, its look in it so that a new look is fetched anew; undefined without a public address. */
+let avatarBase: Promise<string | null> | null = null;
+async function avatarUrl(b: Bot): Promise<string | undefined> {
+	const p = profileOf(b);
+	if (!p) return undefined;
+	avatarBase ??= http.publicUrl(AVATAR_PATH).catch(() => null);
+	const base = await avatarBase;
+	if (!base) {
+		avatarBase = null; // asked again next time: the relay may be back
+		return undefined;
+	}
+	return `${base}?bud=${encodeURIComponent(b.id)}&v=${hashOf(lookKey(p))}`;
+}
+
 /** Posts in Ember's channel as bot b, with its name and avatar, a reply to message where one is given; its key names the bot, for replies to it. */
 async function emberPost(b: Bot | undefined, content: string, replyTo?: string) {
 	const url = text("emberWebhook");
+	const avatar = b ? await avatarUrl(b) : undefined;
 	const r = await fetch(url + (url.includes("?") ? "&" : "?") + "wait=true", {
 		method: "POST",
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({
 			content: content.slice(0, 4000),
 			username: b ? b.name.slice(0, 80) : undefined,
+			avatar_url: avatar,
 			key: b ? keyOf(b) : undefined,
 			reply_to: replyTo,
 			allowed_mentions: { parse: [] },
@@ -332,4 +370,5 @@ export async function emberAddress(): Promise<string | null> {
 
 export function registerConnectors() {
 	http.route("POST", EMBER_PATH, ember, { auth: "none" });
+	http.route("GET", AVATAR_PATH, avatarRoute, { auth: "none" });
 }

@@ -56,7 +56,7 @@ const draft = ui.store<Form>(
 function persona(id: string): Pick<Form, "template" | "name" | "role" | "area" | "look"> {
 	const t = template(id);
 	const taken = t && [...bots.values()].some((b) => b.name.toLowerCase() === t.name.toLowerCase());
-	return { template: id, name: t && !taken ? t.name : "", role: t?.role ?? "", area: t?.area ?? "", look: t ? t.look : 0 };
+	return { template: id, name: t && !taken ? t.name : "", role: t?.role ?? "", area: t?.area ?? "", look: t ? t.look : -1 };
 }
 
 /** What the form shows for key: the window's draft once the user changed it, else the defaults. */
@@ -275,8 +275,13 @@ function create(f: Form, thread: string, compact: boolean) {
 	});
 }
 
+/** Opens the form for making a thread a Bud, named as the thread is: from its menu, the user's click. */
+export function startPromote(thread: string, title: string) {
+	Object.assign(draft, formOf(thread + "|", "own"), { name: title.trim().slice(0, 28) });
+}
+
 export function newBud(compact: boolean, start?: string, thread = ""): Child {
-	const f = formOf(thread + "|" + (start ?? ""), start || TEMPLATES[0]!.id);
+	const f = formOf(thread + "|" + (start ?? ""), start || (thread ? "own" : TEMPLATES[0]!.id));
 	const set = (patch: Partial<Form>) => edit(f, patch);
 	const project = f.project || session.project;
 	const err = nameError(f);
@@ -290,18 +295,22 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	);
 	const footer = (
 		<ui.row gap="s2" align="center" wrap style={{ borderTop: compact ? undefined : "1px solid divider", paddingTop: compact ? 0 : 16 }}>
-			<ui.select
-				label="Agent"
-				value={f.provider}
-				options={[{ value: "", label: "Default agent" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
-				onChange={(v) => set({ provider: v })}
-			/>
-			<ui.select
-				label="What it may do"
-				value={f.approval}
-				options={APPROVALS.filter((a) => a !== "all").map((a) => ({ value: a, label: APPROVAL_NAMES[a]! }))}
-				onChange={(v) => set({ approval: v })}
-			/>
+			{thread ? null : (
+				<>
+					<ui.select
+						label="Agent"
+						value={f.provider}
+						options={[{ value: "", label: "Default agent" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
+						onChange={(v) => set({ provider: v })}
+					/>
+					<ui.select
+						label="What it may do"
+						value={f.approval}
+						options={APPROVALS.filter((a) => a !== "all").map((a) => ({ value: a, label: APPROVAL_NAMES[a]! }))}
+						onChange={(v) => set({ approval: v })}
+					/>
+				</>
+			)}
 			<ui.spacer />
 			{compact ? null : (
 				<>
@@ -364,6 +373,7 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					style={{ height: compact ? 120 : 76 }}
 				/>
 			</ui.column>
+
 			<ui.column gap="s2">
 				<ui.row gap="s2" align="center">
 					<ui.text weight={550}>Ways in</ui.text>

@@ -53,7 +53,7 @@ at once, in its own worktree, told what it owns (`--owns`, or its
 persona's). Made from a thread, it's that thread's project's, and may do
 no more without asking than you may (`--approval` lowers it). A Bud, or a
 thread on a Bud's crew, can't make Buds. Starting a Bud that has no
-thread, giving a Bud one of the user's threads (`adopt`), its name and
+thread, making a Bud of one of the user's threads (`promote`), giving a Bud one of the user's threads (`adopt`), its name and
 role (`profile`), its look, its webhook, and ending it (`demote`,
 `delete`) are the user's, on its page.
 

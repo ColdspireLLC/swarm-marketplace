@@ -41,6 +41,11 @@ function picture(p: Profile, mode: number, split: boolean | "motion" | "activity
 	}
 	return layers;
 }
+/** The character at rest as SVG layers of one frame, its body first: what portrait.ts draws as one picture. */
+export function layersOf(p: Profile): string[] {
+	const layers = picture(p, 0, true).map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))] as const);
+	return [...layers.filter(([part]) => part === "material"), ...layers.filter(([part]) => part !== "material")].map(([, svg]) => svg);
+}
 // Match the actual rendered geometry. A saved look can use the same
 // silhouette as a preset while changing its expression or accessories.
 const tiles = new Map((JSON.parse(presets) as Profile[]).map((p) => [p.shape, p]));

@@ -1,5 +1,5 @@
 import { ui, type Child, type Style } from "swarm";
-import { templates, duplicate, without, read, write, type Team, type Profile } from "./team";
+import { templates, read, write, type Team, type Profile } from "./team";
 import { enhancedUI, avatar, thumbnail } from "./avatar";
 import { page, run, sid, accentAction, session } from "./ui/parts";
 import rules from "./rules.txt";
@@ -105,10 +105,10 @@ function initial(p?: Profile) {
 	if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
 	return q;
 }
-function init(t: Team, p?: Profile, template?: Profile) {
+function init(t: Team, p?: Profile) {
 	Object.assign(editing.editor, {
-		id: p ? sid(p) : "add" + (template?.name || ""),
-		p: initial(p || template),
+		id: p ? sid(p) : "",
+		p: initial(p),
 		rev: t.revision,
 		pages: {},
 		hex: {},
@@ -161,23 +161,14 @@ export function registerStudio(changed: (t: Team) => void) {
 		radius: 28,
 		bare: true,
 		onClose: () => closeStudio(true),
-		render: ({ args }) =>
-			editing.studioID ? customize(read(), editing.studioID, args.compact === "1", changed, undefined, "studio") : null,
+		render: ({ args }) => (editing.studioID ? customize(read(), editing.studioID, args.compact === "1", changed) : null),
 	});
 }
-export function customize(
-	t: Team,
-	id: string,
-	compact: boolean,
-	changed: (t: Team) => void,
-	template?: Profile,
-	surface: "studio" | "profile" | "header" = "profile",
-) {
-	const studio = surface === "studio";
+/** The studio: a Bud's look, profile, behaviour and motion, as an overlay over the page it was opened from. */
+export function customize(t: Team, id: string, compact: boolean, changed: (t: Team) => void) {
 	const original = t.profiles.find((p) => p.id === id);
-	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>, compact);
+	if (!original) return page(<ui.text>This Bud is no longer in the team.</ui.text>, compact);
 	const e = editing.editor;
-	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
 	const interval = ui.format >= 40 ? Math.round(2000 / Number(p.speed || 1)) : 2000;
 	const mode =
@@ -186,16 +177,14 @@ export function customize(
 			: e.mode;
 	function commit(profiles: Profile[]) {
 		const saved = write({ revision: e.rev, profiles });
-		if (studio) {
-			closeStudio(false);
-			ui.hideOverlay("studio");
-		}
+		closeStudio(false);
+		ui.hideOverlay("studio");
 		changed(saved);
 		e.id = "";
 	}
 	function save() {
 		return run(async () => {
-			if (studio && editing.embedded) {
+			if (editing.embedded) {
 				closeStudio(false);
 				ui.hideOverlay("studio");
 				ui.update();
@@ -207,7 +196,7 @@ export function customize(
 				throw Error("Choose a name first.");
 			}
 			p.name = p.name.trim();
-			commit(original ? t.profiles.map((q) => (q.id === id ? p : q)) : [...t.profiles, p]);
+			commit(t.profiles.map((q) => (q.id === id ? p : q)));
 		});
 	}
 	const input = (k: string, title: string, multi = false) => (
@@ -217,40 +206,23 @@ export function customize(
 				value={String(p[k] ?? "")}
 				multiline={multi}
 				placeholder={title}
-				style={
-					studio
-						? multi
-							? { height: 98 }
-							: undefined
-						: { height: multi ? 102 : 39, borderWidth: 1, borderColor: "border", borderRadius: "control", backgroundColor: "raised" }
-				}
+				style={multi ? { height: 98 } : undefined}
 				onChange={(v) => {
 					p[k] = v.slice(0, spec.text[k] || 5);
 				}}
 			/>
 		</ui.column>
 	);
-	const toggle = (k: string, title: string) =>
-		!studio ? (
-			<ui.row align="center" style={{ minHeight: 24 }}>
-				<ui.checkbox
-					label={title}
-					checked={!!p[k]}
-					onChange={(v) => {
-						p[k] = v;
-					}}
-				/>
-			</ui.row>
-		) : (
-			<ui.toggle
-				key={k}
-				label={title}
-				checked={!!p[k]}
-				onChange={(v) => {
-					p[k] = v;
-				}}
-			/>
-		);
+	const toggle = (k: string, title: string) => (
+		<ui.toggle
+			key={k}
+			label={title}
+			checked={!!p[k]}
+			onChange={(v) => {
+				p[k] = v;
+			}}
+		/>
+	);
 	function record() {
 		e.hex = {};
 		e.undo = [...e.undo.slice(-15), lookOf(p)];
@@ -915,7 +887,7 @@ export function customize(
 						{input("name", "Name")}
 						{input("role", "Role")}
 						{input("instructions", "Instructions", true)}
-						<ui.button kind="secondary" onClick={() => init(t, original, template)}>
+						<ui.button kind="secondary" onClick={() => init(t, original)}>
 							Reset changes
 						</ui.button>
 					</>
@@ -1145,7 +1117,7 @@ export function customize(
 				<ui.spacer />
 				{gallery ? <ui.iconButton label="Bud settings" icon="settings" onClick={() => openTab("Profile")} /> : null}
 			</ui.row>
-			{e.rev !== t.revision ? <ui.button onClick={() => init(t, original, template)}>Reload changed profile</ui.button> : null}
+			{e.rev !== t.revision ? <ui.button onClick={() => init(t, original)}>Reload changed profile</ui.button> : null}
 			{e.tab === "Edit look" ? (
 				<>
 					<ui.column

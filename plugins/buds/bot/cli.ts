@@ -6,6 +6,7 @@
 import { cliCommand, defineCli, http, PluginCliError, type CliOption, type CliResult, type CommandIO } from "swarm";
 import {
 	adopt,
+	promote,
 	APPROVALS,
 	BotError,
 	deleteBud,
@@ -259,6 +260,32 @@ export function registerCli() {
 					const b = await make(spec, who(io)).catch(fail);
 					if (options.json) return { stdout: JSON.stringify(json(b, false), null, 2) + "\n" };
 					return { stdout: `Made ${b.name} (${b.id}): its thread is ${b.thread}.\n` };
+				},
+			}),
+			promote: cliCommand({
+				summary:
+					"Make a Bud of a thread you have (the user's alone): its conversation, folder and threads stay, and the threads it started are its crew",
+				positionals: [{ name: "thread", required: true, description: "The thread's id" }],
+				options: {
+					name: { type: "string", description: "What it's called (the thread's title when left out)" },
+					role: { type: "string", description: "What it does, in a few words" },
+					persona: { type: "string", description: "Start from one: swarm buds personas lists them" },
+					owns: { type: "string", description: "What it owns" },
+
+					...J,
+				},
+				run: async ({ positionals, options }, io) => {
+					const b = await promote(
+						String(positionals.thread),
+						{
+							name: s(options, "name"),
+							role: s(options, "role"),
+							template: s(options, "persona"),
+							area: s(options, "owns"),
+						},
+						who(io),
+					).catch(fail);
+					return { stdout: options.json ? JSON.stringify(json(b, false)) + "\n" : `${b.name} is a Bud now: its thread is ${b.thread}.\n` };
 				},
 			}),
 			start: cliCommand({

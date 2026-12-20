@@ -4,7 +4,8 @@
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
 import { ui, type Child, type Remove } from "swarm";
-import { adopt, BotError, USER } from "../bot/bots";
+import { adopt, BotError, threadInfo, USER } from "../bot/bots";
+import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
@@ -354,11 +355,15 @@ export function registerThread() {
 		title: "Make this thread a Bud…",
 		icon: "bot",
 		group: "buds",
-		run: ({ thread }) => {
+		run: async ({ thread }) => {
 			if (!thread) return;
 			const own = botOfThread(thread);
 			if (own) return void ui.navTo(NAV, "b/" + own.id, { title: own.name });
+			// To the form at once, while the click is the user's; the thread's name follows.
+			startPromote(thread, "");
 			ui.navTo(NAV, "promote/" + thread, { title: "Make it a Bud" });
+			const info = await threadInfo(thread);
+			if (info?.title) startPromote(thread, info.title);
 		},
 	});
 }

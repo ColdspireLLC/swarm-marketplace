@@ -40,26 +40,3 @@ export function write(team: Team): Team {
 	pruneNotes(next);
 	return next;
 }
-export function without(t: Team, id: string) {
-	return t.profiles.filter((q) => q.id !== id).map((q) => (q.partner === id ? { ...q, partner: "" } : q));
-}
-export function duplicate(t: Team, p: Profile) {
-	const names = new Set(t.profiles.map((q) => q.name.toLowerCase()));
-	const { id, ...rest } = p;
-	let i = 1;
-	while (true) {
-		const suffix = i === 1 ? " copy" : " copy " + i;
-		const name = p.name.slice(0, 28 - suffix.length).trimEnd() + suffix;
-		if (!names.has(name.toLowerCase())) return [...t.profiles, { ...rest, name }];
-		i++;
-	}
-}
-export function remember(id: string, text: string) {
-	const t = read(),
-		p = t.profiles.find((p) => p.id === id);
-	if (!p || !text.trim()) throw Error("Choose a Bud and some text.");
-	const memory = [p.memory, text.trim()].filter(Boolean).join("\n");
-	if (memory.length > 1000) throw Error("Memory is full. Shorten the selection or edit Behavior first.");
-	p.memory = memory;
-	return write(t);
-}

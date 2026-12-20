@@ -185,6 +185,20 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.run("profile", "Helper", "--name", "Hawk", "--role", "Review")).stdout).toBe("Hawk, Review.\n");
 	expect((await t.call("ThreadInfo", { thread: b.thread })).title).toBe("Hawk");
 
+	// A thread of the user's made a Bud: its conversation stays, and it's told it's a Bud now.
+	const old = await t.thread("say I was QA.", { approval: "auto" });
+	await old.idle();
+	expect((await t.runIn(agent, "promote", old.id)).stderr).toContain("Only the user");
+	expect((await t.run("promote", old.id, "--name", "QA", "--role", "QA agent", "--persona", "review")).stdout).toBe(
+		`QA is a Bud now: its thread is ${old.id}.\n`,
+	);
+	const qa = await bud(t, "QA");
+	expect([qa.thread, qa.role, qa.rules.includes("Review for bugs first")]).toEqual([old.id, "QA agent", true]);
+	await t.until(async () => ((await textOf(t, old.id)).includes("You're a Bud now, called QA") ? true : null), {
+		what: "QA told it's a Bud",
+	});
+	await t.run("delete", "QA", "--yes");
+
 	// A plain thread again: its character waits to be started; deleting it archives nothing more.
 	expect((await t.run("demote", "Hawk", "--yes")).stdout).toBe("Hawk is a thread again.\n");
 	expect((await t.run("list")).stdout).toContain("Hawk  (not started");
@@ -354,7 +368,11 @@ test("asked from Flux and Ember", async (t) => {
 		await t.set(k, v);
 
 	expect((await t.run("introduce", "Fig")).stdout).toBe("Fig posted in Ember.\n");
-	const intro = ember.requests.at(-1)!.json<{ username: string; key: string; content: string }>();
+	const intro = ember.requests.at(-1)!.json<{ username: string; key: string; content: string; avatar_url?: string }>();
+	// Its character, a PNG for Ember to fetch.
+	const png = await t.http("GET", "/avatar?bud=" + fig.id);
+	expect([png.status, png.headers["content-type"], png.body.slice(1, 4)]).toEqual([200, "image/png", "PNG"]);
+	expect((await t.http("GET", "/avatar?bud=nobody")).status).toBe(404);
 	expect([intro.username, intro.key.startsWith(fig.id + "."), intro.content.includes("Reply to this")]).toEqual(["Fig", true, true]);
 	const emberEvent = async (event: string, body: object, secret = "e1") => {
 		const raw = JSON.stringify(body),

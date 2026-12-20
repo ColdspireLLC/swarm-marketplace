@@ -426,7 +426,7 @@ export function team(compact: boolean): Child {
 			{needs.length ? (
 				<ui.column gap="s3">
 					{sectionHead("Needs you", needs.length)}
-					{compact ? (
+					{compact && many ? (
 						<ui.row gap="s3" style={{ overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }}>
 							{needs}
 						</ui.row>
