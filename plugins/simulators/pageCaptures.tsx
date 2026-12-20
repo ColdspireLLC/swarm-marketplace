@@ -11,8 +11,9 @@ import * as hw from "./hw";
 export const VIEWER = "simulators-capture";
 
 
-const strip = ui.store({ selecting: false, picked: new Set<string>(), armed: false });
-export const view = ui.store({ id: "", busy: "", error: "" });
+/** The strip's selection, and the capture the viewer is open on: each window's own (window), so what's selected or open on a desktop isn't on the phone. */
+const strip = ui.store({ selecting: false, picked: new Set<string>(), armed: false }, { window: true });
+export const view = ui.store({ id: "", busy: "", error: "" }, { window: true });
 
 /** Whether the strip shows: the user's choice, kept; shown on a computer and hidden on a phone at first. */
 export function stripShown(compact: boolean): boolean {
