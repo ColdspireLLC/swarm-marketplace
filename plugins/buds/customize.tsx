@@ -32,6 +32,23 @@ const moods: [number, string][] = [
 	[3, "Done"],
 ];
 const tabs = ["Character", "Colour", "Face", "Extras"] as const;
+/** What Shuffle may keep, by its bit in a profile's locks. */
+const lockKeys: [string, string][] = [
+	["shape", "Character"],
+	["color", "Colour"],
+	["eyes", "Eyes"],
+	["frames", "Glasses"],
+	["extra", "Accessory and neckwear"],
+	["accent", "Accessory colour"],
+];
+/** An accessory's fit: its profile key, its name here, and its unit. */
+const fits: [string, string, string?][] = [
+	["scale", "Size", "%"],
+	["offsetX", "Left/right"],
+	["offsetY", "Up/down"],
+	["angle", "Tilt", "°"],
+];
+const MAX_LOOKS = 8;
 type Tab = (typeof tabs)[number];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
 const lookOf = (q: Profile) => Object.fromEntries(lookKeys.map((k) => [k, q[k]]));
@@ -161,19 +178,19 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		if (e.custom) e.hex = String(p[e.custom]);
 	}
 	const random = (count: number) => Math.floor(Math.random() * count);
-	// A new character, colour, eyes, glasses and accessory, at random.
+	const locked = (i: number) => !!(Number(p.locks) & (1 << i));
+	// A new character, colour, eyes, glasses and accessory, at random: all but what it's to keep.
 	function shuffle() {
 		record();
-		Object.assign(p, {
-			shape: random(spec.numbers.shape[1] + 1),
-			color: paints[random(paints.length)],
-			eyes: random(spec.numbers.eyes[1] + 1),
-			rightEye: -1,
-			frames: random(spec.numbers.frames[1] + 1),
-			extra: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)],
-			neck: [0, 2, 11][random(3)],
-			accent: paints[random(paints.length)],
-		});
+		const pick: Record<string, () => Record<string, unknown>> = {
+			shape: () => ({ shape: random(spec.numbers.shape[1] + 1) }),
+			color: () => ({ color: paints[random(paints.length)] }),
+			eyes: () => ({ eyes: random(spec.numbers.eyes[1] + 1), rightEye: -1 }),
+			frames: () => ({ frames: random(spec.numbers.frames[1] + 1) }),
+			extra: () => ({ extra: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)], neck: [0, 2, 11][random(3)] }),
+			accent: () => ({ accent: paints[random(paints.length)] }),
+		};
+		lockKeys.forEach(([k], i) => locked(i) || Object.assign(p, pick[k]!()));
 		if (e.custom) e.hex = String(p[e.custom]);
 	}
 	function cancel() {
@@ -193,7 +210,8 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			// changed of it meanwhile (its name, its settings) stays.
 			const t = read();
 			if (!t.profiles.some((q) => q.id === e.id)) throw Error(name + " is no longer in the team.");
-			const look = lookOf(p);
+			// Its saved looks and what Shuffle keeps are the Bud's too.
+			const look = { ...lookOf(p), looks: p.looks ?? [], locks: Number(p.locks) || 0 };
 			const saved = write({ revision: t.revision, profiles: t.profiles.map((q) => (q.id === e.id ? { ...q, ...look } : q)) });
 			cancel();
 			changed(saved);
@@ -378,9 +396,16 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			</ui.column>
 		);
 	}
-	const section = (title: string, aside: string | undefined, body: Child) => (
+	const section = (title: string, aside: string | undefined, body: Child, end?: Child) => (
 		<ui.column key={title}>
-			{label(title, aside)}
+			{end ? (
+				<ui.row align="center" gap="s2" style={{ marginTop: -6, marginBottom: 4 }}>
+					<ui.box style={{ flex: 1, minWidth: 0, marginBottom: -10 }}>{label(title, aside)}</ui.box>
+					{end}
+				</ui.row>
+			) : (
+				label(title, aside)
+			)}
 			{body}
 		</ui.column>
 	);
@@ -399,9 +424,50 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 				thumbnail(q, false, "tile" + q.shape, "", picture),
 			),
 		);
+		const looks = (Array.isArray(p.looks) ? p.looks : []) as Record<string, unknown>[];
+		const titles = new Set(looks.map((q) => String(q.title)));
+		const saveLook = (
+			<ui.button
+				kind="ghost"
+				size="sm"
+				icon="plus"
+				disabled={looks.length >= MAX_LOOKS}
+				tooltip={looks.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : undefined}
+				onClick={() => {
+					let n = 1;
+					while (titles.has("Look " + n)) n++;
+					p.looks = [...looks, { ...lookOf(p), title: "Look " + n }];
+				}}
+			>
+				Save this look
+			</ui.button>
+		);
+		const saved = looks.map((q, i) => {
+			const title = String(q.title || "Look " + (i + 1));
+			const look = lookOf({ ...p, ...q });
+			return tile(
+				title,
+				lookKeys.every((k) => p[k] === look[k]),
+				() => set(look),
+				<>
+					{thumbnail({ ...p, ...look }, false, "", "", picture)}
+					<ui.menu context>
+						<ui.item
+							icon="trash"
+							danger
+							label={"Remove " + title}
+							onClick={() => {
+								p.looks = looks.filter((x) => x !== q);
+							}}
+						/>
+					</ui.menu>
+				</>,
+			);
+		});
 		return (
 			<>
-				{section("Characters", String(outfits.length), grid(all, "characters"))}
+				{looks.length ? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(saved, "saved"), saveLook) : null}
+				{section("Characters", String(outfits.length), grid(all, "characters"), looks.length ? undefined : saveLook)}
 				{section(
 					"Seasonal",
 					"an outfit over its character",
@@ -454,15 +520,60 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						"eyes",
 						labels.eyes.map((_, i) => i),
 						labels.eyes,
-						(v) => set({ eyes: v, rightEye: -1 }),
 					),
 					true,
+				)}
+				{row(
+					"Right eye",
+					chips(
+						"rightEye",
+						[-1, ...labels.eyes.map((_, i) => i)],
+						["Same as left", ...labels.eyes],
+					),
 				)}
 				{row("Mouth", chips("mouth", spec.choices.mouth, spec.choices.mouth))}
 				{row("Eyebrows", chips("brows", spec.choices.brows, spec.choices.brows))}
 				{row("Eye colour", chips("ink", spec.choices.ink, labels.ink))}
 				{row("Markings", chips("mark", spec.choices.mark, spec.choices.mark))}
 			</ui.column>
+		);
+	}
+	// Where its accessory and neckwear sit, as rules.txt bounds them.
+	function fit(): Child {
+		const moved = fits.some(([k]) => Number(p[k]) !== Number(spec.appearance[k]));
+		return section(
+			"Fit",
+			"its accessory and neckwear",
+			<ui.box style={{ display: "grid", gridTemplateColumns: compact ? 2 : 4, gap: 10 }}>
+				{fits.map(([k, title, unit]) => {
+					const [min, max, stepBy] = spec.numbers[k];
+					return (
+						<ui.column key={k} gap="s1" style={{ minWidth: 0 }}>
+							<ui.text size="small" style={{ color: "text2" }}>
+								{title}
+							</ui.text>
+							<ui.number
+								label={title}
+								value={Number(p[k])}
+								min={min}
+								max={max}
+								step={stepBy}
+								unit={unit}
+								onChange={(v) => set({ [k]: Math.min(max, Math.max(min, v)) })}
+							/>
+						</ui.column>
+					);
+				})}
+			</ui.box>,
+			<ui.button
+				kind="ghost"
+				size="sm"
+				icon="undo"
+				disabled={!moved}
+				onClick={() => set(Object.fromEntries(fits.map(([k]) => [k, spec.appearance[k]])))}
+			>
+				Reset fit
+			</ui.button>,
 		);
 	}
 	function extras(): Child {
@@ -498,6 +609,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						{p.extra ? swatches("accent", "Accessory colour", [...paints, "#211e2b", "#a76440", "#fff6eb"]) : null}
 					</ui.column>,
 				)}
+				{p.extra || p.neck ? fit() : null}
 				<ui.column key="rows">
 					{row(
 						"Neckwear",
@@ -522,6 +634,29 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 
 	// The stage: the character large, in the mood previewed.
 
+	const keeping = lockKeys.filter((_, i) => locked(i)).length;
+	const keep = (
+		<ui.menu
+			label={keeping ? String(keeping) : ""}
+			icon="lock"
+			kind="ghost"
+			tooltip={keeping ? `Keeping ${keeping} when shuffling` : "Keep when shuffling"}
+		>
+			<ui.heading text="Keep when shuffling" />
+			{lockKeys.map(([k, title], i) => (
+				<ui.item
+					key={k}
+					role="checkbox"
+					checked={locked(i)}
+					keepOpen
+					label={title}
+					onClick={() => {
+						p.locks = Number(p.locks) ^ (1 << i);
+					}}
+				/>
+			))}
+		</ui.menu>
+	);
 	const undoRedo = (
 		<>
 			<ui.iconButton icon="undo" label="Undo" disabled={!e.undo.length} onClick={() => step(e.undo, e.redo)} />
@@ -603,6 +738,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 							<ui.spacer />
 							{playing}
 							<ui.iconButton icon={e.cycle ? "pause" : "play"} label={e.cycle ? "Stop" : "Play every mood"} onClick={toggleCycle} />
+							{keep}
 							<ui.iconButton icon="refresh" label="Shuffle" onClick={shuffle} />
 						</ui.row>
 						<ui.box style={{ marginTop: -20 }}>{character3d(140)}</ui.box>
@@ -651,6 +787,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			<ui.row align="center" gap="s1" style={{ alignSelf: "stretch" }}>
 				{undoRedo}
 				<ui.spacer />
+				{keep}
 				<ui.button kind="secondary" icon="refresh" onClick={shuffle}>
 					Shuffle
 				</ui.button>
