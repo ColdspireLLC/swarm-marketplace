@@ -12,3 +12,10 @@ export type Pose = {
 	pivots?: Record<string, string>;
 };
 export function portrait(p: Profile, mode: number, split: boolean | "motion" | "activity", part?: string): [string, string, Pose?][];
+export const book: {
+	period: number;
+	duration: number;
+	lift: number;
+	spread: string;
+	sheets: { key: string; svg: string; show: number; hide: number; start?: number }[];
+};

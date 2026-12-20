@@ -1,7 +1,7 @@
 import { ui, type Animation, type Style } from "swarm";
 import { buildRig, tempos, type Piece } from "./motion";
 import { material } from "./material";
-import { portrait, type Pose } from "./art";
+import { book, portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
 import type { Profile } from "./team";
 import index from "./artwork.txt";
@@ -316,9 +316,47 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 		// A zero scale defaults to one in the native transform. Keep
 		// the page edge-on when the cosine crosses zero.
 		const factor = (n: number) => (Math.abs(n) < 0.0001 ? 0.0001 : n).toFixed(5);
-		function part(key: string) {
+		function part(key: string): Animation | undefined {
 			const j = Number(key.slice(-1));
-			if (key === "cuePage") return loop(2.25, (t) => ({ transform: "scaleX(" + factor(Math.cos(t)) + ")" }));
+			const sheet = mode === 8 && book.sheets.find((s) => "cue" + s.key === key);
+			if (sheet) {
+				// Sample the turn only. Leave the book still between sheets and
+				// hide the reset behind the resting sheet at the loop boundary.
+				const keyframes: NonNullable<Animation["keyframes"]> = {};
+				const frame = (time: number, opacity: number, angle = 0) => {
+					const at = time === 0 ? "from" : time === book.period ? "to" : (`${Math.round((time * 100000) / book.period) / 1000}%` as const);
+					const skew = -Math.atan(2 * Math.tan(book.lift * Math.sin(angle)));
+					keyframes[at] = { opacity, transform: "skewY(" + deg(skew) + ") scaleX(" + factor(Math.cos(angle)) + ")" };
+				};
+				const initial = sheet.show === 0 ? 1 : 0;
+				frame(0, initial);
+				if (sheet.show) {
+					frame(sheet.show - 0.04, 0);
+					frame(sheet.show, 1);
+				}
+				if (sheet.start !== undefined) {
+					for (let step = 0; step <= 24; step++) {
+						const u = step / 24;
+						frame(sheet.start + book.duration * u, 1, Math.PI * smooth(u));
+					}
+				}
+				const end = sheet.start === undefined ? 0 : Math.PI;
+				if (sheet.hide < book.period) {
+					frame(sheet.hide, 1, end);
+					frame(sheet.hide + 0.04, 0, end);
+					frame(sheet.hide + 0.12, 0);
+				} else frame(book.period - 0.04, 1);
+				if (initial) frame(book.period - 0.08, 1);
+				frame(book.period, initial);
+				return {
+					keyframes,
+					duration: Math.round((book.period * 1000) / pace),
+					delay,
+					pauseWhenHidden: enhancedUI || undefined,
+					iterationCount: "infinite",
+					easing: "linear",
+				};
+			}
 			if (key.startsWith("cueCheck"))
 				return loop(3, (t) => {
 					const progress = smooth((Math.sin(t - j * 0.83) + 0.5) / 1.2);
@@ -355,8 +393,6 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 				});
 			if (mode === 4)
 				return loop(3, (t) => ({ transform: "translate(" + px(26.4 * Math.sin(t)) + "," + px(15.84 * (Math.cos(t) - 1)) + ")" }));
-			if (mode === 8)
-				return loop(1, (t) => ({ transform: "translateY(" + px(0.8 * Math.sin(3 * t)) + ") rotate(" + deg(0.04 * Math.sin(2 * t)) + ")" }));
 			if (mode === 10)
 				return cycle(
 					pace,
