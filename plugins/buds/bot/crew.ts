@@ -34,6 +34,9 @@ export const own = ui.store(new Map<string, Member | null>(), { shallow: true })
 export const hook = ui.store({ heard: false, missing: false });
 const turnsAtStart = new Map<string, number>();
 
+/** Told a request of a bot's crew merged, by the bot's id. */
+export const mergeListeners: Array<(bot: string) => void> = [];
+
 /** Told after a read changed what a bot's threads are doing: the sidebar's rows and badges follow it. */
 export const crewListeners: Array<() => void> = [];
 
@@ -99,6 +102,10 @@ async function read() {
 			.slice(0, KEEP_ARCHIVED);
 		const next = [...open, ...done].map(slim);
 		for (const m of next) known.set(m.id, b.id);
+		// A request of its crew's merged since it was last read.
+		const had = crew.get(b.id);
+		if (had && next.some((m) => m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")))
+			mergeListeners.forEach((f) => f(b.id));
 		if (!same(crew.get(b.id), next)) (moved = true), crew.set(b.id, next);
 	}
 	if (moved) crewListeners.forEach((f) => f());

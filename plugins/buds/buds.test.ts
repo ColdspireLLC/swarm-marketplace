@@ -368,6 +368,14 @@ test("a Bud wakes on its schedule", async (t) => {
 	expect(await doing()).toBe("Done");
 	await clock.advance(100_000);
 	expect(await doing()).toBe("Idle");
+	// Written to by another thread's agent, not the user: surprised a moment.
+	const other = await t.thread("say Here.");
+	await other.idle();
+	await t.runIn(other.id, "tell", "Maple", "say Noted.");
+	await t.until(async () => ((await doing()) === "Surprised" ? true : null), { what: "Maple surprised" });
+	await clock.advance(6_000);
+	await idle(t, b.thread);
+	expect(await doing()).not.toBe("Surprised");
 	const at = new Date(clock.now() + 2 * 60_000);
 	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(

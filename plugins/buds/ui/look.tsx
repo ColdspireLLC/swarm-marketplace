@@ -49,6 +49,14 @@ export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone
 			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
 		case STATE.done:
 			return { text: "Done" + crewLeft, tone: "green" };
+		case STATE.relieved:
+			return { text: "Done, after a snag" + crewLeft, tone: "green" };
+		case STATE.excited:
+			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
+		case STATE.confused:
+			return { text: "Hit a snag", tone: "amber" };
+		case STATE.surprised:
+			return { text: "Someone wrote to it", tone: "accent" };
 		case STATE.curious:
 			return { text: "Watching its crew" + crewLeft, tone: "accent" };
 		case STATE.idle:
