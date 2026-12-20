@@ -86,7 +86,7 @@ export function syncLooks(again: () => void) {
 
 // Its questions, in its thread.
 
-const cards = new Map<string, { thread: string; after: number; update(): void; remove: Remove }>();
+const cards = new Map<string, { thread: string; after: number; said: string; update(): void; remove: Remove }>();
 
 /** A card in its Bud's thread for each question it asked, where it asked it: open, its answers; answered, what the user said. */
 export function syncCards() {
@@ -105,8 +105,13 @@ export function syncCards() {
 	}
 	for (const [id, { item, b }] of want) {
 		const had = cards.get(id);
+		const said = JSON.stringify(item);
 		if (had) {
-			had.update();
+			// Drawn again only as what it shows changes.
+			if (had.said !== said) {
+				had.said = said;
+				had.update();
+			}
 			continue;
 		}
 		const h = ui.timelineCard(b.thread, {
@@ -117,7 +122,7 @@ export function syncCards() {
 				return now ? questionCard(now, args?.compact === "1") : null;
 			},
 		});
-		cards.set(id, { thread: b.thread, after: item.after ?? 0, ...h });
+		cards.set(id, { thread: b.thread, after: item.after ?? 0, said, ...h });
 	}
 }
 

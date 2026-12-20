@@ -8,7 +8,7 @@ import { call, threads, type ThreadInfo } from "swarm";
 import { botIdOf, crew, hook, own, standing } from "./crew";
 import { botOfThread, bots, profileOf, type Bot } from "./store";
 import { shared } from "../collaboration";
-import { answering } from "./inbox";
+import { takeAnswering } from "./inbox";
 
 /** Every this many messages a Bud or crew thread gets its drive again, whole. */
 export const REFRESH_EVERY = 8;
@@ -168,8 +168,7 @@ async function pendingOf(thread: string): Promise<Bot | undefined> {
 export async function contextFor(thread: string): Promise<string | undefined> {
 	if (!hook.heard) Object.assign(hook, { heard: true, missing: false });
 	const b = botOfThread(thread) ?? (pending.size ? await pendingOf(thread) : undefined);
-	const answers = answering.get(thread);
-	if (answers) answering.delete(thread);
+	const answers = takeAnswering(thread);
 	const lead = answers ? `[Buds: this message is the user's answer to your question "${answers}".]\n\n` : "";
 	if (b && lead) return lead + ((await contextFor(thread)) ?? "");
 	if (b) {

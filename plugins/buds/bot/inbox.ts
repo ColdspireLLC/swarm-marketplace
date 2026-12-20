@@ -119,8 +119,15 @@ export function arrived(b: Bot, kind: "mention" | "webhook", source: string, tex
 	]);
 }
 
-/** The question each Bud's thread's next message answers, by its thread: its agent is told so with it. */
-export const answering = new Map<string, string>();
+/** The question each Bud's thread's next message answers, by its thread: its agent is told so with it. A minute at most: without the message hook it's never asked for. */
+export const answering = new Map<string, { title: string; at: number }>();
+
+/** The question thread's message answers, taken: "" for none. */
+export function takeAnswering(thread: string): string {
+	const a = answering.get(thread);
+	answering.delete(thread);
+	return a && Date.now() - a.at < 60_000 ? a.title : "";
+}
 
 /** Open questions: asked, not answered. */
 export const openQuestions = (bud?: string) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
@@ -134,7 +141,7 @@ export async function answer(id: string, text: string) {
 	const said = text.trim();
 	if (!said) throw new BotError("Say the answer.", "missing");
 	// Said as the user's reply; its agent is told which question it answers (answering).
-	answering.set(b.thread, item.title);
+	answering.set(b.thread, { title: item.title, at: Date.now() });
 	await call("Tell", { thread: b.thread, text: said });
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }
