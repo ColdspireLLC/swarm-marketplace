@@ -11,8 +11,8 @@ const HUES = "linear-gradient(90deg, #FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF
 /** The rainbow a colour of its own is offered by, beside the colours to choose from. */
 export const RAINBOW = "conic-gradient(#FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000)";
 
-/** What the picker shows: the colour as it drags, from which it last took the value, and the hex being typed. */
-const pick = ui.store({ h: 0, s: 1, v: 1, from: "", text: "" });
+/** What the picker shows: the colour as it drags, from which it last took the value, and the hex being typed. Each window's own. */
+const pick = ui.store({ h: 0, s: 1, v: 1, from: "", text: "" }, { window: true });
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
