@@ -89,7 +89,7 @@ export function syncLooks(again: () => void) {
 			name: b.name,
 			mark: faceOf(b, again),
 			initial: b.name.slice(0, 1),
-			// Its character's colour: its bubbles are toned with it.
+			// Its character's colour, for its mark where its picture isn't drawn yet.
 			tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : undefined,
 			about: lookAbout(b),
 			status: s.text,
