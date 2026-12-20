@@ -1,12 +1,12 @@
 ---
 name: buds
-description: Make, ask and run the user's Buds with `swarm buds`: animated, long-lived agents that each own an area of a project, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. Use when asked to make a Bud (or a bot), to hand something to a Bud, when a message mentions one, or when you are a Bud and keep your rules, notes, crew, schedule or questions.
+description: Make, ask and run the user's Buds with `swarm buds`: animated, long-lived agents that each own an area of your work, run threads of their own (their crew) for the work, keep rules and notes on how it's done, and ask the user when they need a call. Use when asked to make a Bud (or a bot), to hand something to a Bud, when a message mentions one, or when you are a Bud and keep your rules, notes, crew, schedule or questions.
 ---
 
 # Buds
 
-A Bud is a long-lived agent the user names and keeps for one area of a
-project: releases, triage, review, the docs, the codebase's health. It
+A Bud is a long-lived agent the user names and keeps for one area of
+their work: releases, triage, review, the docs, the codebase's health. It
 has an animated character in Swarm, and it is a thread of its own, which
 the user chats with. The threads it starts are its **crew**: Swarm tells
 it as each finishes, fails or needs the user. What it must remember is
@@ -51,8 +51,9 @@ after telling it, don't wait or poll.
 `swarm buds create` adds its character to the team and starts its thread
 at once, told what it owns (`--owns`, or its persona's). Its thread is
 in a folder of its own, out of the sidebar (Buds shows it, drawn as the
-Bud's), and so are its crew's; `--project` is the project its area is
-in, which its crew works in. Made from a thread, it's that thread's
+Bud's), and so are its crew's. It needs no project: `--project` names
+one its area is in, which its crew works in; without one, it starts each
+crew thread in the project the work is in. Made from a thread, it's that thread's
 project's, and may do no more without asking than you may (`--approval`
 lowers it). A Bud, or a
 thread on a Bud's crew, can't make Buds. Starting a Bud that has no
@@ -71,7 +72,8 @@ You're told who you are, your drive and your crew's state as your
 messages come. Beyond that:
 
 - Plan in your notes first, in pieces of one merge request each. Then
-  start a crew thread per piece in your project: `swarm thread spawn
+  start a crew thread per piece in the project it's in (yours, if you
+  have one; `swarm project list` names them): `swarm thread spawn
   --project P --worktree --title "…" --prompt-file brief.md` (`--base
   BRANCH` to build on another's branch). A brief stands alone. You work
   from a folder of your own: read the project's code at its path.

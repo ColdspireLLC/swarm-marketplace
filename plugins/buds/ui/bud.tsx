@@ -39,6 +39,7 @@ import {
 	openBud,
 	page,
 	projectName,
+	projectOptions,
 	run,
 	session,
 	statusLine,
@@ -695,15 +696,15 @@ function tabs(b: Bot, compact: boolean): Child {
 function startForm(p: Profile, compact: boolean): Child {
 	const mine = view.startFor === String(p.id);
 	const area = mine ? view.startArea : "";
-	const project = (mine && view.startProject) || session.project;
+	const project = mine ? view.startProject : "";
 	return (
 		<ui.column style={{ ...card, padding: 20, gap: 14, maxWidth: 640 }}>
 			<ui.text weight={600} style={{ fontSize: 17 }}>
 				Start {p.name}
 			</ui.text>
 			<ui.text tone="muted" style={{ lineHeight: 1.5 }}>
-				{p.name} starts a thread of its own in the project you choose, told what it owns. From then on it keeps that area: it runs crew
-				threads for the work and asks you when it needs a call.
+				{p.name} starts a thread of its own, told what it owns. From then on it keeps that area: it runs crew threads for the work, in
+				the project each is in, and asks you when it needs a call.
 			</ui.text>
 			<ui.column gap="s2">
 				<ui.text weight={550}>Project</ui.text>
@@ -711,7 +712,7 @@ function startForm(p: Profile, compact: boolean): Child {
 					label="Project"
 					kind="field"
 					value={project}
-					options={session.projects.map((q) => ({ value: q.id, label: q.name }))}
+					options={projectOptions()}
 					onChange={(v) => Object.assign(view, { startFor: String(p.id), startProject: v })}
 				/>
 			</ui.column>
@@ -743,7 +744,7 @@ function startForm(p: Profile, compact: boolean): Child {
 							view.startFor = "";
 							ui.toast(`${b.name} is starting`);
 						}),
-					session.pending || !project,
+					session.pending,
 					"play",
 					compact,
 				)}
