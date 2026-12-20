@@ -35,26 +35,36 @@ const states = [
 ];
 const cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
-const editor = {
-	id: "",
-	pages: {} as Record<string, number>,
-	hex: {} as Record<string, string>,
-	start: 0,
-	rev: -1,
-	p: null as Profile | null,
-	tab: "Profile",
-	part: "shape" as "shape" | "eyes" | "frames" | "extra",
-	neckPicker: false,
-	custom: false,
-	expanded: false,
-	mode: 0,
-	trigger: 0,
-	cycle: false,
-	paused: false,
-	lookTitle: "",
-	undo: [] as Record<string, unknown>[],
-	redo: [] as Record<string, unknown>[],
-};
+// The Bud a window is changing, as it's changed, and the studio it has open
+// for it: each window's own, so one changed on a desktop isn't on the phone.
+const editing = ui.store(
+	{
+		editor: {
+			id: "",
+			pages: {} as Record<string, number>,
+			hex: {} as Record<string, string>,
+			start: 0,
+			rev: -1,
+			p: null as Profile | null,
+			tab: "Profile",
+			part: "shape" as "shape" | "eyes" | "frames" | "extra",
+			neckPicker: false,
+			custom: false,
+			expanded: false,
+			mode: 0,
+			trigger: 0,
+			cycle: false,
+			paused: false,
+			lookTitle: "",
+			undo: [] as Record<string, unknown>[],
+			redo: [] as Record<string, unknown>[],
+		},
+		studioID: "",
+		snapshot: undefined as Profile | undefined,
+		embedded: false,
+	},
+	{ window: true, shallow: true },
+);
 const copy = <T,>(p: T): T => JSON.parse(JSON.stringify(p));
 
 const outfits = JSON.parse(presets).map((q: Profile) => ({ ...spec.appearance, ...q })) as (Profile & { shape: number })[];
@@ -97,7 +107,7 @@ function initial(p?: Profile) {
 	return q;
 }
 function init(t: Team, p?: Profile, template?: Profile) {
-	Object.assign(editor, {
+	Object.assign(editing.editor, {
 		id: p ? sid(p) : "add" + (template?.name || ""),
 		p: initial(p || template),
 		rev: t.revision,
@@ -116,24 +126,21 @@ function init(t: Team, p?: Profile, template?: Profile) {
 		redo: [],
 	});
 }
-let studioID = "",
-	snapshot: Profile | undefined,
-	embedded = false;
 function closeStudio(cancel: boolean) {
-	if (!studioID) return;
-	if (cancel && snapshot) editor.p = snapshot;
-	if (!embedded) editor.id = "";
-	studioID = "";
-	snapshot = undefined;
-	embedded = false;
+	if (!editing.studioID) return;
+	if (cancel && editing.snapshot) editing.editor.p = editing.snapshot;
+	if (!editing.embedded) editing.editor.id = "";
+	editing.studioID = "";
+	editing.snapshot = undefined;
+	editing.embedded = false;
 }
 export function openStudio(t: Team, id: string, keepDraft = false, tab: "Appearance" | "Preferences" = "Appearance") {
 	const p = t.profiles.find((q) => q.id === id);
 	if (!keepDraft) init(t, p);
-	embedded = keepDraft;
-	studioID = id;
-	snapshot = keepDraft && editor.p ? copy(editor.p) : undefined;
-	Object.assign(editor, {
+	editing.embedded = keepDraft;
+	editing.studioID = id;
+	editing.snapshot = keepDraft && editing.editor.p ? copy(editing.editor.p) : undefined;
+	Object.assign(editing.editor, {
 		tab,
 		mode: 0,
 		cycle: false,
@@ -155,7 +162,8 @@ export function registerStudio(changed: (t: Team) => void) {
 		radius: 28,
 		bare: true,
 		onClose: () => closeStudio(true),
-		render: ({ args }) => (studioID ? customize(read(), studioID, args.compact === "1", changed, undefined, "studio") : null),
+		render: ({ args }) =>
+			editing.studioID ? customize(read(), editing.studioID, args.compact === "1", changed, undefined, "studio") : null,
 	});
 }
 export function customize(
@@ -169,7 +177,7 @@ export function customize(
 	const studio = surface === "studio";
 	const original = t.profiles.find((p) => p.id === id);
 	if (id !== "add" && !original) return page(<ui.text>This Bud is no longer in the team.</ui.text>);
-	const e = editor;
+	const e = editing.editor;
 	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
 	const interval = ui.format >= 40 ? Math.round(2000 / Number(p.speed || 1)) : 2000;
@@ -189,7 +197,7 @@ export function customize(
 	}
 	function save() {
 		return run(async () => {
-			if (studio && embedded) {
+			if (studio && editing.embedded) {
 				closeStudio(false);
 				ui.hideOverlay("studio");
 				ui.update();
@@ -1362,7 +1370,7 @@ export function customize(
 				</ui.button>
 			</ui.row>
 			<ui.pressable
-				label={embedded ? "Apply look" : "Save changes"}
+				label={editing.embedded ? "Apply look" : "Save changes"}
 				disabled={e.rev !== t.revision || session.pending}
 				onClick={save}
 				style={{
@@ -1377,7 +1385,7 @@ export function customize(
 				}}
 			>
 				<ui.text weight={500} style={{ color: "bg", fontSize: 18 }}>
-					{embedded ? "Apply look" : "Save"}
+					{editing.embedded ? "Apply look" : "Save"}
 				</ui.text>
 			</ui.pressable>
 		</ui.column>

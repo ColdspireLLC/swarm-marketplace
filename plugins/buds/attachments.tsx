@@ -5,7 +5,11 @@ import { ui, type UIEditorUpload } from "swarm";
 export type Picture = { name: string; type: string; data: Uint8Array };
 export type Composer = { pictures: Picture[] };
 const maxSize = 1024 * 1024;
-let picker: { owner: Composer; pending: Picture[]; serial: number } | undefined;
+// The draft a window picks pictures for, and those picked: each window's own.
+const picking = ui.store(
+	{ picker: undefined as { owner: Composer; pending: Picture[]; serial: number } | undefined },
+	{ window: true, shallow: true },
+);
 export function picture(file: UIEditorUpload): Picture {
 	if (!file.base64 || !/^image\/(png|jpeg|webp|gif)$/.test(file.type) || file.base64.length > 4 * Math.ceil(maxSize / 3))
 		throw Error("Choose a PNG, JPEG, GIF or WebP image up to 1 MB.");
@@ -35,7 +39,7 @@ export function paperclip(d: Composer, disabled = false) {
 			icon="paperclip"
 			disabled={disabled}
 			onClick={() => {
-				picker = { owner: d, pending: [...d.pictures], serial: 0 };
+				picking.picker = { owner: d, pending: [...d.pictures], serial: 0 };
 				ui.showOverlay("pictures");
 			}}
 		/>
@@ -47,10 +51,10 @@ export function registerPictures() {
 		title: "Attach images",
 		width: 466,
 		onClose: () => {
-			picker = undefined;
+			picking.picker = undefined;
 		},
 		render: () => {
-			const state = picker;
+			const state = picking.picker;
 			if (!state) return null;
 			return (
 				<ui.column gap="s3" style={{ paddingTop: 10 }}>
@@ -65,7 +69,7 @@ export function registerPictures() {
 							blocks={["image"]}
 							uploadMax={maxSize}
 							onUpload={(file) => {
-								if (picker !== state) return;
+								if (picking.picker !== state) return;
 								state.serial++;
 								try {
 									if (state.pending.length >= 3) throw Error("Attach up to three pictures.");
@@ -89,7 +93,7 @@ export function registerPictures() {
 							kind="primary"
 							onClick={() => {
 								state.owner.pictures = state.pending;
-								picker = undefined;
+								picking.picker = undefined;
 								ui.hideOverlay("pictures");
 								ui.update();
 							}}

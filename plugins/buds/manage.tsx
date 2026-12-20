@@ -25,7 +25,28 @@ import {
 	run,
 } from "./workspace";
 
-let searching = false;
+// What a window has open, typed and chosen in these pages and the memory
+// dialog: each window's own, so what's typed on a desktop isn't the phone's.
+const local = ui.store(
+	{
+		searching: false,
+		creating: false,
+		expandedSetting: "",
+		showGuide: false,
+		expandedRequest: "",
+		notes: undefined as ReturnType<typeof shared> | undefined,
+		noteContext: undefined as { project: string; saved: () => void } | undefined,
+		task: "",
+		member: "",
+		backup: "",
+		search: "",
+		status: "All",
+		first: "",
+		second: "",
+		playing: true,
+	},
+	{ window: true, shallow: true },
+);
 function activityTime(value: number) {
 	const d = new Date(value);
 	const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()];
@@ -40,20 +61,18 @@ function activityTime(value: number) {
 		(d.getHours() >= 12 ? " PM" : " AM")
 	);
 }
-let creating = false;
-let expandedSetting = "";
 function showNotifications() {
-	expandedSetting = "Team notifications";
+	local.expandedSetting = "Team notifications";
 	go("access", "Tools and access");
 }
 function toggleRoutine() {
-	if (creating) task = "";
-	creating = !creating;
+	if (local.creating) local.task = "";
+	local.creating = !local.creating;
 }
 export function compactAction(view: string, hasTeam: boolean) {
 	if (view === "activity") return <ui.iconButton icon="bell" label="Notifications" onClick={showNotifications} />;
 	if (view === "routines" && hasTeam)
-		return <ui.iconButton icon={creating ? "x" : "plus"} label={creating ? "Cancel" : "New routine"} onClick={toggleRoutine} />;
+		return <ui.iconButton icon={local.creating ? "x" : "plus"} label={local.creating ? "Cancel" : "New routine"} onClick={toggleRoutine} />;
 	return <ui.iconButton icon="plus" label="Add Bud" onClick={() => go("add", "Add Bud")} />;
 }
 function sectionTitle(text: string) {
@@ -106,16 +125,6 @@ function directoryRow(title: string, detail: string, meta: string, onClick: () =
 		</ui.column>
 	);
 }
-let showGuide = false;
-let notes: ReturnType<typeof shared> | undefined,
-	task = "",
-	member = "",
-	backup = "",
-	search = "",
-	status = "All",
-	first = "",
-	second = "",
-	playing = true;
 export function manage(view: string, id: string, t: Team, compact: boolean, changed: (t: Team) => void) {
 	const all = t.profiles;
 	const lead = leadOf(t);
@@ -227,18 +236,18 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						<ui.pressable
 							label="Using your team in Swarm"
 							onClick={() => {
-								showGuide = !showGuide;
+								local.showGuide = !local.showGuide;
 							}}
 							style={{ flexDirection: "row", gap: 6, alignItems: "center", padding: 4 }}
 						>
-							<ui.box style={{ transform: showGuide ? "rotate(90deg)" : "rotate(0deg)" }}>
+							<ui.box style={{ transform: local.showGuide ? "rotate(90deg)" : "rotate(0deg)" }}>
 								<ui.icon size="sm" icon="chevron-right" />
 							</ui.box>
 							<ui.text weight={550} size="small">
 								Using your team in Swarm
 							</ui.text>
 						</ui.pressable>
-						{showGuide ? (
+						{local.showGuide ? (
 							<ui.text tone="muted">
 								Select a portrait to customize it. Open a profile with the pencil, mention a Bud in a thread, or choose up to four teammates
 								for a new request.
@@ -318,8 +327,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 				810,
 			);
 		case "play": {
-			const a = all.find((p) => p.id === first) || all[0],
-				b = all.find((p) => p.id === second && p !== a) || all.find((p) => p !== a);
+			const a = all.find((p) => p.id === local.first) || all[0],
+				b = all.find((p) => p.id === local.second && p !== a) || all.find((p) => p !== a);
 			if (!b) return page(entry("Add another Bud", "Choose a partner for catch.", () => go("add")));
 			return page(
 				<>
@@ -327,10 +336,10 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						"Play together",
 						<ui.button
 							onClick={() => {
-								playing = !playing;
+								local.playing = !local.playing;
 							}}
 						>
-							{playing ? "Pause" : "Play"}
+							{local.playing ? "Pause" : "Play"}
 						</ui.button>,
 					)}
 					<ui.row gap="s4" justify="center">
@@ -339,7 +348,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							options={options(all)}
 							value={sid(a)}
 							onChange={(v) => {
-								first = v;
+								local.first = v;
 							}}
 						/>
 						<ui.select
@@ -347,19 +356,19 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							value={sid(b)}
 							options={options(all.filter((p) => p !== a))}
 							onChange={(v) => {
-								second = v;
+								local.second = v;
 							}}
 						/>
 					</ui.row>
 					<ui.row justify="center" align="center" style={{ paddingTop: 95 }}>
-						{avatar(a, compact ? 110 : 185, 3, playing)}
+						{avatar(a, compact ? 110 : 185, 3, local.playing)}
 						<ui.box
 							style={{
 								backgroundColor: "accent",
 								width: 22,
 								height: 22,
 								borderRadius: "full",
-								animation: playing
+								animation: local.playing
 									? {
 											keyframes: {
 												from: { transform: "translate(-48px,0px)" },
@@ -374,7 +383,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 									: undefined,
 							}}
 						/>
-						{avatar(b, compact ? 110 : 185, 11, playing)}
+						{avatar(b, compact ? 110 : 185, 11, local.playing)}
 					</ui.row>
 				</>,
 			);
@@ -382,12 +391,12 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 		case "memory":
 			return page(memory(t, false), 610);
 		case "routines": {
-			const bud = all.find((p) => p.id === member) || all[0];
+			const bud = all.find((p) => p.id === local.member) || all[0];
 			const scheduled = routines();
 			const schedule = () =>
 				run(async () => {
 					const project = session.project,
-						value = task.trim();
+						value = local.task.trim();
 					if (!value || value.length > 2000 || !project) throw Error("Choose a project and a task of up to 2,000 characters.");
 					if (
 						!(await ui.confirm({
@@ -404,8 +413,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						return;
 					if (!(await call("Projects", {})).some((p) => p.id === project && !p.chats)) throw Error("Choose a project.");
 					routine(bud, project, value);
-					creating = false;
-					task = "";
+					local.creating = false;
+					local.task = "";
 				});
 			return directoryPage(
 				<>
@@ -413,7 +422,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						? null
 						: heading(
 								"Routines",
-								creating ? (
+								local.creating ? (
 									<ui.button kind="secondary" onClick={toggleRoutine}>
 										Cancel
 									</ui.button>
@@ -421,7 +430,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 									accentAction("New routine", toggleRoutine, false, "plus")
 								),
 							)}
-					{creating ? (
+					{local.creating ? (
 						<ui.column style={panel}>
 							<ui.row gap="s3" align="center" wrap>
 								{projectPicker(true)}
@@ -432,7 +441,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 									options={options(all)}
 									value={sid(bud)}
 									onChange={(v) => {
-										member = v;
+										local.member = v;
 									}}
 								/>
 							</ui.row>
@@ -445,18 +454,18 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								</ui.button>
 							</ui.row>
 							<ui.field
-								value={task}
+								value={local.task}
 								multiline
 								placeholder="What should this Bud do?"
 								style={{ height: 94 }}
 								onChange={(v) => {
-									task = v;
+									local.task = v;
 								}}
 							/>
-							{accentAction("Schedule task", schedule, bud.checkin === "Off" || !task.trim() || !session.project || session.pending)}
+							{accentAction("Schedule task", schedule, bud.checkin === "Off" || !local.task.trim() || !session.project || session.pending)}
 						</ui.column>
 					) : null}
-					{!scheduled.length && !creating ? (
+					{!scheduled.length && !local.creating ? (
 						<ui.column align="center" gap="s3" style={{ paddingTop: 64 }}>
 							<ui.icon icon="calendar" tone="muted" />
 							<ui.text weight={600} style={{ fontSize: 17 }}>
@@ -507,7 +516,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 			const config = connections();
 			const edits = new Set(allowedIds());
 			const setting = (title: string, description: string, summary: string, icon: IconName, content: Child) => {
-				const expanded = expandedSetting === title;
+				const expanded = local.expandedSetting === title;
 				return (
 					<ui.column>
 						{directoryRow(
@@ -515,7 +524,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 							description,
 							summary,
 							() => {
-								expandedSetting = expanded ? "" : title;
+								local.expandedSetting = expanded ? "" : title;
 							},
 							<ui.icon icon={icon} tone="muted" />,
 							expanded,
@@ -623,10 +632,10 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 					<ui.divider />
 					<ui.field
 						multiline
-						value={backup}
+						value={local.backup}
 						placeholder="Paste a trusted Buds backup"
 						onChange={(v) => {
-							backup = v;
+							local.backup = v;
 						}}
 						style={{ height: 172 }}
 					/>
@@ -634,8 +643,8 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 						kind="secondary"
 						onClick={() =>
 							run(async () => {
-								if (backup.length > 500000) throw Error("This backup is too large.");
-								const profiles: Team["profiles"] = JSON.parse(backup).profiles;
+								if (local.backup.length > 500000) throw Error("This backup is too large.");
+								const profiles: Team["profiles"] = JSON.parse(local.backup).profiles;
 								validate(profiles);
 								if (!profiles.length) throw Error("Choose a backup with at least one Bud.");
 								const ids = new Map(profiles.map((p, i) => [p.id, "restore-" + (t.revision + 1) + "-" + i]));
@@ -657,7 +666,7 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 								)
 									return;
 								changed(write({ revision: t.revision, profiles: next }));
-								backup = "";
+								local.backup = "";
 								go("team");
 							})
 						}
@@ -672,7 +681,6 @@ export function manage(view: string, id: string, t: Team, compact: boolean, chan
 			return activity(t, compact);
 	}
 }
-let expandedRequest = "";
 const buckets = ["Needs you", "Working", "Review", "Done", "Other"] as const;
 const sectionNames = {
 	"Needs you": "Needs you",
@@ -684,7 +692,7 @@ const sectionNames = {
 function activity(t: Team, compact: boolean) {
 	const people = new Map(t.profiles.map((p) => [sid(p), p]));
 	const projects = new Map(session.projects.map((p) => [p.id, p.name]));
-	const query = search.trim().toLowerCase();
+	const query = local.search.trim().toLowerCase();
 	const requests = digest(history());
 	const matches = requests.filter(
 		(r) =>
@@ -702,14 +710,14 @@ function activity(t: Team, compact: boolean) {
 	);
 	const counts = (filter: string) => matches.filter((r) => filter === "All" || r.bucket === filter).length;
 	const reset = () => {
-		status = "All";
-		search = "";
-		searching = false;
+		local.status = "All";
+		local.search = "";
+		local.searching = false;
 	};
 	const renderRow = (r: Summary) => {
 		const p = people.get(r.owner.bud);
 		const open = () => go("room/" + r.id, r.title);
-		const expanded = r.id === expandedRequest;
+		const expanded = r.id === local.expandedRequest;
 		const name = p?.name || "Former teammate";
 		const team = r.jobs.length > 1 ? name + " + " + (r.jobs.length - 1) : name;
 		const info = [
@@ -788,7 +796,7 @@ function activity(t: Team, compact: boolean) {
 							label={(expanded ? "Hide threads for " : "Show threads for ") + r.title}
 							icon={expanded ? "chevron-down" : "chevron-right"}
 							onClick={() => {
-								expandedRequest = expanded ? "" : r.id;
+								local.expandedRequest = expanded ? "" : r.id;
 							}}
 						/>
 					) : (
@@ -848,11 +856,11 @@ function activity(t: Team, compact: boolean) {
 				</ui.text>
 				<ui.spacer />
 				<ui.iconButton
-					icon={searching ? "x" : "search"}
-					label={searching ? "Clear activity search" : "Search activity"}
+					icon={local.searching ? "x" : "search"}
+					label={local.searching ? "Clear activity search" : "Search activity"}
 					onClick={() => {
-						searching = !searching;
-						search = "";
+						local.searching = !local.searching;
+						local.search = "";
 					}}
 				/>
 				{!compact ? (
@@ -861,12 +869,12 @@ function activity(t: Team, compact: boolean) {
 					</ui.button>
 				) : null}
 			</ui.row>
-			{searching ? (
+			{local.searching ? (
 				<ui.search
 					placeholder="Search recent work"
-					value={search}
+					value={local.search}
 					onChange={(v) => {
-						search = v;
+						local.search = v;
 					}}
 				/>
 			) : null}
@@ -874,7 +882,7 @@ function activity(t: Team, compact: boolean) {
 				<ui.row align="center" gap="s1" wrap>
 					{["All", ...buckets].map((filter) => {
 						const count = counts(filter);
-						const selected = status === filter;
+						const selected = local.status === filter;
 						if (!count && !selected && filter !== "All") return null;
 						return (
 							<ui.pressable
@@ -882,8 +890,8 @@ function activity(t: Team, compact: boolean) {
 								label={"Filter " + filter}
 								checked={selected}
 								onClick={() => {
-									status = filter;
-									expandedRequest = "";
+									local.status = filter;
+									local.expandedRequest = "";
 								}}
 								style={{
 									paddingLeft: 11,
@@ -921,7 +929,7 @@ function activity(t: Team, compact: boolean) {
 						{t.profiles.length ? "New request" : "Get started"}
 					</ui.button>
 				</ui.column>
-			) : !counts(status) ? (
+			) : !counts(local.status) ? (
 				<ui.row gap="s3" align="center" wrap>
 					<ui.text tone="muted">No matching work yet.</ui.text>
 					<ui.button size="sm" kind="ghost" onClick={reset}>
@@ -931,7 +939,7 @@ function activity(t: Team, compact: boolean) {
 			) : null}
 			{buckets.map((b) => {
 				const list = matches.filter((r) => r.bucket === b);
-				if (!list.length || (status !== "All" && status !== b)) return null;
+				if (!list.length || (local.status !== "All" && local.status !== b)) return null;
 				return (
 					<ui.column key={b}>
 						{sectionTitle(sectionNames[b])}
@@ -944,15 +952,14 @@ function activity(t: Team, compact: boolean) {
 	);
 }
 
-let noteContext: { project: string; saved: () => void } | undefined;
 export function openMemory(project: string, saved: () => void) {
-	noteContext = { project, saved };
+	local.noteContext = { project, saved };
 	ui.showOverlay("memory");
 }
 function memory(t: Team, dialog: boolean) {
-	const project = (dialog && noteContext?.project) || session.project;
-	if (notes?.project !== project) notes = shared(project);
-	const d = notes;
+	const project = (dialog && local.noteContext?.project) || session.project;
+	if (local.notes?.project !== project) local.notes = shared(project);
+	const d = local.notes;
 	return (
 		<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1 }}>
 			<ui.column gap="s4" style={{ minHeight: 0, flexShrink: 1, overflowY: "auto", paddingTop: 12, gap: 14 }}>
@@ -961,7 +968,7 @@ function memory(t: Team, dialog: boolean) {
 						<ui.text tone="muted" size="small">
 							Project
 						</ui.text>
-						{noteContext ? (
+						{local.noteContext ? (
 							<ui.text weight={550}>{session.projects.find((q) => q.id === project)?.name || "Current project"}</ui.text>
 						) : (
 							projectPicker(true)
@@ -1034,10 +1041,10 @@ function memory(t: Team, dialog: boolean) {
 				() =>
 					run(async () => {
 						await updateNotes(read(), { ...d });
-						notes = undefined;
+						local.notes = undefined;
 						if (dialog) {
-							noteContext?.saved();
-							noteContext = undefined;
+							local.noteContext?.saved();
+							local.noteContext = undefined;
 							ui.hideOverlay("memory");
 						}
 						ui.toast("Team memory saved");
@@ -1048,7 +1055,7 @@ function memory(t: Team, dialog: boolean) {
 				<ui.button
 					kind="ghost"
 					onClick={() => {
-						notes = undefined;
+						local.notes = undefined;
 					}}
 				>
 					Reload
@@ -1064,8 +1071,8 @@ export function registerMemory() {
 		width: 480,
 		radius: 18,
 		onClose: () => {
-			noteContext = undefined;
-			notes = undefined;
+			local.noteContext = undefined;
+			local.notes = undefined;
 		},
 		render: () => memory(read(), true),
 	});
