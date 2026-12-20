@@ -12,9 +12,10 @@ import * as ops from "./ops";
 import * as store from "./store";
 import type { Work } from "./store";
 
-let query = "";
-let archived = false;
-let downloadError = "";
+/** The library's search and whether it shows the archived: each window's own (window), so a search on a desktop isn't on the phone. */
+const library = ui.store({ query: "", archived: false }, { window: true });
+/** Why the window's download of Chromium failed: the window's whose user asked for it. */
+const downloadError = ui.state("", { window: true });
 
 const canvasColor = () => look().ground as `#${string}`;
 
@@ -25,14 +26,14 @@ const LAYERS_FROM = 1040;
 // ---- the canvas ----
 
 function getChromium() {
-	downloadError = "";
+	downloadError.value = "";
 	act(async () => {
 		try {
 			await download();
 			await shutdown();
 			retry();
 		} catch (e) {
-			downloadError = said(e);
+			downloadError.value = said(e);
 		}
 	});
 }
@@ -201,7 +202,7 @@ export function canvas(w: Work, o: Place): Child {
 		body = notice(
 			"download",
 			"Design needs a Chromium",
-			downloadError || "Where no window of Swarm on a computer has the canvas, a headless Chromium on the agents' computer draws it. Download one (about 120 MB), or install Chrome, Chromium or Edge.",
+			downloadError.value || "Where no window of Swarm on a computer has the canvas, a headless Chromium on the agents' computer draws it. Download one (about 120 MB), or install Chrome, Chromium or Edge.",
 			<ui.box style={{ marginTop: 10 }}>
 				<ui.button label={isDownloading() ? "Downloading…" : "Download Chromium"} kind="primary" disabled={isDownloading()} onClick={getChromium} />
 			</ui.box>,
@@ -495,6 +496,7 @@ export function page(path: string, slot: string, compact = false): Child {
 	}
 	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
 	if (w) return canvas(w, { thread: "", wide: true, headed: !compact });
+	const { query, archived } = library;
 	const list = store.list({ archived, query });
 	const any = store.list().length + store.list({ archived: true }).length > 0;
 	return (
@@ -502,7 +504,7 @@ export function page(path: string, slot: string, compact = false): Child {
 			<ui.box style={{ padding: "16px 16px 28px", gap: 16, media: [{ minWidth: WIDE_LIST, style: { padding: "20px 28px 32px", gap: 20 } }] }}>
 				<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
 					<ui.box style={{ flex: 1, minWidth: 0, maxWidth: 320 }}>
-						<ui.search value={query} placeholder="Search designs" onChange={(t) => void (query = t)} />
+						<ui.search value={query} placeholder="Search designs" onChange={(t) => void (library.query = t)} />
 					</ui.box>
 					<ui.segmented
 						label="Which designs"
@@ -511,7 +513,7 @@ export function page(path: string, slot: string, compact = false): Child {
 							{ value: "recent", label: "Recent" },
 							{ value: "archived", label: "Archived" },
 						]}
-						onChange={(val) => void (archived = val === "archived")}
+						onChange={(val) => void (library.archived = val === "archived")}
 						style={{ flexShrink: 0 }}
 					/>
 				</ui.box>

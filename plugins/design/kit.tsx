@@ -5,6 +5,7 @@
 import { ui, type Child } from "swarm";
 import { bump } from "./engine";
 import * as ops from "./ops";
+import * as store from "./store";
 import type { Gradient, HSVA } from "./color";
 import type { Comment } from "./store";
 
@@ -23,8 +24,6 @@ export type View = {
 	/** An export being made, and one made, waiting to be saved or copied, with what of the frame it couldn't keep. */
 	exporting: string;
 	ready: { name: string; data: Uint8Array | string; copy?: boolean; notes?: string[] } | null;
-	comments: Comment[] | null;
-	commentsRev: number;
 	/** The layers folded shut, each as frame/element. */
 	folded: Set<string>;
 	color: string;
@@ -39,16 +38,28 @@ export type View = {
 	fonts: { open: boolean; query: string; category: string };
 };
 
-const views = new Map<string, View>();
+/** What the window keeps of each design it shows: each window's own (window), so what's open, typed or picked on a desktop isn't on the phone. Shallow: a View is changed in place, as the plain object it is. */
+const views = ui.store(new Map<string, View>(), { window: true, shallow: true });
 
 export function viewOf(work: string): View {
 	let v = views.get(work);
-	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
+	if (!v) {
+		// A design deleted in another window, or by an agent, took its view only there: this window's goes as it next opens one, and its comments with it.
+		for (const id of views.keys()) if (!store.get(id)) views.delete(id);
+		for (const id of commentsRead.keys()) if (!store.get(id)) commentsRead.delete(id);
+		views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
+	}
 	return v;
 }
 
+/** A design's comments as last read, and how many changes in they were read: every window's, read once. */
+export const commentsRead = new Map<string, { rev: number; list: Comment[] | null }>();
+
 /** Lets go of what was kept for a design that's gone. */
-export const forgetView = (work: string) => void views.delete(work);
+export const forgetView = (work: string) => {
+	views.delete(work);
+	commentsRead.delete(work);
+};
 
 export const said = (e: unknown) => ops.said(e);
 
