@@ -82,12 +82,19 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(quiet).toContain("(no crew threads open)");
 	expect(quiet).not.toContain("[Buds: you are Fig");
 
+	// Team memory reaches a Bud in no project too, kept for the Buds in none.
+	expect((await t.run("memory", "--buds", "Fig", "--text", "Ship nothing on Fridays.")).stdout).toContain("For: Fig");
 	expect((await t.runIn(b.thread, "rules", "--append", "Label every issue you touch.")).stdout).toMatch(/^Added to Fig's rules/);
 	const told = await reply(t, b.thread, "say ok");
 	expect(told).toContain("[Buds: you are Fig, Triage, a Bud");
 	expect(told).toContain("What you own: The bug reports.");
 	expect(told).toContain("Label every issue you touch.");
 	expect(told).toContain("## Your notes");
+	expect(told).toContain("Ship nothing on Fridays.");
+	const page = await t.window();
+	await page.click("Buds");
+	await page.click("Team memory");
+	await page.see(`${"Ship nothing on Fridays.".length} / 2,000`); // the notes kept, in its field
 
 	// Another thread's agent reads them, but doesn't write them.
 	const other = await t.thread("say Here.");

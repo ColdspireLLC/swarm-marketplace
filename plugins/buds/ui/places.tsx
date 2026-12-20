@@ -6,7 +6,7 @@ import { bots, profileOf } from "../bot/store";
 import { USER } from "../bot/bots";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
-import { Face, accentAction, card, goBud, page, run, session, sid, wakeWords } from "./parts";
+import { Face, accentAction, card, goBud, page, projectOptions, run, session, sid, wakeWords } from "./parts";
 
 export function schedulesPage(compact: boolean): Child {
 	const list = [...wakes.list].sort((a, b) => nextRun(a).getTime() - nextRun(b).getTime());
@@ -71,18 +71,20 @@ export function schedulesPage(compact: boolean): Child {
 	);
 }
 
-// The notes being edited, by project: each window's own.
-const notes = ui.store({ project: "", text: "", ids: [] as string[], loaded: "" }, { window: true });
+// The project chosen ("" is the Buds in no project's) and what the user
+// typed for it (edited, of), until saved or another is chosen: each
+// window's own.
+const notes = ui.store({ project: "", text: "", ids: [] as string[], edited: false, of: "" }, { window: true });
 
 export function memoryPage(compact: boolean): Child {
 	const t = read();
-	const project = notes.project || session.project;
+	const project = notes.project;
 	// Until the user changes them, the notes as kept; written only by what the user does.
 	const kept = shared(project);
-	const mine = notes.loaded === project;
+	const mine = notes.edited && notes.of === project;
 	const cur = mine ? { text: notes.text, ids: notes.ids } : { text: kept.text, ids: kept.ids };
 	const set = (patch: Partial<{ text: string; ids: string[] }>) =>
-		Object.assign(notes, mine ? {} : { project, text: kept.text, ids: kept.ids, loaded: project }, patch);
+		Object.assign(notes, mine ? {} : { of: project, text: kept.text, ids: kept.ids, edited: true }, patch);
 	return page(
 		<>
 			<ui.column gap="s1">
@@ -91,16 +93,16 @@ export function memoryPage(compact: boolean): Child {
 						Team memory
 					</ui.text>
 				)}
-				<ui.text tone="muted">What every Bud you choose is told about a project, with its own rules.</ui.text>
+				<ui.text tone="muted">What every Bud you choose in a project, or in none, is told with its own rules.</ui.text>
 			</ui.column>
 			<ui.select
 				label="Project"
 				kind="field"
 				value={project}
-				options={session.projects.map((q) => ({ value: q.id, label: q.name }))}
+				options={projectOptions()}
 				onChange={(v) => {
 					notes.project = v;
-					notes.loaded = "";
+					notes.edited = false;
 				}}
 			/>
 			<ui.column gap="s2">
@@ -158,10 +160,10 @@ export function memoryPage(compact: boolean): Child {
 					() =>
 						run(async () => {
 							await updateNotes(read(), { project, text: cur.text, ids: cur.ids });
-							notes.loaded = "";
+							notes.edited = false;
 							ui.toast("Team memory saved");
 						}),
-					session.pending || !project || cur.text.length > 2000,
+					session.pending || cur.text.length > 2000,
 					undefined,
 					compact,
 				)}

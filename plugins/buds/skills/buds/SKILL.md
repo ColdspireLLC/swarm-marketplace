@@ -32,7 +32,7 @@ swarm buds ask --question "…" [--context "…"] [--option "…" --option "…"
 swarm buds questions                    # what the Buds asked that waits
 swarm buds inbox                        # what they told the user lately
 swarm buds release THREAD               # let a crew thread go
-swarm buds memory --project P           # the team's notes for a project
+swarm buds memory [--project P]         # the team's notes for a project, or for the Buds in none
 ```
 
 Every command takes `--json`. A Bud is named by its name or id, or left

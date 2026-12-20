@@ -81,7 +81,7 @@ swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F
 swarm buds owns [BUD] [--set "…"]
 swarm buds crew [BUD] | adopt BUD THREAD | release THREAD
 swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
-swarm buds memory --project P [--buds A,B --text "…"]
+swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
 swarm buds introduce BUD | ember
 swarm buds promote THREAD [--name N --role R --persona ID] | start BUD

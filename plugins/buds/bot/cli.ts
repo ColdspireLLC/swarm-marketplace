@@ -530,15 +530,15 @@ export function registerCli() {
 				},
 			}),
 			memory: cliCommand({
-				summary: "Read or change the team memory for a project: notes every Bud you list there is given",
+				summary: "Read or change the team memory for a project, or for the Buds in none: notes every Bud you list there is given",
 				options: {
-					project: { type: "string", required: true, description: "The project's id" },
+					project: { type: "string", description: "The project's id; the Buds in no project's when left out" },
 					buds: { type: "string", description: "The Buds that get it, by name, comma-separated" },
 					text: { type: "string", stdin: true, description: "The notes, 2,000 characters at most" },
 					...J,
 				},
 				run: async ({ options }, io) => {
-					const project = String(options.project);
+					const project = typeof options.project === "string" ? options.project : "";
 					if (typeof options.text === "string" || typeof options.buds === "string") {
 						if (!io.user) throw new PluginCliError("Team memory is the user's to change.", { code: "forbidden" });
 						const now = shared(project);
@@ -558,7 +558,9 @@ export function registerCli() {
 					return {
 						stdout: n.text.trim()
 							? `${n.text.trim()}\n\nFor: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}\n`
-							: "No team memory for that project.\n",
+							: project
+								? "No team memory for that project.\n"
+								: "No team memory for the Buds in no project.\n",
 					};
 				},
 			}),
