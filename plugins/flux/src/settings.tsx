@@ -10,11 +10,12 @@ import { SpawnConfigs } from "./spawn";
 import { CARD, phone, SectionHead, TAP, TONAL } from "./phone";
 import { MarkPicker, confirmDelete, keyNote, markOf, openNewProject, openProjectSettings, setMark } from "./projects";
 
-/** The Fluxes whose Change form is open, and whether Add another is. */
-// Tracked, with whether Add another is open, Swarm's projects for the
-// links (null until they're read), and whether they're being read.
-const editing = ui.store(new Set<string>());
-const st = ui.store({ adding: false, swarmProjects: null as { id: string; name: string }[] | null, reading: false });
+/** The Fluxes whose Change form is open, and whether Add another is: each window's own. */
+// Tracked, as Swarm's projects for the links (null until they're read),
+// and whether they're being read, which every window shows.
+const editing = ui.store(new Set<string>(), { window: true });
+const adding = ui.state(false, { window: true });
+const st = ui.store({ swarmProjects: null as { id: string; name: string }[] | null, reading: false });
 
 /** Reads Swarm's projects again, as one is added, renamed or removed. */
 export function refreshProjects() {
@@ -58,13 +59,13 @@ export function FluxSettings() {
 		<ui.box style={{ gap: 24, maxWidth: 640 }}>
 			<ui.box style={{ gap: 12 }}>
 				{list.map((flux) => <ConnectionCard key={flux.id} flux={flux} active={several ? flux.id === active.id : null} />)}
-				{st.adding ? (
+				{adding.value ? (
 					<ui.box style={cardStyle()}>
 						<ui.text style={{ fontWeight: 500 }}>Add another Flux</ui.text>
-						<ConnectForm name="another" target={null} done={() => { st.adding = false; }} cancel={() => { st.adding = false; }} />
+						<ConnectForm name="another" target={null} done={() => { adding.value = false; }} cancel={() => { adding.value = false; }} />
 					</ui.box>
 				) : (
-					<ui.button kind="secondary" size="sm" icon="plus" onClick={() => { st.adding = true; }} style={{ alignSelf: "flex-start" }}>Add another Flux</ui.button>
+					<ui.button kind="secondary" size="sm" icon="plus" onClick={() => { adding.value = true; }} style={{ alignSelf: "flex-start" }}>Add another Flux</ui.button>
 				)}
 			</ui.box>
 			{connection.state === "ready" || active.projects().length > 0 ? <ProjectLinks flux={active} /> : null}

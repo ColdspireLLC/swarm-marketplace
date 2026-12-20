@@ -83,8 +83,8 @@ export function freshName(): string {
 }
 
 // Settings' rows: the name typed into a new one's field, and the
-// configuration whose name is being changed.
-const st = ui.store({ renaming: "", name: "" });
+// configuration whose name is being changed; each window's own.
+const st = ui.store({ renaming: "", name: "" }, { window: true });
 
 /**
  * Flux's page of Settings' agent configurations: each one's name, its

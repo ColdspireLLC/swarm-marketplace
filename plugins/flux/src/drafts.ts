@@ -4,8 +4,10 @@
 import { ui } from "swarm";
 
 // Tracked: what reads a draft renders again as it's typed, and nothing else.
-const drafts = ui.store(new Map<string, string>());
-const timers = new Map<string, number>();
+// Each window its own, and its own saves: what's typed on a phone isn't
+// the desktop's until Flux has it.
+const drafts = ui.store(new Map<string, string>(), { window: true });
+const timers = ui.store(new Map<string, number>(), { window: true });
 
 export function drafted(key: string, server: string): string {
 	return drafts.has(key) ? drafts.get(key)! : server;

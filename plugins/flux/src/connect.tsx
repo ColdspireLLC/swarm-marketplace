@@ -30,8 +30,8 @@ interface Form {
 	pick: Pick | null;
 }
 
-// Tracked: each form's fields, as they're typed and as it connects.
-const forms = ui.store(new Map<string, Form>());
+// Tracked: each form's fields, as they're typed and as it connects; each window's own.
+const forms = ui.store(new Map<string, Form>(), { window: true });
 
 // Not tracked: a client per workspace listed, which reads its logo.
 const sources = new Map<string, PictureSource>();

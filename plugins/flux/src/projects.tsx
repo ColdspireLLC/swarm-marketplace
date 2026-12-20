@@ -19,8 +19,8 @@ import { COLORS, type ColorName } from "./flux";
 const DEFAULT_MARK: ProjectMarkValue = { type: "icon", value: "folder", color: "gray" };
 
 /** The dialog open: a new project's (id null) or a project's settings; follow, whether it was opened on that project's board, which then follows it. */
-// Tracked, with the name, the key typed ("" while it's the name's), the mark, and whether it's saving.
-const st = ui.store({ open: null as { id: string | null; follow: boolean } | null, name: "", keyDraft: "", mark: DEFAULT_MARK as ProjectMarkValue | null, busy: false });
+// Tracked, with the name, the key typed ("" while it's the name's), the mark, and whether it's saving; each window's own.
+const st = ui.store({ open: null as { id: string | null; follow: boolean } | null, name: "", keyDraft: "", mark: DEFAULT_MARK as ProjectMarkValue | null, busy: false }, { window: true });
 
 /** Opens New project's dialog. */
 export function openNewProject() {
