@@ -23,8 +23,8 @@ const TITLES: Record<PaletteKind, string> = {
 	parent: "Set parent issue…",
 };
 
-// Tracked: what the palette is open for, what's typed, the choice the keys are on.
-const st = ui.store({ open: null as { kind: PaletteKind; ids: string[]; apply: (id: string, patch: IssuePatch) => unknown } | null, search: "", sel: 0 });
+// Tracked: what the palette is open for, what's typed, the choice the keys are on; each window's own, as the palette rises in the window that opened it.
+const st = ui.store({ open: null as { kind: PaletteKind; ids: string[]; apply: (id: string, patch: IssuePatch) => unknown } | null, search: "", sel: 0 }, { window: true });
 
 /** Opens the palette of kind for the issues ids; apply changes one. */
 export function openPalette(kind: PaletteKind, ids: string[], apply: (id: string, patch: IssuePatch) => unknown) {

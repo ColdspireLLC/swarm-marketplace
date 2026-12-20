@@ -229,8 +229,8 @@ export function logBox(key: string, text: string, height = 420, larger?: { title
 	);
 }
 
-/** The log the overlay shows, larger. */
-export const bigLog = { title: "", text: "" };
+/** The log the overlay shows, larger: the window's that opened it (window), as the overlay rises there alone. */
+export const bigLog = ui.store({ title: "", text: "" }, { window: true });
 
 export function openBigLog(title: string, text: string) {
 	bigLog.title = title;

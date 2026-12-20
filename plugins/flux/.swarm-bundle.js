@@ -79476,7 +79476,7 @@ function imageIn(from4, src) {
 // src/confirm.tsx
 import { ui as ui4 } from "swarm";
 import { jsx, jsxs } from "swarm/jsx-runtime";
-var asking = ui4.state(null);
+var asking = ui4.state(null, { window: true });
 var ask = ui4.format >= 26 ? ui4.confirm : void 0;
 function confirm(title, text3, action, run4, opts = {}) {
   if (ask) {
@@ -79848,7 +79848,7 @@ var TITLES = {
   due: "Set due date…",
   parent: "Set parent issue…"
 };
-var st2 = ui5.store({ open: null, search: "", sel: 0 });
+var st2 = ui5.store({ open: null, search: "", sel: 0 }, { window: true });
 function openPalette(kind, ids, apply3) {
   if (ids.length === 0) return;
   st2.open = { kind, ids, apply: apply3 };
@@ -81398,8 +81398,8 @@ function IssuesArt() {
 
 // src/drafts.ts
 import { ui as ui9 } from "swarm";
-var drafts = ui9.store(/* @__PURE__ */ new Map());
-var timers = /* @__PURE__ */ new Map();
+var drafts = ui9.store(/* @__PURE__ */ new Map(), { window: true });
+var timers = ui9.store(/* @__PURE__ */ new Map(), { window: true });
 function drafted(key, server) {
   return drafts.has(key) ? drafts.get(key) : server;
 }
@@ -81490,7 +81490,7 @@ function freshName() {
   const names = new Set(spawnConfigs().map((c) => c.name.trim().toLowerCase()));
   for (let n = 1; ; n++) if (!names.has(`configuration ${n}`)) return `Configuration ${n}`;
 }
-var st3 = ui10.store({ renaming: "", name: "" });
+var st3 = ui10.store({ renaming: "", name: "" }, { window: true });
 function SpawnConfigs() {
   const list2 = spawnConfigs();
   return /* @__PURE__ */ jsxs5(ui10.box, { style: { gap: 12 }, children: [
@@ -81706,13 +81706,13 @@ var st4 = ui11.store({
   imageIds: [],
   starting: null,
   busy: false,
-  swarmProject: "",
-  swarmProjects: null
-});
+  swarmProject: ""
+}, { window: true });
+var swarmProjects = ui11.state(null);
 function warmStart() {
   void call2("Projects", {}).then(
     (list2) => {
-      st4.swarmProjects = list2.map((p) => ({ id: p.id, name: p.name }));
+      swarmProjects.value = list2.map((p) => ({ id: p.id, name: p.name }));
     },
     () => {
     }
@@ -81722,8 +81722,8 @@ function knownProject(flux2, issue2) {
   const linked = flux2.projects().find((project) => project.id === issue2.projectId);
   if (linked?.swarmProjectId) return linked.swarmProjectId;
   const name = linked?.name.trim().toLowerCase();
-  const match2 = name ? st4.swarmProjects?.find((project) => project.name.trim().toLowerCase() === name) : void 0;
-  return match2?.id ?? (st4.swarmProjects?.length === 1 ? st4.swarmProjects[0].id : "");
+  const match2 = name ? swarmProjects.value?.find((project) => project.name.trim().toLowerCase() === name) : void 0;
+  return match2?.id ?? (swarmProjects.value?.length === 1 ? swarmProjects.value[0].id : "");
 }
 function startAgent(issueId) {
   st4.starting = issueId;
@@ -81818,14 +81818,14 @@ function StartAgent({ flux: flux2, issue: issue2 }) {
 var rowLabel = { fontSize: "small", color: "text3", width: 64, flexShrink: 0 };
 var pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } };
 function SwarmProjectMenu({ fluxProject }) {
-  const chosen = st4.swarmProjects?.find((p) => p.id === st4.swarmProject);
-  const shown = chosen?.name ?? (st4.swarmProjects ? "Choose a project" : "…");
+  const chosen = swarmProjects.value?.find((p) => p.id === st4.swarmProject);
+  const shown = chosen?.name ?? (swarmProjects.value ? "Choose a project" : "…");
   const remembers = fluxProject && !fluxProject.swarmProjectId ? `Remembered for ${fluxProject.name} once it starts` : void 0;
   return /* @__PURE__ */ jsxs6(ui11.menu, { label: `Swarm project: ${shown}`, search: "Choose a Swarm project…", tooltip: remembers, style: pickerStyle, children: [
     chosen ? /* @__PURE__ */ jsx7(ui11.projectIcon, { project: chosen.id, style: { width: 14, height: 14, flexShrink: 0 } }) : /* @__PURE__ */ jsx7(ui11.icon, { icon: "folder", style: { width: 14, height: 14, color: "currentColor" } }),
     /* @__PURE__ */ jsx7(ui11.text, { style: { fontSize: "body", color: chosen ? "text" : "currentColor" }, maxLines: 1, children: shown }),
     /* @__PURE__ */ jsx7(ui11.icon, { icon: "chevron-down", style: { width: 12, height: 12, color: "text2" } }),
-    (st4.swarmProjects ?? []).map((p) => /* @__PURE__ */ jsx7(ui11.item, { project: p.id, checked: p.id === st4.swarmProject, onClick: () => {
+    (swarmProjects.value ?? []).map((p) => /* @__PURE__ */ jsx7(ui11.item, { project: p.id, checked: p.id === st4.swarmProject, onClick: () => {
       if (p.id !== st4.swarmProject) st4.where = { place: "new" };
       st4.swarmProject = p.id;
     }, children: p.name }, p.id))
@@ -81889,7 +81889,7 @@ async function loadProjects(flux2, issue2) {
   }
   const found2 = await projectFor(flux2, issue2) ?? "";
   if (st4.seeded !== issue2.id) return;
-  st4.swarmProjects = projects;
+  swarmProjects.value = projects;
   if (!st4.swarmProject) st4.swarmProject = found2;
 }
 function whereOptions(where, force = false) {
@@ -81957,7 +81957,7 @@ async function run3(flux2, issue2, force = false) {
     try {
       await flux2.attach(issue2.id, spawned.id, true);
       const fluxProject = flux2.projects().find((p) => p.id === issue2.projectId);
-      if (fluxProject && !fluxProject.swarmProjectId && project && st4.swarmProjects?.some((p) => p.id === project)) flux2.link(fluxProject.id, project);
+      if (fluxProject && !fluxProject.swarmProjectId && project && swarmProjects.value?.some((p) => p.id === project)) flux2.link(fluxProject.id, project);
     } catch (e) {
       ui11.toast(`The agent started, but ${issue2.key} wasn't updated: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -82216,7 +82216,7 @@ import { storage as storage6, ui as ui16 } from "swarm";
 // src/connect.tsx
 import { storage as storage5, ui as ui13 } from "swarm";
 import { jsx as jsx9, jsxs as jsxs8 } from "swarm/jsx-runtime";
-var forms = ui13.store(/* @__PURE__ */ new Map());
+var forms = ui13.store(/* @__PURE__ */ new Map(), { window: true });
 var sources2 = /* @__PURE__ */ new Map();
 function formOf(key, url2) {
   if (!forms.has(key)) forms.set(key, { url: url2, token: "", busy: false, error: "", pick: null });
@@ -82567,7 +82567,7 @@ var GALLERY_COLORS = COLORS.map((id2) => ({ id: id2, name: COLOR_NAMES[id2], col
 // src/projects.tsx
 import { jsx as jsx10, jsxs as jsxs9 } from "swarm/jsx-runtime";
 var DEFAULT_MARK = { type: "icon", value: "folder", color: "gray" };
-var st5 = ui15.store({ open: null, name: "", keyDraft: "", mark: DEFAULT_MARK, busy: false });
+var st5 = ui15.store({ open: null, name: "", keyDraft: "", mark: DEFAULT_MARK, busy: false }, { window: true });
 function openNewProject() {
   st5.open = { id: null, follow: true };
   st5.name = "";
@@ -83020,9 +83020,9 @@ var st6 = ui16.store({
   editingTitle: "",
   subsOpen: true,
   composing: null
-});
-var anchor2 = "";
-var lastPatch = null;
+}, { window: true });
+var anchor2 = ui16.state("", { window: true });
+var lastPatch = ui16.state(null, { window: true });
 var PAGE_KEYS = [
   "j",
   "k",
@@ -83172,9 +83172,9 @@ function ListScreen({ flux: flux2, scope, projectKey }) {
   });
   const groups = buildGroups({ issues, grouping, ordering: options.ordering, showEmptyGroups: options.showEmptyGroups, showClosed: options.showClosed, members: members2, labels, projects, me: me2 });
   const flat = groups.flatMap((group) => group.issues);
-  shownFlat = flat;
-  shownGroups = groups;
-  shownProject = project?.id;
+  shownFlat.value = flat;
+  shownGroups.value = groups;
+  shownProject.value = project?.id;
   const onPhone = phone;
   const connection = flux2.connection();
   return /* @__PURE__ */ jsxs10(
@@ -83341,7 +83341,7 @@ function Toolbar({ flux: flux2, project, scope, options }) {
       st6.query = value;
     }, style: { flex: 1, height: 26, padding: 0, fontSize: "prose", backgroundColor: "transparent", boxShadow: "none" } }, "flux-filter-" + (wide ? "n" : "w") + st6.filterFocus)
   ] });
-  return /* @__PURE__ */ jsxs10(ui16.box, { style: bar, keys: BAR_KEYS, onKeyDown: (key) => onListKey(flux2, key, shownFlat, shownGroups, options), children: [
+  return /* @__PURE__ */ jsxs10(ui16.box, { style: bar, keys: BAR_KEYS, onKeyDown: (key) => onListKey(flux2, key, shownFlat.value, shownGroups.value, options), children: [
     narrowSearch ? /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: ghostChip.paddingLeft, media: [{ minWidth: WIDE, style: { display: "none" } }] }, children: [
       filter(true),
       /* @__PURE__ */ jsx11(ui16.pressable, { label: "Cancel", onClick: () => {
@@ -83455,7 +83455,7 @@ Board ordered by ${ORDERING_LABELS[options.ordering]}`;
         /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500 }, maxLines: 1, children: group.title }),
         /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2" }, children: String(group.issues.length) }),
         /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1 } }),
-        /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP, marginTop: -8, marginBottom: -8, marginRight: -6 } : { width: 28, height: 28, marginTop: -6, marginBottom: -6 }, onClick: () => openCreate(flux2, shownProject, group.key) })
+        /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP, marginTop: -8, marginBottom: -8, marginRight: -6 } : { width: 28, height: 28, marginTop: -6, marginBottom: -6 }, onClick: () => openCreate(flux2, shownProject.value, group.key) })
       ] }),
       /* @__PURE__ */ jsx11(
         ui16.list,
@@ -83722,7 +83722,7 @@ function ListHeading({ flux: flux2, group, options, first: first2 }) {
       /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", fontWeight: 500, minWidth: 0 }, maxLines: 1, children: group.title }),
       /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "prose", color: "text2", flexShrink: 0 }, children: String(group.issues.length) })
     ] }),
-    /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP } : { width: 24, height: 24 }, onClick: () => openCreate(flux2, shownProject, group.key) })
+    /* @__PURE__ */ jsx11(ui16.iconButton, { icon: "plus", label: `New issue in ${group.title}`, style: phone ? { width: TAP, height: TAP } : { width: 24, height: 24 }, onClick: () => openCreate(flux2, shownProject.value, group.key) })
   ] }) });
 }
 var ROW_PHONE = 60;
@@ -83875,7 +83875,7 @@ function groupOf(issue2, grouping) {
   }
 }
 function apply2(flux2, id2, patch) {
-  lastPatch = patch;
+  lastPatch.value = patch;
   void flux2.updateIssue(id2, patch).catch((error62) => failed(`Couldn't update ${flux2.issue(id2)?.key ?? "the issue"}`, error62));
 }
 function failed(what, error62) {
@@ -83891,19 +83891,19 @@ function toggleSelected(id2, on3) {
   else next2.delete(id2);
   st6.selected = next2;
   st6.cursor = id2;
-  anchor2 = id2;
+  anchor2.value = id2;
 }
 function openCard(issue2) {
   st6.cursor = issue2.id;
   openIssue(issue2.key);
 }
-var shownFlat = [];
-var shownGroups = [];
-var shownProject;
+var shownFlat = ui16.state([], { window: true });
+var shownGroups = ui16.state([], { window: true });
+var shownProject = ui16.state(void 0, { window: true });
 function clickIssue(issue2, event) {
   st6.keyed = false;
-  if (event?.shift && anchor2) {
-    selectRange(shownFlat, anchor2, issue2.id);
+  if (event?.shift && anchor2.value) {
+    selectRange(shownFlat.value, anchor2.value, issue2.id);
     return;
   }
   if (event?.mod || event?.shift || st6.selected.size > 0) {
@@ -84045,7 +84045,7 @@ function onIssueKey(flux2, issue2, key) {
   else if (k === "i") {
     const me2 = flux2.me?.id;
     if (me2) apply2(flux2, issue2.id, { assigneeIds: issue2.assigneeIds.includes(me2) ? issue2.assigneeIds.filter((id2) => id2 !== me2) : [...issue2.assigneeIds, me2] });
-  } else if (key.key === "." && lastPatch) apply2(flux2, issue2.id, lastPatch);
+  } else if (key.key === "." && lastPatch.value) apply2(flux2, issue2.id, lastPatch.value);
   else if (key.shift && key.key >= "0" && key.key <= "4") {
     const priority = { "1": "urgent", "2": "high", "3": "medium", "4": "low", "0": "none" }[key.key];
     if (priority) apply2(flux2, issue2.id, { priority });
@@ -84093,7 +84093,7 @@ function onListKey(flux2, key, flat, groups, options, onPhone = false) {
     });
   } else if (key.mod && k === "b") setDisplay({ ...options, layout: options.layout === "board" ? "list" : "board" });
   else if (key.mod) return;
-  else if (k === "c" && !key.shift) openCreate(flux2, shownProject);
+  else if (k === "c" && !key.shift) openCreate(flux2, shownProject.value);
   else if (key.key === "/") {
     st6.filterFocus++;
     st6.searching = true;
@@ -84109,10 +84109,10 @@ function onListKey(flux2, key, flat, groups, options, onPhone = false) {
     if (me2) change((issue2) => ({ assigneeIds: issue2.assigneeIds.includes(me2) ? issue2.assigneeIds.filter((id2) => id2 !== me2) : [...issue2.assigneeIds, me2] }));
   } else if (k === "d") for (const id2 of ids) duplicate(flux2, id2);
   else if (k === "x" && current) {
-    if (key.shift && anchor2) selectRange(flat, anchor2, current.id);
+    if (key.shift && anchor2.value) selectRange(flat, anchor2.value, current.id);
     else toggleSelected(current.id, !st6.selected.has(current.id));
-  } else if (key.key === "." && lastPatch) {
-    const patch = lastPatch;
+  } else if (key.key === "." && lastPatch.value) {
+    const patch = lastPatch.value;
     change(() => patch);
   } else if (key.shift && key.key >= "0" && key.key <= "4") {
     const priority = { "1": "urgent", "2": "high", "3": "medium", "4": "low", "0": "none" }[key.key];
@@ -84340,7 +84340,7 @@ function IssuePage({ flux: flux2, issueKey, image }) {
     /* @__PURE__ */ jsx11(SyncBars, { flux: flux2 }),
     /* @__PURE__ */ jsx11(ui16.box, { style: { flex: 1, minHeight: 0, overflowY: "auto" }, children: /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", alignItems: "flex-start", width: "100%", maxWidth: 672, alignSelf: "center", paddingLeft: 16, paddingRight: 16, paddingTop: phone ? 8 : 24, paddingBottom: phone ? 48 : 96, media: [{ minWidth: 700, style: { paddingLeft: 32, paddingRight: 32, paddingTop: 40 } }, { minWidth: 900, style: { maxWidth: 928 } }] }, children: [
       /* @__PURE__ */ jsxs10(ui16.box, { style: { flex: 1, minWidth: 0, gap: 0 }, children: [
-        st6.editingTitle === issue2.id && (titleBefore?.id === issue2.id || (titleBefore = { id: issue2.id, title: issue2.title })) ? /* @__PURE__ */ jsx11(
+        st6.editingTitle === issue2.id && (titleBefore.peek()?.id === issue2.id || (titleBefore.value = { id: issue2.id, title: issue2.title })) ? /* @__PURE__ */ jsx11(
           ui16.field,
           {
             multiline: true,
@@ -84349,7 +84349,8 @@ function IssuePage({ flux: flux2, issueKey, image }) {
             autoFocus: true,
             keys: ["Enter", "Escape"],
             onKeyDown: (key) => {
-              const before = titleBefore?.id === issue2.id ? titleBefore.title : issue2.title;
+              const was = titleBefore.value;
+              const before = was?.id === issue2.id ? was.title : issue2.title;
               if (key.key === "Escape") {
                 clearDraft(titleKey);
                 void saveTitle(flux2, issue2, before);
@@ -84360,7 +84361,7 @@ function IssuePage({ flux: flux2, issueKey, image }) {
                 }, (error62) => ui16.toast(error62 instanceof Error ? error62.message : String(error62)));
               }
               st6.editingTitle = "";
-              titleBefore = null;
+              titleBefore.value = null;
             },
             onChange: (value) => editDraft(titleKey, value.replace(/\n/g, " "), (next2) => saveTitle(flux2, issue2, next2), () => st6.editingTitle === issue2.id),
             style: { ...phone ? titleStylePhone : titleStyle, minHeight: 0, padding: 0, backgroundColor: "transparent", boxShadow: "none" }
@@ -84409,7 +84410,7 @@ function IssueHead({ flux: flux2, issueKey }) {
     /* @__PURE__ */ jsx11(BarEnd, { onCreate: () => openCreate(flux2, issue2?.projectId ?? project?.id) })
   ] });
 }
-var titleBefore = null;
+var titleBefore = ui16.state(null, { window: true });
 var titleStyle = { fontSize: 30, lineHeight: "38px", fontWeight: 600, letterSpacing: -0.4, media: [{ maxWidth: 699, style: { fontSize: 24, lineHeight: "30px" } }] };
 var titleStylePhone = { fontSize: 22, lineHeight: "28px", fontWeight: 600, letterSpacing: -0.3 };
 async function saveTitle(flux2, issue2, value) {
@@ -84825,8 +84826,9 @@ function unstarted(flux2, projectId) {
 // src/settings.tsx
 import { call as call5, ui as ui17 } from "swarm";
 import { jsx as jsx12, jsxs as jsxs11 } from "swarm/jsx-runtime";
-var editing = ui17.store(/* @__PURE__ */ new Set());
-var st7 = ui17.store({ adding: false, swarmProjects: null, reading: false });
+var editing = ui17.store(/* @__PURE__ */ new Set(), { window: true });
+var adding = ui17.state(false, { window: true });
+var st7 = ui17.store({ swarmProjects: null, reading: false });
 function refreshProjects() {
   if (st7.reading) return;
   st7.reading = true;
@@ -84857,15 +84859,15 @@ function FluxSettings() {
   return /* @__PURE__ */ jsxs11(ui17.box, { style: { gap: 24, maxWidth: 640 }, children: [
     /* @__PURE__ */ jsxs11(ui17.box, { style: { gap: 12 }, children: [
       list2.map((flux2) => /* @__PURE__ */ jsx12(ConnectionCard, { flux: flux2, active: several ? flux2.id === active.id : null }, flux2.id)),
-      st7.adding ? /* @__PURE__ */ jsxs11(ui17.box, { style: cardStyle(), children: [
+      adding.value ? /* @__PURE__ */ jsxs11(ui17.box, { style: cardStyle(), children: [
         /* @__PURE__ */ jsx12(ui17.text, { style: { fontWeight: 500 }, children: "Add another Flux" }),
         /* @__PURE__ */ jsx12(ConnectForm, { name: "another", target: null, done: () => {
-          st7.adding = false;
+          adding.value = false;
         }, cancel: () => {
-          st7.adding = false;
+          adding.value = false;
         } })
       ] }) : /* @__PURE__ */ jsx12(ui17.button, { kind: "secondary", size: "sm", icon: "plus", onClick: () => {
-        st7.adding = true;
+        adding.value = true;
       }, style: { alignSelf: "flex-start" }, children: "Add another Flux" })
     ] }),
     connection.state === "ready" || active.projects().length > 0 ? /* @__PURE__ */ jsx12(ProjectLinks, { flux: active }) : null,
@@ -85069,7 +85071,7 @@ async function refreshWorking() {
   } catch {
   }
 }
-var viewing = ui18.store(/* @__PURE__ */ new Map());
+var viewing = ui18.store(/* @__PURE__ */ new Map(), { window: true });
 function issueView(flux2, issue2, thread) {
   const imageOf3 = imageFrom(flux2);
   const d = flux2.detail(issue2.id);
@@ -85315,7 +85317,7 @@ function activate() {
     }
   });
   const attachIssue = (i2, thread) => void flux.attach(i2.id, thread, false).then(() => ui18.toast(`Attached to ${i2.key}.`), (e) => ui18.toast(`Couldn't attach ${i2.key}: ${e instanceof Error ? e.message : String(e)}`));
-  const search = ui18.state("");
+  const search = ui18.state("", { window: true });
   ui18.panel({
     id: "flux",
     title: "Flux issue",

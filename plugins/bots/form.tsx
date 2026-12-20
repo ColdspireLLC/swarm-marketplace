@@ -33,7 +33,8 @@ interface Draft {
 
 const blank = (): Draft => ({ template: "", name: "", role: "", avatar: generate(""), styled: false, project: [...projectNames.keys()][0] ?? "", provider: "", model: "", effort: "", approval: "auto", purpose: "", thread: "", threadTitle: "", error: "", saving: false });
 
-export const draft = ui.store<Draft>(blank());
+/** The form as it's filled: each window's own (window), so one open on a desktop isn't on the phone. */
+export const draft = ui.store<Draft>(blank(), { window: true });
 
 /** Opens the form: anew, from a template, or to make a bot of a thread. */
 export function openForm(o: { template?: string; thread?: { id: string; title: string; project: string } } = {}) {

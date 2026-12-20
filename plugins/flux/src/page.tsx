@@ -58,6 +58,8 @@ import {
  * for what's drawn apart from it; retryFailed, a retry that didn't reach
  * Flux, said a moment where Retry now was; composing, the composer open
  * under an issue's sub-issues, and what it files next: Flux's defaults.
+ * Each window has its own (window): a phone's selection, filter or New
+ * issue isn't the desktop's.
  */
 const st = ui.store({
 	query: "",
@@ -87,10 +89,10 @@ const st = ui.store({
 	editingTitle: "",
 	subsOpen: true,
 	composing: null as { parent: string; title: string; status: Status; priority: Priority; assigneeIds: string[]; labelIds: string[] } | null,
-});
-/** Where a range selection starts; the last change, which "." makes again: the handlers' alone. */
-let anchor = "";
-let lastPatch: IssuePatch | null = null;
+}, { window: true });
+/** Where a range selection starts; the last change, which "." makes again: the handlers' alone, each window's. */
+const anchor = ui.state("", { window: true });
+const lastPatch = ui.state<IssuePatch | null>(null, { window: true });
 
 const PAGE_KEYS = [
 	"j", "k", "Enter", "Escape", "c", "C", "/", "s", "S", "p", "P", "a", "A", "l", "L", "i", "I", "d", "D", "x", "X", "e", "E", ".",
@@ -232,9 +234,9 @@ function ListScreen({ flux, scope, projectKey }: { flux: Flux; scope: Scope; pro
 	});
 	const groups = buildGroups({ issues, grouping, ordering: options.ordering, showEmptyGroups: options.showEmptyGroups, showClosed: options.showClosed, members, labels, projects, me });
 	const flat = groups.flatMap((group) => group.issues);
-	shownFlat = flat;
-	shownGroups = groups;
-	shownProject = project?.id;
+	shownFlat.value = flat;
+	shownGroups.value = groups;
+	shownProject.value = project?.id;
 	// Read as it renders: its keys come after, when another window may have rendered.
 	const onPhone = phone;
 	const connection = flux.connection();
@@ -491,7 +493,7 @@ function Toolbar({ flux, project, scope, options }: { flux: Flux; project: Proje
 		</ui.box>
 	);
 	return (
-		<ui.box style={bar} keys={BAR_KEYS} onKeyDown={(key) => onListKey(flux, key, shownFlat, shownGroups, options)}>
+		<ui.box style={bar} keys={BAR_KEYS} onKeyDown={(key) => onListKey(flux, key, shownFlat.value, shownGroups.value, options)}>
 			{narrowSearch ? (
 				<ui.box key="search" style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center", paddingLeft: ghostChip.paddingLeft, media: [{ minWidth: WIDE, style: { display: "none" } }] }}>
 					{filter(true)}
@@ -679,7 +681,7 @@ function Board({ flux, groups, options, showProject, scrollKey }: { flux: Flux; 
 						<ui.text style={{ fontSize: "prose", fontWeight: 500 }} maxLines={1}>{group.title}</ui.text>
 						<ui.text style={{ fontSize: "prose", color: "text2" }}>{String(group.issues.length)}</ui.text>
 						<ui.box style={{ flex: 1 }} />
-						<ui.iconButton icon="plus" label={`New issue in ${group.title}`} style={phone ? { width: TAP, height: TAP, marginTop: -8, marginBottom: -8, marginRight: -6 } : { width: 28, height: 28, marginTop: -6, marginBottom: -6 }} onClick={() => openCreate(flux, shownProject, group.key)} />
+						<ui.iconButton icon="plus" label={`New issue in ${group.title}`} style={phone ? { width: TAP, height: TAP, marginTop: -8, marginBottom: -8, marginRight: -6 } : { width: 28, height: 28, marginTop: -6, marginBottom: -6 }} onClick={() => openCreate(flux, shownProject.value, group.key)} />
 					</ui.box>
 					{/* Its cards as they scroll into view: a column of hundreds built at once ran the plugin out of memory.
 					    rowHeight is the least a card is, so each card is as tall as it is, 6 apart. */}
@@ -1010,7 +1012,7 @@ function ListHeading({ flux, group, options, first }: { flux: Flux; group: Issue
 					<ui.text style={{ fontSize: "prose", fontWeight: 500, minWidth: 0 }} maxLines={1}>{group.title}</ui.text>
 					<ui.text style={{ fontSize: "prose", color: "text2", flexShrink: 0 }}>{String(group.issues.length)}</ui.text>
 				</ui.pressable>
-				<ui.iconButton icon="plus" label={`New issue in ${group.title}`} style={phone ? { width: TAP, height: TAP } : { width: 24, height: 24 }} onClick={() => openCreate(flux, shownProject, group.key)} />
+				<ui.iconButton icon="plus" label={`New issue in ${group.title}`} style={phone ? { width: TAP, height: TAP } : { width: 24, height: 24 }} onClick={() => openCreate(flux, shownProject.value, group.key)} />
 			</ui.box>
 		</ui.box>
 	);
@@ -1207,7 +1209,7 @@ function groupOf(issue: Issue, grouping: DisplayOptions["grouping"]): GroupKey {
 
 /** Changes an issue; one Flux didn't take says so, as Flux's "Couldn't update KEY". */
 function apply(flux: Flux, id: string, patch: IssuePatch) {
-	lastPatch = patch;
+	lastPatch.value = patch;
 	void flux.updateIssue(id, patch).catch((error: unknown) => failed(`Couldn't update ${flux.issue(id)?.key ?? "the issue"}`, error));
 }
 
@@ -1227,7 +1229,7 @@ function toggleSelected(id: string, on: boolean) {
 	else next.delete(id);
 	st.selected = next;
 	st.cursor = id;
-	anchor = id;
+	anchor.value = id;
 }
 
 function openCard(issue: Issue) {
@@ -1235,17 +1237,17 @@ function openCard(issue: Issue) {
 	openIssue(issue.key);
 }
 
-/** The issues in view, in their order, as the board or list last showed them: a Shift-click's range. */
-let shownFlat: Issue[] = [];
+/** The issues in view, in their order, as the window's board or list last showed them: a Shift-click's range. */
+const shownFlat = ui.state<Issue[]>([], { window: true });
 /** Their groups, as last shown: the title bar's keys move through them as the page's do. */
-let shownGroups: IssueGroup[] = [];
+const shownGroups = ui.state<IssueGroup[]>([], { window: true });
 /** The project whose issues they are, if one's: a new issue from a column's plus or C goes in it. */
-let shownProject: string | undefined;
+const shownProject = ui.state<string | undefined>(undefined, { window: true });
 
 function clickIssue(issue: Issue, event?: { mod?: boolean; shift?: boolean }) {
 	st.keyed = false;
-	if (event?.shift && anchor) {
-		selectRange(shownFlat, anchor, issue.id);
+	if (event?.shift && anchor.value) {
+		selectRange(shownFlat.value, anchor.value, issue.id);
 		return;
 	}
 	if (event?.mod || event?.shift || st.selected.size > 0) {
@@ -1390,7 +1392,7 @@ function onIssueKey(flux: Flux, issue: Issue, key: { key: string; shift: boolean
 	else if (k === "i") {
 		const me = flux.me?.id;
 		if (me) apply(flux, issue.id, { assigneeIds: issue.assigneeIds.includes(me) ? issue.assigneeIds.filter((id) => id !== me) : [...issue.assigneeIds, me] });
-	} else if (key.key === "." && lastPatch) apply(flux, issue.id, lastPatch);
+	} else if (key.key === "." && lastPatch.value) apply(flux, issue.id, lastPatch.value);
 	else if (key.shift && key.key >= "0" && key.key <= "4") {
 		const priority = ({ "1": "urgent", "2": "high", "3": "medium", "4": "low", "0": "none" } as Record<string, Priority>)[key.key];
 		if (priority) apply(flux, issue.id, { priority });
@@ -1439,7 +1441,7 @@ function onListKey(flux: Flux, key: { key: string; shift: boolean; mod: boolean 
 		if (ids.length) askDelete(flux, ids, () => { st.selected = new Set(); });
 	} else if (key.mod && k === "b") setDisplay({ ...options, layout: options.layout === "board" ? "list" : "board" });
 	else if (key.mod) return;
-	else if (k === "c" && !key.shift) openCreate(flux, shownProject);
+	else if (k === "c" && !key.shift) openCreate(flux, shownProject.value);
 	else if (key.key === "/") { st.filterFocus++; st.searching = true; }
 	else if (k === "s" && !key.shift) pick("status");
 	else if (k === "p" && !key.shift) pick("priority");
@@ -1453,10 +1455,10 @@ function onListKey(flux: Flux, key: { key: string; shift: boolean; mod: boolean 
 		if (me) change((issue) => ({ assigneeIds: issue.assigneeIds.includes(me) ? issue.assigneeIds.filter((id) => id !== me) : [...issue.assigneeIds, me] }));
 	} else if (k === "d") for (const id of ids) duplicate(flux, id);
 	else if (k === "x" && current) {
-		if (key.shift && anchor) selectRange(flat, anchor, current.id);
+		if (key.shift && anchor.value) selectRange(flat, anchor.value, current.id);
 		else toggleSelected(current.id, !st.selected.has(current.id));
-	} else if (key.key === "." && lastPatch) {
-		const patch = lastPatch;
+	} else if (key.key === "." && lastPatch.value) {
+		const patch = lastPatch.value;
 		change(() => patch);
 	} else if (key.shift && key.key >= "0" && key.key <= "4") {
 		const priority = ({ "1": "urgent", "2": "high", "3": "medium", "4": "low", "0": "none" } as Record<string, Priority>)[key.key];
@@ -1709,7 +1711,7 @@ function IssuePage({ flux, issueKey, image }: { flux: Flux; issueKey: string; im
 			<ui.box style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
 				<ui.box style={{ flexDirection: "row", alignItems: "flex-start", width: "100%", maxWidth: 672, alignSelf: "center", paddingLeft: 16, paddingRight: 16, paddingTop: phone ? 8 : 24, paddingBottom: phone ? 48 : 96, media: [{ minWidth: 700, style: { paddingLeft: 32, paddingRight: 32, paddingTop: 40 } }, { minWidth: 900, style: { maxWidth: 928 } }] }}>
 					<ui.box style={{ flex: 1, minWidth: 0, gap: 0 }}>
-						{st.editingTitle === issue.id && (titleBefore?.id === issue.id || (titleBefore = { id: issue.id, title: issue.title })) ? (
+						{st.editingTitle === issue.id && (titleBefore.peek()?.id === issue.id || (titleBefore.value = { id: issue.id, title: issue.title })) ? (
 							<ui.field
 								key={titleKey}
 								multiline
@@ -1719,7 +1721,8 @@ function IssuePage({ flux, issueKey, image }: { flux: Flux; issueKey: string; im
 								// A title is one line however it wraps: Enter keeps it, Escape leaves it as it was.
 								keys={["Enter", "Escape"]}
 								onKeyDown={(key) => {
-									const before = titleBefore?.id === issue.id ? titleBefore.title : issue.title;
+									const was = titleBefore.value;
+									const before = was?.id === issue.id ? was.title : issue.title;
 									if (key.key === "Escape") {
 										clearDraft(titleKey);
 										void saveTitle(flux, issue, before);
@@ -1731,7 +1734,7 @@ function IssuePage({ flux, issueKey, image }: { flux: Flux; issueKey: string; im
 										}, (error: unknown) => ui.toast(error instanceof Error ? error.message : String(error)));
 									}
 									st.editingTitle = "";
-									titleBefore = null;
+									titleBefore.value = null;
 								}}
 								onChange={(value) => editDraft(titleKey, value.replace(/\n/g, " "), (next) => saveTitle(flux, issue, next), () => st.editingTitle === issue.id)}
 								style={{ ...(phone ? titleStylePhone : titleStyle), minHeight: 0, padding: 0, backgroundColor: "transparent", boxShadow: "none" }}
@@ -1803,8 +1806,8 @@ function IssueHead({ flux, issueKey }: { flux: Flux; issueKey: string }) {
 	);
 }
 
-/** The title as it was when its editing began, which Escape puts back. */
-let titleBefore: { id: string; title: string } | null = null;
+/** The title as it was when its editing began, which Escape puts back: the window's that edits it. */
+const titleBefore = ui.state<{ id: string; title: string } | null>(null, { window: true });
 
 const titleStyle: Style = { fontSize: 30, lineHeight: "38px", fontWeight: 600, letterSpacing: -0.4, media: [{ maxWidth: 699, style: { fontSize: 24, lineHeight: "30px" } }] };
 /** On a phone, as its app's large titles: zoomed, still the page's largest. */

@@ -20,7 +20,8 @@ import { tint } from "./avatar";
 import { openLook, readyLook } from "./look";
 
 type Tab = "crew" | "drive" | "wakes" | "ways";
-const view = ui.store({ tab: "crew" as Tab, file: "rules" as DriveFile, editing: "" as "" | DriveFile, text: "", bot: "", error: "", showDone: false });
+/** The tab a bot's page shows, the file of its drive and what's typed into it: each window's own. */
+const view = ui.store({ tab: "crew" as Tab, file: "rules" as DriveFile, editing: "" as "" | DriveFile, text: "", bot: "", error: "", showDone: false }, { window: true });
 
 const err = (e: unknown) => ui.toast(e instanceof BotError ? e.message : String(e));
 

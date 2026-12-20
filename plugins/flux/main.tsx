@@ -76,8 +76,8 @@ async function refreshWorking() {
 }
 
 
-/** The issue each thread's panel shows, when the user went to another (a parent, a sub-issue). */
-const viewing = ui.store(new Map<string, string>());
+/** The issue each thread's panel shows, when the user went to another (a parent, a sub-issue): each window its own. */
+const viewing = ui.store(new Map<string, string>(), { window: true });
 
 /** An issue as bb's panel shows it, in Swarm's look, from flux, the Flux it's in. */
 function issueView(flux: Flux, issue: Issue, thread?: string): Child {
@@ -365,8 +365,8 @@ export function activate() {
 
 	const attachIssue = (i: Issue, thread: string) => void flux.attach(i.id, thread, false).then(() => ui.toast(`Attached to ${i.key}.`), (e: unknown) => ui.toast(`Couldn't attach ${i.key}: ${e instanceof Error ? e.message : String(e)}`));
 
-	// Each thread's Flux panel: its issue, or one to attach.
-	const search = ui.state("");
+	// Each thread's Flux panel: its issue, or one to attach, searched for in each window by itself.
+	const search = ui.state("", { window: true });
 	ui.panel({
 		id: "flux",
 		title: "Flux issue",

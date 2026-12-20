@@ -6,7 +6,8 @@ import { ui } from "swarm";
 
 type Asking = { title: string; text: string; action: string; run: () => unknown; cancel?: string; onCancel?: () => unknown };
 
-const asking = ui.state<Asking | null>(null);
+// The window's own: the question rises in the window that asked it.
+const asking = ui.state<Asking | null>(null, { window: true });
 
 /** Asks before run: title, then text, and the action's button. cancel names the button that keeps it (Cancel), and onCancel is told it was kept, by it, Escape or a click outside. */
 /** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */

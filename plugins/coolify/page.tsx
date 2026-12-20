@@ -19,9 +19,12 @@ import {
 	deployingNow,
 	fresh,
 	lastDeployment,
+	logRead,
+	looking,
 	navItems,
 	openedOf,
 	PAGE,
+	paneOf,
 	placeOf,
 	press,
 	projectsOf,
@@ -39,6 +42,7 @@ import {
 	state,
 	type Dep,
 	type Opened,
+	type Pane,
 } from "./store";
 import { badge, columnStyle, deploymentTitle, empty, errorLine, fact, faint, fitted, howDeployed, iconOf, line, logBox, phone, phoneCard, problem, list, overviewBones, refresh, rowOf, searchField, sectionHead, setPhone, sourceText, top, loading, stats } from "./view";
 
@@ -90,14 +94,13 @@ function feedRow(d: Dep, base: string, open: string): Child {
 	const s = api.deploymentStatus(d.status);
 	const go = () => {
 		if (!r) return;
-		const o = openedOf(r);
-		o.tab = "deployments";
-		o.expanded = d.deployment_uuid;
-		o.log = undefined;
+		const p = paneOf(r);
+		p.tab = "deployments";
+		p.expanded = d.deployment_uuid;
 		openIn(base, r.uuid);
 	};
 	return (
-		<ui.pressable key={d.deployment_uuid} label={`${r ? api.displayName(r) : d.application_name ?? ""}: ${deploymentTitle(d, r)}, ${s.label}`} checked={open === d.app && !!r && state.opened.get(r.uuid)?.expanded === d.deployment_uuid} onClick={go} style={rowOf()}>
+		<ui.pressable key={d.deployment_uuid} label={`${r ? api.displayName(r) : d.application_name ?? ""}: ${deploymentTitle(d, r)}, ${s.label}`} checked={open === d.app && !!r && looking.panes.get(r.uuid)?.expanded === d.deployment_uuid} onClick={go} style={rowOf()}>
 			<ui.icon icon={api.deploying(d) ? "rocket" : d.status === "failed" ? "alert-circle" : "check-circle"} style={{ width: 15, height: 15, color: api.deploying(d) ? "accent" : d.status === "failed" ? "red" : "text3", flexShrink: 0, alignSelf: "flex-start", marginTop: 2 }} />
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "baseline", minWidth: 0 }}>
@@ -182,13 +185,13 @@ const matches = (r: Resource, q: string) => {
 
 function overview(base: string, open: string): Child {
 	const all = state.list ?? [];
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	if (q) {
 		const hits = all.filter((r) => matches(r, q));
 		return (
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead(`${hits.length} found`)}
-				{hits.length ? list(hits.map((r) => resourceRow(r, base, open))) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{`Nothing matches ${state.search.trim()}.`}</ui.text>}
+				{hits.length ? list(hits.map((r) => resourceRow(r, base, open))) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{`Nothing matches ${looking.search.trim()}.`}</ui.text>}
 			</ui.box>
 		);
 	}
@@ -264,7 +267,7 @@ function linkedSection(base: string, open: string): Child {
 }
 
 function shownDeployments(): Dep[] {
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	return allRecent().filter((d) => {
 		if (!q) return true;
 		const r = resource(d.app);
@@ -279,7 +282,7 @@ function shownDeployments(): Dep[] {
  */
 function phoneDeployments(base: string, open: string): Child {
 	const all = shownDeployments();
-	const q = state.search.trim();
+	const q = looking.search.trim();
 	if (!all.length) return state.recentReading ? loading("Reading deployments…") : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${q}.` : "No deployments yet."}</ui.text>;
 	const live = all.filter(api.deploying);
 	const rest = all.filter((d) => !api.deploying(d));
@@ -319,11 +322,11 @@ function phoneDeployments(base: string, open: string): Child {
 }
 
 function deploymentsView(base: string, open: string): Child {
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const all = shownDeployments();
 	const live = all.filter(api.deploying);
 	const rest = all.filter((d) => !api.deploying(d));
-	if (!all.length) return state.recentReading ? loading("Reading deployments…") : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No deployments yet."}</ui.text>;
+	if (!all.length) return state.recentReading ? loading("Reading deployments…") : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : "No deployments yet."}</ui.text>;
 	return (
 		<ui.box style={{ gap: 18 }}>
 			{live.length ? (
@@ -341,14 +344,14 @@ function deploymentsView(base: string, open: string): Child {
 }
 
 function projectView(uuid: string, base: string, open: string): Child {
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const mine = (state.list ?? []).filter((r) => placeOf(r)?.projectUuid === uuid && (!q || matches(r, q)));
 	const envs = new Map<string, Resource[]>();
 	for (const r of mine) {
 		const e = placeOf(r)!.environment;
 		envs.set(e, [...(envs.get(e) ?? []), r]);
 	}
-	if (!mine.length) return <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "Nothing in this project yet."}</ui.text>;
+	if (!mine.length) return <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : "Nothing in this project yet."}</ui.text>;
 	const order = (e: string) => (e === "production" ? 0 : 1);
 	return (
 		<ui.box style={{ gap: 18 }}>
@@ -364,7 +367,8 @@ function projectView(uuid: string, base: string, open: string): Child {
 	);
 }
 
-const openServers = new Set<string>();
+/** The servers whose resources show, each window its own. */
+const openServers = ui.store(new Set<string>(), { window: true });
 
 function serversView(base: string, open: string): Child {
 	if (!state.servers && !state.serversErr) {
@@ -486,7 +490,7 @@ function board(view: View, base: string, open: string, head = false): Child {
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			{search && state.list ? (
 				<ui.box style={{ ...columnStyle(), flexShrink: 0, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
-					{searchField("search", state.search, view.kind === "deployments" ? "Search deployments" : "Search apps, domains, projects", (v) => void (state.search = v))}
+					{searchField("search", looking.search, view.kind === "deployments" ? "Search deployments" : "Search apps, domains, projects", (v) => void (looking.search = v))}
 				</ui.box>
 			) : (
 				<ui.box style={{ height: phone.on ? 8 : 20, flexShrink: 0 }} />
@@ -498,15 +502,13 @@ function board(view: View, base: string, open: string, head = false): Child {
 
 // ---- A resource opened ----
 
-function deploymentRow(r: Resource, d: Deployment, o: Opened): Child {
+function deploymentRow(r: Resource, d: Deployment, o: Opened, p: Pane): Child {
 	const s = api.deploymentStatus(d.status);
-	const open = o.expanded === d.deployment_uuid;
+	const open = p.expanded === d.deployment_uuid;
 	const toggle = () => {
-		o.expanded = open ? "" : d.deployment_uuid;
-		o.log = undefined;
-		o.logErr = "";
+		p.expanded = open ? "" : d.deployment_uuid;
 		if (!open) {
-			if (d.logs) o.log = d;
+			if (d.logs) logRead(o, d.deployment_uuid, d);
 			else void readLog(d.deployment_uuid, o);
 		}
 	};
@@ -523,30 +525,34 @@ function deploymentRow(r: Resource, d: Deployment, o: Opened): Child {
 				{badge(s.tone, s.label)}
 				<ui.icon icon={open ? "chevron-down" : "chevron-right"} style={{ width: 12, height: 12, color: "text3" }} />
 			</ui.pressable>
-			{open ? deploymentLog(r, d, o) : null}
+			{open ? deploymentLog(r, d, o, p) : null}
 		</ui.box>
 	);
 }
 
-function deploymentLog(r: Resource, d: Deployment, o: Opened): Child {
-	if (o.logErr) return <ui.box style={{ padding: "s3 s5" }}>{problem(o.logErr)}</ui.box>;
-	if (!o.log) return loading("Reading the log…");
-	const lines = api.logLines(o.log.logs);
+function deploymentLog(r: Resource, d: Deployment, o: Opened, p: Pane): Child {
+	const log = o.depLogs.get(d.deployment_uuid);
+	if (typeof log === "string") return <ui.box style={{ padding: "s3 s5" }}>{problem(log)}</ui.box>;
+	if (!log) {
+		void readLog(d.deployment_uuid, o);
+		return loading("Reading the log…");
+	}
+	const lines = api.logLines(log.logs);
 	const image = o.images?.find((i) => api.sameCommit(d.commit, i.tag));
 	const actions: Child[] = [];
 	// On a phone the actions are a finger's size, the width of the row.
 	const size = phone.on ? "md" : "sm";
 	const wide = phone.on ? { flex: 1 } : undefined;
-	if (d.status === "failed") actions.push(<ui.button key="fix" size={size} kind="primary" icon="sparkle" onClick={() => ask(r, fixPrompt(r, d, o.log))} style={wide}>Ask an agent to fix it</ui.button>);
-	if (api.deploying(d)) actions.push(<ui.button key="cancel" size={size} kind={phone.on ? "secondary" : "ghost"} onClick={() => void cancelDeployment(d, o)} style={wide}>Cancel deployment</ui.button>);
-	if (image && !image.is_current && d.status === "finished") actions.push(<ui.button key="rollback" size={size} icon="undo" disabled={!!o.busy} onClick={() => void press(r, o, { rollback: image.tag })} style={wide}>{o.busy === "rollback" ? "Rolling back…" : "Roll back to this"}</ui.button>);
+	if (d.status === "failed") actions.push(<ui.button key="fix" size={size} kind="primary" icon="sparkle" onClick={() => ask(r, fixPrompt(r, d, log))} style={wide}>Ask an agent to fix it</ui.button>);
+	if (api.deploying(d)) actions.push(<ui.button key="cancel" size={size} kind={phone.on ? "secondary" : "ghost"} onClick={() => void cancelDeployment(d, p)} style={wide}>Cancel deployment</ui.button>);
+	if (image && !image.is_current && d.status === "finished") actions.push(<ui.button key="rollback" size={size} icon="undo" disabled={!!p.busy} onClick={() => void press(r, p, { rollback: image.tag })} style={wide}>{p.busy === "rollback" ? "Rolling back…" : "Roll back to this"}</ui.button>);
 	if (image?.is_current) actions.push(<ui.tag key="current" tone="green">Running now</ui.tag>);
 	const text = api.logText(lines.map((l) => l.output).join("\n"));
 	const title = `${api.displayName(r)}: ${deploymentTitle(d, r)}${d.commit && d.commit !== "HEAD" ? ` (${d.commit.slice(0, 7)})` : ""}`;
 	return (
 		<ui.box style={{ gap: 8, padding: phone.on ? "4 12 14" : "s2 s5 s4", minWidth: 0 }}>
 			{actions.length ? <ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}>{actions}</ui.box> : null}
-			{lines.length ? logBox(`deplog-${d.deployment_uuid}`, text, 360, { title }) : <ui.text style={faint}>{o.log.logs == null ? "The token may not read logs: give it read:sensitive in Coolify." : "No lines yet."}</ui.text>}
+			{lines.length ? logBox(`deplog-${d.deployment_uuid}`, text, 360, { title }) : <ui.text style={faint}>{log.logs == null ? "The token may not read logs: give it read:sensitive in Coolify." : "No lines yet."}</ui.text>}
 		</ui.box>
 	);
 }
@@ -619,7 +625,7 @@ function overviewTab(r: Resource, o: Opened): Child {
 	return list(facts);
 }
 
-function deploymentsTab(r: Resource, o: Opened): Child {
+function deploymentsTab(r: Resource, o: Opened, p: Pane): Child {
 	if (o.images === undefined) {
 		o.images = [];
 		void readImages(r.uuid, o);
@@ -628,7 +634,7 @@ function deploymentsTab(r: Resource, o: Opened): Child {
 	if (o.depsErr && !o.deps) body = problem(o.depsErr);
 	else if (!o.deps) body = loading("Reading deployments…");
 	else if (o.deps.length === 0) body = <ui.text style={{ color: "text3", padding: 12 }}>Never deployed.</ui.text>;
-	else body = list(o.deps.map((d) => deploymentRow(r, d, o)));
+	else body = list(o.deps.map((d) => deploymentRow(r, d, o, p)));
 	return (
 		<ui.box style={{ gap: 6 }}>
 			{sectionHead("Last deployments", refresh(o.depsReading, () => void readDeployments(r.uuid, o)))}
@@ -637,46 +643,43 @@ function deploymentsTab(r: Resource, o: Opened): Child {
 	);
 }
 
-let liveTimer: number | undefined;
-let liveFor = "";
-
-/** Reads the shown logs again every few seconds while Live is on. */
-function keepLive(r: Resource, o: Opened, on: boolean) {
+/** Reads the shown logs again every few seconds while Live is on, in the window that has it on (its timer, and what it reads, are the window's). */
+function keepLive(r: Resource, o: Opened, p: Pane, on: boolean) {
 	if (!on) {
-		if (liveFor === r.uuid && liveTimer !== undefined) clearTimeout(liveTimer);
-		if (liveFor === r.uuid) liveTimer = undefined;
+		if (looking.liveFor === r.uuid && looking.liveTimer !== undefined) clearTimeout(looking.liveTimer);
+		if (looking.liveFor === r.uuid) looking.liveTimer = undefined;
 		return;
 	}
-	if (liveTimer !== undefined && liveFor === r.uuid) return;
-	if (liveTimer !== undefined) clearTimeout(liveTimer);
-	liveFor = r.uuid;
-	liveTimer = setTimeout(() => {
-		liveTimer = undefined;
-		if (state.shown === r.uuid && o.tab === "logs" && o.live) void readLogs(r, o);
+	if (looking.liveTimer !== undefined && looking.liveFor === r.uuid) return;
+	if (looking.liveTimer !== undefined) clearTimeout(looking.liveTimer);
+	looking.liveFor = r.uuid;
+	looking.liveTimer = setTimeout(() => {
+		looking.liveTimer = undefined;
+		if (looking.shown === r.uuid && p.tab === "logs" && p.live) void readLogs(r, o);
 	}, 5000);
 }
 
-function logsTab(r: Resource, o: Opened): Child {
+function logsTab(r: Resource, o: Opened, p: Pane): Child {
 	if (o.logs === undefined && !o.logsReading && !o.logsErr) void readLogs(r, o);
-	keepLive(r, o, o.live && state.shown === r.uuid);
+	keepLive(r, o, p, p.live && looking.shown === r.uuid);
 	const all = api.logText(o.logs ?? "", 1 << 30).split("\n").filter((l, i, a) => l || i < a.length - 1);
 	const errors = all.filter(errorLine).length;
-	const q = o.filter.trim().toLowerCase();
-	const lines = all.filter((l) => (!o.errorsOnly || errorLine(l)) && (!q || l.toLowerCase().includes(q)));
+	const q = p.filter.trim().toLowerCase();
+	const lines = all.filter((l) => (!p.errorsOnly || errorLine(l)) && (!q || l.toLowerCase().includes(q)));
 	const text = api.logText(lines.join("\n"));
-	const said = [`The last ${o.lines.toLocaleString()} lines`, q || o.errorsOnly ? `${lines.length} shown` : "", text.length < lines.join("\n").length ? "the newest 30 KB of them" : ""].filter(Boolean).join(", ");
+	const said = [`The last ${o.lines.toLocaleString()} lines`, q || p.errorsOnly ? `${lines.length} shown` : "", text.length < lines.join("\n").length ? "the newest 30 KB of them" : ""].filter(Boolean).join(", ");
 	let body: Child;
 	if (o.logsErr) body = problem(/permission|may not|sensitive/i.test(o.logsErr) ? `${o.logsErr} Logs need a token with read:sensitive.` : o.logsErr);
 	else if (o.logs === undefined) body = loading("Reading logs…");
 	else if (!all.length) body = <ui.text style={{ color: "text3", padding: 12 }}>No lines: it may not be running.</ui.text>;
-	else if (!lines.length) body = <ui.text style={{ color: "text3", padding: 12 }}>{o.errorsOnly && !q ? "No errors in these lines." : `No line has ${o.filter.trim()}.`}</ui.text>;
+	else if (!lines.length) body = <ui.text style={{ color: "text3", padding: 12 }}>{p.errorsOnly && !q ? "No errors in these lines." : `No line has ${p.filter.trim()}.`}</ui.text>;
 	else body = logBox(`logs-${r.uuid}`, text, 560, { title: `${api.displayName(r)}: its containers' last lines` });
 	return (
 		<ui.box style={{ gap: phone.on ? 10 : 8, minWidth: 0 }}>
 			{/* On a phone the filter takes the row; what sets the lines goes under it. */}
-			{phone.on ? searchField("logfilter", o.filter, "Filter lines", (v) => void (o.filter = v)) : null}
+			{phone.on ? searchField("logfilter", p.filter, "Filter lines", (v) => void (p.filter = v)) : null}
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-				{phone.on ? null : <ui.box style={{ flex: 1, minWidth: 120 }}>{searchField("logfilter", o.filter, "Filter lines", (v) => void (o.filter = v))}</ui.box>}
+				{phone.on ? null : <ui.box style={{ flex: 1, minWidth: 120 }}>{searchField("logfilter", p.filter, "Filter lines", (v) => void (p.filter = v))}</ui.box>}
 				<ui.select
 					value={String(o.lines)}
 					options={[{ value: "100", label: "100 lines" }, { value: "500", label: "500 lines" }, { value: "2000", label: "2,000 lines" }]}
@@ -686,13 +689,13 @@ function logsTab(r: Resource, o: Opened): Child {
 					}}
 				/>
 				<ui.box tooltip="Read them again every 5 seconds" style={{ flexShrink: 0 }}>
-					<ui.toggle checked={o.live} label="Live" onChange={(v) => void (o.live = v)} />
+					<ui.toggle checked={p.live} label="Live" onChange={(v) => void (p.live = v)} />
 				</ui.box>
 				{phone.on ? <ui.spacer /> : null}
 				{refresh(o.logsReading, () => void readLogs(r, o))}
 			</ui.box>
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", minHeight: phone.on ? 36 : 24 }}>
-				<ui.checkbox label={errors ? `Errors only (${errors})` : "Errors only"} checked={o.errorsOnly} disabled={!errors && !o.errorsOnly} onChange={(v) => void (o.errorsOnly = v)} />
+				<ui.checkbox label={errors ? `Errors only (${errors})` : "Errors only"} checked={p.errorsOnly} disabled={!errors && !p.errorsOnly} onChange={(v) => void (p.errorsOnly = v)} />
 				<ui.spacer />
 			</ui.box>
 			{body}
@@ -702,10 +705,10 @@ function logsTab(r: Resource, o: Opened): Child {
 }
 
 /** Asks before a resource is stopped, which takes it offline: Swarm's own dialog (ui.confirm), or on a Swarm from before that, the card in its pane. */
-function askStop(r: Resource, o: Opened) {
-	if (!askFirst) return void (o.confirmStop = true);
+function askStop(r: Resource, p: Pane) {
+	if (!askFirst) return void (p.confirmStop = true);
 	const at = api.domains(r.fqdn).map((d) => d.replace(/^https?:\/\//, ""));
-	void askFirst({ title: `Stop ${api.displayName(r)}?`, text: `${at.length ? `${at.join(", ")} stop${at.length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`, action: `Stop ${api.displayName(r)}`, cancel: "Keep it running", danger: true }).then((yes) => yes && void press(r, o, "stop"));
+	void askFirst({ title: `Stop ${api.displayName(r)}?`, text: `${at.length ? `${at.join(", ")} stop${at.length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`, action: `Stop ${api.displayName(r)}`, cancel: "Keep it running", danger: true }).then((yes) => yes && void press(r, p, "stop"));
 }
 
 function resourcePane(r: Resource | undefined, uuid: string, base: string): Child {
@@ -726,10 +729,11 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 		);
 	}
 	const o = openedOf(r);
+	const p = paneOf(r);
 	const s = api.statusOf(r.status);
 	const app = r.type === "application";
 	const deployable = app || r.type === "service";
-	const doing = (what: string) => o.busy === what;
+	const doing = (what: string) => p.busy === what;
 	const place = placeOf(r);
 	const going = deployingNow(r.uuid);
 	const last = lastDeployment(r.uuid) ?? o.deps?.[0];
@@ -737,7 +741,20 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 	const wide = phone.on ? { flex: 1 } : undefined;
 	// A phone's tabs fill its width, in words short enough that four fit.
 	const tabs = [{ value: "overview", label: "Overview" }, ...(app ? [{ value: "deployments", label: phone.on ? "Deploys" : "Deployments" }] : []), ...(r.type !== "service" ? [{ value: "logs", label: "Logs" }] : []), { value: "environment", label: phone.on ? "Variables" : "Environment" }];
-	if (!tabs.some((t) => t.value === o.tab)) o.tab = "overview";
+	if (!tabs.some((t) => t.value === p.tab)) p.tab = "overview";
+	// A deployment that starts opens its log, once; one that fails as it's watched opens its log, in each window as it shows it.
+	const deploying = o.deps?.find(api.deploying);
+	if (deploying && p.auto !== deploying.deployment_uuid) {
+		p.auto = deploying.deployment_uuid;
+		if (!p.expanded) p.expanded = deploying.deployment_uuid;
+	}
+	if (p.failed !== o.failed) {
+		p.failed = o.failed;
+		if (o.failed) {
+			p.tab = "deployments";
+			p.expanded = o.failed;
+		}
+	}
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			<ui.scroll style={{ flexGrow: 1, minHeight: 0, minWidth: 0 }}>
@@ -760,21 +777,21 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 						{deployable ? (
-							<ui.button kind="primary" icon="rocket" disabled={!!o.busy || going} onClick={() => void press(r, o, "deploy")} style={wide}>{doing("deploy") || going ? "Deploying…" : app ? "Deploy" : "Redeploy"}</ui.button>
+							<ui.button kind="primary" icon="rocket" disabled={!!p.busy || going} onClick={() => void press(r, p, "deploy")} style={wide}>{doing("deploy") || going ? "Deploying…" : app ? "Deploy" : "Redeploy"}</ui.button>
 						) : s.running ? null : (
-							<ui.button kind="primary" icon="play" disabled={!!o.busy} onClick={() => void press(r, o, "start")} style={wide}>{doing("start") ? "Starting…" : "Start"}</ui.button>
+							<ui.button kind="primary" icon="play" disabled={!!p.busy} onClick={() => void press(r, p, "start")} style={wide}>{doing("start") ? "Starting…" : "Start"}</ui.button>
 						)}
-						{s.running ? <ui.button icon="refresh" disabled={!!o.busy} onClick={() => void press(r, o, "restart")} style={wide}>{doing("restart") ? "Restarting…" : "Restart"}</ui.button> : null}
+						{s.running ? <ui.button icon="refresh" disabled={!!p.busy} onClick={() => void press(r, p, "restart")} style={wide}>{doing("restart") ? "Restarting…" : "Restart"}</ui.button> : null}
 						<ui.menu label={phone.on ? "" : "More actions"} tooltip="More actions" icon="more" kind={phone.on ? "secondary" : "ghost"}>
-							{app ? <ui.item icon="hammer" label="Rebuild without cache" onClick={() => void press(r, o, "force")} /> : null}
-							{deployable && !s.running ? <ui.item icon="play" label="Start" onClick={() => void press(r, o, "start")} /> : null}
+							{app ? <ui.item icon="hammer" label="Rebuild without cache" onClick={() => void press(r, p, "force")} /> : null}
+							{deployable && !s.running ? <ui.item icon="play" label="Start" onClick={() => void press(r, p, "start")} /> : null}
 							<ui.item icon="sparkle" label="Ask an agent about it…" onClick={() => ask(r, lookPrompt(r))} />
 							<ui.item icon="copy" label="Copy uuid" onClick={() => ui.copy(r.uuid)} />
 							{s.running ? <ui.separator /> : null}
-							{s.running ? <ui.item icon="stop" label="Stop…" danger onClick={() => askStop(r, o)} /> : null}
+							{s.running ? <ui.item icon="stop" label="Stop…" danger onClick={() => askStop(r, p)} /> : null}
 						</ui.menu>
 					</ui.box>
-					{o.confirmStop && s.running ? (
+					{p.confirmStop && s.running ? (
 						// Stopping takes it offline: asked, as Swarm asks before what can't be undone at once.
 						<ui.box style={{ flexDirection: "row", gap: "s4", alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "redSoft" }}>
 							<ui.icon icon="stop" style={{ width: 15, height: 15, color: "red", flexShrink: 0 }} />
@@ -782,13 +799,13 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 								<ui.text style={{ fontWeight: 500 }}>{`Stop ${api.displayName(r)}?`}</ui.text>
 								<ui.text style={{ fontSize: "small", color: "text2" }}>{`${api.domains(r.fqdn).length ? `${api.domains(r.fqdn).map((d) => d.replace(/^https?:\/\//, "")).join(", ")} stop${api.domains(r.fqdn).length === 1 ? "s" : ""} answering` : "It goes offline"} until it's started again.`}</ui.text>
 								<ui.box style={{ flexDirection: "row", gap: 6 }}>
-									<ui.button kind="danger" size="sm" disabled={!!o.busy} onClick={() => { o.confirmStop = false; void press(r, o, "stop"); }}>{`Stop ${api.displayName(r)}`}</ui.button>
-									<ui.button kind="ghost" size="sm" onClick={() => void (o.confirmStop = false)}>Keep it running</ui.button>
+									<ui.button kind="danger" size="sm" disabled={!!p.busy} onClick={() => { p.confirmStop = false; void press(r, p, "stop"); }}>{`Stop ${api.displayName(r)}`}</ui.button>
+									<ui.button kind="ghost" size="sm" onClick={() => void (p.confirmStop = false)}>Keep it running</ui.button>
 								</ui.box>
 							</ui.box>
 						</ui.box>
 					) : null}
-					{o.actErr ? problem(o.actErr) : null}
+					{p.actErr ? problem(p.actErr) : null}
 
 					{app && last?.status === "failed" && !going ? (
 						// Swarm's own error row (thread.go): the icon at the top, beside what it says.
@@ -799,17 +816,17 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 								<ui.text style={{ fontSize: "small", color: "text2" }}>{deploymentTitle(last, r)}</ui.text>
 								<ui.box style={{ flexDirection: "row", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
 									<ui.button size="sm" kind="dangerSolid" icon="sparkle" onClick={async () => { const c2 = conn(); const log = c2 ? await api.deployment(c2, last.deployment_uuid).catch(() => undefined) : undefined; ask(r, fixPrompt(r, last, log)); }}>Ask an agent to fix it</ui.button>
-									<ui.button size="sm" kind="ghost" onClick={() => { o.tab = "deployments"; o.expanded = last.deployment_uuid; o.log = undefined; void readLog(last.deployment_uuid, o); }}>See the log</ui.button>
+									<ui.button size="sm" kind="ghost" onClick={() => { p.tab = "deployments"; p.expanded = last.deployment_uuid; void readLog(last.deployment_uuid, o); }}>See the log</ui.button>
 								</ui.box>
 							</ui.box>
 						</ui.box>
 					) : null}
 
-					<ui.segmented style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} label="Tabs" value={o.tab} options={tabs} onChange={(v) => void (o.tab = v as Opened["tab"])} />
-					{o.tab === "overview" ? overviewTab(r, o) : null}
-					{o.tab === "deployments" ? deploymentsTab(r, o) : null}
-					{o.tab === "logs" ? logsTab(r, o) : null}
-					{o.tab === "environment" ? environmentTab(r, o) : null}
+					<ui.segmented style={{ alignSelf: phone.on ? "stretch" : "flex-start" }} label="Tabs" value={p.tab} options={tabs} onChange={(v) => void (p.tab = v as Pane["tab"])} />
+					{p.tab === "overview" ? overviewTab(r, o) : null}
+					{p.tab === "deployments" ? deploymentsTab(r, o, p) : null}
+					{p.tab === "logs" ? logsTab(r, o, p) : null}
+					{p.tab === "environment" ? environmentTab(r, o) : null}
 				</ui.box>
 			</ui.scroll>
 		</ui.box>
@@ -829,7 +846,7 @@ export function renderPage({ args }: RenderContext): Child {
 	// A bare page draws its own title bar: the view's name, and its buttons.
 	if (args.slot === "head") return board(view, base, open, true);
 	if (args.slot) return null;
-	state.shown = open;
+	looking.shown = open;
 	fresh();
 	if (view.kind === "servers" && conn() && Date.now() - state.serversAt > STALE) void readServers();
 	const r = open ? resource(open) : undefined;

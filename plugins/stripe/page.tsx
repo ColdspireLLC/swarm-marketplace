@@ -17,11 +17,14 @@ import { settingsHref, setupCard } from "./settings";
 import {
 	accountName,
 	conn,
+	filterOf,
 	findCustomers,
+	foundHere,
 	here,
 	keys,
 	knowProducts,
 	listOf,
+	looking,
 	mode,
 	navItems,
 	overviewOf,
@@ -32,7 +35,6 @@ import {
 	readOverview,
 	setFilter,
 	setMode,
-	state,
 	syncNav,
 	type Attention,
 	type Overview,
@@ -86,7 +88,7 @@ function modeSwitch(): Child {
 
 function readAll(view: View, force = true) {
 	if (view === "home") {
-		void readOverview(state.range, force);
+		void readOverview(looking.range, force);
 		void readAttention(force);
 		void readBalance(force);
 	} else if (view === "balance") {
@@ -95,7 +97,7 @@ function readAll(view: View, force = true) {
 	} else void readList(view, { force });
 }
 
-const busy = (view: View) => (view === "home" ? !!overviewOf(state.range).reading || here().attention.reading : view === "balance" ? here().balance.reading || listOf("payouts").reading : listOf(view).reading);
+const busy = (view: View) => (view === "home" ? !!overviewOf(looking.range).reading || here().attention.reading : view === "balance" ? here().balance.reading || listOf("payouts").reading : listOf(view).reading);
 
 function titleBar(view: View): Child {
 	const c = conn();
@@ -307,14 +309,14 @@ function browse(): Child {
 
 /** The range the figures are of: 7 days to 12 months. */
 const range = (): Child =>
-	tabs("range", "Range", state.range, m.RANGES, (v) => {
-		state.range = v as m.Range;
-		void readOverview(state.range);
+	tabs("range", "Range", looking.range, m.RANGES, (v) => {
+		looking.range = v as m.Range;
+		void readOverview(looking.range);
 		ui.update();
 	}, { fill: phone.on });
 
 function home(base: string, open: string): Child {
-	const o = overviewOf(state.range);
+	const o = overviewOf(looking.range);
 	const a = here().attention.value;
 	const att = a ? attentionRows(a, base) : [];
 	return (
@@ -332,7 +334,7 @@ function home(base: string, open: string): Child {
 				</ui.box>
 			) : null}
 			<ui.box style={{ gap: phone.on ? 10 : 6, marginBottom: phone.on ? -4 : -8 }}>
-				{phone.on ? sectionHead("Overview") : sectionHead("Overview", <ui.text key="vs" style={{ ...faint, marginRight: 8 }}>{`against the ${m.RANGES.find((x) => x.value === state.range)!.label} before`}</ui.text>, range())}
+				{phone.on ? sectionHead("Overview") : sectionHead("Overview", <ui.text key="vs" style={{ ...faint, marginRight: 8 }}>{`against the ${m.RANGES.find((x) => x.value === looking.range)!.label} before`}</ui.text>, range())}
 				{phone.on ? range() : null}
 			</ui.box>
 			{o.err && !o.value ? problem(o.err) : null}
@@ -556,13 +558,12 @@ function hasText(o: any, q: string): boolean {
 function filterTabs(view: View): Child {
 	const filters = FILTERS[view];
 	if (!filters) return null;
-	const s = listOf(view);
-	const set = (v: string) => (view === "payments" ? ((s.filter = v), ui.update()) : setFilter(view, v));
-	return phone.on ? chips(`${view}-filter`, "Show", s.filter, filters, set) : tabs(`${view}-filter`, "Show", s.filter, filters, set);
+	const set = (v: string) => setFilter(view, v);
+	return phone.on ? chips(`${view}-filter`, "Show", filterOf(view), filters, set) : tabs(`${view}-filter`, "Show", filterOf(view), filters, set);
 }
 
-/** A view's search: each its own, kept while Swarm runs. */
-const searchOf = (view: View) => state.searches[view] ?? "";
+/** A view's search: each its own, and each window's (looking), kept while Swarm runs. */
+const searchOf = (view: View) => looking.searches[view] ?? "";
 
 function listView(view: View, base: string, open: string): Child {
 	// Balance's list is its payouts.
@@ -571,14 +572,14 @@ function listView(view: View, base: string, open: string): Child {
 	const typed = searchOf(view);
 	const q = typed.trim().toLowerCase();
 	let items = (s.value ?? []) as any[];
-	if (view === "payments") items = items.filter((c) => paymentShown(c, s.filter));
+	if (view === "payments") items = items.filter((c) => paymentShown(c, filterOf(view)));
 	if (view === "webhooks") items = items.filter((e) => !isOurs(e));
 	// An id searched for opens.
 	const looksLikeId = api.kindOf(typed.trim());
 	items = items.filter((o) => hasText(o, q));
 	let found: Child = null;
 	if (view === "customers" && q) {
-		const f = here().found;
+		const f = foundHere();
 		void findCustomers(typed);
 		const extra = (f.value ?? []).filter((c) => !items.some((x) => x.id === c.id));
 		items = [...items, ...extra];
@@ -600,7 +601,7 @@ function listView(view: View, base: string, open: string): Child {
 			{s.err ? problem(s.err) : null}
 			{!s.value && s.reading ? <ui.card padding="s0">{skeleton([60, 40, 0, 70, 50, 0, 55, 35])}</ui.card> : null}
 			{s.value && !items.length && !found
-				? empty(view === "webhooks" ? "webhook" : "search", q ? `Nothing matches ${typed.trim()}` : `No ${noun}${s.filter ? ` ${FILTERS[view]?.find((f) => f.value === s.filter)?.label.toLowerCase() ?? ""}` : ""} in ${mode()} mode`, q ? (s.more ? "Only what's loaded is searched: load more, or search by id." : "") : view === "webhooks" ? "Add an endpoint in Stripe's dashboard; forwarding to a thread's dev server is above." : "")
+				? empty(view === "webhooks" ? "webhook" : "search", q ? `Nothing matches ${typed.trim()}` : `No ${noun}${filterOf(view) ? ` ${FILTERS[view]?.find((f) => f.value === filterOf(view))?.label.toLowerCase() ?? ""}` : ""} in ${mode()} mode`, q ? (s.more ? "Only what's loaded is searched: load more, or search by id." : "") : view === "webhooks" ? "Add an endpoint in Stripe's dashboard; forwarding to a thread's dev server is above." : "")
 				: null}
 			{items.length ? list(items.map(row)) : null}
 			{found}
@@ -611,11 +612,11 @@ function listView(view: View, base: string, open: string): Child {
 
 /** The events' type filter: a type, or a kind of them (invoice.*). */
 function eventFilter(): Child {
-	const s = listOf("events");
+	const filter = filterOf("events");
 	const common = ["", "checkout.session.*", "customer.subscription.*", "invoice.*", "payment_intent.*", "charge.*", "customer.*"];
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-			<ui.select label="Type" value={common.includes(s.filter) ? s.filter : "custom"} options={[...common.map((c) => ({ value: c, label: c || "Every type" })), ...(common.includes(s.filter) ? [] : [{ value: "custom", label: s.filter }])]} onChange={(v) => v !== "custom" && setFilter("events", v)} />
+			<ui.select label="Type" value={common.includes(filter) ? filter : "custom"} options={[...common.map((c) => ({ value: c, label: c || "Every type" })), ...(common.includes(filter) ? [] : [{ value: "custom", label: filter }])]} onChange={(v) => v !== "custom" && setFilter("events", v)} />
 		</ui.box>
 	);
 }
@@ -693,7 +694,7 @@ function board(view: View, base: string, open: string): Child {
 			{search ? (
 				<ui.box style={{ ...columnStyle(), flexShrink: 0, gap: 10, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
 					{searchField(`search-${view}`, searchOf(view), view === "customers" ? "Search customers by name or email, or an id" : `Search ${TITLES[view].toLowerCase()}, or an id`, (v) => {
-						state.searches[view] = v;
+						looking.searches[view] = v;
 						ui.update();
 					})}
 					{phone.on ? filterTabs(view) : null}

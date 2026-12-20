@@ -9,7 +9,7 @@ import { ui, type Child, type IconName } from "swarm";
 import * as api from "./stripe";
 import { actionsOf, type Action } from "./actions";
 import { fwd, replay, stripeProjects } from "./forward";
-import { changed, conn, mode, openedOf, PAGE, readObject, type Opened } from "./store";
+import { changed, conn, mode, openedOf, PAGE, paneOf, readObject, type Opened, type Pane } from "./store";
 import { badge, columnStyle, empty, fact, faint, idChip, jsonBox, line, list, loading, objRow, phone, problem, sectionHead, skeleton, top } from "./view";
 
 const join = (base: string, id: string) => (id ? (base ? `${base}/r/${id}` : `r/${id}`) : base);
@@ -44,7 +44,7 @@ function metaRows(md: api.Meta | undefined): [string, Child][] {
 
 // ---- Acting ----
 
-async function act(id: string, a: Action, o: Opened) {
+async function act(id: string, a: Action, o: Pane) {
 	const c = conn();
 	if (!c || o.busy) return;
 	if (c.mode === "live" || a.danger) {
@@ -306,7 +306,7 @@ function priceBody(p: api.Price, base: string): Child {
 	]);
 }
 
-function eventBody(e: api.StripeEvent, base: string, o: Opened): Child {
+function eventBody(e: api.StripeEvent, base: string, o: Pane): Child {
 	const obj = e.data.object;
 	const prev = e.data.previous_attributes;
 	const threads = [...new Set(fwd.list.map((f) => f.thread))];
@@ -339,7 +339,7 @@ function eventBody(e: api.StripeEvent, base: string, o: Opened): Child {
 	];
 }
 
-async function sendAgain(id: string, thread: string, url: string, o: Opened) {
+async function sendAgain(id: string, thread: string, url: string, o: Pane) {
 	o.busy = `send:${url}`;
 	ui.update();
 	try {
@@ -426,7 +426,7 @@ function headOf(kind: api.Kind, obj: any): { title: string; status?: { label: st
 	}
 }
 
-function body(kind: api.Kind, obj: any, o: Opened, base: string): Child {
+function body(kind: api.Kind, obj: any, o: Opened, p: Pane, base: string): Child {
 	const r = o.related as any;
 	switch (kind) {
 		case "customer":
@@ -448,7 +448,7 @@ function body(kind: api.Kind, obj: any, o: Opened, base: string): Child {
 		case "price":
 			return priceBody(obj, base);
 		case "event":
-			return eventBody(obj, base, o);
+			return eventBody(obj, base, p);
 		case "checkout_session":
 			return sessionBody(obj, base);
 		case "webhook_endpoint":
@@ -473,6 +473,7 @@ export function renderDetail(id: string, base: string): Child {
 			</ui.box>
 		);
 	const o = openedOf(id);
+	const p = paneOf(id);
 	void readObject(id);
 	const obj = o.obj;
 	const head = obj ? headOf(kind, obj) : undefined;
@@ -491,10 +492,10 @@ export function renderDetail(id: string, base: string): Child {
 				<ui.iconButton icon="external" label="Open in Stripe" href={api.dashboardUrl(mode(), id)} />
 				{obj ? (
 					<ui.menu label="" icon="more" kind="ghost" tooltip="More">
-						{rest.map((a) => <ui.item key={a.id} label={`${a.title}…`} danger={a.danger} disabled={!!o.busy} onClick={() => void act(id, a, o)} />)}
+						{rest.map((a) => <ui.item key={a.id} label={`${a.title}…`} danger={a.danger} disabled={!!p.busy} onClick={() => void act(id, a, p)} />)}
 						<ui.item icon="sparkle" label="Ask an agent" detail="A new thread on it" onClick={() => askAgent(kind, obj)} />
 						<ui.item icon="copy" label="Copy ID" onClick={() => { ui.copy(id); ui.toast(`Copied ${id}.`); }} />
-						<ui.item icon="code" label={o.raw ? "Hide JSON" : "Show JSON"} onClick={() => { o.raw = !o.raw; ui.update(); }} />
+						<ui.item icon="code" label={p.raw ? "Hide JSON" : "Show JSON"} onClick={() => { p.raw = !p.raw; ui.update(); }} />
 						<ui.item icon="refresh" label="Read again" onClick={() => void readObject(id, true)} />
 					</ui.menu>
 				) : null}
@@ -519,15 +520,15 @@ export function renderDetail(id: string, base: string): Child {
 					{primary.length ? (
 						<ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
 							{primary.map((a) => (
-								<ui.button key={a.id} size="sm" kind="secondary" disabled={!!o.busy} onClick={() => void act(id, a, o)}>
-									{o.busy === a.id ? "Working…" : mode() === "live" || a.danger ? `${a.title}…` : a.title}
+								<ui.button key={a.id} size="sm" kind="secondary" disabled={!!p.busy} onClick={() => void act(id, a, p)}>
+									{p.busy === a.id ? "Working…" : mode() === "live" || a.danger ? `${a.title}…` : a.title}
 								</ui.button>
 							))}
 						</ui.box>
 					) : null}
-					{obj ? body(kind, obj, o, base) : null}
-					{obj && o.raw ? sectionHead("JSON") : null}
-					{obj && o.raw ? jsonBox(`json-${id}`, obj) : null}
+					{obj ? body(kind, obj, o, p, base) : null}
+					{obj && p.raw ? sectionHead("JSON") : null}
+					{obj && p.raw ? jsonBox(`json-${id}`, obj) : null}
 				</ui.box>
 			</ui.scroll>
 		</ui.box>

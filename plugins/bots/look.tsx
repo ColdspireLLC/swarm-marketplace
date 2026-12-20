@@ -31,7 +31,7 @@ import { BotAvatar, faint, line, phone, stageWash, wash, WOBBLE, type Mood } fro
 import { ahead, HOP_ORIGIN, hopMotion, markColour, OVERSCAN, picture, silhouette, SIZES, stage as askStage, staged } from "./render";
 import { bots } from "./store";
 
-/** What the studio is open on: a bot (saved), or the form's draft (handed back); its name, role and look, the look it opened with, and its undo and redo. */
+/** What the studio is open on: a bot (saved), or the form's draft (handed back); its name, role and look, the look it opened with, and its undo and redo. Each window's own (window): the studio open on a desktop isn't on the phone. */
 const editing = ui.store({
 	bot: "",
 	name: "",
@@ -46,9 +46,9 @@ const editing = ui.store({
 	mood: "idle" as Mood,
 	/** The part whose choices show. */
 	part: "shape" as Part,
-});
-/** Where the draft's look goes on Done: the form's. */
-let handBack: ((o: { name: string; role: string; avatar: Avatar }) => void) | null = null;
+}, { window: true });
+/** Where the draft's look goes on Done: the form's, in the window it's open in. */
+const handBack = ui.state<((o: { name: string; role: string; avatar: Avatar }) => void) | null>(null, { window: true });
 
 /** As many steps back as Undo goes. */
 const UNDO = 60;
@@ -56,7 +56,7 @@ const UNDO = 60;
 function open(o: { bot: string; name: string; role: string; avatar: Avatar }) {
 	Object.assign(editing, { ...o, avatar: { ...o.avatar }, start: { ...o.avatar }, past: [], future: [], error: "", color: "", mood: "idle", part: "shape" });
 	// Another bot's last picture isn't this one's.
-	last = null;
+	last.value = null;
 	// Its picture is there where its page or the form had it made ahead (readyLook); where it isn't yet, it's asked for first of all.
 	stageNow();
 	ui.showOverlay("look");
@@ -66,13 +66,13 @@ function open(o: { bot: string; name: string; role: string; avatar: Avatar }) {
 export function openLook(id: string) {
 	const b = bots.get(id);
 	if (!b) return;
-	handBack = null;
+	handBack.value = null;
 	open({ bot: id, name: b.name, role: b.role, avatar: b.avatar });
 }
 
 /** Opens the studio on a draft (the form's): done gets what it became. */
 export function openDraftLook(o: { name: string; role: string; avatar: Avatar }, done: (o: { name: string; role: string; avatar: Avatar }) => void) {
-	handBack = done;
+	handBack.value = done;
 	open({ bot: "", ...o });
 }
 
@@ -137,8 +137,8 @@ function nextLooks(a: Avatar, first?: Part): Avatar[] {
 
 /** The stage's avatar's side, and the pixels to a point its picture is drawn at: a phone's display has three. */
 const stageOf = () => (phone.on ? { size: 84, dpr: 3 } : { size: 132, dpr: 2 });
-/** The stage as it was last drawn (Stage): what a change makes its picture for. */
-let stage = { size: 132, dpr: 2 };
+/** The stage as it was last drawn (Stage) in the window: what a change there makes its picture for. */
+const stage = ui.store({ size: 132, dpr: 2 }, { window: true });
 const kindOf = (m: Mood) => (m === "gone" ? "sleeping" : m === "working" ? "working" : m === "needs" ? "worried" : "default");
 /** The look on the stage: the draft's, in the colour a picker's thumb is dragged through. */
 const onStage = (): Avatar | null => (editing.avatar && editing.color ? { ...editing.avatar, color: editing.color } : editing.avatar);
@@ -169,8 +169,8 @@ function stageNow(part?: Part) {
 }
 let aheadDue: ReturnType<typeof setTimeout> | null = null;
 let lastPart: Part | undefined;
-/** What the stage last showed: it stays while the next is made. */
-let last: Uint8Array | string | null = null;
+/** What the window's stage last showed: it stays while the next is made. Read with peek: it's set as the stage is drawn, which mustn't draw it again. */
+const last = ui.state<Uint8Array | string | null>(null, { window: true });
 
 /** Has a look's stage picture made ahead where its studio may be opened from (a bot's page, the form): opened, the studio shows it at once. */
 export function readyLook(a: Avatar) {
@@ -202,9 +202,10 @@ function redo() {
 async function done() {
 	const a = editing.avatar;
 	if (!a) return;
-	if (handBack) {
-		handBack({ name: editing.name, role: editing.role, avatar: a });
-		handBack = null;
+	const back = handBack.value;
+	if (back) {
+		back({ name: editing.name, role: editing.role, avatar: a });
+		handBack.value = null;
 		ui.hideOverlay("look");
 		return;
 	}
@@ -251,14 +252,14 @@ const SHADOW = { keyframes: { "0%": { transform: "scale(1)", opacity: 1 }, "50%"
 /** The character under a light of its colour, its shadow under it, in the mood chosen. */
 function Stage({ a, width, height }: { a: Avatar; width: number | "100%"; height: number }) {
 	const hex = colour(a).hex;
-	stage = stageOf();
-	const { size, dpr } = stage;
+	const { size, dpr } = stageOf();
+	Object.assign(stage, { size, dpr });
 	const kind = kindOf(editing.mood);
 	// Its picture, whole; while that's made, the one before it; and before any, its outline.
 	const p = staged(a, size, kind, dpr);
-	if (p) last = p.warm ?? p.src;
+	if (p) last.value = p.warm ?? p.src;
 	else askStage(a, size, kind, { dpr, unkept: !!editing.color });
-	const src = p?.src ?? last ?? silhouette(a);
+	const src = p?.src ?? last.peek() ?? silhouette(a);
 	const cell = Math.round(size * OVERSCAN), off = Math.round((size - cell) / 2);
 	const moves = editing.mood === "working" ? hopMotion(size) : editing.mood === "needs" ? WOBBLE : editing.mood === "idle" ? BREATHE : undefined;
 	// The figure a little above the middle; its shadow where its body ends.
@@ -509,7 +510,7 @@ function Studio(): Child {
 	const a = editing.avatar;
 	if (!a) return null;
 	const shown = editing.color ? { ...a, color: editing.color } : a;
-	const draft = !!handBack;
+	const draft = !!handBack.value;
 	const small = phone.on;
 	const part = PARTS.find((p) => p.id === editing.part) ?? PARTS[0]!;
 	const tools = (
@@ -604,7 +605,7 @@ export function registerLook() {
 		width: 880,
 		onClose: () => {
 			editing.bot = "";
-			handBack = null;
+			handBack.value = null;
 		},
 		render: ({ args }) => {
 			phone.on = args.compact === "1";

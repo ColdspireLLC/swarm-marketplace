@@ -7,7 +7,9 @@ import { line, phone, problem, setPhone } from "./view";
 
 // ---- Its page of Settings ----
 
-const form = { url: "", token: "", busy: false, error: "", version: "", editing: false };
+/** What's typed and asked in the form, each window its own (a phone's beside a desktop's); and the version Coolify said as it connected. */
+const form = ui.store({ url: "", token: "", busy: false, error: "", editing: false }, { window: true });
+const connected = { version: "" };
 
 async function connect() {
 	const url = api.baseOf(form.url);
@@ -23,7 +25,7 @@ async function connect() {
 		await api.resources({ url, token });
 		settings.set({ url, token });
 		mcp.state = "";
-		form.version = v;
+		connected.version = v;
 		form.token = "";
 		form.editing = false;
 		forget();
@@ -254,12 +256,12 @@ export function settingsPage({ args }: RenderContext): Child {
 							<ui.icon icon="check-circle" style={{ width: 16, height: 16, color: "green", alignSelf: "flex-start", marginTop: 1, flexShrink: 0 }} />
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 								<ui.text style={{ fontWeight: 500 }}>Connected</ui.text>
-								<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (form.version ? ` · ${form.version}` : "")}</ui.text>
+								<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (connected.version ? ` · ${connected.version}` : "")}</ui.text>
 							</ui.box>
 						</ui.box>
 						<ui.box style={{ flexDirection: "row", gap: 8 }}>
 							<ui.button kind="secondary" onClick={() => { form.url = c.url; form.token = ""; form.error = ""; form.editing = true; }} style={{ flex: 1 }}>Change…</ui.button>
-							<ui.button kind="secondary" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); form.version = ""; }} style={{ flex: 1 }}>Disconnect</ui.button>
+							<ui.button kind="secondary" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); connected.version = ""; }} style={{ flex: 1 }}>Disconnect</ui.button>
 						</ui.box>
 					</ui.card>
 				) : (
@@ -267,10 +269,10 @@ export function settingsPage({ args }: RenderContext): Child {
 						<ui.icon icon="check-circle" style={{ width: 16, height: 16, color: "green", alignSelf: "flex-start", marginTop: 1, flexShrink: 0 }} />
 						<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 							<ui.text style={{ fontWeight: 500 }}>Connected</ui.text>
-							<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (form.version ? ` · ${form.version}` : "")}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (connected.version ? ` · ${connected.version}` : "")}</ui.text>
 						</ui.box>
 						<ui.button kind="ghost" onClick={() => { form.url = c.url; form.token = ""; form.error = ""; form.editing = true; }}>Change…</ui.button>
-						<ui.button kind="ghost" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); form.version = ""; }}>Disconnect</ui.button>
+						<ui.button kind="ghost" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); connected.version = ""; }}>Disconnect</ui.button>
 					</ui.card>
 				)}
 				{tokenCard()}

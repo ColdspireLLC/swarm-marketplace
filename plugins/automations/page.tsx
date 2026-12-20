@@ -18,7 +18,8 @@ import { activeRun, automations, remove, runs, type Automation, type Run } from 
 
 const USER = { user: true } as const;
 
-const view = ui.store({ search: "", folded: {} as { [group: string]: boolean }, open: {} as { [run: number]: boolean }, deleting: "" });
+/** What the user has the list showing, its runs opened and the one they're deleting: each window's own. */
+const view = ui.store({ search: "", folded: {} as { [group: string]: boolean }, open: {} as { [run: number]: boolean }, deleting: "" }, { window: true });
 
 const GROUPS: { name: string; states: State[] }[] = [
 	{ name: "Needs a look", states: ["failing"] },

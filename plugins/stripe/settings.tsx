@@ -12,8 +12,14 @@ import { notifyOn, setNotify } from "./watch";
 export const settingsHref = `swarm://settings/${PAGE}/${PAGE}`;
 
 type Form = { test: string; live: string; busy: boolean; error: string };
-const forms: { [where: string]: Form } = {};
-const formOf = (where: string) => (forms[where] ??= { test: "", live: "", busy: false, error: "" });
+/**
+ * The keys' forms, by where they are (Settings, the page): each window's
+ * own (window), so keys typed on a desktop aren't on the phone. Made in
+ * place (by): a render that makes one for no window, before Swarm renders
+ * the page for each, makes no window's.
+ */
+const forms = ui.store({ by: {} as { [where: string]: Form } }, { window: true, shallow: true });
+const formOf = (where: string) => (forms.by[where] ??= { test: "", live: "", busy: false, error: "" });
 
 /** What a key reaches: its account, where it may read it. */
 async function check(key: string): Promise<{ mode: api.Mode; account?: Keys["account"] }> {

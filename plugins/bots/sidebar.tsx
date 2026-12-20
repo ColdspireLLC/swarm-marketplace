@@ -16,7 +16,8 @@ import { bots, type Bot } from "./store";
 /** How often the claim on the bots' threads is made again: well within the list's CLAIM_FOR. */
 export const CLAIM_EVERY = 60_000;
 
-const view = ui.store({ folded: false });
+/** Whether the bots are folded in the window's sidebar: each window's own. */
+const view = ui.store({ folded: false }, { window: true });
 
 function rank(b: Bot): number {
 	const m = moodOf(b);

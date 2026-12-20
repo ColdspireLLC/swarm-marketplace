@@ -27,10 +27,10 @@ export const page = ui.store({
 	machine: { ios: "", android: "" } as Record<Device["platform"], string>,
 	/** What's under way on a device: id → "Booting", "Erasing"… */
 	busy: {} as Record<string, string>,
-	/** The last action's failure, said over the screen until the next. */
-	error: "",
-	query: "",
 });
+
+/** What the user did on the page, in a window: the last action's failure, said over the screen until the next, and the picker's search. Each window's own (window), so a failure or a search on a desktop isn't on the phone. */
+export const own = ui.store({ error: "", query: "" }, { window: true });
 
 interface Saved {
 	picked?: string;
@@ -150,12 +150,12 @@ for x in $("$adb" devices 2>/dev/null | awk '/^emulator-[0-9]+/ && $2=="device" 
 async function doing(d: Device, what: string, fn: () => Promise<unknown>): Promise<string | null> {
 	if (page.busy[d.id]) return `${d.name} is ${page.busy[d.id]!.toLowerCase()} already.`;
 	page.busy = { ...page.busy, [d.id]: what };
-	page.error = "";
+	own.error = "";
 	try {
 		await fn();
 		return null;
 	} catch (e) {
-		page.error = `${d.name}: ${message(e)}`;
+		own.error = `${d.name}: ${message(e)}`;
 		return message(e);
 	} finally {
 		const { [d.id]: _, ...rest } = page.busy;
@@ -169,7 +169,7 @@ const iosAt = () => where("ios");
 /** Shows d on the page, booting it if it's shut down. */
 export function pick(d: Device): Promise<string | null> {
 	save({ picked: d.id, used: { ...saved().used, [d.id]: Date.now() } });
-	page.error = "";
+	own.error = "";
 	return d.state === "Shutdown" && !d.agent ? boot(d) : Promise.resolve(null);
 }
 
@@ -408,7 +408,7 @@ export async function loadCatalog() {
 
 /** Makes a simulator of a model on a runtime (simctl create), picks it and boots it. */
 export async function create(name: string, type: string, runtime: string): Promise<string | null> {
-	page.error = "";
+	own.error = "";
 	try {
 		const udid = (await mac(await iosAt(), `xcrun simctl create "$1" "$2" "$3"`, [name, type, runtime], { timeout: 120_000 })).trim();
 		await refresh();

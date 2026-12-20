@@ -4,7 +4,7 @@
 // makes an MP4 a thread shows in a reply and the user saves. A click
 // made while it records is ringed in the page, so the film says where.
 import { fs, process, ui, type RunningProgram } from "swarm";
-import { activeTab, bump, capture, evalIn, filming, jpegSize, loaded, message, PageError, pngSize, recastNow, wake, type Tab, type ThreadView } from "./browser";
+import { activeTab, bump, capture, evalIn, filming, films, jpegSize, loaded, message, PageError, pngSize, recastNow, wake, type Tab, type ThreadView } from "./browser";
 import { BASE, baseDir } from "./chromium";
 
 /** A recording under way. */
@@ -113,7 +113,7 @@ export async function startRecording(tv: ThreadView, by: "user" | "agent"): Prom
 
 /** What a recording that stopped by itself leaves: the user's film on their card, the agent's dropped. */
 function finished(tv: ThreadView, rec: Recording, film: Film) {
-	if (rec.by === "user") tv.film = film;
+	if (rec.by === "user") films.set(tv.thread, film);
 	ui.toast(`The recording stopped at ${Math.round(LONGEST / 60_000)} minutes.`);
 	bump();
 }

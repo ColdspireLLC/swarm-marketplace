@@ -23,7 +23,21 @@ import type { Server } from "./servers";
 export const view = ui.store({ v: 0 });
 export const bump = () => void view.v++;
 
+/** Find on page in a window's panel, by thread: open, what's looked for, and how many places have it. Each window's own (window): find opened on a desktop isn't on the phone. */
+export const finds = ui.store(new Map<string, { open: boolean; text: string; count: number }>(), { window: true });
+/** Opens find on page for a thread, as it was left, in the window acting: the menu's, or the page's own Ctrl+F, which Swarm tells as the window's whose key it was (where it doesn't, every window's). */
+export function openFind(thread: string) {
+	const f = finds.get(thread);
+	finds.set(thread, { open: true, text: f?.text ?? "", count: f?.count ?? 0 });
+	bump();
+}
+/** A film the user recorded, by thread, until it's added to the message, saved or let go: the window's whose user stopped it (or started it, where it stopped by itself), each window's own (window). */
+export const films = ui.store(new Map<string, { data: Uint8Array; seconds: number }>(), { window: true, shallow: true });
+
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Runs fn, and what it starts, for no window, where Swarm has ui.forEveryWindow: a page woken or cast as one window shows it is every window's. */
+const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
 
 /** An error an agent reads as the page's or the action's, not a crash. */
 export class PageError extends Error {
@@ -114,8 +128,6 @@ export type ThreadView = {
 	zoom: number;
 	/** A viewport of a size turned on its side: a phone held sideways. */
 	rotated: boolean;
-	/** Find on page: open, what's looked for, and how many places have it. */
-	find: { open: boolean; text: string; count: number };
 	/** The fallback picture of a native page is being taken. */
 	capturing: boolean;
 	/** The user took the page from the agent, and when they last used it since: the agent waits until they hand it back. */
@@ -124,8 +136,6 @@ export type ThreadView = {
 	/** The servers of the programs started in the thread's folder, and when they were last looked for. */
 	servers: Server[];
 	serversAt: number;
-	/** A film the user recorded, until it's added to the message, saved or let go. */
-	film: { data: Uint8Array; seconds: number } | null;
 	/** The user's clipboard, told as they paste in the picture: what the paste's key pastes. */
 	paste: string | null;
 	clipping: ReturnType<typeof setTimeout> | null;
@@ -289,7 +299,7 @@ function newTab(thread: string, id: string, url: string, title: string): Tab {
 }
 
 function newView(thread: string): ThreadView {
-	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, find: { open: false, text: "", count: 0 }, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, film: null, paste: null, clipping: null, picking: false, picked: null };
+	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, paste: null, clipping: null, picking: false, picked: null };
 }
 
 /** Brings back the tabs kept, asleep, but those of threads that are no more. */
@@ -793,7 +803,7 @@ const failure = (url: string, error: string) => (error === "net::ERR_ABORTED" ? 
 /** Wakes a tab: its page made in Chromium, at its address. */
 export function wake(t: Tab): Promise<void> {
 	if (t.target) return Promise.resolve();
-	return (t.waking ??= (async () => {
+	return (t.waking ??= everyWindow(async () => {
 		const tv = threadView(t.thread);
 		try {
 			if (inWindow() && (await wakeNative(t, tv))) return;
@@ -823,7 +833,7 @@ export function wake(t: Tab): Promise<void> {
 			t.waking = null;
 			bump();
 		}
-	})());
+	}));
 }
 
 /** Puts a tab to sleep: its page closed, its address kept. */
@@ -902,6 +912,8 @@ export async function forget(thread: string) {
 	const tv = threads.get(thread);
 	if (!tv) return;
 	threads.delete(thread);
+	finds.delete(thread);
+	films.delete(thread);
 	if (tv.sizing) clearTimeout(tv.sizing);
 	if (tv.clipping) clearTimeout(tv.clipping);
 	filming.drop(tv);
@@ -1617,7 +1629,7 @@ export async function recast(tv: ThreadView) {
 		// The window has the page: a picture of it is taken for a window that doesn't, while one draws it.
 		if (tv.cast) await cdp?.send("Page.stopScreencast", {}, tv.cast).catch(() => {});
 		tv.cast = "";
-		if (watched) void castNative(tv);
+		if (watched) void everyWindow(() => castNative(tv));
 		return;
 	}
 	const want = watched && t?.session ? t.session : "";
@@ -1743,10 +1755,7 @@ function input(tv: ThreadView, e: FramebufferInput) {
 	if (e.type === "key") {
 		// Find on page is the panel's, as a browser's is its own.
 		if ((e.ctrl || e.meta) && !e.alt && !e.shift && e.key.toLowerCase() === "f") {
-			if (e.down) {
-				tv.find.open = true;
-				bump();
-			}
+			if (e.down) openFind(tv.thread);
 			return;
 		}
 		// A paste pastes the user's clipboard, which the window told just before its key: typed in as text.

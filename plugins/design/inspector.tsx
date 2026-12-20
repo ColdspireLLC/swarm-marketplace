@@ -8,7 +8,7 @@ import { contrast, gradientCss, parse, parseGradient, parseShadows, shadowsCss, 
 import { bump, code, componentList, eyedropper, goToMain, layers, message, palette, preview, previewCall, previewed, repin, setTweak, showPage, stage, tokens, useTool, type Kind, type Layer, type Link, type Picked, type Selection, type Session, type Tweak } from "./engine";
 import { fontButton, fontPicker } from "./fontpicker";
 import { cssUrl, familyOf, find, stack } from "./fonts";
-import { act, ago, choice, confirm, heading, iconPress, line, MIXED, pair, pick, propField, section, small, swatch, viewOf, type View } from "./kit";
+import { act, ago, choice, commentsRead, confirm, heading, iconPress, line, MIXED, pair, pick, propField, section, small, swatch, viewOf, type View } from "./kit";
 import { gradientEditor, picker } from "./picker";
 import * as ops from "./ops";
 import * as store from "./store";
@@ -22,16 +22,19 @@ const KIND_ICON: Record<Kind, string> = { text: "icons/text.svg", picture: "icon
 const KIND_NAME: Record<Kind, string> = { text: "Text", picture: "Picture", vector: "Drawing", control: "Control", row: "Row", column: "Column", grid: "Grid", box: "Box" };
 
 /** A design's comments, read again when any changed. */
-function commentsOf(w: Work, v: View): Comment[] {
+function commentsOf(w: Work): Comment[] {
 	const rev = store.commentsRev();
-	if (v.comments === null || v.commentsRev !== rev) {
-		v.commentsRev = rev;
+	let c = commentsRead.get(w.id);
+	if (!c || c.rev !== rev) {
+		const kept = c?.list ?? null;
+		commentsRead.set(w.id, (c = { rev, list: kept }));
+		const asked = c;
 		void store.comments(w.id).then((list) => {
-			v.comments = list;
+			asked.list = list;
 			ui.update();
 		});
 	}
-	return v.comments ?? [];
+	return c.list ?? [];
 }
 
 // ---- the layers ----
@@ -301,7 +304,7 @@ const KEYS = [
 
 /** With nothing selected: the design itself, its frames and layers where they aren't beside the canvas, and its comments. */
 function overview(w: Work, s: Session | undefined, v: View, o: Place): Child {
-	const comments = commentsOf(w, v);
+	const comments = commentsOf(w);
 	const open = comments.filter((c) => !c.resolved);
 	return (
 		<ui.box key="overview">
@@ -1407,7 +1410,7 @@ const said = (by: "user" | "agent", text: string, at: number, key: string): Chil
 
 /** A comment and its replies, as its pin opens it. */
 function thread(w: Work, s: Session, v: View, o: Place): Child {
-	const c = commentsOf(w, v).find((x) => x.id === s.pin);
+	const c = commentsOf(w).find((x) => x.id === s.pin);
 	const close = () => act(async () => ((s.pin = ""), await repin(w.id)));
 	if (!c) return head("message", "That comment is gone", null, iconPress("x", "Close the comment", close, { size: 26 }));
 	const f = w.frames.find((m) => m.id === c.frame);

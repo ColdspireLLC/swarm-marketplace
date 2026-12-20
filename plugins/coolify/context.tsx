@@ -10,7 +10,7 @@
 import { agents, ui, type Child } from "swarm";
 import * as api from "./coolify";
 import type { Resource } from "./coolify";
-import { conn, deployingNow, lastDeployment, linkedTo, openedOf, PAGE, placeOf, press, threadProject, threadProjectNow } from "./store";
+import { conn, deployingNow, lastDeployment, linkedTo, PAGE, paneOf, placeOf, press, threadProject, threadProjectNow } from "./store";
 import { dot, faint, line } from "./view";
 
 type State = { tone: api.Tone | "accent"; label: string };
@@ -73,7 +73,7 @@ const nameOf = (r: Resource, all: Resource[]) => {
 function deploy(r: Resource) {
 	const c = conn();
 	if (!c) return;
-	void press(r, openedOf(r), "deploy");
+	void press(r, paneOf(r), "deploy");
 }
 
 /** Deploy to Coolify, from a thread: its project's application, or of several the one named. */

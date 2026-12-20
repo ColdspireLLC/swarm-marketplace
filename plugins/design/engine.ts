@@ -295,6 +295,9 @@ let idleSince = 0;
 
 export const bump = () => ui.update();
 
+/** Runs fn, and what it starts, for no window, where Swarm has ui.forEveryWindow: a canvas opened as one window draws it is every window's, and what it tells (a hint, a change it couldn't keep) is said in each. */
+const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
+
 /** How long the canvas holds the plugin's ask for what it tells (window.__design.__next) with nothing to tell: well inside a script's timeout, the window's and Chromium's. */
 const ASK = 20_000;
 const MAX_SESSIONS = 6;
@@ -441,7 +444,7 @@ export function session(work: string): Promise<Session> {
 	}
 	let p = opening.get(work);
 	if (!p) {
-		p = open(work).finally(() => opening.delete(work));
+		p = everyWindow(() => open(work).finally(() => opening.delete(work)));
 		opening.set(work, p);
 	}
 	return p;
@@ -1211,7 +1214,7 @@ function closePicture(s: Session) {
 /** Casts the canvas into its picture while it has one that's drawn, and nothing otherwise. */
 function recast(s: Session): Promise<void> {
 	if (s.native) {
-		if (s.fb && s.shown === true) void castNative(s);
+		if (s.fb && s.shown === true) void everyWindow(() => castNative(s));
 		return Promise.resolve();
 	}
 	return serial(s, async () => {
