@@ -26,32 +26,41 @@ export interface Dep extends Deployment {
 	app: string;
 }
 
-/** What's read of a resource opened. */
+/** What's read of a resource opened, which every window shows. */
 export interface Opened {
 	deps?: Deployment[];
 	depsErr: string;
 	depsReading: boolean;
+	/** The deployments' logs windows opened, as last read (or why they couldn't be), by the deployment's uuid: a few. */
+	depLogs: Map<string, Deployment | string>;
 	logs?: string;
 	logsErr: string;
 	logsReading: boolean;
-	/** Logs read again every few seconds while they show. */
-	live: boolean;
-	filter: string;
-	/** How many of the containers' last lines are read, and whether only errors show. */
+	/** How many of the containers' last lines are read. */
 	lines: number;
-	errorsOnly: boolean;
-	/** Stop asked for, waiting for the user to confirm. */
-	confirmStop: boolean;
-	/** The deployment whose log shows, and its log. */
-	expanded: string;
-	log?: Deployment;
-	logErr: string;
 	envs?: EnvVar[];
 	envsErr: string;
 	envsReading: boolean;
-	shown: Set<string>;
 	images?: RollbackImage[];
+	/** Its last deployment that failed as the plugin watched: a window showing it opens its log. */
+	failed: string;
+}
+
+/** What a window has of a resource opened: what the user does there, which another window (a phone beside a desktop) has its own of. */
+export interface Pane {
 	tab: "overview" | "deployments" | "logs" | "environment";
+	/** The deployment whose log shows. */
+	expanded: string;
+	/** The deployment it opened of itself as it deployed, and the failure it opened (Opened's failed), each once. */
+	auto: string;
+	failed: string;
+	/** Logs read again every few seconds while they show. */
+	live: boolean;
+	filter: string;
+	/** Whether only errors show. */
+	errorsOnly: boolean;
+	/** Stop asked for, waiting for the user to confirm. */
+	confirmStop: boolean;
 	/** The action under way: deploy, restart… */
 	busy: string;
 	actErr: string;
@@ -71,7 +80,6 @@ export const state = {
 	err: "",
 	reading: false,
 	at: 0,
-	search: "",
 	opened: new Map<string, Opened>(),
 	/** Deployments queued or in progress, by uuid, as Coolify last said. */
 	live: new Map<string, Deployment>(),
@@ -91,9 +99,15 @@ export const state = {
 	/** Each thread's project, as Swarm said. */
 	threads: new Map<string, string>(),
 	threadsAt: 0,
-	/** The resource the page shows. */
-	shown: "",
 };
+
+/**
+ * What the user does in the page, each window its own (window: a phone's
+ * and a desktop's renders and handlers each read theirs): the search, the
+ * resource it shows and what it has of each opened, and its live logs'
+ * timer.
+ */
+export const looking = ui.store({ search: "", shown: "", panes: new Map<string, Pane>(), liveTimer: undefined as number | undefined, liveFor: "" }, { window: true, shallow: true });
 
 export const placeOf = (r: Resource) => (r.environment_id !== undefined ? state.places.get(r.environment_id) : undefined);
 export const resource = (uuid: string) => state.list?.find((r) => r.uuid === uuid);
@@ -198,11 +212,22 @@ export async function readServerResources(uuid: string) {
 export function openedOf(r: Resource): Opened {
 	let o = state.opened.get(r.uuid);
 	if (!o) {
-		o = { depsErr: "", depsReading: false, logsErr: "", logsReading: false, live: false, filter: "", lines: 500, errorsOnly: false, confirmStop: false, expanded: "", logErr: "", envsErr: "", envsReading: false, shown: new Set(), tab: "overview", busy: "", actErr: "" };
+		o = { depsErr: "", depsReading: false, depLogs: new Map(), logsErr: "", logsReading: false, lines: 500, envsErr: "", envsReading: false, failed: "" };
 		state.opened.set(r.uuid, o);
 		if (r.type === "application") void readDeployments(r.uuid, o);
 	}
 	return o;
+}
+
+/** What the window acting now has of a resource opened. */
+export function paneOf(r: Resource): Pane {
+	let p = looking.panes.get(r.uuid);
+	if (!p) {
+		// A failure from before it was opened here isn't news to it.
+		p = { tab: "overview", expanded: "", auto: "", failed: state.opened.get(r.uuid)?.failed ?? "", live: false, filter: "", errorsOnly: false, confirmStop: false, busy: "", actErr: "" };
+		looking.panes.set(r.uuid, p);
+	}
+	return p;
 }
 
 export async function readDeployments(app: string, o: Opened) {
@@ -213,11 +238,13 @@ export async function readDeployments(app: string, o: Opened) {
 		o.deps = await api.deployments(c, app, 15);
 		state.recent.set(app, o.deps.slice(0, 5));
 		o.depsErr = "";
-		const going = o.deps.find(api.deploying);
-		if (going && !o.expanded) o.expanded = going.deployment_uuid;
-		const open = o.deps.find((d) => d.deployment_uuid === o.expanded);
-		if (open?.logs) o.log = open;
-		else if (open) void readLog(open.deployment_uuid, o);
+		// The logs open, kept current: as the list has them, or read again while they deploy.
+		for (const d of o.deps) {
+			const had = o.depLogs.get(d.deployment_uuid);
+			if (had === undefined) continue;
+			if (d.logs) logRead(o, d.deployment_uuid, d);
+			else if (typeof had !== "string" && api.deploying(had)) void readLog(d.deployment_uuid, o);
+		}
 	} catch (e) {
 		o.depsErr = message(e);
 	}
@@ -225,16 +252,25 @@ export async function readDeployments(app: string, o: Opened) {
 	ui.update();
 }
 
+/** Keeps a deployment's log as read, and only the last few: a window that shows one let go reads it again. */
+export function logRead(o: Opened, uuid: string, d: Deployment | string) {
+	o.depLogs.delete(uuid);
+	o.depLogs.set(uuid, d);
+	if (o.depLogs.size > 4) o.depLogs.delete(o.depLogs.keys().next().value!);
+}
+
+const readingLog = new Set<string>();
+
 export async function readLog(uuid: string, o: Opened) {
 	const c = conn();
-	if (!c) return;
+	if (!c || readingLog.has(uuid)) return;
+	readingLog.add(uuid);
 	try {
-		const d = await api.deployment(c, uuid);
-		if (o.expanded === uuid) o.log = d;
-		o.logErr = "";
+		logRead(o, uuid, await api.deployment(c, uuid));
 	} catch (e) {
-		o.logErr = message(e);
+		logRead(o, uuid, message(e));
 	}
+	readingLog.delete(uuid);
 	ui.update();
 }
 
@@ -287,14 +323,21 @@ export function watch(now = false) {
 	if (stopped) return;
 	if (timer !== undefined) clearTimeout(timer);
 	const busy = state.live.size > 0 || state.started.size > 0;
-	timer = setTimeout(
-		() => {
-			timer = undefined;
-			void tick().finally(() => watch());
-		},
-		now ? 0 : busy ? POLL.busy : POLL.idle,
-	);
+	// The plugin's own, every window's: started again from a Deploy click,
+	// it isn't that window's, and its toasts go to every window.
+	everyWindow(() => {
+		timer = setTimeout(
+			() => {
+				timer = undefined;
+				void tick().finally(() => watch());
+			},
+			now ? 0 : busy ? POLL.busy : POLL.idle,
+		);
+	});
 }
+
+/** Runs fn for no window, where Swarm has ui.forEveryWindow. */
+const everyWindow = (fn: () => void) => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
 
 export function stopWatching() {
 	stopped = true;
@@ -314,9 +357,11 @@ async function tick() {
 	state.live = new Map(running.map((d) => [d.deployment_uuid, d]));
 	for (const d of running) state.started.delete(d.deployment_uuid);
 	const ended = [...was].filter((uuid) => !state.live.has(uuid));
+	const endedFor = new Set<string>();
 	for (const uuid of ended) {
 		const app = state.started.get(uuid);
 		state.started.delete(uuid);
+		if (app) endedFor.add(app);
 		let d: Deployment;
 		try {
 			d = await api.deployment(c, uuid);
@@ -328,12 +373,15 @@ async function tick() {
 			state.started.set(uuid, app ?? "");
 			continue;
 		}
-		finished({ ...d, app: app || appOfDeployment(d) });
+		const dep = { ...d, app: app || appOfDeployment(d) };
+		endedFor.add(dep.app);
+		finished(dep);
 	}
-	const shown = state.opened.get(state.shown);
-	if (shown?.deps?.some(api.deploying) || (ended.length && shown)) {
-		const r = resource(state.shown);
-		if (r?.type === "application") await readDeployments(r.uuid, shown!);
+	// What's opened of one deploying, or whose deployment ended, read again,
+	// for every window that shows it: its deployments and the logs open.
+	for (const [uuid, o] of state.opened) {
+		if (!o.deps?.some(api.deploying) && !deployingNow(uuid) && !endedFor.has(uuid)) continue;
+		if (resource(uuid)?.type === "application") await readDeployments(uuid, o);
 	}
 	if (ended.length) {
 		state.at = 0;
@@ -351,12 +399,9 @@ function finished(d: Dep) {
 	const word = d.status === "finished" ? "deployed" : d.status === "failed" ? "failed to deploy" : "stopped deploying";
 	ui.toast(`${name} ${word}${d.commit && d.commit !== "HEAD" ? ` ${d.commit.slice(0, 7)}` : ""}.`, d.app ? { action: d.status === "failed" ? "See why" : "Open", href: `swarm://plugin/${PAGE}/deployments/r/${d.app}` } : undefined);
 	if (d.app && d.status === "failed") {
+		// Each window that has it open opens its log as it next shows it (paneOf).
 		const o = state.opened.get(d.app);
-		if (o) {
-			o.tab = "deployments";
-			o.expanded = d.deployment_uuid;
-			o.log = undefined;
-		}
+		if (o) o.failed = d.deployment_uuid;
 	}
 }
 
@@ -377,11 +422,12 @@ export async function run(c: Conn, r: Resource, what: What): Promise<{ message: 
 	return res;
 }
 
-export async function press(r: Resource, o: Opened, what: What | { rollback: string }) {
+/** Presses an action in a window: its button busy there, and what went wrong said there. */
+export async function press(r: Resource, p: Pane, what: What | { rollback: string }) {
 	const c = conn();
-	if (!c || o.busy) return;
-	o.busy = typeof what === "string" ? what : "rollback";
-	o.actErr = "";
+	if (!c || p.busy) return;
+	p.busy = typeof what === "string" ? what : "rollback";
+	p.actErr = "";
 	ui.update();
 	try {
 		let res: { message: string; deployment?: string };
@@ -395,27 +441,26 @@ export async function press(r: Resource, o: Opened, what: What | { rollback: str
 		}
 		ui.toast(res.message);
 		if (res.deployment) {
-			o.expanded = res.deployment;
-			o.log = undefined;
-			o.tab = "deployments";
+			p.expanded = res.deployment;
+			p.tab = "deployments";
 		}
-		if (r.type === "application") void readDeployments(r.uuid, o);
+		if (r.type === "application") void readDeployments(r.uuid, openedOf(r));
 		// Coolify's status follows a moment after.
 		setTimeout(() => void readList(), 2000);
 	} catch (e) {
-		o.actErr = message(e);
+		p.actErr = message(e);
 	}
-	o.busy = "";
+	p.busy = "";
 	ui.update();
 }
 
-export async function cancelDeployment(d: Deployment, o: Opened) {
+export async function cancelDeployment(d: Deployment, p: Pane) {
 	const c = conn();
 	if (!c) return;
 	try {
 		ui.toast((await api.cancel(c, d.deployment_uuid)).message ?? "Cancelled.");
 	} catch (e) {
-		o.actErr = message(e);
+		p.actErr = message(e);
 	}
 	watch(true);
 }
