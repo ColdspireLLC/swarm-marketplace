@@ -23,6 +23,11 @@ export const book = {
 		{ key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 },
 	],
 };
+// Only these expressions own a movable mouth. Beaks and chosen
+// mouths (including None) stay part of the face in every pose.
+export function naturalMouth(p) {
+	return (!p.mouth || p.mouth === "Natural") && p.shape !== 15 && p.shape !== 20;
+}
 class Scene {
 	constructor() {
 		this.matrix = [1, 0, 0, 1, 0, 0];
@@ -395,10 +400,9 @@ function painter() {
 		plush(0, 23, i === 18 ? 15 : 11, i === 18 ? 11 : 8, cocoa);
 		oval(-4, 20, 3.5, 1.8, "#ffffff88", -0.35);
 	}
-	function petFace(p) {
+	function petFace(p, natural) {
 		const i = p.shape;
 		if (i < 12) return;
-		const natural = !p.mouth || p.mouth === "Natural";
 		if (i >= 18) return winterFace(i, natural);
 		for (let s of [-1, 1])
 			local(0, 0, 0, s, 1, () => {
@@ -648,8 +652,9 @@ function painter() {
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
 				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
 			}
-		if (natural && p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
-		if (natural && surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
+		if (!naturalMouth(p) || c.rig) return;
+		if (surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
+		else if (p.shape < 12 && trouble > 0) local(0, 21, 0, trouble, trouble, () => path("M-9 4Q0 -6 9 4", ink, 3));
 	}
 	function character(p, part) {
 		const i = p.shape,
@@ -698,15 +703,12 @@ function painter() {
 			pitch = c.split ? 0 : tilt;
 		local(yaw * 28, rise + pitch * 18, 0.08 * yaw, cos(yaw * 0.84), cos(pitch * 0.55), () => {
 			if (!neutral) {
-				petFace(p);
+				// The native motion path owns the entire natural mouth, from
+				// the resting smile through a yawn and back.
+				petFace(p, naturalMouth(p) && !c.rig && !surprise);
 				marks(p);
 				expression(p);
 			}
-			if ((sleep > 0 && sleep < 1) || stretch > 0) {
-				const yawn = max(stretch, sin(sleep * PI));
-				oval(0, i >= 12 ? 36 : 22, 6 * yawn, 9 * yawn, black);
-			}
-
 			c.layer("eyes");
 			if (!neutral || part === "eyes") {
 				for (let s of [-1, 1]) {

@@ -1,5 +1,5 @@
 import type { UIMotionNode, UIMotionBind, UIMotionPath } from "swarm";
-import { book, type Pose } from "./art";
+import { book, naturalMouth, type Pose } from "./art";
 import type { Profile } from "./team";
 
 // Build a shared expression graph once per look. A result is an index
@@ -266,15 +266,38 @@ export function buildRig(
 		}
 	}
 	if (layers.includes("face")) face.push(image("face"));
-	const mouthY = i === 14 ? 16 : i >= 18 ? 39 : i >= 12 ? 30 : 24;
-	function feature(key: string, svg: string, x: number, y: number, scale: Value, r: Value = 0) {
-		face.push(vector(key, svg, { x: tx + x * unit, y: ty + (rise + y) * unit, scale: mul(unit, scale), r, alpha: gt(scale, 0.001) }));
+	if (naturalMouth(p)) {
+		// Contract a single round-ended stroke into an open mouth. Keeping
+		// a tiny span at full opening avoids a degenerate zero-length path.
+		const open = ease(max(stretch, sin(mul(sleep, Math.PI)), surprise));
+		const frog = i === 14,
+			winter = i >= 18,
+			pet = i >= 12;
+		const y = frog ? 16 : winter ? 34 : pet ? 24 : 21;
+		const resting = frog ? "M-15 -3Q0 9 15 -3" : winter ? "M-12 2Q-5 7 0 0Q5 7 12 2" : pet ? "M-10 3Q-6 7 0 0Q6 7 10 3" : "M-9 4Q0 -6 9 4";
+		const extent = mix(pet ? 1 : trouble, 0.025, open);
+		const width = mix(frog ? 4 : winter ? 2.8 : pet ? 2.5 : 3, 11, open);
+		const origin = pivot(0, rise + y);
+		face.push({
+			key: "mouth",
+			bind: bind({
+				x: origin.ox,
+				y: add(origin.oy, mul(unit * (frog ? 1 : pet ? 8 : 2), open)),
+				sx: unit,
+				sy: mul(unit, add(1, mul(0.45, open))),
+				alpha: pet ? 1 : ease(mul(3, max(open, trouble))),
+			}),
+			stroke: {
+				d: resting,
+				size: 310,
+				stroke: winter ? "#41242b" : pet ? "#211d27" : ink,
+				width: slot(width),
+				scaleX: slot(extent),
+				scaleY: slot(extent),
+			},
+		});
+		if (winter) face.push(vector("philtrum", path("M0 -6V0", "#41242b", 2.6), { x: origin.ox, y: origin.oy }));
 	}
-	if (!p.mouth || p.mouth === "Natural") {
-		if (i < 12) feature("frown", path("M-9 4Q0 -6 9 4", ink, 3), 0, 21, trouble);
-		feature("surprise", oval(0, 0, 5, 8, ink), 0, mouthY, surprise);
-	}
-	feature("yawn", oval(0, 0, 6, 9, "#211d27"), 0, i >= 12 ? 36 : 22, max(stretch, sin(mul(sleep, Math.PI))));
 	const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
 	for (const s of [-1, 1]) {
 		const brow = p.brows || "Natural",
