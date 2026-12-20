@@ -1,6 +1,7 @@
 import { expect, test } from "swarm/test";
 import { visualTeam } from "./activity";
 import { clip, summary } from "./bot/text";
+import { STATE, stepState } from "./bot/steps";
 
 type T = Parameters<Parameters<typeof test>[1]>[0];
 
@@ -37,6 +38,22 @@ async function bud(t: T, name: string): Promise<Shown> {
 const idle = (t: T, thread: string) =>
 	t.until(async () => (await t.call("ThreadInfo", { thread })).status === "idle", { what: `${thread} idle` });
 const textOf = async (t: T, thread: string) => (await t.call("Thread", { thread })).thread!.items.map((i) => i?.text ?? "").join("\n");
+
+// What a step shows a Bud doing: its own Swarm commands and a look at
+// git are its thinking, not coding; a test is a test command, not any
+// word "check" in a command.
+test("what a step shows a Bud doing", () => {
+	const run = (Input: string) => stepState("tool", { Kind: "execute", Input });
+	expect([
+		run("swarm buds notes --set 'Plan'"),
+		run("swarm thread spawn --project p --worktree"),
+		run("git status"),
+		run("go test ./internal/gui"),
+		run("npm run build"),
+		stepState("tool", { Kind: "edit", Title: "Edit main.go" }),
+		stepState("thought"),
+	]).toEqual([STATE.thinking, STATE.thinking, STATE.thinking, STATE.testing, STATE.coding, STATE.coding, STATE.thinking]);
+});
 
 test("a reply's summary and what's kept of a profile for drawing", () => {
 	expect(summary("**Done.** The 0.11 notes are in CHANGELOG.md, ready for you.\n\n- one\n- two")).toEqual({

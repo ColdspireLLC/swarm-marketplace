@@ -11,48 +11,11 @@ import { on } from "swarm";
 import { crew, mergeListeners, needsYou, own } from "./crew";
 import { openQuestions } from "./inbox";
 import { botOfThread, bots, type Bot } from "./store";
+import { STATE, stepState } from "./steps";
+
+export { STATE, STATE_NAMES, stepState } from "./steps";
 
 const botOfId = (id: string) => bots.get(id);
-
-/** The states, by their place in the studio's list: each one shown, as it means. */
-export const STATE = {
-	idle: 0,
-	listening: 1,
-	thinking: 2,
-	done: 3,
-	researching: 4,
-	coding: 5,
-	waiting: 6,
-	sleeping: 7,
-	reading: 8,
-	testing: 9,
-	error: 10,
-	excited: 11,
-	curious: 12,
-	surprised: 13,
-	relieved: 14,
-	confused: 15,
-} as const;
-
-/** The states' names, as the studio lists them. */
-export const STATE_NAMES = [
-	"Idle",
-	"Listening",
-	"Thinking",
-	"Done",
-	"Researching",
-	"Coding",
-	"Waiting",
-	"Sleeping",
-	"Reading",
-	"Testing",
-	"Error",
-	"Excited",
-	"Curious",
-	"Surprised",
-	"Relieved",
-	"Confused",
-];
 
 /** How long a finished turn shows as done, and how long idle before it sleeps. */
 export const DONE_FOR = 90_000;
@@ -97,28 +60,6 @@ function note(b: Bot, state: number) {
 	changed();
 }
 
-/** What a step of the agent's work shows it doing. */
-function stepState(kind: string, tool?: { Kind?: string; Title?: string; Input?: string; Summary?: string }): number | undefined {
-	switch (kind) {
-		case "user":
-			return STATE.listening;
-		case "thought":
-			return STATE.thinking;
-		case "assistant":
-			return STATE.thinking;
-		case "tool": {
-			const k = tool?.Kind ?? "";
-			const said = `${tool?.Title ?? ""} ${tool?.Input ?? ""} ${tool?.Summary ?? ""}`;
-			if (k === "read") return STATE.reading;
-			if (k === "edit" || k === "delete" || k === "move") return STATE.coding;
-			if (k === "search" || k === "fetch") return STATE.researching;
-			if (k === "execute") return /\b(test|tests|spec|vitest|jest|pytest|check)\b/i.test(said) ? STATE.testing : STATE.coding;
-			return STATE.thinking;
-		}
-	}
-	return undefined;
-}
-
 /** Follows each Bud's thread's steps, and its turns' ends. */
 export function followDoing() {
 	on("event", (e) => {
@@ -126,12 +67,16 @@ export function followDoing() {
 		const b = botOfThread(e.thread);
 		if (!b) return;
 		if (e.type === "tool.updated") {
+			const status = e.data?.Call?.Status;
 			// A command or a call that failed: it's confused a moment, and
 			// relieved if its turn ends well all the same.
-			if (e.data?.Call?.Status === "failed") {
+			if (status === "failed") {
 				stumbled.add(b.id);
 				startle(b, STATE.confused);
 			}
+			// A step done: it's thinking again until its next, not still
+			// coding or testing.
+			if (status === "completed" || status === "failed") note(b, STATE.thinking);
 			return;
 		}
 		if (e.type !== "item.added") return;
