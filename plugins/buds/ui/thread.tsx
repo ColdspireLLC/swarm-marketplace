@@ -333,15 +333,29 @@ export function registerThread() {
 						</ui.pressable>
 					);
 				}
-				if (args?.compact !== "1") return null;
+				// Its crew at work, by name, each opening its thread, as Capy's live line.
 				const at = crewAtWork(b);
 				if (!at.length) return null;
+				const shown = at.slice(0, args?.compact === "1" ? 1 : 3);
 				return (
 					<ui.row align="center" gap="s2" style={{ minWidth: 0, height: 24 }}>
-						<ui.spinner tone="accent" style={{ width: 14, height: 14 }} />
-						<ui.text tone="muted" style={line}>
-							{`Crew: ${at[0]!.title}${at.length > 1 ? ` and ${at.length - 1} more` : ""}`}
+						<ui.spinner tone="accent" style={{ width: 14, height: 14, flexShrink: 0 }} />
+						<ui.text tone="muted" style={{ flexShrink: 0 }}>
+							Crew
 						</ui.text>
+						{shown.map((m, i) => (
+							<ui.row key={m.id} align="center" gap="s2" style={{ minWidth: 0, flexShrink: 1 }}>
+								{i ? (
+									<ui.text tone="muted" style={{ flexShrink: 0 }}>
+										·
+									</ui.text>
+								) : null}
+								<ui.link label={m.title} onClick={() => ui.openThread(m.id)} style={line} />
+							</ui.row>
+						))}
+						{at.length > shown.length ? (
+							<ui.text tone="muted" style={{ flexShrink: 0 }}>{`and ${at.length - shown.length} more`}</ui.text>
+						) : null}
 					</ui.row>
 				);
 			}
