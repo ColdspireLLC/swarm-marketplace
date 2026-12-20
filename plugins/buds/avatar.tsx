@@ -71,9 +71,10 @@ export function mark(p: Profile, mode = 0) {
 }
 // Keep the still gallery in the same material as the full-size portrait.
 // Only the current page requests textures. There are no clocks on these layers.
-export function thumbnail(p: Profile, large = false, preset = "", part = "") {
+/** size, where given, takes the place of the gallery's own heights: a tile's picture sized by its tile. */
+export function thumbnail(p: Profile, large = false, preset = "", part = "", size?: Style) {
 	const customFit = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
-	const style: Style = {
+	const style: Style = size ?? {
 		width: "100%",
 		height: large ? 140 : 110,
 		media: [
