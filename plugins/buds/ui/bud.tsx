@@ -40,6 +40,8 @@ import {
 	page,
 	projectName,
 	projectOptions,
+	group,
+	settingRow,
 	run,
 	session,
 	statusLine,
@@ -437,112 +439,102 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 	);
 }
 
-function textSetting(
-	bud: string,
+/** A text of a Bud's, edited where its row was: a field, or the editor for what it owns. */
+function textEditor(key: "area" | "name" | "role", max: number, save: (t: string) => Promise<unknown>, compact: boolean): Child {
+	const done = () =>
+		run(async () => {
+			await save(view.text);
+			stopEdit();
+		});
+	if (key === "area")
+		return (
+			<ui.column key={key} style={{ padding: 16 }}>
+				{editor(key, max, save, compact)}
+			</ui.column>
+		);
+	return (
+		<ui.row key={key} gap="s2" align="center" style={{ padding: "8 16" }}>
+			<ui.field autoFocus value={view.text} onChange={(v) => (view.text = v.slice(0, max))} onSubmit={done} style={{ flex: 1 }} />
+			<ui.button kind="ghost" onClick={() => stopEdit()}>
+				Cancel
+			</ui.button>
+			{accentAction("Save", done)}
+		</ui.row>
+	);
+}
+
+/** A row of a Bud's text: what it's set to, which a tap edits in its place. */
+function textRow(
+	b: Bot,
 	key: "area" | "name" | "role",
-	title: string,
+	label: string,
 	value: string,
 	max: number,
 	save: (t: string) => Promise<unknown>,
 	compact: boolean,
-	multi = false,
 ): Child {
-	const editing = view.editing === bud + ":" + key;
-	return (
-		<ui.column gap="s2" key={key}>
-			<ui.row align="center">
-				<ui.text weight={550}>{title}</ui.text>
-				<ui.spacer />
-				{editing ? null : (
-					<ui.button
-						kind="ghost"
-						size="sm"
-						onClick={() => {
-							view.editing = bud + ":" + key;
-							view.text = value;
-						}}
-					>
-						Edit
-					</ui.button>
-				)}
-			</ui.row>
-			{editing ? (
-				multi ? (
-					editor(key, max, save, compact)
-				) : (
-					<ui.row gap="s2" align="center">
-						<ui.field
-							autoFocus
-							value={view.text}
-							onChange={(v) => (view.text = v)}
-							onSubmit={() =>
-								run(async () => {
-									await save(view.text);
-									stopEdit();
-								})
-							}
-							style={{ flex: 1, height: compact ? 44 : 36 }}
-						/>
-						<ui.button kind="ghost" onClick={() => stopEdit()}>
-							Cancel
-						</ui.button>
-						{accentAction("Save", () =>
-							run(async () => {
-								await save(view.text);
-								stopEdit();
-							}),
-						)}
-					</ui.row>
-				)
-			) : (
-				<ui.text tone={value ? "default" : "muted"} style={{ lineHeight: 1.5 }}>
-					{value || "Not set"}
-				</ui.text>
-			)}
-		</ui.column>
-	);
+	if (view.editing === b.id + ":" + key) return textEditor(key, max, save, compact);
+	return settingRow({
+		label,
+		value: value || "Not set",
+		below: key === "area",
+		compact,
+		onClick: () => {
+			view.editing = b.id + ":" + key;
+			view.text = value;
+		},
+	});
 }
 
+/** Its settings, in groups as a phone's Settings: who it is, its character, and how it ends. */
 function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
+	const now = () => bots.get(b.id)!;
 	return (
-		<ui.column gap="s5">
-			{textSetting(b.id, "area", "What it owns", b.area, AREA_MAX, (t) => setArea(bots.get(b.id)!, t, USER), compact, true)}
-			{textSetting(b.id, "name", "Name", b.name, 28, (t) => setProfile(bots.get(b.id)!, { name: t }, USER), compact)}
-			{textSetting(b.id, "role", "Role", b.role, 36, (t) => setProfile(bots.get(b.id)!, { role: t }, USER), compact)}
-			<ui.column gap="s2">
-				<ui.text weight={550}>Look, voice and motion</ui.text>
-				<ui.text tone="muted">Its character, outfit and expressions, its tone and instructions, in its studio.</ui.text>
-				<ui.row gap="s2" wrap>
-					<ui.button kind="secondary" icon="palette" onClick={() => openStudio(read(), String(p.id))}>
-						Change look
-					</ui.button>
-					<ui.button kind="secondary" icon="sliders" onClick={() => openStudio(read(), String(p.id), false, "Behavior")}>
-						Voice and behavior
-					</ui.button>
-				</ui.row>
-			</ui.column>
-			<ui.column gap="s2" style={{ borderTop: "1px solid divider", paddingTop: 16 }}>
-				<ui.text weight={550}>End</ui.text>
-				<ui.text tone="muted">A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread.</ui.text>
-				<ui.row gap="s2" wrap>
-					<ui.button
-						kind="secondary"
-						onClick={() =>
+		<ui.column gap="s6">
+			{group(
+				"who",
+				"",
+				[
+					textRow(b, "name", "Name", b.name, 28, (t) => setProfile(now(), { name: t }, USER), compact),
+					textRow(b, "role", "Role", b.role, 36, (t) => setProfile(now(), { role: t }, USER), compact),
+					textRow(b, "area", "What it owns", b.area, AREA_MAX, (t) => setArea(now(), t, USER), compact),
+				],
+				"What it owns is told to it as it changes, and every crew thread works within it.",
+			)}
+			{group(
+				"character",
+				"Character",
+				[
+					settingRow({ label: "Look", icon: "palette", compact, onClick: () => openStudio(read(), String(p.id)) }),
+					settingRow({ label: "Voice and behavior", icon: "sliders", compact, onClick: () => openStudio(read(), String(p.id), false, "Behavior") }),
+				],
+				"Its character, outfit and expressions, and its tone and instructions, in its studio.",
+			)}
+			{group(
+				"end",
+				"",
+				[
+					settingRow({
+						label: "Make it a plain thread",
+						tone: "accent",
+						chevron: false,
+						compact,
+						onClick: () =>
 							run(async () => {
 								const ok = await ui.confirm({
 									title: `Make ${b.name} a plain thread?`,
 									text: "Its drive goes. Its conversation and its crew's threads stay, and you can start it again.",
 									action: "Make it a thread",
 								});
-								if (ok) await demote(bots.get(b.id)!, USER);
-							})
-						}
-					>
-						Make it a plain thread
-					</ui.button>
-					<ui.button
-						kind="danger"
-						onClick={() =>
+								if (ok) await demote(now(), USER);
+							}),
+					}),
+					settingRow({
+						label: `Delete ${b.name}`,
+						tone: "red",
+						chevron: false,
+						compact,
+						onClick: () =>
 							run(async () => {
 								const ok = await ui.confirm({
 									title: `Delete ${b.name}?`,
@@ -554,13 +546,11 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 									await deleteBud(b.id, USER);
 									go("team", "Team", true);
 								}
-							})
-						}
-					>
-						Delete {b.name}
-					</ui.button>
-				</ui.row>
-			</ui.column>
+							}),
+					}),
+				],
+				"A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread.",
+			)}
 		</ui.column>
 	);
 }

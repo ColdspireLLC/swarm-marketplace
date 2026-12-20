@@ -84,10 +84,13 @@ export function syncLooks(again: () => void) {
 		if (!b.thread) continue;
 		now.add(b.thread);
 		const s = lookStatus(b);
+		const color = profileOf(b)?.color;
 		ui.look(b.thread, {
 			name: b.name,
 			mark: faceOf(b, again),
 			initial: b.name.slice(0, 1),
+			// Its character's colour: its bubbles are toned with it.
+			tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : undefined,
 			about: lookAbout(b),
 			status: s.text,
 			tone: s.tone,
