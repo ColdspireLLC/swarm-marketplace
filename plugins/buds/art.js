@@ -14,6 +14,15 @@ class Scene {
 	layer(name) {
 		this.out = this.layers[name] ??= [];
 	}
+	// Native keyframes on older windows need each moving part and its
+	// pivot separately. Carry the pivot through the same fit as the art.
+	cue(name = "", x = 0, y = 0) {
+		if (!this.animated) return;
+		const key = "cue" + name;
+		this.layer(key);
+		const [a, b, d, e, tx, ty] = this.matrix;
+		(this.pose.pivots ??= {})[key] = round2((tx + a * x + d * y) / 3.1) + "% " + round2((ty + b * x + e * y) / 3.1) + "%";
+	}
 	save() {
 		this.stack.push([this.matrix, this.globalAlpha, this.clips]);
 	}
@@ -71,6 +80,7 @@ export function portrait(p, mode, split, part = "") {
 	const scene = new Scene();
 	scene.split = !!split;
 	scene.rig = split === "motion";
+	scene.animated = split === "activity";
 	draw(
 		scene,
 		p,
@@ -713,31 +723,44 @@ function painter() {
 		const yaw = 0.2 * sin(2.25 * t);
 		const x = (tall ? 93 : 83) + 11 * rise,
 			y = -70 - rise * ((tall ? 31 : 22) + 4 * nod + 3 * light);
-		local(x, y, 0.15 + 0.09 * nod - 0.3 * (1 - rise), scale, scale, () => {
-			// Short rays show up just after the upward glance.
-			const rays = ease((light - 0.35) / 0.65);
-			if (rays)
-				for (let j = -2; j <= 2; j++) {
-					local(0, -4, j * 0.71, 1, 1, () => {
-						c.globalAlpha *= rays;
-						path("M0 -27V" + (-28 - 7 * rays), "#ffab22", 3.7);
-					});
-				}
-			oval(0, 24, 6, 5, "#434056");
-			path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24");
-			plush(0, -4, 21.5, 21.5, "#ffb72e");
-			local(0, -4, 0, 1, 1, () => {
-				c.globalAlpha = 0.63 * light;
-				oval(0, 0, 21, 21, "#ffe870");
-			});
-			local(yaw * 12, 0, 0, cos(yaw), 1, () => {
-				path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8);
-				path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8);
-			});
-			box(0, 20, 21, 11, 4, "#726e82");
-			box(0, 17, 22, 4.5, 2.2, "#a8a5b7");
-			box(0, 23, 20, 4, 2, "#9691a3");
-		});
+		if (c.animated) c.cue("", x, tall ? -101 : -92);
+		local(
+			x,
+			c.animated ? (tall ? -101 : -92) : y,
+			c.animated ? 0 : 0.15 + 0.09 * nod - 0.3 * (1 - rise),
+			c.animated ? 1 : scale,
+			c.animated ? 1 : scale,
+			() => {
+				// Short rays show up just after the upward glance.
+				c.cue("Rays", 0, -4);
+				const rays = c.animated ? 1 : ease((light - 0.35) / 0.65);
+				if (rays)
+					for (let j = -2; j <= 2; j++) {
+						local(0, -4, j * 0.71, 1, 1, () => {
+							c.globalAlpha *= rays;
+							path("M0 -27V" + (-28 - 7 * rays), "#ffab22", 3.7);
+						});
+					}
+				c.cue("Bulb");
+				oval(0, 24, 6, 5, "#434056");
+				path("M-18 7Q-10 15 -10 21H10Q10 15 18 7Z", "#ffae24");
+				plush(0, -4, 21.5, 21.5, "#ffb72e");
+				local(0, -4, 0, 1, 1, () => {
+					c.cue("Glow");
+					c.globalAlpha = c.animated ? 0.63 : 0.63 * light;
+					oval(0, 0, 21, 21, "#ffe870");
+				});
+				c.cue("Glint");
+				local(c.animated ? 0 : yaw * 12, 0, 0, c.animated ? 1 : cos(yaw), 1, () => {
+					path("M-4 16L-5 6Q-14 -4 -7 -3Q0 4 7 -3Q14 -4 5 6L4 16", "#fffbe5", 2.8);
+					path("M-14 -9Q-12 -16 -5 -17", "#fff7cf", 3.8);
+				});
+				c.cue("Socket");
+				box(0, 20, 21, 11, 4, "#726e82");
+				box(0, 17, 22, 4.5, 2.2, "#a8a5b7");
+				box(0, 23, 20, 4, 2, "#9691a3");
+			},
+		);
 	}
 	function draw(scene, p, time = 0, states = [0, 0, 0], gx = 0, gy = 0, part = "", reaction = 0) {
 		c = scene;
@@ -867,14 +890,17 @@ function painter() {
 			t = time;
 		} else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
 		c.layer("cue");
+		if (c.animated) c.scale(1 - 0.12 * max(research, code, wait, sleep), 1 - 0.12 * max(research, code, wait, sleep));
 		if (reading > 0.005)
 			local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {
+				c.cue();
 				box(0, 0, 129, 81, 10, "#4776d9");
 				for (const side of [-1, 1])
 					local(0, 0, 0, side, 1, () => {
 						path("M0 -31 Q24 -44 58 -36 L58 31Q28 23 0 36Z", side < 0 ? "#fffcf1" : "#f1e7cf");
 						for (let j = 0; j < 4; j++) path("M11 " + (-19 + j * 12) + "l" + (j === 3 ? 23 : 35) + " -3", "#998e82", 3);
 					});
+				c.cue("Page");
 				const leaf = cos(t * 2.25);
 				if (abs(leaf) > 0.001) local(0, 0, 0, leaf, 1, () => path("M0 -31 Q23 -55 57 -41 L57 24 Q26 15 0 36Z", "#fff9e6"));
 			});
@@ -883,8 +909,10 @@ function painter() {
 				box(0, 0, 139, 54, 14, "#29293c");
 				for (let j = 0; j < 4; j++) {
 					const x = j * 30 - 45,
-						progress = ease((sin(t * 3 - j * 0.83) + 0.5) / 1.2);
+						progress = c.animated ? 1 : ease((sin(t * 3 - j * 0.83) + 0.5) / 1.2);
+					c.cue();
 					oval(x, 0, 10, 10, "#555368");
+					c.cue("Check" + j, x);
 					if (progress > 0.01)
 						local(x, 0, 0, progress, progress, () => {
 							oval(0, 0, 10, 10, "#36c59c");
@@ -894,6 +922,7 @@ function painter() {
 			});
 		if (trouble > 0.01)
 			local(92, -83 + 4 * sin(t * 2), 0.08 * sin(5 * t), trouble, trouble, () => {
+				c.cue();
 				oval(0, 0, 27, 27, "#ed6344");
 				box(0, -5, 6, 19, 3, ivory);
 				oval(0, 11, 3.5, 3.5, ivory);
@@ -911,9 +940,13 @@ function painter() {
 			local(0, 70, 0, code, code, () => {
 				box(0, 0, 145, 82, 13, "#302f41");
 				box(0, 41, 166, 9, 5, "#68667e");
-				for (let j = 0; j < 4; j++)
-					(box(-46 + 9 * (j % 2), -20 + j * 13, 16, 5, 2, "#ac9cfc"),
-						box(-8, -20 + j * 13, 14 + (1 + sin(7 * t + j)) * 12, 5, 2, j % 2 ? "#95edc3" : "#ffe5a7"));
+				for (let j = 0; j < 4; j++) {
+					const y = -20 + j * 13;
+					c.cue();
+					box(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
+					c.cue("Line" + j, -8, y);
+					box(-8, y, c.animated ? 26 : 26 + 12 * sin(7 * t + j), 5, 2, j % 2 ? "#95edc3" : "#ffe5a7");
+				}
 			});
 		// The question, sleep bubble and bulb share the upper corner.
 		// Give the outgoing cue time to fold away before the next one opens.
@@ -931,7 +964,8 @@ function painter() {
 		if (p.celebrate && max(done, excited) > 0.05)
 			for (let j = 0; j < 4; j++) {
 				const a = j * PI * 0.5 + 0.87;
-				star(115 * cos(a), 115 * sin(a), max(done, excited) * (13 + 4 * sin(6 * t + j)), j % 2 ? "#ffae00" : p.color);
+				c.cue("Spark" + j, 115 * cos(a), 115 * sin(a));
+				star(115 * cos(a), 115 * sin(a), c.animated ? 13 : max(done, excited) * (13 + 4 * sin(6 * t + j)), j % 2 ? "#ffae00" : p.color);
 			}
 		c.restore();
 		c.layer("cue");
