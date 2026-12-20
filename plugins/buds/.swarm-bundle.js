@@ -3095,7 +3095,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio) {
     { maxWidth: 920, style: { width: 210, height: 210 } },
     { maxWidth: 730, style: { width: 132, height: 132 } }
   ] : [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
-  if (ui6.format >= 39 && (studio || size >= 37 && (motion || mode))) {
+  if (ui6.format >= 40 && (studio || size >= 37 && (motion || mode))) {
     return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
   }
   const layers = picture2(p, mode, size >= 54 || motion && size >= 37);
@@ -3871,7 +3871,7 @@ function age(updated) {
   const mins = Math.floor((Date.now() - updated) / 6e4);
   return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
-var sidebarControls = ui9.format >= 39;
+var sidebarControls = ui9.format >= 40;
 function nav(t) {
   const result = [];
   const active = /* @__PURE__ */ new Map();
@@ -4631,7 +4631,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
   const e = editor;
   if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
   const p = e.p;
-  const interval = ui10.format >= 39 ? Math.round(2e3 / Number(p.speed || 1)) : 2e3;
+  const interval = ui10.format >= 40 ? Math.round(2e3 / Number(p.speed || 1)) : 2e3;
   const mode = e.tab === "Motion" && e.cycle && !e.paused ? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui10.now(interval) - e.start) / interval))) % cycleOrder.length] : e.mode;
   function commit(profiles) {
     const saved = write({ revision: e.rev, profiles });
@@ -5343,7 +5343,7 @@ function customize(t, id, compact, changed3, template, surface = "profile") {
             {
               icon: e.cycle ? "pause" : "play",
               onClick: () => {
-                e.mode = !e.cycle && ui10.format >= 39 ? 1 : mode;
+                e.mode = !e.cycle && ui10.format >= 40 ? 1 : mode;
                 e.start = Date.now();
                 e.cycle = !e.cycle;
                 e.paused = false;

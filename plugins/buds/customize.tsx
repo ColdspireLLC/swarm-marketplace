@@ -172,7 +172,7 @@ export function customize(
 	const e = editor;
 	if (!studio && (e.id !== (original ? id : "add" + (template?.name || "")) || !e.p)) init(t, original, template);
 	const p = e.p!;
-	const interval = ui.format >= 39 ? Math.round(2000 / Number(p.speed || 1)) : 2000;
+	const interval = ui.format >= 40 ? Math.round(2000 / Number(p.speed || 1)) : 2000;
 	const mode =
 		e.tab === "Motion" && e.cycle && !e.paused
 			? cycleOrder[(cycleOrder.indexOf(e.mode) + Math.max(0, Math.floor((ui.now(interval) - e.start) / interval))) % cycleOrder.length]
@@ -885,7 +885,7 @@ export function customize(
 						<ui.button
 							icon={e.cycle ? "pause" : "play"}
 							onClick={() => {
-								e.mode = !e.cycle && ui.format >= 39 ? 1 : mode;
+								e.mode = !e.cycle && ui.format >= 40 ? 1 : mode;
 								e.start = Date.now();
 								e.cycle = !e.cycle;
 								e.paused = false;

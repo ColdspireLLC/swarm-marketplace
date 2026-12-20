@@ -172,7 +172,7 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 					{ maxWidth: 730, style: { width: 132, height: 132 } },
 				]
 			: [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
-	if (ui.format >= 39 && (studio || (size >= 37 && (motion || mode)))) {
+	if (ui.format >= 40 && (studio || (size >= 37 && (motion || mode)))) {
 		return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
 	}
 	const layers = picture(p, mode, size >= 54 || (motion && size >= 37));

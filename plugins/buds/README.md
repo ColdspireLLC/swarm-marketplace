@@ -6,13 +6,13 @@ Buds adds animated teammates to Swarm. It uses Swarm’s native sidebar, pages, 
 
 In Swarm 0.10.0 or later, install Buds from the marketplace or a signed ZIP. For development, run `swarm plugin link .` from this folder. Review permissions, then enable Buds. Local storage holds profiles and assignments. API read access enables project lookup and live thread activity. Grant thread creation to launch requests, reviews and check-ins. The threads API grant enables stopping work and sending follow-ups. Mentions, skills, tools, instructions and Slack access are optional.
 
-Buds 0.12 uses Swarm UI format 38 for pointer tracking, larger sidebar portraits, request details, preview images and offscreen animation suspension. Format 39 adds the sidebar search button, pinned workspace actions, desktop dialog corners and synchronized motion. The format 38 animation fallback uses independent keyframes. Earlier builds keep the search field and standard navigation. Builds before format 38 use vector artwork.
+Buds 0.12 uses Swarm UI format 38 for pointer tracking, larger sidebar portraits, request details, preview images and offscreen animation suspension. Format 40 adds the sidebar search button, pinned workspace actions, desktop dialog corners and synchronized motion. The format 38 and 39 animation fallback uses independent keyframes. Earlier builds keep the search field and standard navigation. Builds before format 38 use vector artwork.
 
 Start with **Create a Bud** or choose a single starter template. Edit its name, role and instructions, customize its look and choose **Save changes**. A new workspace starts empty. An upgrade preserves saved teams and keeps previously implicit profiles referenced by assignments, work, routines, shared notes or edit preferences.
 
 Opening **Buds** in the rail switches Swarm’s sidebar to recent requests, teammates and workspace tools. Choose **Threads** to return to the ordinary project list. The native thread panel and sidebar popover replace the standalone browser companion in 0.10. Existing profile IDs and saved looks use the same storage.
 
-On Swarm UI format 39 or later, open the **Buds** menu to manage the team or its backups. Use the magnifying glass or Ctrl+F (⌘F on Mac) to search. Escape restores the full list. Activity, Tools and access, Team memory and Routines stay at the bottom as you scroll. Earlier versions show the search field, a **Manage team** button and a **Workspace** section.
+On Swarm UI format 40 or later, open the **Buds** menu to manage the team or its backups. Use the magnifying glass or Ctrl+F (⌘F on Mac) to search. Escape restores the full list. Activity, Tools and access, Team memory and Routines stay at the bottom as you scroll. Earlier versions show the search field, a **Manage team** button and a **Workspace** section.
 
 ## Give the team a request
 
@@ -153,7 +153,7 @@ The user commands `request` and `message` accept a separate `--image PATH` for e
 
 ## Building the artwork
 
-The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for transparent animation layers. The studio headings use DejaVu Sans Bold, distributed with its license in `fonts/`. On format 39 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Pausing holds the current frame, and selecting an expression while paused shows its still pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
+The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for transparent animation layers. The studio headings use DejaVu Sans Bold, distributed with its license in `fonts/`. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Pausing holds the current frame, and selecting an expression while paused shows its still pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
 
 To regenerate the gallery and animated layers from an exported, trusted Buds customizer frame, run `node renderer/artwork.mjs path/to/customizer.html` in the plugin directory with Playwright Core and Chromium available. This is an offline art preparation step.
 

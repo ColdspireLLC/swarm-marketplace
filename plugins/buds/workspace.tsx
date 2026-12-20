@@ -103,7 +103,7 @@ export function age(updated: number) {
 	return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
 // Older hosts keep their standard title, search field and section list.
-export const sidebarControls = ui.format >= 39;
+export const sidebarControls = ui.format >= 40;
 export function nav(t: Team): Parameters<typeof ui.navItems>[1] {
 	const result: Parameters<typeof ui.navItems>[1] = [];
 	const active = new Map<string, string>();
