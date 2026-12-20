@@ -43,7 +43,8 @@ import {
 	readSyslog,
 	readTaskLog,
 	readTasks,
-	shown,
+	draw,
+	looking,
 	snapAction,
 	state,
 	storages,
@@ -63,7 +64,7 @@ import { busyStrip, cephView, firewallView, haChange, haOf, haView } from "./clu
 import { newGuest } from "./create";
 import { storageRefresh, storageTitle, storageView } from "./storageview";
 import { readJobs } from "./schedules";
-import { backupsTab, backupsView, openForm, otherNodes, setGo } from "./actions";
+import { backupsTab, backupsView, openForm, otherNodes } from "./actions";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { tabs, badge, phoneCard, columnStyle, empty, fact, faint, graph, graphRows, paneGraphs, line, list, logBox, niceTop, phone, problem, refresh, rowOf, searchField, sectionHead, setPhone, stats, top, usage, meter, type GraphPlace, type Series } from "./view";
 import { bone, backupsBones, factBones, graphBones, guestBones, guestsBones, logBones, nodeBones, overviewBones, rowBones, storageBones, tasksBones } from "./bones";
@@ -230,17 +231,18 @@ function taskRow(t: Task, expanded: boolean, onToggle: () => void): Child {
 			</ui.pressable>
 			{expanded ? (
 				<ui.box style={{ padding: phone.on ? "4 12 14" : "s2 s5 s4", minWidth: 0 }}>
-					{state.taskLog.upid !== t.upid || (!state.taskLog.text && !state.taskLog.err) ? logBones(3) : state.taskLog.err ? problem(state.taskLog.err) : logBox(`task-${t.upid}`, state.taskLog.text, 320, { title: taskTitle(t) })}
+					{looking.taskLog.upid !== t.upid || (!looking.taskLog.text && !looking.taskLog.err) ? logBones(3) : looking.taskLog.err ? problem(looking.taskLog.err) : logBox(`task-${t.upid}`, looking.taskLog.text, 320, { title: taskTitle(t) })}
 				</ui.box>
 			) : null}
 		</ui.box>
 	);
 }
 
-let openTask = "";
+/** The task whose log is open: each window's own (window), so one opened on a desktop isn't on the phone. */
+const openTask = ui.state("", { window: true });
 const toggleTask = (t: Task) => () => {
-	openTask = openTask === t.upid ? "" : t.upid;
-	if (openTask) void readTaskLog(t.upid);
+	openTask.value = openTask.value === t.upid ? "" : t.upid;
+	if (openTask.value) void readTaskLog(t.upid);
 };
 
 // ---- The views ----
@@ -348,13 +350,13 @@ const matches = (g: Guest, q: string) => [g.name ?? "", String(g.vmid), g.node, 
 
 function overview(base: string, open: string): Child {
 	const all = guests();
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	if (q) {
 		const hits = all.filter((g) => matches(g, q));
 		return (
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead(`${hits.length} found`)}
-				{hits.length ? list(hits.map((g) => guestRow(g, base, open))) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{`Nothing matches ${state.search.trim()}.`}</ui.text>}
+				{hits.length ? list(hits.map((g) => guestRow(g, base, open))) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{`Nothing matches ${looking.search.trim()}.`}</ui.text>}
 			</ui.box>
 		);
 	}
@@ -412,17 +414,18 @@ function overview(base: string, open: string): Child {
 			) : null}
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead("Recent tasks", <ui.link key="all" label="All tasks" onClick={() => go("tasks")} style={{ fontSize: "small" }} />)}
-				{recent.length ? list(recent.map((t) => taskRow(t, openTask === t.upid, toggleTask(t)))) : state.tasks === undefined ? rowBones([44, 52, 38], { badge: true, chevron: true }) : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
+				{recent.length ? list(recent.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t)))) : state.tasks === undefined ? rowBones([44, 52, 38], { badge: true, chevron: true }) : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
 			</ui.box>
 			{phone.on ? browse() : null}
 		</ui.box>
 	);
 }
 
-const filter = { show: "all" as "all" | "running" | "stopped" | "templates" };
+/** Which guests the list shows: each window's own (window). */
+const filter = ui.store({ show: "all" as "all" | "running" | "stopped" | "templates" }, { window: true });
 
 function guestsView(base: string, open: string, only?: string): Child {
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const all = guests().filter((g) => !only || g.node === only);
 	const shownGuests = all
 		.filter((g) => (filter.show === "templates" ? !!g.template : filter.show === "running" ? g.status === "running" && !g.template : filter.show === "stopped" ? g.status !== "running" && !g.template : true))
@@ -435,7 +438,7 @@ function guestsView(base: string, open: string, only?: string): Child {
 		<ui.box style={{ gap: 14 }}>
 			{tabs("show", "Show", filter.show, [{ value: "all", label: "All" }, { value: "running", label: "Running" }, { value: "stopped", label: "Stopped" }, ...(templates ? [{ value: "templates", label: "Templates" }] : [])], (v) => void (filter.show = v as typeof filter.show))}
 			{!shownGuests.length ? (
-				<ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : all.length ? "None of them." : "No VMs or containers yet."}</ui.text>
+				<ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : all.length ? "None of them." : "No VMs or containers yet."}</ui.text>
 			) : only || byNode.size === 1 ? (
 				list(shownGuests.map((g) => guestRow(g, base, open)))
 			) : (
@@ -451,27 +454,27 @@ function guestsView(base: string, open: string, only?: string): Child {
 }
 
 function tasksView(): Child {
-	shown.tasks = true;
+	draw("tasks");
 	if (Date.now() - state.tasksAt > 10_000) void readTasks();
 	if (state.tasksErr && !state.tasks) return problem(state.tasksErr);
 	if (!state.tasks) return rowBones([44, 52, 38, 60, 48, 40, 56], { badge: true, chevron: true });
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const ts = state.tasks.filter((t) => !q || [taskTitle(t), t.node, t.user ?? "", t.status ?? ""].some((s) => s.toLowerCase().includes(q)));
 	const live = ts.filter((t) => api.taskOk(t) === undefined);
 	const done = ts.filter((t) => api.taskOk(t) !== undefined);
-	if (!ts.length) return <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No tasks yet."}</ui.text>;
+	if (!ts.length) return <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : "No tasks yet."}</ui.text>;
 	return (
 		<ui.box style={{ gap: 18 }}>
 			{state.tasksErr ? problem(state.tasksErr) : null}
 			{live.length ? (
 				<ui.box style={{ gap: 6 }}>
 					{sectionHead("Running")}
-					{list(live.map((t) => taskRow(t, openTask === t.upid, toggleTask(t))))}
+					{list(live.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t))))}
 				</ui.box>
 			) : null}
 			<ui.box style={{ gap: 6 }}>
 				{sectionHead("Done")}
-				{list(done.map((t) => taskRow(t, openTask === t.upid, toggleTask(t))))}
+				{list(done.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t))))}
 			</ui.box>
 		</ui.box>
 	);
@@ -720,8 +723,8 @@ function nodeView(name: string, base: string, open: string): Child {
 	const n = nodeByName(name);
 	if (!n) return empty("server", "Not in the cluster", `Proxmox has no node ${name}, or this token can't see it.`);
 	const o = openedNode(name);
-	shown.node = name;
-	if (!o.at || (o.rrdFor && o.rrdFor !== o.timeframe)) void readNode(name, o);
+	draw("n", name, o.timeframe);
+	if (!o.at) void readNode(name, o);
 	const st = o.status;
 	const online = n.status === "online";
 	const c = conn()!;
@@ -766,9 +769,9 @@ function nodeView(name: string, base: string, open: string): Child {
 						<ui.box style={{ flexDirection: "row", alignItems: "center" }}>
 							<ui.text style={{ fontSize: "small", fontWeight: 600, color: "text2" }}>Graphs</ui.text>
 							<ui.spacer />
-							<ui.segmented label="Graphs over" value={o.timeframe} options={timeframes} onChange={(v) => void (o.timeframe = v as Timeframe)} />
+							<ui.segmented label="Graphs over" value={o.timeframe} options={timeframes} onChange={(v) => { o.timeframe = v as Timeframe; void readNode(name, o, false); }} />
 						</ui.box>
-						{graphsOf(`node-${name}`, o.rrdFor === o.timeframe ? o.rrd : undefined, true)}
+						{graphsOf(`node-${name}`, o.rrd[o.timeframe], true)}
 					</ui.box>
 				) : null}
 			</ui.box>
@@ -881,7 +884,7 @@ function board(view: View, base: string, open: string, head = false): Child {
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			{search && state.list ? (
 				<ui.box style={{ ...columnStyle(), flexShrink: 0, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
-					{searchField("search", state.search, view.kind === "tasks" ? "Search tasks" : "Search VMs, containers, tags, nodes", (v) => void (state.search = v))}
+					{searchField("search", looking.search, view.kind === "tasks" ? "Search tasks" : "Search VMs, containers, tags, nodes", (v) => void (looking.search = v))}
 				</ui.box>
 			) : (
 				<ui.box style={{ height: phone.on ? 8 : 20, flexShrink: 0 }} />
@@ -937,7 +940,7 @@ function summaryTab(g: Guest, o: OpenedGuest): Child {
 						<ui.spacer />
 						<ui.segmented label="Graphs over" value={o.timeframe} options={timeframes} onChange={(v) => { o.timeframe = v as Timeframe; void readGuest(g, o, false); }} />
 					</ui.box>
-					{graphsOf(`g-${g.id}`, o.rrdFor === o.timeframe ? o.rrd : undefined, false)}
+					{graphsOf(`g-${g.id}`, o.rrd[o.timeframe], false)}
 				</ui.box>
 			)}
 		</ui.box>
@@ -1045,7 +1048,7 @@ function guestTasksTab(g: Guest): Child {
 	if (!state.tasks) return rowBones([44, 38, 50], { badge: true, chevron: true });
 	const ts = state.tasks.filter((t) => t.id === String(g.vmid));
 	if (!ts.length) return <ui.text style={{ color: "text3", padding: 12 }}>No recent tasks.</ui.text>;
-	return list(ts.map((t) => taskRow(t, openTask === t.upid, toggleTask(t))));
+	return list(ts.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t))));
 }
 
 function guestPane(g: Guest | undefined, id: string, base: string): Child {
@@ -1061,7 +1064,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 		);
 	}
 	const o = openedGuest(g);
-	shown.guest = g.id;
+	draw("g", g.id, o.timeframe);
 	if (!o.at) void readGuest(g, o);
 	const st = api.guestState(g, o.status?.qmpstatus);
 	const paused = st.label === "Paused";
@@ -1081,7 +1084,7 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 		const [title, detail, act] = askFirst[what]!;
 		confirmDialog(title, detail, act, () => void press(g, o, what), { keep: "Keep it running", tone: what === "reboot" ? "amber" : "red" });
 	};
-	setGo((id) => openIn(base, id));
+	o.go = (id) => openIn(base, id);
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			<ui.scroll style={{ flexGrow: 1, minHeight: 0, minWidth: 0 }}>
@@ -1175,9 +1178,6 @@ export function renderPage({ args }: RenderContext): Child {
 	}
 	if (args.slot === "head") return board(view, base, open, true);
 	if (args.slot) return null;
-	shown.guest = "";
-	shown.node = "";
-	shown.tasks = false;
 	fresh();
 	const g = open ? guestById(open) : undefined;
 	return (

@@ -5,7 +5,7 @@
 import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
-import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, TASK_POLL, type GuestForm, type OpenedGuest } from "./store";
+import { act, storages, conn, guests, looking, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, TASK_POLL, type GuestForm, type OpenedGuest } from "./store";
 import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { bone, pickBone, rowBones } from "./bones";
@@ -17,14 +17,10 @@ export const otherNodes = (node: string) => nodes().filter((n) => n.status === "
 const hostOk = (s: string) => /^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$/.test(s);
 const vmidOk = (s: string) => /^\d+$/.test(s) && Number(s) >= 100 && Number(s) <= 999_999_999 && !guests().some((g) => g.vmid === Number(s));
 
-/** Where a guest a form made opens (a clone, a restore as new): the page says, as it renders. */
-let goTo: (id: string) => void = () => undefined;
-export const setGo = (go: (id: string) => void) => void (goTo = go);
-
 /** Opens a form over a guest, in a dialog, with what it starts from. */
 export function openForm(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid = "") {
 	openFormState(g, o, kind, volid);
-	showDialog("form", () => guestForm(g, o, (id) => goTo(id)), () => void (o.form = undefined));
+	showDialog("form", () => guestForm(g, o, (id) => o.go?.(id)), () => void (o.form = undefined));
 }
 
 function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid: string) {
@@ -334,7 +330,7 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 	if (state.backupsErr && !state.backups) return problem(state.backupsErr);
 	const all = state.backups ?? [];
 	const now = Date.now() / 1000;
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const rows = guests()
 		.filter((g) => !g.template && (!q || [g.name ?? "", String(g.vmid), g.node, g.tags ?? ""].some((s) => s.toLowerCase().includes(q))))
 		.map((g) => {
@@ -376,7 +372,7 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 				<ui.text style={{ fontSize: "small", color: "text2", paddingLeft: phone.on ? 4 : 0, paddingBottom: 2 }}>
 					{none || old ? [none ? `${none} never backed up` : "", old ? `${old} not in the last week` : ""].filter(Boolean).join(", ") + "." : "Every guest was backed up in the last week."}
 				</ui.text>
-				{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
+				{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
 			</ui.box>
 		</ui.box>
 	);

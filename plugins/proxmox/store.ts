@@ -25,7 +25,6 @@ export const message = (e: unknown) => (e instanceof Error ? e.message : String(
 
 export type Timeframe = "hour" | "day" | "week";
 
-/** What's read of a guest opened. */
 /** A form open over a guest's tabs: what it asks, as typed. */
 export type GuestForm =
 	| { kind: "backup"; storage: string; mode: BackupMode }
@@ -35,50 +34,68 @@ export type GuestForm =
 	| { kind: "edit"; filled: boolean; name: string; cores: number; memory: number; onboot: boolean; tags: string }
 	| { kind: "restore"; volid: string; asNew: boolean; newid: string };
 
-export interface OpenedGuest {
+/**
+ * What a window has of a guest opened: what the user does there, which
+ * another window (a phone beside a desktop) has its own of.
+ */
+export interface GuestPane {
 	tab: "summary" | "console" | "hardware" | "snapshots" | "backups" | "tasks";
+	/** What its graphs are over. */
+	timeframe: Timeframe;
+	/** The action it began, under way: its name. */
+	busy: string;
+	actErr: string;
+	snapForm?: { name: string; description: string; vmstate: boolean };
+	form?: GuestForm;
+	/** Where a guest a form made opens (a clone, a restore as new): the page says, as it renders. */
+	go?: (id: string) => void;
+}
+
+/**
+ * What's read of a guest opened, which every window shows; and, through
+ * it, the pane of the window acting now (windowFields).
+ */
+export interface OpenedGuest extends GuestPane {
 	status?: GuestStatus;
 	config?: Record<string, string | number>;
 	configErr: string;
-	rrd?: Point[];
-	rrdFor: string;
-	timeframe: Timeframe;
+	/** Its graphs, over each timeframe a window showed them over. */
+	rrd: Partial<Record<Timeframe, Point[]>>;
 	addrs?: Address[];
 	snaps?: Snapshot[];
 	snapsErr: string;
 	at: number;
-	/** The action under way: its name. */
-	busy: string;
-	actErr: string;
-	snapForm?: { name: string; description: string; vmstate: boolean };
 	backups?: Backup[];
 	backupsErr: string;
-	form?: GuestForm;
 }
 
-/** What's read of a node opened. */
-export interface OpenedNode {
+/** What a window has of a node opened, as GuestPane. */
+export interface NodePane {
 	tab: "summary" | "shell" | "guests" | "disks" | "syslog";
+	/** The disk whose SMART shows. */
+	openDisk: string;
+	timeframe: Timeframe;
+	/** Whether each sensor's tile shows under the temperatures' graph. */
+	allTemps?: boolean;
+	busy: string;
+	actErr: string;
+}
+
+/** What's read of a node opened, as OpenedGuest. */
+export interface OpenedNode extends NodePane {
 	disks?: api.Disk[];
 	disksErr: string;
-	/** Each disk's SMART, as read, or why it couldn't be; the one opened. */
+	/** Each disk's SMART, as read, or why it couldn't be. */
 	smart: Map<string, api.Smart | string>;
-	openDisk: string;
 	status?: NodeStatus;
 	statusErr: string;
-	rrd?: Point[];
-	rrdFor: string;
-	timeframe: Timeframe;
+	rrd: Partial<Record<Timeframe, Point[]>>;
 	syslog?: string;
 	syslogErr: string;
 	/** Its temperatures, as last read: its sensors (or why not) and each disk's. */
 	temps?: { sensors?: Sensor[]; source?: SensorSource; sensorsErr: string; disks: { devpath: string; model?: string; type?: string; c?: number }[]; at: number };
 	tempsReading: boolean;
-	/** Whether each sensor's tile shows under the temperatures' graph. */
-	allTemps?: boolean;
 	at: number;
-	busy: string;
-	actErr: string;
 }
 
 export const state = {
@@ -92,7 +109,6 @@ export const state = {
 	needsCode: false,
 	reading: false,
 	at: 0,
-	search: "",
 	tasks: undefined as Task[] | undefined,
 	tasksErr: "",
 	tasksAt: 0,
@@ -100,8 +116,6 @@ export const state = {
 	nodes: new Map<string, OpenedNode>(),
 	/** Tasks started here, until they end: what they do, in words. */
 	started: new Map<string, string>(),
-	/** A task's log opened, in the Tasks view: its UPID and lines. */
-	taskLog: { upid: "", text: "", err: "" },
 	/** Every guest's backups, for the Backups view. */
 	backups: undefined as Backup[] | undefined,
 	backupsErr: "",
@@ -139,6 +153,50 @@ export interface FirewallState {
 	err: string;
 	busy: string;
 	at: number;
+}
+
+/**
+ * What the user does in the page, each window its own (window: a phone's
+ * and a desktop's renders and handlers each read theirs, so a dialog or a
+ * tab opened on one isn't on the other): the search, the log of the task
+ * it opened, and what it has of each guest, node and storage opened. What
+ * a render fills in (a pane), it fills in place: a render for no window,
+ * before Swarm renders the page for each, then fills in no window's.
+ */
+export const looking = ui.store(
+	{
+		search: "",
+		/** A task's log opened, in the Tasks view: its UPID and lines. */
+		taskLog: { upid: "", text: "", err: "" },
+		guests: new Map<string, GuestPane>(),
+		nodes: new Map<string, NodePane>(),
+		stores: new Map<string, StorePane>(),
+	},
+	{ window: true, shallow: true },
+);
+
+/** What a window has of a storage opened: why the action it began couldn't, and the volume it looks into before asking about it. */
+export interface StorePane {
+	actErr: string;
+	checking: string;
+}
+
+/** Runs fn for every window, as the plugin's own doing: on a Swarm from before there's one copy, and fn runs as it is. */
+export const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
+
+/**
+ * Gives o a pane's fields, which are each window's own: read and set,
+ * they're the pane of the window acting now (a render's, a handler's and
+ * what it awaits), by key in panes(), made from blank as first asked for.
+ */
+export function windowFields<P extends object>(o: object, panes: () => Map<string, P>, key: string, blank: () => P) {
+	const pane = () => {
+		const m = panes();
+		let p = m.get(key);
+		if (!p) m.set(key, (p = blank()));
+		return p;
+	};
+	for (const k of Object.keys(blank()) as (keyof P)[]) Object.defineProperty(o, k, { get: () => pane()[k], set: (v: P[keyof P]) => void (pane()[k] = v), enumerable: true });
 }
 
 export const guests = (): Guest[] => (state.list ?? []).filter(api.isGuest);
@@ -196,28 +254,59 @@ export function fresh() {
 let timer: number | undefined;
 let stopped = false;
 
-/** Reads again every STALE while the page has drawn lately: Proxmox has no events to follow. */
+/**
+ * Reads again every STALE while the page has drawn lately: Proxmox has no
+ * events to follow. What a window drew lately (a guest, a node, the tasks)
+ * is read with it. Its own doing, for every window, whichever window's
+ * render started it.
+ */
 function keepCurrent() {
 	if (stopped || timer !== undefined) return;
-	timer = setTimeout(() => {
-		timer = undefined;
-		if (Date.now() - state.shownAt > 2 * STALE) return;
-		void readList();
-		for (const [id, o] of state.guests) {
-			const g = guestById(id);
-			if (g && o === state.guests.get(id) && shown.guest === id) void readGuest(g, o, false);
-		}
-		if (shown.node) {
-			const o = state.nodes.get(shown.node);
-			if (o) void readNode(shown.node, o, false);
-		}
-		if (shown.tasks) void readTasks();
-		keepCurrent();
-	}, STALE);
+	everyWindow(() => {
+		timer = setTimeout(() => {
+			timer = undefined;
+			if (Date.now() - state.shownAt > 2 * STALE) return;
+			void readList();
+			const lately = drawnLately();
+			for (const [id, o] of state.guests) {
+				const g = guestById(id);
+				const tfs = lately.get(`g\n${id}`);
+				if (g && tfs) void readGuest(g, o, false, tfs);
+			}
+			for (const [node, o] of state.nodes) {
+				const tfs = lately.get(`n\n${node}`);
+				if (tfs) void readNode(node, o, false, tfs);
+			}
+			if (lately.has("tasks")) void readTasks();
+			keepCurrent();
+		}, STALE);
+	});
 }
 
-/** What the page shows: the guest or node opened, and whether the tasks are. */
-export const shown = { guest: "", node: "", tasks: false };
+/**
+ * What the windows drew lately, by when: a guest opened and its graphs'
+ * timeframe ("g\nqemu/100\nhour"), a node ("n\npve1\nday"), the tasks
+ * ("tasks"). Each window shows its own, and what any drew is kept current.
+ */
+const drawn = new Map<string, number>();
+
+/** Notes that a window draws what parts say (a guest, its id and timeframe; "tasks"). */
+export const draw = (...parts: string[]) => void drawn.set(parts.join("\n"), Date.now());
+
+/** What the windows drew lately: each guest's and node's timeframes, by "g\nid" and "n\nnode", and "tasks". What none drew lately is let go. */
+export function drawnLately(): Map<string, Timeframe[]> {
+	const out = new Map<string, Timeframe[]>();
+	for (const [k, at] of drawn) {
+		if (Date.now() - at > 2 * STALE) {
+			drawn.delete(k);
+			continue;
+		}
+		const parts = k.split("\n");
+		const of = parts.slice(0, 2).join("\n");
+		out.set(of, [...(out.get(of) ?? []), ...(parts[2] ? [parts[2] as Timeframe] : [])]);
+	}
+	return out;
+}
 
 export function stopAll() {
 	stopped = true;
@@ -242,16 +331,17 @@ export async function readTasks() {
 	ui.update();
 }
 
+/** Reads a task's log, into the window's (looking). */
 export async function readTaskLog(upid: string) {
 	const c = conn();
 	if (!c) return;
-	state.taskLog = { upid, text: "", err: "" };
+	looking.taskLog = { upid, text: "", err: "" };
 	ui.update();
 	try {
 		const lines = await api.taskLog(c, upid);
-		if (state.taskLog.upid === upid) state.taskLog.text = lines.map((l) => l.t).join("\n");
+		if (looking.taskLog.upid === upid) looking.taskLog.text = lines.map((l) => l.t).join("\n");
 	} catch (e) {
-		if (state.taskLog.upid === upid) state.taskLog.err = message(e);
+		if (looking.taskLog.upid === upid) looking.taskLog.err = message(e);
 	}
 	ui.update();
 }
@@ -261,29 +351,26 @@ export async function readTaskLog(upid: string) {
 export function openedGuest(g: Guest): OpenedGuest {
 	let o = state.guests.get(g.id);
 	if (!o) {
-		o = { tab: "summary", configErr: "", rrdFor: "", timeframe: "hour", snapsErr: "", backupsErr: "", at: 0, busy: "", actErr: "" };
+		o = { configErr: "", rrd: {}, snapsErr: "", backupsErr: "", at: 0 } as OpenedGuest;
+		windowFields<GuestPane>(o, () => looking.guests, g.id, () => ({ tab: "summary", timeframe: "hour", busy: "", actErr: "", snapForm: undefined, form: undefined, go: undefined }));
 		state.guests.set(g.id, o);
 	}
 	return o;
 }
 
-/** Reads a guest's status, its configuration and its graph; its addresses as it runs. */
-export async function readGuest(g: Guest, o: OpenedGuest, all = true) {
+/** Reads a guest's status, its configuration and its graphs, over the window's timeframe or those given; its addresses as it runs. */
+export async function readGuest(g: Guest, o: OpenedGuest, all = true, tfs = [o.timeframe]) {
 	const c = conn();
 	if (!c) return;
 	o.at = Date.now();
 	const jobs: Promise<unknown>[] = [
 		api.guestStatus(c, g).then((s) => void (o.status = s)).catch(() => undefined),
-		api.guestRrd(c, g, o.timeframe).then(
-			(r) => {
-				o.rrd = r;
-				o.rrdFor = o.timeframe;
-			},
-			// None to draw: "No data yet", not a spinner for ever.
-			() => {
-				o.rrd = [];
-				o.rrdFor = o.timeframe;
-			},
+		...tfs.map((tf) =>
+			api.guestRrd(c, g, tf).then(
+				(r) => void (o.rrd[tf] = r),
+				// None to draw: "No data yet", not a spinner for ever.
+				() => void (o.rrd[tf] = []),
+			),
 		),
 	];
 	if (all || !o.config)
@@ -471,7 +558,7 @@ async function follow(c: Conn, upid: string, doing: string) {
 	} finally {
 		state.started.delete(upid);
 		syncNav();
-		if (shown.tasks) void readTasks();
+		if (drawnLately().has("tasks")) void readTasks();
 	}
 }
 
@@ -483,13 +570,15 @@ export const TASK_POLL = { every: 1000 };
 export function openedNode(node: string): OpenedNode {
 	let o = state.nodes.get(node);
 	if (!o) {
-		o = { tab: "summary", statusErr: "", rrdFor: "", timeframe: "hour", syslogErr: "", disksErr: "", smart: new Map(), openDisk: "", at: 0, busy: "", actErr: "", tempsReading: false };
+		o = { statusErr: "", rrd: {}, syslogErr: "", disksErr: "", smart: new Map(), at: 0, tempsReading: false } as OpenedNode;
+		windowFields<NodePane>(o, () => looking.nodes, node, () => ({ tab: "summary", openDisk: "", timeframe: "hour", allTemps: false, busy: "", actErr: "" }));
 		state.nodes.set(node, o);
 	}
 	return o;
 }
 
-export async function readNode(node: string, o: OpenedNode, _all = true) {
+/** Reads a node's status and its graphs, over the window's timeframe or those given. */
+export async function readNode(node: string, o: OpenedNode, _all = true, tfs = [o.timeframe]) {
 	const c = conn();
 	if (!c) return;
 	o.at = Date.now();
@@ -498,15 +587,11 @@ export async function readNode(node: string, o: OpenedNode, _all = true) {
 			o.status = s;
 			o.statusErr = "";
 		}).catch((e) => void (o.statusErr = message(e))),
-		api.nodeRrd(c, node, o.timeframe).then(
-			(r) => {
-				o.rrd = r;
-				o.rrdFor = o.timeframe;
-			},
-			() => {
-				o.rrd = [];
-				o.rrdFor = o.timeframe;
-			},
+		...tfs.map((tf) =>
+			api.nodeRrd(c, node, tf).then(
+				(r) => void (o.rrd[tf] = r),
+				() => void (o.rrd[tf] = []),
+			),
 		),
 	]);
 	ui.update();
@@ -679,6 +764,13 @@ export function forget() {
 	state.ceph = { status: undefined, pools: undefined, err: "", none: false, at: 0 };
 	state.fw.clear();
 	state.started.clear();
+	// What every window had of the last server's guests, nodes and storages.
+	everyWindow(() => {
+		looking.guests = new Map();
+		looking.nodes = new Map();
+		looking.stores = new Map();
+		looking.taskLog = { upid: "", text: "", err: "" };
+	});
 	// Another server's consoles: closed.
 	for (const c of consoles.values()) c.close();
 	consoles.clear();

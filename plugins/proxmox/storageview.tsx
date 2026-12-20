@@ -11,7 +11,7 @@ import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Resource } from "./pve";
 import * as vol from "./volumes";
-import { conn, message, PAGE, state, storages } from "./store";
+import { conn, looking, message, PAGE, state, storages, windowFields, type StorePane } from "./store";
 import { current } from "./servers";
 import { badge, empty, faint, line, list, meter, phone, phoneCard, problem, refresh, rowOf, searchField, sectionHead, tabs, usage } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
@@ -33,17 +33,14 @@ const go = (path: string) => ui.navTo(PAGE, path, { title: path.startsWith("stor
 
 // ---- What's read of a storage opened ----
 
-interface Opened {
+/** What's read of it, which every window shows; and the pane of the window acting now (StorePane, its own): why the last action it began couldn't start (an ISO in a CD drive), and the volume it looks into before asking about it. */
+interface Opened extends StorePane {
 	volumes?: vol.Content[];
 	/** What uses each disk image, once that's read after the volumes. */
 	uses?: Map<string, vol.Use>;
 	err: string;
 	reading: boolean;
 	at: number;
-	/** Why the last action couldn't start (an ISO in a CD drive). */
-	actErr: string;
-	/** The volume being looked into before it's asked about. */
-	checking: string;
 }
 
 /** The storages opened, the last few of this server's: one opened again shows what was read, and reads it anew. */
@@ -54,7 +51,10 @@ function openedOf(node: string, storage: string): Opened {
 	const key = `${current()?.id ?? ""}\n${node}\n${storage}`;
 	let o = opened.get(key);
 	if (o) opened.delete(key);
-	else o = { err: "", reading: false, at: 0, actErr: "", checking: "" };
+	else {
+		o = { err: "", reading: false, at: 0 } as Opened;
+		windowFields<StorePane>(o, () => looking.stores, key, () => ({ actErr: "", checking: "" }));
+	}
 	opened.set(key, o);
 	while (opened.size > KEEP) opened.delete(opened.keys().next().value!);
 	return o;
