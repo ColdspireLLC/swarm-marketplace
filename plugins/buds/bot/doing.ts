@@ -181,6 +181,7 @@ export function stateOf(b: Bot | undefined): number {
 	// At rest after a step of its work: its turn ended, though its end
 	// isn't heard yet (or the hook isn't granted): done, from then.
 	const resting = [
+		STATE.listening,
 		STATE.done,
 		STATE.idle,
 		STATE.error,
