@@ -30,7 +30,6 @@ which is where Swarm reads it:
 | [Automations](plugins/automations) | Scheduled work: an agent's prompt or a script, on a cron or once. |
 | [Proxmox](plugins/proxmox) | Your Proxmox VE: nodes, VMs and containers, snapshots and tasks, for you and your agents. |
 | [Stripe](plugins/stripe) | Your Stripe: revenue, subscribers and payments, webhooks forwarded to each thread's dev server, for you and your agents. |
-| [Bots](plugins/bots) | Long-lived agents you name and keep, each running a crew of threads, asked from Swarm, Flux and Ember. |
 | [Buds](plugins/buds) | Build a team of animated agents, split work across Swarm threads and bring their replies together in one recap. |
 
 Swarm's own plugins, Inline visualizations, Plugin development and the
