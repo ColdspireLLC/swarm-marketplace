@@ -5,6 +5,7 @@
 import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
+	standingMark,
 	goBud,
 	pathFor,
 	crewOpen,
@@ -178,14 +179,9 @@ function crewLines(b: Bot): Child {
 		<ui.column gap="s1">
 			{list.map((m) => {
 				const s = standing(m);
-				const done = s.tone === "green" || s.tone === "muted";
 				return (
 					<ui.row key={m.id} align="center" gap="s2">
-						{s.tone === "accent" ? (
-							<ui.spinner tone="accent" style={{ width: 13, height: 13 }} />
-						) : (
-							<ui.icon icon={done ? "check-circle" : "alert-circle"} size="sm" style={{ color: done ? "green" : "amber" }} />
-						)}
+						{standingMark(s.tone)}
 						<ui.text size="small" tone="muted" style={{ ...line, flex: 1 }}>
 							{m.title}
 						</ui.text>

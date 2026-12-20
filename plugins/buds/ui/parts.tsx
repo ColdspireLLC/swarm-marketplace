@@ -248,3 +248,20 @@ export function roster(): { p: Profile; b?: Bot; mood: Mood }[] {
 function profilesWithBots(): { p: Profile; b?: Bot }[] {
 	return read().profiles.map((p) => ({ p, b: bots.get(sid(p)) }));
 }
+
+/** How a crew thread stands, as a mark: Swarm's spinner at work, a check done, an alert waiting on the user or failed; in an icon's box, the same everywhere. */
+export function standingMark(tone: "accent" | "amber" | "red" | "green" | "muted"): Child {
+	return (
+		<ui.box style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+			{tone === "accent" ? (
+				<ui.spinner tone="accent" />
+			) : (
+				<ui.icon
+					icon={tone === "amber" ? "alert-circle" : tone === "red" ? "alert" : "check-circle"}
+					size="sm"
+					style={{ color: tone === "amber" ? "amber" : tone === "red" ? "red" : "green" }}
+				/>
+			)}
+		</ui.box>
+	);
+}

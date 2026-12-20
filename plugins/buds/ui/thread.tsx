@@ -10,7 +10,7 @@ import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
-import { age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
+import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
 import { lookAbout } from "./look";
 import { clip } from "../bot/text";
 
@@ -74,17 +74,7 @@ function memberRow(m: Member, compact = false): Child {
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			<ui.box style={{ width: compact ? 24 : 18, alignItems: "center", flexShrink: 0 }}>
-				{s.tone === "accent" ? (
-					<ui.spinner tone="accent" style={{ width: compact ? 20 : 15, height: compact ? 20 : 15 }} />
-				) : (
-					<ui.icon
-						icon={s.tone === "amber" ? "alert-circle" : s.tone === "red" ? "alert" : "check-circle"}
-						size={compact ? "md" : "sm"}
-						style={{ color: s.tone === "muted" ? "green" : s.tone }}
-					/>
-				)}
-			</ui.box>
+			{standingMark(s.tone)}
 			<ui.column grow={1} style={{ minWidth: 0, gap: 1 }}>
 				<ui.text weight={500} size={compact ? "md" : undefined} style={line}>
 					{m.title}
@@ -339,7 +329,7 @@ export function registerThread() {
 				const shown = at.slice(0, args?.compact === "1" ? 1 : 3);
 				return (
 					<ui.row align="center" gap="s2" style={{ minWidth: 0, height: 24 }}>
-						<ui.spinner tone="accent" style={{ width: 14, height: 14, flexShrink: 0 }} />
+						{standingMark("accent")}
 						<ui.text tone="muted" style={{ flexShrink: 0 }}>
 							Crew
 						</ui.text>

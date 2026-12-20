@@ -27,6 +27,7 @@ import { inbox } from "../bot/inbox";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
 import {
+	standingMark,
 	Face,
 	accentAction,
 	age,
@@ -278,15 +279,7 @@ function aside(b: Bot, compact: boolean): Child {
 
 function crewRow(m: Member, compact: boolean): Child {
 	const s = standing(m);
-	const icon: Child =
-		s.tone === "accent" ? (
-			<ui.spinner tone="accent" style={{ width: 16, height: 16 }} />
-		) : (
-			<ui.icon
-				icon={s.tone === "amber" ? "alert-circle" : s.tone === "red" ? "alert" : "check-circle"}
-				style={{ color: s.tone === "muted" ? "text3" : s.tone }}
-			/>
-		);
+	const icon: Child = standingMark(s.tone);
 	return (
 		<ui.pressable
 			key={m.id}
