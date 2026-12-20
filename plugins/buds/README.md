@@ -33,13 +33,15 @@ pages, laid out for its width (`args.compact`).
   webhook. A desktop shows the one chosen beside the list; a phone opens
   it as a page.
 - **A Bud's page** (`bud/ID/drive`, under its row; the panel's Edit): its drive, editable in place; its crew; its
-  schedule; and its settings: what it owns, its name and role, its look
-  (the studio) and voice, and making it a plain thread again or deleting
-  it. Beside the drive, how work reaches it (mentions, its schedule, its
+  schedule; and its settings, as a phone's Settings has them: its name,
+  role and what it owns; its look (the studio); its voice (personality,
+  tone, how it talks) and motion (animation, celebrations, sounds); and
+  making it a plain thread again or deleting it. Beside the drive, how work reaches it (mentions, its schedule, its
   webhook) and what it works as.
 - **New Bud**: a persona to start from, the character on a stage that
-  previews its moods, its name, project and what it owns, its ways in,
-  its agent and what it may do without asking.
+  previews its moods (Shuffle, and Customize look for the studio on its
+  draft), its name, project and what it owns, what it works as (Swarm's
+  own agent and approval pickers) and its ways in.
 - **Schedules** and **Team memory**, at the sidebar's foot.
 
 Beside a Bud's thread, the **Bud** panel shows its character, crew,
