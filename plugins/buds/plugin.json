@@ -2,7 +2,7 @@
 	"$schema": "./plugin.schema.json",
 	"id": "buds",
 	"name": "Buds",
-	"version": "0.14.3",
+	"version": "0.14.4",
 	"author": "Coldspire",
 	"icon": "icon.svg",
 	"engines": {

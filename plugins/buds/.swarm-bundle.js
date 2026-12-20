@@ -2182,7 +2182,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
     return b;
   }
   const image = (layer, tr = {}, key3 = layer) => ({ key: key3, layer, bind: bind(tr) });
-  const group = (key3, tr, children) => ({ key: key3, bind: bind(tr), children });
+  const group2 = (key3, tr, children) => ({ key: key3, bind: bind(tr), children });
   function vector(key3, svg, tr = {}) {
     return { key: key3, svg, bind: bind(tr) };
   }
@@ -2399,7 +2399,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
     const lids = [];
     if (open.length)
       lids.push(
-        group("open" + s2, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open)
+        group2("open" + s2, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open)
       );
     const edge = slot(mul(2, joy));
     const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
@@ -2414,7 +2414,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
         coordinates: [0, edge, 0, curve, 0, edge]
       }
     });
-    face.push(group("look" + s2, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s2, turn))), sy: mul(blink, fit2) }, lids));
+    face.push(group2("look" + s2, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s2, turn))), sy: mul(blink, fit2) }, lids));
   }
   if (layers.includes("outfit")) face.push(image("outfit"));
   const { top, bottom, w } = bounds;
@@ -2440,7 +2440,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
     else if (a === 9) bits.push(image(key3, { ...at(49, -top + 18), r: mul(0.24, wave2(1)) }));
     else bits.push(image(key3));
     const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
-    const item = group(
+    const item = group2(
       "drift" + key3,
       {
         ...pivot(baseX, baseY),
@@ -2451,7 +2451,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       bits
     );
     clothes.push(
-      key3 === "neck" ? item : group(
+      key3 === "neck" ? item : group2(
         "attachment",
         {
           ...pivot(0, 0),
@@ -2478,7 +2478,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       }
     });
   }
-  const head = group(
+  const head = group2(
     "head",
     {
       ...pivot(0, 0),
@@ -2488,7 +2488,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
     [
       image("material"),
       ...coat,
-      group(
+      group2(
         "expression",
         {
           ...pivot(0, rise),
@@ -2504,7 +2504,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       ...clothes
     ]
   );
-  const body = group(
+  const body = group2(
     "bodyPose",
     {
       ox: tx,
@@ -2524,7 +2524,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
     for (let j = -2; j <= 2; j++) {
       const a = j * 0.71;
       bulb.push(
-        group("beam" + j, { x: 27 * Math.sin(a), y: -4 - 27 * Math.cos(a), r: a, alpha: rays }, [
+        group2("beam" + j, { x: 27 * Math.sin(a), y: -4 - 27 * Math.cos(a), r: a, alpha: rays }, [
           vector("line", path("M0 0V-8", "#ffab22", 3.7), { sy: add(0.125, mul(0.875, rays)) })
         ])
       );
@@ -2547,7 +2547,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       vector("socket", rect(0, 20, 21, 11, 4, "#726e82") + rect(0, 17, 22, 4.5, 2.2, "#a8a5b7") + rect(0, 23, 20, 4, 2, "#9691a3"))
     );
     overlay.push(
-      group(
+      group2(
         "idea",
         {
           x: add(tall ? 93 : 83, mul(11, rise2)),
@@ -2560,7 +2560,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       )
     );
     const prop = (key3, x, y, r, amount, pieces, threshold = 0.01) => props.push(
-      group(
+      group2(
         key3,
         { x: add(tx, mul(outer, x)), y: mul(outer, add(lift, y)), r, scale: mul(outer, amount), alpha: gt(amount, threshold) },
         pieces
@@ -2575,8 +2575,8 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
       const sec = pow(cos(lift2), -1);
       const stretch2 = mul(sec, sin(lift2));
       const turn2 = mul(-0.5, lift2);
-      return group(key3, { sx: cos(angle), alpha }, [
-        group("lift", { r: add(turn2, -Math.PI / 4), sx: add(sec, stretch2), sy: sub(sec, stretch2) }, [
+      return group2(key3, { sx: cos(angle), alpha }, [
+        group2("lift", { r: add(turn2, -Math.PI / 4), sx: add(sec, stretch2), sy: sub(sec, stretch2) }, [
           vector("paper", svg, { r: add(turn2, Math.PI / 4) })
         ])
       ]);
@@ -2640,7 +2640,7 @@ function buildRig(p, bounds, layers, studio, neighbor, activities) {
   }
   return {
     nodes,
-    pieces: [group("stage", { ox: tx, scale: shrink }, props), ...overlay],
+    pieces: [group2("stage", { ox: tx, scale: shrink }, props), ...overlay],
     sample: { turn, tilt, blink, rot, lift, bounce, gaze, light, stretch, lag, kick }
   };
 }
@@ -3474,6 +3474,44 @@ function standingMark(tone) {
     }
   ) });
 }
+function group(key3, heading2, rows2, footer) {
+  return /* @__PURE__ */ jsxs2(ui7.column, { gap: "s2", style: { width: "100%", maxWidth: 640 }, children: [
+    heading2 ? /* @__PURE__ */ jsx2(ui7.text, { size: "small", tone: "muted", weight: 550, style: { paddingLeft: 16 }, children: heading2 }) : null,
+    /* @__PURE__ */ jsx2(ui7.column, { style: { borderRadius: "card", backgroundColor: "hover", overflow: "hidden" }, children: rows2.map((r, i) => /* @__PURE__ */ jsxs2(ui7.column, { children: [
+      i ? /* @__PURE__ */ jsx2(ui7.box, { style: { height: 1, backgroundColor: "divider", marginLeft: 16 } }) : null,
+      r
+    ] }, String(i))) }),
+    footer ? /* @__PURE__ */ jsx2(ui7.text, { size: "small", tone: "muted", style: { paddingLeft: 16, paddingRight: 16, lineHeight: 1.45 }, children: footer }) : null
+  ] }, key3);
+}
+function settingRow(o) {
+  const color = o.tone === "red" ? "red" : o.tone === "accent" ? "accent" : "text";
+  return /* @__PURE__ */ jsxs2(
+    ui7.pressable,
+    {
+      label: o.value && !o.below ? `${o.label}: ${o.value}` : o.label,
+      onClick: o.onClick,
+      style: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: o.compact ? 50 : 44,
+        padding: o.below ? "10 16" : "0 16",
+        hover: { backgroundColor: "press" },
+        active: { backgroundColor: "press" }
+      },
+      children: [
+        o.icon ? /* @__PURE__ */ jsx2(ui7.icon, { icon: o.icon, tone: o.tone ?? "muted" }) : null,
+        /* @__PURE__ */ jsxs2(ui7.column, { grow: 1, gap: "s1", style: { minWidth: 0 }, children: [
+          /* @__PURE__ */ jsx2(ui7.text, { weight: o.tone ? 550 : 450, style: { color, fontSize: o.compact ? 16 : void 0 }, children: o.label }),
+          o.below && o.value ? /* @__PURE__ */ jsx2(ui7.text, { size: "small", tone: "muted", maxLines: 2, style: { lineHeight: 1.45 }, children: o.value }) : null
+        ] }),
+        !o.below && o.value ? /* @__PURE__ */ jsx2(ui7.text, { tone: "muted", style: { ...line, maxWidth: "55%", fontSize: o.compact ? 16 : void 0 }, children: o.value }) : null,
+        o.chevron === false ? null : /* @__PURE__ */ jsx2(ui7.icon, { icon: "chevron-right", tone: "muted" })
+      ]
+    }
+  );
+}
 
 // seasonal.txt
 var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  }\n]\n';
@@ -3900,10 +3938,10 @@ function customize(t, id, compact, changed4) {
     );
   }
   function collection(pets) {
-    const title = pets ? "Pets" : "Characters", group = pets ? outfits.slice(12) : outfits.slice(0, 12);
+    const title = pets ? "Pets" : "Characters", group2 = pets ? outfits.slice(12) : outfits.slice(0, 12);
     return browse(
       title,
-      group.map(
+      group2.map(
         (q) => () => tile(
           [...labels.shape, ...labels.pet][q.shape],
           { ...p, ...q },
@@ -3916,7 +3954,7 @@ function customize(t, id, compact, changed4) {
         )
       ),
       4,
-      (i) => thumbnail(group[i], false, "tile" + group[i].shape),
+      (i) => thumbnail(group2[i], false, "tile" + group2[i].shape),
       /* @__PURE__ */ jsx3(
         ui8.pressable,
         {
@@ -3924,7 +3962,7 @@ function customize(t, id, compact, changed4) {
           onClick: () => {
             if (Number(p.shape) >= 12 !== pets) {
               record2();
-              if (pets) Object.assign(p, group[0]);
+              if (pets) Object.assign(p, group2[0]);
               else p.shape = 0;
             }
             openTab("Edit look");
@@ -5562,10 +5600,13 @@ function syncLooks(again) {
     if (!b.thread) continue;
     now.add(b.thread);
     const s2 = lookStatus(b);
+    const color = profileOf(b)?.color;
     ui10.look(b.thread, {
       name: b.name,
       mark: faceOf(b, again),
       initial: b.name.slice(0, 1),
+      // Its character's colour, for its mark where its picture isn't drawn yet.
+      tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : void 0,
       about: lookAbout(b),
       status: s2.text,
       tone: s2.tone,
@@ -6526,7 +6567,7 @@ function scheduleTab(b, compact) {
             value: view2.wakeAt,
             placeholder: "09:00",
             onChange: (v) => view2.wakeAt = v,
-            style: { width: compact ? void 0 : 90, flex: compact ? 1 : void 0, height: compact ? 44 : 36 }
+            style: { width: compact ? void 0 : 90, flex: compact ? 1 : void 0 }
           }
         )
       ] }),
@@ -6553,106 +6594,93 @@ function scheduleTab(b, compact) {
     ] })
   ] });
 }
-function textSetting(bud, key3, title, value, max, save2, compact, multi = false) {
-  const editing2 = view2.editing === bud + ":" + key3;
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-    /* @__PURE__ */ jsxs7(ui14.row, { align: "center", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: title }),
-      /* @__PURE__ */ jsx7(ui14.spacer, {}),
-      editing2 ? null : /* @__PURE__ */ jsx7(
-        ui14.button,
-        {
-          kind: "ghost",
-          size: "sm",
-          onClick: () => {
-            view2.editing = bud + ":" + key3;
-            view2.text = value;
-          },
-          children: "Edit"
-        }
-      )
-    ] }),
-    editing2 ? multi ? editor(key3, max, save2, compact) : /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx7(
-        ui14.field,
-        {
-          autoFocus: true,
-          value: view2.text,
-          onChange: (v) => view2.text = v,
-          onSubmit: () => run(async () => {
-            await save2(view2.text);
-            stopEdit();
-          }),
-          style: { flex: 1, height: compact ? 44 : 36 }
-        }
-      ),
-      /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
-      accentAction(
-        "Save",
-        () => run(async () => {
-          await save2(view2.text);
-          stopEdit();
-        })
-      )
-    ] }) : /* @__PURE__ */ jsx7(ui14.text, { tone: value ? "default" : "muted", style: { lineHeight: 1.5 }, children: value || "Not set" })
+function textEditor(key3, max, save2, compact) {
+  const done = () => run(async () => {
+    await save2(view2.text);
+    stopEdit();
+  });
+  if (key3 === "area")
+    return /* @__PURE__ */ jsx7(ui14.column, { style: { padding: 16 }, children: editor(key3, max, save2, compact) }, key3);
+  return /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", style: { padding: "8 16" }, children: [
+    /* @__PURE__ */ jsx7(ui14.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v.slice(0, max), onSubmit: done, style: { flex: 1 } }),
+    /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
+    accentAction("Save", done)
   ] }, key3);
 }
+function textRow(b, key3, label, value, max, save2, compact) {
+  if (view2.editing === b.id + ":" + key3) return textEditor(key3, max, save2, compact);
+  return settingRow({
+    label,
+    value: value || "Not set",
+    below: key3 === "area",
+    compact,
+    onClick: () => {
+      view2.editing = b.id + ":" + key3;
+      view2.text = value;
+    }
+  });
+}
 function settingsTab(b, p, compact) {
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s5", children: [
-    textSetting(b.id, "area", "What it owns", b.area, AREA_MAX, (t) => setArea(bots.get(b.id), t, USER), compact, true),
-    textSetting(b.id, "name", "Name", b.name, 28, (t) => setProfile(bots.get(b.id), { name: t }, USER), compact),
-    textSetting(b.id, "role", "Role", b.role, 36, (t) => setProfile(bots.get(b.id), { role: t }, USER), compact),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Look, voice and motion" }),
-      /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: "Its character, outfit and expressions, its tone and instructions, in its studio." }),
-      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", wrap: true, children: [
-        /* @__PURE__ */ jsx7(ui14.button, { kind: "secondary", icon: "palette", onClick: () => openStudio(read(), String(p.id)), children: "Change look" }),
-        /* @__PURE__ */ jsx7(ui14.button, { kind: "secondary", icon: "sliders", onClick: () => openStudio(read(), String(p.id), false, "Behavior"), children: "Voice and behavior" })
-      ] })
-    ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", style: { borderTop: "1px solid divider", paddingTop: 16 }, children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "End" }),
-      /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: "A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread." }),
-      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", wrap: true, children: [
-        /* @__PURE__ */ jsx7(
-          ui14.button,
-          {
-            kind: "secondary",
-            onClick: () => run(async () => {
-              const ok = await ui14.confirm({
-                title: `Make ${b.name} a plain thread?`,
-                text: "Its drive goes. Its conversation and its crew's threads stay, and you can start it again.",
-                action: "Make it a thread"
-              });
-              if (ok) await demote(bots.get(b.id), USER);
-            }),
-            children: "Make it a plain thread"
-          }
-        ),
-        /* @__PURE__ */ jsxs7(
-          ui14.button,
-          {
-            kind: "danger",
-            onClick: () => run(async () => {
-              const ok = await ui14.confirm({
-                title: `Delete ${b.name}?`,
-                text: "Its character and drive go and its thread is archived. Its crew's threads stay, as threads of their own.",
-                action: "Delete",
-                danger: true
-              });
-              if (ok) {
-                await deleteBud(b.id, USER);
-                go("team", "Team", true);
-              }
-            }),
-            children: [
-              "Delete ",
-              b.name
-            ]
-          }
-        )
-      ] })
-    ] })
+  const now = () => bots.get(b.id);
+  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s6", children: [
+    group(
+      "who",
+      "",
+      [
+        textRow(b, "name", "Name", b.name, 28, (t) => setProfile(now(), { name: t }, USER), compact),
+        textRow(b, "role", "Role", b.role, 36, (t) => setProfile(now(), { role: t }, USER), compact),
+        textRow(b, "area", "What it owns", b.area, AREA_MAX, (t) => setArea(now(), t, USER), compact)
+      ],
+      "What it owns is told to it as it changes, and every crew thread works within it."
+    ),
+    group(
+      "character",
+      "Character",
+      [
+        settingRow({ label: "Look", icon: "palette", compact, onClick: () => openStudio(read(), String(p.id)) }),
+        settingRow({ label: "Voice and behavior", icon: "sliders", compact, onClick: () => openStudio(read(), String(p.id), false, "Behavior") })
+      ],
+      "Its character, outfit and expressions, and its tone and instructions, in its studio."
+    ),
+    group(
+      "end",
+      "",
+      [
+        settingRow({
+          label: "Make it a plain thread",
+          tone: "accent",
+          chevron: false,
+          compact,
+          onClick: () => run(async () => {
+            const ok = await ui14.confirm({
+              title: `Make ${b.name} a plain thread?`,
+              text: "Its drive goes. Its conversation and its crew's threads stay, and you can start it again.",
+              action: "Make it a thread"
+            });
+            if (ok) await demote(now(), USER);
+          })
+        }),
+        settingRow({
+          label: `Delete ${b.name}`,
+          tone: "red",
+          chevron: false,
+          compact,
+          onClick: () => run(async () => {
+            const ok = await ui14.confirm({
+              title: `Delete ${b.name}?`,
+              text: "Its character and drive go and its thread is archived. Its crew's threads stay, as threads of their own.",
+              action: "Delete",
+              danger: true
+            });
+            if (ok) {
+              await deleteBud(b.id, USER);
+              go("team", "Team", true);
+            }
+          })
+        })
+      ],
+      "A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread."
+    )
   ] });
 }
 function header(b, p, compact) {
@@ -7067,7 +7095,7 @@ function newBud(compact, start2, thread = "") {
   const ready = !!f.name.trim() && !err && !session.pending;
   const field = (label, value, set2, placeholder, extra) => /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", style: compact ? { width: "100%" } : { flex: 1, minWidth: 0 }, children: [
     /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: label }),
-    /* @__PURE__ */ jsx8(ui15.field, { value, placeholder, onChange: set2, style: { height: compact ? 48 : 38, width: "100%" } }),
+    /* @__PURE__ */ jsx8(ui15.field, { value, placeholder, onChange: set2, style: { width: "100%" } }),
     extra
   ] });
   const footer = /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", wrap: true, style: { borderTop: compact ? void 0 : "1px solid divider", paddingTop: compact ? 0 : 16 }, children: [
