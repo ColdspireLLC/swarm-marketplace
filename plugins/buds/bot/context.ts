@@ -22,17 +22,14 @@ function hash(s: string): string {
 	return (h >>> 0).toString(36) + ":" + s.length;
 }
 
-/** The persona the user gave it in its profile: its instructions, tone and personality. */
+/** How it sounds, as its Settings say: how it talks, its tone and personality. What it does is its drive's. */
 function persona(b: Bot): string {
 	const p = profileOf(b);
 	if (!p) return "";
 	return [
-		p.instructions && `How the user describes you: ${String(p.instructions).trim()}`,
+		p.instructions && `How you talk: ${String(p.instructions).trim()}`,
 		p.tone && `Tone: ${p.tone}.`,
 		p.temper && `Personality: ${p.temper}.`,
-		p.rules && `Working rules: ${String(p.rules).trim()}`,
-		p.tools && `Preferred tools: ${String(p.tools).trim()}`,
-		p.memory && `Remember: ${String(p.memory).trim()}`,
 	]
 		.filter(Boolean)
 		.join("\n");

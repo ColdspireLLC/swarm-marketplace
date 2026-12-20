@@ -207,7 +207,7 @@ function metaLine(b: Bot): Child {
 }
 
 function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
-	const s = statusLine(b, p);
+	const s = statusLine(b, p, false);
 	return (
 		<ui.pressable
 			key={String(p.id)}
@@ -256,7 +256,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 }
 
 function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
-	const s = statusLine(b, p);
+	const s = statusLine(b, p, false);
 	return (
 		<ui.pressable
 			key={String(p.id)}

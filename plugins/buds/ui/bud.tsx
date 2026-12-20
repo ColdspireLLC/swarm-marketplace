@@ -6,11 +6,11 @@ import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
 	APPROVAL_NAMES,
-	APPROVALS,
 	deleteBud,
 	demote,
 	setArea,
 	setOutside,
+	setPersona,
 	setProfile,
 	setWebhook,
 	start,
@@ -26,6 +26,18 @@ import { addWake, DAYS, pauseWake, removeWake, when, wakesOf, nextRun } from "..
 import { inbox } from "../bot/inbox";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
+import rules from "../rules.txt";
+
+/** How a Bud may sound and move: the choices its profile takes (rules.txt). */
+const choices = (JSON.parse(rules) as { choices: Record<string, string[]> }).choices;
+const TEMPERS = choices.temper ?? [];
+const TONES = choices.tone ?? [];
+const SPEEDS: [number, string][] = [
+	[0.5, "Slow"],
+	[1, "Normal"],
+	[1.5, "Lively"],
+	[2, "Fast"],
+];
 import {
 	standingMark,
 	Face,
@@ -40,6 +52,7 @@ import {
 	page,
 	projectName,
 	projectOptions,
+	choiceRow,
 	group,
 	settingRow,
 	run,
@@ -64,6 +77,9 @@ const view = ui.store(
 		startProject: "",
 		startArea: "",
 		startApproval: "ask",
+		startProvider: "",
+		startModel: "",
+		startEffort: "",
 	},
 	{ window: true },
 );
@@ -440,13 +456,13 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 }
 
 /** A text of a Bud's, edited where its row was: a field, or the editor for what it owns. */
-function textEditor(key: "area" | "name" | "role", max: number, save: (t: string) => Promise<unknown>, compact: boolean): Child {
+function textEditor(key: "area" | "name" | "role" | "talk", max: number, save: (t: string) => Promise<unknown>, compact: boolean): Child {
 	const done = () =>
 		run(async () => {
 			await save(view.text);
 			stopEdit();
 		});
-	if (key === "area")
+	if (key === "area" || key === "talk")
 		return (
 			<ui.column key={key} style={{ padding: 16 }}>
 				{editor(key, max, save, compact)}
@@ -466,7 +482,7 @@ function textEditor(key: "area" | "name" | "role", max: number, save: (t: string
 /** A row of a Bud's text: what it's set to, which a tap edits in its place. */
 function textRow(
 	b: Bot,
-	key: "area" | "name" | "role",
+	key: "area" | "name" | "role" | "talk",
 	label: string,
 	value: string,
 	max: number,
@@ -477,7 +493,7 @@ function textRow(
 	return settingRow({
 		label,
 		value: value || "Not set",
-		below: key === "area",
+		below: key === "area" || key === "talk",
 		compact,
 		onClick: () => {
 			view.editing = b.id + ":" + key;
@@ -502,13 +518,56 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 				"What it owns is told to it as it changes, and every crew thread works within it.",
 			)}
 			{group(
-				"character",
-				"Character",
+				"look",
+				"Look",
 				[
-					settingRow({ label: "Look", icon: "palette", compact, onClick: () => openStudio(read(), String(p.id)) }),
-					settingRow({ label: "Voice and behavior", icon: "sliders", compact, onClick: () => openStudio(read(), String(p.id), false, "Behavior") }),
+					settingRow({
+						label: "Character and outfit",
+						lead: <Face p={p} size={28} mood="resting" still />,
+						compact,
+						onClick: () => openStudio(read(), String(p.id)),
+					}),
 				],
-				"Its character, outfit and expressions, and its tone and instructions, in its studio.",
+				"Its character, colours, face and extras, in its studio.",
+			)}
+			{group(
+				"voice",
+				"Voice",
+				[
+					choiceRow({
+						label: "Personality",
+						value: String(p.temper ?? "Curious"),
+						options: TEMPERS.map((v) => ({ value: v, label: v })),
+						set: (v) => run(async () => setPersona(String(p.id), { temper: v }, USER)),
+						compact,
+					}),
+					choiceRow({
+						label: "Tone",
+						value: String(p.tone ?? "Direct"),
+						options: TONES.map((v) => ({ value: v, label: v })),
+						set: (v) => run(async () => setPersona(String(p.id), { tone: v }, USER)),
+						compact,
+					}),
+					textRow(b, "talk", "How it talks", String(p.instructions ?? ""), 2000, async (t) => setPersona(String(p.id), { instructions: t }, USER), compact),
+				],
+				"How it sounds, told to it with its rules. What it does is its drive's.",
+			)}
+			{group(
+				"motion",
+				"Motion",
+				[
+					choiceRow({
+						label: "Animation",
+						value: String(p.speed ?? 1),
+						options: SPEEDS.map(([v, l]) => ({ value: String(v), label: l })),
+						set: (v) => run(async () => setPersona(String(p.id), { speed: Number(v) }, USER)),
+						compact,
+					}),
+					settingRow({ label: "Celebrations", compact, toggle: { on: !!p.celebrate, set: (on) => run(async () => setPersona(String(p.id), { celebrate: on }, USER)) } }),
+					settingRow({ label: "Reaction sounds", compact, toggle: { on: !!p.sound, set: (on) => run(async () => setPersona(String(p.id), { sound: on }, USER)) } }),
+					settingRow({ label: "Follows the pointer", compact, toggle: { on: !!p.tracking, set: (on) => run(async () => setPersona(String(p.id), { tracking: on }, USER)) } }),
+				],
+				"How it moves in its thread and on the team.",
 			)}
 			{group(
 				"end",
@@ -600,7 +659,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 			</ui.column>
 			{b ? (
 				<ui.row gap="s2">
-					<ui.button kind="secondary" icon="palette" onClick={() => openStudio(read(), String(p.id))}>
+					<ui.button kind="secondary" icon="color-palette" onClick={() => openStudio(read(), String(p.id))}>
 						Change look
 					</ui.button>
 					{accentAction("Open thread", () => openBud(b), false, "message")}
@@ -716,20 +775,35 @@ function startForm(p: Profile, compact: boolean): Child {
 					style={{ height: 110 }}
 				/>
 			</ui.column>
-			<ui.text weight={550}>What it may do without asking</ui.text>
-			<ui.select
-				label="What it may do"
-				kind="field"
-				value={view.startApproval}
-				options={APPROVALS.filter((a) => a !== "all").map((a) => ({ value: a, label: APPROVAL_NAMES[a]! }))}
-				onChange={(v) => (view.startApproval = v)}
-			/>
+			<ui.column gap="s2">
+				<ui.text weight={550}>Works as</ui.text>
+				<ui.row gap="s2" align="center" wrap>
+					<ui.agentPicker
+						provider={view.startProvider}
+						value={view.startModel}
+						effort={view.startEffort}
+						onChange={(v) => Object.assign(view, { startProvider: v.provider, startModel: v.model ?? "", startEffort: v.effort ?? "" })}
+					/>
+					<ui.modePicker provider={view.startProvider} value={view.startApproval} onChange={(v) => (view.startApproval = v)} />
+				</ui.row>
+			</ui.column>
 			<ui.row>
 				{accentAction(
 					"Start " + p.name,
 					() =>
 						run(async () => {
-							const b = await start(String(p.id), { project, area, approval: view.startApproval }, USER);
+							const b = await start(
+								String(p.id),
+								{
+									project,
+									area,
+									approval: view.startApproval,
+									provider: view.startProvider || undefined,
+									model: view.startModel || undefined,
+									effort: view.startEffort || undefined,
+								},
+								USER,
+							);
 							view.startArea = "";
 							view.startFor = "";
 							ui.toast(`${b.name} is starting`);
