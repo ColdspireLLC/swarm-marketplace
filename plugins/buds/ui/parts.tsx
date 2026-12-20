@@ -286,3 +286,84 @@ export function standingMark(tone: "accent" | "amber" | "red" | "green" | "muted
 		</ui.box>
 	);
 }
+
+/**
+ * A group of settings, as a phone's Settings has them: a heading, rows on
+ * one card with lines between them, and a word under it. The same on a
+ * desktop, no wider than reads.
+ */
+export function group(key: string, heading: string, rows: Child[], footer?: string): Child {
+	return (
+		<ui.column key={key} gap="s2" style={{ width: "100%", maxWidth: 640 }}>
+			{heading ? (
+				<ui.text size="small" tone="muted" weight={550} style={{ paddingLeft: 16 }}>
+					{heading}
+				</ui.text>
+			) : null}
+			<ui.column style={{ borderRadius: "card", backgroundColor: "hover", overflow: "hidden" }}>
+				{rows.map((r, i) => (
+					<ui.column key={String(i)}>
+						{i ? <ui.box style={{ height: 1, backgroundColor: "divider", marginLeft: 16 }} /> : null}
+						{r}
+					</ui.column>
+				))}
+			</ui.column>
+			{footer ? (
+				<ui.text size="small" tone="muted" style={{ paddingLeft: 16, paddingRight: 16, lineHeight: 1.45 }}>
+					{footer}
+				</ui.text>
+			) : null}
+		</ui.column>
+	);
+}
+
+/**
+ * A row of a group: its icon and label at the start, what it's set to at
+ * the end, muted, and a chevron where it opens something; a long value
+ * goes under the label instead (below). Red for what can't be undone.
+ */
+export function settingRow(o: {
+	label: string;
+	value?: string;
+	below?: boolean;
+	icon?: IconName;
+	tone?: "red" | "accent";
+	chevron?: boolean;
+	onClick: () => unknown;
+	compact: boolean;
+}): Child {
+	const color = o.tone === "red" ? "red" : o.tone === "accent" ? "accent" : "text";
+	return (
+		<ui.pressable
+			label={o.value && !o.below ? `${o.label}: ${o.value}` : o.label}
+			onClick={o.onClick}
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: o.compact ? 50 : 44,
+				padding: o.below ? "10 16" : "0 16",
+				hover: { backgroundColor: "press" },
+				active: { backgroundColor: "press" },
+			}}
+		>
+			{o.icon ? <ui.icon icon={o.icon} tone={o.tone ?? "muted"} /> : null}
+			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
+				<ui.text weight={o.tone ? 550 : 450} style={{ color, fontSize: o.compact ? 16 : undefined }}>
+					{o.label}
+				</ui.text>
+				{o.below && o.value ? (
+					<ui.text size="small" tone="muted" maxLines={2} style={{ lineHeight: 1.45 }}>
+						{o.value}
+					</ui.text>
+				) : null}
+			</ui.column>
+			{!o.below && o.value ? (
+				<ui.text tone="muted" style={{ ...line, maxWidth: "55%", fontSize: o.compact ? 16 : undefined }}>
+					{o.value}
+				</ui.text>
+			) : null}
+			{o.chevron === false ? null : <ui.icon icon="chevron-right" tone="muted" />}
+		</ui.pressable>
+	);
+}

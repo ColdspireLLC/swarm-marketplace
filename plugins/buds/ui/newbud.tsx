@@ -289,7 +289,7 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	const field = (label: string, value: string, set: (v: string) => void, placeholder: string, extra?: Child) => (
 		<ui.column gap="s2" style={compact ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
 			<ui.text weight={550}>{label}</ui.text>
-			<ui.field value={value} placeholder={placeholder} onChange={set} style={{ height: compact ? 48 : 38, width: "100%" }} />
+			<ui.field value={value} placeholder={placeholder} onChange={set} style={{ width: "100%" }} />
 			{extra}
 		</ui.column>
 	);
