@@ -48,7 +48,8 @@ function blank(): Draft {
 	return { id: undefined, name: "", project: "", mode: "agent", repeat: "cron", cron: "0 9 * * 1-5", day: dayOf(soon), time: timeOf(soon), prompt: "", provider: "", model: "", effort: "", approval: "auto", where: "thread", target: "", script: "", interpreter: "sh", timeout: "2m", error: "", saving: false };
 }
 
-export const draft = ui.store<Draft>(blank());
+/** The form as it's filled: each window's own (window), so one open on a desktop isn't on the phone. */
+export const draft = ui.store<Draft>(blank(), { window: true });
 
 /** Fills the form: with a to change it, an idea to start from, a thread to re-prompt; else anew. */
 export function fill(o: { a?: Automation; copy?: boolean; idea?: Idea; target?: ThreadInfo } = {}) {
