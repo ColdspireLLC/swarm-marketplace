@@ -60,6 +60,9 @@ function note(b: Bot, state: number) {
 	changed();
 }
 
+/** The call each Bud's step is on, which its end alone ends. */
+const stepOn = new Map<string, string>();
+
 /** Follows each Bud's thread's steps, and its turns' ends. */
 export function followDoing() {
 	on("event", (e) => {
@@ -74,9 +77,14 @@ export function followDoing() {
 				stumbled.add(b.id);
 				startle(b, STATE.confused);
 			}
-			// A step done: it's thinking again until its next, not still
-			// coding or testing.
-			if (status === "completed" || status === "failed") note(b, STATE.thinking);
+			// The step it's on done: it's thinking again until its next, not
+			// still coding or testing. Another call's end (one that finished
+			// before, told late) leaves the step it's on as it is.
+			const id = e.data?.Call?.ID;
+			if ((status === "completed" || status === "failed") && id && stepOn.get(b.id) === id) {
+				stepOn.delete(b.id);
+				note(b, STATE.thinking);
+			}
 			return;
 		}
 		if (e.type !== "item.added") return;
@@ -87,6 +95,8 @@ export function followDoing() {
 		if (it.kind === "user" && (it.from || /^\[Buds: (thread |(?!your schedule|the user|this message))/.test(it.text ?? "")))
 			startle(b, STATE.surprised);
 		const s = stepState(it.kind, it.tool ?? undefined);
+		if (it.kind === "tool" && it.tool?.ID) stepOn.set(b.id, it.tool.ID);
+		else if (s !== undefined) stepOn.delete(b.id);
 		if (s !== undefined) note(b, s);
 	});
 	// A request of its crew's merged: excited a while.

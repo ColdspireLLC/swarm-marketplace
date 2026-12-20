@@ -49,10 +49,12 @@ test("what a step shows a Bud doing", () => {
 		run("swarm thread spawn --project p --worktree"),
 		run("git status"),
 		run("go test ./internal/gui"),
+		run("python3 -m unittest -v"),
+		run("cat > a.py <<'EOF'\nx = 1\nEOF\nnpm test"),
 		run("npm run build"),
 		stepState("tool", { Kind: "edit", Title: "Edit main.go" }),
 		stepState("thought"),
-	]).toEqual([STATE.thinking, STATE.thinking, STATE.thinking, STATE.testing, STATE.coding, STATE.coding, STATE.thinking]);
+	]).toEqual([STATE.thinking, STATE.thinking, STATE.thinking, STATE.testing, STATE.testing, STATE.testing, STATE.coding, STATE.coding, STATE.thinking]);
 });
 
 test("a reply's summary and what's kept of a profile for drawing", () => {

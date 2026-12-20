@@ -47,6 +47,10 @@ export const STATE_NAMES = [
  * own Swarm commands (its drive, its crew) are thinking, as is all
  * between its steps.
  */
+/** A command that runs tests, as the common runners are called. */
+const TESTS =
+	/\b(test|tests|spec|unittest|vitest|jest|mocha|pytest|rspec|phpunit|ctest)\b|\b(go|cargo|npm|pnpm|yarn|bun|deno|swift|dotnet|mvn|gradle|make|mix|zig)( run)? test\b|-m (unittest|pytest)\b|\bci\/[\w.-]+\.sh\b/i;
+
 export function stepState(kind: string, tool?: { Kind?: string; Title?: string; Input?: string; Summary?: string }): number | undefined {
 	switch (kind) {
 		case "user":
@@ -64,7 +68,7 @@ export function stepState(kind: string, tool?: { Kind?: string; Title?: string; 
 			if (k === "execute") {
 				const cmd = `${tool?.Input ?? ""}`.trim() || said.trim();
 				if (/^(swarm|git (status|log|diff|show|branch|fetch))\b/.test(cmd)) return STATE.thinking;
-				return /\b(test|tests|spec|vitest|jest|pytest|go test|ci\/[\w.-]+\.sh)\b/i.test(said) ? STATE.testing : STATE.coding;
+				return TESTS.test(said) ? STATE.testing : STATE.coding;
 			}
 			return STATE.thinking;
 		}
