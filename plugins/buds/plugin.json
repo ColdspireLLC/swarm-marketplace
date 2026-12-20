@@ -2,68 +2,81 @@
 	"$schema": "./plugin.schema.json",
 	"id": "buds",
 	"name": "Buds",
-	"version": "0.12.6",
+	"version": "0.13.0",
 	"author": "Coldspire",
 	"icon": "icon.svg",
-	"engines": {"swarm": ">=0.10.0"},
-	"description": "Build a team of animated agents, split work across Swarm threads and bring their replies together in one recap.",
-	"adds": ["App page", "Command line", "Side panel", "Sidebar footer", "Mentions", "Agent tools", "Agent skills"],
+	"engines": {
+		"swarm": ">=0.10.0"
+	},
+	"description": "Animated agents you name and keep: each Bud owns an area of a project, runs threads of its own (its crew) for the work, remembers how you want things done, and asks you when it needs a call. Chat with one, @-mention it from any thread or from Flux and Ember, wake it on a schedule or from a webhook.",
+	"adds": [
+		"App page",
+		"Side panel",
+		"Composer status",
+		"Thread menu",
+		"Mentions",
+		"Command line",
+		"Agent skill",
+		"Flux and Ember"
+	],
 	"main": "main.tsx",
+	"hooks": [
+		"message",
+		"turnEnd"
+	],
 	"permissions": {
 		"storage": true,
-		"api": ["read", "threads"],
-		"mentions": true,
-		"required": ["storage"],
+		"api": [
+			"read",
+			"threads"
+		],
 		"threads": true,
-		"network": ["slack.com"]
+		"mentions": true,
+		"http": true,
+		"publicHttp": true,
+		"rpcTo": [
+			"flux"
+		],
+		"network": [
+			"*"
+		],
+		"required": [
+			"storage",
+			"api:read",
+			"api:threads",
+			"threads"
+		]
 	},
 	"instructions": "instructions.md",
 	"skills": "skills",
-	"tools": [
-		{
-			"name": "signal",
-			"title": "Show activity",
-			"description": "Show a short activity cue on the assigned Bud during work.",
-			"input": {
-				"type": "object",
-				"properties": {
-					"activity": {
-						"type": "string",
-						"enum": ["reading", "researching", "coding", "testing", "thinking"]
-					}
-				},
-				"required": ["activity"]
-			}
-		},
-		{
-			"name": "consult",
-			"title": "Read the partner brief",
-			"readOnly": true,
-			"description": "Read the assigned Bud’s chosen partner role and working instructions for a second perspective. This does not start another agent.",
-			"input": {
-				"type": "object",
-				"properties": {}
-			}
-		}
-	],
 	"settings": [
 		{
-			"key": "slackToken",
-			"title": "Slack bot token",
-			"type": "secret",
-			"description": "Optional. A bot with chat:write access to the destination channel."
-		},
-		{
-			"key": "slackChannel",
-			"title": "Slack channel ID",
+			"key": "fluxUsers",
+			"title": "Flux members who may ask",
 			"type": "text",
-			"description": "Only this channel can receive drafts after confirmation."
+			"default": "",
+			"placeholder": "maya",
+			"description": "Usernames or user IDs, comma-separated. Until listed, only the account the Flux plugin is signed in as: a Bud acts on this computer, as you."
 		},
 		{
-			"key": "notifications",
-			"title": "Notify when a coordinated request finishes",
-			"type": "toggle",
-			"default": true
+			"key": "emberWebhook",
+			"title": "Ember webhook",
+			"type": "secret",
+			"description": "From Ember: Server Settings, Integrations, a webhook for the Buds' channel, Copy Webhook URL. Buds post there as themselves."
+		},
+		{
+			"key": "emberSecret",
+			"title": "Ember signing secret",
+			"type": "secret",
+			"description": "The same webhook's signing secret (its card, Copy): checks that a reply is Ember's. Give the webhook Buds' Ember address as its callback URL: swarm buds ember prints it."
+		},
+		{
+			"key": "emberUsers",
+			"title": "Ember members who may ask",
+			"type": "text",
+			"default": "",
+			"placeholder": "maya",
+			"description": "Usernames or user IDs, comma-separated. Nobody until listed: a Bud acts on this computer, as you."
 		}
 	]
 }

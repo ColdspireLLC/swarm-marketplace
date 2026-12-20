@@ -1,0 +1,247 @@
+// What every page of Buds shares: where things go (go), the window's own
+// choices (session), how a Bud stands (needs you, working, resting) read
+// from its thread, its crew and its questions, and the small pieces the
+// pages are drawn from.
+import { call, ui, type Child, type IconName, type Style } from "swarm";
+import { avatar } from "../avatar";
+import { crew, needsYou, own, standing, type Member } from "../bot/crew";
+import { openQuestions, type Item } from "../bot/inbox";
+import { bots, profileOf, type Bot } from "../bot/store";
+import { nextWake } from "../bot/schedules";
+import { read, type Profile } from "../team";
+
+export const NAV = "buds";
+export const go = (path: string, title?: string, replace = false) => ui.navTo(NAV, path, { title, replace });
+
+/**
+ * A page's path for a phone or a desktop. The sidebar's rows are the
+ * page's sections, which a phone opens with nothing under them, so Back
+ * would leave Buds; a phone goes to the same page by another path, which
+ * isn't a section, and Team stays under it. A desktop goes by the row's
+ * own path, which it highlights.
+ */
+export const PHONE_PATHS: { [path: string]: string } = { bud: "b", inbox: "in", schedules: "sched", memory: "mem" };
+export const VIEW_OF: { [alias: string]: string } = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
+export function pathFor(view: string, id: string | undefined, compact: boolean): string {
+	const v = compact ? (PHONE_PATHS[view] ?? view) : view;
+	return id ? `${v}/${id}` : v;
+}
+/** Opens a Bud's page. */
+export const goBud = (id: string, name: string, compact: boolean, replace = false) => go(pathFor("bud", id, compact), name, replace);
+export const sid = (p: Profile) => String(p.id);
+export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
+
+// The project a window chose, and whether its own action is under way:
+// each window's own, so a project chosen on a desktop isn't the phone's.
+const chosen = ui.store({ project: "", pending: false }, { window: true });
+export const session = {
+	projects: [] as { id: string; name: string }[],
+	providers: [] as { id: string; name: string; model?: string }[],
+	get project() {
+		const id = chosen.project;
+		return this.projects.some((p) => p.id === id) ? id : this.projects[0]?.id || "";
+	},
+	set project(id: string) {
+		chosen.project = id;
+	},
+	get pending() {
+		return chosen.pending;
+	},
+	set pending(v: boolean) {
+		chosen.pending = v;
+	},
+};
+export async function refreshDirectory() {
+	const projects = await call("Projects", {}).catch(() => []);
+	const providers = await call("Agents", {}).catch(() => []);
+	session.projects = projects.filter((p) => !p.chats).map(({ id, name }) => ({ id, name }));
+	session.providers = providers.filter((p) => !p.off).map(({ id, name, model }) => ({ id, name, model }));
+	ui.update();
+}
+export const projectName = (id: string) => session.projects.find((p) => p.id === id)?.name ?? "";
+
+/** Runs a user's action once at a time in this window, saying what went wrong as a toast. */
+export async function run(fn: () => Promise<unknown>) {
+	if (session.pending) return;
+	session.pending = true;
+	ui.update();
+	try {
+		await fn();
+	} catch (e) {
+		ui.toast(e instanceof Error ? e.message : String(e));
+	} finally {
+		session.pending = false;
+		ui.update();
+	}
+}
+
+// How a Bud stands.
+
+export type Mood = "needs" | "working" | "resting" | "gone" | "new";
+
+/** What of a Bud needs the user: its open questions, and its threads waiting on them or failed. */
+export function needsOf(b: Bot): { questions: Item[]; threads: Member[] } {
+	const o = own.get(b.id);
+	const list = (crew.get(b.id) ?? []).filter(needsYou);
+	return { questions: openQuestions(b.id), threads: o && needsYou(o) ? [o, ...list] : list };
+}
+export const needCount = (b: Bot) => {
+	const n = needsOf(b);
+	return n.questions.length + n.threads.length;
+};
+
+export function moodOf(b: Bot | undefined): Mood {
+	if (!b) return "new";
+	if (needCount(b)) return "needs";
+	const o = own.get(b.id);
+	if (o === null) return "gone";
+	if (o && (o.status === "running" || o.status === "starting")) return "working";
+	if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
+	return "resting";
+}
+
+/** The character's pose for a mood: Buds' expressions (customize.tsx's states). */
+export const poseOf = (m: Mood) => (m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0);
+
+export const crewAtWork = (b: Bot) =>
+	(crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
+
+export function age(t: number) {
+	const mins = Math.floor((Date.now() - t) / 60000);
+	return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
+}
+
+export function wakeWords(d: Date) {
+	const now = new Date();
+	const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+	const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+	const same = d.toDateString() === now.toDateString();
+	const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
+	return `Wakes ${same ? "today" : tomorrow ? "tomorrow" : days[d.getDay()]} ${time}`;
+}
+
+/** What a Bud is up to, in a line, and its tone. */
+export function statusLine(b: Bot | undefined, p?: Profile): { text: string; tone: "amber" | "accent" | "muted" | "red" } {
+	if (!b) return { text: "Not started", tone: "muted" };
+	const n = needsOf(b);
+	if (n.questions.length) return { text: "Asks: " + n.questions[0]!.title, tone: "amber" };
+	if (n.threads.length) {
+		const m = n.threads[0]!;
+		const what = standing(m).label;
+		return { text: m.id === b.thread ? what : `${what} · ${m.title}`, tone: m.status === "error" ? "red" : "amber" };
+	}
+	const o = own.get(b.id);
+	if (o === null) return { text: "Its thread is gone", tone: "red" };
+	const working = crewAtWork(b);
+	if (working.length)
+		return { text: working.length === 1 ? working[0]!.title : `${working.length} crew at work · ${working[0]!.title}`, tone: "accent" };
+	if (o && (o.status === "running" || o.status === "starting")) return { text: "Thinking", tone: "accent" };
+	const wake = nextWake(b.id);
+	if (wake) return { text: wakeWords(wake), tone: "muted" };
+	void p;
+	return { text: "Resting", tone: "muted" };
+}
+
+// Pieces.
+
+export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+
+/** The Bud's character in its mood: animated where it's large, a still where it's small. */
+export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean }) {
+	const mood = props.mood ?? "resting";
+	const pose = poseOf(mood);
+	const dim = mood === "resting" || mood === "new";
+	return (
+		<ui.box style={{ width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }}>
+			{avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, undefined, false)}
+		</ui.box>
+	);
+}
+
+export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" | "red", icon?: IconName): Child {
+	const bg = tone === "amber" ? "amberSoft" : tone === "green" ? "greenSoft" : tone === "red" ? "redSoft" : "hover";
+	const fg = tone === "amber" ? "amber" : tone === "green" ? "green" : tone === "red" ? "red" : "text2";
+	return (
+		<ui.row
+			align="center"
+			gap="s1"
+			style={{ height: 22, paddingLeft: 8, paddingRight: 9, borderRadius: "full", backgroundColor: bg, flexShrink: 0 }}
+		>
+			{tone === "accent" ? (
+				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} />
+			) : icon ? (
+				<ui.icon icon={icon} size="sm" style={{ color: fg }} />
+			) : null}
+			<ui.text size="caption" weight={550} style={{ color: tone === "accent" ? "text" : fg, whiteSpace: "nowrap" }}>
+				{text}
+			</ui.text>
+		</ui.row>
+	);
+}
+
+export function moodPill(m: Mood): Child {
+	return m === "needs"
+		? pill("Needs you", "amber")
+		: m === "working"
+			? pill("Working", "accent")
+			: m === "gone"
+				? pill("Thread gone", "red")
+				: m === "new"
+					? pill("Not started", "muted", "play")
+					: pill("Resting", "muted", "moon");
+}
+
+/** A section's heading: its title in small, muted text, a count, and what sits at its end. */
+export function sectionHead(title: string, count?: number, end?: Child): Child {
+	return (
+		<ui.row align="center" gap="s2" style={{ minHeight: 24 }}>
+			<ui.text weight={600}>{title}</ui.text>
+			{count ? (
+				<ui.text tone="muted" size="small">
+					{String(count)}
+				</ui.text>
+			) : null}
+			<ui.spacer />
+			{end}
+		</ui.row>
+	);
+}
+
+/** The page's frame: a column that scrolls, centred to width on a desktop, the window's width on a phone. */
+export function page(content: Child, compact: boolean, width = 1040): Child {
+	return (
+		<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: compact ? "12 16 28" : "28 40 40" }}>
+			<ui.column style={{ width: "100%", maxWidth: width, gap: compact ? 20 : 28 }}>{content}</ui.column>
+		</ui.column>
+	);
+}
+
+export const card: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 10 };
+export const sunk: Style = { borderRadius: "card", backgroundColor: "hover", padding: 16, gap: 10 };
+
+/** The page's main action: Swarm's own primary button, its height and corners the theme's, as every other button beside it; full width where wide. */
+export function accentAction(label: string, onClick: () => unknown, disabled = false, icon?: IconName, wide = false): Child {
+	return (
+		<ui.button kind="primary" icon={icon} disabled={disabled} onClick={onClick} style={wide ? { width: "100%" } : undefined}>
+			{label}
+		</ui.button>
+	);
+}
+
+/** Opens a Bud's own thread: chatting with it. */
+export function openBud(b: Bot) {
+	ui.openThread(b.thread);
+}
+
+/** A Bud and its profile, together, sorted as the sidebar shows them: needs you, working, resting, not started. */
+export function roster(): { p: Profile; b?: Bot; mood: Mood }[] {
+	const rank: { [m in Mood]: number } = { needs: 0, working: 1, gone: 2, resting: 3, new: 4 };
+	return profilesWithBots()
+		.map(({ p, b }) => ({ p, b, mood: moodOf(b) }))
+		.sort((x, y) => rank[x.mood] - rank[y.mood] || x.p.name.localeCompare(y.p.name));
+}
+
+function profilesWithBots(): { p: Profile; b?: Bot }[] {
+	return read().profiles.map((p) => ({ p, b: bots.get(sid(p)) }));
+}

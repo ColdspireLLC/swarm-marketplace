@@ -41,6 +41,11 @@ function picture(p: Profile, mode: number, split: boolean | "motion" | "activity
 	}
 	return layers;
 }
+/** The character at rest as SVG layers of one frame, its body first: what portrait.ts draws as one picture. */
+export function layersOf(p: Profile): string[] {
+	const layers = picture(p, 0, true).map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))] as const);
+	return [...layers.filter(([part]) => part === "material"), ...layers.filter(([part]) => part !== "material")].map(([, svg]) => svg);
+}
 // Match the actual rendered geometry. A saved look can use the same
 // silhouette as a preset while changing its expression or accessories.
 const tiles = new Map((JSON.parse(presets) as Profile[]).map((p) => [p.shape, p]));
@@ -125,7 +130,8 @@ function cycle(rate: number, sample: (phase: number) => Pick<Style, "transform" 
 		easing: "linear",
 	};
 }
-export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0, studio?: { cycle: boolean; trigger: number }) {
+/** fit: a large one shrinks on a narrow window, for the studio; false keeps its size, for a page laid out for the phone. */
+export function avatar(p: Profile, size: number, mode = 0, motion = true, neighbor = 0, studio?: { cycle: boolean; trigger: number }, fit = true) {
 	if (!motion && !mode && size < 54) {
 		const src = portraitMark(p);
 		return (
@@ -168,8 +174,9 @@ export function avatar(p: Profile, size: number, mode = 0, motion = true, neighb
 	};
 
 	const narrow = size > 80 ? Math.round(size * 0.63) : size;
-	const media: Style["media"] =
-		size >= 245
+	const media: Style["media"] = !fit
+		? undefined
+		: size >= 245
 			? [
 					{ maxWidth: 920, style: { width: 210, height: 210 } },
 					{ maxWidth: 730, style: { width: 132, height: 132 } },
