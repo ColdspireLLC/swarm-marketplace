@@ -43,9 +43,9 @@ const lastOf = (fs: Forward[]): Delivery | undefined =>
 /** A forward's URL as the row has room for: its port and path, the computer being this one. */
 const shortUrl = (u: string) => u.replace(/^https?:\/\//, "").replace(/^(localhost|127\.0\.0\.1|\[::1\])/, "");
 
-/** The URL typed into a thread's details, before it forwards. */
-const typed = new Map<string, string>();
-const busy = new Set<string>();
+/** The URL typed into a thread's details, before it forwards, and the threads whose forward it's starting: each window's own (window), so what's typed on a desktop isn't on the phone. */
+const typed = ui.store(new Map<string, string>(), { window: true, shallow: true });
+const busy = ui.store(new Set<string>(), { window: true, shallow: true });
 
 async function start(thread: string, url: string) {
 	if (busy.has(thread)) return;
