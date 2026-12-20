@@ -7,7 +7,7 @@ import { lookKey, portraitPng } from "../portrait";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { crewAtWork, crewOpen, Face, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
-import { stateOf } from "../bot/doing";
+import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
 import { nextWake } from "../bot/schedules";
 
 /** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
@@ -34,22 +34,30 @@ function faceOf(b: Bot, then: () => void): Uint8Array | undefined {
 }
 
 /** What a Bud's doing, as its thread's header says it, and its dot's tone. */
-export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" } {
-	switch (mood) {
-		case "working": {
-			const open = crewOpen(b).length;
-			const left = crewAtWork(b).length;
-			return { text: open > 1 && left ? `Working · ${left} of ${open} left` : "Working", tone: "accent" };
-		}
-		case "needs": {
+export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
+	// In its state's words, as its face shows it (doing.ts).
+	const state = stateOf(b);
+	const open = crewOpen(b).length;
+	const left = crewAtWork(b).length;
+	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+	switch (state) {
+		case STATE.waiting: {
 			const n = needsOf(b);
 			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
 		}
-		case "gone":
-			return { text: "Its thread is gone", tone: "red" };
+		case STATE.error:
+			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
+		case STATE.done:
+			return { text: "Done" + crewLeft, tone: "green" };
+		case STATE.curious:
+			return { text: "Watching its crew" + crewLeft, tone: "accent" };
+		case STATE.idle:
+		case STATE.sleeping: {
+			const wake = nextWake(b.id);
+			return { text: STATE_NAMES[state]! + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
+		}
 	}
-	const wake = nextWake(b.id);
-	return { text: wake ? "Resting · " + wakeWords(wake).toLowerCase() : "Resting", tone: "muted" };
+	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
 /** What a Bud is about, after its name: its role, and where. */
