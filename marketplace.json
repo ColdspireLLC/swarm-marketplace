@@ -471,7 +471,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/buds",
-          "range": "^0.13.0",
+          "range": "^0.14.0",
           "tagPrefix": "buds/"
         }
       },
