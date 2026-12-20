@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Spring",
+    "look": {
+      "shape": 13,
+      "color": "#ffc4c9",
+      "eyes": 3,
+      "frames": 0,
+      "extra": 9,
+      "accent": "#fff6eb",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Summer",
+    "look": {
+      "shape": 15,
+      "color": "#3951b1",
+      "eyes": 0,
+      "frames": 3,
+      "extra": 7,
+      "accent": "#ff7057",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Autumn",
+    "look": {
+      "shape": 19,
+      "color": "#f96b25",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 3,
+      "accent": "#853321",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 2,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Winter",
+    "look": {
+      "shape": 18,
+      "color": "#d5894c",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 0,
+      "accent": "#282932",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 11,
+      "neckColor": "#008b82"
+    }
+  }
+]

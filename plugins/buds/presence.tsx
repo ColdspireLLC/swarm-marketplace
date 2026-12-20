@@ -19,6 +19,23 @@ class Surface {
 	controls(thread: string, team: Team) {
 		const project = this.project;
 		const bud = assigned(team, thread, project);
+		const start = async () => {
+			if (!bud || this.creating || this.thread !== thread) return;
+			const task = this.task;
+			this.creating = true;
+			this.note = "";
+			ui.update();
+			try {
+				const id = await launch(bud, project, task, { edits: editsAllowed(bud) });
+				if (thread === this.thread && this.task === task) this.task = "";
+				ui.openThread(id);
+			} catch (e) {
+				if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
+			} finally {
+				this.creating = false;
+				ui.update();
+			}
+		};
 		const partner = team.profiles.find((p) => p.id === bud?.partner);
 		const check = bud && routines().find((q) => q.bud === bud.id);
 
@@ -67,6 +84,10 @@ class Surface {
 						<ui.field
 							key={thread}
 							value={this.task}
+							onSubmit={(v) => {
+								this.task = v;
+								return start();
+							}}
 							placeholder={"New task for " + bud.name}
 							onChange={(v) => {
 								this.task = v;
@@ -95,27 +116,7 @@ class Surface {
 									ui.update();
 								}}
 							/>
-							<ui.button
-								kind="secondary"
-								icon="plus"
-								disabled={this.creating}
-								onClick={async () => {
-									if (this.creating || this.thread !== thread) return;
-									this.creating = true;
-									this.note = "";
-									ui.update();
-									try {
-										const id = await launch(bud, project, this.task, { edits: editsAllowed(bud) });
-										if (thread === this.thread) this.task = "";
-										ui.openThread(id);
-									} catch (e) {
-										if (this.thread === thread) this.note = e instanceof Error ? e.message : String(e);
-									} finally {
-										this.creating = false;
-										ui.update();
-									}
-								}}
-							>
+							<ui.button kind="secondary" icon="plus" disabled={this.creating} onClick={start}>
 								{this.creating ? "Starting…" : "Start thread" + (bud.model ? " · " + String(bud.model).slice(0, 18) : "")}
 							</ui.button>
 						</ui.row>
@@ -303,6 +304,12 @@ class Surface {
 		}
 		const t = read(),
 			p = assigned(t, thread, this.project) || t.profiles[0];
+		if (!p)
+			return (
+				<ui.button icon="plus" onClick={() => ui.navTo("buds", "add")}>
+					Create a Bud
+				</ui.button>
+			);
 		return (
 			<ui.column trackPointer={enhancedUI || undefined} align="center" gap="s2" padding="s3" style={{ minWidth: 180 }}>
 				<ui.pressable label={"Customize " + p.name} onClick={() => ui.navTo("buds", "bud/" + p.id)}>
@@ -350,8 +357,7 @@ export function presence() {
 			if (e.type === "project.removed") {
 				pruneNotes(read(), e.data.ID);
 				for (const item of history()) if (item.project === e.data.ID) forget(item.thread);
-				for (const p of read().profiles)
-					if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
+				for (const p of read().profiles) if (routines().some((r) => r.project === e.data.ID && r.bud === p.id)) routine(p, "", "");
 			}
 			if (e.type === "project.removed" && bound("project", e.data.ID)) bind("project", e.data.ID, "", read());
 			if (!e.thread) return;
@@ -372,8 +378,7 @@ export function presence() {
 				for (const surface of [side, panel]) surface.tool(e.thread, e.data.Item.id, "typing", "in_progress");
 			}
 			if (e.type === "item.done") {
-				for (const surface of [side, panel])
-					if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
+				for (const surface of [side, panel]) if (surface.kind === "typing") surface.tool(e.thread, e.data.ID, "typing", "completed");
 			}
 			const tool = e.type === "item.added" ? e.data.Item?.tool : e.type === "tool.updated" ? e.data.Call : undefined;
 			if (tool && job(e.thread)) {
