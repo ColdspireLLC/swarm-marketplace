@@ -17,6 +17,7 @@ import { openingPrompt, pending, reconsider } from "./context";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newKey, profileOf, remove, save, type Bot, type DriveFile } from "./store";
 import { profileFor, template } from "./templates";
 import { read, write, type Profile } from "../team";
+import rulesText from "../rules.txt";
 
 export class BotError extends Error {
 	constructor(
@@ -330,6 +331,37 @@ export async function setProfile(b: Bot, p: { name?: string; role?: string }, wh
 	const next = { ...b, name, role, updated: Date.now() };
 	save(next);
 	if (name !== b.name && b.thread) await call("Rename", { thread: b.thread, text: name }).catch(() => {});
+	return next;
+}
+
+/** How a Bud sounds and moves, as its Settings set it: its profile's, the user's alone. */
+export type Persona = { temper?: string; tone?: string; instructions?: string; speed?: number; celebrate?: boolean; sound?: boolean; tracking?: boolean };
+
+const rulesSpec = JSON.parse(rulesText) as { choices: Record<string, string[]>; text: Record<string, number>; numbers: Record<string, number[]> };
+
+/** Changes how the Bud of profile id sounds and moves, each value checked as the studio checks it. */
+export function setPersona(id: string, patch: Persona, who: Who) {
+	userOnly(who, "change how a Bud sounds and moves");
+	const t = read();
+	const p = t.profiles.find((q) => String(q.id) === id);
+	if (!p) throw new BotError("That Bud is gone.", "not_found");
+	const next: Profile = { ...p };
+	for (const k of ["temper", "tone"] as const)
+		if (patch[k] !== undefined) {
+			if (!rulesSpec.choices[k]?.includes(patch[k]!)) throw new BotError(`No ${k} ${patch[k]}.`);
+			next[k] = patch[k];
+		}
+	if (patch.instructions !== undefined) {
+		const max = rulesSpec.text.instructions ?? 2000;
+		if (patch.instructions.length > max) throw new BotError(`Say how it talks in ${max} characters at most.`);
+		next.instructions = patch.instructions.trim();
+	}
+	if (patch.speed !== undefined) {
+		const [lo, hi] = rulesSpec.numbers.speed ?? [0.25, 2];
+		next.speed = Math.min(hi!, Math.max(lo!, patch.speed));
+	}
+	for (const k of ["celebrate", "sound", "tracking"] as const) if (patch[k] !== undefined) next[k] = !!patch[k];
+	write({ revision: t.revision, profiles: t.profiles.map((q) => (String(q.id) === id ? next : q)) });
 	return next;
 }
 

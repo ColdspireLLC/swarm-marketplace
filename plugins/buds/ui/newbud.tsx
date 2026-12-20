@@ -5,11 +5,12 @@
 // form, with Create at the bottom.
 import { ui, type Child } from "swarm";
 import presets from "../presets.txt";
-import { APPROVAL_NAMES, APPROVALS, checkName, make, promote, USER } from "../bot/bots";
+import { checkName, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
+import { openLookDraft } from "../customize";
 import type { Profile } from "../team";
 import { accentAction, card, go, goBud, line, projectOptions, run, session, type Mood } from "./parts";
 
@@ -31,7 +32,11 @@ type Form = {
 	webhook: boolean;
 	wake: boolean;
 	provider: string;
+	model: string;
+	effort: string;
 	approval: string;
+	/** Its look as the studio made it, over the persona's or the shuffled one; null until then. */
+	custom: Profile | null;
 };
 const draft = ui.store<Form>(
 	{
@@ -47,7 +52,10 @@ const draft = ui.store<Form>(
 		webhook: false,
 		wake: false,
 		provider: "",
+		model: "",
+		effort: "",
 		approval: "ask",
+		custom: null,
 	},
 	{ window: true },
 );
@@ -70,7 +78,10 @@ function formOf(key: string, start: string): Form {
 		webhook: false,
 		wake: false,
 		provider: "",
+		model: "",
+		effort: "",
 		approval: "ask",
+		custom: null,
 		...persona(start),
 	};
 }
@@ -84,11 +95,12 @@ function edit(f: Form, patch: Partial<Form>) {
 function profile(f: Form): Profile {
 	const t = template(f.template);
 	const base = profileFor(f.name || t?.name || "Bud", f.role, t);
+	if (f.custom) return { ...f.custom, name: base.name, role: base.role };
 	return f.look >= 0 ? { ...base, ...LOOKS[f.look]! } : base;
 }
 
 const MOODS: [Mood | "done", string][] = [
-	["resting", "Resting"],
+	["resting", "Sleeping"],
 	["working", "Working"],
 	["needs", "Needs you"],
 	["done", "Done"],
@@ -143,10 +155,17 @@ function stage(f: Form, compact: boolean): Child {
 					onClick={() => {
 						let next = Math.floor(Math.random() * LOOKS.length);
 						if (next === f.look) next = (next + 1) % LOOKS.length;
-						edit(f, { look: next });
+						edit(f, { look: next, custom: null });
 					}}
 				>
 					{compact ? "" : "Shuffle"}
+				</ui.button>
+				<ui.button
+					kind="secondary"
+					icon="color-palette"
+					onClick={() => openLookDraft(profile(f), f.name || "Your Bud", f.role, (look) => edit(f, { custom: look }))}
+				>
+					{compact ? "Customize" : "Customize look"}
 				</ui.button>
 			</ui.row>
 		</ui.column>
@@ -189,7 +208,7 @@ function personas(f: Form, compact: boolean): Child {
 							role="radio"
 							checked={on}
 							onClick={() =>
-								edit(f, { ...persona(x.id), look: x.id === "own" ? Math.floor(Math.random() * LOOKS.length) : persona(x.id).look })
+								edit(f, { ...persona(x.id), look: x.id === "own" ? Math.floor(Math.random() * LOOKS.length) : persona(x.id).look, custom: null })
 							}
 							style={{
 								flexDirection: "column",
@@ -254,6 +273,8 @@ function create(f: Form, thread: string, compact: boolean) {
 			template: template(f.template)?.id,
 			profile: profile(f),
 			provider: f.provider || undefined,
+			model: f.model || undefined,
+			effort: f.effort || undefined,
 			approval: f.approval,
 			webhook: f.webhook,
 			outside: f.outside,
@@ -295,22 +316,6 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	);
 	const footer = (
 		<ui.row gap="s2" align="center" wrap style={{ borderTop: compact ? undefined : "1px solid divider", paddingTop: compact ? 0 : 16 }}>
-			{thread ? null : (
-				<>
-					<ui.select
-						label="Agent"
-						value={f.provider}
-						options={[{ value: "", label: "Default agent" }, ...session.providers.map((v) => ({ value: v.id, label: v.name }))]}
-						onChange={(v) => set({ provider: v })}
-					/>
-					<ui.select
-						label="What it may do"
-						value={f.approval}
-						options={APPROVALS.filter((a) => a !== "all").map((a) => ({ value: a, label: APPROVAL_NAMES[a]! }))}
-						onChange={(v) => set({ approval: v })}
-					/>
-				</>
-			)}
 			<ui.spacer />
 			{compact ? null : (
 				<>
@@ -374,6 +379,25 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 				/>
 			</ui.column>
 
+			{thread ? null : (
+				<ui.column gap="s2">
+					<ui.row gap="s2" align="center">
+						<ui.text weight={550}>Works as</ui.text>
+						<ui.text size="small" tone="muted">
+							its agent, and what it may do without asking
+						</ui.text>
+					</ui.row>
+					<ui.row gap="s2" align="center" wrap>
+						<ui.agentPicker
+							provider={f.provider}
+							value={f.model}
+							effort={f.effort}
+							onChange={(v) => set({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })}
+						/>
+						<ui.modePicker provider={f.provider} value={f.approval} onChange={(v) => set({ approval: v })} />
+					</ui.row>
+				</ui.column>
+			)}
 			<ui.column gap="s2">
 				<ui.row gap="s2" align="center">
 					<ui.text weight={550}>Ways in</ui.text>
@@ -394,7 +418,6 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					{way("Webhook", "POST to it from this computer", f.webhook, (v) => set({ webhook: v }), compact)}
 				</ui.box>
 			</ui.column>
-			{compact ? footer : null}
 		</ui.column>
 	);
 	if (compact)

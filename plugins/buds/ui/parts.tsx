@@ -128,10 +128,11 @@ export function wakeWords(d: Date) {
 }
 
 /** What a Bud is up to, in a line, and its tone. */
-export function statusLine(b: Bot | undefined, p?: Profile): { text: string; tone: "amber" | "accent" | "muted" | "red" } {
+export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { text: string; tone: "amber" | "accent" | "muted" | "red" } {
 	if (!b) return { text: "Not started", tone: "muted" };
 	const n = needsOf(b);
-	if (n.questions.length) return { text: "Asks: " + n.questions[0]!.title, tone: "amber" };
+	// What it asks, unless the page shows the question itself (asked false): then once is enough.
+	if (n.questions.length) return { text: asked ? "Asks: " + n.questions[0]!.title : "Waiting on your answer", tone: "amber" };
 	if (n.threads.length) {
 		const m = n.threads[0]!;
 		const what = standing(m).label;
@@ -327,16 +328,20 @@ export function settingRow(o: {
 	value?: string;
 	below?: boolean;
 	icon?: IconName;
+	/** A picture at its start, in the icon's place: its face. */
+	lead?: Child;
 	tone?: "red" | "accent";
 	chevron?: boolean;
-	onClick: () => unknown;
+	/** A switch at its end, in the chevron's place, which a tap on the row flips. */
+	toggle?: { on: boolean; set: (on: boolean) => unknown };
+	onClick?: () => unknown;
 	compact: boolean;
 }): Child {
 	const color = o.tone === "red" ? "red" : o.tone === "accent" ? "accent" : "text";
 	return (
 		<ui.pressable
 			label={o.value && !o.below ? `${o.label}: ${o.value}` : o.label}
-			onClick={o.onClick}
+			onClick={o.toggle ? () => o.toggle!.set(!o.toggle!.on) : o.onClick}
 			style={{
 				flexDirection: "row",
 				alignItems: "center",
@@ -347,7 +352,7 @@ export function settingRow(o: {
 				active: { backgroundColor: "press" },
 			}}
 		>
-			{o.icon ? <ui.icon icon={o.icon} tone={o.tone ?? "muted"} /> : null}
+			{o.lead ?? (o.icon ? <ui.icon icon={o.icon} tone={o.tone ?? "muted"} /> : null)}
 			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
 				<ui.text weight={o.tone ? 550 : 450} style={{ color, fontSize: o.compact ? 16 : undefined }}>
 					{o.label}
@@ -363,7 +368,49 @@ export function settingRow(o: {
 					{o.value}
 				</ui.text>
 			) : null}
-			{o.chevron === false ? null : <ui.icon icon="chevron-right" tone="muted" />}
+			{o.toggle ? (
+				<ui.toggle tooltip={o.label} checked={o.toggle.on} onChange={(v) => o.toggle!.set(v)} />
+			) : o.chevron === false ? null : (
+				<ui.icon icon="chevron-right" tone="muted" />
+			)}
 		</ui.pressable>
+	);
+}
+
+/**
+ * A row of a group whose value is one of a few: what it's set to at its
+ * end, and Swarm's own menu of the rest from a tap anywhere on it (a sheet
+ * on a phone), the one chosen checked.
+ */
+export function choiceRow(o: { label: string; value: string; options: { value: string; label: string }[]; set: (v: string) => unknown; compact: boolean }): Child {
+	const shown = o.options.find((x) => x.value === o.value)?.label ?? o.value;
+	return (
+		<ui.menu
+			label={`${o.label}: ${shown}`}
+			kind="ghost"
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				justifyContent: "flex-start",
+				gap: 12,
+				width: "100%",
+				minHeight: o.compact ? 50 : 44,
+				padding: "0 16",
+				borderRadius: 0,
+				hover: { backgroundColor: "press" },
+				active: { backgroundColor: "press" },
+			}}
+		>
+			<ui.text weight={450} style={{ flex: 1, color: "text", fontSize: o.compact ? 16 : undefined, textAlign: "left" }}>
+				{o.label}
+			</ui.text>
+			<ui.text tone="muted" style={{ ...line, fontSize: o.compact ? 16 : undefined }}>
+				{shown}
+			</ui.text>
+			<ui.icon icon="chevron-down" tone="muted" />
+			{o.options.map((x) => (
+				<ui.item key={x.value} label={x.label} checked={x.value === o.value} onClick={() => o.set(x.value)} />
+			))}
+		</ui.menu>
 	);
 }
