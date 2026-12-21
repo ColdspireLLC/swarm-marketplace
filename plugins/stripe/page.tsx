@@ -26,7 +26,6 @@ import {
 	listOf,
 	looking,
 	mode,
-	navItems,
 	overviewOf,
 	PAGE,
 	readAttention,
@@ -284,29 +283,6 @@ function recentPayments(charges: api.Charge[], base: string, open: string): Chil
 	);
 }
 
-/** A phone's way to the other views, which a desktop's sidebar lists: a row each, as a phone's settings are. */
-function browse(): Child {
-	return (
-		<ui.box style={{ gap: 6 }}>
-			{sectionHead("Browse")}
-			{list(
-				navItems()
-					.filter((it) => it.id !== "home")
-					.map((it) =>
-						objRow({
-							key: it.id,
-							icon: it.icon,
-							title: it.title,
-							label: it.title,
-							onClick: () => ui.navTo(PAGE, it.path, { title: it.title }),
-							end: [...(it.badge ? [<ui.text key="b" style={{ ...faint, color: "red" }}>{it.badge}</ui.text>] : []), <ui.icon key="c" icon="chevron-right" style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} />],
-						}),
-					),
-			)}
-		</ui.box>
-	);
-}
-
 /** The range the figures are of: 7 days to 12 months. */
 const range = (): Child =>
 	tabs("range", "Range", looking.range, m.RANGES, (v) => {
@@ -340,7 +316,6 @@ function home(base: string, open: string): Child {
 			{o.err && !o.value ? problem(o.err) : null}
 			{o.value ? figures(o.value, base, open) : o.err ? null : homeBones()}
 			{o.value && o.err ? problem(o.err) : null}
-			{phone.on ? browse() : null}
 		</ui.box>
 	);
 }

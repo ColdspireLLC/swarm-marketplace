@@ -83132,7 +83132,7 @@ function FluxPage({ path, slot, item, section, image }) {
   const switcher = !unset || hub.connected().length > 1;
   if (slot === "side") return switcher ? /* @__PURE__ */ jsx11(WorkspaceSwitcher, {}) : null;
   if (slot === "head") {
-    if (unset || cantLoad) return phone ? switcher ? /* @__PURE__ */ jsx11(PhoneBarEnd, {}) : null : /* @__PURE__ */ jsx11(HeadTitle, {});
+    if (unset || cantLoad) return phone ? null : /* @__PURE__ */ jsx11(HeadTitle, {});
     if (route.kind === "issue") return /* @__PURE__ */ jsx11(IssueHead, { flux: flux2, issueKey: route.key });
     const project = projectAt(flux2, route.project);
     if (phone) return /* @__PURE__ */ jsx11(PhoneBarEnd, { onCreate: () => openCreate(flux2, project?.id) });
@@ -83293,10 +83293,7 @@ function ProjectPicker({ flux: flux2, project, style }) {
 }
 var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" };
 function PhoneBarEnd({ onCreate }) {
-  return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }, children: [
-    /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
-    onCreate ? /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", onClick: onCreate, style: { ...phoneIcon, color: "text" }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 20, height: 20, color: "currentColor" } }) }) : null
-  ] });
+  return /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", onClick: onCreate, style: { ...phoneIcon, color: "text" }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 20, height: 20, color: "currentColor" } }) });
 }
 function PhoneToolbar({ flux: flux2, project, options }) {
   const shell = { flexShrink: 0, height: TAP + 8, flexDirection: "row", gap: 4, alignItems: "center", paddingLeft: SIDE - 8, paddingRight: SIDE - 4 };
@@ -84757,15 +84754,6 @@ function WorkspaceSwitcher() {
     /* @__PURE__ */ jsx11(ui16.text, { style: { fontSize: "body", minWidth: 0, color: "currentColor" }, maxLines: 1, children: name }),
     ready ? null : /* @__PURE__ */ jsx11(ui16.box, { style: { width: 6, height: 6, flexShrink: 0, borderRadius: "full", backgroundColor: "amber" } }),
     /* @__PURE__ */ jsx11(ui16.icon, { icon: "chevron-down", style: { width: 12, height: 12, flexShrink: 0, color: "text3" } }),
-    workspaceItems(active)
-  ] });
-}
-function PhoneWorkspace() {
-  const active = hub.active;
-  const { ready, label } = workspaceNamed(active);
-  return /* @__PURE__ */ jsxs10(ui16.menu, { label, style: { ...phoneIcon, position: "relative", backgroundColor: "transparent", checked: { backgroundColor: "press" } }, children: [
-    /* @__PURE__ */ jsx11(WorkspaceMark, { flux: active, size: 24 }),
-    ready ? null : /* @__PURE__ */ jsx11(ui16.box, { style: { position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: "full", backgroundColor: "amber" } }),
     workspaceItems(active)
   ] });
 }
