@@ -35,10 +35,24 @@ function read(key: string, fn: () => Promise<{ draft?: db.Draft | null; post?: d
 export const forgetCards = () => cache.clear();
 
 const shell = (label: string, onClick: (() => unknown) | undefined, inner: Child[]): Child => (
-	<ui.pressable label={label} onClick={onClick} style={{ gap: 10, padding: "s5 s5", borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", hover: { backgroundColor: "color-mix(in srgb, text 3%, raised)" }, transition: { duration: 120, colors: true }, maxWidth: 560 }}>
+	<ui.pressable label={label} onClick={onClick} style={{ flexDirection: "column", alignItems: "stretch", width: "100%", gap: 10, padding: "s5 s5", borderRadius: "card", backgroundColor: "raised", boxShadow: "0 0 0 1px edge", hover: { backgroundColor: "color-mix(in srgb, text 3%, raised)" }, transition: { duration: 120, colors: true }, maxWidth: 560 }}>
 		{inner}
 	</ui.pressable>
 );
+
+/** What a reply or a quote answers, a line over it: its author and the start of its text, where a sweep kept it. */
+function replying(d: db.Draft): Child {
+	const to = d.replyTo || d.quoteOf;
+	if (!to) return null;
+	const s = read(`p:${to}`, async () => ({ post: await db.postById(to) }));
+	const p = s.post;
+	return (
+		<ui.box key="to" style={{ flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0 }}>
+			<ui.icon icon={d.kind === "quote" ? "quote" : "message"} style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
+			<ui.text style={{ ...faint, ...line }}>{p ? `${d.kind === "quote" ? "Quoting" : "Replying to"} @${p.handle}: ${p.text.replace(/\s+/g, " ")}` : d.kind === "quote" ? "Quoting a post" : "Replying to a post"}</ui.text>
+		</ui.box>
+	);
+}
 
 function draftCard(id: string): Child {
 	const live = data.drafts.find((d) => d.id === id) ?? data.posted.find((d) => d.id === id);
@@ -52,6 +66,7 @@ function draftCard(id: string): Child {
 			<ui.text style={{ fontWeight: 500, ...line, flex: 1 }}>{d.title}</ui.text>
 			{draftBadge(d)}
 		</ui.box>,
+		replying(d),
 		<ui.box key="b" style={{ flexDirection: "row", gap: 10 }}>
 			{mark(d.account, 22)}
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 4 }}>
@@ -60,8 +75,8 @@ function draftCard(id: string): Child {
 			</ui.box>
 		</ui.box>,
 		canPost(d) && d.status !== "posting" ? (
-			<ui.box key="a" style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-				<ui.button kind="primary" size="sm" icon="share" href={intentUrl(d)} onClick={() => void opened(d)}>{d.parts.length > 1 ? "Post thread" : `Post as @${d.account}`}</ui.button>
+			<ui.box key="a" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+				<ui.button kind="primary" size="sm" icon="share" href={intentUrl(d)} onClick={() => void opened(d)}>{d.parts.length > 1 ? "Post thread" : "Post"}</ui.button>
 				<ui.button kind="secondary" size="sm" onClick={open}>Edit</ui.button>
 			</ui.box>
 		) : null,

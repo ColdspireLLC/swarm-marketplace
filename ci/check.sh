@@ -31,6 +31,10 @@ here=https://github.com/ColdspireLLC/swarm-marketplace.git
 	[ -n "$("$JQ" -r '.source.git.range // empty' <<<"$p")" ] || { echo "$id: give its source a range, so updates follow its tags"; exit 1; }
 done
 
+# Each entry offers its plugin as it is here: a merge that takes an older
+# catalog can't leave a range behind its release unseen.
+go run ./ci/ranges/main.go
+
 # What users install is a clone of a tag, which has only what's committed:
 # a file signed but not committed (one git ignores, as plugin.schema.json)
 # fails the install (SWARM-488). So each plugin installs here as Swarm

@@ -61,7 +61,11 @@ export function parsePath(path: string): { view: View; base: string; open: strin
 }
 
 const join = (base: string, open: string) => (open ? (base ? `${base}/r/${open}` : `r/${open}`) : base);
-const openIn = (base: string, uuid: string) => ui.navTo(PAGE, join(base, uuid));
+/** Opens a resource over the view at base, named in a phone's bar; or closes it, with uuid "". */
+const openIn = (base: string, uuid: string) => {
+	const r = uuid ? resource(uuid) : undefined;
+	ui.navTo(PAGE, join(base, uuid), r ? { title: api.displayName(r) } : undefined);
+};
 
 // ---- Rows ----
 
@@ -715,7 +719,8 @@ function resourcePane(r: Resource | undefined, uuid: string, base: string): Chil
 	const c = conn();
 	const head = (
 		<ui.box dragWindow style={top}>
-			<ui.iconButton icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />
+			{/* A phone's bar has Back, which closes it. */}
+			{phone.on ? null : <ui.iconButton icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />}
 			<ui.spacer />
 			{r && c ? <ui.iconButton icon="external" label="Open in Coolify" href={api.dashboardUrl(c, r, placeOf(r))} /> : null}
 		</ui.box>

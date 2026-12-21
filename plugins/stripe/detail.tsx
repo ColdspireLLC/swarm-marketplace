@@ -460,7 +460,8 @@ function body(kind: api.Kind, obj: any, o: Opened, p: Pane, base: string): Child
 
 export function renderDetail(id: string, base: string): Child {
 	const kind = api.kindOf(id);
-	const close = <ui.iconButton key="close" icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />;
+	// A phone's bar has Back, which closes it.
+	const close = phone.on ? null : <ui.iconButton key="close" icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />;
 	if (!kind)
 		return (
 			<ui.box style={{ flexGrow: 1 }}>

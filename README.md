@@ -84,3 +84,12 @@ five minutes: a change reaches Swarms within that, as they read it again.
    find the update (`swarm plugin outdated`, or the plugin's page).
 
 A tag is never moved: Swarm refuses a tag that points at a new commit.
+
+The range is what every Swarm is offered; `engines.swarm` in a release's
+`plugin.json` says which Swarms take it, and a Swarm takes the newest
+release in the range it fits. So when a Swarm changes what a plugin
+relies on, the release built for it says `"swarm": ">=0.12.0"`, and the
+range spans both it and the last release for the Swarm before, as
+Buds' `>=0.18.2 <0.20.0` does: 0.11 takes 0.18.2 (`<0.12.0`), 0.12 takes 0.19. Tag
+the new release before that Swarm goes out, or it's offered the old
+one. `ci/check.sh` holds each range to its plugin's version here.
