@@ -366,8 +366,9 @@ export function registerThread() {
 		},
 
 		// Open, below the row: its crew and rules, as its panel has them; a phone, which has no side panels, sees them here.
+		// A Bud's own thread's row (its crew at work) opens on its crew too, not on nothing.
 		details: ({ thread, args }) => {
-			const b = bossOf(thread);
+			const b = botOfThread(thread) ?? bossOf(thread);
 			return b ? details(b, args?.compact === "1") : null;
 		},
 		action: ({ thread }) => {
