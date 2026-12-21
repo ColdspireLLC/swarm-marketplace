@@ -6,7 +6,7 @@
 	"author": "Coldspire",
 	"icon": "icon.svg",
 	"engines": {
-		"swarm": ">=0.11.0 <0.12.0"
+		"swarm": ">=0.12.0"
 	},
 	"description": "Animated agents you name and keep: each Bud owns an area of your work, runs threads of its own (its crew) for the work, remembers how you want things done, and asks you when it needs a call. Chat with one, @-mention it from any thread or from Flux and Ember, wake it on a schedule or from a webhook.",
 	"adds": [
