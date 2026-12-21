@@ -233,7 +233,7 @@ test("who may do what, and the webhook", async (t) => {
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
 	await w.click("Edit");
-	await w.see("A webhook needs Buds' Receive HTTP requests permission: grant it in Plugins, Buds, Permissions…");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission: grant it in Plugins, Buds, Permissions");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission");
 	await w.screenshot("buds-without-http", { delay: 600 });
 	await t.grant("http", "mentions");

@@ -8,7 +8,7 @@ import presets from "../presets.txt";
 import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
-import { granted, needs } from "../bot/grants";
+import { granted } from "../bot/grants";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
 import { openLookDraft } from "../customize";
@@ -438,9 +438,8 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 				>
 					{way(
 						"Mentions",
-						granted.mentions
-							? `@${f.name || "name"} in threads, Flux and Ember`
-							: `@${f.name || "name"} in Flux and Ember. ${needs("mentions", "In threads, it")}`,
+						// In threads it needs mentions granted, which its page says once it's made.
+						granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
 						f.outside,
 						(v) => set({ outside: v }),
 						compact,
@@ -448,7 +447,7 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					{way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact)}
 					{way(
 						"Webhook",
-						granted.http ? "POST to it from this computer" : needs("http", "It"),
+						granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
 						f.webhook && granted.http,
 						(v) => set({ webhook: v }),
 						compact,

@@ -57,7 +57,7 @@ const mcp = { state: "" as string, checking: false, busy: false, err: "" };
 
 /** Whether Coolify was granted HTTP as it started: the agents reach Coolify's server through its route. Swarm starts it again as HTTP is granted or taken back. */
 let routed = true;
-const NEEDS_HTTP = "The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions…";
+const NEEDS_HTTP = "The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions.";
 
 /** Registers the agents' route, as Coolify starts; refused, the rest of Coolify runs on. */
 export function routeMcp(register: () => void) {

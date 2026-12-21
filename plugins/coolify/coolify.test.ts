@@ -268,7 +268,7 @@ test("the agents' MCP requests need the plugin's key, and reach Coolify with its
 	await t.revoke("http");
 	const w = await t.window();
 	await w.settings("Coolify");
-	await w.see("The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions…");
+	await w.see("The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions");
 	await w.screenshot("coolify-without-http");
 	await t.grant("http");
 	expect((await t.http("POST", "/mcp", { headers: { "content-type": "application/json", authorization: "Bearer k1" }, body })).status).toBe(200);
