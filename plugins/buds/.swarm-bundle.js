@@ -1319,6 +1319,12 @@ var book = {
     { key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 }
   ]
 };
+function faceLayout(p) {
+  const i = p.shape;
+  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -27 : i === 15 ? -12 : i >= 12 ? -9 : -7;
+  const distance = p.frames ? 33 : i === 14 ? 37 : i >= 15 ? 31 : p.eyes === 4 ? 19 : 26;
+  return { rise, distance, eyeY: i === 14 && !p.frames ? -14 : 0 };
+}
 function naturalMouth(p) {
   return (!p.mouth || p.mouth === "Natural") && p.shape !== 15 && p.shape !== 20;
 }
@@ -1474,8 +1480,7 @@ function painter() {
     "",
     "M-77 -58 Q-73 -74 -54 -78L20 -93 Q40 -97 53 -81 L90 -33 Q99 -22 94 -4 L76 61Q72 75 54 78L-19 93Q-39 98 -52 82L-90 38Q-102 24 -97 7Z",
     "M-80 -25 L-24 -84 Q0 -108 24 -84 L80 -25 Q105 0 80 25L24 84Q0 108 -24 84L-80 25Q-105 0 -80 -25Z",
-    "M-21 -79 Q0 -120 21 -79 L37 -47 L76 -41 Q118 -36 87 -5 L58 21 L65 62 Q71 103 30 82 L0 66 L-30 82 Q-71 103 -65 62 L-58 21 L-87 -5 Q-118 -36 -76 -41 L-37 -47Z",
-    "M-85 -11Q-86 -117 -59 -91L-26 -65Q0 -70 26 -65L59 -91Q86 -117 85 -11 C115 102 -115 102 -85 -11Z"
+    "M-21 -79 Q0 -120 21 -79 L37 -47 L76 -41 Q118 -36 87 -5 L58 21 L65 62 Q71 103 30 82 L0 66 L-30 82 Q-71 103 -65 62 L-58 21 L-87 -5 Q-118 -36 -76 -41 L-37 -47Z"
   ];
   function silhouette(i, color) {
     if (i === 0) oval2(0, 0, 94, 94, color);
@@ -1487,12 +1492,15 @@ function painter() {
         const a = j * tau / n - 0.5 * PI, r = n === 7 ? 60 : 72;
         oval2(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
       }
-    } else if (i < 13) path2(paths[i], color);
+    } else if (i < 12) path2(paths[i], color);
     else if (i === 15) path2(penguin.body, color);
-    else if (i === 18) oval2(0, 0, 81, 77, color);
-    else if (i === 20) oval2(0, 0, 89, 90, color);
-    else if (i === 21) oval2(0, 0, 96, 79, color);
-    else box(0, 0, 178, 145, 71, color);
+    else if (i === 18) path2("M0 -77C55 -77 82 -39 82 7Q82 79 0 79Q-82 79 -82 7C-82 -39 -55 -77 0 -77Z", color);
+    else if (i === 20) path2("M0 -91C59 -91 86 -50 86 6C86 68 54 87 0 87C-54 87 -86 68 -86 6C-86 -50 -59 -91 0 -91Z", color);
+    else if (i === 21) path2("M0 -78C54 -78 96 -43 96 14C96 61 59 80 0 80C-59 80 -96 61 -96 14C-96 -43 -54 -78 0 -78Z", color);
+    else if (i === 14) path2("M0 -63C54 -63 90 -37 90 11C90 53 58 71 0 71C-58 71 -90 53 -90 11C-90 -37 -54 -63 0 -63Z", color);
+    else if ([12, 19, 22, 23].includes(i))
+      path2("M0 -72C54 -72 77 -44 85 -11C97 37 67 75 0 75C-67 75 -97 37 -85 -11C-77 -44 -54 -72 0 -72Z", color);
+    else path2("M0 -77C52 -77 88 -42 88 11C88 55 58 78 0 78C-58 78 -88 55 -88 11C-88 -42 -52 -77 0 -77Z", color);
   }
   function rgb(color) {
     let n = parseInt(color.slice(1), 16);
@@ -1502,15 +1510,19 @@ function painter() {
     return "rgb(" + rgb(color).map((q) => round(k < 0 ? q * (1 + k) : q + (255 - q) * k)).join(",") + ")";
   }
   const bibs = {
+    13: "M-55 100C-55 4 55 4 55 100Z",
+    14: "M-72 102C-72 -7 72 -7 72 102Z",
     15: penguin.bib,
+    17: "M-49 104C-45 11 45 11 49 104Z",
+    21: "M-72 100C-65 2 65 2 72 100Z",
     19: "M-120 -11H-88C-49 -11 -31 12 0 12S49 -11 88 -11H120V112H-120Z",
     22: "M-120 15H-88Q-66 13 -61 -4C-53 -31 -19 -57 -11 -22Q-6 16 0 16Q6 16 11 -22C19 -57 53 -31 61 -4Q66 13 88 15H120V112H-120Z",
-    23: "M46 -12Q65 -22 89 -12Q94 13 55 28Q35 10 46 -12ZM-46 -12Q-65 -22 -89 -12Q-94 13 -55 28Q-35 10 -46 -12Z"
+    23: "M41 -1Q73 -29 99 -6L91 24Q53 40 41 -1ZM-41 -1Q-73 -29 -99 -6L-91 24Q-53 40 -41 -1Z"
   };
   function fabric(i, color, p) {
     silhouette(i, color);
     const bib = !c.rig && bibs[i];
-    if (!bib && i !== 12 && (!p.pattern || p.pattern === "Solid")) return;
+    if (!bib && (!p.pattern || p.pattern === "Solid")) return;
     c.save();
     const start2 = c.out.length;
     silhouette(i, "white");
@@ -1523,15 +1535,12 @@ function painter() {
     }
     if (p.pattern === "Stripes") for (let x = -64; x <= 64; x += 32) oval2(x, -82, 9, 39, coat);
     if (p.pattern === "Speckles") {
-      for (let x = -80; x <= 80; x += 32) for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) oval2(x, y, 5, 5, coat);
+      let dots = "";
+      for (let x = -80; x <= 80; x += 32)
+        for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) dots += "M" + (x - 5) + " " + y + "a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z";
+      path2(dots, coat);
     }
     if (bib) path2(bib, i === 15 ? "#fff6de" : "#fff5df");
-    if (i === 12)
-      for (const side of [-1, 1])
-        local(0, 0, 0, side, 1, () => {
-          path2("M46 -66L69 -87Q74 -88 72 -51Z", "#d76753");
-          path2("M74 -6L56 -1L73 5M70 12L57 16L68 20", "#50241055");
-        });
     c.restore();
   }
   function plush(x, y, w, h, color, a = 0) {
@@ -1540,10 +1549,29 @@ function painter() {
   function star(x, y, r, color) {
     local(x, y, 0, r, r, () => path2("M0 -1Q.21 -.2 1 0Q.2 .22 0 1Q-.21 .2 -1 0Q-.2 -.21 0 -1", color));
   }
+  function naturalTail(i, b) {
+    if (i === 12) {
+      path2("M57 46Q118 55 109 -18", b, 22);
+      path2("M110 -8L109 -18", ivory, 22);
+    } else if (i === 23) {
+      path2("M51 28C92 46 97 14 83 -22C73 -47 109 -59 118 -33C141 35 111 87 51 65Z", b);
+      path2("M86 -13Q104 -11 121 -23Q124 -13 125 -4Q107 6 89 4Z", "#713238");
+      path2("M88 16Q104 26 125 21Q123 33 117 42Q95 42 79 28Z", "#713238");
+      path2("M66 32Q65 54 81 69Q68 70 55 66L55 30Z", "#713238");
+    } else {
+      path2("M44 50C76 28 65 1 95 -16Q110 -25 114 -41C135 20 112 88 44 50Z", b);
+      path2("M85 -7Q89 -12 95 -16Q110 -25 114 -41Q123 -15 121 10L112 2L105 10L101 -3L92 3Z", ivory);
+    }
+  }
   function tail(p) {
     const i = p.shape, kind = p.tail || "Natural";
     if (kind === "None" || kind === "Natural" && ![12, 19, 22, 23].includes(i)) return;
-    const fluffy = kind === "Brush" || kind === "Natural" && i !== 12;
+    if (kind === "Natural") {
+      if (c.rig) c.layer("brush");
+      naturalTail(i, p.color);
+      return;
+    }
+    const fluffy = kind === "Brush";
     let x = 49, y = 42;
     const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + (c.split ? 0 : 0.22 * excited + 0.25 * pose[2] + kick * 0.28);
     for (let j = 0; j < 19; j++) {
@@ -1552,8 +1580,7 @@ function painter() {
       x += cos(a) * 5.2;
       y += sin(a) * 5.2;
       const r = (fluffy ? 10 + 11 * sin(k * 3.14) : 8) * (1 - 0.28 * k);
-      const band = kind === "Natural" && i === 23 && Math.floor(j / 4) % 2;
-      oval2(x, y, r, r, band ? "#6f3031" : k > 0.77 ? ivory : p.color);
+      oval2(x, y, r, r, k > 0.77 ? ivory : p.color);
     }
   }
   function crest(p) {
@@ -1592,9 +1619,29 @@ function painter() {
     const i = p.shape, b = p.color;
     for (let side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
-        if (i === 15) {
-          penguin.back(p, side, (key3) => c.layer(c.rig ? key3 : "material"));
+        if (i === 20 || i === 14 || i === 18 || i === 21) {
+          if (c.rig) c.layer("toe" + side);
+          if (i === 14) {
+            path2("M22 49Q45 42 64 59Q84 65 73 73Q82 87 61 82Q54 95 40 79L24 76Z", tone(b, -0.18));
+            for (let j = 0; j < 3; j++) oval2(44 + j * 11, 77 - j * j * 2, 6, 5, tone(b, 0.12));
+          } else if (i === 20) {
+            for (let j = -1; j <= 1; j++) oval2(33 + j * 10, 80 - j * j * 2, 6.6, 12, "#f2a034", j * 0.2);
+          } else if (i === 21) {
+            oval2(60, 62, 21, 12, tone(b, -0.16), 0.7);
+            oval2(45, 68, 15, 10, tone(b, -0.16), 0.9);
+          } else {
+            plush(48, 68, 17, 19, "#59322b", 0.2);
+            path2("M49 86l1 -7", "#381d1b", 3);
+          }
         }
+        if (i === 23 || i === 22) {
+          if (c.rig) c.layer("body");
+          path2("M68 -15Q81 -2 94 -3Q93 5 87 10L96 16Q80 31 52 30Z", i === 23 ? "#fff5df" : b);
+        }
+        if (i === 15)
+          penguin.back(p, side, (key3) => {
+            if (c.rig) c.layer(key3);
+          });
         if (i === 18 || p.crest === "Antlers") {
           if (c.rig) c.layer("antler" + side);
           local(39, -52, c.split ? 0 : -0.1 * side * turn, 1, 1, () => {
@@ -1610,7 +1657,7 @@ function painter() {
             oval2(11, -9, 23, 9, "#913b30aa", -0.49);
           });
         }
-        if (i === 19 || i === 22) {
+        if (i === 12 || i === 19 || i === 22) {
           if (c.rig) c.layer("ear" + side);
           local(
             57,
@@ -1619,33 +1666,54 @@ function painter() {
             1,
             1,
             () => {
-              path2("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-              path2("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+              path2(i === 12 ? "M-34 -9Q1 -54 15 -58Q32 -62 25 27Z" : "M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+              path2("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : i === 12 ? "#ef826b" : "#ffc7b8");
             }
           );
         }
         if (i === 23) {
+          if (c.rig) c.layer("ear" + side);
           plush(64, -54, 32, 35, ivory, 0.52);
           plush(64, -54, 24, 27, "#633138", 0.52);
         }
         if (i === 20) {
           if (c.rig) c.layer("wing" + side);
-          local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
+          local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => {
+            path2("M-7 -29C20 -30 32 21 16 50Q10 57 5 47Q-7 57 -10 42L-21 0Z", tone(b, -0.2));
+            path2("M-10 -24C10 -33 26 6 17 33Q9 44 5 31Q-5 41 -9 28Z", b);
+          });
         }
         if (i === 13) {
           if (c.rig) c.layer("ear" + side);
           local(37, -45, 0.2 + sin(t * 2.6 + side) * 0.072, 1, 1, () => {
-            plush(0, -27, 20, 52, b);
-            oval2(0, -30, 10, 36, "#f69399");
+            plush(0, -27, 23, 55, b);
+            oval2(0, -30, 12, 38, "#ee859e");
           });
         }
-        if (i === 14) {
-          plush(46, -55, 32, 32, b);
+        if (i === 14 && (!p.crest || p.crest === "Natural")) {
+          if (c.rig) c.layer("body");
+          plush(42, -54, 37, 37, b);
         }
         if (i === 16 || i === 17) {
-          plush(62, -60, 35, 35, i === 16 ? "#312c3c" : b);
-          if (i === 17) oval2(62, -60, 20, 20, "#65261d60");
+          if (c.rig) c.layer("ear" + side);
+          plush(62, -60, 34, 34, i === 16 ? "#312c3c" : b);
+          oval2(62, -60, 20, 20, i === 17 ? "#7b353988" : "#645468");
         }
+      });
+  }
+  function paws(p) {
+    const i = p.shape;
+    if (![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
+    for (const side of [-1, 1])
+      local(0, 0, 0, side, 1, () => {
+        if (c.rig) c.layer("paw" + side);
+        const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
+        local(51, 60, -0.37, 1, 1, () => {
+          oval2(0, 1, 20, 19, "#421a3029");
+          plush(0, 0, 19, 18, b);
+          if (i === 12 || i === 19) oval2(0, 7, 17, 11, ivory);
+          for (const j of [-1, 1]) path2("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
+        });
       });
   }
   function winterFace(i, natural) {
@@ -1653,37 +1721,46 @@ function painter() {
     for (const side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
         if (i === 18) {
-          oval2(48, 22, 10, 5, "#e96d51aa");
+          oval2(48, 22, 10, 5, "#ff8b76bb");
           oval2(26, -34, 7, 3.8, "#ffe2b4", 0.23);
+          oval2(49, -37, 4.2, 5.2, "#ffe2b4", 0.35);
+          oval2(40, -48, 3.3, 4.2, "#ffe2b4", 0.35);
         }
         if (i === 19) {
-          oval2(31, -29, 7, 4, ivory, 0.26);
+          oval2(31, -29, 9, 4, ivory, 0.26);
+          oval2(49, 13, 10, 5, "#ff837b83");
         }
         if (i === 20) {
-          oval2(31, 1, 38, 42, ivory, side * 0.04);
-          oval2(31, 0, 25, 25, "#ffd05d");
-          for (let j = 0; j < 2; j++) path2("M" + (10 + j * 19) + " 57l4 4 4 -4", "#65729380", 3.6);
+          oval2(31, 1, 41, 44, ivory, side * 0.04);
+          oval2(31, 0, 26, 26, "#ffb836");
+          oval2(51, 28, 10, 4.5, "#ff89798a");
+          for (let j = 0; j < 3; j++) path2("M" + (4 + j * 17) + " " + (61 - j * 3) + "q6 9 12 -1", "#7185ac88", 4);
         }
         if (i === 22) {
-          oval2(30, -40, 7, 3, ivory, 0.27);
+          oval2(31, -34, 10, 4.5, ivory, 0.27);
+          path2("M50 13l11 -4M51 20l8 -1", "#59658888", 3);
         }
         if (i === 23) {
-          oval2(29, -27, 16, 8, ivory, -0.42);
-          oval2(34, 11, 12, 23, "#763137", -0.51);
+          oval2(34, -31, 13, 7, ivory, -0.06);
+          path2("M23 4Q34 -5 46 8C57 26 52 31 44 25Q29 21 23 4Z", "#823935");
+          oval2(52, 14, 8, 4, "#f99e83aa");
         }
         if (i === 21) {
-          for (let j = -1; j <= 1; j++) path2("M35 " + (26 + j * 6) + "l26 " + j * 8, cocoa, 2.5);
+          oval2(51, 7, 11, 5, "#ff85798c");
+          for (let j = -1; j <= 1; j++) path2("M34 " + (28 + j * 6) + "l28 " + j * 9, cocoa, 2.5);
+          for (const x of [53, 64, 70]) oval2(x, -30 + x % 5 * 3, 3, 3, "#5264a044");
         }
       });
     if (i === 20) {
-      path2("M-10 22Q0 14 10 22L0 35Z", "#ed8325");
+      path2("M-12 21Q0 10 12 21Q0 48 -12 21Z", "#ed8025");
+      path2("M-12 21Q0 9 12 21Q0 30 -12 21Z", "#ffb334");
       return;
     }
     if (i !== 19 && i !== 22) plush(0, 32, i === 18 ? 36 : 32, i === 18 ? 24 : 21, "#fff1d7");
     if (natural) path2("M-12 36Q-5 41 0 34Q5 41 12 36", cocoa, 2.8);
     if (natural) path2("M0 28V34", cocoa, 2.6);
-    plush(0, 23, i === 18 ? 15 : 11, i === 18 ? 11 : 8, cocoa);
-    oval2(-4, 20, 3.5, 1.8, "#ffffff88", -0.35);
+    plush(0, 23, i === 18 ? 17 : 11, i === 18 ? 12 : 8, i === 18 ? "#9c392a" : cocoa);
+    oval2(-4, 20, i === 18 ? 5 : 3.5, i === 18 ? 2.6 : 1.8, "#ffffff99", -0.35);
   }
   function petFace(p, natural) {
     const i = p.shape;
@@ -1691,20 +1768,40 @@ function painter() {
     if (i >= 18) return winterFace(i, natural);
     for (let s2 of [-1, 1])
       local(0, 0, 0, s2, 1, () => {
-        if (i === 16) oval2(30, -4, 23, 28, "#443847", -0.53);
-        if (i !== 16 && i !== 15) oval2(46, 15, 11, 6, "#fc716480");
+        if (i === 16) oval2(32, 1, 24, 27, "#473e4f", -0.59);
+        if (i === 12) {
+          path2("M61 3L83 -3M61 14L81 16", "#6a351d88", 3.5);
+          for (let j = 0; j < 2; j++) oval2(10 + j * 13, -47, 4, 12 - j * 3, "#93422166", 0.07);
+        }
+        if (i === 14) {
+          const { distance, eyeY } = faceLayout(p);
+          oval2(distance, eyeY, 26, 27, "#fff8df");
+          oval2(9, -1, 2, 3, "#31502d99");
+        }
+        if (i !== 15 && (!p.mark || p.mark === "None")) oval2(i === 16 ? 54 : 48, i === 16 ? 23 : 16, 11, 5.5, "#ff817799");
       });
-    if (i === 12 || i === 17) oval2(0, 28, 32, 19, ivory);
+    if ([12, 13, 17].includes(i)) oval2(0, 28, i === 13 ? 24 : 34, i === 13 ? 15 : 22, ivory);
+    if (i === 17)
+      for (const side of [-1, 1])
+        for (const [x, y] of [
+          [16, 19],
+          [22, 24],
+          [15, 28]
+        ])
+          oval2(side * x, y, 1.9, 1.9, "#8d4a2b99");
     if (i === 14 && !natural) return;
     if (i === 14) path2("M-15 13Q0 25 15 13", black, 4);
     else if (i === 15) penguin.face(p);
     else {
-      path2("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
+      if (i === 13 && c.rig) c.layer("nose");
+      path2("M-9 16Q0 10 9 16Q5 24 0 24Q-5 24 -9 16", i === 13 ? "#c55161" : black);
+      oval2(-2, 16, 2.4, 1.3, "#ffffff82");
+      if (i === 13 && c.rig) c.layer("face");
       if (natural) path2("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
     }
   }
   function eye(p, s2) {
-    const e = s2 === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes, ink = p.ink === "auto" ? p.shape === 16 || p.shape !== 15 && rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black : p.ink;
+    const e = s2 === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes, ink = p.ink === "auto" ? p.shape === 16 || ![14, 15, 20, 22].includes(p.shape) && rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black : p.ink;
     const shine = ink === "#fffef8" || ink === "#ffffff" ? black : "white";
     const joy = max(e === 7 ? 1 : pose[2], s2 === 1 ? wink : 0, excited, relieved);
     const closed = ease((joy + sleep - 0.15) / 0.58);
@@ -1719,20 +1816,24 @@ function painter() {
     c.scale(1, 1 - closed * 0.94);
     c.globalAlpha *= 1 - ease((closed - 0.55) / 0.45);
     if (e === 0 || e === 4 || e === 5) {
-      const r = [14, 0, 0, 0, 7, 17][e];
+      const r = p.shape === 16 && e === 0 ? 14.5 : [14, 0, 0, 0, 7, 17][e];
       oval2(0, 0, r, r, ink);
-      if (p.shape === 15 && e === 0) oval2(-4, -5, 3.8, 3.8, shine);
+      if (p.shape === 17 && e === 4) oval2(-2, -2.5, 2, 2, shine);
+      if ([14, 15, 19, 23].includes(p.shape) && e === 0) oval2(-4, -5, 3.8, 3.8, shine);
       if (p.shape === 16 && e === 0) {
         if (c.rig) c.layer("pupil" + s2);
-        oval2(turn * 4, 1, 9, 10, shine);
-        oval2(turn * 4 - 3, -3, 3, 3, ink);
+        oval2(turn * 2, 0, 13, 13, shine);
+        oval2(turn * 2 - 4, -4, 4, 4, ink);
+        oval2(turn * 2 + 5, 4, 1.8, 1.8, ink);
       }
       if (e === 5) {
         oval2(-4, -6, 5, 5, shine);
         oval2(6, 5, 2, 2, shine);
       }
-    } else if (e === 1) box(0, 0, 15, 27, 9, ink);
-    else if (e === 2 || e === 3) {
+    } else if (e === 1) {
+      box(0, 0, 15, 27, 9, ink);
+      if (p.shape === 21) oval2(-2, -7, 2.4, 2.4, shine);
+    } else if (e === 2 || e === 3) {
       box(0, 0, e === 2 ? 29 : 23, e === 2 ? 45 : 35, 16, ink);
       if (e === 2) {
         if (c.rig) c.layer("shine" + s2);
@@ -1865,7 +1966,7 @@ function painter() {
       [89, 79, 74],
       [88, 70, 76],
       [89, 74, 72],
-      [89, 73, 72],
+      [89, 96, 72],
       [82, 96, 96],
       [89, 72, 72],
       [89, 72, 72],
@@ -1917,14 +2018,7 @@ function painter() {
       for (const side of [-1, 1]) {
         const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
         const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-        local(
-          side * (p.frames || p.shape === 15 || p.shape >= 18 ? 31 : 26),
-          level,
-          angle * side,
-          show,
-          show,
-          () => path2("M-8 0Q0 -4 8 0", ink, 3.4)
-        );
+        local(side * (p.frames || p.shape >= 15 ? 31 : 26), level, angle * side, show, show, () => path2("M-8 0Q0 -4 8 0", ink, 3.4));
       }
     if (!naturalMouth(p) || c.rig) return;
     if (surprise > 0) oval2(0, y, 5 * surprise, 8 * surprise, ink);
@@ -1940,23 +2034,24 @@ function painter() {
       c.translate(0, p.neck === 11 || p.extra === 11 ? 13 : 26);
     } else c.translate(0, shift + (i === 19 || i === 22 ? 9 : 0) - (p.neck === 11 || p.extra === 11 ? 13 : 0));
     if (part === "shape") {
-      if (i === 15) petBack(p);
+      if (i >= 12) petBack(p);
       silhouette(i, p.color);
       return;
     }
-    if (!neutral && !c.rig) tail(p);
+    if (!c.rig && i >= 12 && i !== 21) c.layer("material");
+    if (!neutral && (!c.rig || !p.tail || p.tail === "Natural")) tail(p);
     if (i === 21) {
       flippers(q.color, false);
       c.layer(c.split ? "body" : "seal");
     }
     if (c.rig) c.pose.bounds = { w, top, bottom };
     const natural = !p.crest || p.crest === "Natural";
-    if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
+    if (natural || p.crest === "Antlers" || [14, 15, 20, 21].includes(i)) petBack(q);
     if (c.rig) c.layer("crest");
     if (!natural && p.crest !== "Antlers") crest(q);
-    const bodyShape = i === 12 && !natural ? 17 : i;
+    const bodyShape = i;
     if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
-    if (!part && i === 14) c.translate(0, -10 * max(0, sin(t * 3)) ** 8);
+    if (!part && i === 14) c.translate(0, -11 * (1 - sleep) * max(0, sin(t * 3.25)) ** 6);
     if (neutral) silhouette(i, q.color);
     else {
       c.layer("material");
@@ -1966,9 +2061,11 @@ function painter() {
         c.layer("bib");
         silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
       }
+      c.layer("paws");
+      paws(p);
       c.layer("face");
     }
-    const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
+    const { rise, distance, eyeY } = faceLayout(p);
     const yaw = c.split ? 0 : turn, pitch = c.split ? 0 : tilt;
     local(yaw * 28, rise + pitch * 18, 0.08 * yaw, cos(yaw * 0.84), cos(pitch * 0.55), () => {
       if (!neutral) {
@@ -1977,13 +2074,16 @@ function painter() {
         expression(p);
       }
       c.layer("eyes");
+      if (c.split && !c.rig) {
+        const [, , , scaleY, , offsetY] = c.getTransform();
+        c.pose.eyeLine = round2((offsetY + eyeY * scaleY) / 3.1);
+      }
       if (!neutral || part === "eyes") {
         for (let s2 of [-1, 1]) {
           c.save();
           if (c.rig) c.layer("eye" + s2);
-          const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
           const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-          local(s2 * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s2 * turn * 0.14), blink * fit, () => eye(q, s2));
+          local(s2 * distance + gaze, eyeY, 0, fit * (1 - s2 * turn * 0.14), blink * fit, () => eye(q, s2));
           c.restore();
         }
       }
@@ -2182,8 +2282,9 @@ function painter() {
         }
       });
     const bubble = max(wait, sleep, confused) * (1 - ease(think * 2.2));
+    const high = p.shape >= 12 && p.shape !== 15;
     if (bubble > 0.01)
-      local(92, -85 + 4 * sin(t * 3), 0, bubble, bubble, () => {
+      local(high ? 115 : 92, (high ? -114 : -85) + 4 * sin(t * 3), 0, bubble, bubble, () => {
         oval2(0, 0, 31, 27, "#252335");
         oval2(-20, 23, 6, 6, "#252335");
         if (max(wait, confused) > sleep) {
@@ -2319,7 +2420,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   );
   if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
   if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave2(2)), 5))));
+  const cheer = max(done, excited, kick);
+  const hop = i === 14 ? mul(sub(1, sleep), pow(max(0, wave2(3.25)), 6)) : 0;
   const bounce = add(
+    mul(0.08, hop),
+    i === 13 ? mul(0.035, cheer, wave2(9)) : 0,
     1,
     mul(0.09, stretch),
     mul(0.045, excited, wave2(10)),
@@ -2344,9 +2449,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(0.13, kick, wave2(10))
   );
   const lift = add(
+    mul(hop, add(-11, mul(-9, cheer))),
     mul(temper === "Playful" ? -10 : -4, bob),
     mul(-4, listen),
     mul(-7, done),
+    i === 13 ? mul(-10, cheer, pow(max(0, wave2(9)), 2)) : 0,
     mul(-9, kick),
     mul(8, sleep),
     mul(-13, excited, pow(max(0, wave2(7)), 2)),
@@ -2362,13 +2469,13 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
   const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
   const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
-  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
+  const { rise, distance, eyeY } = faceLayout(p);
   const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
   const behind = [], front = [], face = [], clothes = [];
   const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
-  const eyeInk = p.ink === "auto" ? i === 16 || i !== 15 && rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
-  if (tail) {
-    const fluffy = p.tail === "Brush" || p.tail === "Natural" && i !== 12;
+  const eyeInk = p.ink === "auto" ? i === 16 || ![14, 15, 20, 22].includes(i) && rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
+  if (tail && !layers.includes("brush")) {
+    const fluffy = p.tail === "Brush";
     const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
     let x = 49, y = 42;
     for (let j = 0; j < 19; j++) {
@@ -2376,14 +2483,48 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       x = add(x, mul(5.2, cos(a)));
       y = add(y, mul(5.2, sin(a)));
       const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
-      const color = p.tail === "Natural" && i === 23 && Math.floor(j / 4) % 2 ? "#6f3031" : k > 0.77 ? "#fffaf0" : p.color;
+      const color = k > 0.77 ? "#fffaf0" : p.color;
       behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
     }
   }
   for (const key3 of layers) {
     const s2 = key3.endsWith("-1") || key3 === "leftFlipper" ? -1 : 1;
     if (key3 === "body" || key3 === "crest") behind.push(image(key3));
-    else if (key3.startsWith("fin")) {
+    else if (key3 === "brush") {
+      const swing = wave2(i === 22 ? 4.6 : i === 12 ? 2.4 : i === 19 ? 3.2 : 1.95, -0.42);
+      const amplitude = add(i === 22 ? 0.24 : i === 23 ? 0.13 : 0.17, mul(0.11, cheer), mul(-0.06, think));
+      behind.push(image(key3, { ...pivot(55, 44), r: mix(add(-0.04, mul(amplitude, swing), mul(0.13, lag)), 0.19, sleep) }));
+    } else if (key3.startsWith("toe")) {
+      const step = mul(cheer, wave2(i === 18 ? 8 : 5, s2 * 1.5));
+      const offset = i === 14 ? mul(-0.21, hop) : mul(0.16, step);
+      behind.push(image(key3, { ...pivot(45 * s2, 65), r: mul(s2, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) }));
+    } else if (key3.startsWith("paw")) {
+      const ponder = s2 === (i === 19 || i === 16 ? -1 : 1) ? think : 0;
+      const knead = i === 12 ? mul(rest, wave2(5), s2) : 0;
+      const clap = i === 16 ? mul(cheer, add(0.5, mul(0.5, wave2(7)))) : 0;
+      const tuck = i === 17 ? max(think, sleep) : sleep;
+      const beat = mul(cheer, wave2(i === 13 ? 9 : i === 16 ? 5 : 7, s2 * 1.3));
+      const reach = add(mul(i === 17 ? 9 : 21, ponder), mul(11, cheer), mul(6, beat), mul(6, tuck), mul(3, listen), mul(4, knead));
+      front.push(
+        image(key3, {
+          ...pivot(51 * s2, 60),
+          x: mul(
+            s2 * unit,
+            add(mul(i === 17 ? -28 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave2(2.65, s2)))
+          ),
+          y: mul(-unit, reach),
+          r: mul(s2, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep)))
+        })
+      );
+    } else if (key3.startsWith("ear") && (i === 16 || i === 17 || i === 23)) {
+      const flick = mul(
+        sub(1, sleep),
+        add(mul(0.36, wave2(8, s2), pow(max(0, wave2(2, s2)), 6)), mul(0.26, cheer, wave2(9, s2)), mul(0.19 * s2, think))
+      );
+      behind.push(
+        image(key3, { ...pivot(51 * s2, -43), r: mul(s2, flick), y: mul(unit, add(mul(7, sleep), mul(-3, listen), mul(6, flick))) })
+      );
+    } else if (key3.startsWith("fin")) {
       const flap = mul(add(0.075, mul(0.16, done)), wave2(3.3, s2 * 0.46));
       const lift2 = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
       behind.push(image(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }));
@@ -2398,13 +2539,39 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         add(
           mul(add(0.22, mul(0.4, kick)), wave2(6, s2), pow(max(0, cos(add(mul(t, 1.8), s2))), 8)),
           mul(0.22, kick, wave2(19, s2)),
-          mul(-0.14, listen)
+          mul(-0.14, listen),
+          mul(0.25, sleep),
+          mul(-0.23, cheer),
+          mul(0.15 * s2, think)
         ),
         0.22 * Math.sin(s2) * Math.cos(s2) ** 8
-      ] : i === 20 ? [71, 23, add(mul(0.13, wave2(3, s2)), mul(-1.12, done)), 0.13 * Math.sin(s2)] : i === 13 ? [37, -45, mul(0.072, wave2(2.6, s2)), 0.072 * Math.sin(s2)] : [
+      ] : i === 20 ? [
+        71,
+        23,
+        add(mul(0.13, wave2(3, s2)), mul(cheer, add(-1.03, mul(0.25, wave2(9, s2 * 0.24)))), mul(0.18, sleep), mul(-0.23, think)),
+        0.13 * Math.sin(s2)
+      ] : i === 13 ? [
+        37,
+        -45,
+        add(
+          mul(0.08, wave2(2.6, s2)),
+          mul(0.72, sleep),
+          mul(0.26, cheer, wave2(7, s2)),
+          mul(s2 === 1 ? 0.42 : -0.17, think),
+          mul(-0.14, listen)
+        ),
+        0.08 * Math.sin(s2)
+      ] : [
         57,
         -40,
-        add(mul(0.09, wave2(2, s2)), mul(0.19, pow(max(0, wave2(1.8, s2)), 12), wave2(14)), mul(-0.15, listen)),
+        add(
+          mul(0.09, wave2(2, s2)),
+          mul(0.19, pow(max(0, wave2(1.8, s2)), 12), wave2(14)),
+          mul(-0.15, listen),
+          mul(0.34, sleep),
+          mul(0.23 * s2, think),
+          mul(0.15, cheer, wave2(9, s2))
+        ),
         0.09 * Math.sin(s2)
       ];
       behind.push(image(key3, { ...pivot(s2 * x, y), r: mul(s2, sub(angle, initial2)) }));
@@ -2423,6 +2590,10 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     }
   }
   if (layers.includes("face")) face.push(image("face"));
+  if (layers.includes("nose")) {
+    const sniff = mul(sub(1, sleep), wave2(17), pow(max(0, wave2(2.8)), 3));
+    face.push(image("nose", { ...pivot(0, rise + 18), y: mul(-1.3 * unit, sniff), sx: add(1, mul(0.12, sniff)) }));
+  }
   if (naturalMouth(p)) {
     const open = ease(max(stretch, sin(mul(sleep, Math.PI)), surprise));
     const frog = i === 14, winter = i >= 18, pet = i >= 12;
@@ -2456,7 +2627,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
     face.push(
       vector("brow" + s2, path("M-8 0Q0 -4 8 0", ink, 3.4), {
-        x: tx + s2 * (p.frames || i === 15 || i >= 18 ? 31 : 26) * unit,
+        x: tx + s2 * (p.frames || i >= 15 ? 31 : 26) * unit,
         y: add(
           ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
           mul(unit, add(mul(-5, surprise), mul(-4 * s2, add(curious, confused))))
@@ -2469,14 +2640,13 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     const e = s2 === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
     const joy = max(e === 7 ? 1 : done, s2 === 1 ? wink : 0, excited, relieved);
     const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
-    const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
-    const ey = rise + (i === 14 && !p.frames ? -9 : 0);
+    const ey = rise + eyeY;
     const origin = pivot(s2 * distance, ey);
     const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
     const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
     const open = [];
     if (layers.includes("eye" + s2) && e !== 7) open.push(image("eye" + s2));
-    if (layers.includes("pupil" + s2)) open.push(image("pupil" + s2, { x: mul(unit * lens * 4, turn) }));
+    if (layers.includes("pupil" + s2)) open.push(image("pupil" + s2, { x: mul(unit * lens * (i === 16 && e === 0 ? 2 : 4), turn) }));
     if (layers.includes("shine" + s2))
       open.push(image("shine" + s2, { ...pivot(s2 * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
     const lids = [];
@@ -2548,14 +2718,16 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   }
   const coat = [];
   if (bounds.bib) {
+    const chest = [13, 14, 17, 21].includes(i);
     const shift2 = min(1, max(-1, turn));
+    const puff = i === 14 ? mul(add(0.5, mul(0.5, wave2(3.25, -0.4))), sub(1, sleep)) : 0;
     coat.push({
       ...image("bib"),
       clip: {
         size: 310,
         d: bounds.bib,
-        x: slot(add(tx, mul(unit * (i === 15 ? 12 : 20), shift2))),
-        y: slot(add(ty, mul(unit * 12, min(1, max(-1, tilt))))),
+        x: slot(add(tx, mul(unit * (chest ? 6 : i === 15 ? 12 : 20), shift2))),
+        y: slot(add(ty, mul(unit * (chest ? 4 : 12), min(1, max(-1, tilt))), mul(unit * -10, puff))),
         scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift2, shift2))) : unit),
         scaleY: slot(unit)
       }
@@ -2565,8 +2737,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     "head",
     {
       ...pivot(0, 0),
-      y: i === 14 ? mul(-10 * unit, pow(max(0, wave2(3)), 8)) : 0,
-      r: i === 20 ? add(mul(0.21, wave2(1.75)), mul(0.44, listen), mul(0.36, kick)) : 0
+      r: i === 20 ? add(mul(0.14, wave2(1.75)), mul(0.34, listen), mul(-0.22, think), mul(0.22, kick)) : 0
     },
     [
       image("material"),
@@ -2713,13 +2884,21 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       )
     ]);
     const question = gt(max(wait, confused), sleep);
-    prop("bubble", 92, add(-85, mul(4, wave2(3))), 0, mul(max(wait, sleep, confused), sub(1, ease(mul(think, 2.2)))), [
-      vector("back", oval(0, 0, 31, 27, "#252335") + oval(-20, 23, 6, 6, "#252335")),
-      vector("question", path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4) + oval(0, 12, 2.5, 2.5, "white"), {
-        alpha: question
-      }),
-      vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
-    ]);
+    const high = i >= 12 && i !== 15;
+    prop(
+      "bubble",
+      high ? 115 : 92,
+      add(high ? -114 : -85, mul(4, wave2(3))),
+      0,
+      mul(max(wait, sleep, confused), sub(1, ease(mul(think, 2.2)))),
+      [
+        vector("back", oval(0, 0, 31, 27, "#252335") + oval(-20, 23, 6, 6, "#252335")),
+        vector("question", path("M-7 -6 Q-7 -14 1 -14 C14 -14 9 -3 4 0 Q0 1 0 5", "white", 4) + oval(0, 12, 2.5, 2.5, "white"), {
+          alpha: question
+        }),
+        vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
+      ]
+    );
   }
   return {
     nodes,
@@ -2739,7 +2918,7 @@ var rect = (x, y, w, h, r, color) => '<rect x="' + (x - w / 2) + '" y="' + (y - 
 import { ui as ui4 } from "swarm";
 
 // textures.txt
-var textures_default = '{\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MSIgcnk9Ijc3IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSIjZDU4OTRjIi8+PC9zdmc+": "textures/maple.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MiIgcnk9IjgyIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNzEpIiBmaWxsPSIjZmZhZDE4Ii8+PGVsbGlwc2UgY3g9IjMuNjdlLTE1IiBjeT0iLTYwIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSI0Ni45MSIgY3k9Ii0zNy40MSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iNTguNSIgY3k9IjEzLjM1IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSIyNi4wMyIgY3k9IjU0LjA2IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSItMjYuMDMiIGN5PSI1NC4wNiIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTU4LjUiIGN5PSIxMy4zNSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTQ2LjkxIiBjeT0iLTM3LjQxIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjwvc3ZnPg==": "textures/miso.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cmVjdCB4PSItODkiIHk9Ii03Mi41IiB3aWR0aD0iMTc4IiBoZWlnaHQ9IjE0NSIgcng9IjcxIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSIjNzZjZjMzIi8+PC9zdmc+": "textures/fig.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNLTU1IDY4IEMtMTE5IDY2IC0xMjMgLTIwIC03NiAtMzQgQy03MyAtNzcgLTExIC0xMDYgMjQgLTYwIEM1OCAtNzAgNzYgLTQzIDc1IC0yMiBDMTIwIC0yIDEwNCA2NyA1NyA2OFoiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM0M2E1ZmYiLz48L3N2Zz4=": "textures/lulu.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZGVmcz48Y2xpcFBhdGggaWQ9ImMwIj48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0id2hpdGUiLz48L2NsaXBQYXRoPjwvZGVmcz48cGF0aCBkPSJNLTg1IC0xMVEtODYgLTExNyAtNTkgLTkxTC0yNiAtNjVRMCAtNzAgMjYgLTY1TDU5IC05MVE4NiAtMTE3IDg1IC0xMSBDMTE1IDEwMiAtMTE1IDEwMiAtODUgLTExWiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2ZmOTEzMSIvPjxnIGNsaXAtcGF0aD0idXJsKCNjMCkiPjxwYXRoIGQ9Ik00NiAtNjZMNjkgLTg3UTc0IC04OCA3MiAtNTFaIiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0iI2Q3Njc1MyIvPjwvZz48ZyBjbGlwLXBhdGg9InVybCgjYzApIj48cGF0aCBkPSJNNzQgLTZMNTYgLTFMNzMgNU03MCAxMkw1NyAxNkw2OCAyMCIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTQ2IC02Nkw2OSAtODdRNzQgLTg4IDcyIC01MVoiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiNkNzY3NTMiLz48L2c+PGcgY2xpcC1wYXRoPSJ1cmwoI2MwKSI+PHBhdGggZD0iTTc0IC02TDU2IC0xTDczIDVNNzAgMTJMNTcgMTZMNjggMjAiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9IiM1MDI0MTAiIG9wYWNpdHk9IjAuMzMiLz48L2c+PC9zdmc+": "textures/pip.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMCA5NEMtMTYgOTQgLTkxIDE1IC05NSAtMjIgQy0xMDMgLTg0IC0zNiAtMTA0IDAgLTYwIEMzNiAtMTA0IDEwMyAtODQgOTUgLTIyIEM5MSAxNSAxNiA5NCAwIDk0WiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2Y2NTg5NiIvPjwvc3ZnPg==": "textures/mochi.png"\n}\n';
+var textures_default = '{\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSIxNyIgcnk9IjE5IiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45MDE3IDAuMTgyOCAwLjE4MjggMC45MDE3IDExMC44NCAyMjkuNTIpIiBmaWxsPSIjNTkzMjJiIi8+PHBhdGggZD0iTTQ5IDg2bDEgLTciIHRyYW5zZm9ybT0ibWF0cml4KC0wLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSJub25lIiBzdHJva2U9IiMzODFkMWIiIHN0cm9rZS13aWR0aD0iMyIvPjxwYXRoIGQ9Ik0wIDAgUTEgLTI1IDE5IC0zOSBRMzUgLTUwIDMyIC03OCBNMTMgLTMyIFEtNCAtNDIgLTEgLTY3IE0yOSAtNTEgUTUzIC01MSA1NyAtNjciIHRyYW5zZm9ybT0ibWF0cml4KC0wLjkyIDAgMCAwLjkyIDExOS4xMiAxMTkuMTIpIiBmaWxsPSJub25lIiBzdHJva2U9IiM1OTMyMmIiIHN0cm9rZS13aWR0aD0iMTQiLz48cGF0aCBkPSJNMCAwIFExIC0yNSAxOSAtMzkgUTM1IC01MCAzMiAtNzggTTEzIC0zMiBRLTQgLTQyIC0xIC02NyBNMjkgLTUxIFE1MyAtNTEgNTcgLTY3IiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45MiAwIDAgMC45MiAxMjAuMDQgMTE3LjI4KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNzg0MzMzIiBzdHJva2Utd2lkdGg9IjEwIi8+PGVsbGlwc2UgY3g9IjAiIGN5PSIwIiByeD0iMzciIHJ5PSIxOSIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuODExMiAtMC40MzQxIC0wLjQzNDEgMC44MTEyIDgwLjQ5MzYgMTIwLjAyNjQpIiBmaWxsPSIjZDU4OTRjIi8+PGVsbGlwc2UgY3g9IjAiIGN5PSIwIiByeD0iMjMiIHJ5PSI5IiB0cmFuc2Zvcm09Im1hdHJpeCgtMC44MTEyIC0wLjQzNDEgLTAuNDM0MSAwLjgxMTIgODAuNDkxMSAxMjEuODY2NCkiIGZpbGw9IiM5MTNiMzAiIG9wYWNpdHk9IjAuNjciLz48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSIxNyIgcnk9IjE5IiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkwMTcgMC4xODI4IC0wLjE4MjggMC45MDE3IDE5OS4xNiAyMjkuNTIpIiBmaWxsPSIjNTkzMjJiIi8+PHBhdGggZD0iTTQ5IDg2bDEgLTciIHRyYW5zZm9ybT0ibWF0cml4KDAuOTIgMCAwIDAuOTIgMTU1IDE2Ni45NikiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzM4MWQxYiIgc3Ryb2tlLXdpZHRoPSIzIi8+PHBhdGggZD0iTTAgMCBRMSAtMjUgMTkgLTM5IFEzNSAtNTAgMzIgLTc4IE0xMyAtMzIgUS00IC00MiAtMSAtNjcgTTI5IC01MSBRNTMgLTUxIDU3IC02NyIgdHJhbnNmb3JtPSJtYXRyaXgoMC45MiAwIDAgMC45MiAxOTAuODggMTE5LjEyKSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTkzMjJiIiBzdHJva2Utd2lkdGg9IjE0Ii8+PHBhdGggZD0iTTAgMCBRMSAtMjUgMTkgLTM5IFEzNSAtNTAgMzIgLTc4IE0xMyAtMzIgUS00IC00MiAtMSAtNjcgTTI5IC01MSBRNTMgLTUxIDU3IC02NyIgdHJhbnNmb3JtPSJtYXRyaXgoMC45MiAwIDAgMC45MiAxODkuOTYgMTE3LjI4KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNzg0MzMzIiBzdHJva2Utd2lkdGg9IjEwIi8+PGVsbGlwc2UgY3g9IjAiIGN5PSIwIiByeD0iMzciIHJ5PSIxOSIgdHJhbnNmb3JtPSJtYXRyaXgoMC44MTIzIC0wLjQzMTkgMC40MzE5IDAuODEyMyAyMjkuNTMzNiAxMjAuMDUzNikiIGZpbGw9IiNkNTg5NGMiLz48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSIyMyIgcnk9IjkiIHRyYW5zZm9ybT0ibWF0cml4KDAuODEyMyAtMC40MzE5IDAuNDMxOSAwLjgxMjMgMjI5LjUzMTEgMTIxLjg5MzYpIiBmaWxsPSIjOTEzYjMwIiBvcGFjaXR5PSIwLjY3Ii8+PHBhdGggZD0iTTAgLTc3QzU1IC03NyA4MiAtMzkgODIgN1E4MiA3OSAwIDc5US04MiA3OSAtODIgN0MtODIgLTM5IC01NSAtNzcgMCAtNzdaIiB0cmFuc2Zvcm09Im1hdHJpeCgwLjkyIDAgMCAwLjkyIDE1NSAxNjYuOTYpIiBmaWxsPSIjZDU4OTRjIi8+PC9zdmc+": "textures/maple.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZWxsaXBzZSBjeD0iMCIgY3k9IjAiIHJ4PSI4MiIgcnk9IjgyIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNzEpIiBmaWxsPSIjZmZhZDE4Ii8+PGVsbGlwc2UgY3g9IjMuNjdlLTE1IiBjeT0iLTYwIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSI0Ni45MSIgY3k9Ii0zNy40MSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iNTguNSIgY3k9IjEzLjM1IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSIyNi4wMyIgY3k9IjU0LjA2IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjxlbGxpcHNlIGN4PSItMjYuMDMiIGN5PSI1NC4wNiIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTU4LjUiIGN5PSIxMy4zNSIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE3MSkiIGZpbGw9IiNmZmFkMTgiLz48ZWxsaXBzZSBjeD0iLTQ2LjkxIiBjeT0iLTM3LjQxIiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTcxKSIgZmlsbD0iI2ZmYWQxOCIvPjwvc3ZnPg==": "textures/miso.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48ZGVmcz48Y2xpcFBhdGggaWQ9ImMwIj48cGF0aCBkPSJNMCAtNjNDNTQgLTYzIDkwIC0zNyA5MCAxMUM5MCA1MyA1OCA3MSAwIDcxQy01OCA3MSAtOTAgNTMgLTkwIDExQy05MCAtMzcgLTU0IC02MyAwIC02M1oiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IndoaXRlIi8+PC9jbGlwUGF0aD48L2RlZnM+PHBhdGggZD0iTTIyIDQ5UTQ1IDQyIDY0IDU5UTg0IDY1IDczIDczUTgyIDg3IDYxIDgyUTU0IDk1IDQwIDc5TDI0IDc2WiIgdHJhbnNmb3JtPSJtYXRyaXgoLTEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9InJnYig5NywxNzAsNDIpIi8+PGVsbGlwc2UgY3g9IjQ0IiBjeT0iNzciIHJ4PSI2IiByeT0iNSIgdHJhbnNmb3JtPSJtYXRyaXgoLTEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9InJnYigxMzQsMjEzLDc1KSIvPjxlbGxpcHNlIGN4PSI1NSIgY3k9Ijc1IiByeD0iNiIgcnk9IjUiIHRyYW5zZm9ybT0ibWF0cml4KC0xIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSJyZ2IoMTM0LDIxMyw3NSkiLz48ZWxsaXBzZSBjeD0iNjYiIGN5PSI2OSIgcng9IjYiIHJ5PSI1IiB0cmFuc2Zvcm09Im1hdHJpeCgtMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0icmdiKDEzNCwyMTMsNzUpIi8+PGVsbGlwc2UgY3g9IjQyIiBjeT0iLTU0IiByeD0iMzciIHJ5PSIzNyIgdHJhbnNmb3JtPSJtYXRyaXgoLTEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM3NmNmMzMiLz48cGF0aCBkPSJNMjIgNDlRNDUgNDIgNjQgNTlRODQgNjUgNzMgNzNRODIgODcgNjEgODJRNTQgOTUgNDAgNzlMMjQgNzZaIiB0cmFuc2Zvcm09Im1hdHJpeCgxIDAgMCAxIDE1NSAxNTUpIiBmaWxsPSJyZ2IoOTcsMTcwLDQyKSIvPjxlbGxpcHNlIGN4PSI0NCIgY3k9Ijc3IiByeD0iNiIgcnk9IjUiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9InJnYigxMzQsMjEzLDc1KSIvPjxlbGxpcHNlIGN4PSI1NSIgY3k9Ijc1IiByeD0iNiIgcnk9IjUiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9InJnYigxMzQsMjEzLDc1KSIvPjxlbGxpcHNlIGN4PSI2NiIgY3k9IjY5IiByeD0iNiIgcnk9IjUiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9InJnYigxMzQsMjEzLDc1KSIvPjxlbGxpcHNlIGN4PSI0MiIgY3k9Ii01NCIgcng9IjM3IiByeT0iMzciIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM3NmNmMzMiLz48cGF0aCBkPSJNMCAtNjNDNTQgLTYzIDkwIC0zNyA5MCAxMUM5MCA1MyA1OCA3MSAwIDcxQy01OCA3MSAtOTAgNTMgLTkwIDExQy05MCAtMzcgLTU0IC02MyAwIC02M1oiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM3NmNmMzMiLz48ZyBjbGlwLXBhdGg9InVybCgjYzApIj48cGF0aCBkPSJNLTcyIDEwMkMtNzIgLTcgNzIgLTcgNzIgMTAyWiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2ZmZjVkZiIvPjwvZz48L3N2Zz4=": "textures/fig.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNLTU1IDY4IEMtMTE5IDY2IC0xMjMgLTIwIC03NiAtMzQgQy03MyAtNzcgLTExIC0xMDYgMjQgLTYwIEM1OCAtNzAgNzYgLTQzIDc1IC0yMiBDMTIwIC0yIDEwNCA2NyA1NyA2OFoiIHRyYW5zZm9ybT0ibWF0cml4KDEgMCAwIDEgMTU1IDE1NSkiIGZpbGw9IiM0M2E1ZmYiLz48L3N2Zz4=": "textures/lulu.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNNTcgNDZRMTE4IDU1IDEwOSAtMTgiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTQgMCAwIDAuOTQgMTQyIDE1NSkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmOTEzMSIgc3Ryb2tlLXdpZHRoPSIyMiIvPjxwYXRoIGQ9Ik0xMTAgLThMMTA5IC0xOCIgdHJhbnNmb3JtPSJtYXRyaXgoMC45NCAwIDAgMC45NCAxNDIgMTU1KSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmYWYwIiBzdHJva2Utd2lkdGg9IjIyIi8+PHBhdGggZD0iTS0zNCAtOVExIC01NCAxNSAtNThRMzIgLTYyIDI1IDI3WiIgdHJhbnNmb3JtPSJtYXRyaXgoLTAuOTM3MyAtMC4wNzExIC0wLjA3MTEgMC45MzczIDg4LjQyIDExNy40KSIgZmlsbD0iI2ZmOTEzMSIvPjxwYXRoIGQ9Ik0tMTYgLTEyUTEgLTQ5IDExIC01MFEyMCAtNDIgMTYgLTdaIiB0cmFuc2Zvcm09Im1hdHJpeCgtMC45MzczIC0wLjA3MTEgLTAuMDcxMSAwLjkzNzMgODguNDIgMTE3LjQpIiBmaWxsPSIjZWY4MjZiIi8+PHBhdGggZD0iTS0zNCAtOVExIC01NCAxNSAtNThRMzIgLTYyIDI1IDI3WiIgdHJhbnNmb3JtPSJtYXRyaXgoMC45MzczIDAuMDcxMSAtMC4wNzExIDAuOTM3MyAxOTUuNTggMTE3LjQpIiBmaWxsPSIjZmY5MTMxIi8+PHBhdGggZD0iTS0xNiAtMTJRMSAtNDkgMTEgLTUwUTIwIC00MiAxNiAtN1oiIHRyYW5zZm9ybT0ibWF0cml4KDAuOTM3MyAwLjA3MTEgLTAuMDcxMSAwLjkzNzMgMTk1LjU4IDExNy40KSIgZmlsbD0iI2VmODI2YiIvPjxwYXRoIGQ9Ik0wIC03MkM1NCAtNzIgNzcgLTQ0IDg1IC0xMUM5NyAzNyA2NyA3NSAwIDc1Qy02NyA3NSAtOTcgMzcgLTg1IC0xMUMtNzcgLTQ0IC01NCAtNzIgMCAtNzJaIiB0cmFuc2Zvcm09Im1hdHJpeCgwLjk0IDAgMCAwLjk0IDE0MiAxNTUpIiBmaWxsPSIjZmY5MTMxIi8+PC9zdmc+": "textures/pip.png",\n  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMTAiIGhlaWdodD0iMzEwIiB2aWV3Qm94PSIwIDAgMzEwIDMxMCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIj48cGF0aCBkPSJNMCA5NEMtMTYgOTQgLTkxIDE1IC05NSAtMjIgQy0xMDMgLTg0IC0zNiAtMTA0IDAgLTYwIEMzNiAtMTA0IDEwMyAtODQgOTUgLTIyIEM5MSAxNSAxNiA5NCAwIDk0WiIgdHJhbnNmb3JtPSJtYXRyaXgoMSAwIDAgMSAxNTUgMTU1KSIgZmlsbD0iI2Y2NTg5NiIvPjwvc3ZnPg==": "textures/mochi.png"\n}\n';
 
 // material.ts
 var textures = JSON.parse(textures_default);
@@ -2811,7 +2990,7 @@ function due2(r, now) {
 }
 
 // artwork.txt
-var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "177e73w": "artwork/18-motion-face.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "1bgny5f": "artwork/19-motion-face.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "sr92nb": "artwork/21-motion-face.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "1mh00rc": "artwork/22-motion-face.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1mjvp7k": "artwork/23-motion-face.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1ibf6ud": "artwork/12-motion-face.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "z0ebrm": "artwork/14-motion-face.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "3q0mvb": "artwork/13-motion-face.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "10zzniq": "artwork/15-material.png",\n  "5l0efk": "artwork/15-face.png",\n  "73c1yc": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1qkabqz": "artwork/15-motion-body.png",\n  "1n73hwd": "artwork/15-motion-fin-1.png",\n  "nulcog": "artwork/15-motion-foot-1.png",\n  "19ejtpv": "artwork/15-motion-fin1.png",\n  "1lqyw09": "artwork/15-motion-foot1.png",\n  "mo0n9y": "artwork/15-motion-material.png",\n  "1h2paji": "artwork/15-motion-bib.png",\n  "5cm1bp": "artwork/15-motion-eye-1.png",\n  "2eom5u": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "myhfci": "artwork/16-motion-face.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "4owc3p": "artwork/17-motion-face.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "12j1bgb": "artwork/Summer-material.png",\n  "a2zrct": "artwork/Summer-face.png",\n  "1660lg0": "artwork/Summer-eyes.png",\n  "1xcfd6m": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "19ninmd": "artwork/Summer-motion-fin-1.png",\n  "1bzd1wj": "artwork/Summer-motion-foot-1.png",\n  "1t4eosz": "artwork/Summer-motion-fin1.png",\n  "1s3zpb2": "artwork/Summer-motion-foot1.png",\n  "oow9vu": "artwork/Summer-motion-material.png",\n  "tg1avc": "artwork/Summer-motion-bib.png",\n  "15z4567": "artwork/Summer-motion-eye-1.png",\n  "1m3udks": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1xb75xt": "artwork/Autumn-motion-face.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "omujl2": "artwork/18-material.png",\n  "88v6b5": "artwork/18-face.png",\n  "suy578": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "xwezsk": "artwork/18-motion-toe-1.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "1ndonsi": "artwork/18-motion-toe1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "m0omj9": "artwork/18-motion-material.png",\n  "1pnsnt1": "artwork/18-motion-face.png",\n  "th51ul": "artwork/18-motion-eye-1.png",\n  "vm3wxo": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "15nuy5s": "artwork/19-material.png",\n  "7r4n7b": "artwork/19-paws.png",\n  "zsmfp1": "artwork/19-face.png",\n  "1ewh27w": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1puykbz": "artwork/19-motion-brush.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "72qa4g": "artwork/19-motion-material.png",\n  "hvt7qg": "artwork/19-motion-bib.png",\n  "uim6ap": "artwork/19-motion-paw-1.png",\n  "16gt3jk": "artwork/19-motion-paw1.png",\n  "5d4s5l": "artwork/19-motion-face.png",\n  "112ta05": "artwork/19-motion-eye-1.png",\n  "in00vq": "artwork/19-motion-eye1.png",\n  "ncg6t": "artwork/20-material.png",\n  "xle54r": "artwork/20-face.png",\n  "ayrrqy": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "1354qgd": "artwork/20-motion-toe-1.png",\n  "40ucpm": "artwork/20-motion-wing-1.png",\n  "st0vvx": "artwork/20-motion-toe1.png",\n  "1xggwh": "artwork/20-motion-wing1.png",\n  "1bjcw7u": "artwork/20-motion-material.png",\n  "16svpdg": "artwork/20-motion-eye-1.png",\n  "1ylowy9": "artwork/20-motion-eye1.png",\n  "2i5lbi": "artwork/21-body.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "js0xgc": "artwork/21-material.png",\n  "rzcupc": "artwork/21-face.png",\n  "1kdqqfc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "8vap5t": "artwork/21-motion-toe-1.png",\n  "rckbtk": "artwork/21-motion-toe1.png",\n  "q5cbwy": "artwork/21-motion-material.png",\n  "178szn3": "artwork/21-motion-bib.png",\n  "1lmd7eo": "artwork/21-motion-face.png",\n  "okgra": "artwork/21-motion-eye-1.png",\n  "1fj09gh": "artwork/21-motion-eye1.png",\n  "115q6mm": "artwork/22-material.png",\n  "1wapha1": "artwork/22-paws.png",\n  "1xwwbo1": "artwork/22-face.png",\n  "r6qm1u": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ududxf": "artwork/22-motion-body.png",\n  "bcqc3c": "artwork/22-motion-brush.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "1j96qr5": "artwork/22-motion-material.png",\n  "qhs0iu": "artwork/22-motion-paw-1.png",\n  "x7cjr3": "artwork/22-motion-paw1.png",\n  "1wwqgwd": "artwork/22-motion-face.png",\n  "1u0mrm9": "artwork/22-motion-eye-1.png",\n  "12dfvaw": "artwork/22-motion-eye1.png",\n  "1izcr59": "artwork/23-material.png",\n  "tpoc2h": "artwork/23-paws.png",\n  "ni5nte": "artwork/23-face.png",\n  "ngdiyc": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "fqkz1": "artwork/23-motion-body.png",\n  "1x7xj9y": "artwork/23-motion-brush.png",\n  "1x5ttvj": "artwork/23-motion-ear-1.png",\n  "1lvu2w6": "artwork/23-motion-ear1.png",\n  "16mz52": "artwork/23-motion-material.png",\n  "ios06p": "artwork/23-motion-bib.png",\n  "1tulo25": "artwork/23-motion-paw-1.png",\n  "w1yd3c": "artwork/23-motion-paw1.png",\n  "1nbyrcm": "artwork/23-motion-face.png",\n  "koa0qn": "artwork/23-motion-eye-1.png",\n  "1gwh3p8": "artwork/23-motion-eye1.png",\n  "g7jt5": "artwork/12-material.png",\n  "19b07q1": "artwork/12-paws.png",\n  "85jel3": "artwork/12-face.png",\n  "1uftbav": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "lln9ot": "artwork/12-motion-brush.png",\n  "1fqk88t": "artwork/12-motion-ear-1.png",\n  "40mv28": "artwork/12-motion-ear1.png",\n  "c8pri0": "artwork/12-motion-material.png",\n  "1jesm42": "artwork/12-motion-paw-1.png",\n  "x8oa4n": "artwork/12-motion-paw1.png",\n  "46nxtb": "artwork/12-motion-face.png",\n  "o3s2bq": "artwork/12-motion-eye-1.png",\n  "vc3xm2": "artwork/12-motion-eye1.png",\n  "2tfq3n": "artwork/14-material.png",\n  "doutkx": "artwork/14-face.png",\n  "12aeb3g": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "12j8atb": "artwork/14-motion-body.png",\n  "195rv06": "artwork/14-motion-toe-1.png",\n  "1ipgjqn": "artwork/14-motion-toe1.png",\n  "oqo3wq": "artwork/14-motion-material.png",\n  "h8uptz": "artwork/14-motion-bib.png",\n  "9tl15g": "artwork/14-motion-face.png",\n  "1bd5hjv": "artwork/14-motion-eye-1.png",\n  "a5yrj0": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "4pm78n": "artwork/13-material.png",\n  "qu8sg9": "artwork/13-paws.png",\n  "1rxcwwi": "artwork/13-face.png",\n  "1lnpzeo": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "1mm8gz3": "artwork/13-motion-ear-1.png",\n  "1nd4sk6": "artwork/13-motion-ear1.png",\n  "d382yy": "artwork/13-motion-material.png",\n  "14le4ym": "artwork/13-motion-bib.png",\n  "5orztk": "artwork/13-motion-paw-1.png",\n  "qqelqx": "artwork/13-motion-paw1.png",\n  "m7aswi": "artwork/13-motion-face.png",\n  "13twyi0": "artwork/13-motion-nose.png",\n  "1ukx5np": "artwork/13-motion-eye-1.png",\n  "19pve3i": "artwork/13-motion-eye1.png",\n  "10zzniq": "artwork/15-material.png",\n  "5l0efk": "artwork/15-face.png",\n  "73c1yc": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1qkabqz": "artwork/15-motion-body.png",\n  "1n73hwd": "artwork/15-motion-fin-1.png",\n  "nulcog": "artwork/15-motion-foot-1.png",\n  "19ejtpv": "artwork/15-motion-fin1.png",\n  "1lqyw09": "artwork/15-motion-foot1.png",\n  "mo0n9y": "artwork/15-motion-material.png",\n  "1h2paji": "artwork/15-motion-bib.png",\n  "5cm1bp": "artwork/15-motion-eye-1.png",\n  "2eom5u": "artwork/15-motion-eye1.png",\n  "ne5cds": "artwork/16-material.png",\n  "jn3gb9": "artwork/16-paws.png",\n  "14b14lc": "artwork/16-face.png",\n  "m1bj9k": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1wwcgs6": "artwork/16-motion-ear-1.png",\n  "2xxo2f": "artwork/16-motion-ear1.png",\n  "15py1vc": "artwork/16-motion-material.png",\n  "1l1z33k": "artwork/16-motion-paw-1.png",\n  "e0uptx": "artwork/16-motion-paw1.png",\n  "1ndf46n": "artwork/16-motion-face.png",\n  "7hkxj9": "artwork/16-motion-eye-1.png",\n  "1godka5": "artwork/16-motion-pupil-1.png",\n  "1i4jcw8": "artwork/16-motion-eye1.png",\n  "b39ms2": "artwork/16-motion-pupil1.png",\n  "r12tcv": "artwork/17-material.png",\n  "1ra42cx": "artwork/17-paws.png",\n  "2cxhpm": "artwork/17-face.png",\n  "1bkykhc": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "1bcolaq": "artwork/17-motion-ear-1.png",\n  "hxhru9": "artwork/17-motion-ear1.png",\n  "72l7ve": "artwork/17-motion-material.png",\n  "g4ick8": "artwork/17-motion-bib.png",\n  "f2zq26": "artwork/17-motion-paw-1.png",\n  "5yyklz": "artwork/17-motion-paw1.png",\n  "7xkmfp": "artwork/17-motion-face.png",\n  "6tydoh": "artwork/17-motion-eye-1.png",\n  "1y1ox8u": "artwork/17-motion-eye1.png",\n  "13ynxlh": "artwork/Spring-material.png",\n  "j5zvah": "artwork/Spring-paws.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "1hgt8d1": "artwork/Spring-motion-ear-1.png",\n  "12swap0": "artwork/Spring-motion-ear1.png",\n  "1jfrn74": "artwork/Spring-motion-material.png",\n  "ck01s6": "artwork/Spring-motion-paw-1.png",\n  "1qiuorf": "artwork/Spring-motion-paw1.png",\n  "12j1bgb": "artwork/Summer-material.png",\n  "a2zrct": "artwork/Summer-face.png",\n  "1660lg0": "artwork/Summer-eyes.png",\n  "1xcfd6m": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "19ninmd": "artwork/Summer-motion-fin-1.png",\n  "1bzd1wj": "artwork/Summer-motion-foot-1.png",\n  "1t4eosz": "artwork/Summer-motion-fin1.png",\n  "1s3zpb2": "artwork/Summer-motion-foot1.png",\n  "oow9vu": "artwork/Summer-motion-material.png",\n  "tg1avc": "artwork/Summer-motion-bib.png",\n  "15z4567": "artwork/Summer-motion-eye-1.png",\n  "1m3udks": "artwork/Summer-motion-eye1.png",\n  "m5a9n": "artwork/Autumn-material.png",\n  "1notqwp": "artwork/Autumn-paws.png",\n  "4su4eu": "artwork/Autumn-face.png",\n  "1dlxzq0": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "bc6qa4": "artwork/Autumn-motion-brush.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "m8opzm": "artwork/Autumn-motion-material.png",\n  "1q72wt1": "artwork/Autumn-motion-bib.png",\n  "4x41m": "artwork/Autumn-motion-paw-1.png",\n  "1qi7w73": "artwork/Autumn-motion-paw1.png",\n  "1fkwns2": "artwork/Autumn-motion-face.png",\n  "839tvb": "artwork/Autumn-motion-eye-1.png",\n  "182piw0": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
 
 // avatar.tsx
 import { jsx, jsxs } from "swarm/jsx-runtime";
@@ -2975,8 +3154,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       };
     }
     if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
-      const y = p.shape === 14 ? -24 : p.shape === 5 ? -17 : p.shape === 18 ? 6 : p.extra === 3 || p.extra === 8 ? 9 : -7;
-      return { transformOrigin: "50% " + (50 + y / 3.1).toFixed(2) + "%", animation: blink };
+      return { transformOrigin: "50% " + (pose?.eyeLine ?? 50) + "%", animation: blink };
     }
     if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
     return {};
@@ -3234,7 +3412,7 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
     ) : "");
     const alt = layer === "material" ? p.name : key4 === "glass" && mode === 2 ? p.name + " cue" : "";
     const oversize = expanded && layer && /^(neck|collar)/.test(layer);
-    return /* @__PURE__ */ jsx(ui5.box, { style: fill, motionBind: bind, motionPath: piece.stroke, children: piece.stroke ? null : children ? children.map(render2) : /* @__PURE__ */ jsx(
+    const picture2 = !piece.stroke && !children ? /* @__PURE__ */ jsx(
       ui5.image,
       {
         src,
@@ -3243,8 +3421,11 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
         decorative: !alt,
         alt,
         style: oversize ? { ...fill, transform: "scale(1.258065)" } : fill
-      }
-    ) }, key4);
+      },
+      key4
+    ) : null;
+    if (picture2 && !oversize && !Object.keys(bind).length) return picture2;
+    return /* @__PURE__ */ jsx(ui5.box, { style: fill, motionBind: bind, motionPath: piece.stroke, children: children ? children.map(render2) : picture2 }, key4);
   }
   return /* @__PURE__ */ jsx(
     ui5.box,

@@ -211,9 +211,8 @@ export function avatar(
 			};
 		}
 		if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
-			// Blink across the eye line even on the frog and high-crested pets.
-			const y = p.shape === 14 ? -24 : p.shape === 5 ? -17 : p.shape === 18 ? 6 : p.extra === 3 || p.extra === 8 ? 9 : -7;
-			return { transformOrigin: "50% " + (50 + y / 3.1).toFixed(2) + "%", animation: blink };
+			// The fallback shares the rendered eye line, including hat and scarf offsets.
+			return { transformOrigin: "50% " + (pose?.eyeLine ?? 50) + "%", animation: blink };
 		}
 		if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
 		return {};
@@ -538,20 +537,24 @@ function nativeAvatar(
 				: "");
 		const alt = layer === "material" ? p.name : key === "glass" && mode === 2 ? p.name + " cue" : "";
 		const oversize = expanded && layer && /^(neck|collar)/.test(layer);
+		// Only moving images need a transform box. Keep the stationary
+		// layers directly in their parent, including the coat and face.
+		const picture =
+			!piece.stroke && !children ? (
+				<ui.image
+					key={key}
+					src={src}
+					preview={asset ? preview : undefined}
+					motionPath={piece.clip}
+					decorative={!alt}
+					alt={alt}
+					style={oversize ? { ...fill, transform: "scale(1.258065)" } : fill}
+				/>
+			) : null;
+		if (picture && !oversize && !Object.keys(bind).length) return picture;
 		return (
 			<ui.box key={key} style={fill} motionBind={bind} motionPath={piece.stroke}>
-				{piece.stroke ? null : children ? (
-					children.map(render)
-				) : (
-					<ui.image
-						src={src}
-						preview={asset ? preview : undefined}
-						motionPath={piece.clip}
-						decorative={!alt}
-						alt={alt}
-						style={oversize ? { ...fill, transform: "scale(1.258065)" } : fill}
-					/>
-				)}
+				{children ? children.map(render) : picture}
 			</ui.box>
 		);
 	}

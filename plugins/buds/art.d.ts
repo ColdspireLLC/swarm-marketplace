@@ -6,6 +6,7 @@ export type Pose = {
 	sx: number;
 	sy: number;
 	turn: number;
+	eyeLine?: number;
 	tilt: number;
 	bounds?: { w: number; top: number; bottom: number; bib?: string };
 	shoulders?: Record<string, string>;
@@ -20,3 +21,5 @@ export const book: {
 	sheets: { key: string; svg: string; show: number; hide: number; start?: number }[];
 };
 export function naturalMouth(p: Profile): boolean;
+
+export function faceLayout(p: Profile): { rise: number; distance: number; eyeY: number };
