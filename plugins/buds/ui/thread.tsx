@@ -65,7 +65,7 @@ function memberRow(m: Member, compact = false): Child {
 			onClick={() => ui.openThread(m.id)}
 			style={{
 				flexDirection: "row",
-				alignItems: "center",
+				alignItems: "flex-start",
 				gap: compact ? 14 : 10,
 				padding: compact ? "10 4" : "9 10",
 				minHeight: compact ? 60 : 46,
@@ -74,7 +74,8 @@ function memberRow(m: Member, compact = false): Child {
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			{standingMark(s.tone)}
+			{/* On the title's line, as a card's icon is, not between its lines. */}
+			<ui.box style={{ height: compact ? 22 : 20, justifyContent: "center", flexShrink: 0 }}>{standingMark(s.tone)}</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0, gap: 1 }}>
 				<ui.text weight={500} size={compact ? "md" : undefined} style={line}>
 					{m.title}
@@ -88,7 +89,7 @@ function memberRow(m: Member, compact = false): Child {
 					</ui.row>
 				) : null}
 			</ui.column>
-			{compact ? <ui.icon icon="chevron-right" size="sm" tone="muted" /> : null}
+			{compact ? <ui.icon icon="chevron-right" size="sm" tone="muted" style={{ alignSelf: "center" }} /> : null}
 		</ui.pressable>
 	);
 }
@@ -366,8 +367,9 @@ export function registerThread() {
 		},
 
 		// Open, below the row: its crew and rules, as its panel has them; a phone, which has no side panels, sees them here.
+		// A Bud's own thread's row (its crew at work) opens on its crew too, not on nothing.
 		details: ({ thread, args }) => {
-			const b = bossOf(thread);
+			const b = botOfThread(thread) ?? bossOf(thread);
 			return b ? details(b, args?.compact === "1") : null;
 		},
 		action: ({ thread }) => {
