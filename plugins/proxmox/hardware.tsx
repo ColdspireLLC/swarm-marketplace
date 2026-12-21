@@ -745,7 +745,9 @@ function cloudInitDialog(g: Guest, o: OpenedGuest) {
 		if (f.password) ch.password = f.password;
 		if (f.ip !== was.ip || f.ipAddr !== was.ipAddr || f.gw !== was.gw) ch.ip = f.ip === "default" ? "" : hw.withOpts(ci.ip ?? "", { ip: f.ip === "dhcp" ? "dhcp" : f.ipAddr, gw: f.ip === "static" && f.gw ? f.gw : undefined }, "");
 		if (f.dns !== was.dns) ch.dns = f.dns;
-		if (f.search !== was.search) ch.search = f.search;
+		// What's typed stays as typed (domains apart by spaces); its ends are trimmed as it's saved.
+		const search = f.search.trim();
+		if (search !== was.search) ch.search = search;
 		if (f.upgrade !== was.upgrade) ch.upgrade = f.upgrade;
 		if (f.keys !== was.keys) ch.keys = keys;
 		const changed = Object.keys(ch).length > 0;
@@ -756,7 +758,7 @@ function cloudInitDialog(g: Guest, o: OpenedGuest) {
 				labelled("SSH keys", <ui.field key="keys" multiline value={f.keys} placeholder="ssh-ed25519 AAAA… you@laptop" onChange={(v) => void (f.keys = v)} style={{ minHeight: 96, maxHeight: 160 }} />, "One per line: each may log in as its user."),
 				labelled("Network", <ui.segmented key="ip" label="Network" value={f.ip} options={[{ value: "dhcp", label: "DHCP" }, { value: "static", label: "Static" }, { value: "default", label: "Image's default" }]} onChange={(v) => void (f.ip = v as typeof f.ip)} />),
 				f.ip === "static" ? pair(labelled("Address", <ui.field key="ipaddr" value={f.ipAddr} placeholder="192.168.1.20/24" onChange={(v) => void (f.ipAddr = v.trim())} />), labelled("Gateway", <ui.field key="gw" value={f.gw} placeholder="192.168.1.1" onChange={(v) => void (f.gw = v.trim())} />)) : null,
-				pair(labelled("DNS servers", <ui.field key="dns" value={f.dns} placeholder="The node's" onChange={(v) => void (f.dns = v)} />), labelled("Search domain", <ui.field key="search" value={f.search} placeholder="The node's" onChange={(v) => void (f.search = v.trim())} />)),
+				pair(labelled("DNS servers", <ui.field key="dns" value={f.dns} placeholder="The node's" onChange={(v) => void (f.dns = v)} />), labelled("Search domain", <ui.field key="search" value={f.search} placeholder="The node's" onChange={(v) => void (f.search = v)} />)),
 				<ui.checkbox key="upgrade" label="Upgrade its packages at first boot" checked={f.upgrade} onChange={(v) => void (f.upgrade = v)} />,
 				...errs.map((e) => note(e, "red")),
 				changed ? note(g.status === "running" ? "It's running: it reads these as it next boots." : "It reads these as it next starts.") : null,
