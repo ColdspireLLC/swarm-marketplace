@@ -18,6 +18,7 @@ import { registerCli } from "./cli";
 import { registerDirective } from "./directive";
 import { undismiss } from "./opps";
 import { renderPage } from "./page";
+import { onPicture } from "./pictures";
 import { PAGE, reload, syncNav } from "./store";
 import { matchPosted, startSchedules } from "./sweep";
 
@@ -29,6 +30,8 @@ export function activate() {
 	ui.nav({ id: PAGE, title: "X", icon: "x:logo", order: 53, fill: true, bare: true, sections: true, head: true, items: [], render: renderPage });
 	registerDirective();
 	ui.command({ id: "undismiss", title: "Bring back an opportunity", palette: false, run: (ctx) => undismiss(ctx.value) });
+	// The sidebar shows an account's picture as it arrives.
+	onPicture(syncNav);
 	startSchedules();
 	void reload().then(async () => {
 		await matchPosted();

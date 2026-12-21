@@ -19,6 +19,9 @@ const MIGRATIONS = [
 	`CREATE INDEX media_draft ON media (draft)`,
 	`CREATE TABLE sweeps (id INTEGER PRIMARY KEY AUTOINCREMENT, started TEXT NOT NULL, ended TEXT, searches INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0, problems TEXT NOT NULL DEFAULT '[]', error TEXT)`,
 	`CREATE TABLE crew (thread TEXT PRIMARY KEY, title TEXT NOT NULL, why TEXT NOT NULL, draft TEXT, opportunity TEXT, started_at TEXT NOT NULL)`,
+	`ALTER TABLE accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE posts ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`,
+	`CREATE TABLE pictures (url TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, used_at TEXT NOT NULL)`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -36,13 +39,15 @@ export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${
 export interface Account {
 	handle: string;
 	name: string;
+	/** Its profile picture's address, "" until a sweep reads it. */
+	avatar: string;
 	followers: number | null;
 	note: string;
 	addedAt: string;
 	checkedAt: string;
 }
 
-const account = (r: { [k: string]: SQLValue }): Account => ({ handle: s(r.handle), name: s(r.name), followers: r.followers == null ? null : num(r.followers), note: s(r.note), addedAt: s(r.added_at), checkedAt: s(r.checked_at) });
+const account = (r: { [k: string]: SQLValue }): Account => ({ handle: s(r.handle), name: s(r.name), avatar: s(r.avatar), followers: r.followers == null ? null : num(r.followers), note: s(r.note), addedAt: s(r.added_at), checkedAt: s(r.checked_at) });
 
 export const cleanHandle = (h: string) => h.trim().replace(/^@+/, "").replace(/^https?:\/\/(www\.)?(x|twitter)\.com\//i, "").split(/[/?#\s]/)[0]!;
 export const validHandle = (h: string) => /^[A-Za-z0-9_]{1,15}$/.test(h);
@@ -70,9 +75,9 @@ export async function setNote(handle: string, note: string) {
 	await db().exec(`UPDATE accounts SET note = ? WHERE handle = ?`, [note, handle]);
 }
 
-export async function sawAccount(handle: string, name: string, followers: number) {
+export async function sawAccount(handle: string, name: string, followers: number, avatar = "") {
 	await open();
-	await db().exec(`UPDATE accounts SET name = ?, followers = ?, checked_at = ? WHERE handle = ?`, [name, followers, now(), handle]);
+	await db().exec(`UPDATE accounts SET name = ?, followers = ?, avatar = CASE WHEN ? = '' THEN avatar ELSE ? END, checked_at = ? WHERE handle = ?`, [name, followers, avatar, avatar, now(), handle]);
 	await db().exec(`INSERT INTO follower_days (handle, day, followers) VALUES (?, ?, ?) ON CONFLICT (handle, day) DO UPDATE SET followers = excluded.followers`, [handle, today(), followers]);
 }
 
@@ -92,6 +97,7 @@ const post = (r: { [k: string]: SQLValue }): Stored => ({
 	id: s(r.id),
 	handle: s(r.handle),
 	name: s(r.name),
+	avatar: s(r.avatar),
 	created: s(r.created),
 	text: s(r.text),
 	likes: num(r.likes),
@@ -108,9 +114,9 @@ export async function keepPost(p: Post, ours: boolean) {
 	await open();
 	const created = isNaN(Date.parse(p.created)) ? now() : new Date(p.created).toISOString();
 	await db().exec(
-		`INSERT INTO posts (id, handle, name, created, text, likes, reposts, replies, quotes, views, bookmarks, ours, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET name = excluded.name, text = excluded.text, likes = excluded.likes, reposts = excluded.reposts, replies = excluded.replies, quotes = excluded.quotes, views = excluded.views, bookmarks = excluded.bookmarks, ours = max(ours, excluded.ours), updated_at = excluded.updated_at`,
-		[String(p.id), p.handle.replace(/^@/, ""), p.name ?? "", created, p.text ?? "", p.likes | 0, p.reposts | 0, p.replies | 0, p.quotes | 0, p.views | 0, p.bookmarks | 0, ours ? 1 : 0, now()],
+		`INSERT INTO posts (id, handle, name, created, text, likes, reposts, replies, quotes, views, bookmarks, ours, updated_at, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (id) DO UPDATE SET name = excluded.name, avatar = CASE WHEN excluded.avatar = '' THEN avatar ELSE excluded.avatar END, text = excluded.text, likes = excluded.likes, reposts = excluded.reposts, replies = excluded.replies, quotes = excluded.quotes, views = excluded.views, bookmarks = excluded.bookmarks, ours = max(ours, excluded.ours), updated_at = excluded.updated_at`,
+		[String(p.id), p.handle.replace(/^@/, ""), p.name ?? "", created, p.text ?? "", p.likes | 0, p.reposts | 0, p.replies | 0, p.quotes | 0, p.views | 0, p.bookmarks | 0, ours ? 1 : 0, now(), p.avatar ?? ""],
 	);
 }
 
@@ -484,4 +490,25 @@ export async function crew(limit = 30): Promise<Crew[]> {
 export async function forgetCrew(thread: string) {
 	await open();
 	await db().exec(`DELETE FROM crew WHERE thread = ?`, [thread]);
+}
+
+// ---- Pictures: profile pictures, as downloaded ----
+
+export async function picture(url: string): Promise<{ mime: string; data: Uint8Array } | null> {
+	await open();
+	const r = await db().get(`SELECT mime, data FROM pictures WHERE url = ?`, [url]);
+	if (!r) return null;
+	await db().exec(`UPDATE pictures SET used_at = ? WHERE url = ?`, [now(), url]);
+	return { mime: s(r.mime), data: Uint8Array.fromBase64(s(r.data)) };
+}
+
+export async function keepPicture(url: string, mime: string, data: Uint8Array) {
+	await open();
+	await db().exec(`INSERT INTO pictures (url, mime, data, used_at) VALUES (?, ?, ?, ?) ON CONFLICT (url) DO UPDATE SET mime = excluded.mime, data = excluded.data, used_at = excluded.used_at`, [url, mime, data.toBase64(), now()]);
+}
+
+/** Forgets pictures nothing has shown for a month. */
+export async function prunePictures() {
+	await open();
+	await db().exec(`DELETE FROM pictures WHERE used_at < ?`, [new Date(Date.now() - 30 * 86400_000).toISOString()]);
 }
