@@ -147,7 +147,7 @@ export function memoryPage(compact: boolean): Child {
 								}}
 							>
 								<Face p={p} size={30} mood={bots.has(sid(p)) ? "resting" : "new"} still />
-								<ui.text weight={on ? 600 : 450}>{p.name}</ui.text>
+								<ui.text weight={500}>{p.name}</ui.text>
 								{on ? <ui.icon icon="check" tone="accent" size="sm" /> : null}
 							</ui.pressable>
 						);

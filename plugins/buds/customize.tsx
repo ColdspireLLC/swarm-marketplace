@@ -360,7 +360,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 								transition: { colors: true, duration: 120 },
 							}}
 						>
-							<ui.text weight={on ? 550 : 400} style={{ color: on ? "text" : "text2" }}>
+							<ui.text weight={500} style={{ color: on ? "text" : "text2" }}>
 								{names[i]}
 							</ui.text>
 						</ui.pressable>
@@ -828,6 +828,24 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		</ui.row>
 	);
 
+	// Swarm's own: a phone's segmented control, its thumb sliding, or the
+	// desktop's underline tab row, its bar sliding; every tab of one
+	// weight, so choosing one moves none.
+	const tabRow = (phone: boolean) => (
+		<ui.segmented
+			key={phone ? "segmented" : "tabs"}
+			label="What to change"
+			kind={phone ? undefined : "tabs"}
+			grow={phone ? 1 : undefined}
+			value={e.tab}
+			options={tabs.map((t) => ({ value: t, label: t }))}
+			onChange={(t) => {
+				e.tab = t as Tab;
+				e.custom = "";
+			}}
+			style={phone ? { flexShrink: 0 } : { padding: "14 28 0", flexShrink: 0 }}
+		/>
+	);
 	if (compact) {
 		return (
 			<ui.column trackPointer={enhancedUI || undefined} style={{ minHeight: 0, flexShrink: 1, backgroundColor: "bg" }}>
@@ -865,36 +883,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						{playEvery}
 						{actualSizes}
 					</ui.column>
-					<ui.row style={{ padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover", flexShrink: 0 }}>
-						{tabs.map((t) => {
-							const on = e.tab === t;
-							return (
-								<ui.pressable
-									key={t}
-									role="tab"
-									label={t}
-									checked={on}
-									onClick={() => {
-										e.tab = t;
-										e.custom = "";
-									}}
-									style={{
-										flex: 1,
-										height: 36,
-										alignItems: "center",
-										justifyContent: "center",
-										borderRadius: "button",
-										backgroundColor: on ? "bg" : "transparent",
-										checked: { backgroundColor: "bg" },
-									}}
-								>
-									<ui.text weight={on ? 600 : 450} style={{ color: on ? "text" : "text2" }}>
-										{t}
-									</ui.text>
-								</ui.pressable>
-							);
-						})}
-					</ui.row>
+					{tabRow(true)}
 					<ui.column key={e.tab} style={{ gap: 20, flexShrink: 0 }}>
 						{body}
 					</ui.column>
@@ -942,37 +931,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 				</ui.column>
 				<ui.iconButton icon="x" label="Close" onClick={cancel} />
 			</ui.row>
-			<ui.row gap="s1" style={{ padding: "14 28 0", borderBottom: "1px solid divider" }}>
-				{tabs.map((t) => {
-					const on = e.tab === t;
-					return (
-						<ui.pressable
-							key={t}
-							role="tab"
-							label={t}
-							checked={on}
-							onClick={() => {
-								e.tab = t;
-								e.custom = "";
-							}}
-							style={{
-								height: 36,
-								padding: "0 10",
-								alignItems: "center",
-								justifyContent: "center",
-								borderBottom: on ? "2px solid text" : "2px solid transparent",
-								marginBottom: -1,
-								checked: { backgroundColor: "transparent" },
-								hover: { backgroundColor: "hover" },
-							}}
-						>
-							<ui.text weight={on ? 550 : 400} style={{ color: on ? "text" : "text2" }}>
-								{t}
-							</ui.text>
-						</ui.pressable>
-					);
-				})}
-			</ui.row>
+			{tabRow(false)}
 			<ui.column key={e.tab} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "20 28", gap: 20 }}>
 				{body}
 			</ui.column>

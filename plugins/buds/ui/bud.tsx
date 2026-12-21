@@ -60,6 +60,7 @@ import {
 	statusLine,
 	sunk,
 	wakeWords,
+	counted,
 } from "./parts";
 
 type Tab = "Drive" | "Crew" | "Schedule" | "Settings";
@@ -672,72 +673,19 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 function tabs(b: Bot, compact: boolean): Child {
 	const n = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 	const list: Tab[] = ["Drive", "Crew", "Schedule", "Settings"];
-	if (compact)
-		return (
-			<ui.row style={{ padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover" }}>
-				{list.map((t) => {
-					const on = view.tab === t;
-					return (
-						<ui.pressable
-							key={t}
-							role="tab"
-							label={t}
-							checked={on}
-							onClick={() => (view.tab = t)}
-							style={{
-								flex: 1,
-								height: 40,
-								alignItems: "center",
-								justifyContent: "center",
-								borderRadius: "button",
-								backgroundColor: on ? "bg" : "transparent",
-								checked: { backgroundColor: "bg" },
-							}}
-						>
-							<ui.text weight={on ? 600 : 450} style={{ color: on ? "text" : "text2" }}>
-								{t === "Crew" && n ? `Crew ${n}` : t}
-							</ui.text>
-						</ui.pressable>
-					);
-				})}
-			</ui.row>
-		);
-
+	// Swarm's own: a phone's segmented control, its thumb sliding, or the
+	// desktop's underline tab row, its bar sliding; every tab of one
+	// weight, so choosing one moves none.
 	return (
-		<ui.row gap="s1" style={{ borderBottom: "1px solid divider" }}>
-			{list.map((t) => {
-				const on = view.tab === t;
-				return (
-					<ui.pressable
-						key={t}
-						role="tab"
-						label={t}
-						checked={on}
-						onClick={() => (view.tab = t)}
-						style={{
-							flexDirection: "row",
-							gap: 6,
-							alignItems: "center",
-							height: 38,
-							padding: "0 10",
-							borderBottom: on ? "2px solid text" : "2px solid transparent",
-							marginBottom: -1,
-							checked: { backgroundColor: "transparent" },
-							hover: { backgroundColor: "hover" },
-						}}
-					>
-						<ui.text weight={on ? 600 : 450} style={{ color: on ? "text" : "text2" }}>
-							{t}
-						</ui.text>
-						{t === "Crew" && n ? (
-							<ui.text size="small" tone="muted">
-								{String(n)}
-							</ui.text>
-						) : null}
-					</ui.pressable>
-				);
-			})}
-		</ui.row>
+		<ui.segmented
+			key={compact ? "segmented" : "tabs"}
+			label={`${b.name}'s page`}
+			kind={compact ? undefined : "tabs"}
+			grow={compact ? 1 : undefined}
+			value={view.tab}
+			options={list.map((t) => counted(t, t, t === "Crew" ? n : 0))}
+			onChange={(t) => (view.tab = t as Tab)}
+		/>
 	);
 }
 
