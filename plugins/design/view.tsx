@@ -267,7 +267,7 @@ export function canvas(w: Work, o: Place): Child {
 				<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
 					{title(w, v, o)}
 					<ui.box style={{ flex: 1 }} />
-					<ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>
+					{o.barred ? null : <ui.box style={{ media: [{ minWidth: BESIDE_FROM, style: { display: "none" } }] }}>{toggle}</ui.box>}
 				</ui.box>
 			)}
 			<ui.box style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
@@ -490,12 +490,17 @@ export function page(path: string, slot: string, compact = false): Child {
 	const w = m ? store.get(m[1]!) : undefined;
 	if (slot === "head") {
 		if (!compact) return pageHead(w);
-		if (w) return <ui.button label="Library" icon="layers" kind="ghost" size="sm" href="swarm://plugin/design/" />;
+		// A design's: the inspector's toggle, as the desktop's bar has it; Back, the bar's, goes to the library.
+		if (w) {
+			const v = viewOf(w.id);
+			return iconPress("sliders", v.inspector ? "Hide the inspector" : "Show the inspector", () => void (v.inspector = !v.inspector), { on: v.inspector && !peek(w.id)?.sel });
+		}
 		// An icon's button: a phone's bar has room for little beside the page's name, and the library's first card says it in words.
 		return iconPress("plus", "New design", startDesign);
 	}
-	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
-	if (w) return canvas(w, { thread: "", wide: true, headed: !compact });
+	// A phone's bar's Back goes to the library.
+	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", compact ? undefined : <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
+	if (w) return canvas(w, { thread: "", wide: true, headed: !compact, barred: compact });
 	const { query, archived } = library;
 	const list = store.list({ archived, query });
 	const any = store.list().length + store.list({ archived: true }).length > 0;
