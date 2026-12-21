@@ -120,6 +120,13 @@ const LOOSE_MAX = 2000;
 /** A thread's parent changed (a Bud was given it, or let it go): ask again. */
 export const reconsider = (thread: string) => (loose.delete(thread), sent.delete(thread));
 
+/**
+ * A thread of ours compacted its context: what it was given whole may be
+ * gone from it, so its next message gives it its drive whole again, not a
+ * digest of one it no longer has.
+ */
+export const compacted = (thread: string) => sent.delete(thread);
+
 /** Whether the drive goes whole to thread now, with this text: once it changed, or every REFRESH_EVERY messages. */
 function whole(thread: string, text: string): boolean {
 	const h = hash(text);

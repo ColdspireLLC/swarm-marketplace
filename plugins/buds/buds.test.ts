@@ -101,6 +101,14 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(quiet).toContain("(no crew threads open)");
 	expect(quiet).not.toContain("[Buds: you are Fig");
 
+	// Its context compacted, what it was given whole may be gone: its next
+	// message gives it its drive whole again, not the digest.
+	await t.call("Compact", { thread: b.thread });
+	await idle(t, b.thread);
+	const after = await reply(t, b.thread, "say again");
+	expect(after).toContain("[Buds: you are Fig");
+	expect(after).not.toContain("rules and notes are as last given");
+
 	// Team memory reaches a Bud in no project too, kept for the Buds in none.
 	expect((await t.run("memory", "--buds", "Fig", "--text", "Ship nothing on Fridays.")).stdout).toContain("For: Fig");
 	expect((await t.runIn(b.thread, "rules", "--append", "Label every issue you touch.")).stdout).toMatch(/^Added to Fig's rules/);
