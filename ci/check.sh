@@ -2,7 +2,8 @@
 # Checks the catalog as Swarm reads it, and each plugin kept here: its
 # entry matches it, what it builds from source is what's committed, it
 # passes swarm plugin check and pack (which hold the overview to the
-# listing's rules), and its tests pass.
+# listing's rules), its tests pass, and it installs as users get it: from
+# a clone of what's committed, through its tag where one is here.
 #
 #   ci/check.sh [SWARM]     SWARM is the swarm binary, else the one on PATH
 set -euo pipefail
@@ -28,6 +29,50 @@ here=https://github.com/ColdspireLLC/swarm-marketplace.git
 	[ "$("$JQ" -r .id "$dir/plugin.json")" = "$id" ] || { echo "$id: $dir/plugin.json has another id"; exit 1; }
 	[ "$("$JQ" -r .source.git.tagPrefix <<<"$p")" = "$id/" ] || { echo "$id: its tagPrefix isn't $id/"; exit 1; }
 	[ -n "$("$JQ" -r '.source.git.range // empty' <<<"$p")" ] || { echo "$id: give its source a range, so updates follow its tags"; exit 1; }
+done
+
+# What users install is a clone of a tag, which has only what's committed:
+# a file signed but not committed (one git ignores, as plugin.schema.json)
+# fails the install (SWARM-488). So each plugin installs here as Swarm
+# installs it from the catalog, with git, from a repository of this
+# commit's files alone: through its tag, ID/vVERSION, where one points here
+# (a release's pipeline), else from the commit, before a tag is cut from it.
+# The repository is made from the commit's tree (git archive), not fetched
+# from this checkout, which CI clones shallow and detached.
+echo "== installs as released"
+released=$work/released
+setup() {
+	commit=$(git rev-parse HEAD) &&
+	mkdir "$released" &&
+	git -c core.autocrlf=false archive --format=tar HEAD | tar -x -C "$released" &&
+	git -C "$released" init -q &&
+	git -C "$released" -c core.autocrlf=false add -A -f &&
+	git -C "$released" -c user.name=check -c user.email=check@localhost commit -q -m "$commit" &&
+	git -C "$released" branch -M released
+}
+setup >"$work/setup.log" 2>&1 || {
+	cat "$work/setup.log"
+	echo "ci/check.sh couldn't make a repository of this commit to install from (above): its own failure, not a plugin's."
+	exit 1
+}
+for dir in plugins/*/; do
+	id=$(basename "$dir")
+	version=$("$JQ" -r .version "$dir/plugin.json")
+	src="git:file://$released@released"
+	if [ "$(git rev-parse -q --verify "refs/tags/$id/v$version^{commit}" || true)" = "$commit" ]; then
+		git -C "$released" tag "$id/v$version" released
+		src="git:file://$released@=$version"
+	fi
+	echo "-- $id $version, $src"
+	if ! SWARM_DATA_DIR=$work/installs "$SWARM" plugin install "$src" --subdirectory "plugins/$id" --tag-prefix "$id/" --yes >"$work/install.log" 2>&1; then
+		cat "$work/install.log"
+		if grep -q "aren't those signed" "$work/install.log"; then
+			echo "$id $version doesn't install as users get it: its plugin.sig lists files that aren't committed as signed. Pack it again in a clean checkout (swarm plugin pack refuses files git doesn't track) and commit what pack wrote."
+		else
+			echo "$id $version didn't install from a clean copy of this commit (above)."
+		fi
+		exit 1
+	fi
 done
 
 for dir in plugins/*/; do
