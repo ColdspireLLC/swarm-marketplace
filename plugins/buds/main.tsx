@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
+import { answering, arrived, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
@@ -170,7 +170,10 @@ export function activate() {
 		// The user's own words to a Bud while it asked something, other
 		// than an answer tapped (which says so itself): that answers it.
 		const b = botOfThread(thread);
-		if (b && !from && !plugin && !swarm && !answering.has(thread)) settle(b, text);
+		if (b && !from && !plugin && !swarm) {
+			heardUser(thread);
+			if (!answering.has(thread)) settle(b, text);
+		}
 		const context = await contextFor(thread);
 		return context ? { context } : undefined;
 	});
@@ -207,7 +210,10 @@ export function activate() {
 	http.route("POST", hookPath, webhook, { auth: "none" });
 
 	on("event", (e) => {
-		if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
+		if (e.type === "thread.deleted" && e.thread) {
+			forgetThread(e.thread);
+			forgetHeard(e.thread);
+		}
 		// Its context compacted: its drive goes whole with its next message.
 		if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
 		if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
