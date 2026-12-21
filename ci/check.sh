@@ -12,6 +12,10 @@
 # the next commit to sign or take.
 #
 #   ci/check.sh [SWARM]     SWARM is the swarm binary, else the one on PATH
+#
+# SWARMS, a file of "ID BINARY" lines, gives a plugin a Swarm of its own,
+# to install and check it with: the one its engines.swarm says it runs on
+# (CI's, from ci/ranges swarm). The catalog is read with SWARM.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SWARM=${1:-${SWARM:-swarm}}
@@ -29,6 +33,13 @@ finish() {
 	exit "$rc"
 }
 trap finish EXIT
+
+# swarmOf is the Swarm plugin $1 is installed and checked with.
+swarmOf() {
+	local s=""
+	[ -n "${SWARMS:-}" ] && s=$(awk -v id="$1" '$1 == id { print $2 }' "$SWARMS")
+	echo "${s:-$SWARM}"
+}
 
 echo "== the catalog"
 # Under another name: swarm is the one Swarm reads from GitHub itself.
@@ -91,8 +102,9 @@ for dir in plugins/*/; do
 		git -C "$released" tag "$id/v$version" released
 		src="git:file://$released@=$version"
 	fi
-	echo "-- $id $version, $src"
-	if ! SWARM_DATA_DIR=$work/installs "$SWARM" plugin install "$src" --subdirectory "plugins/$id" --tag-prefix "$id/" --yes >"$work/install.log" 2>&1; then
+	S=$(swarmOf "$id")
+	echo "-- $id $version, $src, with $S"
+	if ! SWARM_DATA_DIR=$work/installs "$S" plugin install "$src" --subdirectory "plugins/$id" --tag-prefix "$id/" --yes >"$work/install.log" 2>&1; then
 		cat "$work/install.log"
 		if grep -q "aren't those signed" "$work/install.log"; then
 			echo "$id $version doesn't install as users get it: its plugin.sig lists files that aren't committed as signed. Pack it again in a clean checkout (swarm plugin pack refuses files git doesn't track) and commit what pack wrote."
@@ -111,7 +123,8 @@ for dir in plugins/*/; do
 		echo "$id has packages but no committed .swarm-bundle.js: an install has no node_modules (ci/bundle.sh $id, then commit it)"
 		exit 1
 	fi
-	echo "== $id"
+	S=$(swarmOf "$id")
+	echo "== $id, with $S"
 	# What a plugin builds from source it keeps (a WebAssembly module, say)
 	# is committed: each build.sh of its folders says it's what its source
 	# builds, with --check.
@@ -125,7 +138,7 @@ for dir in plugins/*/; do
 	mkdir -p "$work/plugins"
 	cp -a "${dir%/}" "$copy"
 	rm -rf "$copy/test-shots"
-	(cd "$copy" && "$SWARM" plugin types . >/dev/null && "$SWARM" plugin check . && "$SWARM" plugin pack . -o "$work/$id.zip" && "$SWARM" plugin test .) || failed=$?
+	(cd "$copy" && "$S" plugin types . >/dev/null && "$S" plugin check . && "$S" plugin pack . -o "$work/$id.zip" && "$S" plugin test .) || failed=$?
 	if [ -d "$copy/test-shots" ]; then
 		rm -rf "$dir/test-shots"
 		cp -a "$copy/test-shots" "$dir/test-shots"
