@@ -13,7 +13,7 @@ import { registerStudio } from "./customize";
 import { BotError, tell } from "./bot/bots";
 import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
-import { contextFor, forgetThread, mentionContext } from "./bot/context";
+import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
 import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
@@ -196,6 +196,8 @@ export function activate() {
 
 	on("event", (e) => {
 		if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
+		// Its context compacted: its drive goes whole with its next message.
+		if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
 		if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
 	});
 
