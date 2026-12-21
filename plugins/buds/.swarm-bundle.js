@@ -6200,7 +6200,7 @@ function header(b, phone) {
   const pill2 = stateOf(b) !== STATE.error && s2.text;
   return /* @__PURE__ */ jsxs4(ui10.row, { align: "center", gap: "s2", style: { width: "100%", minWidth: 0, height: 24 }, children: [
     face(22),
-    /* @__PURE__ */ jsx4(ui10.text, { size: "prose", weight: 600, style: { whiteSpace: "nowrap", flexShrink: 0 }, children: b.name }),
+    /* @__PURE__ */ jsx4(ui10.text, { size: "prose", weight: 600, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0 }, children: b.name }),
     about ? /* @__PURE__ */ jsx4(ui10.text, { size: "prose", tone: "muted", maxLines: 1, style: { flexShrink: 1, minWidth: 0 }, children: "· " + about }) : null,
     pill2 ? /* @__PURE__ */ jsxs4(
       ui10.row,
@@ -6352,8 +6352,8 @@ function work(w, phone) {
     for (let i = steps.length - 1; i >= 0; i--) {
       const s2 = steps[i];
       if (s2.running && !s2.thought) {
-        verb = s2.verb || s2.obj;
-        obj = s2.verb ? s2.obj : "";
+        verb = s2.verb;
+        obj = s2.obj;
         mono = s2.mono;
         break;
       }
@@ -6361,8 +6361,9 @@ function work(w, phone) {
     return /* @__PURE__ */ jsxs4(ui10.column, { style: { minWidth: 0 }, children: [
       line2(w.key, (verb + " " + obj).trim(), open, [
         /* @__PURE__ */ jsx4(ui10.spinner, { tone: "accent" }, "spin"),
-        /* @__PURE__ */ jsx4(ui10.text, { size, weight: 500, style: { whiteSpace: "nowrap", flexShrink: 0 }, children: verb }, "verb"),
-        obj ? /* @__PURE__ */ jsx4(ui10.text, { size: mono ? "caption" : size, mono, maxLines: 1, style: { color: "text2", flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "obj") : null,
+        verb ? /* @__PURE__ */ jsx4(ui10.text, { size, weight: 500, style: { whiteSpace: "nowrap", flexShrink: 0 }, children: verb }, "verb") : null,
+        obj && !verb ? /* @__PURE__ */ jsx4(ui10.text, { size, weight: 500, maxLines: 1, style: { flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "label") : null,
+        obj && verb ? /* @__PURE__ */ jsx4(ui10.text, { size: mono ? "caption" : size, mono, maxLines: 1, style: { color: "text2", flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "obj") : null,
         done > 0 ? /* @__PURE__ */ jsx4(ui10.text, { size: "small", style: { color: "text3", whiteSpace: "nowrap", flexShrink: 0 }, children: `· ${done} ${done === 1 ? "step" : "steps"}` }, "done") : null,
         /* @__PURE__ */ jsx4(ui10.box, { children: chevron(open) }, "chev")
       ]),
@@ -6480,7 +6481,7 @@ function crewNote(b, r) {
   return /* @__PURE__ */ jsxs4(ui10.column, { gap: "s2", children: [
     /* @__PURE__ */ jsxs4(ui10.pressable, { role: "disclosure", checked: open, label: say, onClick: () => toggle(key3), style: { height: 24, gap: 6, alignItems: "center", width: "100%" }, children: [
       hair,
-      /* @__PURE__ */ jsx4(ui10.text, { size: "caption", style: { color: "text3", whiteSpace: "nowrap", flexShrink: 0 }, children: say }),
+      /* @__PURE__ */ jsx4(ui10.text, { size: "caption", maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: say }),
       hair
     ] }),
     open ? /* @__PURE__ */ jsx4(ui10.column, { gap: "s1", style: { alignSelf: "center" }, children: r.children.map((n) => /* @__PURE__ */ jsxs4(
@@ -6612,7 +6613,7 @@ function questionCard(q, compact, pick) {
         children: [
           /* @__PURE__ */ jsx4(ui10.icon, { icon: "check", size: "sm", style: { color: "green", flexShrink: 0 } }),
           /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { flexGrow: 1, flexShrink: 1, minWidth: 0 }, maxLines: 2, children: q.title }),
-          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, style: { flexShrink: 0, whiteSpace: "nowrap" }, children: q.answer })
+          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0 }, children: q.answer })
         ]
       }
     );
