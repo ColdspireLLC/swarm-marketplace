@@ -79,8 +79,9 @@ export function ask(b: Bot, question: string, context: string, options: string[]
 	};
 	// A Bud's newer question takes the place of one it asked of the same, still open.
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
-	ui.notify(`${b.name} asks: ${clip(q, 120)}`, {
-		title: "Buds",
+	// From the Bud, as a message from a person: its name, and in Swarm its face, lead it.
+	ui.notify(`Asks: ${clip(q, 120)}`, {
+		title: b.name,
 		href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox",
 	});
 	// Where it was asked in its thread: its card sits there as the thread goes on.

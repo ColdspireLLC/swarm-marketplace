@@ -419,14 +419,31 @@ export async function release(b: Bot, thread: string, who: Who) {
 	refreshBot(b, 0);
 }
 
+/** What a command passes a thread's message on with, as the thread that ran it (Swarm's io.tell). */
+type Relay = (thread: string, text: string) => Promise<{ item: number; queued: boolean }>;
+
 /** Tells b something: from the user, a plugin's route, or another thread's agent, which it answers. */
-export async function tell(b: Bot, text: string, who: Who, via?: string) {
+export async function tell(b: Bot, text: string, who: Who, via?: string, relay?: Relay) {
 	vouched(who);
 	const body = text.trim();
 	if (!body) throw new BotError("Say what to tell it.", "missing");
 	const own = await threadInfo(b.thread);
 	if (!own) throw new BotError(`${b.name}'s thread is gone: start it again from its page.`, "gone");
 	if (own.archived) await call("Unarchive", { thread: b.thread });
+	if (!who.user && who.thread && who.thread !== b.thread && relay) {
+		// As the asking thread's own message: Swarm holds it to what that
+		// thread may message, and lets the Bud answer it even where the Bud
+		// may do less without asking.
+		return relay(b.thread, body).catch((e: unknown) => {
+			const why = e instanceof Error ? e.message : String(e);
+			if (/may do more without asking/.test(why))
+				throw new BotError(
+					`${b.name} may do more without asking than this thread, so only the user can ask it something. Once ${b.name} messages this thread, you may answer it.`,
+					"forbidden",
+				);
+			throw e;
+		});
+	}
 	if (!who.user && who.thread && who.thread !== b.thread) {
 		const from = await threadInfo(who.thread);
 		const note = `[Buds: thread ${who.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who.thread} "…"\` once you have something; don't send acknowledgements.]\n\n`;
