@@ -12,7 +12,7 @@ export const postUrl = (id: string, handle = "i") => `https://x.com/${handle}/st
 /** A post's ID from its link (or the ID itself), "" when it isn't one. */
 export function idOf(link: string): string {
 	const t = link.trim();
-	if (/^\d{5,25}$/.test(t)) return t;
+	if (/^\d{1,25}$/.test(t)) return t;
 	const m = /(?:x|twitter)\.com\/(?:[A-Za-z0-9_]+|i(?:\/web)?)\/status(?:es)?\/(\d{5,25})/i.exec(t);
 	return m ? m[1]! : "";
 }

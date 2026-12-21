@@ -1056,9 +1056,12 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 	if (!g || !c) {
 		return (
 			<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-				<ui.box dragWindow style={top}>
-					<ui.iconButton icon="x" label="Close" onClick={() => go(base)} />
-				</ui.box>
+				{/* A phone's bar has Back, which closes it. */}
+				{phone.on ? null : (
+					<ui.box dragWindow style={top}>
+						<ui.iconButton icon="x" label="Close" onClick={() => go(base)} />
+					</ui.box>
+				)}
 				{state.list ? empty("cube", "Not in the cluster", `Proxmox has no guest ${id}, or this token can't see it.`) : guestBones()}
 			</ui.box>
 		);

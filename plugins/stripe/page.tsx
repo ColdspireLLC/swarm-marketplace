@@ -116,10 +116,10 @@ function titleBar(view: View): Child {
 }
 
 /**
- * A phone's head, at the end of its bar: one button, as wide as Back across
- * from it, so the bar's centred title has the width between them. Test or
- * live, Refresh and the rest are in its menu; test mode says so in a band
- * over the page (testBand).
+ * A phone's head, at the end of its bar: one button, as wide as the drawer's
+ * button or Back across from it, so the bar's centred title has the width
+ * between them. Test or live, Refresh and the rest are in its menu; test
+ * mode says so in a band over the page (testBand).
  */
 function phoneHead(view: View): Child {
 	const c = conn();
