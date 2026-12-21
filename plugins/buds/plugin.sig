@@ -413,7 +413,6 @@
     "material.wasm": "51b48403d4ae4ac53912c640a1677a16dfeaacec874b122a52ff5bba4ce95b22",
     "motion.ts": "63e8004f1beb23c197ca121bc45c2165282aab643daf077b1790e470cedf7c5c",
     "plugin.json": "0051ebf9a6bb2188f9d9edeb6956e8697b0627bc3b42c5127013e78d61cfe6d5",
-    "plugin.schema.json": "edebf87f0691e5c4f0a68e05c17901c9279968597753a41e1a3e2186b097171f",
     "portrait.ts": "645dbe6cb0200f3ea8ced78e4e00e4aae62f484bc61cab23e6c20bfcdf81ba8d",
     "presets.txt": "e2c9be2bdd9aaa38ed59c6d477cd8e4b756bbb9cc6deaceaf46d6ef37188c7d4",
     "renderer/Cargo.lock": "7d1ef2fba499499649cc43c269cc85c4d0122bd03e744f6ad3d1d9ce6f0b467d",
@@ -447,5 +446,5 @@
     "ui/thread.tsx": "7aec6f06e772e5f6305b3375786dd842e641964bc17d455988df18d62272e351",
     "validation.ts": "994ece9ef0b8febeef4597f2e0c42cc04e3f193987a1347ba6fbc77acc193b10"
   },
-  "sig": "q7w9ehCOp/KA5yhOW1ZsEBvIe1emvZnNjZcnZrzLpWLWX/8A4YRS5NROWc96jWodBVIImsMI9azw9PA8t/a1Bw=="
+  "sig": "pk1iC1v4xRb4gqAEY3TCmCsHBZcNQPlQN3JbaPArBmXijxSm5RsMw2n57wB47hTlEC+UIqucsmI9mdv3FWtoBQ=="
 }
