@@ -75,12 +75,23 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	await w.see("This week");
 	await w.see("More");
 	await w.screenshot("x-phone-home", { delay: 300 });
+	// Each view, at a phone's width.
+	const views: [string, string][] = [["Opportunities", "Watch something"], ["Calendar", "Nothing planned"], ["Performance", "Top posts"], ["Crew", "Hand X work to an agent"], ["Playbook", "Who you're for"]];
+	for (const [view, shows] of views) {
+		await w.click("More");
+		await w.click(view);
+		await w.see(shows);
+		await w.screenshot(`x-phone-${view.toLowerCase()}`, { delay: 300 });
+	}
 	await w.dark(true);
 	await w.click("More");
 	await w.click("Drafts");
 	await w.see("No drafts yet");
 	await w.click("Posted");
 	await w.see("Reply to @mayabuilds");
+	await w.click("Reply to @mayabuilds");
+	await w.see("Replying to");
+	await w.screenshot("x-phone-draft-dark", { delay: 300 });
 	await w.screenshot("x-drafts-dark");
 });
 
@@ -116,4 +127,30 @@ test("agents leave drafts with swarm x; a Playbook change asks the user", async 
 	await w.click("Allow");
 	expect((await asked).code).toBe(0);
 	expect((await t.run("playbook")).stdout).toContain("Show the thing: A clip beats a paragraph");
+});
+
+// A draft an agent shows in its reply, as the card its ::x line draws:
+// what it replies to, its account and text, and Post, stacked, on a phone
+// as on a desktop.
+test("a draft's card in a thread, on a phone and a desktop", async (t) => {
+	await grok(t);
+	await t.run("accounts", "add", "swarmdotdev");
+	expect((await t.run("sweep")).code).toBe(0);
+	const made = await t.run("draft", "thanks, appreciate you taking a look", "--reply-to", "2001");
+	const card = made.stdout.split("\n").find((l) => l.startsWith("::x{"))!;
+	const th = await t.thread(`say I drafted a reply for you to post:\n\n${card}`);
+	await th.idle();
+	const w = await t.window();
+	await w.resize(402, 874);
+	await w.show(th);
+	await w.see("thanks, appreciate you taking a look");
+	await w.see("Replying to @mayabuilds: what are people using to run 5+ coding agents at once? tmux is not it");
+	await w.see("Post");
+	await w.screenshot("x-card-phone", { delay: 300 });
+	await w.dark(true);
+	await w.screenshot("x-card-phone-dark", { delay: 300 });
+	await w.dark(false);
+	await w.resize(1280, 820);
+	await w.see("Edit");
+	await w.screenshot("x-card-desktop", { delay: 300 });
 });
