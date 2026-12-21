@@ -177,6 +177,20 @@ async function addPart(d: db.Draft) {
 	await reload();
 }
 
+const kept = ui.store<{ [post: string]: db.Stored | null }>({}, { shallow: true });
+
+/** A post a sweep kept, by its ID, read once: what a draft replies to after it's no longer an open opportunity. */
+function keptPost(id: string): db.Stored | undefined {
+	if (!(id in kept)) {
+		kept[id] = null;
+		void db.postById(id).then((p) => {
+			kept[id] = p;
+			ui.update();
+		});
+	}
+	return kept[id] ?? undefined;
+}
+
 export function draftDetail(id: string, base: string): Child {
 	const d = data.drafts.find((x) => x.id === id) ?? data.posted.find((x) => x.id === id);
 	const close = <ui.iconButton key="close" icon="x" label="Close" onClick={() => ui.navTo(PAGE, base)} />;
@@ -196,7 +210,7 @@ export function draftDetail(id: string, base: string): Child {
 	}
 	const e = editOf(d);
 	const reply = d.replyTo || d.quoteOf;
-	const replied = reply ? data.opportunities.find((o) => o.post.id === reply)?.post : undefined;
+	const replied = reply ? (data.opportunities.find((o) => o.post.id === reply)?.post ?? keptPost(reply)) : undefined;
 	const posting = d.status === "posting";
 	const closed = d.status === "posted" || d.status === "discarded";
 	const accountOpts = data.accounts.map((a) => ({ value: a.handle, label: `@${a.handle}` }));
