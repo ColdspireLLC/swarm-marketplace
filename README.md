@@ -43,7 +43,11 @@ Open a pull request on GitHub,
 It adds
 your plugin's entry to `marketplace.json`, with its icon (an SVG glyph in
 `currentColor`, which Swarm tints, or a PNG; 1 MB at most) and its
-`PLUGIN_OVERVIEW.md` in `listings/ID/`. The code stays in your repository
+`PLUGIN_OVERVIEW.md` in `listings/ID/`, and its `category`, the shelf
+Discover lists it on (`Infrastructure`, `Testing & devices`, `Planning`,
+`Design & web`, `Automation`, `Business`). A `preview`, a picture of it at
+work about 860 by 336 pixels, is welcome: Coldspire may feature it at the
+top of Discover. The code stays in your repository
 or package: the entry points at a public git repository and a range of
 its tags (`"range": "^1.0.0"`), or an npm package, so updates come as you
 tag them. Coldspire reviews it, and merges it on its side, so your pull
