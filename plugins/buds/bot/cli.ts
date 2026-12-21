@@ -327,7 +327,9 @@ export function registerCli() {
 						if (!bytes) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
 						text = new TextDecoder().decode(bytes);
 					}
-					const told = await tell(b, text, who(io)).catch(fail);
+					// Swarm's that pass a message on as the thread that ran the command.
+					const relay = (io as { tell?: (thread: string, text: string) => Promise<{ item: number; queued: boolean }> }).tell?.bind(io);
+					const told = await tell(b, text, who(io), undefined, relay).catch(fail);
 					if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
 					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it when its turn ends" : ""}.\n` };
 				},
