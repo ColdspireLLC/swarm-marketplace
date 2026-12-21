@@ -1,9 +1,7 @@
-# The catalog's check (ci/check.sh), each plugin with a Swarm built from
-# coldspire/swarm's newest release line it runs on (version/<newest>, as its
-# engines.swarm says): what users run, so a plugin is checked against the
-# Swarm it ships to; main for one made for a Swarm not out yet (a port to
-# the next version's API), which no release line runs.
-# Set SWARM_REF (a branch: main, version/0.12.0) to check every plugin against that one. coldspire/swarm and
+# The catalog's check (ci/check.sh), with a Swarm built from coldspire/swarm's
+# newest release line (version/<newest>): what users run, so a plugin is
+# checked against the Swarm it ships to, not against main's unreleased API.
+# Set SWARM_REF (a branch: main, version/0.12.0) to check against another. coldspire/swarm and
 # coldspire/mygo let this project's job token clone them (Settings, CI/CD,
 # Job token permissions). Swarm builds without cgo, so Go's own image does.
 
@@ -28,30 +26,13 @@ check:
         - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq >/dev/null)
         - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.coldspire.com/".insteadOf "https://gitlab.coldspire.com/"
         - |
-            # Each plugin against the newest release line it runs on
-            # (engines.swarm), main for one made for a Swarm not out yet;
-            # SWARM_REF other than release checks them all on that branch.
-            # Each Swarm is built once, the newest line's always (the catalog).
-            lines=$(git ls-remote --heads https://gitlab.coldspire.com/coldspire/swarm.git 'refs/heads/version/*' | sed 's|.*refs/heads/version/||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
-            newest=version/$(echo "$lines" | tail -1)
             if [ "$SWARM_REF" = release ]; then
-                go run ./ci/ranges/main.go swarm $lines | awk '{ print $1, ($2 == "main" ? "main" : "version/" $2) }' > /tmp/plugin-refs
-            else
-                for d in plugins/*/; do echo "$(basename "$d") $SWARM_REF"; done > /tmp/plugin-refs
-                newest=$SWARM_REF
+                SWARM_REF=$(git ls-remote --heads https://gitlab.coldspire.com/coldspire/swarm.git 'refs/heads/version/*' | sed 's|.*refs/heads/||' | grep -E '^version/[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
             fi
-            build() { # build REF: /usr/local/bin/swarm-<REF with / as ->
-                out=/usr/local/bin/swarm-$(echo "$1" | tr / -)
-                [ -x "$out" ] && return
-                echo "Swarm from $1"
-                git clone -q --depth 1 --branch "$1" --recurse-submodules --shallow-submodules https://gitlab.coldspire.com/coldspire/swarm.git "/tmp/src-$(basename "$out")"
-                (cd "/tmp/src-$(basename "$out")" && go build -o "$out" .)
-            }
-            build "$newest"
-            for ref in $(awk '{ print $2 }' /tmp/plugin-refs | sort -u); do build "$ref"; done
-            awk '{ r = $2; gsub("/", "-", r); print $1, "/usr/local/bin/swarm-" r }' /tmp/plugin-refs > /tmp/plugin-swarms
-            cat /tmp/plugin-swarms
-            SWARMS=/tmp/plugin-swarms ci/check.sh "/usr/local/bin/swarm-$(echo "$newest" | tr / -)"
+            echo "Swarm from $SWARM_REF"
+        - git clone --depth 1 --branch "$SWARM_REF" --recurse-submodules --shallow-submodules https://gitlab.coldspire.com/coldspire/swarm.git /tmp/swarm-src
+        - (cd /tmp/swarm-src && go build -o /usr/local/bin/swarm .)
+        - ci/check.sh /usr/local/bin/swarm
     artifacts:
         when: always
         paths:

@@ -5,9 +5,6 @@
 # listing's rules), and its tests pass.
 #
 #   ci/check.sh [SWARM]     SWARM is the swarm binary, else the one on PATH
-#
-# SWARMS, a file of "ID BINARY" lines, gives a plugin a Swarm of its own:
-# the one its engines.swarm says it runs on (CI's, ci/ranges swarm).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 SWARM=${1:-${SWARM:-swarm}}
@@ -52,11 +49,5 @@ for dir in plugins/*/; do
 	for b in "$dir"*/build.sh; do
 		[ -f "$b" ] && "$b" --check
 	done
-	S=$SWARM
-	if [ -n "${SWARMS:-}" ]; then
-		S=$(awk -v id="$id" '$1 == id { print $2 }' "$SWARMS")
-		S=${S:-$SWARM}
-		echo "(with $S)"
-	fi
-	(cd "$dir" && "$S" plugin types . >/dev/null && "$S" plugin check . && "$S" plugin pack . -o "$work/$id.zip" && "$S" plugin test .)
+	(cd "$dir" && "$SWARM" plugin types . >/dev/null && "$SWARM" plugin check . && "$SWARM" plugin pack . -o "$work/$id.zip" && "$SWARM" plugin test .)
 done

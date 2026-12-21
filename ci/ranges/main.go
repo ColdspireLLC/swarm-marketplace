@@ -7,13 +7,6 @@
 //
 //	go run ./ci/ranges
 //
-// With swarm and Swarm's released versions, it says instead which Swarm
-// each plugin here is checked against, a line "ID VERSION" each: the newest
-// of them its engines.swarm takes, "main" where none does (it's made for
-// a Swarm not out yet, as a port to the next version's API is).
-//
-//	go run ./ci/ranges swarm 0.10.0 0.11.0
-//
 // The semver below is Swarm's (internal/plugins/semver.go), so a range
 // means here what it means to the Swarm that installs from it.
 package main
@@ -42,10 +35,6 @@ type entry struct {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "swarm" {
-		fmt.Print(swarmFor(os.Args[2:]))
-		return
-	}
 	raw, err := os.ReadFile("marketplace.json")
 	if err != nil {
 		fail(err)
@@ -88,50 +77,6 @@ func main() {
 	if bad {
 		os.Exit(1)
 	}
-}
-
-// swarmFor is, for each plugin kept here, the newest of versions its
-// engines.swarm takes, "main" for none: "ID VERSION" lines.
-func swarmFor(versions []string) string {
-	dirs, err := filepath.Glob(filepath.Join("plugins", "*", "plugin.json"))
-	if err != nil {
-		fail(err)
-	}
-	var out strings.Builder
-	for _, d := range dirs {
-		raw, err := os.ReadFile(d)
-		if err != nil {
-			fail(err)
-		}
-		var m struct {
-			ID      string `json:"id"`
-			Engines struct {
-				Swarm string `json:"swarm"`
-			} `json:"engines"`
-		}
-		if err := json.Unmarshal(raw, &m); err != nil {
-			fail(fmt.Errorf("%s: %w", d, err))
-		}
-		best := "main"
-		var bestV semver
-		for _, v := range versions {
-			sv, ok := parseSemver(v)
-			if !ok {
-				fail(fmt.Errorf("%q isn't a version", v))
-			}
-			fits := true
-			if m.Engines.Swarm != "" {
-				if fits, err = semverSatisfies(v, m.Engines.Swarm); err != nil {
-					fail(fmt.Errorf("%s: %w", d, err))
-				}
-			}
-			if fits && (best == "main" || bestV.less(sv)) {
-				best, bestV = sv.String(), sv
-			}
-		}
-		fmt.Fprintf(&out, "%s %s\n", filepath.Base(filepath.Dir(d)), best)
-	}
-	return out.String()
 }
 
 func fail(err error) {

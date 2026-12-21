@@ -20,9 +20,7 @@ which is where Swarm reads it:
 - `ci/check.sh`: what CI runs on every merge request. It reads the
   catalog as Swarm does, checks that each entry kept here matches its
   plugin, and runs each plugin's `swarm plugin check`, `pack` (which holds
-  its `PLUGIN_OVERVIEW.md` to the listing's rules) and `test`, each
-  plugin on the newest Swarm release its `engines.swarm` takes (main for
-  one made for a Swarm not out yet).
+  its `PLUGIN_OVERVIEW.md` to the listing's rules) and `test`.
 
 | Plugin | What it does |
 | --- | --- |
