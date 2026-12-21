@@ -207,6 +207,20 @@ export function avatar(
 	const pose = layers[0][2];
 	function animation(layer: string): Style {
 		if (!motion) return {};
+		if (mode === 5 && layer.startsWith("paw")) {
+			const side = layer === "paw1" ? 1 : -1;
+			return {
+				animation: cycle(
+					2.1 * pace,
+					(t) => {
+						const press = Math.max(0, side * Math.sin(7 * t)) ** 2 * Math.max(0, Math.min(1, 0.9 + Math.sin(t)));
+						return { transform: "translate(" + px(-side * 4 * press) + "," + px(11 * press) + ")" };
+					},
+					delay,
+					48,
+				),
+			};
+		}
 		if (layer.endsWith("Flipper")) {
 			const side = layer === "leftFlipper" ? -1 : 1;
 			return {
@@ -238,7 +252,9 @@ export function avatar(
 			collar = /^(neck|collar)/.test(layer);
 		const arm = layer.endsWith("Flipper") ? (layer === "leftFlipper" ? -1 : 1) : 0;
 		const follow =
-			motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
+			motion && p.tracking && enhancedUI && mode !== 7 && mode !== 5
+				? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1)
+				: 0;
 		const asset = enhancedUI && source;
 		const shaded = textured(layer) && size >= 54 && enhancedUI;
 		const expanded = collar && accessorySize(p) > 310;
@@ -283,8 +299,8 @@ export function avatar(
 					easing: "ease-in-out",
 				};
 			} else if ([4, 5, 8, 9].includes(mode)) {
-				const rate = mode === 5 ? 7 : mode === 9 ? 2.6 : 4;
-				const yaw = mode === 5 ? 0.16 : mode === 9 ? 0.28 : mode === 8 ? 0.31 : 0.37;
+				const rate = mode === 5 || mode === 9 ? 2.6 : 4;
+				const yaw = mode === 5 ? 0.14 : mode === 9 ? 0.28 : mode === 8 ? 0.31 : 0.37;
 				gaze = wave(
 					rate * pace,
 					(t) => {
@@ -318,7 +334,7 @@ export function avatar(
 	}
 	// Both passes pivot around the same shoulders. The front pass fades in
 	// over the belly during the clap, without reparenting either moving arm.
-	const rotation = curious ? 0.15 : 0.055;
+	const rotation = mode === 5 ? 0.035 : curious ? 0.15 : 0.055;
 	const body = layers.filter(([k]) => !k.startsWith("cue"));
 	const cues = layers.filter(([k]) => k.startsWith("cue"));
 	// The prop follows the vertical lift, outside the head turn. Its moving
@@ -364,7 +380,7 @@ export function avatar(
 					const progress = smooth((Math.sin(t - j * 0.83) + 0.5) / 1.2);
 					return { transform: "scale(" + factor(progress) + ")", opacity: progress > 0.01 ? 1 : 0 };
 				});
-			if (key.startsWith("cueLine")) return loop(7, (t) => ({ transform: "scaleX(" + factor(1 + (12 / 26) * Math.sin(t + j)) + ")" }));
+			if (key === "cueStatus") return loop(2.1, (t) => ({ opacity: 0.38 + 0.62 * smooth(0.9 + Math.sin(t)) }));
 			if (key.startsWith("cueSpark")) return loop(6, (t) => ({ transform: "scale(" + factor(1 + (4 / 13) * Math.sin(t + j)) + ")" }));
 			if (key === "cueGlow") return loop(2.25, (t) => ({ opacity: light(t) }));
 			if (key === "cueRays")
@@ -404,7 +420,8 @@ export function avatar(
 				);
 			if ([6, 7, 15].includes(mode)) return loop(3, (t) => ({ transform: "translateY(" + px(4 * Math.sin(t)) + ")" }));
 		}
-		const bob = motion && mode !== 2 ? wave(2.65 * pace, (t) => "translateY(" + px(-reach * Math.sin(t)) + ")", delay) : undefined;
+		const bob =
+			motion && mode !== 2 && mode !== 5 ? wave(2.65 * pace, (t) => "translateY(" + px(-reach * Math.sin(t)) + ")", delay) : undefined;
 		return (
 			<ui.box
 				key={"cue-" + mode}
@@ -424,7 +441,7 @@ export function avatar(
 			</ui.box>
 		);
 	}
-	const hands = cues.length ? body.filter(([k]) => k === "paws") : [];
+	const hands = cues.length && mode !== 5 ? body.filter(([k]) => k === "paws") : [];
 	const posed = (parts: typeof body) => (
 		<ui.box
 			style={{ ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined }}

@@ -1,6 +1,23 @@
 // Vector shapes only. Every layer has the same origin, so Swarm can move
 // the eyes, clothing and activity separately on the window's animation clock.
 const round2 = (x) => Math.round(x * 100) / 100;
+// Seen from across the desk. The keyboard and paws sit on the
+// far side, with the lid and hinge in front of them.
+export const laptop = {
+	y: 89,
+	lid:
+		'<path d="M-64 -23Q-65 -33 -54 -33H54Q65 -33 64 -23L59 27H-59Z" fill="#a3abdf"/>' +
+		'<path d="M-64 -20Q-65 -31 -54 -31H54Q65 -31 64 -20L59 28H-59Z" fill="#525884"/>' +
+		'<path d="M-63 -20Q-64 -30 -54 -30H54Q64 -30 63 -20L59 15Q58 22 50 22H-50Q-58 22 -59 15Z" fill="#717ab3"/>' +
+		'<path d="M-13 -11L-22 -4L-13 3M13 -11L22 -4L13 3" fill="none" stroke="#f7f4ff" stroke-width="5.4"/>' +
+		'<path d="M4 -15L-4 7" stroke="#a6f5dd" stroke-width="5.4"/>' +
+		'<rect x="-38" y="23" width="76" height="5" rx="2" fill="#373956"/>',
+	base:
+		'<path d="M-75 27H75Q78 27 76 31Q74 37 65 37H-65Q-74 37 -76 31Q-78 27 -75 27Z" fill="#626889"/>' +
+		'<rect x="-77" y="26" width="154" height="5" rx="2.5" fill="#bdc4e5"/>' +
+		'<path d="M-14 26H14Q13 30 10 30H-10Q-13 30 -14 26" fill="#888fb7"/>',
+	light: '<rect x="51" y="32" width="9" height="3" rx="1.5" fill="#95ffcf"/>',
+};
 // The reader faces the printed side. The loose leaf travels from our
 // left to our right behind the covers, disappearing into the page block.
 export const book = {
@@ -172,8 +189,8 @@ export function portrait(p, mode, split, part = "") {
 		content +
 		"</svg>";
 	const parts = Object.entries(scene.layers).filter(([, v]) => v.length);
-	// Flattened portraits also place the paws over any activity prop.
-	if (!split && scene.layers.cue?.length && scene.layers.paws?.length) {
+	// The book and checklist are held in front. The laptop obscures the keyboard.
+	if (!split && mode !== 5 && scene.layers.cue?.length && scene.layers.paws?.length) {
 		const index = parts.findIndex(([key]) => key === "paws");
 		parts.push(...parts.splice(index, 1));
 	}
@@ -495,11 +512,12 @@ function painter() {
 	function paws(p) {
 		const i = p.shape;
 		if (![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
+		const typing = !c.rig && !!pose[4];
 		for (const side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
-				if (c.rig) c.layer("paw" + side);
+				if (c.rig || (c.animated && typing)) c.layer("paw" + side);
 				const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
-				local(51, 60, -0.37, 1, 1, () => {
+				local(typing ? 61 : 51, typing ? 81 - headOffset(p) : 60, -0.37, 1, 1, () => {
 					oval(0, 3, 20, 19, "#421a3038");
 					plush(0, 0, 19, 18, b);
 					if (i === 12 || i === 19) oval(0, 7, 17, 11, ivory);
@@ -1378,9 +1396,8 @@ function painter() {
 			: gx * 0.46 +
 				(p.temper === "Curious" || owl ? 0.38 : p.temper === "Focused" ? 0.04 : 0.18) * z +
 				0.36 * listen +
-				research * 0.37 * sin(t * 4) +
-				0.16 * code * sin(7 * t);
-		tilt = still ? 0 : gy * 0.48 + 0.11 * bob - 0.23 * listen + 0.35 * sleep + 0.19 * code - 0.26 * wait;
+				research * 0.37 * sin(t * 4);
+		tilt = still ? 0 : gy * 0.48 + 0.11 * bob - 0.23 * listen + 0.35 * sleep + 0.44 * code - 0.26 * wait;
 		// Let the eyes lead the head. A little pointer influence remains while thinking.
 		turn +=
 			0.85 * reading * (0.23 * sin(4 * t) - turn) +
@@ -1411,8 +1428,7 @@ function painter() {
 			0.055 * listen +
 			0.044 * done -
 			0.08 * sleep +
-			0.06 * kick * sin(t * 13) +
-			0.03 * code * sin(t * 13);
+			0.06 * kick * sin(t * 13);
 
 		const rot =
 			(p.temper === "Curious" ? 0.15 : 0.055) * z +
@@ -1453,7 +1469,7 @@ function painter() {
 			const scale = fit * (1 - 0.12 * max(research, code, wait, sleep));
 			c.pose = {
 				x: -10 * think,
-				y: lift + think * (9 - 5 * light),
+				y: lift + think * (9 - 5 * light) - 6 * code,
 				angle: rot,
 				sx: scale * (2 - bounce + 0.09 * listen),
 				sy: scale * bounce,
@@ -1465,9 +1481,12 @@ function painter() {
 			t = 0;
 			character(p, part);
 			t = time;
-		} else local(-10 * think, think * (9 - 5 * light), rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () => character(p, part));
+		} else
+			local(-10 * think, think * (9 - 5 * light) - 6 * code, rot, fit * (2 - bounce + 0.09 * listen), fit * bounce, () =>
+				character(p, part),
+			);
 		c.layer("cue");
-		if (c.animated) c.scale(1 - 0.12 * max(research, code, wait, sleep), 1 - 0.12 * max(research, code, wait, sleep));
+		if (c.animated || (c.split && code)) c.scale(1 - 0.12 * max(research, code, wait, sleep), 1 - 0.12 * max(research, code, wait, sleep));
 		if (reading > 0.005)
 			local(0, book.y, 0, reading, reading, () => {
 				const drawPage = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
@@ -1513,16 +1532,12 @@ function painter() {
 				path("M-15 -4Q-12 -13 -5 -15", "white", 4);
 			});
 		if (code > 0.01)
-			local(0, 70, 0, code, code, () => {
-				box(0, 0, 145, 82, 13, "#302f41");
-				box(0, 41, 166, 9, 5, "#68667e");
-				for (let j = 0; j < 4; j++) {
-					const y = -20 + j * 13;
-					c.cue();
-					box(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
-					c.cue("Line" + j, -8, y);
-					box(-8, y, c.animated ? 26 : 26 + 12 * sin(7 * t + j), 5, 2, j % 2 ? "#95edc3" : "#ffe5a7");
-				}
+			local(0, laptop.y, 0, code, code, () => {
+				const part = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
+				c.cue();
+				part(laptop.lid + laptop.base);
+				c.cue("Status");
+				part(laptop.light);
 			});
 		// The question, sleep bubble and bulb share the upper corner.
 		// Give the outgoing cue time to fold away before the next one opens.

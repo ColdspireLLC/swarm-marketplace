@@ -20,6 +20,7 @@ export function portrait(
 	split: boolean | "motion" | "activity" | "compose",
 	part?: string,
 ): [string, string, Pose?][];
+export const laptop: { y: number; lid: string; base: string; light: string };
 export const book: {
 	y: number;
 	period: number;
