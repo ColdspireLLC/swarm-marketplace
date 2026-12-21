@@ -3,7 +3,7 @@
   "id": "buds",
   "version": "0.18.4",
   "files": {
-    ".swarm-bundle.js": "d49e6fdc90b05d5d6013b3dc7678bb2a9d471a738d310a99ba8bab75769124e3",
+    ".swarm-bundle.js": "3f0937bdd901d7b3f010414f118978c3a57c9a864d1d76d8166c4f759db99998",
     "PLUGIN_OVERVIEW.md": "89ef176541d56411f7523a08c1ac828743bd5e63bfe694c9a0f058f3f05de1d7",
     "README.md": "8ee4259fcd5323a314188247759647a722ba05d836d3fa0f7edf0a03d75a64c7",
     "activity.ts": "6c3e1a82ac8aaf97ba4167d19b96467cfbf7d1fccf04a310623f3743c5421031",
@@ -396,7 +396,7 @@
     "bot/context.ts": "baf32ff63e010e2927344ec5fdacad2bfa0e1275094c83b6446c1c5fd6e0834c",
     "bot/crew.ts": "b29215a7a9f3b5d7bdef5e273ccda3041b514e8e21f73a2f292777b64dbb74a9",
     "bot/doing.ts": "03847250e775718a4184dd86f293301602851e0f77610d7f22cd993d845422a2",
-    "bot/inbox.ts": "cfed1148165ef090ac4513d4ed1e7166bb2aca600595407087e77c5c174cca59",
+    "bot/inbox.ts": "de58e23960a05fa4ce39a2d2750d13559aff6da4bd0c1ee50c5ab5d2c5103cc7",
     "bot/schedules.ts": "efd1129f5ba0430fa71c6edaacef70f6ee28997bda51c7b71934b46e65a64e3f",
     "bot/steps.ts": "c4f51adb13f861b677edfb1e1c42be23b98dbd3ba010ddec22b26b91e0a585d4",
     "bot/store.ts": "341f22eec2ae38f537cd0e088bb88db0cb923e5c4579aa26ea0d4a7bcb17dab0",
@@ -437,14 +437,14 @@
     "tsconfig.json": "877cdd1386347856602af7b85ccfbf085dd3221fabd05f436156fba989fa5731",
     "ui/bud.tsx": "64f4d5414655be58a483c68a715ae6695ffd9be13b05e6404f72407b47a424f6",
     "ui/inbox.tsx": "bd1aee7b54bd7d4a61cb6ff4a4adfe7291271249d405f71de6ef53c3d391969c",
-    "ui/look.tsx": "499cfcaa7daff880959444c118973b6f5e647fd2dc0bb334a49e922190b87575",
+    "ui/look.tsx": "5e0aaac1ec5a5b94718b5d015aed04eb92a3f74796400bc7baeb2055986c087e",
     "ui/newbud.tsx": "c0ec3efe7c3ddc3dc465bb259f8519ff0c9901e2ec1076d8773f6c18097311b5",
     "ui/parts.tsx": "f5053b682086b5346d56cb83ecaa50cf44f872730d30058436a6d6913f2dbe8d",
     "ui/places.tsx": "afb0dbce621801dbd4299915f0fe18d5528b44e406ab140cc17bc5ce641f825b",
     "ui/sidebar.ts": "a3c48ee070a007d538a33aa24cd050a2f9d986b45c7e9d46b274ed47cfcaa712",
-    "ui/team.tsx": "ccbfde87ee9385564e27ec95985a7001f1e07ea4597850d04f23fd91971347f2",
+    "ui/team.tsx": "06de39e466359450ff9566874d2ba6cdcfc23f15c7e2ea2073ee5520fcaa9028",
     "ui/thread.tsx": "7aec6f06e772e5f6305b3375786dd842e641964bc17d455988df18d62272e351",
     "validation.ts": "994ece9ef0b8febeef4597f2e0c42cc04e3f193987a1347ba6fbc77acc193b10"
   },
-  "sig": "1TW+K81C89uL6yIBobF9qASETnPDBF3xRPVT2d+/vVE6UzM1Nu3rta5FwgWvk5npOq6Gq+q8pwOIQK6biusIBA=="
+  "sig": "Tfz8BRcMy9JzO6mwCHdlW7GXOlvafInp93v8zJGFNackbL0BOLSeRSZ6tInG/ziGyQfYk/oTGK2GuF5uNBckBA=="
 }

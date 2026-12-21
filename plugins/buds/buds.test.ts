@@ -326,6 +326,16 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.type("release/0.11");
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("release/0.11") ? true : null), { what: "the typed answer told" });
+	// The user's own answer to one with options: Other… opens its field.
+	await t.runIn(b.thread, "ask", "--question", "Who reviews it?", "--option", "Lulu", "--option", "Me");
+	await w.see("Who reviews it?");
+	await w.click("Other…");
+	await w.screenshot("buds-team-own", { delay: 300 });
+	await w.type("Both of us");
+	await w.key("Enter");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
+	await w.gone("Who reviews it?");
+	expect((await bud(t, "Pip")).questions).toEqual([]);
 
 	// In its own thread, which its row opens: the question where it asked it, answered there.
 	await t.runIn(
@@ -349,15 +359,23 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.click("Ship");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
 	// What the user writes to it while it asks answers it too; what another thread tells it doesn't.
-	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?");
+	// Of two waiting, the one docked, the older, is the one it answers.
+	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it", "--option", "Not yet");
 	await w.see("Tag it as 0.11.1?");
+	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Skip");
 	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
 	await idle(t, b.thread);
-	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Tag it as 0.11.1?"]);
+	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
+	await w.see("Tag it as 0.11.1?");
+	await w.see("Or type your own answer below");
 	await w.click("Message");
 	await w.type("Yes, 0.11.1.");
 	await w.key("Enter");
-	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the typed reply answered it" });
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "the typed reply answered one" });
+	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?"]);
+	await w.see("Write its notes?");
+	await w.click("Write them");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the other answered" });
 	await w.resize(390, 844);
 	await w.screenshot("buds-thread-phone", { delay: 600 });
 });

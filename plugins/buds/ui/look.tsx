@@ -138,7 +138,8 @@ export function syncCards() {
 			a.close();
 		}
 	}
-	for (const [id, { item, b }] of open) {
+	// Oldest first, as Swarm docks them: the one shown is the one the composer answers (settle).
+	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
 		const q = ui.ask<string>(b.thread, {
 			id: "q-" + id,
@@ -201,7 +202,8 @@ function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Ch
 				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }} maxLines={2}>
 					{q.title}
 				</ui.text>
-				<ui.text size={compact ? "md" : "small"} weight={500} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+				{/* Whole while the question wraps to make room, then cut with "…" past most of the row, which leaves the question room. */}
+				<ui.text size={compact ? "md" : "small"} weight={500} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }}>
 					{q.answer}
 				</ui.text>
 			</ui.row>
@@ -242,11 +244,17 @@ function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Ch
 						))}
 					</ui.row>
 				)
-			) : (
+			) : null}
+			{/* Docked, the composer below answers it too, as an agent's question's does; elsewhere it isn't below. */}
+			{pick ? (
+				<ui.text size="small" tone="muted" style={{ marginTop: opts.length ? 2 : 0 }}>
+					{opts.length ? "Or type your own answer below" : "Type your answer below"}
+				</ui.text>
+			) : !opts.length ? (
 				<ui.text size="small" tone="muted">
 					Answer it in the composer.
 				</ui.text>
-			)}
+			) : null}
 		</ui.column>
 	);
 }
