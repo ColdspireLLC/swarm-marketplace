@@ -1130,7 +1130,7 @@ function forgetBud(bud) {
   if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
 }
 function settle(b, text2) {
-  const q = openQuestions(b.id)[0];
+  const q = openQuestions(b.id).at(-1);
   const said = text2.trim();
   if (!q || !said) return;
   put(inbox.items.map((i) => i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i));
@@ -6217,7 +6217,7 @@ function syncCards() {
       a.close();
     }
   }
-  for (const [id, { item, b }] of open) {
+  for (const [id, { item, b }] of [...open].reverse()) {
     if (asking.has(id)) continue;
     const q = ui10.ask(b.thread, {
       id: "q-" + id,
@@ -6276,7 +6276,7 @@ function questionCard(q, compact, pick) {
         children: [
           /* @__PURE__ */ jsx4(ui10.icon, { icon: "check", size: "sm", style: { color: "green", flexShrink: 0 } }),
           /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { flexGrow: 1, flexShrink: 1, minWidth: 0 }, maxLines: 2, children: q.title }),
-          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, style: { flexShrink: 0, whiteSpace: "nowrap" }, children: q.answer })
+          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }, children: q.answer })
         ]
       }
     );
@@ -6294,7 +6294,8 @@ function questionCard(q, compact, pick) {
           children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", style: { width: "100%" }, onClick: () => choose(o), children: o }, o))
         }
       )
-    ) : /* @__PURE__ */ jsx4(ui10.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", children: "Answer it in the composer." })
+    ) : /* @__PURE__ */ jsx4(ui10.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : null,
+    pick ? /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", style: { marginTop: opts.length ? 2 : 0 }, children: opts.length ? "Or type your own answer below" : "Type your answer below" }) : !opts.length ? /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", children: "Answer it in the composer." }) : null
   ] });
 }
 
@@ -6356,7 +6357,7 @@ function syncNav() {
 // ui/team.tsx
 import { ui as ui12 } from "swarm";
 import { Fragment as Fragment2, jsx as jsx5, jsxs as jsxs5 } from "swarm/jsx-runtime";
-var typed = ui12.store({ answers: {} }, { window: true, shallow: true });
+var typed = ui12.store({ answers: {}, own: {} }, { window: true, shallow: true });
 function greeting() {
   const h = (/* @__PURE__ */ new Date()).getHours();
   return h < 5 ? "Working late." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
@@ -6375,12 +6376,32 @@ function summaryLine(list2) {
 }
 function questionCard2(q, b, p, compact, width, full = false) {
   const free = !q.options?.length;
+  const own2 = free || !!typed.own[q.id];
   const draft2 = typed.answers[q.id] ?? "";
   const send = (text2) => run(async () => {
     await answer(q.id, text2);
-    delete typed.answers[q.id];
+    const { [q.id]: _a, ...answers } = typed.answers;
+    const { [q.id]: _o, ...opened } = typed.own;
+    typed.answers = answers;
+    typed.own = opened;
     ui12.toast(`Told ${b.name}`);
   });
+  const field = /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", align: "center", children: [
+    /* @__PURE__ */ jsx5(
+      ui12.field,
+      {
+        value: draft2,
+        placeholder: free ? `Answer ${b.name}` : "Your own answer",
+        autoFocus: !free,
+        onChange: (v) => {
+          typed.answers = { ...typed.answers, [q.id]: v };
+        },
+        onSubmit: (v) => v.trim() ? send(v) : void 0,
+        style: { flex: 1, height: compact ? 44 : 36 }
+      }
+    ),
+    /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "up", label: "Send", disabled: !draft2.trim(), onClick: () => send(draft2) })
+  ] });
   return /* @__PURE__ */ jsxs5(ui12.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
     /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", children: [
       /* @__PURE__ */ jsx5(Face, { p, size: compact ? 36 : 40, mood: "needs", still: true }),
@@ -6389,23 +6410,22 @@ function questionCard2(q, b, p, compact, width, full = false) {
     ] }),
     /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: compact ? 17 : 15, lineHeight: 1.35 }, children: q.title }),
     q.detail ? /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", style: { lineHeight: 1.45 }, maxLines: full ? void 0 : compact ? 3 : 4, children: q.detail }) : null,
-    free ? /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx5(
-        ui12.field,
-        {
-          value: draft2,
-          placeholder: `Answer ${b.name}`,
-          onChange: (v) => {
-            typed.answers = { ...typed.answers, [q.id]: v };
-          },
-          onSubmit: (v) => v.trim() ? send(v) : void 0,
-          style: { flex: 1, height: compact ? 44 : 36 }
-        }
+    free ? null : /* @__PURE__ */ jsxs5(ui12.box, { style: compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }, children: [
+      q.options.map(
+        (o, i) => i === 0 ? /* @__PURE__ */ jsx5(ui12.box, { children: accentAction(o, () => send(o), false, void 0, compact) }, o) : /* @__PURE__ */ jsx5(ui12.button, { kind: "secondary", onClick: () => send(o), style: compact ? { width: "100%" } : void 0, children: o }, o)
       ),
-      /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "up", label: "Send", disabled: !draft2.trim(), onClick: () => send(draft2) })
-    ] }) : /* @__PURE__ */ jsx5(ui12.box, { style: compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }, children: q.options.map(
-      (o, i) => i === 0 ? /* @__PURE__ */ jsx5(ui12.box, { children: accentAction(o, () => send(o), false, void 0, compact) }, o) : /* @__PURE__ */ jsx5(ui12.button, { kind: "secondary", onClick: () => send(o), style: compact ? { width: "100%" } : void 0, children: o }, o)
-    ) }),
+      own2 ? null : /* @__PURE__ */ jsx5(
+        ui12.button,
+        {
+          kind: "ghost",
+          onClick: () => typed.own = { ...typed.own, [q.id]: true },
+          style: compact ? { width: "100%" } : void 0,
+          children: "Other…"
+        },
+        "own"
+      )
+    ] }),
+    own2 ? field : null,
     /* @__PURE__ */ jsxs5(ui12.row, { gap: "s1", align: "center", children: [
       /* @__PURE__ */ jsx5(ui12.button, { kind: "ghost", size: "sm", icon: "message", onClick: () => openBud(b), children: "Reply in its thread" }),
       /* @__PURE__ */ jsx5(ui12.spacer, {}),
