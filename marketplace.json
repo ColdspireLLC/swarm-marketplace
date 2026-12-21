@@ -483,7 +483,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/buds",
-          "range": "^0.18.0",
+          "range": "^0.17.0",
           "tagPrefix": "buds/"
         }
       },
@@ -521,6 +521,50 @@
         ]
       },
       "category": "Automation"
+    },
+    {
+      "id": "x",
+      "displayName": "X",
+      "description": "Grow on X with your agents: conversations worth joining, drafts of posts, replies and threads for each of your accounts, and how posts and followers do, read through Grok on your plan. You post every one yourself, with a click, so nothing needs X's paid API.",
+      "icon": "plugins/x/icons/x.svg",
+      "tags": [
+        "x",
+        "twitter",
+        "marketing",
+        "growth",
+        "agents"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/x/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/x",
+          "range": "^0.1.0",
+          "tagPrefix": "x/"
+        }
+      },
+      "adds": [
+        "App page",
+        "Agent skill",
+        "Agent instructions"
+      ],
+      "permissions": {
+        "required": [
+          "storage"
+        ],
+        "storage": true,
+        "process": [
+          "grok"
+        ],
+        "api": [
+          "read",
+          "threads"
+        ],
+        "threads": true
+      },
+      "category": "Business",
+      "preview": "plugins/x/preview.png"
     }
   ]
 }
