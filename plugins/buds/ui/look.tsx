@@ -2,7 +2,7 @@
 // each of its answers, who it is and what it's doing in the thread's
 // header, its crew called crew, and its panel beside it. Its questions sit
 // in the thread where it asked them, as cards the user answers in place.
-import { ui, type Child, type Remove } from "swarm";
+import { ui, type Child, type Remove, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
@@ -113,14 +113,48 @@ export function syncLooks(again: () => void) {
 // Its questions, in its thread.
 
 const cards = new Map<string, { thread: string; after: number; said: string; update(): void; remove: Remove }>();
+const asking = new Map<string, { thread: string; close(): void }>();
 
-/** A card in its Bud's thread for each question it asked, where it asked it: open, its answers; answered, what the user said. */
+/**
+ * Each question a Bud asked, in its thread: open, docked over its composer
+ * as Swarm's own agents' questions are (ui.ask), where it can't scroll
+ * away; answered (there, on the Team page, in the Inbox, or by what the
+ * user wrote), a line where it was asked, saying what they chose.
+ */
 export function syncCards() {
 	const want = new Map<string, { item: Item; b: Bot }>();
+	const open = new Map<string, { item: Item; b: Bot }>();
 	for (const item of inbox.items) {
 		const b = item.kind === "question" ? bots.get(item.bud) : undefined;
-		// Placed once it's known where it was asked; at the thread's end until then.
-		if (b?.thread) want.set(item.id, { item, b });
+		if (!b?.thread) continue;
+		// Answered: placed where it was asked, or at the thread's end.
+		if (item.answer) want.set(item.id, { item, b });
+		else open.set(item.id, { item, b });
+	}
+	for (const [id, a] of asking) {
+		const o = open.get(id);
+		if (!o || o.b.thread !== a.thread) {
+			asking.delete(id);
+			a.close();
+		}
+	}
+	for (const [id, { item, b }] of open) {
+		if (asking.has(id)) continue;
+		const q = ui.ask<string>(b.thread, {
+			id: "q-" + id,
+			title: `${b.name} asks`,
+			icon: "help",
+			render: ({ args, answer: pick }) => {
+				const now = inbox.items.find((i) => i.id === id);
+				return now && !now.answer ? questionCard(now, args?.compact === "1", (o) => pick?.(o)) : null;
+			},
+		});
+		asking.set(id, { thread: b.thread, close: q.close });
+		void q.then((o) => {
+			if (asking.get(id)?.close !== q.close) return;
+			asking.delete(id);
+			if (typeof o === "string") void run(() => answer(id, o));
+		});
 	}
 	for (const [id, c] of cards) {
 		const w = want.get(id);
@@ -152,8 +186,9 @@ export function syncCards() {
 	}
 }
 
-/** A question in its Bud's thread: what it asks, why, and its answers to tap; answered, the one the user chose. */
-function questionCard(q: Item, compact: boolean): Child {
+/** A question in its Bud's thread: what it asks, why, and its answers to tap (pick, the dock's answer, else answered here); answered, the one the user chose. */
+function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Child {
+	const choose = (o: string) => (pick ? pick(o) : run(() => answer(q.id, o)));
 	const opts = q.options ?? [];
 	if (q.answer) {
 		return (
@@ -172,8 +207,12 @@ function questionCard(q: Item, compact: boolean): Child {
 			</ui.row>
 		);
 	}
+	// Docked (pick), the dock is its card: no card of its own inside it.
+	const frame: Style = pick
+		? { padding: compact ? "2 4 4" : "0 2 2", gap: compact ? 8 : 6 }
+		: { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 };
 	return (
-		<ui.column style={{ borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 }}>
+		<ui.column style={frame}>
 			<ui.text weight={600} style={{ fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }}>
 				{q.title}
 			</ui.text>
@@ -189,7 +228,7 @@ function questionCard(q: Item, compact: boolean): Child {
 						style={{ display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 }}
 					>
 						{opts.map((o) => (
-							<ui.button key={o} kind="secondary" style={{ width: "100%" }} onClick={() => run(() => answer(q.id, o))}>
+							<ui.button key={o} kind="secondary" style={{ width: "100%" }} onClick={() => choose(o)}>
 								{o}
 							</ui.button>
 						))}
@@ -197,7 +236,7 @@ function questionCard(q: Item, compact: boolean): Child {
 				) : (
 					<ui.row gap="s2" wrap style={{ marginTop: 6 }}>
 						{opts.map((o) => (
-							<ui.button key={o} kind="secondary" size="sm" onClick={() => run(() => answer(q.id, o))}>
+							<ui.button key={o} kind="secondary" size="sm" onClick={() => choose(o)}>
 								{o}
 							</ui.button>
 						))}

@@ -306,7 +306,7 @@ function crewRow(m: Member, compact: boolean): Child {
 			onClick={() => ui.openThread(m.id)}
 			style={{
 				flexDirection: "row",
-				alignItems: "center",
+				alignItems: "flex-start",
 				gap: 12,
 				minHeight: compact ? 60 : 52,
 				padding: "8 12",
@@ -315,7 +315,7 @@ function crewRow(m: Member, compact: boolean): Child {
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			<ui.box style={{ width: 20, alignItems: "center" }}>{icon}</ui.box>
+			<ui.box style={{ width: 20, height: compact ? 22 : 20, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.text weight={500} style={{ ...line, fontSize: compact ? 16 : undefined }}>
 					{m.title}
@@ -339,7 +339,7 @@ function crewRow(m: Member, compact: boolean): Child {
 					</ui.text>
 				</ui.row>
 			</ui.column>
-			<ui.icon icon="chevron-right" tone="muted" />
+			<ui.icon icon="chevron-right" tone="muted" style={{ alignSelf: "center" }} />
 		</ui.pressable>
 	);
 }
