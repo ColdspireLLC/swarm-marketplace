@@ -5,6 +5,7 @@
 import { ui, type IconName } from "swarm";
 import * as db from "./db";
 import type { GrokError } from "./grok";
+import { pictureOf } from "./pictures";
 import { playbook, type Playbook } from "./playbook";
 
 export const PAGE = "x";
@@ -94,7 +95,10 @@ export function syncNav() {
 		{ id: "playbook", title: "Playbook", icon: "book", path: "playbook", section: "Growth" },
 	];
 	if (p.started) {
-		for (const a of data.accounts) items.push({ id: `a-${a.handle}`, title: `@${a.handle}`, path: `accounts/${a.handle}`, section: "Accounts", initial: a.handle.slice(0, 1).toUpperCase(), tint: tintOf(a.handle) });
+		for (const a of data.accounts) {
+			const pic = pictureOf(a.avatar);
+			items.push({ id: `a-${a.handle}`, title: `@${a.handle}`, path: `accounts/${a.handle}`, section: "Accounts", ...(pic ? { mark: pic } : { initial: a.handle.slice(0, 1).toUpperCase(), tint: tintOf(a.handle) }) });
+		}
 		for (const w of data.watches) items.push({ id: `w-${w.id}`, title: w.name, icon: w.kind === "mentions" ? "at" : "search", path: `watches/${w.id}`, section: "Watches", badge: w.fresh ? String(w.fresh) : undefined });
 	}
 	try {
@@ -105,7 +109,7 @@ export function syncNav() {
 	}
 }
 
-type NavItem = { id: string; title: string; icon?: IconName; path?: string; section?: string; badge?: string; initial?: string; tint?: string };
+type NavItem = { id: string; title: string; icon?: IconName; path?: string; section?: string; badge?: string; initial?: string; tint?: string; mark?: Uint8Array };
 
 const TINTS: `#${string}`[] = ["#1b1b19", "#2b5cc4", "#b4532a", "#1e6f40", "#7047c8", "#86540f"];
 /** An account's colour: the same each time, from its handle. */
@@ -122,3 +126,4 @@ export function about(): string {
 	for (const a of data.accounts) if (a.note) parts.push(`@${a.handle}: ${a.note}`);
 	return parts.filter(Boolean).join(" ");
 }
+

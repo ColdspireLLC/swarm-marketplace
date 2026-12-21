@@ -4,14 +4,17 @@ import { ui, type Child } from "swarm";
 import * as db from "./db";
 import { ago, commas, compact, when } from "./fmt";
 import { postUrl } from "./post";
+import { pictureOf } from "./pictures";
 import { data, PAGE, tintOf } from "./store";
 import { badge, faint, line, phone } from "./view";
 
-/** A round mark with a handle's first letter: an account's in its colour, anyone else's in grey. */
-export function mark(handle: string, size = 24): Child {
-	const ours = data.accounts.some((a) => a.handle.toLowerCase() === handle.toLowerCase());
+/** A round mark: the handle's profile picture once it's here, else its first letter, an account's in its colour and anyone else's in grey. */
+export function mark(handle: string, size = 24, avatar?: string): Child {
+	const acct = data.accounts.find((a) => a.handle.toLowerCase() === handle.toLowerCase());
+	const pic = pictureOf(avatar || acct?.avatar || "");
+	if (pic) return <ui.image key={`mark-${handle}`} src={pic} alt="" decorative style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, objectFit: "cover" }} />;
 	return (
-		<ui.box key={`mark-${handle}`} label="" style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: ours ? tintOf(handle) : "color-mix(in srgb, text 38%, transparent)" }}>
+		<ui.box key={`mark-${handle}`} label="" style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: acct ? tintOf(handle) : "color-mix(in srgb, text 38%, transparent)" }}>
 			<ui.text style={{ color: "white", fontWeight: 600, fontSize: Math.round(size * 0.42), lineHeight: 1 }}>{(handle.replace(/^@/, "")[0] ?? "?").toUpperCase()}</ui.text>
 		</ui.box>
 	);
@@ -38,7 +41,7 @@ export const counts = (p: { replies: number; reposts: number; likes: number; vie
 export function post(p: db.Stored | { id: string; handle: string; name: string; created: string; text: string; replies: number; reposts: number; likes: number; views: number }, end?: Child, opts: { lines?: number } = {}): Child {
 	return (
 		<ui.box key={`post-${p.id}`} style={{ flexDirection: "row", gap: 10, minWidth: 0 }}>
-			{mark(p.handle, 24)}
+			{mark(p.handle, 24, (p as { avatar?: string }).avatar)}
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 4 }}>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0 }}>
 					<ui.text style={{ fontWeight: 600, ...line, flexShrink: 0, maxWidth: "50%" }}>{p.name || `@${p.handle}`}</ui.text>

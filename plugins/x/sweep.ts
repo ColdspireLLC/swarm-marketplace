@@ -53,7 +53,7 @@ async function run(): Promise<SweepResult> {
 				res.problems.push(`Grok found no account @${a.handle}.`);
 				continue;
 			}
-			await db.sawAccount(a.handle, r.name || a.name, r.followers | 0);
+			await db.sawAccount(a.handle, r.name || a.name, r.followers | 0, r.avatar ?? "");
 			// Their own posts, not what they reposted.
 			for (const p of r.posts ?? []) if (p?.id && sameHandle(p.handle, a.handle) && !/^RT @/.test(p.text ?? "")) await db.keepPost(p, true);
 			for (const f of r.mentions ?? []) {
@@ -162,6 +162,7 @@ export function startSchedules() {
 	schedule("prune", "17 4 * * *", async () => {
 		await db.prune();
 		await db.pruneDrafts();
+		await db.prunePictures();
 	});
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from "swarm/test";
-import { grok, post } from "./fake";
+import { AVATAR, grok, post } from "./fake";
 
 // The flow a user goes through, in one window: setup (an account added,
 // Start), the first sweep through Grok finding followers, posts and a
@@ -27,7 +27,9 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	await w.see("Needs you");
 	await w.see("2,418", { timeout: 20_000 });
 	await w.see("Looking for you");
-	await w.screenshot("x-home");
+	// Its profile picture, read with it, is its mark in the sidebar.
+	expect(JSON.parse((await t.run("accounts", "--json")).stdout)[0].avatar).toBe(AVATAR);
+	await w.screenshot("x-home", { delay: 300 });
 
 	await w.click("Opportunities");
 	await w.see("Write my own");

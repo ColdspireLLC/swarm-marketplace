@@ -5,6 +5,8 @@
 import type { T } from "swarm/test";
 
 const HOUR = 3600_000;
+/** A profile picture, as Grok gives its address: here a small blue square, so no test reaches X. */
+export const AVATAR = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR4nGOQnf2BJMQwqmFUw/DVAACWCKgQZXFQmAAAAABJRU5ErkJggg==";
 const iso = (hoursAgo: number) => new Date(Date.now() - hoursAgo * HOUR).toISOString();
 
 export const post = (id: string, handle: string, text: string, hoursAgo: number, n: Partial<{ likes: number; reposts: number; replies: number; views: number }> = {}) => ({
@@ -43,6 +45,7 @@ export async function grok(t: T): Promise<FakeGrok> {
 							handle: "swarmdotdev",
 							name: "Swarm",
 							followers: 2418,
+							avatar: AVATAR,
 							posts: g.posts.swarmdotdev,
 							mentions: [{ ...post("2001", "mayabuilds", "what are people using to run 5+ coding agents at once? tmux is not it", 2, { views: 14000 }), kind: "looking", fit: 0.9, why: "Asks for exactly what Swarm does; no good answer yet." }],
 							problems: [],

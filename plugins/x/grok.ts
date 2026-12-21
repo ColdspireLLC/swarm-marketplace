@@ -27,6 +27,8 @@ export class GrokError extends Error {
 export interface Post {
 	id: string;
 	handle: string;
+	/** The author's profile picture's address, "" for none. */
+	avatar?: string;
 	name: string;
 	/** RFC 3339. */
 	created: string;
@@ -56,6 +58,7 @@ const str = { type: "string" };
 const postProps = {
 	id: { type: "string", description: "The post's numeric ID, as the tool gave it" },
 	handle: { type: "string", description: "The author's handle, without @" },
+	avatar: { type: "string", description: "The author's Avatar address as the tool gave it, \"\" for none" },
 	name: str,
 	created: { type: "string", description: "When it was posted, as RFC 3339 (2026-12-21T16:37:01Z)" },
 	text: str,
@@ -166,6 +169,8 @@ export interface AccountRead {
 	handle: string;
 	name: string;
 	followers: number;
+	/** Its profile picture's address. */
+	avatar: string;
 	posts: Post[];
 	mentions: Found[];
 	problems: string[];
@@ -180,15 +185,15 @@ export function readAccount(handle: string, about: string): Promise<AccountRead>
 	const h = handle.replace(/^@/, "");
 	const prompt = `${RULES}
 
-1. Call x_user_search for "${h}". Use only the result whose handle is exactly @${h} (ignoring case): its follower count and display name. If none is exactly @${h}, answer found false, followers 0, and empty lists.
+1. Call x_user_search for "${h}". Use only the result whose handle is exactly @${h} (ignoring case): its follower count, display name and Avatar address. If none is exactly @${h}, answer found false, followers 0, and empty lists.
 2. Call x_keyword_search with query "from:${h} -is:retweet", mode "Latest", limit 10: these are its posts.
 3. Call x_keyword_search with query "@${h} -from:${h}", mode "Latest", limit 10: these are its mentions. For each, judge kind, fit and why for the account's owner.
 
 About the account's owner, for judging: ${about || "a maker of software tools."}`;
 	return ask<AccountRead>(prompt, {
 		type: "object",
-		properties: { found: { type: "boolean" }, handle: str, name: str, followers: int, posts: { type: "array", items: postSchema }, mentions: { type: "array", items: foundSchema }, problems },
-		required: ["found", "handle", "name", "followers", "posts", "mentions", "problems"],
+		properties: { found: { type: "boolean" }, handle: str, name: str, followers: int, avatar: { type: "string", description: "Its Avatar address as the tool gave it" }, posts: { type: "array", items: postSchema }, mentions: { type: "array", items: foundSchema }, problems },
+		required: ["found", "handle", "name", "followers", "avatar", "posts", "mentions", "problems"],
 	});
 }
 

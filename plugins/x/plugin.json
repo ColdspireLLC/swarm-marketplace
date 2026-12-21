@@ -12,6 +12,7 @@
 		"required": ["storage"],
 		"storage": true,
 		"process": ["grok"],
+		"network": ["pbs.twimg.com"],
 		"api": ["read", "threads"],
 		"threads": true
 	},
