@@ -114,16 +114,18 @@ a demo host (`args.compact` renders only there).
 
 ## Change a Bud's look
 
-On a Bud's page, choose **Change look**, or **Look** in its Settings. The studio shows the Bud large beside what's chosen, moving in the mood previewed: Sleeping, Working, Needs you or Done. **Play every mood** goes through all 16 of its states, and a click on the character shows the next. Its tabs:
+On a Bud's page, choose **Change look**, or **Look** in its Settings. Choose any of the 16 activities from the menu under the character. **Play every mood** cycles through them. Click the character to step forward. The smaller previews show the still that appears in the sidebar and the moving face above a reply at their actual sizes.
 
 - **Character** offers 12 characters, 12 pets and eight seasonal outfits. Santa, Elf, Frost and Mint each replace the whole look. To keep your current character, choose individual pieces under **Extras**.
 - **Colour**: its body's colour, its second colour (face, belly and coat pattern) and its markings' colour, each with a custom hex colour.
 - **Face**: eyes, mouth, eyebrows, eye colour and markings.
 - **Extras** combines headwear, glasses, decorations, audio and neckwear. Each layer has its own colour. The fit controls and material apply to everything except glasses, which follow the face. Choose Plush, Knit, Felt, Metallic or Translucent.
 
-**Save this look** keeps up to eight outfits per Bud, including its character, colours, face and fit. Choose one under **Character** or **Extras** to restore it. Right-click a saved look or press and hold it to remove it. Save the changes to the Bud to keep the outfits.
+**Save this look** keeps up to eight outfits per Bud, including its character, colours, face and fit. Choose one under **Character** or **Extras** to restore it. Select the heart under a look to pin it ahead of the other outfits. Select it again to unpin it. Right-click a saved look or press and hold it to remove it. Save the changes to the Bud to keep the outfits.
 
-Undo and redo keep up to 16 edits. **Shuffle** picks a new character, colour, eyes, glasses and accessory. **Save look** writes the look alone onto the Bud's profile, leaving what else changed of it meanwhile; Cancel, Close or Escape leaves it as it was. New Bud opens the same studio on its draft (`openLookDraft`), whose **Use this look** hands the look back to the form. On a phone it's a sheet, Cancel and Save in its bar.
+**Shuffle** changes all unlocked categories. Use the arrow beside it to shuffle just one category. The lock menu keeps your choice of character, colour, eyes, glasses, outfit or accessory colour. Undo and redo keep up to 16 appearance edits.
+
+**Save look** writes the appearance, outfits and locks onto the Bud's profile. Cancel, Close or Escape discards the changes. In New Bud, **Use this look** returns the changes to the draft.
 
 The six personalities have different movement speeds and ranges. Idle teammates glance toward each other. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. With **Follow pointer**, the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
 

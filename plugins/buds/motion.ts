@@ -1,5 +1,5 @@
 import type { UIMotionNode, UIMotionBind, UIMotionPath } from "swarm";
-import { headOffset, book, faceLayout, naturalMouth, type Pose } from "./art";
+import { headOffset, book, laptop, clipboard, magnifier, faceLayout, naturalMouth, type Pose } from "./art";
 import type { Profile } from "./team";
 
 // Build a shared expression graph once per look. A result is an index
@@ -100,10 +100,18 @@ export function buildRig(
 		const nap = ease(mul(sub(idle, (sleepy ? 12 : 45) * tempo), 1 / (1.1 * tempo)));
 		states[6] = add(states[6], mul(nap, sub(1, sat(add(...states)))));
 	}
+	const rest = sub(1, sat(add(...states, kick)));
+	// Input weights sum to at most one, even after interrupted changes.
+	// Only the dominant tool can be visible. Let the hands return between tools.
+	for (const j of [3, 4, 7, 8]) states[j] = activities ? pow(max(0, sub(mul(2, states[j]), 1)), 1.5) : 0;
 	const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] =
 		states;
-	const rest = sub(1, sat(add(...states, kick)));
-	const stretch = mul(rest, pow(max(0, cos(add(mul(t, 0.45), -4.6))), 18));
+	// A quick double take on a state change, then settle into the longer pose.
+	const reaction = max(done, wait, trouble);
+	const notice = mul(reaction, max(0, sub(1, mul(1.15, op("idle")))));
+	const playful = temper === "Playful";
+	const focused = temper === "Focused";
+	const stretch = mul(rest, pow(max(0, cos(add(mul(t, sleepy ? 0.67 : focused ? 0.31 : 0.45), -4.6))), 18));
 	const glance = mul(0.5, add(1, wave(2.25))),
 		lean = mul(0.5, add(1, wave(2.25, -0.32))),
 		light = pow(mul(0.5, add(1, wave(2.25, -0.55))), 3);
@@ -113,9 +121,8 @@ export function buildRig(
 		mul(0.46, gx),
 		mul(inquisitive || i === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18, z),
 		mul(0.36, listen),
-		mul(0.37, research, wave(4)),
-		mul(0.16, code, wave(7)),
-		mul(0.28, testing, wave(2.6)),
+		mul(0.26, notice),
+
 		mul(0.35, curious),
 		mul(0.21, confused, wave(3)),
 		mul(0.14, rest, wave(0.87)),
@@ -125,23 +132,49 @@ export function buildRig(
 		mul(0.11, bob),
 		mul(-0.23, listen),
 		mul(0.35, sleep),
-		mul(0.19, code),
 		mul(-0.26, wait),
 		mul(0.39, testing),
 		mul(0.21, trouble),
 		mul(-0.34, surprise),
 		mul(-0.25, stretch),
 	);
-	turn = mix(turn, mul(0.23, wave(4)), mul(0.85, reading));
-	tilt = mix(tilt, 0.63, mul(0.88, reading));
+	// Type in short runs, then pause and look slightly higher on the screen.
+	// Both hands share a phase so their keystrokes alternate at any speed.
+	const typing = activities ? ease(add(focused ? 1.18 : sleepy ? 0.55 : 0.9, wave(2.1), mul(0.3, wave(4.9)))) : 0;
+	const cadence = activities ? sin(add(mul(t, playful ? 15 : 12), mul(0.76, wave(4)))) : 0;
+	const tap = (side: number) => mul(code, typing, pow(max(0, mul(side, cadence)), 2));
+	turn = mix(turn, mul(0.19, wave(2.6)), mul(0.9, code));
+	tilt = mix(tilt, add(0.29, mul(0.25, typing)), mul(0.92, code));
+	// Two scans, each with a short return, then hold on the next page
+	// until the lifted leaf settles. The eyes lead the head on each line.
+	const elapsed = op("mod", t, book.period);
+	const line = op("mod", min(elapsed, book.start), book.start / 2);
+	const scan = min(mul(1.28, line), mul(6, sub(book.start / 2, line)));
+	const tests = op("mod", t, 3.6);
+	const step = min(1, mul(0.41, tests), mul(2, sub(3.6, tests)));
+	const inspect = wave(2.6);
+	turn = mix(turn, sub(0.17, mul(0.34, scan)), reading);
+	tilt = mix(
+		tilt,
+		add(0.5, mul(0.17, elapsed), mul((-0.17 * book.period) / (book.period - book.start), max(0, sub(elapsed, book.start)))),
+		reading,
+	);
+	turn = mix(turn, sub(mul(0.44, step), 0.22), testing);
+	turn = mix(turn, mul(0.22, inspect), research);
+	tilt = mix(tilt, mul(0.12, bob), research);
 	turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
 	tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
 	const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
 	const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
-	const gaze = add(mul(2.2, gx, sub(1, reading)), mul(3 * sideLook, glanceAt), mul(3, reading, wave(4, 0.4)));
+	const gaze = add(
+		mul(2.2, gx, sub(1, add(reading, code, research, testing))),
+		mul(3.7, code, wave(2.6, 0.5)),
+		mul(3 * sideLook, glanceAt),
+		mul(reading, sub(3.4, mul(6.8, scan))),
+	);
 	turn = add(turn, mul(0.23 * sideLook, glanceAt));
 	tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
-	const target = add(turn, mul(0.35, bob), mul(kick, wave(10)), mul(0.32, done));
+	const target = add(turn, mul(0.35, bob), mul(kick, wave(10)), mul(0.32, done), mul(0.6, notice));
 	const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
 	// A blink closes the aperture, never the entire face or an already closed lid.
 	// Ease in after a change of mood so waking up cannot trigger a second blink.
@@ -165,14 +198,14 @@ export function buildRig(
 		mul(0.044, done),
 		mul(-0.08, sleep),
 		mul(0.06, kick, wave(13)),
-		mul(0.03, code, wave(13)),
 	);
 	const rot = add(
-		mul(inquisitive ? 0.15 : 0.055, z),
+		mul(inquisitive ? 0.15 : 0.055, z, sub(1, mul(0.74, code))),
 		mul(0.14, listen),
 		mul(-0.12, done),
+		mul(-0.23, notice),
 		mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
-		mul(0.18, wait),
+		mul(wait, add(0.16, mul(0.055, wave(2)))),
 		mul(0.29, confused, wave(2)),
 		mul(0.21, curious),
 		mul(0.06, trouble, wave(6)),
@@ -180,9 +213,10 @@ export function buildRig(
 	);
 	const lift = add(
 		mul(hop, add(-11, mul(-9, cheer))),
-		mul(temper === "Playful" ? -10 : -4, bob),
+		mul(temper === "Playful" ? -10 : -4, bob, sub(1, mul(0.62, code))),
 		mul(-4, listen),
 		mul(-7, done),
+		mul(-11, notice),
 		i === 13 ? mul(-10, cheer, pow(max(0, wave(9)), 2)) : 0,
 		mul(-9, kick),
 		mul(8, sleep),
@@ -208,26 +242,43 @@ export function buildRig(
 		front: Piece[] = [],
 		face: Piece[] = [],
 		clothes: Piece[] = [];
-	const grip = activities ? sat(add(reading, testing, code)) : 0;
+	const grip = add(reading, testing, code);
+	const hand = (side: number) => (side === 1 ? add(grip, research) : grip);
+	// The lens and its handle follow the same point as the right paw.
+	const lensX = add(Math.max(distance, 26), mul(7, inspect));
+	const lensY = add(headOffset(p) + rise + eyeY, mul(3, bob));
+	const handleX = add(lensX, 36);
+	const handleY = add(lensY, 49);
+	const checkTap = mul(testing, pow(max(0, wave((2 * Math.PI) / 0.72, -1.4)), 2));
+
 	const ink = p.ink === "auto" ? (i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27") : String(p.ink);
 	const eyeInk =
 		p.ink === "auto" ? (i === 16 || (![14, 15, 20, 22].includes(i) && rgbSum(p.color) < 220) ? "#fffef8" : "#211d27") : String(p.ink);
 	if (tail && !layers.includes("brush")) {
 		const fluffy = p.tail === "Brush";
-		const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
-		// Accumulate in normalized window coordinates. Converting every
-		// joint separately would exceed the rig limit on dressed pets.
-		const step = (5.2 * unit) / 310;
-		let x: Value = (tx + 49 * unit) / 310,
-			y: Value = (ty + 42 * unit) / 310;
-		for (let j = 0; j < 19; j++) {
-			const k = j / 18,
-				a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave(3.5, -k * 1.7)));
-			x = add(x, mul(step, cos(a)));
-			y = add(y, mul(step, sin(a)));
-			const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
-			const color = k > 0.77 ? "#fffaf0" : p.color;
-			behind.push({ key: "tail" + j, svg: oval(0, 0, r, r, color), bind: { x: slot(x), y: slot(y) } });
+		const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick), mul(0.095, glanceAt));
+		// Six linked arcs share the same pivots as their neighbours. Bake
+		// the curve into the artwork, only animating the joints each frame.
+		let x = tx + 49 * unit,
+			y = ty + 42 * unit;
+		let parent = behind;
+		let previous: Value = 0;
+		for (let j = 0; j < 6; j++) {
+			const bend = mul(wag, wave(3.5, -j * 0.31));
+			const children: Piece[] = [];
+			parent.push(group("tail" + j, { ox: x, oy: y, r: sub(bend, previous) }, children));
+			previous = bend;
+			let ink = "";
+			for (let n = 0; n < 4; n++) {
+				const k = (j * 4 + n) / 23;
+				const a = -0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03);
+				x += 4.1 * unit * Math.cos(a);
+				y += 4.1 * unit * Math.sin(a);
+				const radius = (fluffy ? 10 + 11 * Math.sin(k * Math.PI) : 8) * (1 - 0.28 * k) * unit;
+				ink += oval(x, y, radius, radius, k > 0.77 ? "#fffaf0" : p.color);
+			}
+			children.push(vector("fur", ink));
+			parent = children;
 		}
 	}
 	// Wings and hooves start behind the coat. Swing them into the
@@ -245,12 +296,34 @@ export function buildRig(
 			behind.push(image(key, rest));
 			return;
 		}
+		const grip = hand(side);
 		const depth = max(ease(grip), raised);
+		const reach = side === 1 ? research : 0;
+		// The pivot of a wing sits above its tip, unlike a round hoof.
+		const offset = y < 50 ? 26 : 0;
+		const press = tap(side);
 		const tr = {
 			...rest,
-			x: mix(rest.x ?? 0, add(tx - rest.ox, mul(side * outer, add(x, mul(-13, reading)))), grip),
-			y: mix(rest.y ?? 0, add(-rest.oy, mul(outer, add(y, mul(5, testing)))), grip),
-			r: mix(rest.r ?? 0, side * angle, grip),
+			x: mix(
+				rest.x ?? 0,
+				add(
+					tx - rest.ox,
+					mul(side * outer, add(x, mul(-13, reading), mul(-8, code), mul(-5, press), mul(reach, sub(handleX, x - offset * 0.5)))),
+				),
+				grip,
+			),
+			y: mix(
+				rest.y ?? 0,
+				add(
+					-rest.oy,
+					mul(
+						outer,
+						add(y, mul(5, testing), code, mul(16, press), mul(reach, sub(handleY, y + offset)), mul(side === 1 ? 6 : 0, checkTap)),
+					),
+				),
+				grip,
+			),
+			r: mix(rest.r ?? 0, mul(side, add(angle, mul(0.18, press), mul(-0.33, reach))), grip),
 		};
 		behind.push(image(key, { ...tr, alpha: gt(1, depth) }));
 		front.push(image(key, { ...tr, alpha: depth }, key + "Front"));
@@ -260,7 +333,7 @@ export function buildRig(
 		if (key === "body" || key === "crest") behind.push(image(key));
 		else if (key === "brush") {
 			const swing = wave(i === 22 ? 4.6 : i === 12 ? 2.4 : i === 19 ? 3.2 : 1.95, -0.42);
-			const amplitude = add(i === 22 ? 0.24 : i === 23 ? 0.13 : 0.17, mul(0.11, cheer), mul(-0.06, think));
+			const amplitude = add(i === 22 ? 0.24 : i === 23 ? 0.13 : 0.17, mul(0.11, cheer), mul(-0.06, think), mul(0.095, glanceAt));
 			behind.push(image(key, { ...pivot(55, 44), r: mix(add(-0.04, mul(amplitude, swing), mul(0.13, lag)), 0.19, sleep) }));
 		} else if (key.startsWith("toe")) {
 			const step = mul(cheer, wave(i === 18 ? 8 : 5, s * 1.5));
@@ -287,14 +360,38 @@ export function buildRig(
 				add(mul(i === 17 ? -25 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave(2.65, s))),
 			);
 			// Gather inward as the object appears, then follow its growing width.
-			const gripX = add(tx - root.ox, mul(s * outer, add(6, mul(68, grip), mul(-19, reading))));
-			const gripY = add(-root.oy, mul(outer, add(83, mul(6, testing), mul(2.5, code, wave(10, s)))));
+			const press = tap(s);
+			const grip = hand(s);
+			const examining = s === 1 ? research : 0;
+			const gripX = add(
+				tx - root.ox,
+				mul(
+					s * outer,
+					add(
+						42,
+						mul(32, grip),
+						mul(-19, reading),
+						mul(-10, code),
+						mul(-6, press),
+						mul(examining, sub(handleX, 74)),
+						mul(-9, testing),
+						mul(s === 1 ? -6 : 0, checkTap),
+					),
+				),
+			);
+			const gripY = add(
+				-root.oy,
+				mul(
+					outer,
+					add(83, mul(9, testing), mul(-7, code), mul(17, press), mul(examining, sub(handleY, 83)), mul(s === 1 ? 7 : 0, checkTap)),
+				),
+			);
 			front.push(
 				image(key, {
 					...root,
 					x: mix(freeX, gripX, grip),
 					y: mix(mul(-unit, reach), gripY, grip),
-					r: mul(s, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip))),
+					r: mul(s, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip), mul(0.23, press))),
 				}),
 			);
 		} else if (key.startsWith("ear") && (i === 16 || i === 17 || i === 23)) {
@@ -316,7 +413,7 @@ export function buildRig(
 			hold(key, { ...pivot(s * 72, 6), r: mul(s, mix(add(flap, lift), 0.18, sleep)) }, s, 84, 33, 1.06);
 		} else if (key.startsWith("foot")) {
 			const step = mul(max(listen, done, excited, kick), wave(6), s);
-			behind.push(image(key, { ...pivot(s * 37, 85), y: mul(-4, unit, step), r: mul(-0.17 * s, step) }));
+			behind.push(image(key, { ...pivot(s * 37, 85), x: mul(-11 * s * unit, code), y: mul(-4, unit, step), r: mul(-0.17 * s, step) }));
 		} else if (key.startsWith("antler")) behind.push(image(key, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
 		else if (key.startsWith("roundEar")) {
 			behind.push(
@@ -356,6 +453,7 @@ export function buildRig(
 									-45,
 									add(
 										mul(0.08, wave(2.6, s)),
+										mul(0.2, glanceAt, wave(14, s)),
 										mul(0.72, sleep),
 										mul(0.26, cheer, wave(7, s)),
 										mul(s === 1 ? 0.42 : -0.17, think),
@@ -436,13 +534,13 @@ export function buildRig(
 	const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
 	for (const s of [-1, 1]) {
 		const brow = p.brows || "Natural",
-			show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
+			show = brow === "Natural" ? max(trouble, surprise, curious, confused, wait, notice) : 1;
 		face.push(
 			vector("brow" + s, path("M-8 0Q0 -4 8 0", ink, 3.4), {
 				x: tx + s * (p.frames || i >= 15 ? 31 : 26) * unit,
 				y: add(
 					ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
-					mul(unit, add(mul(-5, surprise), mul(-4 * s, add(curious, confused)))),
+					mul(unit, add(mul(-5, max(surprise, notice)), mul(-4 * s, add(curious, confused)))),
 				),
 				r: add(brow === "Determined" ? -0.34 * s : brow === "Curious" ? 0.31 : 0, mul(0.46 * s, trouble), mul(0.22, confused)),
 				scale: mul(unit, show),
@@ -450,12 +548,12 @@ export function buildRig(
 			}),
 		);
 		const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-		const joy = e === 7 ? sub(1, sleep) : max(done, s === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
+		const joy = e === 7 ? sub(1, sleep) : max(mul(done, sub(1, notice)), s === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
 		const closed = max(blink, ease(add(joy, sleep)));
 
 		const ey = rise + eyeY;
 		const origin = pivot(s * distance, ey);
-		const fit = add(1, mul(0.17, surprise), mul(-0.13, stretch));
+		const fit = add(1, mul(0.17, max(surprise, notice)), mul(-0.13, stretch), mul(s === 1 ? 0.23 : 0, research));
 		const lens = [2, 4, 6, 7, 8, 10].includes(Number(p.frames)) ? 0.72 : 1;
 		const open: Piece[] = [];
 		if (layers.includes("eye" + s) && e !== 7) open.push(image("eye" + s));
@@ -507,7 +605,7 @@ export function buildRig(
 			continue;
 		}
 		const [ox, oy] = root;
-		const flex = add(mul(-0.12, lag), mul(0.025, bob), mul(0.045, kick, wave(10)));
+		const flex = add(mul(-0.18, lag), mul(playful ? 0.042 : 0.031, wave(2.65, -0.42)), mul(0.045, kick, wave(10)));
 		let movement: Transform;
 		if (key.endsWith("Train")) {
 			behind.unshift(image(key, { ox, oy, r: mul(-1.25, flex), sx: add(1, mul(0.08, cheer)) }));
@@ -571,7 +669,7 @@ export function buildRig(
 	const bodyPose = {
 		ox: tx,
 		x: mul(-10 * outer, think),
-		y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
+		y: mul(outer, add(lift, mul(-6, code), mul(think, sub(9, mul(5, light))))),
 		r: rot,
 		sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
 		sy: mul(fit, bounce),
@@ -633,11 +731,20 @@ export function buildRig(
 					pieces,
 				),
 			);
-		// Keep one size across a direct switch between two held items. Only
-		// their visibility changes, so neither shrinks away from the paws.
+		// Lower the object and let the grip relax before taking the next one.
 		const held = (key: string, y: number, amount: Value, pieces: Piece[]) =>
-			props.push(group(key, { x: tx, y: mul(outer, add(lift, y)), scale: mul(outer, grip), alpha: ease(mul(1.5, amount)) }, pieces));
-		const elapsed = op("mod", t, book.period);
+			props.push(
+				group(
+					key,
+					{
+						x: tx,
+						y: mul(outer, add(lift, y, mul(36, sub(1, amount)))),
+						scale: mul(outer, add(0.66, mul(0.34, amount))),
+						alpha: min(1, mul(2, amount)),
+					},
+					pieces,
+				),
+			);
 		const angle = mul(Math.PI, ease(mul(sub(elapsed, book.start), 1 / book.duration)));
 		// Lift the free edge about the spine, then foreshorten the width.
 		// Two rotations around a diagonal stretch give a vertical shear.
@@ -654,26 +761,11 @@ export function buildRig(
 			]),
 			vector("cover", book.cover),
 		]);
-		let board = rect(0, 0, 139, 54, 14, "#29293c"),
-			computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
-		const checks: Piece[] = [],
-			lines: Piece[] = [];
+		const checks: Piece[] = [vector("board", clipboard.board)];
+		const reset = min(1, mul(5, sub(3.6, tests)));
 		for (let j = 0; j < 4; j++) {
-			const x = j * 30 - 45,
-				y = -20 + j * 13;
-			board += oval(x, 0, 10, 10, "#555368");
-			const progress = ease(mul(add(wave(3, -j * 0.83), 0.5), 1 / 1.2));
-			checks.push(
-				vector("check" + j, oval(0, 0, 10, 10, "#36c59c") + path("M-4 0L-1 4L5 -4", "white", 2.6), {
-					x,
-					scale: progress,
-					alpha: gt(progress, 0.01),
-				}),
-			);
-			computer += rect(-46 + 9 * (j % 2), y, 16, 5, 2, "#ac9cfc");
-			lines.push(
-				vector("line" + j, rect(0, 0, 26, 5, 2, j % 2 ? "#95edc3" : "#ffe5a7"), { x: -8, y, sx: add(1, mul(12 / 26, wave(7, j))) }),
-			);
+			const progress = min(reset, max(0, mul(5, sub(tests, 0.36 + j * 0.72))));
+			checks.push(vector("check" + j, clipboard.check, { x: clipboard.x[j], y: 5, scale: progress, alpha: gt(progress, 0) }));
 			if (p.celebrate) {
 				const a = j * Math.PI * 0.5 + 0.87;
 				prop(
@@ -693,19 +785,11 @@ export function buildRig(
 				);
 			}
 		}
-		held("testing", 77, testing, [vector("board", board), ...checks]);
-		held("code", 70, code, [vector("computer", computer), ...lines]);
+		held("testing", clipboard.y, testing, checks);
 		prop("trouble", 92, add(-83, mul(4, wave(2))), mul(0.08, wave(5)), trouble, [
 			vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0")),
 		]);
-		prop("research", add(57, mul(30, wave(3))), add(12, mul(18, cos(mul(t, 3)))), 0.18, research, [
-			vector(
-				"lens",
-				path("M16 16L40 40", "#211d27", 10) +
-					'<circle r="26" fill="#dcf6ff" fill-opacity=".61" stroke="#211d27" stroke-width="6"/>' +
-					path("M-15 -4Q-12 -13 -5 -15", "white", 4),
-			),
-		]);
+		prop("research", lensX, mix(60, lensY, research), 0, research, [vector("lens", magnifier)]);
 		const question = gt(max(wait, confused), sleep);
 		const high = i >= 12 && i !== 15;
 		prop(
@@ -723,22 +807,59 @@ export function buildRig(
 			],
 		);
 	}
-	// A single foreground pass above both clothing and held objects. Match
+	// Hands are above clothing and held objects, behind the laptop. Match
 	// bodyPose exactly at rest, then release its roll as the hands take hold.
+	if (activities && i < 12) {
+		// Abstract shapes have no limbs at rest. Form two little mitts
+		// from their body colour only when they reach for something.
+		for (const s of [-1, 1]) {
+			const reach = hand(s);
+			const press = tap(s);
+			const x = add(56, mul(8, code), mul(8, testing));
+			const y = add(83, mul(-7, code), mul(17, press), mul(9, testing), mul(s === 1 ? 7 : 0, checkTap));
+			front.push(
+				vector("mitt" + s, oval(0, 3, 17, 16, "#231d3d42") + oval(0, 0, 17, 16, p.color) + oval(-4, -7, 7, 3, "#ffffff38"), {
+					x: add(tx, mul(s * outer, s === 1 ? mix(x, handleX, research) : x)),
+					y: mul(outer, s === 1 ? mix(y, handleY, research) : y),
+					scale: mul(outer, reach),
+					alpha: gt(reach, 0),
+				}),
+			);
+		}
+	}
 	if (front.length) {
 		props.push(
 			group(
 				"hands",
 				{
 					...bodyPose,
-					r: mul(rot, sub(1, grip)),
-					sx: mix(bodyPose.sx, 1, grip),
-					sy: mix(bodyPose.sy, 1, grip),
+					y: mul(bodyPose.y, sub(1, code)),
+					r: mul(rot, sub(1, add(grip, research))),
+					sx: mix(bodyPose.sx, 1, add(grip, research)),
+					sy: mix(bodyPose.sy, 1, add(grip, research)),
 				},
 				front,
 			),
 		);
 	}
+	// The computer rests on the desk independently of the breathing motion.
+	if (activities)
+		props.push(
+			group(
+				"code",
+				{
+					x: tx,
+					y: mul(outer, add(laptop.y, mul(18, sub(1, code)))),
+					scale: outer,
+					alpha: ease(mul(1.6, code)),
+				},
+				[
+					vector("lid", laptop.lid, { oy: 27, sy: add(0.05, mul(0.95, code)) }),
+					vector("base", laptop.base),
+					vector("status", laptop.light, { alpha: add(0.38, mul(0.62, typing)) }),
+				],
+			),
+		);
 	return {
 		nodes,
 		pieces: [group("stage", { ox: tx, scale: shrink }, props), ...overlay],

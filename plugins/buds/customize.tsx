@@ -6,7 +6,7 @@
 import { STATE_NAMES } from "./bot/doing";
 import { ui, type Child, type Style } from "swarm";
 import { read, write, type Team, type Profile } from "./team";
-import { enhancedUI, avatar, thumbnail } from "./avatar";
+import { enhancedUI, avatar, thumbnail, portraitMark } from "./avatar";
 import { run, session } from "./ui/parts";
 import rules from "./rules.txt";
 import presets from "./presets.txt";
@@ -51,13 +51,6 @@ const labels = {
 };
 /** The order "Play every mood" goes through the states in. */
 const cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
-/** The moods previewed: the poses a Bud shows most (parts.tsx's poseOf, and done). */
-const moods: [number, string][] = [
-	[7, "Sleeping"],
-	[5, "Working"],
-	[6, "Needs you"],
-	[3, "Done"],
-];
 const tabs = ["Character", "Colour", "Face", "Extras"] as const;
 /** What Shuffle may keep, by its bit in a profile's locks. */
 const lockKeys: [string, string][] = [
@@ -215,29 +208,40 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	}
 	const random = (count: number) => Math.floor(Math.random() * count);
 	const locked = (i: number) => !!(Number(p.locks) & (1 << i));
-	// A new character, colour, eyes, glasses and accessory, at random: all but what it's to keep.
-	function shuffle() {
-		record();
+	// The same six saved lock bits apply to both shuffle actions.
+	function shuffle(only?: string) {
+		const different = <T,>(choices: T[], current: unknown) => {
+			const other = choices.filter((v) => v !== current);
+			return other[random(other.length)];
+		};
+		const index = (key: string) =>
+			different(
+				Array.from({ length: spec.numbers[key][1] + 1 }, (_, i) => i),
+				p[key],
+			);
 		const pick: Record<string, () => Record<string, unknown>> = {
-			shape: () => ({ shape: random(spec.numbers.shape[1] + 1) }),
-			color: () => ({ color: paints[random(paints.length)] }),
-			eyes: () => ({ eyes: random(spec.numbers.eyes[1] + 1), rightEye: -1 }),
-			frames: () => ({ frames: random(spec.numbers.frames[1] + 1) }),
+			shape: () => ({ shape: index("shape") }),
+			color: () => ({ color: different(paints, p.color) }),
+			eyes: () => ({ eyes: index("eyes"), rightEye: -1 }),
+			frames: () => ({ frames: index("frames") }),
 			extra: () => ({
-				extra: headwear[random(headwear.length)],
+				extra: different(headwear, p.extra),
 				neck: spec.choices.neck[random(spec.choices.neck.length)],
 				charm: random(3) ? 0 : random(labels.charm.length),
 				audioGear: random(4) ? 0 : random(labels.audioGear.length),
 			}),
 			accent: () => ({
-				accent: paints[random(paints.length)],
-				charmColor: paints[random(paints.length)],
-				neckColor: paints[random(paints.length)],
-				audioColor: paints[random(paints.length)],
+				accent: different(paints, p.accent),
+				charmColor: different(paints, p.charmColor),
+				neckColor: different(paints, p.neckColor),
+				audioColor: different(paints, p.audioColor),
 			}),
 		};
-		lockKeys.forEach(([k], i) => locked(i) || Object.assign(p, pick[k]!()));
-		if (e.custom) e.hex = String(p[e.custom]);
+		const change = {};
+		lockKeys.forEach(([k], i) => {
+			if (!locked(i) && (!only || only === k)) Object.assign(change, pick[k]!());
+		});
+		set(change);
 	}
 	function cancel() {
 		closeStudio();
@@ -486,28 +490,62 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		</ui.button>
 	);
 	const savedTiles = () =>
-		looks.map((q, i) => {
-			const title = String(q.title || "Look " + (i + 1));
-			const look = lookOf(initial({ ...q, name: p.name }));
-			return tile(
-				title,
-				lookKeys.every((k) => p[k] === look[k]),
-				() => set(look),
-				<>
-					{thumbnail({ ...p, ...look }, false, "", "", picture)}
-					<ui.menu context>
-						<ui.item
-							icon="trash"
-							danger
-							label={"Remove " + title}
+		looks
+			.map((q, i) => ({ q, i }))
+			.sort((a, b) => Number(!!b.q.favorite) - Number(!!a.q.favorite))
+			.map(({ q, i }) => {
+				const title = String(q.title || "Look " + (i + 1));
+				const look = lookOf(initial({ ...q, name: p.name }));
+				const favorite = q.favorite ? "Unfavorite " : "Favorite ";
+				return (
+					<ui.column key={title} align="center" style={{ gap: 2, minWidth: 0 }}>
+						<ui.box style={{ alignSelf: "stretch" }}>
+							{tile(
+								title,
+								lookKeys.every((k) => p[k] === look[k]),
+								() => set(look),
+								<>
+									{thumbnail({ ...p, ...look }, false, "", "", picture)}
+									<ui.menu context>
+										<ui.item
+											icon="trash"
+											danger
+											label={"Remove " + title}
+											onClick={() => {
+												p.looks = looks.filter((x) => x !== q);
+											}}
+										/>
+									</ui.menu>
+								</>,
+							)}
+						</ui.box>
+						<ui.pressable
+							label={favorite + title}
+							role="checkbox"
+							checked={!!q.favorite}
+							tooltip={favorite + title}
 							onClick={() => {
-								p.looks = looks.filter((x) => x !== q);
+								p.looks = looks.map((item, n) => (n === i ? { ...item, favorite: !item.favorite } : item));
 							}}
-						/>
-					</ui.menu>
-				</>,
-			);
-		});
+							style={{
+								height: compact ? 36 : 26,
+								alignSelf: "stretch",
+								flexDirection: "row",
+								alignItems: "center",
+								justifyContent: "center",
+								gap: 3,
+								borderRadius: "button",
+								hover: { backgroundColor: "hover" },
+							}}
+						>
+							<ui.icon icon="heart" style={{ width: 13, height: 13, color: q.favorite ? "red" : "text3" }} />
+							<ui.text size="caption" style={{ color: q.favorite ? "text" : "text2" }}>
+								{title}
+							</ui.text>
+						</ui.pressable>
+					</ui.column>
+				);
+			});
 	function character(): Child {
 		const all = outfits.map((q) =>
 			tile(
@@ -713,6 +751,20 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			))}
 		</ui.menu>
 	);
+	const shuffleOne = (
+		<ui.menu kind="ghost" icon="chevron-down" tooltip="Shuffle one category" disabled={keeping === lockKeys.length}>
+			<ui.heading text="Shuffle one category" />
+			{lockKeys.map(([k, label], i) => (
+				<ui.item
+					key={k}
+					label={"Shuffle " + label.toLowerCase()}
+					icon={locked(i) ? "lock" : undefined}
+					disabled={locked(i)}
+					onClick={() => shuffle(k)}
+				/>
+			))}
+		</ui.menu>
+	);
 	const undoRedo = (
 		<>
 			<ui.iconButton icon="undo" label="Undo" disabled={!e.undo.length} onClick={() => step(e.undo, e.redo)} />
@@ -720,15 +772,33 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		</>
 	);
 	const moodPicker = (
-		<ui.segmented
-			label="Mood"
+		<ui.select
+			label="Activity"
 			value={String(mode)}
-			options={moods.map(([v, l]) => ({ value: String(v), label: l }))}
+			options={cycleOrder.map((v) => ({ value: String(v), label: STATE_NAMES[v] }))}
 			onChange={(v) => {
 				e.cycle = false;
 				e.mode = Number(v);
 			}}
 		/>
+	);
+	// Match the still in ui/sidebar and the moving face above a reply.
+	const replySize = compact ? 28 : 30;
+	const actualSizes = (
+		<ui.row align="center" style={{ gap: 18, marginTop: compact ? 0 : 16 }}>
+			<ui.row align="center" gap="s1">
+				<ui.image src={portraitMark(p, mode)} alt="" style={{ width: 32, height: 32 }} />
+				<ui.text size="small" tone="muted">
+					Sidebar
+				</ui.text>
+			</ui.row>
+			<ui.row align="center" gap="s1">
+				{avatar(p, replySize, mode, true, 0, undefined, false)}
+				<ui.text size="small" tone="muted">
+					Thread
+				</ui.text>
+			</ui.row>
+		</ui.row>
 	);
 	const character3d = (size: number) => (
 		<ui.pressable
@@ -749,17 +819,12 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		e.start = Date.now();
 		e.cycle = !e.cycle;
 	}
-	const playing = e.cycle ? (
-		<ui.text size="small" tone="muted">
-			{STATE_NAMES[mode]}
-		</ui.text>
-	) : null;
 	const playEvery = (
-		<ui.row gap="s2" align="center" style={{ marginTop: 6 }}>
+		<ui.row gap="s2" align="center" style={{ marginTop: compact ? 0 : 14 }}>
+			{moodPicker}
 			<ui.button kind="ghost" size="small" icon={e.cycle ? "pause" : "play"} onClick={toggleCycle}>
 				{e.cycle ? "Stop" : "Play every mood"}
 			</ui.button>
-			{playing}
 		</ui.row>
 	);
 
@@ -792,13 +857,13 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						<ui.row align="center" style={{ alignSelf: "stretch" }}>
 							{undoRedo}
 							<ui.spacer />
-							{playing}
-							<ui.iconButton icon={e.cycle ? "pause" : "play"} label={e.cycle ? "Stop" : "Play every mood"} onClick={toggleCycle} />
 							{keep}
-							<ui.iconButton icon="refresh" label="Shuffle" onClick={shuffle} />
+							<ui.iconButton icon="refresh" label="Shuffle" disabled={keeping === lockKeys.length} onClick={() => shuffle()} />
+							{shuffleOne}
 						</ui.row>
 						<ui.box style={{ marginTop: -20 }}>{character3d(140)}</ui.box>
-						{moodPicker}
+						{playEvery}
+						{actualSizes}
 					</ui.column>
 					<ui.row style={{ padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover", flexShrink: 0 }}>
 						{tabs.map((t) => {
@@ -844,11 +909,12 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 				{undoRedo}
 				<ui.spacer />
 				{keep}
-				<ui.button kind="secondary" icon="refresh" onClick={shuffle}>
+				<ui.button kind="secondary" icon="refresh" disabled={keeping === lockKeys.length} onClick={() => shuffle()}>
 					Shuffle
 				</ui.button>
+				{shuffleOne}
 			</ui.row>
-			<ui.box style={{ marginTop: 44 }}>{character3d(228)}</ui.box>
+			<ui.box style={{ marginTop: 24 }}>{character3d(228)}</ui.box>
 			<ui.text size="display" weight={600} maxLines={1} style={{ marginTop: 18, letterSpacing: "-.015em" }}>
 				{name}
 			</ui.text>
@@ -857,8 +923,8 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					{e.role}
 				</ui.text>
 			) : null}
-			<ui.box style={{ marginTop: 16 }}>{moodPicker}</ui.box>
 			{playEvery}
+			{actualSizes}
 		</ui.column>
 	);
 	const pane = (

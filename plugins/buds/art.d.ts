@@ -20,6 +20,7 @@ export function portrait(
 	split: boolean | "motion" | "activity" | "compose",
 	part?: string,
 ): [string, string, Pose?][];
+export const laptop: { y: number; lid: string; base: string; light: string };
 export const book: {
 	y: number;
 	period: number;
@@ -33,3 +34,6 @@ export const book: {
 export function naturalMouth(p: Profile): boolean;
 
 export function faceLayout(p: Profile): { rise: number; distance: number; eyeY: number };
+
+export const magnifier: string;
+export const clipboard: { y: number; x: number[]; board: string; check: string };
