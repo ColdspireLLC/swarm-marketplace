@@ -18,6 +18,8 @@ export interface Member {
 	request?: string;
 	requestState?: string;
 	updated: string;
+	/** When it was made: which of its Bud's answers started it (ui/look.tsx). */
+	created: string;
 }
 
 /** Each bot's crew, by its id: open ones first, newest first, and its last few archived. */
@@ -57,6 +59,7 @@ const slim = (t: ThreadInfo): Member => ({
 	request: t.request || undefined,
 	requestState: t.requestState || undefined,
 	updated: t.updated,
+	created: t.created,
 });
 
 const same = (a: Member[] | undefined, b: Member[]) =>
