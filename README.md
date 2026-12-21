@@ -22,7 +22,8 @@ which is where Swarm reads it:
   plugin, installs each plugin as users get it (from a clean clone of the
   commit, through its tag on a release's pipeline), and runs each plugin's
   `swarm plugin check`, `pack` (which holds its `PLUGIN_OVERVIEW.md` to
-  the listing's rules) and `test`.
+  the listing's rules) and `test`, each plugin on the newest Swarm release
+  its `engines.swarm` takes (main for one made for a Swarm not out yet).
 
 | Plugin | What it does |
 | --- | --- |
