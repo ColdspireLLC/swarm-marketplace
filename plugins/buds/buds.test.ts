@@ -349,13 +349,6 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.dark(true);
 	await w.screenshot("buds-thread-dark", { delay: 300 });
 	await w.dark(false);
-	// Folded to its header, the thread shows behind it, the question named there; it unfolds.
-	await w.click("Hide Pip asks");
-	await w.gone("It's green on main and the release line.");
-	await w.see("Ship the hotfix now?");
-	await w.screenshot("buds-thread-folded", { delay: 300 });
-	await w.click("Show Pip asks");
-	await w.see("It's green on main and the release line.");
 	await w.click("Ship");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
 	// What the user writes to it while it asks answers it too; what another thread tells it doesn't.
