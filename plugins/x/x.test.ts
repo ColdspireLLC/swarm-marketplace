@@ -62,30 +62,43 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	expect(d.posted).toEqual(["1003"]);
 	expect(d.replyTo).toBe("2001");
 
-	// On a phone: the same page, Home first.
+	// On a phone: the same page, Home first. Where the drawer has the
+	// page's sidebar beside the places (UI format 45), the views are its,
+	// and the bar's end has Sweep now and New draft; on an older Swarm, a
+	// More menu there lists them.
+	const drawer = (t.uiFormat ?? 0) >= 45;
+	const go = async (view: string) => {
+		await w.click(drawer ? "Menu" : "More");
+		await w.click(view);
+	};
 	await w.resize(402, 874);
-	// Back through the pages opened, to the threads and their Menu.
+	// Back through the pages opened: to X's own place, or the threads.
 	for (let i = 0; i < 6 && !(await w.has("Menu")); i++) await w.click("Back");
-	await w.click("Menu");
-	await w.click("Threads");
-	await w.click("Menu");
-	await w.click("X");
-	await w.click("More");
-	await w.click("Home");
+	if (!drawer) {
+		await w.click("Menu");
+		await w.click("Threads");
+		await w.click("Menu");
+		await w.click("X");
+	}
+	await go("Home");
 	await w.see("This week");
-	await w.see("More");
+	if (drawer) {
+		// The drawer went in as Home was chosen; nothing in the bar lists the views again.
+		await w.gone("Opportunities");
+		await w.see("Sweep now: read X through Grok");
+		await w.see("New draft");
+		expect(await w.has("More")).toBe(false);
+	} else await w.see("More");
 	await w.screenshot("x-phone-home", { delay: 300 });
 	// Each view, at a phone's width.
 	const views: [string, string][] = [["Opportunities", "Watch something"], ["Calendar", "Nothing planned"], ["Performance", "Top posts"], ["Crew", "Hand X work to an agent"], ["Playbook", "Who you're for"]];
 	for (const [view, shows] of views) {
-		await w.click("More");
-		await w.click(view);
+		await go(view);
 		await w.see(shows);
 		await w.screenshot(`x-phone-${view.toLowerCase()}`, { delay: 300 });
 	}
 	await w.dark(true);
-	await w.click("More");
-	await w.click("Drafts");
+	await go("Drafts");
 	await w.see("No drafts yet");
 	await w.click("Posted");
 	await w.see("Reply to @mayabuilds");

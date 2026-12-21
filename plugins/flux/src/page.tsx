@@ -189,8 +189,8 @@ export function FluxPage({ path, slot, item, section, image }: { path: string; s
 	if (slot === "side") return switcher ? <WorkspaceSwitcher /> : null;
 	if (slot === "head") {
 		// A phone's bar has Flux's name already: nothing to say again under
-		// it, but which workspace, which the phone has no sidebar to show.
-		if (unset || cantLoad) return phone ? (switcher ? <PhoneBarEnd /> : null) : <HeadTitle />;
+		// it, but which workspace, where the drawer has no sidebar to show it.
+		if (unset || cantLoad) return phone ? (switcher && !drawerSidebar() ? <PhoneBarEnd /> : null) : <HeadTitle />;
 		if (route.kind === "issue") return <IssueHead flux={flux} issueKey={route.key} />;
 		const project = projectAt(flux, route.project);
 		if (phone) return <PhoneBarEnd onCreate={() => openCreate(flux, project?.id)} />;
@@ -415,16 +415,23 @@ function ProjectPicker({ flux, project, style }: { flux: Flux; project: Project 
 const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" } as const;
 
 /**
+ * Whether a phone's drawer has the page's sidebar beside the places (UI
+ * format 45), and with it which workspace (the side slot's switcher). An
+ * older Swarm's lists the places alone, so the bar names the workspace.
+ */
+const drawerSidebar = () => ui.format >= 45;
+
+/**
  * The end of a phone's bar, where Swarm draws the page's head: which
- * workspace, and New issue, a + a finger's size, the bar's own, as its
- * other actions. Without onCreate, where there's no board to add to, the
- * workspace alone, in the same place: its menu stays open as the page
- * under it changes.
+ * workspace, where the drawer doesn't have it, and New issue, a + a
+ * finger's size, the bar's own, as its other actions. Without onCreate,
+ * where there's no board to add to, the workspace alone, in the same
+ * place: its menu stays open as the page under it changes.
  */
 function PhoneBarEnd({ onCreate }: { onCreate?: () => void }) {
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }}>
-			<PhoneWorkspace />
+			{drawerSidebar() ? null : <PhoneWorkspace />}
 			{onCreate ? (
 				<ui.pressable label="New issue" onClick={onCreate} style={{ ...phoneIcon, color: "text" }}>
 					<ui.icon icon="plus" style={{ width: 20, height: 20, color: "currentColor" }} />
