@@ -11,14 +11,14 @@ export type Optional = "http" | "mentions";
 /** Whether each was granted, as Buds started. */
 export const granted: { [k in Optional]: boolean } = { http: true, mentions: true };
 
-/** What the user grants in Plugins, Buds, Permissions…, by the name Swarm shows it. */
+/** What the user grants in Plugins, Buds, Permissions, by the name Swarm shows it. */
 export const GRANT_NAMES: { [k in Optional]: string } = {
 	http: "Receive HTTP requests",
 	mentions: "Suggest mentions",
 };
 
 /** What a feature that needs k says, where it would be turned on. */
-export const needs = (k: Optional, what: string) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions…`;
+export const needs = (k: Optional, what: string) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
 
 /** Whether e is Swarm refusing what Buds wasn't granted ("Buds may not receive HTTP: grant it in Plugins…"). */
 export const refusal = (e: unknown) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);

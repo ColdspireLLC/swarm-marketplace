@@ -211,7 +211,7 @@ export function activate() {
 	// Each Bud's webhook: off without HTTP.
 	optional("http", () => http.route("POST", hookPath, webhook, { auth: "none" }));
 	// Where Ember is set up, it says what it needs that Buds wasn't granted.
-	if (!granted.http) settings.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions…");
+	if (!granted.http) settings.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
 
 	on("event", (e) => {
 		if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
