@@ -6617,7 +6617,7 @@ function questionCard(q, compact, pick) {
         children: [
           /* @__PURE__ */ jsx4(ui10.icon, { icon: "check", size: "sm", style: { color: "green", flexShrink: 0 } }),
           /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { flexGrow: 1, flexShrink: 1, minWidth: 0 }, maxLines: 2, children: q.title }),
-          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0 }, children: q.answer })
+          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }, children: q.answer })
         ]
       }
     );

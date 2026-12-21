@@ -689,8 +689,8 @@ function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Ch
 				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }} maxLines={2}>
 					{q.title}
 				</ui.text>
-				{/* Whole while the question wraps to make room, then cut with "…". */}
-				<ui.text size={compact ? "md" : "small"} weight={500} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0 }}>
+				{/* Whole while the question wraps to make room, then cut with "…" past most of the row, which leaves the question room. */}
+				<ui.text size={compact ? "md" : "small"} weight={500} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }}>
 					{q.answer}
 				</ui.text>
 			</ui.row>
