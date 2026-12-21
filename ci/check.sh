@@ -30,6 +30,10 @@ here=https://github.com/ColdspireLLC/swarm-marketplace.git
 	[ -n "$("$JQ" -r '.source.git.range // empty' <<<"$p")" ] || { echo "$id: give its source a range, so updates follow its tags"; exit 1; }
 done
 
+# Each entry offers its plugin as it is here: a merge that takes an older
+# catalog can't leave a range behind its release unseen.
+go run ./ci/ranges/main.go
+
 for dir in plugins/*/; do
 	id=$(basename "$dir")
 	"$JQ" -e --arg id "$id" '.plugins[] | select(.id == $id)' marketplace.json >/dev/null || { echo "$dir has no entry in marketplace.json"; exit 1; }
