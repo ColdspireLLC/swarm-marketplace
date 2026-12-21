@@ -18,7 +18,7 @@ import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
 import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
-import { portraitMark } from "./avatar";
+import { portraitPng } from "./portrait";
 import { NAV, PHONE_PATHS, refreshDirectory, VIEW_OF } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead } from "./ui/team";
@@ -139,11 +139,17 @@ function render(args: { [k: string]: string | undefined }): Child {
 	}
 }
 
-/** A Bud's mark for a mention's row: its still, where it's small enough to send. */
-function markOf(b: Bot): string | undefined {
+/** Its face for a mention of it: its portrait 64 pixels square, as Swarm takes one (16 KB at most). */
+async function markOf(b: Bot): Promise<string | undefined> {
 	const p = profileOf(b);
-	const m = p ? portraitMark(p) : "";
-	return m && m.startsWith("data:") && m.length < 8000 ? m : undefined;
+	if (!p) return undefined;
+	// Not drawn in a moment (others' portraits ahead of it), it goes without: the menu mustn't wait on it.
+	const png = await Promise.race([
+		portraitPng(p, 64).catch(() => undefined),
+		new Promise<undefined>((done) => setTimeout(() => done(undefined), 1000)),
+	]);
+	const m = png && "data:image/png;base64," + png.toBase64();
+	return m && m.length < 16000 ? m : undefined;
 }
 
 export function activate() {
@@ -183,17 +189,20 @@ export function activate() {
 		href: `swarm://plugin/${NAV}/b/{id}`,
 		search: (query) => {
 			const q = query.trim().toLowerCase();
-			return [...bots.values()]
-				.filter((b) => !q || b.name.toLowerCase().includes(q))
-				.slice(0, 8)
-				// Its name, as the composer and the message show the item: @pip, not its store's id.
-				.map((b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: markOf(b) }));
+			const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
+			// Its name, as the composer and the message show the item: @pip, not its store's id.
+			return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
+		},
+		// What a mention of it shows, in the composer and the message: its face and name.
+		describe: async (id: string) => {
+			const b = bots.get(id) ?? find(id);
+			return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
 		},
 		resolve: (id, ctx) => {
 			const b = bots.get(id) ?? find(id);
 			return b ? { context: mentionContext(b, ctx.thread) } : null;
 		},
-	});
+	} as Parameters<typeof mentions.provide>[0]);
 
 	http.route("POST", hookPath, webhook, { auth: "none" });
 
