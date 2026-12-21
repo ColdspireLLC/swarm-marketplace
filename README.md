@@ -19,8 +19,10 @@ which is where Swarm reads it:
   `"subdir": "plugins/ID"`, `"tagPrefix": "ID/"` and a range.
 - `ci/check.sh`: what CI runs on every merge request. It reads the
   catalog as Swarm does, checks that each entry kept here matches its
-  plugin, and runs each plugin's `swarm plugin check`, `pack` (which holds
-  its `PLUGIN_OVERVIEW.md` to the listing's rules) and `test`.
+  plugin, installs each plugin as users get it (from a clean clone of the
+  commit, through its tag on a release's pipeline), and runs each plugin's
+  `swarm plugin check`, `pack` (which holds its `PLUGIN_OVERVIEW.md` to
+  the listing's rules) and `test`.
 
 | Plugin | What it does |
 | --- | --- |
