@@ -36,7 +36,8 @@ import { avatar } from "../avatar";
 import type { Profile } from "../team";
 
 // A free answer being typed, by question: each window's own.
-const typed = ui.store({ answers: {} as Record<string, string> }, { window: true, shallow: true });
+// What's typed to answer a question here, and the questions whose own answer's field is open (Other…), this window's.
+const typed = ui.store({ answers: {} as Record<string, string>, own: {} as Record<string, boolean> }, { window: true, shallow: true });
 
 function greeting(): string {
 	const h = new Date().getHours();
@@ -57,16 +58,35 @@ function summaryLine(list: ReturnType<typeof roster>): string {
 	return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 
-/** A question a Bud asked, answered here: its answers as buttons, or a line to type. */
+/** A question a Bud asked, answered here: its answers as buttons, and Other… for the user's own; or a line to type. */
 export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number, full = false): Child {
 	const free = !q.options?.length;
+	const own = free || !!typed.own[q.id];
 	const draft = typed.answers[q.id] ?? "";
 	const send = (text: string) =>
 		run(async () => {
 			await answer(q.id, text);
-			delete typed.answers[q.id];
+			const { [q.id]: _a, ...answers } = typed.answers;
+			const { [q.id]: _o, ...opened } = typed.own;
+			typed.answers = answers;
+			typed.own = opened;
 			ui.toast(`Told ${b.name}`);
 		});
+	const field = (
+		<ui.row gap="s2" align="center">
+			<ui.field
+				value={draft}
+				placeholder={free ? `Answer ${b.name}` : "Your own answer"}
+				autoFocus={!free}
+				onChange={(v) => {
+					typed.answers = { ...typed.answers, [q.id]: v };
+				}}
+				onSubmit={(v) => (v.trim() ? send(v) : undefined)}
+				style={{ flex: 1, height: compact ? 44 : 36 }}
+			/>
+			<ui.iconButton icon="up" label="Send" disabled={!draft.trim()} onClick={() => send(draft)} />
+		</ui.row>
+	);
 	return (
 		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
 			<ui.row align="center" gap="s3">
@@ -84,20 +104,7 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 					{q.detail}
 				</ui.text>
 			) : null}
-			{free ? (
-				<ui.row gap="s2" align="center">
-					<ui.field
-						value={draft}
-						placeholder={`Answer ${b.name}`}
-						onChange={(v) => {
-							typed.answers = { ...typed.answers, [q.id]: v };
-						}}
-						onSubmit={(v) => (v.trim() ? send(v) : undefined)}
-						style={{ flex: 1, height: compact ? 44 : 36 }}
-					/>
-					<ui.iconButton icon="up" label="Send" disabled={!draft.trim()} onClick={() => send(draft)} />
-				</ui.row>
-			) : (
+			{free ? null : (
 				<ui.box style={compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
 					{q.options!.map((o, i) =>
 						i === 0 ? (
@@ -108,8 +115,20 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 							</ui.button>
 						),
 					)}
+					{/* The user's own answer, in a field it opens below. */}
+					{own ? null : (
+						<ui.button
+							key="own"
+							kind="ghost"
+							onClick={() => (typed.own = { ...typed.own, [q.id]: true })}
+							style={compact ? { width: "100%" } : undefined}
+						>
+							Other…
+						</ui.button>
+					)}
 				</ui.box>
 			)}
+			{own ? field : null}
 			<ui.row gap="s1" align="center">
 				<ui.button kind="ghost" size="sm" icon="message" onClick={() => openBud(b)}>
 					Reply in its thread
