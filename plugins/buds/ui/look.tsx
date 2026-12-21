@@ -623,12 +623,15 @@ export function syncCards() {
 			a.close();
 		}
 	}
-	for (const [id, { item, b }] of open) {
+	// Oldest first, as Swarm docks them: the one shown is the one the composer answers (settle).
+	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
 		const q = ui.ask<string>(b.thread, {
 			id: "q-" + id,
 			title: `${b.name} asks`,
 			icon: "help",
+			// Folded, what it asks.
+			summary: item.title,
 			render: ({ args, answer: pick }) => {
 				const now = inbox.items.find((i) => i.id === id);
 				return now && !now.answer ? questionCard(now, args?.compact === "1", (o) => pick?.(o)) : null;
@@ -728,11 +731,17 @@ function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Ch
 						))}
 					</ui.row>
 				)
-			) : (
+			) : null}
+			{/* Docked, the composer below answers it too, as an agent's question's does; elsewhere it isn't below. */}
+			{pick ? (
+				<ui.text size="small" tone="muted" style={{ marginTop: opts.length ? 2 : 0 }}>
+					{opts.length ? "Or type your own answer below" : "Type your answer below"}
+				</ui.text>
+			) : !opts.length ? (
 				<ui.text size="small" tone="muted">
 					Answer it in the composer.
 				</ui.text>
-			)}
+			) : null}
 		</ui.column>
 	);
 }

@@ -161,9 +161,9 @@ export function forgetBud(bud: string) {
 	if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
 }
 
-/** The user wrote to b's thread while it asked them something: its newest open question is answered by what they wrote. */
+/** The user wrote to b's thread while it asked them something: the open question docked over its composer, its oldest, is answered by what they wrote. */
 export function settle(b: Bot, text: string) {
-	const q = openQuestions(b.id)[0];
+	const q = openQuestions(b.id).at(-1);
 	const said = text.trim();
 	if (!q || !said) return;
 	put(inbox.items.map((i) => (i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i)));
