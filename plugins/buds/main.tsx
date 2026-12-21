@@ -7,7 +7,7 @@
 // bot/store.ts (and the team's profiles, team.ts, its character); making
 // and changing Buds, bot/bots.ts; what they're told, bot/context.ts;
 // following their threads, bot/crew.ts; the pages, ui/.
-import { hook, http, mentions, on, storage, ui, type Child } from "swarm";
+import { hook, http, mentions, on, settings, storage, ui, type Child } from "swarm";
 import { migrateTeam, read } from "./team";
 import { registerStudio } from "./customize";
 import { BotError, tell } from "./bot/bots";
@@ -29,6 +29,7 @@ import { memoryPage, schedulesPage } from "./ui/places";
 import { registerThread, syncBadges, syncMenus } from "./ui/thread";
 import { syncCards, syncLooks } from "./ui/look";
 import { doingListeners, followDoing, forgetDoing, turnEnded } from "./bot/doing";
+import { granted, optional } from "./bot/grants";
 
 /** What a webhook may send a Bud in an hour: more is refused, so a sender in a loop can't flood it. */
 export const HOOKS_PER_HOUR = 30;
@@ -164,7 +165,8 @@ export function activate() {
 		sync();
 	});
 	registerThread();
-	registerConnectors();
+	// Ember's callback and the characters it shows: off without HTTP.
+	optional("http", registerConnectors);
 
 	hook("message", async ({ thread, text, from, plugin, swarm }) => {
 		// The user's own words to a Bud while it asked something, other
@@ -183,28 +185,33 @@ export function activate() {
 	});
 
 	// @Name in any thread's message: that thread's agent is told who the Bud is and how to ask it.
-	mentions.provide({
-		id: "bud",
-		label: "Buds",
-		href: `swarm://plugin/${NAV}/b/{id}`,
-		search: (query) => {
-			const q = query.trim().toLowerCase();
-			const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
-			// Its name, as the composer and the message show the item: @pip, not its store's id.
-			return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
-		},
-		// What a mention of it shows, in the composer and the message: its face and name.
-		describe: async (id: string) => {
-			const b = bots.get(id) ?? find(id);
-			return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
-		},
-		resolve: (id, ctx) => {
-			const b = bots.get(id) ?? find(id);
-			return b ? { context: mentionContext(b, ctx.thread) } : null;
-		},
-	} as Parameters<typeof mentions.provide>[0]);
+	optional("mentions", () =>
+		mentions.provide({
+			id: "bud",
+			label: "Buds",
+			href: `swarm://plugin/${NAV}/b/{id}`,
+			search: (query) => {
+				const q = query.trim().toLowerCase();
+				const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
+				// Its name, as the composer and the message show the item: @pip, not its store's id.
+				return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
+			},
+			// What a mention of it shows, in the composer and the message: its face and name.
+			describe: async (id: string) => {
+				const b = bots.get(id) ?? find(id);
+				return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
+			},
+			resolve: (id, ctx) => {
+				const b = bots.get(id) ?? find(id);
+				return b ? { context: mentionContext(b, ctx.thread) } : null;
+			},
+		} as Parameters<typeof mentions.provide>[0]),
+	);
 
-	http.route("POST", hookPath, webhook, { auth: "none" });
+	// Each Bud's webhook: off without HTTP.
+	optional("http", () => http.route("POST", hookPath, webhook, { auth: "none" }));
+	// Where Ember is set up, it says what it needs that Buds wasn't granted.
+	if (!granted.http) settings.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions…");
 
 	on("event", (e) => {
 		if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);

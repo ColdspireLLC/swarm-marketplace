@@ -8,6 +8,7 @@ import presets from "../presets.txt";
 import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
+import { granted, needs } from "../bot/grants";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
 import { openLookDraft } from "../customize";
@@ -238,16 +239,16 @@ function personas(f: Form, compact: boolean): Child {
 	);
 }
 
-function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean): Child {
+function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean, disabled = false): Child {
 	return (
 		<ui.row align="center" gap="s3" style={{ ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }}>
 			<ui.column grow={1} style={{ minWidth: 0 }}>
 				<ui.text weight={550}>{title}</ui.text>
-				<ui.text size="small" tone="muted" maxLines={2}>
+				<ui.text size="small" tone="muted" maxLines={3}>
 					{detail}
 				</ui.text>
 			</ui.column>
-			<ui.toggle tooltip={title} checked={checked} onChange={onChange} />
+			<ui.toggle tooltip={title} checked={checked} disabled={disabled} onChange={onChange} />
 		</ui.row>
 	);
 }
@@ -280,7 +281,7 @@ function create(f: Form, thread: string, compact: boolean) {
 			model: f.model || undefined,
 			effort: f.effort || undefined,
 			approval: f.approval,
-			webhook: f.webhook,
+			webhook: f.webhook && granted.http,
 			outside: f.outside,
 		};
 		const b = thread ? await promote(thread, spec, USER) : await make(spec, USER);
@@ -435,9 +436,24 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 						media: compact ? undefined : [{ maxWidth: 1100, style: { gridTemplateColumns: "1fr 1fr" } }],
 					}}
 				>
-					{way("Mentions", `@${f.name || "name"} in threads, Flux and Ember`, f.outside, (v) => set({ outside: v }), compact)}
+					{way(
+						"Mentions",
+						granted.mentions
+							? `@${f.name || "name"} in threads, Flux and Ember`
+							: `@${f.name || "name"} in Flux and Ember. ${needs("mentions", "In threads, it")}`,
+						f.outside,
+						(v) => set({ outside: v }),
+						compact,
+					)}
 					{way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact)}
-					{way("Webhook", "POST to it from this computer", f.webhook, (v) => set({ webhook: v }), compact)}
+					{way(
+						"Webhook",
+						granted.http ? "POST to it from this computer" : needs("http", "It"),
+						f.webhook && granted.http,
+						(v) => set({ webhook: v }),
+						compact,
+						!granted.http,
+					)}
 				</ui.box>
 			</ui.column>
 		</ui.column>

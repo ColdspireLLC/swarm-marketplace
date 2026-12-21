@@ -225,6 +225,18 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.runIn(agent, "webhook", "Helper", "--on")).stderr).toContain("the user's");
 	expect((await t.runIn(agent, "profile", "Helper", "--name", "Mine")).stderr).toContain("Only the user");
 
+	// HTTP is optional, as the install dialog leaves it: Buds runs without it,
+	// and where its webhook would be turned on says what it needs. Granted,
+	// Swarm starts Buds again, and the webhook works (SWARM-501).
+	await t.revoke("http", "mentions");
+	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission");
+	const w = await t.window();
+	await w.panel(b.thread, "bud");
+	await w.click("Edit");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission: grant it in Plugins, Buds, Permissions…");
+	await w.see("@Helper in a thread needs Buds' Suggest mentions permission");
+	await w.screenshot("buds-without-http", { delay: 600 });
+	await t.grant("http", "mentions");
 	expect((await t.run("webhook", "Helper")).stdout).toContain("webhook is off");
 	const url = (await t.run("webhook", "Helper", "--on")).stdout.trim();
 	const path = url.slice(url.indexOf("/hook"));
