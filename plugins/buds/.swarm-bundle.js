@@ -5247,7 +5247,7 @@ var GRANT_NAMES = {
   http: "Receive HTTP requests",
   mentions: "Suggest mentions"
 };
-var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions…`;
+var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
 var refusal = (e) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);
 function optional(k, register) {
   try {
@@ -7859,7 +7859,8 @@ function newBud(compact, start2, thread = "") {
           children: [
             way(
               "Mentions",
-              granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember. ${needs("mentions", "In threads, it")}`,
+              // In threads it needs mentions granted, which its page says once it's made.
+              granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
               f.outside,
               (v) => set({ outside: v }),
               compact
@@ -7867,7 +7868,7 @@ function newBud(compact, start2, thread = "") {
             way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact),
             way(
               "Webhook",
-              granted.http ? "POST to it from this computer" : needs("http", "It"),
+              granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
               f.webhook && granted.http,
               (v) => set({ webhook: v }),
               compact,
@@ -8476,7 +8477,7 @@ function activate() {
     })
   );
   optional("http", () => http3.route("POST", hookPath, webhook, { auth: "none" }));
-  if (!granted.http) settings2.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions…");
+  if (!granted.http) settings2.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
   on3("event", (e) => {
     if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
     if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
