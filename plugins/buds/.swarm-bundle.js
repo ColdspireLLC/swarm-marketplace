@@ -5529,11 +5529,40 @@ function syncLooks(again) {
   for (const t of now) drawn.add(t);
 }
 var cards = /* @__PURE__ */ new Map();
+var asking = /* @__PURE__ */ new Map();
 function syncCards() {
   const want = /* @__PURE__ */ new Map();
+  const open = /* @__PURE__ */ new Map();
   for (const item of inbox.items) {
     const b = item.kind === "question" ? bots.get(item.bud) : void 0;
-    if (b?.thread) want.set(item.id, { item, b });
+    if (!b?.thread) continue;
+    if (item.answer) want.set(item.id, { item, b });
+    else open.set(item.id, { item, b });
+  }
+  for (const [id, a] of asking) {
+    const o = open.get(id);
+    if (!o || o.b.thread !== a.thread) {
+      asking.delete(id);
+      a.close();
+    }
+  }
+  for (const [id, { item, b }] of open) {
+    if (asking.has(id)) continue;
+    const q = ui10.ask(b.thread, {
+      id: "q-" + id,
+      title: `${b.name} asks`,
+      icon: "help",
+      render: ({ args, answer: pick }) => {
+        const now = inbox.items.find((i) => i.id === id);
+        return now && !now.answer ? questionCard(now, args?.compact === "1", (o) => pick?.(o)) : null;
+      }
+    });
+    asking.set(id, { thread: b.thread, close: q.close });
+    void q.then((o) => {
+      if (asking.get(id)?.close !== q.close) return;
+      asking.delete(id);
+      if (typeof o === "string") void run(() => answer(id, o));
+    });
   }
   for (const [id, c] of cards) {
     const w = want.get(id);
@@ -5563,7 +5592,8 @@ function syncCards() {
     cards.set(id, { thread: b.thread, after: item.after ?? 0, said, ...h });
   }
 }
-function questionCard(q, compact) {
+function questionCard(q, compact, pick) {
+  const choose = (o) => pick ? pick(o) : run(() => answer(q.id, o));
   const opts = q.options ?? [];
   if (q.answer) {
     return /* @__PURE__ */ jsxs4(
@@ -5580,7 +5610,8 @@ function questionCard(q, compact) {
       }
     );
   }
-  return /* @__PURE__ */ jsxs4(ui10.column, { style: { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 }, children: [
+  const frame = pick ? { padding: compact ? "2 4 4" : "0 2 2", gap: compact ? 8 : 6 } : { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 };
+  return /* @__PURE__ */ jsxs4(ui10.column, { style: frame, children: [
     /* @__PURE__ */ jsx4(ui10.text, { weight: 600, style: { fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }, children: q.title }),
     q.detail ? /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { lineHeight: 1.5 }, children: q.detail }) : null,
     opts.length ? compact ? (
@@ -5589,10 +5620,10 @@ function questionCard(q, compact) {
         ui10.box,
         {
           style: { display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 },
-          children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", style: { width: "100%" }, onClick: () => run(() => answer(q.id, o)), children: o }, o))
+          children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", style: { width: "100%" }, onClick: () => choose(o), children: o }, o))
         }
       )
-    ) : /* @__PURE__ */ jsx4(ui10.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", size: "sm", onClick: () => run(() => answer(q.id, o)), children: o }, o)) }) : /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", children: "Answer it in the composer." })
+    ) : /* @__PURE__ */ jsx4(ui10.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", children: "Answer it in the composer." })
   ] });
 }
 
@@ -6392,7 +6423,7 @@ function crewRow(m, compact) {
       onClick: () => ui14.openThread(m.id),
       style: {
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: "flex-start",
         gap: 12,
         minHeight: compact ? 60 : 52,
         padding: "8 12",
@@ -6401,7 +6432,7 @@ function crewRow(m, compact) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx7(ui14.box, { style: { width: 20, alignItems: "center" }, children: icon }),
+        /* @__PURE__ */ jsx7(ui14.box, { style: { width: 20, height: compact ? 22 : 20, alignItems: "center", justifyContent: "center", flexShrink: 0 }, children: icon }),
         /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
           /* @__PURE__ */ jsx7(ui14.text, { weight: 500, style: { ...line, fontSize: compact ? 16 : void 0 }, children: m.title }),
           /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
@@ -6411,7 +6442,7 @@ function crewRow(m, compact) {
             /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: age(Date.parse(m.updated) || Date.now()) })
           ] })
         ] }),
-        /* @__PURE__ */ jsx7(ui14.icon, { icon: "chevron-right", tone: "muted" })
+        /* @__PURE__ */ jsx7(ui14.icon, { icon: "chevron-right", tone: "muted", style: { alignSelf: "center" } })
       ]
     },
     m.id
@@ -7386,7 +7417,7 @@ function memberRow(m, compact = false) {
       onClick: () => ui17.openThread(m.id),
       style: {
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: "flex-start",
         gap: compact ? 14 : 10,
         padding: compact ? "10 4" : "9 10",
         minHeight: compact ? 60 : 46,
@@ -7395,7 +7426,7 @@ function memberRow(m, compact = false) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        standingMark(s2.tone),
+        /* @__PURE__ */ jsx10(ui17.box, { style: { height: compact ? 22 : 20, justifyContent: "center", flexShrink: 0 }, children: standingMark(s2.tone) }),
         /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, gap: 1 }, children: [
           /* @__PURE__ */ jsx10(ui17.text, { weight: 500, size: compact ? "md" : void 0, style: line, children: m.title }),
           small ? /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s1", style: { minWidth: 0 }, children: [
@@ -7403,7 +7434,7 @@ function memberRow(m, compact = false) {
             /* @__PURE__ */ jsx10(ui17.text, { size: compact ? "small" : "caption", tone: "muted", style: line, children: small })
           ] }) : null
         ] }),
-        compact ? /* @__PURE__ */ jsx10(ui17.icon, { icon: "chevron-right", size: "sm", tone: "muted" }) : null
+        compact ? /* @__PURE__ */ jsx10(ui17.icon, { icon: "chevron-right", size: "sm", tone: "muted", style: { alignSelf: "center" } }) : null
       ]
     },
     m.id
@@ -7579,8 +7610,9 @@ function registerThread() {
       ] });
     },
     // Open, below the row: its crew and rules, as its panel has them; a phone, which has no side panels, sees them here.
+    // A Bud's own thread's row (its crew at work) opens on its crew too, not on nothing.
     details: ({ thread, args }) => {
-      const b = bossOf(thread);
+      const b = botOfThread(thread) ?? bossOf(thread);
       return b ? details(b, args?.compact === "1") : null;
     },
     action: ({ thread }) => {
