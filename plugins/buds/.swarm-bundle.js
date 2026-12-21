@@ -6233,7 +6233,9 @@ function chip(b, again) {
         alignItems: "center",
         borderRadius: "button",
         backgroundColor: "field",
-        flexShrink: 0,
+        // It gives way last in a narrow composer, after the model and access (SWARM-487): its name cut with "…".
+        flexShrink: 1,
+        minWidth: 0,
         hover: { backgroundColor: "hover" }
       },
       children: [
@@ -6241,7 +6243,7 @@ function chip(b, again) {
           // Its initial on its colour while its picture is drawn, as Swarm's marks have it.
           /* @__PURE__ */ jsx4(ui10.box, { style: { width: 20, height: 20, flexShrink: 0, borderRadius: 3, backgroundColor: tint, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx4(ui10.text, { weight: 700, style: { fontSize: 13, color: "#ffffff", whiteSpace: "nowrap" }, children: b.name.slice(0, 1) }) })
         ),
-        /* @__PURE__ */ jsx4(ui10.text, { size: "small", weight: 500, style: { whiteSpace: "nowrap" }, children: b.name })
+        /* @__PURE__ */ jsx4(ui10.text, { size: "small", weight: 500, maxLines: 1, style: { minWidth: 0 }, children: b.name })
       ]
     }
   );
