@@ -1,6 +1,11 @@
 {
 	"appearance": {
 		"neck": 0,
+		"audioGear": 0,
+		"audioColor": "#383549",
+		"charm": 0,
+		"charmColor": "#ff8066",
+		"finish": "Plush",
 		"neckColor": "#008b82",
 		"mark": "None",
 		"detail": "#e77862",
@@ -49,7 +54,9 @@
 		"pattern": ["Solid", "Patches", "Speckles", "Tuxedo", "Stripes"],
 		"mouth": ["Natural", "Smile", "Grin", "Tiny", "Pout", "Surprised", "None"],
 		"brows": ["Natural", "Soft", "Raised", "Determined", "Curious"],
-		"neck": [0, 2, 11],
+		"neck": [0, 2, 11, 16, 17, 18, 19, 23],
+		"extra": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22],
+		"finish": ["Plush", "Knit", "Felt", "Metallic", "Translucent"],
 		"checkin": ["Off", "Daily", "Weekdays", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
 		"tone": ["Direct", "Friendly", "Detailed", "Formal"]
 	},
@@ -57,8 +64,9 @@
 		"shape": [0, 23, 1],
 		"eyes": [0, 9, 1],
 		"rightEye": [-1, 9, 1],
-		"frames": [0, 6, 1],
-		"extra": [0, 11, 1],
+		"frames": [0, 10, 1],
+		"audioGear": [0, 5, 1],
+		"charm": [0, 8, 1],
 		"speed": [0.25, 2, 0.25],
 		"offsetX": [-28, 28, 1],
 		"offsetY": [-24, 24, 1],
@@ -68,7 +76,7 @@
 		"count": [2, 6, 1],
 		"spread": [75, 110, 5]
 	},
-	"colors": ["neckColor", "coat", "detail", "rim", "accent", "color"],
+	"colors": ["audioColor", "charmColor", "neckColor", "coat", "detail", "rim", "accent", "color"],
 	"flags": ["tracking", "celebrate", "reverse", "sound", "favorite", "plan", "review", "signal", "consult"],
 	"look": [
 		"extra",

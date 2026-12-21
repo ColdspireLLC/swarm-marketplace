@@ -8,17 +8,27 @@ export type Pose = {
 	turn: number;
 	eyeLine?: number;
 	tilt: number;
-	bounds?: { w: number; top: number; bottom: number; bib?: string };
+	bounds?: { w: number; top: number; bottom: number; bib?: string; attachments?: Record<string, [number, number]> };
 	shoulders?: Record<string, string>;
 	pivots?: Record<string, string>;
 };
-export function portrait(p: Profile, mode: number, split: boolean | "motion" | "activity", part?: string): [string, string, Pose?][];
+export function headOffset(p: Profile): number;
+export function accessorySize(p: Profile): number;
+export function portrait(
+	p: Profile,
+	mode: number,
+	split: boolean | "motion" | "activity" | "compose",
+	part?: string,
+): [string, string, Pose?][];
 export const book: {
+	y: number;
 	period: number;
 	duration: number;
 	lift: number;
-	spread: string;
-	sheets: { key: string; svg: string; show: number; hide: number; start?: number }[];
+	start: number;
+	pages: string;
+	leaf: string;
+	cover: string;
 };
 export function naturalMouth(p: Profile): boolean;
 

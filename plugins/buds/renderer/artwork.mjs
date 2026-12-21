@@ -1,8 +1,9 @@
 // Development only. Run from the plugin folder with an exported studio
 // frame to bake transparent layers. The native plugin loads the PNGs.
 import fs from "node:fs";
+import { shade } from "./material.mjs";
 import { chromium } from "playwright-core";
-import { faceLayout, naturalMouth, penguinArt, portrait } from "../art.js";
+import { headOffset, faceLayout, naturalMouth, penguinArt, portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
@@ -17,7 +18,17 @@ function section(text, from, until) {
 }
 const studio = section(source, "function painter() {", "// A companion never needs");
 const original = studio
-	.replace("function painter() {", `function painter() { const faceLayout=(${faceLayout}), penguin = (${penguinArt})(path, oval, tone);`)
+	.replace(
+		section(studio, "const shift =", 'if (part === "shape") {'),
+		'if(i===18||p.crest==="Antlers") c.scale(0.92,0.92); c.translate(0,headOffset(part==="shape"?{...p,extra:0}:p));',
+	)
+	// Overlay the fitted extras from the native painter after baking the coat.
+	.replace(section(studio, "if (!neutral && p.neck)", "// The glint travels"), "}\n")
+	.replace(section(studio, "function accessory(", "function dimensions("), "")
+	.replace(
+		"function painter() {",
+		`function painter() { const headOffset=(${headOffset}),faceLayout=(${faceLayout}), penguin = (${penguinArt})(path, oval, tone);`,
+	)
 	.replace(section(studio, "function dimensions(", "function flippers("), section(vector, "function dimensions(", "function flippers("))
 	.replace("const bodyShape = i === 12 && !natural ? 17 : i;", "const bodyShape=i;")
 	.replace(section(studio, "function silhouette(", "function rgb("), section(vector, "function silhouette(", "function rgb("))
@@ -51,8 +62,7 @@ const painter = original
 	.replace("if (neutral) silhouette(i, q.color);", 'active="material"; if (neutral) silhouette(i, q.color);')
 	.replace("const {rise,distance,eyeY}", 'active="face";const {rise,distance,eyeY}')
 	.replace('if (!neutral || part === "eyes")', 'active="eyes";if (!neutral || part === "eyes")')
-	.replace('if (!neutral || part === "frames")', 'active="outfit";if (!neutral || part === "frames")')
-	.replace("if (!neutral && p.neck)", 'active="collar";if (!neutral && p.neck)');
+	.replace('if (!neutral || part === "frames")', 'active="outfit";if (!neutral || part === "frames")');
 // The moving version uses the same painter and canvas coordinates,
 // split only where two parts have different pivots or time functions.
 const moving = painter
@@ -65,18 +75,15 @@ const moving = painter
 	.replace('if (p.crest === "Cat ears") {', 'if (p.crest === "Cat ears") {active="cat"+side;')
 	.replace('if (!natural && p.crest !== "Antlers") crest(q);', 'active="crest";if (!natural && p.crest !== "Antlers") crest(q);')
 	.replace("if (!neutral) shadow(0.7);", 'active="eye"+s;if (!neutral) shadow(0.7);')
-	.replace("if (show > 0)", "if (false)")
-	.replace('active="collar";if (!neutral && p.neck)', 'active="neck";if (!neutral && p.neck)')
-	.replace('if (!neutral || part === "extra") {', 'active="collar";if (!neutral || part === "extra") {')
-	.replace("local(34, 4,", 'const slot=active;active=slot+"Scarf";local(34, 4,')
-	.replace('const band = "M-55', 'active=slot+"Band";const band = "M-55');
+	.replace("if (show > 0)", "if (false)");
 const looks = JSON.parse(fs.readFileSync("presets.txt"));
 const seasons = JSON.parse(fs.readFileSync("seasonal.txt"));
 const browser = await chromium.launch();
 try {
 	const page = await browser.newPage();
 	// Keep the original painter intact for the gallery, including the seal’s asymmetric flippers.
-	await page.addScriptTag({ content: original + ";window.still=painter()" });
+	const still = original.replace("if(!neutral)paws(p);", "if(!neutral&&!c.canvas.deferPaws)paws(p);");
+	await page.addScriptTag({ content: still + ";window.still=painter()" });
 	await page.addScriptTag({ content: painter + ";window.draw=painter()" });
 	await page.addScriptTag({ content: moving + ";window.motion=painter()" });
 	const index = {};
@@ -88,18 +95,43 @@ try {
 			for (const [part, svg] of [...layers, ["tile", ""]]) {
 				let key = part === "tile" ? name : part + ":" + svg;
 				if (index[key]) continue;
-				const png = await page.evaluate(
-					({ part, p, rig }) => {
-						const c = document.createElement("canvas");
-						c.width = c.height = part === "tile" ? 214 : 620;
-						c.only = part === "tile" ? "" : part;
-						if (part === "tile") window.still(c, p, 0, undefined, 0, 0, "tile");
-						else (rig ? window.motion : window.draw)(c, p);
-						return c.toDataURL().split(",")[1];
-					},
-					// Leave the mouth out of the animated face texture only.
-					{ part, p: rig && part === "face" && naturalMouth(p) ? { ...p, mouth: "None" } : p, rig },
-				);
+				const extra = part === "tile" ? portrait(p, 0, true, "tile").find(([k]) => k === "collar")?.[1] : undefined;
+				const png = /^(neck|collar)/.test(part)
+					? shade(svg).toString("base64")
+					: await page.evaluate(
+							async ({ part, p, rig, overlay, deferPaws }) => {
+								const c = document.createElement("canvas");
+								c.width = c.height = part === "tile" ? 214 : 620;
+								c.deferPaws = deferPaws;
+								c.only = part === "tile" ? "" : part;
+								if (part === "tile") window.still(c, p, 0, undefined, 0, 0, "tile");
+								else (rig ? window.motion : window.draw)(c, p);
+								if (overlay) {
+									const img = new Image();
+									img.src = "data:image/png;base64," + overlay;
+									await img.decode();
+									const ctx = c.getContext("2d");
+									ctx.resetTransform();
+									ctx.drawImage(img, 0, 0, c.width, c.height);
+									if (deferPaws) {
+										const hands = document.createElement("canvas");
+										hands.width = hands.height = c.width;
+										hands.only = "paws";
+										window.draw(hands, p, 0, undefined, 0, 0, "tile");
+										ctx.drawImage(hands, 0, 0);
+									}
+								}
+								return c.toDataURL().split(",")[1];
+							},
+							// Leave the mouth out of the animated face texture only.
+							{
+								part,
+								deferPaws: !!extra && layers.some(([k]) => k === "paws"),
+								overlay: extra ? shade(extra).toString("base64") : undefined,
+								p: rig && part === "face" && naturalMouth(p) ? { ...p, mouth: "None" } : p,
+								rig,
+							},
+						);
 				const filename = "artwork/" + (name.startsWith("tile") ? p.shape : name) + (rig ? "-motion-" : "-") + part + ".png";
 				fs.writeFileSync(filename, Buffer.from(png, "base64"));
 				index[key] = filename;

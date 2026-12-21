@@ -2,7 +2,7 @@ import type { Team } from "./team";
 // Send visual settings only. Never expose task text, commands, paths, profile notes or past outfits.
 export function visualTeam(team: Team) {
 	const keys =
-		"name shape color accent eyes extra frames ink rim neck neckColor detail mark crest tail temper speed celebrate tracking mouth brows rightEye pattern coat offsetX offsetY angle scale sound".split(
+		"name shape color accent eyes extra frames ink rim audioGear audioColor charm charmColor finish neck neckColor detail mark crest tail temper speed celebrate tracking mouth brows rightEye pattern coat offsetX offsetY angle scale sound".split(
 			" ",
 		);
 	return team.profiles.map((p) => Object.fromEntries(keys.filter((key) => Object.hasOwn(p, key)).map((key) => [key, p[key]])));

@@ -58,5 +58,75 @@
       "neck": 11,
       "neckColor": "#008b82"
     }
+  },
+  {
+    "name": "Santa",
+    "look": {
+      "shape": 15,
+      "color": "#325eb4",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 20,
+      "accent": "#de2442",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#008b82",
+      "charm": 6,
+      "charmColor": "#e02b40"
+    }
+  },
+  {
+    "name": "Elf",
+    "look": {
+      "shape": 18,
+      "color": "#d5894c",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 21,
+      "accent": "#119359",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 19,
+      "neckColor": "#ce233d",
+      "charm": 0,
+      "charmColor": "#ff8066"
+    }
+  },
+  {
+    "name": "Frost",
+    "look": {
+      "shape": 17,
+      "color": "#c57844",
+      "eyes": 4,
+      "frames": 0,
+      "extra": 22,
+      "accent": "#333459",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 11,
+      "neckColor": "#2198c9",
+      "charm": 7,
+      "charmColor": "#8ce6ff"
+    }
+  },
+  {
+    "name": "Mint",
+    "look": {
+      "shape": 19,
+      "color": "#ff702d",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 0,
+      "accent": "#df2140",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 23,
+      "neckColor": "#de2442",
+      "charm": 8,
+      "charmColor": "#e92845",
+      "audioGear": 2,
+      "audioColor": "#138967"
+    }
   }
 ]

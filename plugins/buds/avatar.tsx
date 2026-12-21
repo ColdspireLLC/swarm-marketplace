@@ -1,7 +1,7 @@
 import { ui, type Animation, type Style } from "swarm";
 import { buildRig, tempos, type Piece } from "./motion";
 import { material } from "./material";
-import { book, portrait, type Pose } from "./art";
+import { accessorySize, book, portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
 import type { Profile } from "./team";
 import index from "./artwork.txt";
@@ -21,9 +21,12 @@ function layerKey(part: string, svg: string) {
 	for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
 	return (hash >>> 0).toString(36);
 }
+function textured(layer?: string) {
+	return layer === "material" || layer === "bib" || layer?.startsWith("paw") || (!!layer && /^(neck|collar)/.test(layer));
+}
 const marks = new Map<string, string>();
 const cache = new Map<string, [string, string, Pose?, string?][]>();
-function picture(p: Profile, mode: number, split: boolean | "motion" | "activity", part = "") {
+function picture(p: Profile, mode: number, split: boolean | "motion" | "activity" | "compose", part = "") {
 	const [look] = visualTeam({ revision: 0, profiles: [p] });
 	// Name, speed and personality configure the motion clock separately.
 	const { name, speed, sound, tracking, ...geometry } = look;
@@ -43,7 +46,7 @@ function picture(p: Profile, mode: number, split: boolean | "motion" | "activity
 }
 /** The character at rest as SVG layers of one frame, its body first: what portrait.ts draws as one picture. */
 export function layersOf(p: Profile): string[] {
-	const layers = picture(p, 0, true).map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))] as const);
+	const layers = picture(p, 0, "compose").map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))] as const);
 	return [...layers.filter(([part]) => part === "material"), ...layers.filter(([part]) => part !== "material")].map(([, svg]) => svg);
 }
 // Match the actual rendered geometry. A saved look can use the same
@@ -61,9 +64,10 @@ export function mark(p: Profile, mode = 0) {
 	let value = marks.get(src);
 	if (!value) {
 		const svg = atob(src.split(",")[1]);
-		value = svg.includes('viewBox="0 0 310 310"')
-			? "data:image/svg+xml;base64," + btoa(svg.replace('viewBox="0 0 310 310"', 'viewBox="18 18 274 274"'))
-			: src;
+		value =
+			![8, 14, 15].includes(Number(p.extra)) && svg.includes('viewBox="0 0 310 310"')
+				? "data:image/svg+xml;base64," + btoa(svg.replace('viewBox="0 0 310 310"', 'viewBox="18 18 274 274"'))
+				: src;
 		if (marks.size >= 64) marks.delete(marks.keys().next().value!);
 		marks.set(src, value);
 	}
@@ -73,7 +77,7 @@ export function mark(p: Profile, mode = 0) {
 // Only the current page requests textures. There are no clocks on these layers.
 /** size, where given, takes the place of the gallery's own heights: a tile's picture sized by its tile. */
 export function thumbnail(p: Profile, large = false, preset = "", part = "", size?: Style) {
-	const customFit = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+	const customFit = accessorySize(p) > 310;
 	const style: Style = size ?? {
 		width: "100%",
 		height: large ? 140 : 110,
@@ -82,7 +86,11 @@ export function thumbnail(p: Profile, large = false, preset = "", part = "", siz
 			{ maxWidth: 520, style: { height: large ? 76 : 58 } },
 		],
 	};
-	if (part) return <ui.image src={picture(p, 0, false, part)[0][1]} alt="" style={style} />;
+	if (part) {
+		const svg = picture(p, 0, false, part)[0][1];
+		const shaded = part === "extra" && enhancedUI;
+		return <ui.image src={shaded ? material(svg) : svg} preview={shaded ? svg : undefined} alt="" style={style} />;
+	}
 	if (preset && enhancedUI) return <ui.image src={images[preset]} preview={mark(p)} alt="" style={style} />;
 	if (!enhancedUI || customFit) return <ui.image src={mark(p)} alt="" style={style} />;
 	return (
@@ -90,9 +98,9 @@ export function thumbnail(p: Profile, large = false, preset = "", part = "", siz
 			{picture(p, 0, true).map(([part, svg, , asset]) => (
 				<ui.image
 					key={part}
-					src={asset || (part === "material" ? material(svg) : svg)}
+					src={asset || (textured(part) ? material(svg) : svg)}
 					alt=""
-					preview={asset || part === "material" ? svg : undefined}
+					preview={asset || textured(part) ? svg : undefined}
 					style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", transform: "scale(1.2)" }}
 				/>
 			))}
@@ -163,14 +171,13 @@ export function avatar(
 	const reach = temper === "Playful" ? 10 : 4;
 	const delay = size >= 245 ? 0 : seed % 470;
 	const open = { transform: "scaleY(1)" },
-		closed = { transform: "scaleY(.065)" };
+		closed = { transform: "scaleY(.19)" };
 	const blink: Animation = {
 		keyframes: {
 			from: open,
 			"20%": open,
 			"21.83%": closed,
 			"23.5%": open,
-			...(curious ? { "25.66%": { transform: "scaleY(.1)" }, "27%": open } : {}),
 			"70%": open,
 			"71.83%": closed,
 			"73.5%": open,
@@ -210,11 +217,10 @@ export function avatar(
 						: wave(3 * pace, (t) => "rotate(" + deg(0.13 * side * (Math.sin(t + side) - Math.sin(side))) + ")", delay),
 			};
 		}
-		if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
+		if (layer === "eyes" && p.eyes !== 7 && p.rightEye !== 7 && ![3, 7, 11, 14].includes(mode)) {
 			// The fallback shares the rendered eye line, including hat and scarf offsets.
 			return { transformOrigin: "50% " + (pose?.eyeLine ?? 50) + "%", animation: blink };
 		}
-		if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
 		return {};
 	}
 	const frame: Style = { width: size, height: size, media };
@@ -229,24 +235,22 @@ export function avatar(
 	function layerView([layer, src, , source]: [string, string, Pose?, string?], front = false) {
 		const eyes = layer === "eyes",
 			face = eyes || layer === "face" || layer === "outfit",
-			collar = layer === "collar";
+			collar = /^(neck|collar)/.test(layer);
 		const arm = layer.endsWith("Flipper") ? (layer === "leftFlipper" ? -1 : 1) : 0;
 		const follow =
-			motion && p.tracking && enhancedUI && mode !== 7
-				? (eyes ? 0.041 : face ? 0.027 : collar ? 0.012 : 0) * size * (mode === 2 ? 0.42 : 1)
-				: 0;
+			motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
 		const asset = enhancedUI && source;
-		const shaded = layer === "material" && size >= 54 && enhancedUI;
-		const expanded = collar && !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+		const shaded = textured(layer) && size >= 54 && enhancedUI;
+		const expanded = collar && accessorySize(p) > 310;
 		const image = (
 			<ui.image
 				alt={layer === "body" || layer === "material" ? p.name : p.name + " " + layer}
 				src={asset || (shaded ? material(src) : src)}
 				preview={asset || shaded ? src : undefined}
-				style={{ ...fill, ...(expanded ? { transform: "scale(1.258065)" } : {}), ...animation(layer) }}
+				style={{ ...fill, ...(expanded ? { transform: "scale(" + accessorySize(p) / 310 + ")" } : {}), ...animation(layer) }}
 			/>
 		);
-		if (!pose || (!face && !collar && !arm))
+		if (!pose || (!face && !arm))
 			return (
 				<ui.box key={layer} style={fill}>
 					{image}
@@ -294,7 +298,7 @@ export function avatar(
 		const liftArm = arm && mode === 3;
 		const shift = arm
 			? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})`
-			: `translate(${px(turn * (collar ? 10 : 28))},${px(tilt * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt * 0.55).toFixed(3)})`;
+			: `translate(${px(turn * 28)},${px(tilt * 18)}) rotate(${deg(turn * 0.08)}) scale(${Math.cos(turn * 0.84).toFixed(3)},${Math.cos(tilt * 0.55).toFixed(3)})`;
 		return (
 			<ui.box
 				key={front ? layer + "Front" : layer}
@@ -333,36 +337,19 @@ export function avatar(
 		const factor = (n: number) => (Math.abs(n) < 0.0001 ? 0.0001 : n).toFixed(5);
 		function part(key: string): Animation | undefined {
 			const j = Number(key.slice(-1));
-			const sheet = mode === 8 && book.sheets.find((s) => "cue" + s.key === key);
-			if (sheet) {
-				// Sample the turn only. Leave the book still between sheets and
-				// hide the reset behind the resting sheet at the loop boundary.
-				const keyframes: NonNullable<Animation["keyframes"]> = {};
-				const frame = (time: number, opacity: number, angle = 0) => {
-					const at = time === 0 ? "from" : time === book.period ? "to" : (`${Math.round((time * 100000) / book.period) / 1000}%` as const);
+			if (mode === 8 && key === "cueLeaf") {
+				// Keep the reset hidden behind the cover.
+				const keyframes: NonNullable<Animation["keyframes"]> = { from: { opacity: 0 }, to: { opacity: 0 } };
+				for (let step = 0; step <= 24; step++) {
+					const angle = Math.PI * smooth(step / 24);
+					const time = book.start + (book.duration * step) / 24;
+					const at = `${Math.round((time * 100000) / book.period) / 1000}%` as const;
 					const skew = -Math.atan(2 * Math.tan(book.lift * Math.sin(angle)));
-					keyframes[at] = { opacity, transform: "skewY(" + deg(skew) + ") scaleX(" + factor(Math.cos(angle)) + ")" };
-				};
-				const initial = sheet.show === 0 ? 1 : 0;
-				frame(0, initial);
-				if (sheet.show) {
-					frame(sheet.show - 0.04, 0);
-					frame(sheet.show, 1);
+					keyframes[at] = {
+						opacity: smooth(6 * Math.sin(angle)),
+						transform: "scaleX(" + factor(-Math.cos(angle)) + ") skewY(" + deg(skew) + ")",
+					};
 				}
-				if (sheet.start !== undefined) {
-					for (let step = 0; step <= 24; step++) {
-						const u = step / 24;
-						frame(sheet.start + book.duration * u, 1, Math.PI * smooth(u));
-					}
-				}
-				const end = sheet.start === undefined ? 0 : Math.PI;
-				if (sheet.hide < book.period) {
-					frame(sheet.hide, 1, end);
-					frame(sheet.hide + 0.04, 0, end);
-					frame(sheet.hide + 0.12, 0);
-				} else frame(book.period - 0.04, 1);
-				if (initial) frame(book.period - 0.08, 1);
-				frame(book.period, initial);
 				return {
 					keyframes,
 					duration: Math.round((book.period * 1000) / pace),
@@ -437,42 +424,40 @@ export function avatar(
 			</ui.box>
 		);
 	}
-	const arms = body.filter(([k]) => k.endsWith("Flipper"));
-	return (
-		<ui.box style={{ ...frame, flexShrink: 0, position: "relative" }}>
+	const hands = cues.length ? body.filter(([k]) => k === "paws") : [];
+	const posed = (parts: typeof body) => (
+		<ui.box
+			style={{ ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined }}
+		>
 			<ui.box
-				style={{ ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : undefined }}
+				style={{
+					...fill,
+					animation: motion
+						? wave(
+								2.65 * pace,
+								(t) => {
+									const bob = Math.sin(t);
+									return (
+										"translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")"
+									);
+								},
+								delay,
+							)
+						: undefined,
+				}}
 			>
-				<ui.box
-					style={{
-						...fill,
-						animation: motion
-							? wave(
-									2.65 * pace,
-									(t) => {
-										const bob = Math.sin(t);
-										return (
-											"translateY(" +
-											px(-reach * bob) +
-											") scale(" +
-											(1 - 0.022 * bob).toFixed(4) +
-											"," +
-											(1 + 0.022 * bob).toFixed(4) +
-											")"
-										);
-									},
-									delay,
-								)
-							: undefined,
-					}}
-				>
-					<ui.box style={{ ...fill, transform, transition: move }}>
-						{body.map((v) => layerView(v))}
-						{arms.map((v) => layerView(v, true))}
-					</ui.box>
+				<ui.box style={{ ...fill, transform, transition: move }}>
+					{parts.map((v) => layerView(v))}
+					{parts.filter(([k]) => k.endsWith("Flipper")).map((v) => layerView(v, true))}
 				</ui.box>
 			</ui.box>
+		</ui.box>
+	);
+	return (
+		<ui.box style={{ ...frame, flexShrink: 0, position: "relative" }}>
+			{posed(hands.length ? body.filter(([k]) => k !== "paws") : body)}
 			{prop()}
+			{hands.length ? posed(hands) : null}
 		</ui.box>
 	);
 }
@@ -510,7 +495,7 @@ function nativeAvatar(
 	const duration = studio?.cycle ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
 	const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
 	const fill: Style = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
-	const expanded = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+	const expanded = accessorySize(p) > 310;
 	const byLayer = new Map(layers.map((l) => [l[0], l]));
 	function render(piece: Piece): ReturnType<typeof ui.box> | null {
 		const { key, layer, bind, children, svg } = piece;
@@ -519,11 +504,7 @@ function nativeAvatar(
 		const preview = part?.[1];
 		const asset =
 			part?.[3] ||
-			(key === "glass" || key === "sleep" || key === "question"
-				? images[key]
-				: (layer === "material" || layer === "bib") && preview
-					? material(preview)
-					: undefined);
+			(key === "glass" || key === "sleep" || key === "question" ? images[key] : textured(layer) && preview ? material(preview) : undefined);
 		const src =
 			asset ||
 			preview ||
@@ -548,7 +529,7 @@ function nativeAvatar(
 					motionPath={piece.clip}
 					decorative={!alt}
 					alt={alt}
-					style={oversize ? { ...fill, transform: "scale(1.258065)" } : fill}
+					style={oversize ? { ...fill, transform: "scale(" + accessorySize(p) / 310 + ")" } : fill}
 				/>
 			) : null;
 		if (picture && !oversize && !Object.keys(bind).length) return picture;

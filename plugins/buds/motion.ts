@@ -1,5 +1,5 @@
 import type { UIMotionNode, UIMotionBind, UIMotionPath } from "swarm";
-import { book, faceLayout, naturalMouth, type Pose } from "./art";
+import { headOffset, book, faceLayout, naturalMouth, type Pose } from "./art";
 import type { Profile } from "./team";
 
 // Build a shared expression graph once per look. A result is an index
@@ -57,8 +57,7 @@ export function buildRig(
 	const min = (...v: Value[]) => reduce("min", v),
 		max = (...v: Value[]) => reduce("max", v);
 	const sin = (v: Value) => op("sin", v),
-		cos = (v: Value) => op("cos", v),
-		exp = (v: Value) => op("exp", v);
+		cos = (v: Value) => op("cos", v);
 	const pow = (v: Value, n: number) => op("pow", v, n),
 		abs = (v: Value) => op("abs", v),
 		gt = (x: Value, y: Value) => op("gt", x, y);
@@ -116,7 +115,6 @@ export function buildRig(
 		mul(0.36, listen),
 		mul(0.37, research, wave(4)),
 		mul(0.16, code, wave(7)),
-		mul(0.31, reading, wave(4)),
 		mul(0.28, testing, wave(2.6)),
 		mul(0.35, curious),
 		mul(0.21, confused, wave(3)),
@@ -129,27 +127,28 @@ export function buildRig(
 		mul(0.35, sleep),
 		mul(0.19, code),
 		mul(-0.26, wait),
-		mul(0.43, reading),
 		mul(0.39, testing),
 		mul(0.21, trouble),
 		mul(-0.34, surprise),
 		mul(-0.25, stretch),
 	);
+	turn = mix(turn, mul(0.23, wave(4)), mul(0.85, reading));
+	tilt = mix(tilt, 0.63, mul(0.88, reading));
 	turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
 	tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
 	const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
 	const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
-	const gaze = add(mul(2.2, gx), mul(3 * sideLook, glanceAt));
+	const gaze = add(mul(2.2, gx, sub(1, reading)), mul(3 * sideLook, glanceAt), mul(3, reading, wave(4, 0.4)));
 	turn = add(turn, mul(0.23 * sideLook, glanceAt));
 	tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
 	const target = add(turn, mul(0.35, bob), mul(kick, wave(10)), mul(0.32, done));
 	const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
-	let blink = mul(
-		max(0.065, sub(1, exp(mul(-1, pow(mul(sub(op("mod", add(t, 0.6), 3.78), 2.25), 1 / 0.075), 2))))),
-		sub(1, mul(0.87, stretch)),
-	);
-	if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
-	if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave(2)), 5))));
+	// A blink closes the aperture, never the entire face or an already closed lid.
+	// Ease in after a change of mood so waking up cannot trigger a second blink.
+	const phase = sub(op("mod", t, 3.78), 1.65);
+	const pulse = ease(min(mul(10, add(phase, 0.12)), mul(6.25, sub(0.18, phase))));
+	const settled = op("follow", ease(mul(4, sub(op("idle"), 1.15 * tempo))), 0, 18);
+	const blink = max(mul(pulse, settled), mul(0.83, stretch), sleepy ? mul(0.46, pow(max(0, wave(2)), 5)) : 0);
 	const cheer = max(done, excited, kick);
 	// Move the entire frog through the arc so its webbed feet stay attached.
 	const hop = i === 14 ? mul(sub(1, sleep), pow(max(0, wave(3.25)), 6)) : 0;
@@ -198,36 +197,63 @@ export function buildRig(
 	// around its baked pivot to avoid applying that fit twice.
 	const tail = p.tail === "Brush" || p.tail === "Curl" || ((!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(i));
 	const tall = i === 18 || p.crest === "Antlers";
-	const scarf = p.neck === 11 || p.extra === 11;
+
 	const tx = tail ? -13 : 0,
 		outer = tail ? 0.94 : 1,
 		unit = outer * (tall ? 0.92 : 1);
-	const shift =
-		(i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
-	const ty = unit * (tall ? (scarf ? 13 : 26) : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
+	const ty = unit * headOffset(p);
 	const { rise, distance, eyeY } = faceLayout(p);
 	const pivot = (x: number, y: number) => ({ ox: tx + unit * x, oy: ty + unit * y });
 	const behind: Piece[] = [],
 		front: Piece[] = [],
 		face: Piece[] = [],
 		clothes: Piece[] = [];
+	const grip = activities ? sat(add(reading, testing, code)) : 0;
 	const ink = p.ink === "auto" ? (i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27") : String(p.ink);
 	const eyeInk =
 		p.ink === "auto" ? (i === 16 || (![14, 15, 20, 22].includes(i) && rgbSum(p.color) < 220) ? "#fffef8" : "#211d27") : String(p.ink);
 	if (tail && !layers.includes("brush")) {
 		const fluffy = p.tail === "Brush";
 		const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
-		let x: Value = 49,
-			y: Value = 42;
+		// Accumulate in normalized window coordinates. Converting every
+		// joint separately would exceed the rig limit on dressed pets.
+		const step = (5.2 * unit) / 310;
+		let x: Value = (tx + 49 * unit) / 310,
+			y: Value = (ty + 42 * unit) / 310;
 		for (let j = 0; j < 19; j++) {
 			const k = j / 18,
 				a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave(3.5, -k * 1.7)));
-			x = add(x, mul(5.2, cos(a)));
-			y = add(y, mul(5.2, sin(a)));
+			x = add(x, mul(step, cos(a)));
+			y = add(y, mul(step, sin(a)));
 			const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
 			const color = k > 0.77 ? "#fffaf0" : p.color;
-			behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
+			behind.push({ key: "tail" + j, svg: oval(0, 0, r, r, color), bind: { x: slot(x), y: slot(y) } });
 		}
+	}
+	// Wings and hooves start behind the coat. Swing them into the
+	// foreground as a prop appears, pivoting around their own shoulders.
+	function hold(
+		key: string,
+		rest: Transform & { ox: number; oy: number },
+		side: number,
+		x: number,
+		y: number,
+		angle: number,
+		raised: Value = 0,
+	) {
+		if (!activities && raised === 0) {
+			behind.push(image(key, rest));
+			return;
+		}
+		const depth = max(ease(grip), raised);
+		const tr = {
+			...rest,
+			x: mix(rest.x ?? 0, add(tx - rest.ox, mul(side * outer, add(x, mul(-13, reading)))), grip),
+			y: mix(rest.y ?? 0, add(-rest.oy, mul(outer, add(y, mul(5, testing)))), grip),
+			r: mix(rest.r ?? 0, side * angle, grip),
+		};
+		behind.push(image(key, { ...tr, alpha: gt(1, depth) }));
+		front.push(image(key, { ...tr, alpha: depth }, key + "Front"));
 	}
 	for (const key of layers) {
 		const s = key.endsWith("-1") || key === "leftFlipper" ? -1 : 1;
@@ -239,7 +265,10 @@ export function buildRig(
 		} else if (key.startsWith("toe")) {
 			const step = mul(cheer, wave(i === 18 ? 8 : 5, s * 1.5));
 			const offset = i === 14 ? mul(-0.21, hop) : mul(0.16, step);
-			behind.push(image(key, { ...pivot(45 * s, 65), r: mul(s, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) }));
+			const tr = { ...pivot(45 * s, 65), r: mul(s, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) };
+			if (i === 18) hold(key, tr, s, 70, 79, 0.35);
+			else if (i === 14) hold(key, { ...tr, scale: sub(1, mul(0.31, grip)) }, s, 74, 74, 1.47);
+			else behind.push(image(key, tr));
 		} else if (key.startsWith("paw")) {
 			// A thinking paw comes up to the cheek. Both settle under the chin at rest.
 			const ponder = s === (i === 19 || i === 16 ? -1 : 1) ? think : 0;
@@ -250,15 +279,22 @@ export function buildRig(
 			const tuck = i === 17 ? max(think, sleep) : sleep;
 			const beat = mul(cheer, wave(i === 13 ? 9 : i === 16 ? 5 : 7, s * 1.3));
 			const reach = add(mul(i === 17 ? 9 : 21, ponder), mul(11, cheer), mul(6, beat), mul(6, tuck), mul(3, listen), mul(4, knead));
+			// Each paw has one continuous pose. As the book or screen comes up,
+			// settle on its outer edge in the prop's frame, clear of the text.
+			const root = pivot(51 * s, 60);
+			const freeX = mul(
+				s * unit,
+				add(mul(i === 17 ? -25 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave(2.65, s))),
+			);
+			// Gather inward as the object appears, then follow its growing width.
+			const gripX = add(tx - root.ox, mul(s * outer, add(6, mul(68, grip), mul(-19, reading))));
+			const gripY = add(-root.oy, mul(outer, add(83, mul(6, testing), mul(2.5, code, wave(10, s)))));
 			front.push(
 				image(key, {
-					...pivot(51 * s, 60),
-					x: mul(
-						s * unit,
-						add(mul(i === 17 ? -28 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave(2.65, s))),
-					),
-					y: mul(-unit, reach),
-					r: mul(s, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep))),
+					...root,
+					x: mix(freeX, gripX, grip),
+					y: mix(mul(-unit, reach), gripY, grip),
+					r: mul(s, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip))),
 				}),
 			);
 		} else if (key.startsWith("ear") && (i === 16 || i === 17 || i === 23)) {
@@ -267,17 +303,30 @@ export function buildRig(
 				add(mul(0.36, wave(8, s), pow(max(0, wave(2, s)), 6)), mul(0.26, cheer, wave(9, s)), mul(0.19 * s, think)),
 			);
 			behind.push(
-				image(key, { ...pivot(51 * s, -43), r: mul(s, flick), y: mul(unit, add(mul(7, sleep), mul(-3, listen), mul(6, flick))) }),
+				image(key, {
+					...pivot(51 * s, -43),
+					r: mul(s, flick),
+					sy: add(1, mul(0.13, listen), mul(0.08, surprise)),
+					y: mul(unit, add(mul(7, sleep), mul(-3, listen), mul(6, flick))),
+				}),
 			);
 		} else if (key.startsWith("fin")) {
 			const flap = mul(add(0.075, mul(0.16, done)), wave(3.3, s * 0.46));
 			const lift = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s, turn));
-			behind.push(image(key, { ...pivot(s * 72, 6), r: mul(s, mix(add(flap, lift), 0.18, sleep)) }));
+			hold(key, { ...pivot(s * 72, 6), r: mul(s, mix(add(flap, lift), 0.18, sleep)) }, s, 84, 33, 1.06);
 		} else if (key.startsWith("foot")) {
 			const step = mul(max(listen, done, excited, kick), wave(6), s);
 			behind.push(image(key, { ...pivot(s * 37, 85), y: mul(-4, unit, step), r: mul(-0.17 * s, step) }));
 		} else if (key.startsWith("antler")) behind.push(image(key, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
-		else if (key.startsWith("ear") || key.startsWith("cat") || key.startsWith("wing")) {
+		else if (key.startsWith("roundEar")) {
+			behind.push(
+				image(key, {
+					...pivot(s * 63, -42),
+					sy: add(1, mul(0.13, listen), mul(0.075, surprise), mul(-0.14, sleep)),
+					r: mul(0.09 * s, cheer, wave(8, s)),
+				}),
+			);
+		} else if (key.startsWith("ear") || key.startsWith("cat") || key.startsWith("wing")) {
 			const [x, y, angle, initial]: [number, number, Value, number] = key.startsWith("cat")
 				? [58, -46, mul(0.13, wave(3, s)), 0.13 * Math.sin(s)]
 				: i === 18
@@ -327,7 +376,13 @@ export function buildRig(
 									),
 									0.09 * Math.sin(s),
 								];
-			behind.push(image(key, { ...pivot(s * x, y), r: mul(s, sub(angle, initial)) }));
+			const tr = {
+				...pivot(s * x, y),
+				r: mul(s, sub(angle, initial), p.audioGear ? 0.58 : 1),
+				sy: key.startsWith("wing") ? 1 : add(1, mul(0.11, listen), mul(0.065, surprise)),
+			};
+			if (key.startsWith("wing")) hold(key, tr, s, 83, 37, 0.76 - initial);
+			else behind.push(image(key, tr));
 		} else if (key.endsWith("Flipper")) {
 			const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
 			const a = mul(s, mix(add(-0.3, mul(0.13, wave(3, s))), 1.17, reach));
@@ -338,9 +393,7 @@ export function buildRig(
 				y: mul(unit, reach, add(2, mul(8, cos(a)))),
 				r: sub(a, s * (-0.3 + 0.13 * Math.sin(s))),
 			};
-			const depth = ease(mul(reach, 1 / 0.56));
-			behind.push(image(key, { ...tr, alpha: gt(1, depth) }));
-			front.push(image(key, { ...tr, alpha: depth }, key + "Front"));
+			hold(key, tr, s, 79, 44, 0.72 - 0.13 * Math.sin(s), ease(mul(reach, 1 / 0.56)));
 		}
 	}
 	if (layers.includes("face")) face.push(image("face"));
@@ -397,28 +450,41 @@ export function buildRig(
 			}),
 		);
 		const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-		const joy = max(e === 7 ? 1 : done, s === 1 ? wink : 0, excited, relieved);
-		const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
+		const joy = e === 7 ? sub(1, sleep) : max(done, s === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
+		const closed = max(blink, ease(add(joy, sleep)));
 
 		const ey = rise + eyeY;
 		const origin = pivot(s * distance, ey);
 		const fit = add(1, mul(0.17, surprise), mul(-0.13, stretch));
-		const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
+		const lens = [2, 4, 6, 7, 8, 10].includes(Number(p.frames)) ? 0.72 : 1;
 		const open: Piece[] = [];
 		if (layers.includes("eye" + s) && e !== 7) open.push(image("eye" + s));
 		if (layers.includes("pupil" + s)) open.push(image("pupil" + s, { x: mul(unit * lens * (i === 16 && e === 0 ? 2 : 4), turn) }));
 		if (layers.includes("shine" + s))
 			open.push(image("shine" + s, { ...pivot(s * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave(4))) }));
 		const lids: Piece[] = [];
-		if (open.length)
-			lids.push(
-				group("open" + s, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open),
-			);
+		// Reveal the eye through a narrowing opening. The pupil and highlights
+		// retain their proportions and disappear under the lid.
+		const halfHeight = [16, 16, 26, 20, 9, 19, 16, 0, 13, 17][Number(e)] ?? 18;
+		const aperture: UIMotionPath = {
+			d: `M-24 0Q-24 -${halfHeight} 0 -${halfHeight}T24 0Q24 ${halfHeight} 0 ${halfHeight}T-24 0Z`,
+			size: 310,
+			y: slot(origin.oy),
+			x: slot(origin.ox),
+			scaleY: slot(mul(unit * lens, sub(1, mul(0.96, closed)))),
+		};
+		for (const piece of open) {
+			// The star has its own animated scale and is above the eye centre.
+			if (piece.layer?.startsWith("shine")) piece.bind.opacity = slot(sub(1, ease(mul(2, closed))));
+			else piece.clip = aperture;
+		}
+		if (open.length) lids.push(group("open" + s, { alpha: sub(1, ease(mul(sub(closed, 0.62), 1 / 0.3))) }, open));
+		const lidWidth = e === 4 ? 0.72 : 1;
 		const edge = slot(mul(2, joy));
 		const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
 		lids.unshift({
 			key: "lid" + s,
-			bind: bind({ x: origin.ox, y: origin.oy, scale: unit * lens, alpha: ease(mul(closed, 1.9)) }),
+			bind: bind({ x: origin.ox, y: origin.oy, sx: unit * lens * lidWidth, sy: unit * lens, alpha: ease(mul(sub(closed, 0.5), 2.7)) }),
 			stroke: {
 				d: "M-11 0Q0 0 11 0",
 				size: 310,
@@ -427,58 +493,38 @@ export function buildRig(
 				coordinates: [0, edge, 0, curve, 0, edge],
 			},
 		});
-		face.push(group("look" + s, { ...origin, x: mul(unit, gaze), sx: mul(fit, sub(1, mul(0.14 * s, turn))), sy: mul(blink, fit) }, lids));
+		face.push(group("look" + s, { ...origin, x: mul(unit, gaze), sx: mul(fit, sub(1, mul(0.14 * s, turn))), sy: fit }, lids));
 	}
-	if (layers.includes("outfit")) face.push(image("outfit"));
-	const { top, bottom, w } = bounds;
-	for (const key of ["neck", "collar"]) {
-		const a = Number(key === "neck" ? p.neck : p.extra);
-		if (!a) continue;
-		const neck = a === 11 || a === 2;
-		const anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-		const factor = Number(p.scale || 100) / 100;
-		const baseX = Number(p.offsetX || 0),
-			baseY = anchor + Number(p.offsetY || 0) + 1.8 * Math.sin(-0.42);
-		const baseR = (Number(p.angle || 0) * Math.PI) / 180 + (neck ? -1 : 1) * 0.025 * Math.sin(-0.55);
-		const drift = add(mul(0.025, wave(2.65, -0.55)), mul(0.08, kick, wave(10, -0.52)), mul(0.04, excited, wave(7, -0.3)));
-		const at = (x: number, y: number) =>
-			pivot(
-				baseX + factor * (x * Math.cos(baseR) - (y - anchor) * Math.sin(baseR)),
-				baseY + factor * (x * Math.sin(baseR) + (y - anchor) * Math.cos(baseR)),
-			);
-		const bits: Piece[] = [];
-		if (a === 11) {
-			bits.push(image(key + "Scarf", { ...at(34 * Math.min(1, w / 84), bottom - 6), r: mul(0.09, wave(3)) }));
-			bits.push(image(key + "Band"));
-		} else if (a === 3) bits.push(image(key, { ...at(-12, -top + 7), r: mul(0.035, wave(3)) }));
-		else if (a === 4) bits.push(image(key, { ...at(0, -top), r: mul(0.12, wave(2)) }));
-		else if (a === 9) bits.push(image(key, { ...at(49, -top + 18), r: mul(0.24, wave(1)) }));
-		else bits.push(image(key));
-		const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
-		const item = group(
-			"drift" + key,
-			{
-				...pivot(baseX, baseY),
-				r: mul(neck ? -1 : 1, sub(drift, 0.025 * Math.sin(-0.55))),
-				y: add(mul(unit * 1.8, sub(wave(2.65, -0.42), Math.sin(-0.42))), mul(bow, Math.sin(baseR))),
-				x: mul(bow, Math.cos(baseR)),
-			},
-			bits,
-		);
-		clothes.push(
-			key === "neck"
-				? item
-				: group(
-						"attachment",
-						{
-							...pivot(0, 0),
-							x: mul(unit, add(mul([1, 5].includes(a) ? 0 : a === 11 ? 4 : 15, turn), mul(lag, 6))),
-							y: mul(unit, add(mul(tilt, 8), mul(abs(lag), 3))),
-							r: add(mul(0.045, turn), mul(0.105, lag)),
-						},
-						[item],
-					),
-		);
+	if (layers.includes("outfit")) face.push(image("outfit", { ...pivot(0, rise), y: mul(5 * unit, surprise), r: mul(0.036, surprise) }));
+
+	// The body already carries the head turn, lift and squash. Only the loose
+	// ends flex, around the same sewn-in points used to draw the rest art.
+	for (const key of layers) {
+		if (!/^(neck|collar)/.test(key)) continue;
+		const root = bounds.attachments?.[key];
+		if (!root) {
+			clothes.push(image(key));
+			continue;
+		}
+		const [ox, oy] = root;
+		const flex = add(mul(-0.12, lag), mul(0.025, bob), mul(0.045, kick, wave(10)));
+		let movement: Transform;
+		if (key.endsWith("Train")) {
+			behind.unshift(image(key, { ox, oy, r: mul(-1.25, flex), sx: add(1, mul(0.08, cheer)) }));
+			continue;
+		}
+		if (key.includes("Wing"))
+			movement = { sx: sub(1, mul(0.62, sub(1, sleep), pow(max(0, wave(8)), 2))), r: mul(key.endsWith("-1") ? -1 : 1, flex) };
+		else if (key.includes("Cherry")) movement = { r: add(mul(-2.2, flex), mul(0.09, wave(3, key.endsWith("-1") ? 0.4 : 0))) };
+		else if (key.endsWith("Brim")) movement = { sy: add(1, mul(0.19, tilt), mul(0.055, lag)), r: mul(0.032, turn) };
+		else if (key.endsWith("Bell") || key.endsWith("Tassel") || key.endsWith("SleepTip")) movement = { r: mul(-2.9, flex) };
+		else if (key.endsWith("Scarf")) movement = { r: mul(-1.8, flex) };
+		else if (key.endsWith("Visor")) movement = { r: mul(0.045, turn), sy: add(1, mul(0.27, tilt)) };
+		else if (key.endsWith("Stocking")) movement = { r: add(mul(-2.7, flex), mul(0.045, wave(2.65, -0.38))), sy: add(1, mul(0.055, bob)) };
+		else if (key.endsWith("Mint") || key.endsWith("Crystal")) movement = { r: mul(0.24, wave(1.9)) };
+		else if (key.endsWith("Pom")) movement = { r: mul(2.6, flex), sy: add(1, mul(0.04, bob), mul(0.09, kick, wave(10))) };
+		else movement = { r: mul(2, flex) };
+		clothes.push(image(key, { ox, oy, ...movement }));
 	}
 	const coat: Piece[] = [];
 	if (bounds.bib) {
@@ -519,22 +565,18 @@ export function buildRig(
 				},
 				face,
 			),
-			...front,
 			...clothes,
 		],
 	);
-	const body = group(
-		"bodyPose",
-		{
-			ox: tx,
-			x: mul(-10 * outer, think),
-			y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
-			r: rot,
-			sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
-			sy: mul(fit, bounce),
-		},
-		[...behind, head],
-	);
+	const bodyPose = {
+		ox: tx,
+		x: mul(-10 * outer, think),
+		y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
+		r: rot,
+		sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
+		sy: mul(fit, bounce),
+	};
+	const body = group("bodyPose", bodyPose, [...behind, head]);
 	const props: Piece[] = [body],
 		overlay: Piece[] = [];
 	if (activities) {
@@ -591,25 +633,27 @@ export function buildRig(
 					pieces,
 				),
 			);
+		// Keep one size across a direct switch between two held items. Only
+		// their visibility changes, so neither shrinks away from the paws.
+		const held = (key: string, y: number, amount: Value, pieces: Piece[]) =>
+			props.push(group(key, { x: tx, y: mul(outer, add(lift, y)), scale: mul(outer, grip), alpha: ease(mul(1.5, amount)) }, pieces));
 		const elapsed = op("mod", t, book.period);
-		const sheets = book.sheets.map(({ key, svg, start, show, hide }) => {
-			const alpha = mul(show ? gt(elapsed, show) : 1, gt(hide, elapsed));
-			if (start === undefined) return vector(key, svg, { alpha });
-			const angle = mul(Math.PI, ease(mul(sub(elapsed, start), 1 / book.duration)));
-			// Project the page about the spine. Lift the free edge by a
-			// vertical shear, then foreshorten the width. Native motion
-			// expresses shear as a diagonal stretch between two rotations.
-			const lift = mul(book.lift, sin(angle));
-			const sec = pow(cos(lift), -1);
-			const stretch = mul(sec, sin(lift));
-			const turn = mul(-0.5, lift);
-			return group(key, { sx: cos(angle), alpha }, [
-				group("lift", { r: add(turn, -Math.PI / 4), sx: add(sec, stretch), sy: sub(sec, stretch) }, [
-					vector("paper", svg, { r: add(turn, Math.PI / 4) }),
+		const angle = mul(Math.PI, ease(mul(sub(elapsed, book.start), 1 / book.duration)));
+		// Lift the free edge about the spine, then foreshorten the width.
+		// Two rotations around a diagonal stretch give a vertical shear.
+		const curl = mul(book.lift, sin(angle));
+		const sec = pow(cos(curl), -1);
+		const shear = mul(sec, sin(curl));
+		const roll = mul(-0.5, curl);
+		held("reading", book.y, reading, [
+			vector("pages", book.pages),
+			group("leaf", { sx: mul(-1, cos(angle)), alpha: ease(mul(6, sin(angle))) }, [
+				group("lift", { r: add(roll, -Math.PI / 4), sx: add(sec, shear), sy: sub(sec, shear) }, [
+					vector("paper", book.leaf, { r: add(roll, Math.PI / 4) }),
 				]),
-			]);
-		});
-		prop("reading", 0, 71, 0, reading, [vector("book", rect(0, 0, 129, 81, 10, "#4776d9") + book.spread), ...sheets], 0.005);
+			]),
+			vector("cover", book.cover),
+		]);
 		let board = rect(0, 0, 139, 54, 14, "#29293c"),
 			computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
 		const checks: Piece[] = [],
@@ -649,8 +693,8 @@ export function buildRig(
 				);
 			}
 		}
-		prop("testing", 0, 77, 0, testing, [vector("board", board), ...checks], 0.005);
-		prop("code", 0, 70, 0, code, [vector("computer", computer), ...lines]);
+		held("testing", 77, testing, [vector("board", board), ...checks]);
+		held("code", 70, code, [vector("computer", computer), ...lines]);
 		prop("trouble", 92, add(-83, mul(4, wave(2))), mul(0.08, wave(5)), trouble, [
 			vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0")),
 		]);
@@ -677,6 +721,22 @@ export function buildRig(
 				}),
 				vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) }),
 			],
+		);
+	}
+	// A single foreground pass above both clothing and held objects. Match
+	// bodyPose exactly at rest, then release its roll as the hands take hold.
+	if (front.length) {
+		props.push(
+			group(
+				"hands",
+				{
+					...bodyPose,
+					r: mul(rot, sub(1, grip)),
+					sx: mix(bodyPose.sx, 1, grip),
+					sy: mix(bodyPose.sy, 1, grip),
+				},
+				front,
+			),
 		);
 	}
 	return {

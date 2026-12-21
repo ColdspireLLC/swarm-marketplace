@@ -116,10 +116,12 @@ a demo host (`args.compact` renders only there).
 
 On a Bud's page, choose **Change look**, or **Look** in its Settings. The studio shows the Bud large beside what's chosen, moving in the mood previewed: Sleeping, Working, Needs you or Done. **Play every mood** goes through all 16 of its states, and a click on the character shows the next. Its tabs:
 
-- **Character**: 12 characters and 12 pets, each in its outfit, which replaces the whole look; and four seasonal outfits.
+- **Character** offers 12 characters, 12 pets and eight seasonal outfits. Santa, Elf, Frost and Mint each replace the whole look. To keep your current character, choose individual pieces under **Extras**.
 - **Colour**: its body's colour, its second colour (face, belly and coat pattern) and its markings' colour, each with a custom hex colour.
 - **Face**: eyes, mouth, eyebrows, eye colour and markings.
-- **Extras**: glasses and accessories, as pictures, each with its colour once chosen; neckwear, ears and horns, tail and coat pattern.
+- **Extras** combines headwear, glasses, decorations, audio and neckwear. Each layer has its own colour. The fit controls and material apply to everything except glasses, which follow the face. Choose Plush, Knit, Felt, Metallic or Translucent.
+
+**Save this look** keeps up to eight outfits per Bud, including its character, colours, face and fit. Choose one under **Character** or **Extras** to restore it. Right-click a saved look or press and hold it to remove it. Save the changes to the Bud to keep the outfits.
 
 Undo and redo keep up to 16 edits. **Shuffle** picks a new character, colour, eyes, glasses and accessory. **Save look** writes the look alone onto the Bud's profile, leaving what else changed of it meanwhile; Cancel, Close or Escape leaves it as it was. New Bud opens the same studio on its draft (`openLookDraft`), whose **Use this look** hands the look back to the form. On a phone it's a sheet, Cancel and Save in its bar.
 
@@ -127,7 +129,7 @@ The six personalities have different movement speeds and ranges. Idle teammates 
 
 ## Building the artwork
 
-The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for transparent animation layers. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
+The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for the body layers and 310 × 310 for shaded accessories. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
 
 To regenerate the gallery and animated layers from an exported, trusted Buds customizer frame, run `node renderer/artwork.mjs path/to/customizer.html` in the plugin directory with Playwright Core and Chromium available. This is an offline art preparation step.
 

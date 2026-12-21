@@ -18,8 +18,35 @@ const labels = {
 	shape: ["Bubble", "Trio", "Pillow", "Cloud", "Bloom", "Heart", "Butterfly", "Pear", "Daisy", "Pebble", "Diamond", "Star"],
 	pet: ["Cat", "Bunny", "Frog", "Penguin", "Panda", "Bear", "Reindeer", "Fox", "Snowy owl", "Seal", "Husky", "Red panda"],
 	eyes: ["Round", "Dashes", "Starry", "Shiny", "Tiny", "Bright", "Curious", "Happy", "Focused", "Lashes"],
-	frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers"],
-	extra: ["None", "Headphones", "Bow tie", "Beret", "Sprout", "Halo", "Ribbon", "Cap", "Beanie", "Flower", "Crown", "Scarf"],
+	frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers", "Aviators", "Heart glasses", "Monocle", "Ski goggles"],
+	extra: [
+		"None",
+		"Headphones",
+		"Bow tie",
+		"Beret",
+		"Sprout",
+		"Halo",
+		"Ribbon",
+		"Cap",
+		"Beanie",
+		"Flower",
+		"Crown",
+		"Scarf",
+		"Bucket hat",
+		"Cowboy hat",
+		"Wizard hat",
+		"Sleeping cap",
+		"Bandana",
+		"Oversized scarf",
+		"Cape",
+		"Bell collar",
+		"Santa hat",
+		"Elf hat",
+		"Snowy top hat",
+		"Candy cane scarf",
+	],
+	audioGear: ["None", "Headphones", "Earmuffs", "Studio headphones", "Earbuds", "Gaming headset"],
+	charm: ["None", "Tiny duck", "Butterfly", "Mushroom", "Strawberry", "Cherries", "Holly", "Snowflake", "Peppermint"],
 	ink: ["Auto", "Navy", "White"],
 };
 /** The order "Play every mood" goes through the states in. */
@@ -38,7 +65,7 @@ const lockKeys: [string, string][] = [
 	["color", "Colour"],
 	["eyes", "Eyes"],
 	["frames", "Glasses"],
-	["extra", "Accessory and neckwear"],
+	["extra", "Outfit"],
 	["accent", "Accessory colour"],
 ];
 /** An accessory's fit: its profile key, its name here, and its unit. */
@@ -48,6 +75,12 @@ const fits: [string, string, string?][] = [
 	["offsetY", "Up/down"],
 	["angle", "Tilt", "°"],
 ];
+const headwear = (spec.choices.extra as number[]).filter((i) => ![1, 2, 11].includes(i));
+const holidayColours: Record<string, Record<number, string>> = {
+	extra: { 20: "#de2442", 21: "#12945d", 22: "#313457" },
+	charm: { 6: "#ea2541", 7: "#85dcff", 8: "#de2442" },
+	neck: { 23: "#de2442" },
+};
 const MAX_LOOKS = 8;
 type Tab = (typeof tabs)[number];
 const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
@@ -74,6 +107,7 @@ const editing = ui.store(
 			name: "",
 			role: "",
 			p: null as Profile | null,
+			slot: "extra",
 			tab: "Character" as Tab,
 			mode: 5,
 			cycle: false,
@@ -96,6 +130,7 @@ function initial(p: Profile) {
 	const q = { ...spec.appearance, ...spec.extras, ...copy(p) } as Profile;
 	// Older looks wore a bow tie or a scarf as their accessory: it's neckwear now.
 	if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
+	if (q.extra === 1 && !q.audioGear) Object.assign(q, { audioGear: 1, audioColor: q.accent, extra: 0 });
 	return q;
 }
 function begin(p: Profile, o: { id: string; draft: string; name: string; role: string }) {
@@ -104,6 +139,7 @@ function begin(p: Profile, o: { id: string; draft: string; name: string; role: s
 	Object.assign(editing.editor, {
 		...o,
 		p: initial(p),
+		slot: "extra",
 		tab: "Character",
 		mode: 5,
 		cycle: false,
@@ -187,8 +223,18 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			color: () => ({ color: paints[random(paints.length)] }),
 			eyes: () => ({ eyes: random(spec.numbers.eyes[1] + 1), rightEye: -1 }),
 			frames: () => ({ frames: random(spec.numbers.frames[1] + 1) }),
-			extra: () => ({ extra: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)], neck: [0, 2, 11][random(3)] }),
-			accent: () => ({ accent: paints[random(paints.length)] }),
+			extra: () => ({
+				extra: headwear[random(headwear.length)],
+				neck: spec.choices.neck[random(spec.choices.neck.length)],
+				charm: random(3) ? 0 : random(labels.charm.length),
+				audioGear: random(4) ? 0 : random(labels.audioGear.length),
+			}),
+			accent: () => ({
+				accent: paints[random(paints.length)],
+				charmColor: paints[random(paints.length)],
+				neckColor: paints[random(paints.length)],
+				audioColor: paints[random(paints.length)],
+			}),
 		};
 		lockKeys.forEach(([k], i) => locked(i) || Object.assign(p, pick[k]!()));
 		if (e.custom) e.hex = String(p[e.custom]);
@@ -232,8 +278,8 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		minWidth: 0,
 		borderRadius: "card",
 		borderWidth: 2,
-		borderColor: on ? "text" : "transparent",
-		backgroundColor: on ? "raised" : "hover",
+		borderColor: "transparent",
+		backgroundColor: on ? "press" : "hover",
 		alignItems: "center",
 		justifyContent: "center",
 		position: "relative",
@@ -265,13 +311,27 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	);
 	function tile(title: string, on: boolean, pick: () => void, pic: Child) {
 		return (
-			<ui.pressable key={title} label={title} tooltip={compact ? undefined : title} role="radio" checked={on} onClick={pick} style={tileStyle(on)}>
+			<ui.pressable
+				key={title}
+				label={title}
+				tooltip={compact ? undefined : title}
+				role="radio"
+				checked={on}
+				onClick={pick}
+				style={tileStyle(on)}
+			>
 				{pic}
 				{on ? check : null}
 			</ui.pressable>
 		);
 	}
-	function chips(k: string, values: (string | number)[], names: string[], pick?: (v: string | number) => void, isOn?: (v: string | number) => boolean) {
+	function chips(
+		k: string,
+		values: (string | number)[],
+		names: string[],
+		pick?: (v: string | number) => void,
+		isOn?: (v: string | number) => boolean,
+	) {
 		return (
 			<ui.row wrap style={{ gap: 6 }}>
 				{values.map((v, i) => {
@@ -288,8 +348,8 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 								padding: "0 12",
 								borderRadius: "button",
 								borderWidth: 1.5,
-								borderColor: on ? "text" : "transparent",
-								backgroundColor: on ? "raised" : "hover",
+								borderColor: "transparent",
+								backgroundColor: on ? "press" : "hover",
 								alignItems: "center",
 								justifyContent: "center",
 								hover: on ? undefined : { backgroundColor: "press" },
@@ -362,15 +422,10 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			<ui.column key={k} gap="s2">
 				<ui.row wrap style={{ gap: 6 }}>
 					{colors.map((c) => swatch(c, value === c))}
-					{swatch(
-						"+",
-						custom,
-						custom ? null : <ui.icon icon="plus" size="sm" style={{ color: "text2" }} />,
-						() => {
-							e.custom = e.custom === k ? "" : k;
-							e.hex = value;
-						},
-					)}
+					{swatch("+", custom, custom ? null : <ui.icon icon="plus" size="sm" style={{ color: "text2" }} />, () => {
+						e.custom = e.custom === k ? "" : k;
+						e.hex = value;
+					})}
 				</ui.row>
 				{e.custom === k ? (
 					<ui.row gap="s2" align="center">
@@ -412,39 +467,28 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 
 	// The tabs.
 
-	function character(): Child {
-		const all = outfits.map((q) =>
-			tile(
-				[...labels.shape, ...labels.pet][q.shape],
-				p.shape === q.shape,
-				() => {
-					// The character comes as it's dressed: a new one replaces the look.
-					if (p.shape !== q.shape) set(q);
-				},
-				thumbnail(q, false, "tile" + q.shape, "", picture),
-			),
-		);
-		const looks = (Array.isArray(p.looks) ? p.looks : []) as Record<string, unknown>[];
-		const titles = new Set(looks.map((q) => String(q.title)));
-		const saveLook = (
-			<ui.button
-				kind="ghost"
-				size="sm"
-				icon="plus"
-				disabled={looks.length >= MAX_LOOKS}
-				tooltip={looks.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : undefined}
-				onClick={() => {
-					let n = 1;
-					while (titles.has("Look " + n)) n++;
-					p.looks = [...looks, { ...lookOf(p), title: "Look " + n }];
-				}}
-			>
-				Save this look
-			</ui.button>
-		);
-		const saved = looks.map((q, i) => {
+	const looks = (Array.isArray(p.looks) ? p.looks : []) as Record<string, unknown>[];
+	const titles = new Set(looks.map((q) => String(q.title)));
+	const saveLook = (
+		<ui.button
+			kind="ghost"
+			size="sm"
+			icon="plus"
+			disabled={looks.length >= MAX_LOOKS}
+			tooltip={looks.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : undefined}
+			onClick={() => {
+				let n = 1;
+				while (titles.has("Look " + n)) n++;
+				p.looks = [...looks, { ...lookOf(p), title: "Look " + n }];
+			}}
+		>
+			Save this look
+		</ui.button>
+	);
+	const savedTiles = () =>
+		looks.map((q, i) => {
 			const title = String(q.title || "Look " + (i + 1));
-			const look = lookOf({ ...p, ...q });
+			const look = lookOf(initial({ ...q, name: p.name }));
 			return tile(
 				title,
 				lookKeys.every((k) => p[k] === look[k]),
@@ -464,9 +508,24 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 				</>,
 			);
 		});
+	function character(): Child {
+		const all = outfits.map((q) =>
+			tile(
+				[...labels.shape, ...labels.pet][q.shape],
+				p.shape === q.shape,
+				() => {
+					// The character comes as it's dressed: a new one replaces the look.
+					if (p.shape !== q.shape) set(lookOf(initial({ ...q, name: p.name })));
+				},
+				thumbnail(q, false, "tile" + q.shape, "", picture),
+			),
+		);
+
 		return (
 			<>
-				{looks.length ? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(saved, "saved"), saveLook) : null}
+				{looks.length
+					? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved"), saveLook)
+					: null}
 				{section("Characters", String(outfits.length), grid(all, "characters"), looks.length ? undefined : saveLook)}
 				{section(
 					"Seasonal",
@@ -507,7 +566,11 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			<>
 				{section("Colour", "its body", swatches("color", "Colour", palette))}
 				{section("Second colour", "its face, belly and coat pattern", swatches("coat", "Second colour", seconds))}
-				{section("Marking colour", "its freckles, blush, stripes or stars", swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]))}
+				{section(
+					"Marking colour",
+					"its freckles, blush, stripes or stars",
+					swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]),
+				)}
 			</>
 		);
 	}
@@ -523,14 +586,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					),
 					true,
 				)}
-				{row(
-					"Right eye",
-					chips(
-						"rightEye",
-						[-1, ...labels.eyes.map((_, i) => i)],
-						["Same as left", ...labels.eyes],
-					),
-				)}
+				{row("Right eye", chips("rightEye", [-1, ...labels.eyes.map((_, i) => i)], ["Same as left", ...labels.eyes]))}
 				{row("Mouth", chips("mouth", spec.choices.mouth, spec.choices.mouth))}
 				{row("Eyebrows", chips("brows", spec.choices.brows, spec.choices.brows))}
 				{row("Eye colour", chips("ink", spec.choices.ink, labels.ink))}
@@ -538,12 +594,12 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			</ui.column>
 		);
 	}
-	// Where its accessory and neckwear sit, as rules.txt bounds them.
+	// Where headwear, decorations, audio and neckwear sit, as rules.txt bounds them.
 	function fit(): Child {
 		const moved = fits.some(([k]) => Number(p[k]) !== Number(spec.appearance[k]));
 		return section(
 			"Fit",
-			"its accessory and neckwear",
+			"headwear, decorations, audio and neckwear",
 			<ui.box style={{ display: "grid", gridTemplateColumns: compact ? 2 : 4, gap: 10 }}>
 				{fits.map(([k, title, unit]) => {
 					const [min, max, stepBy] = spec.numbers[k];
@@ -577,53 +633,53 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		);
 	}
 	function extras(): Child {
-		// A part's picture: the character wearing it, drawn as the gallery draws parts.
-		const part = (k: "frames" | "extra", i: number) => {
-			const preview: Profile = { ...p, [k]: i };
-			if (k === "extra") Object.assign(preview, { neck: 0 });
-			return thumbnail(preview, true, "", k, picture);
-		};
-		const accessories = labels.extra.map((_, i) => i).filter((i) => i !== 2 && i !== 11);
-		const neckwear = spec.choices.neck as number[];
+		const choices = [
+			["extra", "Headwear", "accent", labels.extra, headwear],
+			["frames", "Glasses", "rim", labels.frames, labels.frames.map((_, i) => i)],
+			["charm", "Decorations", "charmColor", labels.charm, labels.charm.map((_, i) => i)],
+			["audioGear", "Audio", "audioColor", labels.audioGear, labels.audioGear.map((_, i) => i)],
+			["neck", "Neckwear", "neckColor", labels.extra, spec.choices.neck as number[]],
+		] as const;
+		const [slot, title, colour, names, options] = choices.find(([key]) => key === e.slot) ?? choices[0];
+		const worn = !!(p.extra || p.charm || p.audioGear || p.neck);
+		const reset = { extra: 0, neck: 0, frames: 0, audioGear: 0, charm: 0 };
+		const items = options.map((i) => {
+			const tint = holidayColours[slot]?.[i];
+			const change = { [slot]: i, ...(tint && p[slot] !== i ? { [colour]: tint } : {}) };
+			const q: Profile = { ...p, ...reset, ...change, offsetX: 0, offsetY: 0, scale: 100, angle: 0 };
+			return tile(
+				i ? names[i]! : "No " + title.toLowerCase(),
+				p[slot] === i,
+				() => set(change),
+				thumbnail(q, true, "", slot === "frames" ? "frames" : "extra", picture),
+			);
+		});
 		return (
 			<>
 				{section(
-					"Glasses",
+					"Outfit",
 					undefined,
-					<ui.column gap="s3">
-						{grid(
-							labels.frames.map((n, i) => tile(n, p.frames === i, () => set({ frames: i }), part("frames", i))),
-							"frames",
-						)}
-						{p.frames ? swatches("rim", "Frames", ["#211e2b", "#a76440", "#ffcc29", ...paints.slice(0, 5)]) : null}
-					</ui.column>,
+					chips(
+						"slot",
+						choices.map((v) => v[0]),
+						choices.map((v) => v[1]),
+						(v) => {
+							e.slot = String(v);
+							e.custom = "";
+						},
+						(v) => v === e.slot,
+					),
+					saveLook,
 				)}
-				{section(
-					"Accessories",
-					undefined,
-					<ui.column gap="s3">
-						{grid(
-							accessories.map((i) => tile(labels.extra[i], p.extra === i, () => set({ extra: i }), part("extra", i))),
-							"extra",
-						)}
-						{p.extra ? swatches("accent", "Accessory colour", [...paints, "#211e2b", "#a76440", "#fff6eb"]) : null}
-					</ui.column>,
-				)}
-				{p.extra || p.neck ? fit() : null}
-				<ui.column key="rows">
-					{row(
-						"Neckwear",
-						<ui.column gap="s3">
-							{chips(
-								"neck",
-								neckwear,
-								neckwear.map((i) => labels.extra[i]),
-							)}
-							{p.neck ? swatches("neckColor", "Neckwear colour", ["#008b82", "#ffb221", ...paints]) : null}
-						</ui.column>,
-						true,
-					)}
-					{row("Ears and horns", chips("crest", spec.choices.crest, spec.choices.crest))}
+				<ui.column gap="s3" key={slot}>
+					{grid(items, slot, 7)}
+					{p[slot] ? swatches(colour, title + " colour", [...paints, "#de2442", "#12945d", "#211e2b", "#a76440", "#fff6eb"]) : null}
+				</ui.column>
+				{worn ? section("Material", "all accessories except glasses", chips("finish", spec.choices.finish, spec.choices.finish)) : null}
+				{worn ? fit() : null}
+				{looks.length ? section("Saved outfits", undefined, grid(savedTiles(), "outfits")) : null}
+				<ui.column>
+					{row("Ears and horns", chips("crest", spec.choices.crest, spec.choices.crest), true)}
 					{row("Tail", chips("tail", spec.choices.tail, spec.choices.tail))}
 					{row("Coat pattern", chips("pattern", spec.choices.pattern, spec.choices.pattern))}
 				</ui.column>
@@ -813,7 +869,9 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						{name + "'s look"}
 					</ui.text>
 					<ui.text tone="muted">
-						{draft ? "Pick its character and dress it: you can change it again any time." : `How ${name} looks everywhere: its thread, the team, the sidebar.`}
+						{draft
+							? "Pick its character and dress it: you can change it again any time."
+							: `How ${name} looks everywhere: its thread, the team, the sidebar.`}
 					</ui.text>
 				</ui.column>
 				<ui.iconButton icon="x" label="Close" onClick={cancel} />
@@ -866,7 +924,10 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		</ui.column>
 	);
 	return (
-		<ui.row trackPointer={enhancedUI || undefined} style={{ height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" }}>
+		<ui.row
+			trackPointer={enhancedUI || undefined}
+			style={{ height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" }}
+		>
 			{stage}
 			{pane}
 		</ui.row>
