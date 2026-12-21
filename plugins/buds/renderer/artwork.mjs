@@ -1,9 +1,9 @@
 // Development only. Run from the plugin folder with an exported studio
 // frame to bake transparent layers. The native plugin loads the PNGs.
 import fs from "node:fs";
-import { shade } from "./material.mjs";
+import { tile, shade } from "./material.mjs";
 import { chromium } from "playwright-core";
-import { headOffset, faceLayout, naturalMouth, penguinArt, portrait } from "../art.js";
+import { hasTail, headOffset, faceLayout, naturalMouth, penguinArt, portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
@@ -27,7 +27,7 @@ const original = studio
 	.replace(section(studio, "function accessory(", "function dimensions("), "")
 	.replace(
 		"function painter() {",
-		`function painter() { const headOffset=(${headOffset}),faceLayout=(${faceLayout}), penguin = (${penguinArt})(path, oval, tone);`,
+		`function painter() { const hasTail=(${hasTail}), naturalMouth=(${naturalMouth}),headOffset=(${headOffset}),faceLayout=(${faceLayout}), penguin = (${penguinArt})(path, oval, tone);`,
 	)
 	.replace(section(studio, "function dimensions(", "function flippers("), section(vector, "function dimensions(", "function flippers("))
 	.replace("const bodyShape = i === 12 && !natural ? 17 : i;", "const bodyShape=i;")
@@ -90,13 +90,36 @@ try {
 	fs.mkdirSync("artwork", { recursive: true });
 	for (const { name, look } of [...looks.map((look) => ({ name: "tile" + look.shape, look })), ...seasons]) {
 		const p = { ...JSON.parse(fs.readFileSync("rules.txt")).appearance, ...look };
+		// The newer pets use the native painter for every pose. Bake their
+		// gallery tiles and cache the same materials the worker would shade.
+		if (look.shape >= 24) {
+			const filename = "artwork/" + (name.startsWith("tile") ? p.shape : name) + "-tile.png";
+			// As in layersOf, give the shader the body first. The cape's back
+			// panel composites behind it using the data-behind flag.
+			const layers = portrait(p, 0, "compose", "tile");
+			const ordered = [...layers.filter(([key]) => key === "material"), ...layers.filter(([key]) => key !== "material")];
+			fs.writeFileSync(filename, tile(ordered.map(([, svg]) => svg)));
+			index[name] = filename;
+			if (!name.startsWith("tile") || look.shape >= 34) continue;
+			for (const split of [true, "motion"]) {
+				for (const [part, svg] of portrait(p, 0, split)) {
+					if (!/^(material|bib|paw|drop|ear)/.test(part)) continue;
+					const key = part + ":" + svg;
+					if (index[key]) continue;
+					const file = "artwork/" + p.shape + (split === true ? "-" : "-motion-") + part + ".png";
+					fs.writeFileSync(file, shade(svg));
+					index[key] = file;
+				}
+			}
+			continue;
+		}
 		for (const rig of [false, true]) {
 			const layers = portrait(p, 0, rig ? "motion" : true);
 			for (const [part, svg] of [...layers, ["tile", ""]]) {
 				let key = part === "tile" ? name : part + ":" + svg;
 				if (index[key]) continue;
 				const extra = part === "tile" ? portrait(p, 0, true, "tile").find(([k]) => k === "collar")?.[1] : undefined;
-				const png = /^(neck|collar)/.test(part)
+				const png = /^(neck|collar|ear|cat|roundEar)/.test(part)
 					? shade(svg).toString("base64")
 					: await page.evaluate(
 							async ({ part, p, rig, overlay, deferPaws }) => {
