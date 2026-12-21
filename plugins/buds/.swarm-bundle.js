@@ -195,10 +195,13 @@ function botOfThread(thread) {
   for (const b of bots.values()) if (b.thread === thread) return b;
   return void 0;
 }
+function mentionId(name) {
+  return name.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+|-+$/g, "").slice(0, 64) || "bud";
+}
 function find(ref) {
   const all = [...bots.values()];
   const r = ref.trim().toLowerCase().replace(/^@/, "");
-  return bots.get(ref) ?? all.find((b) => b.name.toLowerCase() === r) ?? (() => {
+  return bots.get(ref) ?? all.find((b) => b.name.toLowerCase() === r) ?? all.find((b) => mentionId(b.name) === r) ?? (() => {
     const hits = all.filter(
       (b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r)
     );
@@ -948,13 +951,24 @@ async function release(b, thread, who2) {
   reconsider(t.id);
   refreshBot(b, 0);
 }
-async function tell(b, text2, who2, via) {
+async function tell(b, text2, who2, via, relay) {
   vouched(who2);
   const body = text2.trim();
   if (!body) throw new BotError("Say what to tell it.", "missing");
   const own2 = await threadInfo(b.thread);
   if (!own2) throw new BotError(`${b.name}'s thread is gone: start it again from its page.`, "gone");
   if (own2.archived) await call5("Unarchive", { thread: b.thread });
+  if (!who2.user && who2.thread && who2.thread !== b.thread && relay) {
+    return relay(b.thread, body).catch((e) => {
+      const why = e instanceof Error ? e.message : String(e);
+      if (/may do more without asking/.test(why))
+        throw new BotError(
+          `${b.name} may do more without asking than this thread, so only the user can ask it something. Once ${b.name} messages this thread, you may answer it.`,
+          "forbidden"
+        );
+      throw e;
+    });
+  }
   if (!who2.user && who2.thread && who2.thread !== b.thread) {
     const from = await threadInfo(who2.thread);
     const note2 = `[Buds: thread ${who2.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who2.thread} "…"\` once you have something; don't send acknowledgements.]
@@ -1054,8 +1068,8 @@ function ask(b, question, context, options) {
     read: false
   };
   put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
-  ui3.notify(`${b.name} asks: ${clip(q, 120)}`, {
-    title: "Buds",
+  ui3.notify(`Asks: ${clip(q, 120)}`, {
+    title: b.name,
     href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox"
   });
   if (b.thread)
@@ -5750,7 +5764,8 @@ function registerCli() {
             if (!bytes2) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
             text2 = new TextDecoder().decode(bytes2);
           }
-          const told = await tell(b, text2, who(io)).catch(fail);
+          const relay = io.tell?.bind(io);
+          const told = await tell(b, text2, who(io), void 0, relay).catch(fail);
           if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
           return { stdout: `Told ${b.name}${told.queued ? ": it'll read it when its turn ends" : ""}.
 ` };
@@ -8307,7 +8322,8 @@ async function webhook(req) {
 var OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "delivery.v1", "flows.v1", "requests.v1", "portraits"];
 function render(args) {
   const path2 = args.path || "team", compact = args.compact === "1";
-  const [raw, id = "", sub] = path2.split("/");
+  const [raw, ref = "", sub] = path2.split("/");
+  const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? find(ref)?.id ?? ref : ref;
   const view3 = VIEW_OF[raw] ?? raw;
   if (args.slot === "side")
     return /* @__PURE__ */ jsx11(
@@ -8346,10 +8362,15 @@ function render(args) {
       return team(compact);
   }
 }
-function markOf(b) {
+async function markOf(b) {
   const p = profileOf(b);
-  const m = p ? portraitMark(p) : "";
-  return m && m.startsWith("data:") && m.length < 8e3 ? m : void 0;
+  if (!p) return void 0;
+  const png = await Promise.race([
+    portraitPng(p, 64).catch(() => void 0),
+    new Promise((done) => setTimeout(() => done(void 0), 1e3))
+  ]);
+  const m = png && "data:image/png;base64," + png.toBase64();
+  return m && m.length < 16e3 ? m : void 0;
 }
 function activate() {
   migrateTeam();
@@ -8382,7 +8403,13 @@ function activate() {
     href: `swarm://plugin/${NAV}/b/{id}`,
     search: (query2) => {
       const q = query2.trim().toLowerCase();
-      return [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8).map((b) => ({ id: b.id, title: b.name, subtitle: b.role || "Bud", mark: markOf(b) }));
+      const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
+      return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
+    },
+    // What a mention of it shows, in the composer and the message: its face and name.
+    describe: async (id) => {
+      const b = bots.get(id) ?? find(id);
+      return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
     },
     resolve: (id, ctx) => {
       const b = bots.get(id) ?? find(id);
