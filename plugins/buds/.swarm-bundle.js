@@ -4662,7 +4662,7 @@ function studio(compact, changed4) {
             hover: on4 ? void 0 : { backgroundColor: "press" },
             transition: { colors: true, duration: 120 }
           },
-          children: /* @__PURE__ */ jsx3(ui8.text, { weight: on4 ? 550 : 400, style: { color: on4 ? "text" : "text2" }, children: names[i] })
+          children: /* @__PURE__ */ jsx3(ui8.text, { weight: 500, style: { color: on4 ? "text" : "text2" }, children: names[i] })
         },
         String(v)
       );
@@ -5084,6 +5084,22 @@ function studio(compact, changed4) {
     moodPicker,
     /* @__PURE__ */ jsx3(ui8.button, { kind: "ghost", size: "small", icon: e.cycle ? "pause" : "play", onClick: toggleCycle, children: e.cycle ? "Stop" : "Play every mood" })
   ] });
+  const tabRow = (phone) => /* @__PURE__ */ jsx3(
+    ui8.segmented,
+    {
+      label: "What to change",
+      kind: phone ? void 0 : "tabs",
+      grow: phone ? 1 : void 0,
+      value: e.tab,
+      options: tabs.map((t) => ({ value: t, label: t })),
+      onChange: (t) => {
+        e.tab = t;
+        e.custom = "";
+      },
+      style: phone ? { flexShrink: 0 } : { padding: "14 28 0", flexShrink: 0 }
+    },
+    phone ? "segmented" : "tabs"
+  );
   if (compact) {
     return /* @__PURE__ */ jsxs3(ui8.column, { trackPointer: enhancedUI || void 0, style: { minHeight: 0, flexShrink: 1, backgroundColor: "bg" }, children: [
       /* @__PURE__ */ jsxs3(ui8.row, { align: "center", style: { height: 48, padding: "0 6", flexShrink: 0 }, children: [
@@ -5120,32 +5136,7 @@ function studio(compact, changed4) {
             ]
           }
         ),
-        /* @__PURE__ */ jsx3(ui8.row, { style: { padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover", flexShrink: 0 }, children: tabs.map((t) => {
-          const on4 = e.tab === t;
-          return /* @__PURE__ */ jsx3(
-            ui8.pressable,
-            {
-              role: "tab",
-              label: t,
-              checked: on4,
-              onClick: () => {
-                e.tab = t;
-                e.custom = "";
-              },
-              style: {
-                flex: 1,
-                height: 36,
-                alignItems: "center",
-                justifyContent: "center",
-                borderRadius: "button",
-                backgroundColor: on4 ? "bg" : "transparent",
-                checked: { backgroundColor: "bg" }
-              },
-              children: /* @__PURE__ */ jsx3(ui8.text, { weight: on4 ? 600 : 450, style: { color: on4 ? "text" : "text2" }, children: t })
-            },
-            t
-          );
-        }) }),
+        tabRow(true),
         /* @__PURE__ */ jsx3(ui8.column, { style: { gap: 20, flexShrink: 0 }, children: body }, e.tab)
       ] })
     ] });
@@ -5172,33 +5163,7 @@ function studio(compact, changed4) {
       ] }),
       /* @__PURE__ */ jsx3(ui8.iconButton, { icon: "x", label: "Close", onClick: cancel })
     ] }),
-    /* @__PURE__ */ jsx3(ui8.row, { gap: "s1", style: { padding: "14 28 0", borderBottom: "1px solid divider" }, children: tabs.map((t) => {
-      const on4 = e.tab === t;
-      return /* @__PURE__ */ jsx3(
-        ui8.pressable,
-        {
-          role: "tab",
-          label: t,
-          checked: on4,
-          onClick: () => {
-            e.tab = t;
-            e.custom = "";
-          },
-          style: {
-            height: 36,
-            padding: "0 10",
-            alignItems: "center",
-            justifyContent: "center",
-            borderBottom: on4 ? "2px solid text" : "2px solid transparent",
-            marginBottom: -1,
-            checked: { backgroundColor: "transparent" },
-            hover: { backgroundColor: "hover" }
-          },
-          children: /* @__PURE__ */ jsx3(ui8.text, { weight: on4 ? 550 : 400, style: { color: on4 ? "text" : "text2" }, children: t })
-        },
-        t
-      );
-    }) }),
+    tabRow(false),
     /* @__PURE__ */ jsx3(ui8.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: "20 28", gap: 20 }, children: body }, e.tab),
     /* @__PURE__ */ jsxs3(ui8.row, { align: "center", gap: "s2", style: { padding: "14 28", borderTop: "1px solid divider" }, children: [
       /* @__PURE__ */ jsx3(ui8.text, { size: "small", style: { color: "text3", flex: 1, minWidth: 0 }, maxLines: 1, children: "Changes show on the left as you make them." }),
@@ -6832,37 +6797,16 @@ function detail2(r, compact) {
 }
 function filters(all, compact) {
   const n = all.filter((r) => r.needs).length;
-  return /* @__PURE__ */ jsx6(ui13.row, { gap: "s2", style: { padding: compact ? "4 16 12" : "12 16", overflowX: "auto", borderBottom: "1px solid divider" }, children: ["All", "Needs you", "Done", "Mentions"].map((f) => {
-    const on4 = view.filter === f;
-    return /* @__PURE__ */ jsxs6(
-      ui13.pressable,
-      {
-        label: f,
-        role: "tab",
-        checked: on4,
-        onClick: () => view.filter = f,
-        style: {
-          flexDirection: "row",
-          gap: 6,
-          alignItems: "center",
-          height: compact ? 40 : 28,
-          paddingLeft: compact ? 14 : 10,
-          paddingRight: compact ? 14 : 10,
-          borderRadius: "button",
-          borderWidth: 1,
-          borderColor: on4 ? "text" : "border",
-          backgroundColor: on4 ? "text" : "transparent",
-          checked: { backgroundColor: "text" },
-          flexShrink: 0
-        },
-        children: [
-          /* @__PURE__ */ jsx6(ui13.text, { size: compact ? "body" : "small", weight: on4 ? 600 : 450, style: { color: on4 ? "bg" : "text2" }, children: f }),
-          f === "Needs you" && n ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { color: on4 ? "bg" : "text3" }, children: String(n) }) : null
-        ]
-      },
-      f
-    );
-  }) });
+  return /* @__PURE__ */ jsx6(ui13.row, { style: { padding: compact ? "4 16 12" : "12 16", borderBottom: "1px solid divider" }, children: /* @__PURE__ */ jsx6(
+    ui13.segmented,
+    {
+      label: "Show",
+      grow: compact ? 1 : void 0,
+      value: view.filter,
+      options: ["All", "Needs you", "Done", "Mentions"].map((f) => ({ value: f, label: f, detail: f === "Needs you" && n ? String(n) : void 0 })),
+      onChange: (f) => view.filter = f
+    }
+  ) });
 }
 function inboxPage(compact, sub) {
   const all = rows();
@@ -7375,58 +7319,18 @@ function header(b, p, compact) {
 function tabs2(b, compact) {
   const n = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
   const list2 = ["Drive", "Crew", "Schedule", "Settings"];
-  if (compact)
-    return /* @__PURE__ */ jsx7(ui14.row, { style: { padding: 3, gap: 3, borderRadius: "control", backgroundColor: "hover" }, children: list2.map((t) => {
-      const on4 = view2.tab === t;
-      return /* @__PURE__ */ jsx7(
-        ui14.pressable,
-        {
-          role: "tab",
-          label: t,
-          checked: on4,
-          onClick: () => view2.tab = t,
-          style: {
-            flex: 1,
-            height: 40,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: "button",
-            backgroundColor: on4 ? "bg" : "transparent",
-            checked: { backgroundColor: "bg" }
-          },
-          children: /* @__PURE__ */ jsx7(ui14.text, { weight: on4 ? 600 : 450, style: { color: on4 ? "text" : "text2" }, children: t === "Crew" && n ? `Crew ${n}` : t })
-        },
-        t
-      );
-    }) });
-  return /* @__PURE__ */ jsx7(ui14.row, { gap: "s1", style: { borderBottom: "1px solid divider" }, children: list2.map((t) => {
-    const on4 = view2.tab === t;
-    return /* @__PURE__ */ jsxs7(
-      ui14.pressable,
-      {
-        role: "tab",
-        label: t,
-        checked: on4,
-        onClick: () => view2.tab = t,
-        style: {
-          flexDirection: "row",
-          gap: 6,
-          alignItems: "center",
-          height: 38,
-          padding: "0 10",
-          borderBottom: on4 ? "2px solid text" : "2px solid transparent",
-          marginBottom: -1,
-          checked: { backgroundColor: "transparent" },
-          hover: { backgroundColor: "hover" }
-        },
-        children: [
-          /* @__PURE__ */ jsx7(ui14.text, { weight: on4 ? 600 : 450, style: { color: on4 ? "text" : "text2" }, children: t }),
-          t === "Crew" && n ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: String(n) }) : null
-        ]
-      },
-      t
-    );
-  }) });
+  return /* @__PURE__ */ jsx7(
+    ui14.segmented,
+    {
+      label: `${b.name}'s page`,
+      kind: compact ? void 0 : "tabs",
+      grow: compact ? 1 : void 0,
+      value: view2.tab,
+      options: list2.map((t) => ({ value: t, label: t, detail: t === "Crew" && n ? String(n) : void 0 })),
+      onChange: (t) => view2.tab = t
+    },
+    compact ? "segmented" : "tabs"
+  );
 }
 function startForm(p, compact) {
   const mine = view2.startFor === String(p.id);
@@ -8017,7 +7921,7 @@ function memoryPage(compact) {
               },
               children: [
                 /* @__PURE__ */ jsx9(Face, { p, size: 30, mood: bots.has(sid(p)) ? "resting" : "new", still: true }),
-                /* @__PURE__ */ jsx9(ui16.text, { weight: on4 ? 600 : 450, children: p.name }),
+                /* @__PURE__ */ jsx9(ui16.text, { weight: 500, children: p.name }),
                 on4 ? /* @__PURE__ */ jsx9(ui16.icon, { icon: "check", tone: "accent", size: "sm" }) : null
               ]
             },

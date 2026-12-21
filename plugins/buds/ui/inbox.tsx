@@ -185,43 +185,16 @@ function detail(r: Row | undefined, compact: boolean): Child {
 
 function filters(all: Row[], compact: boolean): Child {
 	const n = all.filter((r) => r.needs).length;
+	// Swarm's choice of a few, its thumb sliding to the one chosen.
 	return (
-		<ui.row gap="s2" style={{ padding: compact ? "4 16 12" : "12 16", overflowX: "auto", borderBottom: "1px solid divider" }}>
-			{(["All", "Needs you", "Done", "Mentions"] as Filter[]).map((f) => {
-				const on = view.filter === f;
-				return (
-					<ui.pressable
-						key={f}
-						label={f}
-						role="tab"
-						checked={on}
-						onClick={() => (view.filter = f)}
-						style={{
-							flexDirection: "row",
-							gap: 6,
-							alignItems: "center",
-							height: compact ? 40 : 28,
-							paddingLeft: compact ? 14 : 10,
-							paddingRight: compact ? 14 : 10,
-							borderRadius: "button",
-							borderWidth: 1,
-							borderColor: on ? "text" : "border",
-							backgroundColor: on ? "text" : "transparent",
-							checked: { backgroundColor: "text" },
-							flexShrink: 0,
-						}}
-					>
-						<ui.text size={compact ? "body" : "small"} weight={on ? 600 : 450} style={{ color: on ? "bg" : "text2" }}>
-							{f}
-						</ui.text>
-						{f === "Needs you" && n ? (
-							<ui.text size="small" style={{ color: on ? "bg" : "text3" }}>
-								{String(n)}
-							</ui.text>
-						) : null}
-					</ui.pressable>
-				);
-			})}
+		<ui.row style={{ padding: compact ? "4 16 12" : "12 16", borderBottom: "1px solid divider" }}>
+			<ui.segmented
+				label="Show"
+				grow={compact ? 1 : undefined}
+				value={view.filter}
+				options={(["All", "Needs you", "Done", "Mentions"] as Filter[]).map((f) => ({ value: f, label: f, detail: f === "Needs you" && n ? String(n) : undefined }))}
+				onChange={(f) => (view.filter = f as Filter)}
+			/>
 		</ui.row>
 	);
 }
