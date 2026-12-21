@@ -495,8 +495,9 @@ export function page(path: string, slot: string, compact = false): Child {
 			const v = viewOf(w.id);
 			return iconPress("sliders", v.inspector ? "Hide the inspector" : "Show the inspector", () => void (v.inspector = !v.inspector), { on: v.inspector && !peek(w.id)?.sel });
 		}
-		// An icon's button: a phone's bar has room for little beside the page's name, and the library's first card says it in words.
-		return iconPress("plus", "New design", startDesign);
+		// A design that's gone has nothing of its own; the library's is New design, an icon's button: a phone's bar has room for
+		// little beside the page's name, and the library's first card says it in words.
+		return m ? null : iconPress("plus", "New design", startDesign);
 	}
 	// A phone's bar's Back goes to the library.
 	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", compact ? undefined : <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
