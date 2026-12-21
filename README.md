@@ -78,7 +78,8 @@ five minutes: a change reaches Swarms within that, as they read it again.
 
 1. Bump `version` in `plugins/ID/plugin.json`. A plugin with packages
    (a `package.json`) runs from its kept bundle, as an install has no
-   `node_modules`: write it with `ci/bundle.sh ID` and commit it. Merge.
+   `node_modules`: write it with `ci/bundle.sh ID` and commit it.
+   Pack (`swarm plugin pack`) from a clean folder, with `git status` empty and no `plugin.schema.json` or `swarm.d.ts` left by `swarm plugin types`; CI checks that the `plugin.sig` you commit signs exactly the files git keeps. Merge.
 2. Tag the merge `ID/vX.Y.Z` (`git tag flux/v1.1.0 && git push origin flux/v1.1.0`).
 3. The tag reaches GitHub with the mirror, and Swarms that installed it
    find the update (`swarm plugin outdated`, or the plugin's page).
