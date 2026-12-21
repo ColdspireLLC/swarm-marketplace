@@ -36,7 +36,7 @@ import { storage as storage2 } from "swarm";
 var defaults_default = '[\n  {\n    "name": "maple",\n    "role": "Planning",\n    "color": "#d5894c",\n    "shape": 18,\n    "eyes": 5,\n    "frames": 0,\n    "extra": 11,\n    "instructions": "Turn loose ideas into a short plan. Highlight deadlines and decisions that need my input.",\n    "accent": "#008b82",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  },\n  {\n    "name": "miso",\n    "role": "Team lead",\n    "color": "#ffad18",\n    "shape": 4,\n    "eyes": 3,\n    "frames": 1,\n    "extra": 3,\n    "instructions": "Break down requests, coordinate specialists and return one recap with links to their work.",\n    "accent": "#262436",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  },\n  {\n    "name": "fig",\n    "role": "Research",\n    "color": "#76cf33",\n    "shape": 14,\n    "eyes": 0,\n    "frames": 0,\n    "extra": 2,\n    "instructions": "Check primary sources, link each finding and flag uncertainty.",\n    "accent": "#372333",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  },\n  {\n    "name": "lulu",\n    "role": "Writing",\n    "color": "#43a5ff",\n    "shape": 3,\n    "eyes": 2,\n    "frames": 0,\n    "extra": 0,\n    "instructions": "Write in plain language. Leave messages as drafts for review.",\n    "accent": "#fddd37",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  },\n  {\n    "name": "pip",\n    "role": "QA",\n    "color": "#ff9131",\n    "shape": 12,\n    "eyes": 5,\n    "frames": 0,\n    "extra": 0,\n    "instructions": "Reproduce reported issues and include the steps and expected result.",\n    "accent": "#28be83",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  },\n  {\n    "name": "mochi",\n    "role": "Engineering",\n    "color": "#f65896",\n    "shape": 5,\n    "eyes": 1,\n    "frames": 3,\n    "extra": 0,\n    "instructions": "Work in an isolated branch and verify fixes with regression tests.",\n    "accent": "#ffbe18",\n    "ink": "auto",\n    "speed": 1,\n    "tracking": true,\n    "celebrate": true,\n    "tone": "Direct",\n    "tools": "",\n    "rules": "Ask before sending messages or publishing changes.",\n    "rim": "#211e2b",\n    "memory": "",\n    "checkin": "Off",\n    "at": "09:00"\n  }\n]\n';
 
 // rules.txt
-var rules_default = '{\n	"appearance": {\n		"neck": 0,\n		"neckColor": "#008b82",\n		"mark": "None",\n		"detail": "#e77862",\n		"tail": "Natural",\n		"crest": "Natural",\n		"rightEye": -1,\n		"brows": "Natural",\n		"mouth": "Natural",\n		"pattern": "Solid",\n		"coat": "#fff0c9",\n		"offsetX": 0,\n		"offsetY": 0,\n		"angle": 0,\n		"scale": 100\n	},\n	"extras": {\n		"temper": "Curious",\n		"sound": false,\n		"model": "",\n		"provider": "",\n		"partner": "",\n		"plan": false,\n		"review": false,\n		"signal": false,\n		"consult": false,\n		"locks": 0\n	},\n	"text": {\n		"name": 28,\n		"role": 36,\n		"instructions": 2000,\n		"tools": 300,\n		"rules": 1000,\n		"memory": 1000,\n		"model": 120,\n		"provider": 60,\n		"partner": 64,\n		"title": 32\n	},\n	"choices": {\n		"temper": ["Playful", "Calm", "Curious", "Sleepy", "Focused", "Mischievous"],\n		"crest": ["Natural", "Cat ears", "Round ears", "Horns", "Antlers", "None"],\n		"tail": ["Natural", "None", "Curl", "Brush"],\n		"mark": ["None", "Freckles", "Blush", "Stripes", "Stars"],\n		"ink": ["auto", "#192134", "#ffffff"],\n		"pattern": ["Solid", "Patches", "Speckles", "Tuxedo", "Stripes"],\n		"mouth": ["Natural", "Smile", "Grin", "Tiny", "Pout", "Surprised", "None"],\n		"brows": ["Natural", "Soft", "Raised", "Determined", "Curious"],\n		"neck": [0, 2, 11],\n		"checkin": ["Off", "Daily", "Weekdays", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],\n		"tone": ["Direct", "Friendly", "Detailed", "Formal"]\n	},\n	"numbers": {\n		"shape": [0, 23, 1],\n		"eyes": [0, 9, 1],\n		"rightEye": [-1, 9, 1],\n		"frames": [0, 6, 1],\n		"extra": [0, 11, 1],\n		"speed": [0.25, 2, 0.25],\n		"offsetX": [-28, 28, 1],\n		"offsetY": [-24, 24, 1],\n		"angle": [-35, 35, 1],\n		"scale": [70, 125, 1],\n		"locks": [0, 63, 1],\n		"count": [2, 6, 1],\n		"spread": [75, 110, 5]\n	},\n	"colors": ["neckColor", "coat", "detail", "rim", "accent", "color"],\n	"flags": ["tracking", "celebrate", "reverse", "sound", "favorite", "plan", "review", "signal", "consult"],\n	"look": [\n		"extra",\n		"shape",\n		"eyes",\n		"frames",\n		"color",\n		"rim",\n		"ink",\n		"accent",\n		"neck",\n		"neckColor",\n		"mark",\n		"detail",\n		"tail",\n		"crest"\n	]\n}\n';
+var rules_default = '{\n	"appearance": {\n		"neck": 0,\n		"audioGear": 0,\n		"audioColor": "#383549",\n		"charm": 0,\n		"charmColor": "#ff8066",\n		"finish": "Plush",\n		"neckColor": "#008b82",\n		"mark": "None",\n		"detail": "#e77862",\n		"tail": "Natural",\n		"crest": "Natural",\n		"rightEye": -1,\n		"brows": "Natural",\n		"mouth": "Natural",\n		"pattern": "Solid",\n		"coat": "#fff0c9",\n		"offsetX": 0,\n		"offsetY": 0,\n		"angle": 0,\n		"scale": 100\n	},\n	"extras": {\n		"temper": "Curious",\n		"sound": false,\n		"model": "",\n		"provider": "",\n		"partner": "",\n		"plan": false,\n		"review": false,\n		"signal": false,\n		"consult": false,\n		"locks": 0\n	},\n	"text": {\n		"name": 28,\n		"role": 36,\n		"instructions": 2000,\n		"tools": 300,\n		"rules": 1000,\n		"memory": 1000,\n		"model": 120,\n		"provider": 60,\n		"partner": 64,\n		"title": 32\n	},\n	"choices": {\n		"temper": ["Playful", "Calm", "Curious", "Sleepy", "Focused", "Mischievous"],\n		"crest": ["Natural", "Cat ears", "Round ears", "Horns", "Antlers", "None"],\n		"tail": ["Natural", "None", "Curl", "Brush"],\n		"mark": ["None", "Freckles", "Blush", "Stripes", "Stars"],\n		"ink": ["auto", "#192134", "#ffffff"],\n		"pattern": ["Solid", "Patches", "Speckles", "Tuxedo", "Stripes"],\n		"mouth": ["Natural", "Smile", "Grin", "Tiny", "Pout", "Surprised", "None"],\n		"brows": ["Natural", "Soft", "Raised", "Determined", "Curious"],\n		"neck": [0, 2, 11, 16, 17, 18, 19, 23],\n		"extra": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22],\n		"finish": ["Plush", "Knit", "Felt", "Metallic", "Translucent"],\n		"checkin": ["Off", "Daily", "Weekdays", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],\n		"tone": ["Direct", "Friendly", "Detailed", "Formal"]\n	},\n	"numbers": {\n		"shape": [0, 23, 1],\n		"eyes": [0, 9, 1],\n		"rightEye": [-1, 9, 1],\n		"frames": [0, 10, 1],\n		"audioGear": [0, 5, 1],\n		"charm": [0, 8, 1],\n		"speed": [0.25, 2, 0.25],\n		"offsetX": [-28, 28, 1],\n		"offsetY": [-24, 24, 1],\n		"angle": [-35, 35, 1],\n		"scale": [70, 125, 1],\n		"locks": [0, 63, 1],\n		"count": [2, 6, 1],\n		"spread": [75, 110, 5]\n	},\n	"colors": ["audioColor", "charmColor", "neckColor", "coat", "detail", "rim", "accent", "color"],\n	"flags": ["tracking", "celebrate", "reverse", "sound", "favorite", "plan", "review", "signal", "consult"],\n	"look": [\n		"extra",\n		"shape",\n		"eyes",\n		"frames",\n		"color",\n		"rim",\n		"ink",\n		"accent",\n		"neck",\n		"neckColor",\n		"mark",\n		"detail",\n		"tail",\n		"crest"\n	]\n}\n';
 
 // validation.ts
 var spec = JSON.parse(rules_default);
@@ -1010,9 +1010,9 @@ function summary(markdown) {
   const lines = markdown.replace(/```[\s\S]*?(```|$)/g, " ").split("\n").map(
     (l) => l.replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, "").replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim()
   ).filter(Boolean);
-  const first2 = lines[0] ?? "";
-  const sentence = /^(.{20,}?[.!?])\s/.exec(first2 + " ")?.[1] ?? first2;
-  const rest = first2.length > sentence.length ? first2.slice(sentence.length).trim() : lines[1] ?? "";
+  const first = lines[0] ?? "";
+  const sentence = /^(.{20,}?[.!?])\s/.exec(first + " ")?.[1] ?? first;
+  const rest = first.length > sentence.length ? first.slice(sentence.length).trim() : lines[1] ?? "";
   return { title: clip(sentence, 140), detail: clip(rest, 160) };
 }
 
@@ -1304,21 +1304,15 @@ import { ui as ui5 } from "swarm";
 
 // art.js
 var round2 = (x) => Math.round(x * 100) / 100;
-function paper(lines) {
-  return '<path d="M0 -31Q24 -44 58 -36V32Q28 25 0 36Z" fill="#e2d3b8"/><path d="M0 -31Q24 -44 56 -36V29Q28 21 0 35Z" fill="#fffaea"/>' + lines.map((w, j) => '<path d="M11 ' + (-19 + j * 12) + "l" + w + ' -3" fill="none" stroke="#998e82" stroke-width="3"/>').join("");
-}
-var first = paper([34, 28, 35, 19]);
-var second = paper([24, 35, 21, 33]);
 var book = {
-  period: 5.2,
-  duration: 0.9,
-  lift: 0.17,
-  spread: '<g transform="scale(-1 1)">' + second + "</g>" + second,
-  sheets: [
-    { key: "Next", svg: first, show: 3.48, hide: 5.2 },
-    { key: "First", svg: first, show: 0, hide: 4.68, start: 1.04 },
-    { key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 }
-  ]
+  y: 78,
+  period: 3.12,
+  start: 1.88,
+  duration: 0.86,
+  lift: 0.21,
+  pages: '<path d="M-54 -24Q-21 -37 0 -19Q21 -37 54 -24L56 10H-56Z" fill="#eac590"/><path d="M-53 -26Q-22 -42 0 -21Q22 -42 53 -26V4H-53Z" fill="#fff4d6"/>',
+  leaf: '<path d="M0 -21Q20 -39 52 -26Q56 -25 56 -20L54 12H0Z" fill="#fff9e9" stroke="#ecd6ae" stroke-width="1.6"/>',
+  cover: '<path d="M-61 -18Q-61 -24 -55 -23Q-22 -27 0 -14Q22 -27 55 -23Q61 -24 61 -18V24Q61 30 54 29Q25 25 0 37Q-25 25 -54 29Q-61 30 -61 24Z" fill="#303775"/><path d="M-60 -20Q-60 -25 -54 -25Q-28 -28 -4 -16V32Q-28 21 -55 24Q-60 25 -60 20Z" fill="#4768c5"/><path d="M60 -20Q60 -25 54 -25Q28 -28 4 -16V32Q28 21 55 24Q60 25 60 20Z" fill="#557bd7"/><path d="M-55 -20Q-29 -23 -11 -14M11 -14Q29 -23 55 -20M-55 19Q-29 16 -11 25M11 25Q29 16 55 19" fill="none" stroke="#a6bffa" stroke-width="2"/><path d="M-5 -15Q0 -12 5 -15V34Q0 37 -5 34Z" fill="#384d9b"/><path d="M-4 -7H4M-4 -3H4M-4 24H4" stroke="#ffd277" stroke-width="2.5"/><path d="M-10 27L-11 43L-16 38L-21 41L-19 24Z" fill="#f34f57"/><path d="M32 -13A12 12 0 1 0 41 4Q23 5 32 -13M40 -14L42 -9L47 -7L42 -5L40 0L38 -5L33 -7L38 -9ZM-29 -11L-26 -4L-19 -1L-26 2L-29 9L-32 2L-39 -1L-32 -4Z" fill="#ffda78"/>'
 };
 function faceLayout(p) {
   const i = p.shape;
@@ -1395,6 +1389,29 @@ var Scene = class {
     this.out.push(svg);
   }
 };
+function headOffset(p) {
+  const i = p.shape;
+  const scarf = p.neck === 11 || p.neck === 17 || p.neck === 23 || p.extra === 11;
+  if (i === 18 || p.crest === "Antlers") return scarf ? 13 : 26;
+  const high = [3, 5, 7, 8, 10, 12, 13, 14, 15, 20, 21, 22].includes(p.extra);
+  return (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && high ? 16 : 0) + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0);
+}
+function hatFit(p, top, w) {
+  const i = p.shape;
+  const frog = i === 14;
+  const fork = i === 18 || p.crest === "Antlers" || p.crest === "Horns";
+  const ears = p.crest === "Cat ears" || p.crest === "Round ears" || (p.crest === "Natural" || !p.crest) && [12, 13, 16, 17, 19, 22, 23].includes(i);
+  const narrow = [1, 7, 10, 11].includes(i);
+  const seat = -top + (frog ? 5 : i === 5 || i === 6 ? 10 : top * 0.22);
+  const width = w / 86 * (narrow ? 0.81 : frog ? 1.04 : fork ? 0.76 : ears ? 0.88 : 1);
+  return { seat, width, frog };
+}
+function accessorySize(p) {
+  if (!p.extra && !p.neck && !p.audioGear && !p.charm) return 310;
+  if (p.neck === 18 && p.angle) return p.scale > 100 || p.offsetY ? 520 : 440;
+  const edits = Number(!!(p.offsetX || p.offsetY)) + Number(!!p.angle) + Number(p.scale > 100);
+  return edits > 1 ? 454 : edits ? 390 : 310;
+}
 function portrait(p, mode, split, part = "") {
   const scene = new Scene();
   scene.split = !!split;
@@ -1409,9 +1426,15 @@ function portrait(p, mode, split, part = "") {
     0,
     part
   );
-  const bleed = p.offsetX || p.offsetY || p.angle || p.scale > 100;
-  const svg = (content, key3) => '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' + (bleed && (key3 === "collar" || key3 === "neck" || key3?.endsWith("Scarf") || key3?.endsWith("Band") || !split) ? "-40 -40 390 390" : "0 0 310 310") + '" stroke-linejoin="round" stroke-linecap="round">' + (scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") + content + "</svg>";
+  const size = accessorySize(p), inset = (310 - size) / 2;
+  const viewBox = [inset, inset, size, size].join(" ");
+  const style = ["Knit", "Felt", "Metallic", "Translucent"].includes(p.finish) ? p.finish : "Plush";
+  const svg = (content, key3) => '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="' + (/^(neck|collar)/.test(key3) || !split || split === "compose" ? viewBox : "0 0 310 310") + '"' + (/^(neck|collar)/.test(key3) && (style !== "Plush" || split === "compose") ? ' data-finish="' + style + '"' + (key3 === "neckBack" ? ' data-behind="1"' : "") : "") + ' stroke-linejoin="round" stroke-linecap="round">' + (scene.defs.length && content.includes("clip-path=") ? "<defs>" + scene.defs.join("") + "</defs>" : "") + content + "</svg>";
   const parts = Object.entries(scene.layers).filter(([, v]) => v.length);
+  if (!split && scene.layers.cue?.length && scene.layers.paws?.length) {
+    const index = parts.findIndex(([key3]) => key3 === "paws");
+    parts.push(...parts.splice(index, 1));
+  }
   return split ? parts.map(([key3, v]) => [key3, svg(v.join(""), key3), scene.pose]) : [["body", svg(parts.map(([, v]) => v.join("")).join(""))]];
 }
 function penguinArt(path2, oval2, tone) {
@@ -1420,11 +1443,11 @@ function penguinArt(path2, oval2, tone) {
     bib: "M0 -39C-20 -65 -60 -57 -64 -10C-70 49 -48 76 0 76C48 76 70 49 64 -10C60 -57 20 -65 0 -39Z",
     back(p, side, layer) {
       layer("body");
-      if (side === 1 && (!p.crest || p.crest === "Natural") && ![1, 3, 4, 5, 7, 8, 10].includes(p.extra)) {
+      if (side === 1 && (!p.crest || p.crest === "Natural") && ![1, 3, 4, 5, 7, 8, 10, 20, 21, 22].includes(p.extra)) {
         path2("M-15 -85C-17 -96 -7 -111 7 -111C17 -111 4 -102 4 -98C24 -111 34 -99 12 -88Z", p.color);
       }
       layer("fin" + side);
-      path2("M64 -9C90 -11 116 33 110 52C105 67 72 41 65 21Z", tone(p.color, -0.21));
+      path2("M64 -9C90 -11 116 33 110 52C105 67 72 41 65 21Q54 -6 64 -9Z", tone(p.color, -0.21));
       layer("foot" + side);
       oval2(37, 86, 23, 13, "#f68b23", 0.21);
       oval2(37, 84, 22, 12, "#ffb42f", 0.21);
@@ -1441,12 +1464,12 @@ function penguinArt(path2, oval2, tone) {
 }
 function painter() {
   const penguin = penguinArt(path2, oval2, tone);
-  const { sin, cos, PI, sqrt, max, min, abs, round, hypot, exp } = Math, tau = PI * 2;
+  const { sin, cos, PI, sqrt, max, min, abs, round, hypot } = Math, tau = PI * 2;
   const sat = (x) => min(1, max(0, x)), ease = (x) => sat(x) ** 2 * (3 - 2 * sat(x));
   const black = "#211d27", ivory = "#fffaf0";
   let stretch, trouble, excited, curious, surprise, relieved, confused;
-  let c, t, size, pose, turn, tilt, blink, sleep, wink, kick, play;
-  let lag = 0, gaze = 0;
+  let c, t, size, pose, turn, tilt, sleep, wink, kick, play;
+  let gaze = 0;
   function local(x, y, a, sx, sy, fn) {
     c.save();
     c.translate(x, y);
@@ -1596,6 +1619,7 @@ function painter() {
           });
         }
         if (p.crest === "Round ears") {
+          if (c.rig) c.layer("roundEar" + side);
           plush(63, -58, 29, 32, p.color);
           oval2(63, -58, 17, 18, "#ef956f");
         }
@@ -1710,7 +1734,7 @@ function painter() {
         if (c.rig) c.layer("paw" + side);
         const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
         local(51, 60, -0.37, 1, 1, () => {
-          oval2(0, 1, 20, 19, "#421a3029");
+          oval2(0, 3, 20, 19, "#421a3038");
           plush(0, 0, 19, 18, b);
           if (i === 12 || i === 19) oval2(0, 7, 17, 11, ivory);
           for (const j of [-1, 1]) path2("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
@@ -1804,13 +1828,14 @@ function painter() {
   function eye(p, s2) {
     const e = s2 === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes, ink = p.ink === "auto" ? p.shape === 16 || ![14, 15, 20, 22].includes(p.shape) && rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black : p.ink;
     const shine = ink === "#fffef8" || ink === "#ffffff" ? black : "white";
-    const joy = max(e === 7 ? 1 : pose[2], s2 === 1 ? wink : 0, excited, relieved);
-    const closed = ease((joy + sleep - 0.15) / 0.58);
+    const joy = e === 7 ? 1 - sleep : max(pose[2], s2 === 1 ? wink * (1 - sleep) : 0, excited, relieved);
+    const closed = ease(joy + sleep);
     if (closed > 0) {
       const curve = closed * closed * (sleep * 8 - joy * 13);
       c.save();
       c.globalAlpha *= ease(closed * 1.9);
-      path2("M-11 " + 2 * joy + " Q0 " + curve + " 11 " + 2 * joy, ink, 4 + 1.6 * joy);
+      const span = e === 4 ? 8 : 11;
+      path2("M" + -span + " " + 2 * joy + " Q0 " + curve + " " + span + " " + 2 * joy, ink, 4 + 1.6 * joy);
       c.restore();
     }
     if (closed === 1) return;
@@ -1858,95 +1883,438 @@ function painter() {
     const f = p.frames;
     if (!f) return;
     const ink = p.rim;
+    if (f === 9) {
+      path2("M56 12Q71 45 59 67", ink, 2.5);
+      for (let j = 0; j < 5; j++) oval2(63 + 2 * sin(j), 27 + j * 8, 2.3, 2.3, "#ffc658");
+      oval2(33, 0, 27, 27, "#baddff38");
+      c.shape('<circle cx="33" cy="0" r="27"', ink, 5);
+      path2("M14 -7Q17 -17 28 -20", "#ffffffaa", 3.5);
+      return;
+    }
+    if (f === 10) {
+      path2("M-80 -6H-66M66 -6H80", tone(ink, -0.3), 18);
+      const lens = "M-67 -13Q-67 -28 -48 -28H48Q67 -28 67 -13L64 10Q60 29 42 27L21 24Q13 23 8 15Q0 6 -8 15Q-13 23 -21 24L-42 27Q-60 29 -64 10Z";
+      path2(lens, "#83d7fb6e");
+      path2(lens, ink, 7);
+      path2("M-53 -15L-39 -18H-15M29 -18H47", "#ffffffab", 4);
+      path2("M-72 -12V0M72 -12V0", "#ffab42", 4);
+      return;
+    }
+    if (f === 7) path2("M-20 -19Q0 -23 20 -19", ink, 3);
     path2("M-9 -1Q0 -9 9 -1", ink, 5);
     for (let s2 of [-1, 1])
       local(0, 0, 0, s2, 1, () => {
         path2("M60 -7L76 -11", ink, 4);
-        const shape = f === 1 || f === 3 ? "M6 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0" : f === 4 ? "M6 -15Q26 -21 68 -27L61 -2C55 37 9 29 6 -15Z" : f === 5 ? "M6 0a24 32 0 1 0 48 0a24 32 0 1 0 -48 0" : "M8 -13Q8 -20 16 -20H55Q62 -20 61 -12L58 9Q57 19 48 19H20Q10 19 9 10Z";
-        path2(shape, f === 3 || f === 6 ? ink : "#ffffff16");
+        const shape = f === 7 ? "M7 -9Q8 -21 32 -21L54 -20Q68 -18 60 6Q54 32 30 25Q8 19 7 -9Z" : f === 8 ? "M33 -13C48 -37 83 -12 54 12L33 28L12 12C-16 -13 18 -37 33 -13Z" : f === 1 || f === 3 ? "M6 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0" : f === 4 ? "M6 -15Q26 -21 68 -27L61 -2C55 37 9 29 6 -15Z" : f === 5 ? "M6 0a24 32 0 1 0 48 0a24 32 0 1 0 -48 0" : "M8 -13Q8 -20 16 -20H55Q62 -20 61 -12L58 9Q57 19 48 19H20Q10 19 9 10Z";
+        path2(shape, f === 7 ? "#6a89b7ac" : f === 8 ? "#ff5d895a" : f === 3 || f === 6 ? ink : "#ffffff16");
         path2(shape, ink, f === 5 ? 4.5 : 5.6);
-        if (f === 3 || f === 6) path2("M23 -5L31 -13M31 -2L38 -9", "#ffffff41", 4);
+        if ([3, 6, 7, 8].includes(f)) path2("M23 -5L31 -13M31 -2L38 -9", "#ffffff41", 4);
       });
   }
-  function accessory(p, top, w, bottom) {
-    const a = p.extra, b = p.accent;
-    if (!a) return;
-    c.save();
-    const neck = a === 11 || a === 2, anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-    const drift = sin(t * 2.65 - 0.55) * 0.025 + kick * 0.08 * sin(t * 10 - 0.52) + (c.split ? 0 : 0.04 * excited * sin(7 * t - 0.3));
+  function accessory(p, top, w, bottom, slot = "hat") {
+    const a = slot === "audio" ? 1 : slot === "neck" || slot === "cape" ? p.neck : p.extra;
+    const b = slot === "audio" ? p.audioColor : slot === "charm" ? p.charmColor : slot === "neck" || slot === "cape" ? p.neckColor : p.accent;
+    if (slot === "hat" && !a) return;
+    const neck = slot === "neck" || slot === "cape" || slot === "hat" && (a === 11 || a === 2);
+    const anchor = neck ? bottom - 9 : slot === "audio" || a === 1 ? 0 : -top + 10;
     const factor = (p.scale ?? 100) / 100;
-    c.translate(p.offsetX || 0, anchor + (p.offsetY || 0) + 1.8 * sin(t * 2.65 - 0.42));
-    c.rotate((p.angle || 0) * PI / 180 + (neck ? -1 : 1) * drift);
+    c.save();
+    c.translate(p.offsetX || 0, anchor + (p.offsetY || 0));
+    c.rotate((p.angle || 0) * PI / 180);
     c.scale(factor, factor);
     c.translate(0, -anchor);
-    if (a === 1) {
-      const y = -2, rr = w + 6;
-      const crown = max(top + 6, 100);
-      path2("M" + -rr + " " + y + "C" + -rr + " " + -crown * 1.37 + " " + rr + " " + -crown * 1.37 + " " + rr + " " + y, b, 9);
+    function hinge(name, x, y) {
+      if (!c.rig) return;
+      const key3 = c.accessory + name;
+      c.layer(key3);
+      const [a2, b2, d, e, tx, ty] = c.getTransform();
+      (c.pose.bounds.attachments ??= {})[key3] = [tx + a2 * x + d * y - 155, ty + b2 * x + e * y - 155];
+    }
+    const edge = tone(b, -0.18), light = tone(b, 0.13), shade = "#20132c30";
+    const { seat, width, frog } = hatFit(p, top, w);
+    if (slot === "cape") {
+      local(0, bottom - 23, 0, w / 88, 1, () => {
+        hinge("Train", 0, -11);
+        path2("M-58 -27Q-85 -11 -92 23Q-99 38 -81 40Q-39 44 0 34Q39 44 81 40Q99 38 92 23Q85 -11 58 -27Z", edge);
+        for (const s2 of [-1, 1]) local(0, 0, 0, s2, 1, () => path2("M44 -15Q73 10 81 39Q73 40 61 39Z", b));
+      });
+    } else if (slot === "audio" && p.audioGear !== 1) {
+      const rr = p.audioGear === 4 ? w - 5 : w + 3;
+      if (p.audioGear !== 4) {
+        const h = top + 10;
+        const arc = "M" + -rr + " 1C" + -rr + " " + -h * 1.35 + " " + rr + " " + -h * 1.35 + " " + rr + " 1";
+        path2(arc, edge, 11);
+        path2(arc, light, 5);
+      }
       for (const s2 of [-1, 1])
-        local(s2 * rr, y, 0, s2, 1, () => {
-          box(0, 4, 26, 57, 12, b);
-          box(13, 4, 12, 38, 8, tone(b, -0.23));
-          box(-6, 4, 5, 39, 3, tone(b, 0.28));
+        local(s2 * rr, 0, 0, s2, 1, () => {
+          oval2(-9, 4, 15, p.audioGear === 4 ? 16 : 30, shade);
+          if (p.audioGear === 2) {
+            oval2(0, 0, 22, 29, b);
+            for (let j = 0; j < 10; j++) oval2(16 * cos(j * tau / 10), 21 * sin(j * tau / 10), 9, 10, b);
+            oval2(6, -1, 14, 21, light);
+          } else if (p.audioGear === 4) {
+            oval2(-4, -1, 13, 13, b);
+            box(0, 12, 11, 27, 5, b);
+            oval2(-2, -2, 5, 6, edge);
+            path2("M1 13V20", light, 2.5);
+          } else {
+            box(-6, 0, 24, 60, 12, "#262136");
+            box(7, 0, 26, 54, 12, b);
+            box(13, 0, 16, 40, 8, edge);
+            path2("M3 -18V17", light, 3);
+            if (p.audioGear === 5) path2("M16 -10L10 1H15L10 11", "#81fbe6", 3);
+            else oval2(13, 0, 5, 12, light);
+          }
+        });
+      if (p.audioGear === 5) {
+        path2("M" + rr + " 10Q" + rr + " 36 40 32", "#2c2739", 5);
+        box(38, 32, 22, 12, 6, "#262136");
+        oval2(32, 31, 2.5, 2.5, "#7dffcf");
+      }
+    } else if (slot === "charm") {
+      const hat = [3, 7, 8, 10, 12, 13, 14, 15, 20, 21, 22].includes(p.extra);
+      const x = hat ? -32 * width : -w * (p.shape === 11 || p.shape === 1 ? 0.26 : 0.47);
+      const y = hat ? seat - 2 : -top + (p.shape === 1 || p.shape === 11 ? 28 : 13);
+      const k = hat ? 0.73 : 0.9;
+      local(x, y, -0.12, k, k, () => {
+        if (p.charm === 7) hinge("Crystal", 0, 0);
+        if (p.charm === 8) hinge("Mint", 0, -4);
+        oval2(0, 5, 21, 9, shade);
+        if (p.charm === 1) {
+          path2("M-24 -13Q-14 -3 3 -15L18 -11Q26 12 3 13Q-21 14 -24 -13", b);
+          oval2(8, -16, 14, 14, light);
+          oval2(12, -18, 2.5, 3.5, black);
+          oval2(22, -12, 7, 4, "#ff8329");
+          hinge("Duck", -11, -7);
+          oval2(-8, -2, 11, 7, edge, 0.29);
+        } else if (p.charm === 2) {
+          for (const s2 of [-1, 1]) {
+            hinge("Wing" + s2, 0, 0);
+            local(0, 0, 0, s2, 1, () => {
+              path2("M1 1C3 -21 36 -30 25 -7Q22 0 14 1C36 17 4 27 1 1Z", b);
+              oval2(15, -8, 5, 3, "#fff6da", -0.64);
+              oval2(12, 10, 3, 3, light);
+            });
+          }
+          if (c.rig) c.layer(c.accessory + "Pin");
+          path2("M-6 -16L0 -7L6 -16", black, 2);
+          box(0, 1, 7, 23, 4, black);
+        } else if (p.charm === 3) {
+          box(0, 0, 23, 27, 10, "#ffe8c1");
+          oval2(-4, 4, 1.8, 3, black);
+          oval2(4, 4, 1.8, 3, black);
+          path2("M-23 -10Q-16 -32 0 -32Q16 -32 23 -10Q27 -1 17 -1H-17Q-27 -1 -23 -10", b);
+          for (const x2 of [-12, 0, 12]) oval2(x2, x2 ? -11 : -22, 4, 5, ivory);
+        } else if (p.charm === 4) {
+          path2("M-21 -8Q-25 -28 0 -20Q25 -28 21 -8Q18 6 4 16Q0 20 -4 16Q-18 6 -21 -8", b);
+          path2("M0 -20Q-15 -37 -18 -20L-8 -17L-10 -10L1 -15L10 -10L9 -17L19 -20Q16 -37 0 -20", "#419758");
+          for (const x2 of [-11, 0, 11]) oval2(x2, -6, 1.8, 3, ivory);
+          for (const x2 of [-5, 5]) oval2(x2, 4, 1.8, 3, ivory);
+        } else if (p.charm === 5) {
+          path2("M0 -20Q-15 -38 -25 -25Q-13 -14 0 -20", "#398b55");
+          for (const s2 of [-1, 1]) {
+            hinge("Cherry" + s2, 0, -20);
+            local(0, 0, 0, s2, 1, () => {
+              path2("M0 -20Q4 -7 13 3", "#437f4e", 3);
+              oval2(13, 5, 12, 12, b);
+              oval2(10, 0, 4, 3, "#fff0d8", -0.55);
+            });
+          }
+        } else if (p.charm === 6) {
+          for (const side of [-1, 1])
+            local(0, 0, 0, side, 1, () => {
+              path2("M0 -1Q2 -10 1 -17Q10 -14 13 -24Q18 -18 29 -22Q23 -12 28 -8Q16 -9 18 1Q7 -3 0 5Z", side === 1 ? "#13704b" : "#20945a");
+              path2("M2 -1L19 -15", "#7fc06e", 2.5);
+            });
+          for (const [x2, y2] of [
+            [-8, 4],
+            [7, 6],
+            [0, -6]
+          ]) {
+            oval2(x2, y2, 8, 8, b);
+            oval2(x2 - 2, y2 - 3, 2.5, 2.5, ivory);
+          }
+        } else if (p.charm === 7) {
+          for (let j = 0; j < 6; j++)
+            local(0, 0, j * tau / 6, 1, 1, () => {
+              path2("M0 0V-23M-7 -18L0 -12L7 -18", edge, 7);
+              path2("M0 0V-23M-7 -18L0 -12L7 -18", b, 4);
+            });
+          oval2(0, 0, 6, 6, ivory);
+        } else if (p.charm === 8) {
+          oval2(0, -3, 21, 21, "#e0bda4");
+          oval2(0, -5, 21, 21, ivory);
+          for (let j = 0; j < 6; j++) local(0, -5, j * tau / 6, 1, 1, () => path2("M0 0Q14 -3 8 -18Q3 -21 -3 -20Q10 -9 0 0", b));
+          oval2(-8, -16, 6, 3, "#ffffffa0", -0.5);
+        }
+      });
+    } else if (a === 1) {
+      const rr = w + 4, high = top + 10;
+      const arc = "M" + -rr + " 1C" + -rr + " " + -high * 1.35 + " " + rr + " " + -high * 1.35 + " " + rr + " 1";
+      path2(arc, edge, 12);
+      path2(arc, b, 8);
+      for (const s2 of [-1, 1])
+        local(s2 * rr, 0, 0, s2, 1, () => {
+          box(-5, 2, 24, 61, 12, tone(b, -0.32));
+          box(3, 1, 23, 55, 11, b);
+          oval2(12, 1, 8, 22, edge);
+          oval2(13, -1, 6, 18, light);
+          path2("M-8 -18Q-11 -12 -10 10", light, 2.8);
         });
     } else if (a === 2 || a === 6) {
-      local(a === 2 ? c.split ? 0 : turn * 18 : 42, a === 2 ? bottom - 9 : -top + 9, a === 2 ? 0 : 0.38, 1, 1, () => {
+      local(a === 2 ? 0 : w * 0.51, a === 2 ? bottom - 10 : -top + 14, a === 2 ? -0.04 : 0.42, 1, 1, () => {
         for (const s2 of [-1, 1])
           local(0, 0, 0, s2, 1, () => {
-            path2("M0 -6L34 -20Q45 -24 45 -12V13Q45 25 34 20L0 6Z", b);
-            path2("M6 0L30 -4L23 4Z", "#0002");
+            path2("M4 -4C27 -26 46 -29 44 -3Q49 34 8 8Z", shade);
+            path2("M2 -6C27 -27 45 -30 44 -8C45 14 43 29 19 14L2 6Z", b);
+            path2("M9 -1Q32 -10 30 -4Q27 -2 9 3Z", edge);
+            path2("M14 -10Q31 -22 36 -17", light, 3);
           });
-        plush(0, 0, 11, 11, b);
+        box(0, 0, 22, 25, 9, edge);
+        box(0, -2, 21, 22, 9, tone(b, 0.065));
       });
     } else if (a === 3) {
-      local(-12, -top + 7, -0.25 + 0.035 * sin(3 * t), 1, 1, () => {
-        box(0, -30, 8, 25, 4, b);
-        plush(0, -10, 68, 26, b);
-        box(0, 7, 101, 12, 6, tone(b, -0.23));
+      local(-8, seat - 6, -0.19, width, 1, () => {
+        path2("M-54 9 Q-2 -6 59 11", shade, 12);
+        path2("M-54 5 Q-2 -12 59 7", edge, 13);
+        path2("M-61 5C-93 5 -72 -36 -16 -39Q35 -44 65 -13Q83 6 59 6Q-2 -9 -61 5Z", b);
+        path2("M-53 -15Q-37 -30 -10 -31", light, 3);
+        hinge("Stem", -10, -36);
+        path2("M-10 -36Q-9 -45 -17 -48", b, 8);
       });
     } else if (a === 4) {
-      local(0, -top, 0.12 * sin(2 * t), 1, 1, () => {
-        plush(-16, -11, 23, 11, b, 0.57);
-        plush(17, -13, 25, 12, b, -0.67);
+      local(0, frog ? -59 : [5, 6].includes(p.shape) ? -53 : -top + 4, 0, 1, 1, () => {
+        hinge("Leaves", 0, 0);
+        oval2(0, 0, 10, 3, shade);
+        path2("M0 0Q-1 -8 4 -17", edge, 6);
+        path2("M1 -6Q-31 1 -40 -27Q-8 -34 1 -6", b);
+        path2("M1 -8Q-2 -37 36 -42Q36 -12 1 -8", light);
+        path2("M-22 -19Q-9 -16 0 -7Q8 -21 21 -29", edge, 2.6);
       });
     } else if (a === 5) {
-      c.shape('<ellipse cx="0" cy="' + (-top - 15) + '" rx="57" ry="13"', b, 5);
+      c.shape('<ellipse cx="0" cy="' + (-top - 15) + '" rx="57" ry="13"', b, 6);
+      local(39, -top - 24, 0.12, 1, 1, () => star(0, 0, 8, ivory));
     } else if (a === 7) {
-      local(0, -top + 12, 0.12, 1, 1, () => {
-        path2("M-61 7C-61 -56 61 -56 61 7Z", b);
-        box(23, 6, 116, 12, 6, tone(b, -0.15));
-        plush(0, -40, 8, 6, b);
+      local(0, seat, 0.075, width, 1, () => {
+        path2("M-68 12C-69 -62 63 -67 67 10Q-4 -6 -68 12Z", b);
+        path2("M5 -41Q37 -34 38 2 M4 -41Q-26 -36 -31 4", edge, 2);
+        oval2(4, -43, 8, 5, edge);
+        hinge("Visor", 14, 4);
+        path2("M-54 12Q24 -5 83 17Q61 31 16 19Q-21 11 -54 12", shade);
+        path2("M-62 11Q10 -15 74 5Q105 17 75 20Q53 22 19 15Q-16 8 -62 11", edge);
+        path2("M-62 10Q1 -19 75 3Q103 13 77 15Q57 16 22 10Q-15 4 -62 10", tone(b, 0.095));
+        path2("M-16 4Q11 1 50 8T84 9", b, 1.8);
       });
     } else if (a === 8) {
-      local(0, -top + 18, -0.13, 1, 1, () => {
-        path2("M-63 6Q-56 -48 0 -48Q56 -48 63 6", b);
-        plush(0, -52, 17, 17, b);
-        box(0, 4, 135, 25, 11, tone(b, -0.12));
-        for (let j = -5; j <= 5; j++) box(j * 11, 3, 3, 15, 1.5, tone(b, 0.17));
+      local(0, seat, -0.065, width, frog ? 0.87 : 1, () => {
+        path2("M-68 7C-66 -26 -40 -46 -5 -47C34 -49 63 -27 68 8Z", tone(b, 0.065));
+        for (const s2 of [-1, 1])
+          local(0, 0, 0, s2, 1, () => {
+            path2("M6 -43Q22 -36 26 -6M14 -42Q43 -34 50 -3", b, 3.2);
+            path2("M4 -42Q18 -35 22 -6M16 -39Q39 -29 46 -4", light, 1.6);
+          });
+        path2("M-66 15Q-2 -2 66 15", shade, 12);
+        path2("M-74 9Q-76 0 -67 -4Q-5 -27 66 -5Q76 -2 74 10Q73 23 61 21Q2 5 -61 22Q-74 25 -74 9Z", edge);
+        path2("M-74 7Q-76 -3 -65 -7Q-4 -28 65 -8Q75 -5 74 7Q73 20 62 17Q0 1 -62 19Q-74 22 -74 7Z", b);
+        let rib = "";
+        for (let j = -9; j <= 9; j++) {
+          const x = round(67 * sin(j * 0.148)), y = round(x * x * 223e-5) - 13;
+          rib += "M" + x + " " + y + "l" + round(x * 0.04) + " 18";
+        }
+        path2(rib, tone(b, 0.145), 3.6);
+        local(35, 1, 0.14, 1, 1, () => {
+          box(0, 1, 18, 21, 4, shade);
+          box(0, -1, 17, 20, 3, "#ffe7be");
+          path2("M0 5V0Q-6 1 -6 -5Q-1 -5 0 -1Q2 -7 6 -6Q6 0 1 0V5Z", edge);
+        });
+        hinge("Pom", -4, -40);
+        local(-4, -51, 0, 1, 1, () => {
+          path2(
+            "M-16 -5Q-16 -12 -9 -13Q-4 -20 3 -16Q12 -17 14 -9Q20 -3 16 4Q17 12 9 14Q4 20 -4 16Q-13 17 -14 9Q-20 4 -16 -5Z",
+            tone(b, 0.11)
+          );
+          path2("M-11 -5Q-9 -10 -5 -9M-2 -12Q2 -13 4 -10", tone(b, 0.23), 3);
+        });
       });
     } else if (a === 9) {
-      local(49, -top + 18, 0.24 * sin(t), 1, 1, () => {
-        for (let petal = 0; petal < 5; petal++) local(0, 0, petal * tau / 5, 1, 1, () => plush(0, -16, 12, 15, b));
-        plush(0, 0, 12, 12, "#ffbd28");
+      local(w * 0.55, -top + 20, 0, 1, 1, () => {
+        hinge("Flower", 0, 0);
+        for (let j = 0; j < 5; j++) local(0, 0, j * tau / 5, 1, 1, () => oval2(0, -16, 12, 15, b));
+        oval2(0, 2, 13, 12, shade);
+        oval2(0, 0, 11, 11, "#ffbd28");
+        oval2(-3, -4, 4, 2, "#ffe696", -0.5);
       });
     } else if (a === 10) {
-      local(-22, -top + 6, -0.22, 1, 1, () => {
-        path2("M-41 6L-50 -34L-21 -16L0 -46L21 -16L50 -34L41 6Z", b);
-        box(0, 4, 86, 8, 4, tone(b, -0.2));
-        star(0, -13, 8, ivory);
+      local(-16, -top + 10, -0.22, 1, 1, () => {
+        path2("M-41 9L-49 -31Q-50 -36 -45 -32L-20 -16L-3 -43Q0 -48 3 -43L21 -16L45 -32Q50 -36 49 -31L41 9Q0 -2 -41 9", b);
+        path2("M-40 8Q0 -3 40 8", edge, 8);
+        for (const s2 of [-1, 1]) oval2(48 * s2, -32, 6, 6, light);
+        oval2(0, -44, 6, 6, light);
+        star(0, -14, 10, ivory);
       });
-    } else if (a === 11) {
-      local(0, bottom - 10, 0, min(1, w / 84), 1, () => {
-        if (c.rig) c.layer(c.accessory + "Scarf");
-        local(34, 4, -0.33 + 0.09 * sin(3 * t), 1, 1, () => {
-          box(0, 15, 24, 49, 7, tone(b, -0.14));
-          box(0, 29, 24, 4, 2, ivory);
+    } else if (a === 12) {
+      local(0, seat, -0.055, width, 1, () => {
+        path2("M-58 0L-49 -33Q-48 -43 -30 -45Q0 -49 30 -45Q48 -43 49 -33L58 0Z", b);
+        path2("M-46 -34Q0 -26 46 -34", edge, 2.5);
+        path2("M-53 -11Q0 -22 53 -11", edge, 10);
+        box(-3, -23, 21, 14, 4, ivory);
+        path2("M-10 -20L-5 -26L-1 -22L2 -25L5 -20Z", b);
+        hinge("Brim", 0, -6);
+        path2("M-61 10Q0 -3 61 10", shade, 13);
+        path2("M-59 -8Q0 -23 59 -8L78 11Q85 25 66 21Q0 3 -66 21Q-85 25 -78 11Z", edge);
+        path2("M-59 -9Q0 -21 59 -9L78 9Q85 21 66 17Q0 0 -66 17Q-85 21 -78 9Z", b);
+        path2("M-71 10Q0 -8 71 10", light, 2.5);
+      });
+    } else if (a === 13) {
+      local(0, seat, -0.08, width, 1, () => {
+        path2("M-56 2L-44 -41C-39 -59 -12 -41 0 -44C21 -45 38 -59 44 -41L56 2Z", b);
+        path2("M-30 -38Q0 -27 30 -38", edge, 5);
+        path2("M-50 -11Q0 1 50 -11", "#653b37", 13);
+        hinge("Brim", 0, 1);
+        path2("M-58 7Q0 -8 58 7", shade, 14);
+        path2("M-91 -16C-63 1 -56 0 0 -2C56 0 63 1 91 -16C100 -20 86 22 58 17Q0 3 -58 17C-86 22 -100 -20 -91 -16", edge);
+        path2("M-91 -16Q-68 1 -47 -4Q0 -10 47 -4Q68 1 91 -16Q81 13 58 11Q0 -1 -58 11Q-81 13 -91 -16", b);
+        star(0, -6, 13, "#ffca54");
+        oval2(0, -6, 4, 4, "#df7a23");
+      });
+    } else if (a === 14) {
+      local(0, seat, -0.09, width, frog ? 0.82 : 1, () => {
+        path2("M-56 0Q-22 -91 21 -65L46 -44Q13 -52 53 0Z", b);
+        path2("M-47 -19Q0 -6 43 -19", edge, 11);
+        star(-10, -39, 10, "#ffda71");
+        star(16, -28, 5, ivory);
+        oval2(4, -53, 2.7, 2.7, ivory);
+        path2("M-55 9Q0 -8 55 9", shade, 13);
+        path2("M-71 5C-63 -15 66 -18 72 5Q77 19 48 15Q0 6 -48 15Q-78 20 -71 5", b);
+        path2("M-60 3Q-40 -4 -15 -4", light, 3);
+        hinge("Tassel", 42, -47);
+        path2("M42 -47L43 -37", "#faaa30", 3);
+        star(44, -32, 9, "#ffde62");
+      });
+    } else if (a === 15) {
+      local(0, seat, 0.06, width, 1, () => {
+        path2("M-64 7C-50 -60 52 -69 75 -13Q48 -29 59 5Z", b);
+        path2("M-18 -34Q-32 -9 -7 -14Q-22 -2 -28 -16Q-30 -29 -18 -34", "#ffe89e");
+        star(5, -30, 6, ivory);
+        star(29, -34, 4, ivory);
+        path2("M-58 11Q0 -2 58 11", shade, 14);
+        path2("M-59 6Q0 -6 59 6", "#ffe9db", 20);
+        hinge("SleepTip", 60, -29);
+        path2("M52 -30Q81 -28 83 4L68 6Q69 -13 50 -14", b);
+        oval2(76, 5, 13, 13, ivory);
+      });
+    } else if (a === 20) {
+      local(0, seat, -0.065, width, frog ? 0.85 : 1, () => {
+        path2("M-65 5C-54 -32 -12 -73 29 -62Q42 -59 47 -42L63 4Z", b);
+        path2("M-51 -14Q-31 -45 0 -53Q-27 -35 -38 -18Z", light);
+        path2("M13 -26Q19 -48 37 -51Q45 -18 55 -9L41 -13Q34 -38 13 -26", edge);
+        path2("M-59 15Q-5 -2 60 15", shade, 17);
+        path2("M-71 13Q-77 -4 -61 -9Q-5 -28 60 -10Q76 -6 71 12Q69 24 53 21Q0 8 -55 23Q-69 24 -71 13", "#e1ccbd");
+        path2(
+          "M-72 9Q-74 -6 -62 -9Q-57 -14 -46 -13Q-38 -18 -28 -16Q-18 -21 -8 -18Q0 -22 12 -18Q24 -20 33 -15Q45 -17 52 -12Q71 -13 72 3Q74 17 61 18Q55 22 44 17Q34 18 27 14Q16 16 9 12Q-1 15 -9 12Q-19 16 -29 14Q-39 19 -47 17Q-57 23 -64 19Q-71 18 -72 9",
+          ivory
+        );
+        hinge("Stocking", 35, -48);
+        path2("M18 -34Q20 -61 38 -59C71 -57 97 -19 101 17L84 23C79 0 52 -52 18 -34", b);
+        path2("M37 -36Q66 -31 84 18L93 16Q74 -28 37 -36", edge);
+        local(92, 21, 0, 1, 1, () => {
+          oval2(0, 3, 19, 18, shade);
+          path2(
+            "M-20 0Q-22 -9 -15 -13Q-11 -21 -3 -19Q5 -24 12 -17Q20 -16 19 -7Q25 0 19 7Q19 15 10 17Q5 23 -3 20Q-11 23 -15 15Q-23 12 -20 5Z",
+            ivory
+          );
+          path2("M-14 10Q-1 18 15 8Q5 24 -10 16Z", "#ecdcd1");
+        });
+      });
+    } else if (a === 21) {
+      local(0, seat, -0.05, width, frog ? 0.84 : 1, () => {
+        path2("M-61 7Q-53 -51 -8 -61Q44 -73 67 -34Q43 -45 40 -32L60 4Z", b);
+        path2("M-36 -28Q-26 -52 6 -55Q-16 -47 -24 -28Z", light);
+        path2("M10 -20Q17 -50 54 -40Q33 -38 38 -22Z", edge);
+        path2("M-58 11Q0 -4 58 11", shade, 16);
+        path2("M-64 15Q-69 4 -67 -13L-44 -5L-34 -27L-14 -12L2 -33L19 -12L38 -26L49 -4L65 -13L64 13Q0 -1 -64 15Z", "#d72943");
+        path2("M-61 9Q0 -5 61 8", "#ffb54a", 4);
+        for (const x of [-34, 2, 38]) oval2(x, x === 2 ? -32 : -26, 4.4, 4.4, "#ffd660");
+        hinge("ElfBell", 60, -39);
+        path2("M61 -39L65 -30", "#9a4821", 4);
+        oval2(66, -22, 12, 12, "#ffb620");
+        oval2(62, -26, 4, 3, "#fff2a0", -0.5);
+        path2("M55 -20L77 -23M66 -16L67 -11", "#a95620", 2.6);
+        oval2(66, -16, 3, 3, "#84411b");
+      });
+    } else if (a === 22) {
+      local(0, seat, -0.12, width, frog ? 0.86 : 1, () => {
+        path2("M-42 4L-51 -50Q-52 -58 -44 -59Q0 -66 44 -59Q52 -58 51 -50L42 4Z", b);
+        path2("M-40 -51L-36 -28", "#ffffff29", 7);
+        path2("M-47 -28Q0 -35 47 -28L44 -7Q0 -17 -44 -7Z", "#d32a42");
+        path2("M-63 10Q0 -7 63 10", shade, 12);
+        path2("M-66 3Q-2 -14 66 3", edge, 18);
+        path2("M-66 0Q-1 -17 66 0", b, 16);
+        path2("M-45 -56Q-23 -60 4 -58Q22 -59 26 -53Q23 -46 7 -48Q-2 -47 -2 -40Q-5 -31 -12 -39Q-16 -46 -25 -43Q-50 -37 -45 -56", ivory);
+      });
+    } else if (a === 23) {
+      local(0, bottom - 12, 0, min(1, w / 85), 1, () => {
+        hinge("Scarf", 35, -6);
+        local(35, -6, -0.32, 1, 1, () => {
+          box(0, 19, 30, 54, 6, edge);
+          for (const y of [7, 24]) path2("M-15 " + y + "l30 9v9l-30 -9Z", ivory);
+          for (let x = -10; x <= 10; x += 5) path2("M" + x + " 44v9", b, 4);
         });
         if (c.rig) c.layer(c.accessory + "Band");
-        const band = "M-55 -8Q0 10 55 -8";
-        path2(band, tone(b, -0.22), 22);
-        local(0, -4, 0, 1, 1, () => path2(band, b, 20));
-        for (let side of [-1, 1]) local(36 * side, -7, -0.21 * side, 1, 1, () => box(0, 0, 5, 20, 2, ivory));
+        path2("M-59 -6Q0 18 59 -6", shade, 27);
+        path2("M-59 -10Q0 14 59 -10", edge, 26);
+        path2("M-59 -14Q0 10 59 -14", b, 25);
+        for (let x = -54; x <= 54; x += 18) local(x, -2 - x * x * 345e-5, -7e-3 * x, 1, 1, () => path2("M-9 -12L0 -12L10 12H1Z", ivory));
+      });
+    } else if (a >= 16 && a <= 19) {
+      local(0, bottom - 14, 0, min(1, w / 85), 1, () => {
+        path2("M-52 -5Q0 16 52 -5", shade, 18);
+        if (a === 16) {
+          path2("M-60 -15Q0 4 60 -15Q46 12 7 29Q0 33 -7 29Q-46 12 -60 -15Z", b);
+          path2("M-51 -9Q0 9 51 -9", edge, 5);
+          for (const x of [-22, 0, 22]) star(x, x ? 6 : 15, 5, ivory);
+          path2("M49 -9Q60 -32 73 -21Q67 -11 57 -9Q78 -10 72 7Q54 5 49 -9", b);
+        } else if (a === 17) {
+          hinge("Scarf", -38, -4);
+          local(-38, -4, 0.4, 1, 1, () => {
+            box(0, 17, 32, 54, 8, edge);
+            path2("M-15 24H15M-15 34H15", light, 5);
+            for (let j = -12; j <= 12; j += 8) path2("M" + j + " 39v10", b, 6);
+          });
+          if (c.rig) c.layer(c.accessory + "Band");
+          path2("M-59 -7Q-5 21 58 -7", edge, 29);
+          path2("M-59 -17Q0 11 59 -17", b, 28);
+          path2("M-57 -23Q0 4 55 -23", light, 4);
+          local(-36, -10, 0.3, 1, 1, () => box(0, 0, 29, 41, 10, b));
+        } else if (a === 18) {
+          path2("M-59 -19Q0 4 59 -19L44 2Q24 16 0 -2Q-24 16 -44 2Z", b);
+          path2("M-54 -13Q0 9 54 -13", light, 4);
+          oval2(0, -2, 11, 11, "#ffbf36");
+          star(0, -3, 7, ivory);
+        } else {
+          path2("M-54 -9Q0 13 54 -9", edge, 14);
+          path2("M-54 -11Q0 9 54 -11", b, 11);
+          hinge("Bell", 0, -1);
+          oval2(0, 13, 16, 16, "#ffbf30");
+          oval2(-5, 6, 5, 3, "#ffedac", -0.45);
+          path2("M-15 14H15M0 19V28", "#995026", 3);
+          oval2(0, 19, 4, 4, "#995026");
+        }
+      });
+    } else if (a === 11) {
+      local(0, bottom - 11, 0, min(1, w / 84), 1, () => {
+        hinge("Scarf", 34, 0);
+        local(34, 0, -0.32, 1, 1, () => {
+          box(0, 19, 25, 50, 8, edge);
+          for (let x = -8; x <= 8; x += 8) path2("M" + x + " 41v6", edge, 6);
+          path2("M-11 32H11", ivory, 4);
+        });
+        if (c.rig) c.layer(c.accessory + "Band");
+        path2("M-56 -8Q0 14 56 -8", edge, 24);
+        path2("M-56 -13Q0 9 56 -13", b, 22);
+        path2("M-51 -17Q-7 0 49 -16", light, 3);
+        for (const s2 of [-1, 1]) local(s2 * 39, -7, -0.27 * s2, 1, 1, () => path2("M0 -10V10", ivory, 5));
       });
     }
     c.restore();
@@ -2029,15 +2397,19 @@ function painter() {
     const i = p.shape, [w, top, bottom] = dimensions(i);
     const neutral = part === "eyes" || part === "frames" || part === "extra";
     const q = neutral ? { ...p, color: "#ebecee" } : p;
-    const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (part !== "shape" && i !== 13 && [3, 5, 7, 8, 10].includes(p.extra) ? 16 : 0);
-    if (i === 18 || p.crest === "Antlers") {
-      c.scale(0.92, 0.92);
-      c.translate(0, p.neck === 11 || p.extra === 11 ? 13 : 26);
-    } else c.translate(0, shift + (i === 19 || i === 22 ? 9 : 0) - (p.neck === 11 || p.extra === 11 ? 13 : 0));
+    if (i === 18 || p.crest === "Antlers") c.scale(0.92, 0.92);
+    c.translate(0, headOffset(part === "shape" ? { ...p, extra: 0 } : p));
     if (part === "shape") {
       if (i >= 12) petBack(p);
       silhouette(i, p.color);
       return;
+    }
+    if (c.rig) c.pose.bounds = { w, top, bottom };
+    if (p.neck === 18 && (!neutral || part === "extra")) {
+      c.layer("neckBack");
+      c.accessory = "neckBack";
+      accessory(p, top, w, bottom, "cape");
+      c.layer("body");
     }
     if (!c.rig && i >= 12 && i !== 21) c.layer("material");
     if (!neutral && (!c.rig || !p.tail || p.tail === "Natural")) tail(p);
@@ -2045,7 +2417,6 @@ function painter() {
       flippers(q.color, false);
       c.layer(c.split ? "body" : "seal");
     }
-    if (c.rig) c.pose.bounds = { w, top, bottom };
     const natural = !p.crest || p.crest === "Natural";
     if (natural || p.crest === "Antlers" || [14, 15, 20, 21].includes(i)) petBack(q);
     if (c.rig) c.layer("crest");
@@ -2062,8 +2433,6 @@ function painter() {
         c.layer("bib");
         silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
       }
-      c.layer("paws");
-      paws(p);
       c.layer("face");
     }
     const { rise, distance, eyeY } = faceLayout(p);
@@ -2083,8 +2452,8 @@ function painter() {
         for (let s2 of [-1, 1]) {
           c.save();
           if (c.rig) c.layer("eye" + s2);
-          const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-          local(s2 * distance + gaze, eyeY, 0, fit * (1 - s2 * turn * 0.14), blink * fit, () => eye(q, s2));
+          const fit = ([2, 4, 6, 7, 8, 10].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
+          local(s2 * distance + gaze, eyeY, 0, fit * (1 - s2 * turn * 0.14), fit, () => eye(q, s2));
           c.restore();
         }
       }
@@ -2093,19 +2462,23 @@ function painter() {
     });
     c.layer(c.rig ? "neck" : "collar");
     c.accessory = "neck";
-    if (!neutral && p.neck) accessory({ ...p, extra: p.neck, accent: p.neckColor }, top, w, bottom);
+    if ((!neutral || part === "extra") && p.neck) accessory(p, top, w, bottom, "neck");
+    if ((!neutral || part === "extra") && p.audioGear) {
+      if (c.rig) c.layer("collarAudio");
+      c.accessory = "collarAudio";
+      accessory(p, top, w, bottom, "audio");
+    }
     if (c.rig) c.layer("collar");
     c.accessory = "collar";
-    if (!neutral || part === "extra") {
-      const parallax = c.split || [1, 5].includes(p.extra) ? 0 : turn * (p.extra === 11 ? 4 : 15);
-      local(
-        parallax + lag * 6,
-        (c.split ? 0 : tilt) * 8 + abs(lag) * 3,
-        (c.split ? 0 : turn) * 0.045 + lag * 0.105,
-        1,
-        1,
-        () => accessory(p, top, w, bottom)
-      );
+    if (!neutral || part === "extra") accessory(p, top, w, bottom);
+    if ((!neutral || part === "extra") && p.charm) {
+      if (c.rig) c.layer("collarCharm");
+      c.accessory = "collarCharm";
+      accessory(p, top, w, bottom, "charm");
+    }
+    if (!neutral) {
+      c.layer("paws");
+      paws(p);
     }
     if (i === 21 && !c.split) flippers(q.color, true);
   }
@@ -2180,21 +2553,16 @@ function painter() {
     const still = !!part, bob = still ? 0 : sin(t * 2.65), z = still ? 0 : sin(t * 1.56);
     turn = still ? 0 : gx * 0.46 + (p.temper === "Curious" || owl ? 0.38 : p.temper === "Focused" ? 0.04 : 0.18) * z + 0.36 * listen + research * 0.37 * sin(t * 4) + 0.16 * code * sin(7 * t);
     tilt = still ? 0 : gy * 0.48 + 0.11 * bob - 0.23 * listen + 0.35 * sleep + 0.19 * code - 0.26 * wait;
-    turn += reading * 0.31 * sin(4 * t) + testing * 0.28 * sin(2.6 * t) + curious * 0.35 + 0.21 * confused * sin(3 * t) + 0.14 * rest * sin(t * 0.87);
-    tilt += 0.43 * reading + 0.39 * testing + 0.21 * trouble - 0.34 * surprise - 0.25 * stretch;
+    turn += 0.85 * reading * (0.23 * sin(4 * t) - turn) + testing * 0.28 * sin(2.6 * t) + curious * 0.35 + 0.21 * confused * sin(3 * t) + 0.14 * rest * sin(t * 0.87);
+    tilt += 0.88 * (0.63 - tilt) * reading + 0.39 * testing + 0.21 * trouble - 0.34 * surprise - 0.25 * stretch;
     turn += think * (0.2 + 0.37 * glance + 0.09 * gx - turn * 0.92);
     tilt += think * (-0.15 - 0.42 * glance + 0.08 * gy - tilt * 0.92);
     const glanceAt = still ? 0 : rest * max(0, cos(t * 0.98 - 2.6)) ** 8;
     const sideLook = p.temper === "Mischievous" ? -1 : p.temper === "Focused" ? 0.12 : 0.68;
-    gaze = still ? 0 : 2.2 * gx + 3 * glanceAt * sideLook;
+    gaze = still ? 0 : 2.2 * gx * (1 - reading) + 3 * glanceAt * sideLook + 3 * reading * sin(4 * t + 0.4);
     turn += sideLook * glanceAt * 0.23;
     tilt += glanceAt * (p.temper === "Curious" ? -0.23 : p.temper === "Sleepy" ? 0.3 : 0.11);
-    lag = 0;
-    blink = still ? 1 : max(0.065, 1 - exp(-1 * (((t + 0.6) % 3.78 - 2.25) / 0.075) ** 2));
-    blink *= 1 - 0.87 * stretch;
-    if (!still && p.temper === "Curious") blink *= 1 - 0.9 * exp(-((t % 7.56 - 1.94) ** 2) / 4e-3);
-    if (!still && p.temper === "Sleepy") blink *= 1 - 0.72 * max(0, sin(t * 2)) ** 5;
-    const s2 = size / (still ? 278 : 310);
+    const s2 = size / (still && part !== "extra" ? 278 : 310);
     c.setTransform([s2, 0, 0, s2, size / 2, size / 2]);
     const bounce = 1 + 0.09 * stretch + 0.045 * excited * sin(10 * t) + 0.04 * surprise - 0.06 * relieved + 0.022 * bob + 0.055 * listen + 0.044 * done - 0.08 * sleep + 0.06 * kick * sin(t * 13) + 0.03 * code * sin(t * 13);
     const rot = (p.temper === "Curious" ? 0.15 : 0.055) * z + 0.14 * listen - 0.12 * done + think * (-0.04 - 0.13 * lean - 0.07 * z) + wait * 0.18 + confused * 0.29 * sin(t * 2) + curious * 0.21 + 0.06 * trouble * sin(6 * t) + kick * 0.13 * sin(10 * t);
@@ -2228,16 +2596,16 @@ function painter() {
     c.layer("cue");
     if (c.animated) c.scale(1 - 0.12 * max(research, code, wait, sleep), 1 - 0.12 * max(research, code, wait, sleep));
     if (reading > 5e-3)
-      local(0, 71 + 0.8 * sin(3 * t), 0.04 * sin(2 * t), reading, reading, () => {
-        c.cue();
-        box(0, 0, 129, 81, 10, "#4776d9");
+      local(0, book.y, 0, reading, reading, () => {
         const drawPage = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
-        drawPage(book.spread);
-        for (const sheet of book.sheets) {
-          if (!c.animated && sheet.show) continue;
-          c.cue(sheet.key);
-          drawPage(sheet.svg);
+        c.cue();
+        drawPage(book.pages);
+        if (c.animated) {
+          c.cue("Leaf");
+          drawPage(book.leaf);
+          c.cue("Cover");
         }
+        drawPage(book.cover);
       });
     if (testing > 5e-3)
       local(0, 77, 0, testing, testing, () => {
@@ -2339,7 +2707,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   const mul = (...v) => v.includes(0) ? 0 : reduce("mul", v);
   const sub = (x, y) => add(x, mul(-1, y));
   const min = (...v) => reduce("min", v), max = (...v) => reduce("max", v);
-  const sin = (v) => op("sin", v), cos = (v) => op("cos", v), exp = (v) => op("exp", v);
+  const sin = (v) => op("sin", v), cos = (v) => op("cos", v);
   const pow = (v, n) => op("pow", v, n), abs = (v) => op("abs", v), gt = (x, y) => op("gt", x, y);
   const sat = (v) => min(1, max(0, v));
   const ease = (v) => {
@@ -2387,7 +2755,6 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(0.36, listen),
     mul(0.37, research, wave2(4)),
     mul(0.16, code, wave2(7)),
-    mul(0.31, reading, wave2(4)),
     mul(0.28, testing, wave2(2.6)),
     mul(0.35, curious),
     mul(0.21, confused, wave2(3)),
@@ -2400,27 +2767,26 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(0.35, sleep),
     mul(0.19, code),
     mul(-0.26, wait),
-    mul(0.43, reading),
     mul(0.39, testing),
     mul(0.21, trouble),
     mul(-0.34, surprise),
     mul(-0.25, stretch)
   );
+  turn = mix(turn, mul(0.23, wave2(4)), mul(0.85, reading));
+  tilt = mix(tilt, 0.63, mul(0.88, reading));
   turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
   tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
   const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
   const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
-  const gaze = add(mul(2.2, gx), mul(3 * sideLook, glanceAt));
+  const gaze = add(mul(2.2, gx, sub(1, reading)), mul(3 * sideLook, glanceAt), mul(3, reading, wave2(4, 0.4)));
   turn = add(turn, mul(0.23 * sideLook, glanceAt));
   tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
   const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done));
   const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
-  let blink = mul(
-    max(0.065, sub(1, exp(mul(-1, pow(mul(sub(op("mod", add(t, 0.6), 3.78), 2.25), 1 / 0.075), 2))))),
-    sub(1, mul(0.87, stretch))
-  );
-  if (inquisitive) blink = mul(blink, sub(1, mul(0.9, exp(mul(-250, pow(sub(op("mod", t, 7.56), 1.94), 2))))));
-  if (sleepy) blink = mul(blink, sub(1, mul(0.72, pow(max(0, wave2(2)), 5))));
+  const phase = sub(op("mod", t, 3.78), 1.65);
+  const pulse = ease(min(mul(10, add(phase, 0.12)), mul(6.25, sub(0.18, phase))));
+  const settled = op("follow", ease(mul(4, sub(op("idle"), 1.15 * tempo))), 0, 18);
+  const blink = max(mul(pulse, settled), mul(0.83, stretch), sleepy ? mul(0.46, pow(max(0, wave2(2)), 5)) : 0);
   const cheer = max(done, excited, kick);
   const hop = i === 14 ? mul(sub(1, sleep), pow(max(0, wave2(3.25)), 6)) : 0;
   const bounce = add(
@@ -2466,27 +2832,42 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   const shrink = sub(1, mul(0.12, max(research, code, wait, sleep)));
   const tail = p.tail === "Brush" || p.tail === "Curl" || (!p.tail || p.tail === "Natural") && [12, 19, 22, 23].includes(i);
   const tall = i === 18 || p.crest === "Antlers";
-  const scarf = p.neck === 11 || p.extra === 11;
   const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
-  const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
-  const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
+  const ty = unit * headOffset(p);
   const { rise, distance, eyeY } = faceLayout(p);
   const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
   const behind = [], front = [], face = [], clothes = [];
+  const grip = activities ? sat(add(reading, testing, code)) : 0;
   const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
   const eyeInk = p.ink === "auto" ? i === 16 || ![14, 15, 20, 22].includes(i) && rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
   if (tail && !layers.includes("brush")) {
     const fluffy = p.tail === "Brush";
     const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
-    let x = 49, y = 42;
+    const step = 5.2 * unit / 310;
+    let x = (tx + 49 * unit) / 310, y = (ty + 42 * unit) / 310;
     for (let j = 0; j < 19; j++) {
       const k = j / 18, a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave2(3.5, -k * 1.7)));
-      x = add(x, mul(5.2, cos(a)));
-      y = add(y, mul(5.2, sin(a)));
+      x = add(x, mul(step, cos(a)));
+      y = add(y, mul(step, sin(a)));
       const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
       const color = k > 0.77 ? "#fffaf0" : p.color;
-      behind.push(vector("tail" + j, oval(0, 0, r, r, color), { x: add(tx, mul(unit, x)), y: add(ty, mul(unit, y)) }));
+      behind.push({ key: "tail" + j, svg: oval(0, 0, r, r, color), bind: { x: slot(x), y: slot(y) } });
     }
+  }
+  function hold(key3, rest2, side, x, y, angle, raised = 0) {
+    if (!activities && raised === 0) {
+      behind.push(image(key3, rest2));
+      return;
+    }
+    const depth = max(ease(grip), raised);
+    const tr = {
+      ...rest2,
+      x: mix(rest2.x ?? 0, add(tx - rest2.ox, mul(side * outer, add(x, mul(-13, reading)))), grip),
+      y: mix(rest2.y ?? 0, add(-rest2.oy, mul(outer, add(y, mul(5, testing)))), grip),
+      r: mix(rest2.r ?? 0, side * angle, grip)
+    };
+    behind.push(image(key3, { ...tr, alpha: gt(1, depth) }));
+    front.push(image(key3, { ...tr, alpha: depth }, key3 + "Front"));
   }
   for (const key3 of layers) {
     const s2 = key3.endsWith("-1") || key3 === "leftFlipper" ? -1 : 1;
@@ -2498,7 +2879,10 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     } else if (key3.startsWith("toe")) {
       const step = mul(cheer, wave2(i === 18 ? 8 : 5, s2 * 1.5));
       const offset = i === 14 ? mul(-0.21, hop) : mul(0.16, step);
-      behind.push(image(key3, { ...pivot(45 * s2, 65), r: mul(s2, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) }));
+      const tr = { ...pivot(45 * s2, 65), r: mul(s2, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) };
+      if (i === 18) hold(key3, tr, s2, 70, 79, 0.35);
+      else if (i === 14) hold(key3, { ...tr, scale: sub(1, mul(0.31, grip)) }, s2, 74, 74, 1.47);
+      else behind.push(image(key3, tr));
     } else if (key3.startsWith("paw")) {
       const ponder = s2 === (i === 19 || i === 16 ? -1 : 1) ? think : 0;
       const knead = i === 12 ? mul(rest, wave2(5), s2) : 0;
@@ -2506,15 +2890,19 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       const tuck = i === 17 ? max(think, sleep) : sleep;
       const beat = mul(cheer, wave2(i === 13 ? 9 : i === 16 ? 5 : 7, s2 * 1.3));
       const reach = add(mul(i === 17 ? 9 : 21, ponder), mul(11, cheer), mul(6, beat), mul(6, tuck), mul(3, listen), mul(4, knead));
+      const root = pivot(51 * s2, 60);
+      const freeX = mul(
+        s2 * unit,
+        add(mul(i === 17 ? -25 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave2(2.65, s2)))
+      );
+      const gripX = add(tx - root.ox, mul(s2 * outer, add(6, mul(68, grip), mul(-19, reading))));
+      const gripY = add(-root.oy, mul(outer, add(83, mul(6, testing), mul(2.5, code, wave2(10, s2)))));
       front.push(
         image(key3, {
-          ...pivot(51 * s2, 60),
-          x: mul(
-            s2 * unit,
-            add(mul(i === 17 ? -28 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave2(2.65, s2)))
-          ),
-          y: mul(-unit, reach),
-          r: mul(s2, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep)))
+          ...root,
+          x: mix(freeX, gripX, grip),
+          y: mix(mul(-unit, reach), gripY, grip),
+          r: mul(s2, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip)))
         })
       );
     } else if (key3.startsWith("ear") && (i === 16 || i === 17 || i === 23)) {
@@ -2523,17 +2911,30 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         add(mul(0.36, wave2(8, s2), pow(max(0, wave2(2, s2)), 6)), mul(0.26, cheer, wave2(9, s2)), mul(0.19 * s2, think))
       );
       behind.push(
-        image(key3, { ...pivot(51 * s2, -43), r: mul(s2, flick), y: mul(unit, add(mul(7, sleep), mul(-3, listen), mul(6, flick))) })
+        image(key3, {
+          ...pivot(51 * s2, -43),
+          r: mul(s2, flick),
+          sy: add(1, mul(0.13, listen), mul(0.08, surprise)),
+          y: mul(unit, add(mul(7, sleep), mul(-3, listen), mul(6, flick)))
+        })
       );
     } else if (key3.startsWith("fin")) {
       const flap = mul(add(0.075, mul(0.16, done)), wave2(3.3, s2 * 0.46));
       const lift2 = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
-      behind.push(image(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }));
+      hold(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }, s2, 84, 33, 1.06);
     } else if (key3.startsWith("foot")) {
       const step = mul(max(listen, done, excited, kick), wave2(6), s2);
       behind.push(image(key3, { ...pivot(s2 * 37, 85), y: mul(-4, unit, step), r: mul(-0.17 * s2, step) }));
     } else if (key3.startsWith("antler")) behind.push(image(key3, { ...pivot(s2 * 39, -52), r: mul(-0.1, turn) }));
-    else if (key3.startsWith("ear") || key3.startsWith("cat") || key3.startsWith("wing")) {
+    else if (key3.startsWith("roundEar")) {
+      behind.push(
+        image(key3, {
+          ...pivot(s2 * 63, -42),
+          sy: add(1, mul(0.13, listen), mul(0.075, surprise), mul(-0.14, sleep)),
+          r: mul(0.09 * s2, cheer, wave2(8, s2))
+        })
+      );
+    } else if (key3.startsWith("ear") || key3.startsWith("cat") || key3.startsWith("wing")) {
       const [x, y, angle, initial2] = key3.startsWith("cat") ? [58, -46, mul(0.13, wave2(3, s2)), 0.13 * Math.sin(s2)] : i === 18 ? [
         70,
         -40,
@@ -2575,7 +2976,13 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         ),
         0.09 * Math.sin(s2)
       ];
-      behind.push(image(key3, { ...pivot(s2 * x, y), r: mul(s2, sub(angle, initial2)) }));
+      const tr = {
+        ...pivot(s2 * x, y),
+        r: mul(s2, sub(angle, initial2), p.audioGear ? 0.58 : 1),
+        sy: key3.startsWith("wing") ? 1 : add(1, mul(0.11, listen), mul(0.065, surprise))
+      };
+      if (key3.startsWith("wing")) hold(key3, tr, s2, 83, 37, 0.76 - initial2);
+      else behind.push(image(key3, tr));
     } else if (key3.endsWith("Flipper")) {
       const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
       const a = mul(s2, mix(add(-0.3, mul(0.13, wave2(3, s2))), 1.17, reach));
@@ -2585,9 +2992,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         y: mul(unit, reach, add(2, mul(8, cos(a)))),
         r: sub(a, s2 * (-0.3 + 0.13 * Math.sin(s2)))
       };
-      const depth = ease(mul(reach, 1 / 0.56));
-      behind.push(image(key3, { ...tr, alpha: gt(1, depth) }));
-      front.push(image(key3, { ...tr, alpha: depth }, key3 + "Front"));
+      hold(key3, tr, s2, 79, 44, 0.72 - 0.13 * Math.sin(s2), ease(mul(reach, 1 / 0.56)));
     }
   }
   if (layers.includes("face")) face.push(image("face"));
@@ -2639,27 +3044,37 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       })
     );
     const e = s2 === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-    const joy = max(e === 7 ? 1 : done, s2 === 1 ? wink : 0, excited, relieved);
-    const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
+    const joy = e === 7 ? sub(1, sleep) : max(done, s2 === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
+    const closed = max(blink, ease(add(joy, sleep)));
     const ey = rise + eyeY;
     const origin = pivot(s2 * distance, ey);
     const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
-    const lens = [2, 4, 6].includes(Number(p.frames)) ? 0.72 : 1;
+    const lens = [2, 4, 6, 7, 8, 10].includes(Number(p.frames)) ? 0.72 : 1;
     const open = [];
     if (layers.includes("eye" + s2) && e !== 7) open.push(image("eye" + s2));
     if (layers.includes("pupil" + s2)) open.push(image("pupil" + s2, { x: mul(unit * lens * (i === 16 && e === 0 ? 2 : 4), turn) }));
     if (layers.includes("shine" + s2))
       open.push(image("shine" + s2, { ...pivot(s2 * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
     const lids = [];
-    if (open.length)
-      lids.push(
-        group2("open" + s2, { ...origin, sy: sub(1, mul(0.94, closed)), alpha: sub(1, ease(mul(sub(closed, 0.55), 1 / 0.45))) }, open)
-      );
+    const halfHeight = [16, 16, 26, 20, 9, 19, 16, 0, 13, 17][Number(e)] ?? 18;
+    const aperture = {
+      d: `M-24 0Q-24 -${halfHeight} 0 -${halfHeight}T24 0Q24 ${halfHeight} 0 ${halfHeight}T-24 0Z`,
+      size: 310,
+      y: slot(origin.oy),
+      x: slot(origin.ox),
+      scaleY: slot(mul(unit * lens, sub(1, mul(0.96, closed))))
+    };
+    for (const piece of open) {
+      if (piece.layer?.startsWith("shine")) piece.bind.opacity = slot(sub(1, ease(mul(2, closed))));
+      else piece.clip = aperture;
+    }
+    if (open.length) lids.push(group2("open" + s2, { alpha: sub(1, ease(mul(sub(closed, 0.62), 1 / 0.3))) }, open));
+    const lidWidth = e === 4 ? 0.72 : 1;
     const edge = slot(mul(2, joy));
     const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
     lids.unshift({
       key: "lid" + s2,
-      bind: bind({ x: origin.ox, y: origin.oy, scale: unit * lens, alpha: ease(mul(closed, 1.9)) }),
+      bind: bind({ x: origin.ox, y: origin.oy, sx: unit * lens * lidWidth, sy: unit * lens, alpha: ease(mul(sub(closed, 0.5), 2.7)) }),
       stroke: {
         d: "M-11 0Q0 0 11 0",
         size: 310,
@@ -2668,68 +3083,49 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         coordinates: [0, edge, 0, curve, 0, edge]
       }
     });
-    face.push(group2("look" + s2, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s2, turn))), sy: mul(blink, fit2) }, lids));
+    face.push(group2("look" + s2, { ...origin, x: mul(unit, gaze), sx: mul(fit2, sub(1, mul(0.14 * s2, turn))), sy: fit2 }, lids));
   }
-  if (layers.includes("outfit")) face.push(image("outfit"));
-  const { top, bottom, w } = bounds;
-  for (const key3 of ["neck", "collar"]) {
-    const a = Number(key3 === "neck" ? p.neck : p.extra);
-    if (!a) continue;
-    const neck = a === 11 || a === 2;
-    const anchor = neck ? bottom - 9 : a === 1 ? 0 : -top + 10;
-    const factor = Number(p.scale || 100) / 100;
-    const baseX = Number(p.offsetX || 0), baseY = anchor + Number(p.offsetY || 0) + 1.8 * Math.sin(-0.42);
-    const baseR = Number(p.angle || 0) * Math.PI / 180 + (neck ? -1 : 1) * 0.025 * Math.sin(-0.55);
-    const drift = add(mul(0.025, wave2(2.65, -0.55)), mul(0.08, kick, wave2(10, -0.52)), mul(0.04, excited, wave2(7, -0.3)));
-    const at = (x, y) => pivot(
-      baseX + factor * (x * Math.cos(baseR) - (y - anchor) * Math.sin(baseR)),
-      baseY + factor * (x * Math.sin(baseR) + (y - anchor) * Math.cos(baseR))
-    );
-    const bits = [];
-    if (a === 11) {
-      bits.push(image(key3 + "Scarf", { ...at(34 * Math.min(1, w / 84), bottom - 6), r: mul(0.09, wave2(3)) }));
-      bits.push(image(key3 + "Band"));
-    } else if (a === 3) bits.push(image(key3, { ...at(-12, -top + 7), r: mul(0.035, wave2(3)) }));
-    else if (a === 4) bits.push(image(key3, { ...at(0, -top), r: mul(0.12, wave2(2)) }));
-    else if (a === 9) bits.push(image(key3, { ...at(49, -top + 18), r: mul(0.24, wave2(1)) }));
-    else bits.push(image(key3));
-    const bow = a === 2 ? mul(18 * factor * unit, turn) : 0;
-    const item = group2(
-      "drift" + key3,
-      {
-        ...pivot(baseX, baseY),
-        r: mul(neck ? -1 : 1, sub(drift, 0.025 * Math.sin(-0.55))),
-        y: add(mul(unit * 1.8, sub(wave2(2.65, -0.42), Math.sin(-0.42))), mul(bow, Math.sin(baseR))),
-        x: mul(bow, Math.cos(baseR))
-      },
-      bits
-    );
-    clothes.push(
-      key3 === "neck" ? item : group2(
-        "attachment",
-        {
-          ...pivot(0, 0),
-          x: mul(unit, add(mul([1, 5].includes(a) ? 0 : a === 11 ? 4 : 15, turn), mul(lag, 6))),
-          y: mul(unit, add(mul(tilt, 8), mul(abs(lag), 3))),
-          r: add(mul(0.045, turn), mul(0.105, lag))
-        },
-        [item]
-      )
-    );
+  if (layers.includes("outfit")) face.push(image("outfit", { ...pivot(0, rise), y: mul(5 * unit, surprise), r: mul(0.036, surprise) }));
+  for (const key3 of layers) {
+    if (!/^(neck|collar)/.test(key3)) continue;
+    const root = bounds.attachments?.[key3];
+    if (!root) {
+      clothes.push(image(key3));
+      continue;
+    }
+    const [ox, oy] = root;
+    const flex = add(mul(-0.12, lag), mul(0.025, bob), mul(0.045, kick, wave2(10)));
+    let movement;
+    if (key3.endsWith("Train")) {
+      behind.unshift(image(key3, { ox, oy, r: mul(-1.25, flex), sx: add(1, mul(0.08, cheer)) }));
+      continue;
+    }
+    if (key3.includes("Wing"))
+      movement = { sx: sub(1, mul(0.62, sub(1, sleep), pow(max(0, wave2(8)), 2))), r: mul(key3.endsWith("-1") ? -1 : 1, flex) };
+    else if (key3.includes("Cherry")) movement = { r: add(mul(-2.2, flex), mul(0.09, wave2(3, key3.endsWith("-1") ? 0.4 : 0))) };
+    else if (key3.endsWith("Brim")) movement = { sy: add(1, mul(0.19, tilt), mul(0.055, lag)), r: mul(0.032, turn) };
+    else if (key3.endsWith("Bell") || key3.endsWith("Tassel") || key3.endsWith("SleepTip")) movement = { r: mul(-2.9, flex) };
+    else if (key3.endsWith("Scarf")) movement = { r: mul(-1.8, flex) };
+    else if (key3.endsWith("Visor")) movement = { r: mul(0.045, turn), sy: add(1, mul(0.27, tilt)) };
+    else if (key3.endsWith("Stocking")) movement = { r: add(mul(-2.7, flex), mul(0.045, wave2(2.65, -0.38))), sy: add(1, mul(0.055, bob)) };
+    else if (key3.endsWith("Mint") || key3.endsWith("Crystal")) movement = { r: mul(0.24, wave2(1.9)) };
+    else if (key3.endsWith("Pom")) movement = { r: mul(2.6, flex), sy: add(1, mul(0.04, bob), mul(0.09, kick, wave2(10))) };
+    else movement = { r: mul(2, flex) };
+    clothes.push(image(key3, { ox, oy, ...movement }));
   }
   const coat = [];
   if (bounds.bib) {
     const chest = [13, 14, 17, 21].includes(i);
-    const shift2 = min(1, max(-1, turn));
+    const shift = min(1, max(-1, turn));
     const puff = i === 14 ? mul(add(0.5, mul(0.5, wave2(3.25, -0.4))), sub(1, sleep)) : 0;
     coat.push({
       ...image("bib"),
       clip: {
         size: 310,
         d: bounds.bib,
-        x: slot(add(tx, mul(unit * (chest ? 6 : i === 15 ? 12 : 20), shift2))),
+        x: slot(add(tx, mul(unit * (chest ? 6 : i === 15 ? 12 : 20), shift))),
         y: slot(add(ty, mul(unit * (chest ? 4 : 12), min(1, max(-1, tilt))), mul(unit * -10, puff))),
-        scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift2, shift2))) : unit),
+        scaleX: slot(i === 15 || i === 23 ? mul(unit, sub(1, mul(0.14, shift, shift))) : unit),
         scaleY: slot(unit)
       }
     });
@@ -2755,22 +3151,18 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         },
         face
       ),
-      ...front,
       ...clothes
     ]
   );
-  const body = group2(
-    "bodyPose",
-    {
-      ox: tx,
-      x: mul(-10 * outer, think),
-      y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
-      r: rot,
-      sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
-      sy: mul(fit, bounce)
-    },
-    [...behind, head]
-  );
+  const bodyPose = {
+    ox: tx,
+    x: mul(-10 * outer, think),
+    y: mul(outer, add(lift, mul(think, sub(9, mul(5, light))))),
+    r: rot,
+    sx: mul(fit, add(2, mul(-1, bounce), mul(0.09, listen))),
+    sy: mul(fit, bounce)
+  };
+  const body = group2("bodyPose", bodyPose, [...behind, head]);
   const props = [body], overlay = [];
   if (activities) {
     const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done, trouble, confused))))), 0.06), 1 / 0.84));
@@ -2821,22 +3213,22 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         pieces
       )
     );
+    const held = (key3, y, amount, pieces) => props.push(group2(key3, { x: tx, y: mul(outer, add(lift, y)), scale: mul(outer, grip), alpha: ease(mul(1.5, amount)) }, pieces));
     const elapsed = op("mod", t, book.period);
-    const sheets = book.sheets.map(({ key: key3, svg, start: start2, show, hide }) => {
-      const alpha = mul(show ? gt(elapsed, show) : 1, gt(hide, elapsed));
-      if (start2 === void 0) return vector(key3, svg, { alpha });
-      const angle = mul(Math.PI, ease(mul(sub(elapsed, start2), 1 / book.duration)));
-      const lift2 = mul(book.lift, sin(angle));
-      const sec = pow(cos(lift2), -1);
-      const stretch2 = mul(sec, sin(lift2));
-      const turn2 = mul(-0.5, lift2);
-      return group2(key3, { sx: cos(angle), alpha }, [
-        group2("lift", { r: add(turn2, -Math.PI / 4), sx: add(sec, stretch2), sy: sub(sec, stretch2) }, [
-          vector("paper", svg, { r: add(turn2, Math.PI / 4) })
+    const angle = mul(Math.PI, ease(mul(sub(elapsed, book.start), 1 / book.duration)));
+    const curl = mul(book.lift, sin(angle));
+    const sec = pow(cos(curl), -1);
+    const shear = mul(sec, sin(curl));
+    const roll = mul(-0.5, curl);
+    held("reading", book.y, reading, [
+      vector("pages", book.pages),
+      group2("leaf", { sx: mul(-1, cos(angle)), alpha: ease(mul(6, sin(angle))) }, [
+        group2("lift", { r: add(roll, -Math.PI / 4), sx: add(sec, shear), sy: sub(sec, shear) }, [
+          vector("paper", book.leaf, { r: add(roll, Math.PI / 4) })
         ])
-      ]);
-    });
-    prop("reading", 0, 71, 0, reading, [vector("book", rect(0, 0, 129, 81, 10, "#4776d9") + book.spread), ...sheets], 5e-3);
+      ]),
+      vector("cover", book.cover)
+    ]);
     let board = rect(0, 0, 139, 54, 14, "#29293c"), computer = rect(0, 0, 145, 82, 13, "#302f41") + rect(0, 41, 166, 9, 5, "#68667e");
     const checks = [], lines = [];
     for (let j = 0; j < 4; j++) {
@@ -2873,8 +3265,8 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         );
       }
     }
-    prop("testing", 0, 77, 0, testing, [vector("board", board), ...checks], 5e-3);
-    prop("code", 0, 70, 0, code, [vector("computer", computer), ...lines]);
+    held("testing", 77, testing, [vector("board", board), ...checks]);
+    held("code", 70, code, [vector("computer", computer), ...lines]);
     prop("trouble", 92, add(-83, mul(4, wave2(2))), mul(0.08, wave2(5)), trouble, [
       vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0"))
     ]);
@@ -2899,6 +3291,20 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         }),
         vector("sleep", path("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3), { alpha: sub(1, question) })
       ]
+    );
+  }
+  if (front.length) {
+    props.push(
+      group2(
+        "hands",
+        {
+          ...bodyPose,
+          r: mul(rot, sub(1, grip)),
+          sx: mix(bodyPose.sx, 1, grip),
+          sy: mix(bodyPose.sy, 1, grip)
+        },
+        front
+      )
     );
   }
   return {
@@ -2978,7 +3384,7 @@ function material(svg) {
 
 // activity.ts
 function visualTeam(team2) {
-  const keys = "name shape color accent eyes extra frames ink rim neck neckColor detail mark crest tail temper speed celebrate tracking mouth brows rightEye pattern coat offsetX offsetY angle scale sound".split(
+  const keys = "name shape color accent eyes extra frames ink rim audioGear audioColor charm charmColor finish neck neckColor detail mark crest tail temper speed celebrate tracking mouth brows rightEye pattern coat offsetX offsetY angle scale sound".split(
     " "
   );
   return team2.profiles.map((p) => Object.fromEntries(keys.filter((key3) => Object.hasOwn(p, key3)).map((key3) => [key3, p[key3]])));
@@ -2991,7 +3397,7 @@ function due2(r, now) {
 }
 
 // artwork.txt
-var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "omujl2": "artwork/18-material.png",\n  "88v6b5": "artwork/18-face.png",\n  "suy578": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "xwezsk": "artwork/18-motion-toe-1.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "1ndonsi": "artwork/18-motion-toe1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "m0omj9": "artwork/18-motion-material.png",\n  "1pnsnt1": "artwork/18-motion-face.png",\n  "th51ul": "artwork/18-motion-eye-1.png",\n  "vm3wxo": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "15nuy5s": "artwork/19-material.png",\n  "7r4n7b": "artwork/19-paws.png",\n  "zsmfp1": "artwork/19-face.png",\n  "1ewh27w": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "1puykbz": "artwork/19-motion-brush.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "72qa4g": "artwork/19-motion-material.png",\n  "hvt7qg": "artwork/19-motion-bib.png",\n  "uim6ap": "artwork/19-motion-paw-1.png",\n  "16gt3jk": "artwork/19-motion-paw1.png",\n  "5d4s5l": "artwork/19-motion-face.png",\n  "112ta05": "artwork/19-motion-eye-1.png",\n  "in00vq": "artwork/19-motion-eye1.png",\n  "ncg6t": "artwork/20-material.png",\n  "xle54r": "artwork/20-face.png",\n  "ayrrqy": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "1354qgd": "artwork/20-motion-toe-1.png",\n  "40ucpm": "artwork/20-motion-wing-1.png",\n  "st0vvx": "artwork/20-motion-toe1.png",\n  "1xggwh": "artwork/20-motion-wing1.png",\n  "1bjcw7u": "artwork/20-motion-material.png",\n  "16svpdg": "artwork/20-motion-eye-1.png",\n  "1ylowy9": "artwork/20-motion-eye1.png",\n  "2i5lbi": "artwork/21-body.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "js0xgc": "artwork/21-material.png",\n  "rzcupc": "artwork/21-face.png",\n  "1kdqqfc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "8vap5t": "artwork/21-motion-toe-1.png",\n  "rckbtk": "artwork/21-motion-toe1.png",\n  "q5cbwy": "artwork/21-motion-material.png",\n  "178szn3": "artwork/21-motion-bib.png",\n  "1lmd7eo": "artwork/21-motion-face.png",\n  "okgra": "artwork/21-motion-eye-1.png",\n  "1fj09gh": "artwork/21-motion-eye1.png",\n  "115q6mm": "artwork/22-material.png",\n  "1wapha1": "artwork/22-paws.png",\n  "1xwwbo1": "artwork/22-face.png",\n  "r6qm1u": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "ududxf": "artwork/22-motion-body.png",\n  "bcqc3c": "artwork/22-motion-brush.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "1j96qr5": "artwork/22-motion-material.png",\n  "qhs0iu": "artwork/22-motion-paw-1.png",\n  "x7cjr3": "artwork/22-motion-paw1.png",\n  "1wwqgwd": "artwork/22-motion-face.png",\n  "1u0mrm9": "artwork/22-motion-eye-1.png",\n  "12dfvaw": "artwork/22-motion-eye1.png",\n  "1izcr59": "artwork/23-material.png",\n  "tpoc2h": "artwork/23-paws.png",\n  "ni5nte": "artwork/23-face.png",\n  "ngdiyc": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "fqkz1": "artwork/23-motion-body.png",\n  "1x7xj9y": "artwork/23-motion-brush.png",\n  "1x5ttvj": "artwork/23-motion-ear-1.png",\n  "1lvu2w6": "artwork/23-motion-ear1.png",\n  "16mz52": "artwork/23-motion-material.png",\n  "ios06p": "artwork/23-motion-bib.png",\n  "1tulo25": "artwork/23-motion-paw-1.png",\n  "w1yd3c": "artwork/23-motion-paw1.png",\n  "1nbyrcm": "artwork/23-motion-face.png",\n  "koa0qn": "artwork/23-motion-eye-1.png",\n  "1gwh3p8": "artwork/23-motion-eye1.png",\n  "g7jt5": "artwork/12-material.png",\n  "19b07q1": "artwork/12-paws.png",\n  "85jel3": "artwork/12-face.png",\n  "1uftbav": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "lln9ot": "artwork/12-motion-brush.png",\n  "1fqk88t": "artwork/12-motion-ear-1.png",\n  "40mv28": "artwork/12-motion-ear1.png",\n  "c8pri0": "artwork/12-motion-material.png",\n  "1jesm42": "artwork/12-motion-paw-1.png",\n  "x8oa4n": "artwork/12-motion-paw1.png",\n  "46nxtb": "artwork/12-motion-face.png",\n  "o3s2bq": "artwork/12-motion-eye-1.png",\n  "vc3xm2": "artwork/12-motion-eye1.png",\n  "2tfq3n": "artwork/14-material.png",\n  "doutkx": "artwork/14-face.png",\n  "12aeb3g": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "12j8atb": "artwork/14-motion-body.png",\n  "195rv06": "artwork/14-motion-toe-1.png",\n  "1ipgjqn": "artwork/14-motion-toe1.png",\n  "oqo3wq": "artwork/14-motion-material.png",\n  "h8uptz": "artwork/14-motion-bib.png",\n  "9tl15g": "artwork/14-motion-face.png",\n  "1bd5hjv": "artwork/14-motion-eye-1.png",\n  "a5yrj0": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "4pm78n": "artwork/13-material.png",\n  "qu8sg9": "artwork/13-paws.png",\n  "1rxcwwi": "artwork/13-face.png",\n  "1lnpzeo": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "1mm8gz3": "artwork/13-motion-ear-1.png",\n  "1nd4sk6": "artwork/13-motion-ear1.png",\n  "d382yy": "artwork/13-motion-material.png",\n  "14le4ym": "artwork/13-motion-bib.png",\n  "5orztk": "artwork/13-motion-paw-1.png",\n  "qqelqx": "artwork/13-motion-paw1.png",\n  "m7aswi": "artwork/13-motion-face.png",\n  "13twyi0": "artwork/13-motion-nose.png",\n  "1ukx5np": "artwork/13-motion-eye-1.png",\n  "19pve3i": "artwork/13-motion-eye1.png",\n  "10zzniq": "artwork/15-material.png",\n  "5l0efk": "artwork/15-face.png",\n  "73c1yc": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1qkabqz": "artwork/15-motion-body.png",\n  "1n73hwd": "artwork/15-motion-fin-1.png",\n  "nulcog": "artwork/15-motion-foot-1.png",\n  "19ejtpv": "artwork/15-motion-fin1.png",\n  "1lqyw09": "artwork/15-motion-foot1.png",\n  "mo0n9y": "artwork/15-motion-material.png",\n  "1h2paji": "artwork/15-motion-bib.png",\n  "5cm1bp": "artwork/15-motion-eye-1.png",\n  "2eom5u": "artwork/15-motion-eye1.png",\n  "ne5cds": "artwork/16-material.png",\n  "jn3gb9": "artwork/16-paws.png",\n  "14b14lc": "artwork/16-face.png",\n  "m1bj9k": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "1wwcgs6": "artwork/16-motion-ear-1.png",\n  "2xxo2f": "artwork/16-motion-ear1.png",\n  "15py1vc": "artwork/16-motion-material.png",\n  "1l1z33k": "artwork/16-motion-paw-1.png",\n  "e0uptx": "artwork/16-motion-paw1.png",\n  "1ndf46n": "artwork/16-motion-face.png",\n  "7hkxj9": "artwork/16-motion-eye-1.png",\n  "1godka5": "artwork/16-motion-pupil-1.png",\n  "1i4jcw8": "artwork/16-motion-eye1.png",\n  "b39ms2": "artwork/16-motion-pupil1.png",\n  "r12tcv": "artwork/17-material.png",\n  "1ra42cx": "artwork/17-paws.png",\n  "2cxhpm": "artwork/17-face.png",\n  "1bkykhc": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "1bcolaq": "artwork/17-motion-ear-1.png",\n  "hxhru9": "artwork/17-motion-ear1.png",\n  "72l7ve": "artwork/17-motion-material.png",\n  "g4ick8": "artwork/17-motion-bib.png",\n  "f2zq26": "artwork/17-motion-paw-1.png",\n  "5yyklz": "artwork/17-motion-paw1.png",\n  "7xkmfp": "artwork/17-motion-face.png",\n  "6tydoh": "artwork/17-motion-eye-1.png",\n  "1y1ox8u": "artwork/17-motion-eye1.png",\n  "13ynxlh": "artwork/Spring-material.png",\n  "j5zvah": "artwork/Spring-paws.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "1hgt8d1": "artwork/Spring-motion-ear-1.png",\n  "12swap0": "artwork/Spring-motion-ear1.png",\n  "1jfrn74": "artwork/Spring-motion-material.png",\n  "ck01s6": "artwork/Spring-motion-paw-1.png",\n  "1qiuorf": "artwork/Spring-motion-paw1.png",\n  "12j1bgb": "artwork/Summer-material.png",\n  "a2zrct": "artwork/Summer-face.png",\n  "1660lg0": "artwork/Summer-eyes.png",\n  "1xcfd6m": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "19ninmd": "artwork/Summer-motion-fin-1.png",\n  "1bzd1wj": "artwork/Summer-motion-foot-1.png",\n  "1t4eosz": "artwork/Summer-motion-fin1.png",\n  "1s3zpb2": "artwork/Summer-motion-foot1.png",\n  "oow9vu": "artwork/Summer-motion-material.png",\n  "tg1avc": "artwork/Summer-motion-bib.png",\n  "15z4567": "artwork/Summer-motion-eye-1.png",\n  "1m3udks": "artwork/Summer-motion-eye1.png",\n  "m5a9n": "artwork/Autumn-material.png",\n  "1notqwp": "artwork/Autumn-paws.png",\n  "4su4eu": "artwork/Autumn-face.png",\n  "1dlxzq0": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "bc6qa4": "artwork/Autumn-motion-brush.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "m8opzm": "artwork/Autumn-motion-material.png",\n  "1q72wt1": "artwork/Autumn-motion-bib.png",\n  "4x41m": "artwork/Autumn-motion-paw-1.png",\n  "1qi7w73": "artwork/Autumn-motion-paw1.png",\n  "1fkwns2": "artwork/Autumn-motion-face.png",\n  "839tvb": "artwork/Autumn-motion-eye-1.png",\n  "182piw0": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "kocru6": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "k7pw1a": "artwork/4-motion-collar.png",\n  "xztfpm": "artwork/4-motion-collarStem.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "tijuh2": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "bmgdab": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "egoxq9": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "1db4g0o": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "f823g4": "artwork/7-motion-collarLeaves.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1tezi72": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "172q5l7": "artwork/8-motion-collarFlower.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1mifue": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "i3nu2m": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "zqtzlp": "artwork/9-motion-collar.png",\n  "7z3ifp": "artwork/9-motion-collarVisor.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "13j49nw": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "omujl2": "artwork/18-material.png",\n  "88v6b5": "artwork/18-face.png",\n  "suy578": "artwork/18-eyes.png",\n  "16twsmi": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "xwezsk": "artwork/18-motion-toe-1.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "1ndonsi": "artwork/18-motion-toe1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "m0omj9": "artwork/18-motion-material.png",\n  "1pnsnt1": "artwork/18-motion-face.png",\n  "th51ul": "artwork/18-motion-eye-1.png",\n  "vm3wxo": "artwork/18-motion-eye1.png",\n  "1qubqrx": "artwork/18-motion-neckScarf.png",\n  "khi5mw": "artwork/18-motion-neckBand.png",\n  "15nuy5s": "artwork/19-material.png",\n  "zsmfp1": "artwork/19-face.png",\n  "1ewh27w": "artwork/19-eyes.png",\n  "81wtk7": "artwork/19-paws.png",\n  "tile19": "artwork/19-tile.png",\n  "1puykbz": "artwork/19-motion-brush.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "72qa4g": "artwork/19-motion-material.png",\n  "hvt7qg": "artwork/19-motion-bib.png",\n  "5d4s5l": "artwork/19-motion-face.png",\n  "112ta05": "artwork/19-motion-eye-1.png",\n  "in00vq": "artwork/19-motion-eye1.png",\n  "1lxo0j4": "artwork/19-motion-paw-1.png",\n  "bwp54d": "artwork/19-motion-paw1.png",\n  "ncg6t": "artwork/20-material.png",\n  "xle54r": "artwork/20-face.png",\n  "ayrrqy": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "1354qgd": "artwork/20-motion-toe-1.png",\n  "40ucpm": "artwork/20-motion-wing-1.png",\n  "st0vvx": "artwork/20-motion-toe1.png",\n  "1xggwh": "artwork/20-motion-wing1.png",\n  "1bjcw7u": "artwork/20-motion-material.png",\n  "16svpdg": "artwork/20-motion-eye-1.png",\n  "1ylowy9": "artwork/20-motion-eye1.png",\n  "2i5lbi": "artwork/21-body.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "js0xgc": "artwork/21-material.png",\n  "rzcupc": "artwork/21-face.png",\n  "1kdqqfc": "artwork/21-eyes.png",\n  "d5zzxh": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "8vap5t": "artwork/21-motion-toe-1.png",\n  "rckbtk": "artwork/21-motion-toe1.png",\n  "q5cbwy": "artwork/21-motion-material.png",\n  "178szn3": "artwork/21-motion-bib.png",\n  "1lmd7eo": "artwork/21-motion-face.png",\n  "okgra": "artwork/21-motion-eye-1.png",\n  "1fj09gh": "artwork/21-motion-eye1.png",\n  "rz0oku": "artwork/21-motion-collar.png",\n  "1aolbbc": "artwork/21-motion-collarPom.png",\n  "115q6mm": "artwork/22-material.png",\n  "1xwwbo1": "artwork/22-face.png",\n  "r6qm1u": "artwork/22-eyes.png",\n  "bhmna7": "artwork/22-paws.png",\n  "tile22": "artwork/22-tile.png",\n  "ududxf": "artwork/22-motion-body.png",\n  "bcqc3c": "artwork/22-motion-brush.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "1j96qr5": "artwork/22-motion-material.png",\n  "1wwqgwd": "artwork/22-motion-face.png",\n  "1u0mrm9": "artwork/22-motion-eye-1.png",\n  "12dfvaw": "artwork/22-motion-eye1.png",\n  "ta3hml": "artwork/22-motion-paw-1.png",\n  "16kcsaq": "artwork/22-motion-paw1.png",\n  "1izcr59": "artwork/23-material.png",\n  "ni5nte": "artwork/23-face.png",\n  "ngdiyc": "artwork/23-eyes.png",\n  "1o7nejb": "artwork/23-paws.png",\n  "tile23": "artwork/23-tile.png",\n  "fqkz1": "artwork/23-motion-body.png",\n  "1x7xj9y": "artwork/23-motion-brush.png",\n  "1x5ttvj": "artwork/23-motion-ear-1.png",\n  "1lvu2w6": "artwork/23-motion-ear1.png",\n  "16mz52": "artwork/23-motion-material.png",\n  "ios06p": "artwork/23-motion-bib.png",\n  "1nbyrcm": "artwork/23-motion-face.png",\n  "koa0qn": "artwork/23-motion-eye-1.png",\n  "1gwh3p8": "artwork/23-motion-eye1.png",\n  "123r2l8": "artwork/23-motion-paw-1.png",\n  "1s8bmdf": "artwork/23-motion-paw1.png",\n  "g7jt5": "artwork/12-material.png",\n  "85jel3": "artwork/12-face.png",\n  "1uftbav": "artwork/12-eyes.png",\n  "1p5im47": "artwork/12-paws.png",\n  "tile12": "artwork/12-tile.png",\n  "lln9ot": "artwork/12-motion-brush.png",\n  "1fqk88t": "artwork/12-motion-ear-1.png",\n  "40mv28": "artwork/12-motion-ear1.png",\n  "c8pri0": "artwork/12-motion-material.png",\n  "46nxtb": "artwork/12-motion-face.png",\n  "o3s2bq": "artwork/12-motion-eye-1.png",\n  "vc3xm2": "artwork/12-motion-eye1.png",\n  "1o5f4d3": "artwork/12-motion-paw-1.png",\n  "vsx4ya": "artwork/12-motion-paw1.png",\n  "2tfq3n": "artwork/14-material.png",\n  "doutkx": "artwork/14-face.png",\n  "12aeb3g": "artwork/14-eyes.png",\n  "11cxzeo": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "12j8atb": "artwork/14-motion-body.png",\n  "195rv06": "artwork/14-motion-toe-1.png",\n  "1ipgjqn": "artwork/14-motion-toe1.png",\n  "oqo3wq": "artwork/14-motion-material.png",\n  "h8uptz": "artwork/14-motion-bib.png",\n  "9tl15g": "artwork/14-motion-face.png",\n  "1bd5hjv": "artwork/14-motion-eye-1.png",\n  "a5yrj0": "artwork/14-motion-eye1.png",\n  "1dr5uhe": "artwork/14-motion-neck.png",\n  "4pm78n": "artwork/13-material.png",\n  "1rxcwwi": "artwork/13-face.png",\n  "1lnpzeo": "artwork/13-eyes.png",\n  "1t2e121": "artwork/13-paws.png",\n  "tile13": "artwork/13-tile.png",\n  "1mm8gz3": "artwork/13-motion-ear-1.png",\n  "1nd4sk6": "artwork/13-motion-ear1.png",\n  "d382yy": "artwork/13-motion-material.png",\n  "14le4ym": "artwork/13-motion-bib.png",\n  "m7aswi": "artwork/13-motion-face.png",\n  "13twyi0": "artwork/13-motion-nose.png",\n  "1ukx5np": "artwork/13-motion-eye-1.png",\n  "19pve3i": "artwork/13-motion-eye1.png",\n  "sv08ad": "artwork/13-motion-paw-1.png",\n  "63pch8": "artwork/13-motion-paw1.png",\n  "1equsvq": "artwork/15-material.png",\n  "5l0efk": "artwork/15-face.png",\n  "73c1yc": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1qkabqz": "artwork/15-motion-body.png",\n  "12kcgua": "artwork/15-motion-fin-1.png",\n  "nulcog": "artwork/15-motion-foot-1.png",\n  "1smyv36": "artwork/15-motion-fin1.png",\n  "1lqyw09": "artwork/15-motion-foot1.png",\n  "mo0n9y": "artwork/15-motion-material.png",\n  "1h2paji": "artwork/15-motion-bib.png",\n  "5cm1bp": "artwork/15-motion-eye-1.png",\n  "2eom5u": "artwork/15-motion-eye1.png",\n  "ne5cds": "artwork/16-material.png",\n  "14b14lc": "artwork/16-face.png",\n  "m1bj9k": "artwork/16-eyes.png",\n  "jj1n5d": "artwork/16-paws.png",\n  "tile16": "artwork/16-tile.png",\n  "1wwcgs6": "artwork/16-motion-ear-1.png",\n  "2xxo2f": "artwork/16-motion-ear1.png",\n  "15py1vc": "artwork/16-motion-material.png",\n  "1ndf46n": "artwork/16-motion-face.png",\n  "7hkxj9": "artwork/16-motion-eye-1.png",\n  "1godka5": "artwork/16-motion-pupil-1.png",\n  "1i4jcw8": "artwork/16-motion-eye1.png",\n  "b39ms2": "artwork/16-motion-pupil1.png",\n  "6h2mwt": "artwork/16-motion-paw-1.png",\n  "9hpvk8": "artwork/16-motion-paw1.png",\n  "r12tcv": "artwork/17-material.png",\n  "2cxhpm": "artwork/17-face.png",\n  "1bkykhc": "artwork/17-eyes.png",\n  "10qlkb2": "artwork/17-collar.png",\n  "anjv7l": "artwork/17-paws.png",\n  "tile17": "artwork/17-tile.png",\n  "1bcolaq": "artwork/17-motion-ear-1.png",\n  "hxhru9": "artwork/17-motion-ear1.png",\n  "72l7ve": "artwork/17-motion-material.png",\n  "g4ick8": "artwork/17-motion-bib.png",\n  "7xkmfp": "artwork/17-motion-face.png",\n  "6tydoh": "artwork/17-motion-eye-1.png",\n  "1y1ox8u": "artwork/17-motion-eye1.png",\n  "nulhnz": "artwork/17-motion-paw-1.png",\n  "rmj2ye": "artwork/17-motion-paw1.png",\n  "13ynxlh": "artwork/Spring-material.png",\n  "2koonz": "artwork/Spring-collar.png",\n  "1swfeqd": "artwork/Spring-paws.png",\n  "Spring": "artwork/Spring-tile.png",\n  "1hgt8d1": "artwork/Spring-motion-ear-1.png",\n  "12swap0": "artwork/Spring-motion-ear1.png",\n  "1jfrn74": "artwork/Spring-motion-material.png",\n  "vqizve": "artwork/Spring-motion-collarFlower.png",\n  "1ht3mmv": "artwork/Spring-motion-paw-1.png",\n  "1hkwndm": "artwork/Spring-motion-paw1.png",\n  "4d786f": "artwork/Summer-material.png",\n  "a2zrct": "artwork/Summer-face.png",\n  "1660lg0": "artwork/Summer-eyes.png",\n  "1xcfd6m": "artwork/Summer-outfit.png",\n  "150nwes": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "1mdb4qu": "artwork/Summer-motion-fin-1.png",\n  "1bzd1wj": "artwork/Summer-motion-foot-1.png",\n  "147oxnq": "artwork/Summer-motion-fin1.png",\n  "1s3zpb2": "artwork/Summer-motion-foot1.png",\n  "oow9vu": "artwork/Summer-motion-material.png",\n  "tg1avc": "artwork/Summer-motion-bib.png",\n  "15z4567": "artwork/Summer-motion-eye-1.png",\n  "1m3udks": "artwork/Summer-motion-eye1.png",\n  "1eax47v": "artwork/Summer-motion-collar.png",\n  "1y8p2xl": "artwork/Summer-motion-collarVisor.png",\n  "m5a9n": "artwork/Autumn-material.png",\n  "4su4eu": "artwork/Autumn-face.png",\n  "1dlxzq0": "artwork/Autumn-eyes.png",\n  "1l6an3q": "artwork/Autumn-collar.png",\n  "al6hv3": "artwork/Autumn-paws.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "bc6qa4": "artwork/Autumn-motion-brush.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "m8opzm": "artwork/Autumn-motion-material.png",\n  "1q72wt1": "artwork/Autumn-motion-bib.png",\n  "1fkwns2": "artwork/Autumn-motion-face.png",\n  "839tvb": "artwork/Autumn-motion-eye-1.png",\n  "182piw0": "artwork/Autumn-motion-eye1.png",\n  "h60okn": "artwork/Autumn-motion-neck.png",\n  "18cwcwm": "artwork/Autumn-motion-collar.png",\n  "16ntqce": "artwork/Autumn-motion-collarStem.png",\n  "q8v67n": "artwork/Autumn-motion-paw-1.png",\n  "1tyx5v6": "artwork/Autumn-motion-paw1.png",\n  "Winter": "artwork/Winter-tile.png",\n  "1m4dg8d": "artwork/Santa-material.png",\n  "1344gu8": "artwork/Santa-eyes.png",\n  "16qciql": "artwork/Santa-collar.png",\n  "Santa": "artwork/Santa-tile.png",\n  "igv3xw": "artwork/Santa-motion-fin-1.png",\n  "17moous": "artwork/Santa-motion-fin1.png",\n  "101ldvk": "artwork/Santa-motion-material.png",\n  "1qk9q3z": "artwork/Santa-motion-eye-1.png",\n  "325xzk": "artwork/Santa-motion-eye1.png",\n  "1af38jd": "artwork/Santa-motion-collar.png",\n  "1xtwz11": "artwork/Santa-motion-collarStocking.png",\n  "106y564": "artwork/Santa-motion-collarCharm.png",\n  "8g9va3": "artwork/Elf-material.png",\n  "vwt2hy": "artwork/Elf-face.png",\n  "6gfe1g": "artwork/Elf-eyes.png",\n  "bx9n8e": "artwork/Elf-collar.png",\n  "Elf": "artwork/Elf-tile.png",\n  "1hncelw": "artwork/Elf-motion-toe-1.png",\n  "1f6c8z": "artwork/Elf-motion-antler-1.png",\n  "15q8gww": "artwork/Elf-motion-ear-1.png",\n  "xqed10": "artwork/Elf-motion-toe1.png",\n  "j3ckj6": "artwork/Elf-motion-antler1.png",\n  "10csyf": "artwork/Elf-motion-ear1.png",\n  "3ohiry": "artwork/Elf-motion-material.png",\n  "w1ebhu": "artwork/Elf-motion-face.png",\n  "lehvyr": "artwork/Elf-motion-eye-1.png",\n  "15tkqlq": "artwork/Elf-motion-eye1.png",\n  "1plqztn": "artwork/Elf-motion-neck.png",\n  "8rxnw1": "artwork/Elf-motion-neckBell.png",\n  "1ejsbm4": "artwork/Elf-motion-collar.png",\n  "tw1hlu": "artwork/Elf-motion-collarElfBell.png",\n  "1sfd8k8": "artwork/Frost-material.png",\n  "f1d3j4": "artwork/Frost-face.png",\n  "wf95w0": "artwork/Frost-eyes.png",\n  "lcq799": "artwork/Frost-collar.png",\n  "j4j5n5": "artwork/Frost-paws.png",\n  "Frost": "artwork/Frost-tile.png",\n  "ae23sc": "artwork/Frost-motion-ear-1.png",\n  "116hsu9": "artwork/Frost-motion-ear1.png",\n  "1ib81mb": "artwork/Frost-motion-material.png",\n  "1vyd421": "artwork/Frost-motion-bib.png",\n  "1uqx9mw": "artwork/Frost-motion-face.png",\n  "17lrfjz": "artwork/Frost-motion-eye-1.png",\n  "562kzs": "artwork/Frost-motion-eye1.png",\n  "i2azwu": "artwork/Frost-motion-neckScarf.png",\n  "1vsy7um": "artwork/Frost-motion-neckBand.png",\n  "cqiyhw": "artwork/Frost-motion-collar.png",\n  "10icmn1": "artwork/Frost-motion-collarCharmCrystal.png",\n  "sdsmuv": "artwork/Frost-motion-paw-1.png",\n  "et6kly": "artwork/Frost-motion-paw1.png",\n  "9ove3b": "artwork/Mint-material.png",\n  "1rrka4c": "artwork/Mint-face.png",\n  "11oveoc": "artwork/Mint-eyes.png",\n  "1lic6xt": "artwork/Mint-collar.png",\n  "o26ubz": "artwork/Mint-paws.png",\n  "Mint": "artwork/Mint-tile.png",\n  "99u5f9": "artwork/Mint-motion-brush.png",\n  "utqvue": "artwork/Mint-motion-ear-1.png",\n  "ljfscn": "artwork/Mint-motion-ear1.png",\n  "3nqeqt": "artwork/Mint-motion-material.png",\n  "1nv4vhp": "artwork/Mint-motion-bib.png",\n  "op7df4": "artwork/Mint-motion-face.png",\n  "7mzyjr": "artwork/Mint-motion-eye-1.png",\n  "16qepyg": "artwork/Mint-motion-eye1.png",\n  "lo6owy": "artwork/Mint-motion-neckScarf.png",\n  "8hzbpk": "artwork/Mint-motion-neckBand.png",\n  "1lu8utk": "artwork/Mint-motion-collarAudio.png",\n  "u1tuwx": "artwork/Mint-motion-collarCharmMint.png",\n  "11pbjy1": "artwork/Mint-motion-paw-1.png",\n  "1d2swhc": "artwork/Mint-motion-paw1.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
 
 // avatar.tsx
 import { jsx, jsxs } from "swarm/jsx-runtime";
@@ -3003,6 +3409,9 @@ function layerKey(part, svg) {
   let hash2 = 2166136261;
   for (let i = 0; i < value.length; i++) hash2 = Math.imul(hash2 ^ value.charCodeAt(i), 16777619);
   return (hash2 >>> 0).toString(36);
+}
+function textured(layer) {
+  return layer === "material" || layer === "bib" || layer?.startsWith("paw") || !!layer && /^(neck|collar)/.test(layer);
 }
 var marks = /* @__PURE__ */ new Map();
 var cache = /* @__PURE__ */ new Map();
@@ -3024,7 +3433,7 @@ function picture(p, mode, split, part = "") {
   return layers;
 }
 function layersOf(p) {
-  const layers = picture(p, 0, true).map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))]);
+  const layers = picture(p, 0, "compose").map(([part, src]) => [part, atob(src.slice(src.indexOf(",") + 1))]);
   return [...layers.filter(([part]) => part === "material"), ...layers.filter(([part]) => part !== "material")].map(([, svg]) => svg);
 }
 var tiles = new Map(JSON.parse(presets_default).map((p) => [p.shape, p]));
@@ -3040,14 +3449,14 @@ function mark(p, mode = 0) {
   let value = marks.get(src);
   if (!value) {
     const svg = atob(src.split(",")[1]);
-    value = svg.includes('viewBox="0 0 310 310"') ? "data:image/svg+xml;base64," + btoa(svg.replace('viewBox="0 0 310 310"', 'viewBox="18 18 274 274"')) : src;
+    value = ![8, 14, 15].includes(Number(p.extra)) && svg.includes('viewBox="0 0 310 310"') ? "data:image/svg+xml;base64," + btoa(svg.replace('viewBox="0 0 310 310"', 'viewBox="18 18 274 274"')) : src;
     if (marks.size >= 64) marks.delete(marks.keys().next().value);
     marks.set(src, value);
   }
   return value;
 }
 function thumbnail(p, large = false, preset = "", part = "", size) {
-  const customFit = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+  const customFit = accessorySize(p) > 310;
   const style = size ?? {
     width: "100%",
     height: large ? 140 : 110,
@@ -3056,15 +3465,19 @@ function thumbnail(p, large = false, preset = "", part = "", size) {
       { maxWidth: 520, style: { height: large ? 76 : 58 } }
     ]
   };
-  if (part) return /* @__PURE__ */ jsx(ui5.image, { src: picture(p, 0, false, part)[0][1], alt: "", style });
+  if (part) {
+    const svg = picture(p, 0, false, part)[0][1];
+    const shaded = part === "extra" && enhancedUI;
+    return /* @__PURE__ */ jsx(ui5.image, { src: shaded ? material(svg) : svg, preview: shaded ? svg : void 0, alt: "", style });
+  }
   if (preset && enhancedUI) return /* @__PURE__ */ jsx(ui5.image, { src: images[preset], preview: mark(p), alt: "", style });
   if (!enhancedUI || customFit) return /* @__PURE__ */ jsx(ui5.image, { src: mark(p), alt: "", style });
   return /* @__PURE__ */ jsx(ui5.box, { style: { ...style, position: "relative" }, children: picture(p, 0, true).map(([part2, svg, , asset]) => /* @__PURE__ */ jsx(
     ui5.image,
     {
-      src: asset || (part2 === "material" ? material(svg) : svg),
+      src: asset || (textured(part2) ? material(svg) : svg),
       alt: "",
-      preview: asset || part2 === "material" ? svg : void 0,
+      preview: asset || textured(part2) ? svg : void 0,
       style: { position: "absolute", top: 0, left: 0, width: "100%", height: "100%", transform: "scale(1.2)" }
     },
     part2
@@ -3117,14 +3530,13 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
   const pace = Number(p.speed || 1) * speed;
   const reach = temper === "Playful" ? 10 : 4;
   const delay = size >= 245 ? 0 : seed % 470;
-  const open = { transform: "scaleY(1)" }, closed = { transform: "scaleY(.065)" };
+  const open = { transform: "scaleY(1)" }, closed = { transform: "scaleY(.19)" };
   const blink = {
     keyframes: {
       from: open,
       "20%": open,
       "21.83%": closed,
       "23.5%": open,
-      ...curious ? { "25.66%": { transform: "scaleY(.1)" }, "27%": open } : {},
       "70%": open,
       "71.83%": closed,
       "73.5%": open,
@@ -3154,10 +3566,9 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
         animation: mode === 3 ? sway("rotate(0deg)", "rotate(" + -side * 23 + "deg)", 370 / pace) : wave(3 * pace, (t) => "rotate(" + deg(0.13 * side * (Math.sin(t + side) - Math.sin(side))) + ")", delay)
       };
     }
-    if (layer === "eyes" && ![3, 7, 11, 14].includes(mode)) {
+    if (layer === "eyes" && p.eyes !== 7 && p.rightEye !== 7 && ![3, 7, 11, 14].includes(mode)) {
       return { transformOrigin: "50% " + (pose?.eyeLine ?? 50) + "%", animation: blink };
     }
-    if (layer === "outfit") return { animation: sway("rotate(1deg)", "rotate(-1deg)", 1230 / pace) };
     return {};
   }
   const frame = { width: size, height: size, media };
@@ -3167,22 +3578,22 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
   const deg = (v) => Number((v * 180 / Math.PI).toFixed(2)) + "deg";
   const transform = pose ? `translate(${px(pose.x)},${px(pose.y)}) rotate(${deg(pose.angle)}) scale(${pose.sx.toFixed(3)},${pose.sy.toFixed(3)})` : void 0;
   function layerView([layer, src, , source], front = false) {
-    const eyes = layer === "eyes", face = eyes || layer === "face" || layer === "outfit", collar = layer === "collar";
+    const eyes = layer === "eyes", face = eyes || layer === "face" || layer === "outfit", collar = /^(neck|collar)/.test(layer);
     const arm = layer.endsWith("Flipper") ? layer === "leftFlipper" ? -1 : 1 : 0;
-    const follow2 = motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face ? 0.027 : collar ? 0.012 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
+    const follow2 = motion && p.tracking && enhancedUI && mode !== 7 ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
     const asset = enhancedUI && source;
-    const shaded = layer === "material" && size >= 54 && enhancedUI;
-    const expanded = collar && !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+    const shaded = textured(layer) && size >= 54 && enhancedUI;
+    const expanded = collar && accessorySize(p) > 310;
     const image = /* @__PURE__ */ jsx(
       ui5.image,
       {
         alt: layer === "body" || layer === "material" ? p.name : p.name + " " + layer,
         src: asset || (shaded ? material(src) : src),
         preview: asset || shaded ? src : void 0,
-        style: { ...fill, ...expanded ? { transform: "scale(1.258065)" } : {}, ...animation(layer) }
+        style: { ...fill, ...expanded ? { transform: "scale(" + accessorySize(p) / 310 + ")" } : {}, ...animation(layer) }
       }
     );
-    if (!pose || !face && !collar && !arm)
+    if (!pose || !face && !arm)
       return /* @__PURE__ */ jsx(ui5.box, { style: fill, children: image }, layer);
     const { turn, tilt } = pose;
     let gaze;
@@ -3220,7 +3631,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       }
     }
     const liftArm = arm && mode === 3;
-    const shift = arm ? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})` : `translate(${px(turn * (collar ? 10 : 28))},${px(tilt * (collar ? 8 : 18))}) rotate(${deg(turn * (collar ? 0.045 : 0.08))}) scale(${collar ? 1 : Math.cos(turn * 0.84).toFixed(3)},${collar ? 1 : Math.cos(tilt * 0.55).toFixed(3)})`;
+    const shift = arm ? `translate(${px(liftArm ? -arm * 30 : 0)},${px(liftArm ? 2 : 0)}) rotate(${deg(liftArm ? arm * 1.47 - 0.13 * Math.sin(1) : 0)})` : `translate(${px(turn * 28)},${px(tilt * 18)}) rotate(${deg(turn * 0.08)}) scale(${Math.cos(turn * 0.84).toFixed(3)},${Math.cos(tilt * 0.55).toFixed(3)})`;
     return /* @__PURE__ */ jsx(
       ui5.box,
       {
@@ -3251,34 +3662,18 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
     const factor = (n) => (Math.abs(n) < 1e-4 ? 1e-4 : n).toFixed(5);
     function part(key3) {
       const j = Number(key3.slice(-1));
-      const sheet = mode === 8 && book.sheets.find((s2) => "cue" + s2.key === key3);
-      if (sheet) {
-        const keyframes = {};
-        const frame2 = (time, opacity, angle = 0) => {
-          const at = time === 0 ? "from" : time === book.period ? "to" : `${Math.round(time * 1e5 / book.period) / 1e3}%`;
+      if (mode === 8 && key3 === "cueLeaf") {
+        const keyframes = { from: { opacity: 0 }, to: { opacity: 0 } };
+        for (let step = 0; step <= 24; step++) {
+          const angle = Math.PI * smooth(step / 24);
+          const time = book.start + book.duration * step / 24;
+          const at = `${Math.round(time * 1e5 / book.period) / 1e3}%`;
           const skew = -Math.atan(2 * Math.tan(book.lift * Math.sin(angle)));
-          keyframes[at] = { opacity, transform: "skewY(" + deg(skew) + ") scaleX(" + factor(Math.cos(angle)) + ")" };
-        };
-        const initial2 = sheet.show === 0 ? 1 : 0;
-        frame2(0, initial2);
-        if (sheet.show) {
-          frame2(sheet.show - 0.04, 0);
-          frame2(sheet.show, 1);
+          keyframes[at] = {
+            opacity: smooth(6 * Math.sin(angle)),
+            transform: "scaleX(" + factor(-Math.cos(angle)) + ") skewY(" + deg(skew) + ")"
+          };
         }
-        if (sheet.start !== void 0) {
-          for (let step = 0; step <= 24; step++) {
-            const u = step / 24;
-            frame2(sheet.start + book.duration * u, 1, Math.PI * smooth(u));
-          }
-        }
-        const end = sheet.start === void 0 ? 0 : Math.PI;
-        if (sheet.hide < book.period) {
-          frame2(sheet.hide, 1, end);
-          frame2(sheet.hide + 0.04, 0, end);
-          frame2(sheet.hide + 0.12, 0);
-        } else frame2(book.period - 0.04, 1);
-        if (initial2) frame2(book.period - 0.08, 1);
-        frame2(book.period, initial2);
         return {
           keyframes,
           duration: Math.round(book.period * 1e3 / pace),
@@ -3345,35 +3740,37 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       "cue-" + mode
     );
   }
-  const arms = body.filter(([k]) => k.endsWith("Flipper"));
+  const hands = cues.length ? body.filter(([k]) => k === "paws") : [];
+  const posed = (parts) => /* @__PURE__ */ jsx(
+    ui5.box,
+    {
+      style: { ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : void 0 },
+      children: /* @__PURE__ */ jsx(
+        ui5.box,
+        {
+          style: {
+            ...fill,
+            animation: motion ? wave(
+              2.65 * pace,
+              (t) => {
+                const bob = Math.sin(t);
+                return "translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")";
+              },
+              delay
+            ) : void 0
+          },
+          children: /* @__PURE__ */ jsxs(ui5.box, { style: { ...fill, transform, transition: move }, children: [
+            parts.map((v) => layerView(v)),
+            parts.filter(([k]) => k.endsWith("Flipper")).map((v) => layerView(v, true))
+          ] })
+        }
+      )
+    }
+  );
   return /* @__PURE__ */ jsxs(ui5.box, { style: { ...frame, flexShrink: 0, position: "relative" }, children: [
-    /* @__PURE__ */ jsx(
-      ui5.box,
-      {
-        style: { ...fill, animation: motion ? wave(1.56 * pace, (t) => "rotate(" + deg(rotation * Math.sin(t)) + ")", delay) : void 0 },
-        children: /* @__PURE__ */ jsx(
-          ui5.box,
-          {
-            style: {
-              ...fill,
-              animation: motion ? wave(
-                2.65 * pace,
-                (t) => {
-                  const bob = Math.sin(t);
-                  return "translateY(" + px(-reach * bob) + ") scale(" + (1 - 0.022 * bob).toFixed(4) + "," + (1 + 0.022 * bob).toFixed(4) + ")";
-                },
-                delay
-              ) : void 0
-            },
-            children: /* @__PURE__ */ jsxs(ui5.box, { style: { ...fill, transform, transition: move }, children: [
-              body.map((v) => layerView(v)),
-              arms.map((v) => layerView(v, true))
-            ] })
-          }
-        )
-      }
-    ),
-    prop()
+    posed(hands.length ? body.filter(([k]) => k !== "paws") : body),
+    prop(),
+    hands.length ? posed(hands) : null
   ] });
 }
 var rigs = /* @__PURE__ */ new Map();
@@ -3400,14 +3797,14 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
   const duration = studio2?.cycle ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
   const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
   const fill = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
-  const expanded = !!(p.offsetX || p.offsetY || p.angle || Number(p.scale) > 100);
+  const expanded = accessorySize(p) > 310;
   const byLayer = new Map(layers.map((l) => [l[0], l]));
   function render2(piece) {
     const { key: key4, layer, bind, children, svg } = piece;
     const part = layer ? byLayer.get(layer) : void 0;
     if (layer && !part) return null;
     const preview = part?.[1];
-    const asset = part?.[3] || (key4 === "glass" || key4 === "sleep" || key4 === "question" ? images[key4] : (layer === "material" || layer === "bib") && preview ? material(preview) : void 0);
+    const asset = part?.[3] || (key4 === "glass" || key4 === "sleep" || key4 === "question" ? images[key4] : textured(layer) && preview ? material(preview) : void 0);
     const src = asset || preview || (svg ? "data:image/svg+xml;base64," + btoa(
       '<svg xmlns="http://www.w3.org/2000/svg" width="310" height="310" viewBox="-155 -155 310 310" stroke-linecap="round" stroke-linejoin="round">' + svg + "</svg>"
     ) : "");
@@ -3421,7 +3818,7 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
         motionPath: piece.clip,
         decorative: !alt,
         alt,
-        style: oversize ? { ...fill, transform: "scale(1.258065)" } : fill
+        style: oversize ? { ...fill, transform: "scale(" + accessorySize(p) / 310 + ")" } : fill
       },
       key4
     ) : null;
@@ -3807,7 +4204,7 @@ function choiceRow(o) {
 }
 
 // seasonal.txt
-var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  }\n]\n';
+var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  },\n  {\n    "name": "Santa",\n    "look": {\n      "shape": 15,\n      "color": "#325eb4",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 20,\n      "accent": "#de2442",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#008b82",\n      "charm": 6,\n      "charmColor": "#e02b40"\n    }\n  },\n  {\n    "name": "Elf",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 21,\n      "accent": "#119359",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 19,\n      "neckColor": "#ce233d",\n      "charm": 0,\n      "charmColor": "#ff8066"\n    }\n  },\n  {\n    "name": "Frost",\n    "look": {\n      "shape": 17,\n      "color": "#c57844",\n      "eyes": 4,\n      "frames": 0,\n      "extra": 22,\n      "accent": "#333459",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#2198c9",\n      "charm": 7,\n      "charmColor": "#8ce6ff"\n    }\n  },\n  {\n    "name": "Mint",\n    "look": {\n      "shape": 19,\n      "color": "#ff702d",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#df2140",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 23,\n      "neckColor": "#de2442",\n      "charm": 8,\n      "charmColor": "#e92845",\n      "audioGear": 2,\n      "audioColor": "#138967"\n    }\n  }\n]\n';
 
 // customize.tsx
 import { Fragment, jsx as jsx3, jsxs as jsxs3 } from "swarm/jsx-runtime";
@@ -3817,8 +4214,35 @@ var labels = {
   shape: ["Bubble", "Trio", "Pillow", "Cloud", "Bloom", "Heart", "Butterfly", "Pear", "Daisy", "Pebble", "Diamond", "Star"],
   pet: ["Cat", "Bunny", "Frog", "Penguin", "Panda", "Bear", "Reindeer", "Fox", "Snowy owl", "Seal", "Husky", "Red panda"],
   eyes: ["Round", "Dashes", "Starry", "Shiny", "Tiny", "Bright", "Curious", "Happy", "Focused", "Lashes"],
-  frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers"],
-  extra: ["None", "Headphones", "Bow tie", "Beret", "Sprout", "Halo", "Ribbon", "Cap", "Beanie", "Flower", "Crown", "Scarf"],
+  frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers", "Aviators", "Heart glasses", "Monocle", "Ski goggles"],
+  extra: [
+    "None",
+    "Headphones",
+    "Bow tie",
+    "Beret",
+    "Sprout",
+    "Halo",
+    "Ribbon",
+    "Cap",
+    "Beanie",
+    "Flower",
+    "Crown",
+    "Scarf",
+    "Bucket hat",
+    "Cowboy hat",
+    "Wizard hat",
+    "Sleeping cap",
+    "Bandana",
+    "Oversized scarf",
+    "Cape",
+    "Bell collar",
+    "Santa hat",
+    "Elf hat",
+    "Snowy top hat",
+    "Candy cane scarf"
+  ],
+  audioGear: ["None", "Headphones", "Earmuffs", "Studio headphones", "Earbuds", "Gaming headset"],
+  charm: ["None", "Tiny duck", "Butterfly", "Mushroom", "Strawberry", "Cherries", "Holly", "Snowflake", "Peppermint"],
   ink: ["Auto", "Navy", "White"]
 };
 var cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
@@ -3834,7 +4258,7 @@ var lockKeys = [
   ["color", "Colour"],
   ["eyes", "Eyes"],
   ["frames", "Glasses"],
-  ["extra", "Accessory and neckwear"],
+  ["extra", "Outfit"],
   ["accent", "Accessory colour"]
 ];
 var fits = [
@@ -3843,6 +4267,12 @@ var fits = [
   ["offsetY", "Up/down"],
   ["angle", "Tilt", "°"]
 ];
+var headwear = spec2.choices.extra.filter((i) => ![1, 2, 11].includes(i));
+var holidayColours = {
+  extra: { 20: "#de2442", 21: "#12945d", 22: "#313457" },
+  charm: { 6: "#ea2541", 7: "#85dcff", 8: "#de2442" },
+  neck: { 23: "#de2442" }
+};
 var MAX_LOOKS = 8;
 var lookKeys = [.../* @__PURE__ */ new Set([...spec2.look, ...Object.keys(spec2.appearance)])];
 var lookOf2 = (q) => Object.fromEntries(lookKeys.map((k) => [k, q[k]]));
@@ -3864,6 +4294,7 @@ var editing = ui8.store(
       name: "",
       role: "",
       p: null,
+      slot: "extra",
       tab: "Character",
       mode: 5,
       cycle: false,
@@ -3883,6 +4314,7 @@ var draftSeq = 0;
 function initial(p) {
   const q = { ...spec2.appearance, ...spec2.extras, ...copy(p) };
   if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
+  if (q.extra === 1 && !q.audioGear) Object.assign(q, { audioGear: 1, audioColor: q.accent, extra: 0 });
   return q;
 }
 function begin2(p, o) {
@@ -3891,6 +4323,7 @@ function begin2(p, o) {
   Object.assign(editing.editor, {
     ...o,
     p: initial(p),
+    slot: "extra",
     tab: "Character",
     mode: 5,
     cycle: false,
@@ -3963,8 +4396,18 @@ function studio(compact, changed4) {
       color: () => ({ color: paints[random(paints.length)] }),
       eyes: () => ({ eyes: random(spec2.numbers.eyes[1] + 1), rightEye: -1 }),
       frames: () => ({ frames: random(spec2.numbers.frames[1] + 1) }),
-      extra: () => ({ extra: [0, 1, 3, 4, 5, 6, 7, 8, 9, 10][random(10)], neck: [0, 2, 11][random(3)] }),
-      accent: () => ({ accent: paints[random(paints.length)] })
+      extra: () => ({
+        extra: headwear[random(headwear.length)],
+        neck: spec2.choices.neck[random(spec2.choices.neck.length)],
+        charm: random(3) ? 0 : random(labels.charm.length),
+        audioGear: random(4) ? 0 : random(labels.audioGear.length)
+      }),
+      accent: () => ({
+        accent: paints[random(paints.length)],
+        charmColor: paints[random(paints.length)],
+        neckColor: paints[random(paints.length)],
+        audioColor: paints[random(paints.length)]
+      })
     };
     lockKeys.forEach(([k], i) => locked(i) || Object.assign(p, pick[k]()));
     if (e.custom) e.hex = String(p[e.custom]);
@@ -4000,8 +4443,8 @@ function studio(compact, changed4) {
     minWidth: 0,
     borderRadius: "card",
     borderWidth: 2,
-    borderColor: on4 ? "text" : "transparent",
-    backgroundColor: on4 ? "raised" : "hover",
+    borderColor: "transparent",
+    backgroundColor: on4 ? "press" : "hover",
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
@@ -4028,10 +4471,22 @@ function studio(compact, changed4) {
   const picture2 = { width: "78%", height: "78%" };
   const grid = (children, key3, columns = 8) => /* @__PURE__ */ jsx3(ui8.box, { style: { display: "grid", gridTemplateColumns: compact ? 4 : columns, gap: 8 }, children }, key3);
   function tile(title, on4, pick, pic) {
-    return /* @__PURE__ */ jsxs3(ui8.pressable, { label: title, tooltip: compact ? void 0 : title, role: "radio", checked: on4, onClick: pick, style: tileStyle(on4), children: [
-      pic,
-      on4 ? check : null
-    ] }, title);
+    return /* @__PURE__ */ jsxs3(
+      ui8.pressable,
+      {
+        label: title,
+        tooltip: compact ? void 0 : title,
+        role: "radio",
+        checked: on4,
+        onClick: pick,
+        style: tileStyle(on4),
+        children: [
+          pic,
+          on4 ? check : null
+        ]
+      },
+      title
+    );
   }
   function chips(k, values, names, pick, isOn) {
     return /* @__PURE__ */ jsx3(ui8.row, { wrap: true, style: { gap: 6 }, children: values.map((v, i) => {
@@ -4048,8 +4503,8 @@ function studio(compact, changed4) {
             padding: "0 12",
             borderRadius: "button",
             borderWidth: 1.5,
-            borderColor: on4 ? "text" : "transparent",
-            backgroundColor: on4 ? "raised" : "hover",
+            borderColor: "transparent",
+            backgroundColor: on4 ? "press" : "hover",
             alignItems: "center",
             justifyContent: "center",
             hover: on4 ? void 0 : { backgroundColor: "press" },
@@ -4061,7 +4516,7 @@ function studio(compact, changed4) {
       );
     }) });
   }
-  function row2(title, body2, first2 = false) {
+  function row2(title, body2, first = false) {
     return /* @__PURE__ */ jsxs3(
       ui8.box,
       {
@@ -4070,7 +4525,7 @@ function studio(compact, changed4) {
           alignItems: compact ? "stretch" : "center",
           gap: compact ? 8 : 12,
           padding: "10 0",
-          borderTop: first2 ? void 0 : "1px solid divider"
+          borderTop: first ? void 0 : "1px solid divider"
         },
         children: [
           /* @__PURE__ */ jsx3(ui8.text, { style: { color: "text2", width: compact ? void 0 : 120, flexShrink: 0 }, children: title }),
@@ -4121,15 +4576,10 @@ function studio(compact, changed4) {
     return /* @__PURE__ */ jsxs3(ui8.column, { gap: "s2", children: [
       /* @__PURE__ */ jsxs3(ui8.row, { wrap: true, style: { gap: 6 }, children: [
         colors.map((c) => swatch(c, value === c)),
-        swatch(
-          "+",
-          custom,
-          custom ? null : /* @__PURE__ */ jsx3(ui8.icon, { icon: "plus", size: "sm", style: { color: "text2" } }),
-          () => {
-            e.custom = e.custom === k ? "" : k;
-            e.hex = value;
-          }
-        )
+        swatch("+", custom, custom ? null : /* @__PURE__ */ jsx3(ui8.icon, { icon: "plus", size: "sm", style: { color: "text2" } }), () => {
+          e.custom = e.custom === k ? "" : k;
+          e.hex = value;
+        })
       ] }),
       e.custom === k ? /* @__PURE__ */ jsxs3(ui8.row, { gap: "s2", align: "center", children: [
         /* @__PURE__ */ jsx3(
@@ -4160,60 +4610,60 @@ function studio(compact, changed4) {
     ] }) : label(title, aside2),
     body2
   ] }, title);
+  const looks3 = Array.isArray(p.looks) ? p.looks : [];
+  const titles = new Set(looks3.map((q) => String(q.title)));
+  const saveLook = /* @__PURE__ */ jsx3(
+    ui8.button,
+    {
+      kind: "ghost",
+      size: "sm",
+      icon: "plus",
+      disabled: looks3.length >= MAX_LOOKS,
+      tooltip: looks3.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : void 0,
+      onClick: () => {
+        let n = 1;
+        while (titles.has("Look " + n)) n++;
+        p.looks = [...looks3, { ...lookOf2(p), title: "Look " + n }];
+      },
+      children: "Save this look"
+    }
+  );
+  const savedTiles = () => looks3.map((q, i) => {
+    const title = String(q.title || "Look " + (i + 1));
+    const look = lookOf2(initial({ ...q, name: p.name }));
+    return tile(
+      title,
+      lookKeys.every((k) => p[k] === look[k]),
+      () => set(look),
+      /* @__PURE__ */ jsxs3(Fragment, { children: [
+        thumbnail({ ...p, ...look }, false, "", "", picture2),
+        /* @__PURE__ */ jsx3(ui8.menu, { context: true, children: /* @__PURE__ */ jsx3(
+          ui8.item,
+          {
+            icon: "trash",
+            danger: true,
+            label: "Remove " + title,
+            onClick: () => {
+              p.looks = looks3.filter((x) => x !== q);
+            }
+          }
+        ) })
+      ] })
+    );
+  });
   function character() {
     const all = outfits.map(
       (q) => tile(
         [...labels.shape, ...labels.pet][q.shape],
         p.shape === q.shape,
         () => {
-          if (p.shape !== q.shape) set(q);
+          if (p.shape !== q.shape) set(lookOf2(initial({ ...q, name: p.name })));
         },
         thumbnail(q, false, "tile" + q.shape, "", picture2)
       )
     );
-    const looks3 = Array.isArray(p.looks) ? p.looks : [];
-    const titles = new Set(looks3.map((q) => String(q.title)));
-    const saveLook = /* @__PURE__ */ jsx3(
-      ui8.button,
-      {
-        kind: "ghost",
-        size: "sm",
-        icon: "plus",
-        disabled: looks3.length >= MAX_LOOKS,
-        tooltip: looks3.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : void 0,
-        onClick: () => {
-          let n = 1;
-          while (titles.has("Look " + n)) n++;
-          p.looks = [...looks3, { ...lookOf2(p), title: "Look " + n }];
-        },
-        children: "Save this look"
-      }
-    );
-    const saved = looks3.map((q, i) => {
-      const title = String(q.title || "Look " + (i + 1));
-      const look = lookOf2({ ...p, ...q });
-      return tile(
-        title,
-        lookKeys.every((k) => p[k] === look[k]),
-        () => set(look),
-        /* @__PURE__ */ jsxs3(Fragment, { children: [
-          thumbnail({ ...p, ...look }, false, "", "", picture2),
-          /* @__PURE__ */ jsx3(ui8.menu, { context: true, children: /* @__PURE__ */ jsx3(
-            ui8.item,
-            {
-              icon: "trash",
-              danger: true,
-              label: "Remove " + title,
-              onClick: () => {
-                p.looks = looks3.filter((x) => x !== q);
-              }
-            }
-          ) })
-        ] })
-      );
-    });
     return /* @__PURE__ */ jsxs3(Fragment, { children: [
-      looks3.length ? section2("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(saved, "saved"), saveLook) : null,
+      looks3.length ? section2("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved"), saveLook) : null,
       section2("Characters", String(outfits.length), grid(all, "characters"), looks3.length ? void 0 : saveLook),
       section2(
         "Seasonal",
@@ -4250,7 +4700,11 @@ function studio(compact, changed4) {
     return /* @__PURE__ */ jsxs3(Fragment, { children: [
       section2("Colour", "its body", swatches("color", "Colour", palette)),
       section2("Second colour", "its face, belly and coat pattern", swatches("coat", "Second colour", seconds)),
-      section2("Marking colour", "its freckles, blush, stripes or stars", swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]))
+      section2(
+        "Marking colour",
+        "its freckles, blush, stripes or stars",
+        swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)])
+      )
     ] });
   }
   function face() {
@@ -4264,14 +4718,7 @@ function studio(compact, changed4) {
         ),
         true
       ),
-      row2(
-        "Right eye",
-        chips(
-          "rightEye",
-          [-1, ...labels.eyes.map((_, i) => i)],
-          ["Same as left", ...labels.eyes]
-        )
-      ),
+      row2("Right eye", chips("rightEye", [-1, ...labels.eyes.map((_, i) => i)], ["Same as left", ...labels.eyes])),
       row2("Mouth", chips("mouth", spec2.choices.mouth, spec2.choices.mouth)),
       row2("Eyebrows", chips("brows", spec2.choices.brows, spec2.choices.brows)),
       row2("Eye colour", chips("ink", spec2.choices.ink, labels.ink)),
@@ -4282,7 +4729,7 @@ function studio(compact, changed4) {
     const moved = fits.some(([k]) => Number(p[k]) !== Number(spec2.appearance[k]));
     return section2(
       "Fit",
-      "its accessory and neckwear",
+      "headwear, decorations, audio and neckwear",
       /* @__PURE__ */ jsx3(ui8.box, { style: { display: "grid", gridTemplateColumns: compact ? 2 : 4, gap: 10 }, children: fits.map(([k, title, unit]) => {
         const [min, max, stepBy] = spec2.numbers[k];
         return /* @__PURE__ */ jsxs3(ui8.column, { gap: "s1", style: { minWidth: 0 }, children: [
@@ -4315,54 +4762,55 @@ function studio(compact, changed4) {
     );
   }
   function extras() {
-    const part = (k, i) => {
-      const preview = { ...p, [k]: i };
-      if (k === "extra") Object.assign(preview, { neck: 0 });
-      return thumbnail(preview, true, "", k, picture2);
-    };
-    const accessories = labels.extra.map((_, i) => i).filter((i) => i !== 2 && i !== 11);
-    const neckwear = spec2.choices.neck;
+    const choices2 = [
+      ["extra", "Headwear", "accent", labels.extra, headwear],
+      ["frames", "Glasses", "rim", labels.frames, labels.frames.map((_, i) => i)],
+      ["charm", "Decorations", "charmColor", labels.charm, labels.charm.map((_, i) => i)],
+      ["audioGear", "Audio", "audioColor", labels.audioGear, labels.audioGear.map((_, i) => i)],
+      ["neck", "Neckwear", "neckColor", labels.extra, spec2.choices.neck]
+    ];
+    const [slot, title, colour2, names, options] = choices2.find(([key3]) => key3 === e.slot) ?? choices2[0];
+    const worn = !!(p.extra || p.charm || p.audioGear || p.neck);
+    const reset = { extra: 0, neck: 0, frames: 0, audioGear: 0, charm: 0 };
+    const items = options.map((i) => {
+      const tint = holidayColours[slot]?.[i];
+      const change = { [slot]: i, ...tint && p[slot] !== i ? { [colour2]: tint } : {} };
+      const q = { ...p, ...reset, ...change, offsetX: 0, offsetY: 0, scale: 100, angle: 0 };
+      return tile(
+        i ? names[i] : "No " + title.toLowerCase(),
+        p[slot] === i,
+        () => set(change),
+        thumbnail(q, true, "", slot === "frames" ? "frames" : "extra", picture2)
+      );
+    });
     return /* @__PURE__ */ jsxs3(Fragment, { children: [
       section2(
-        "Glasses",
+        "Outfit",
         void 0,
-        /* @__PURE__ */ jsxs3(ui8.column, { gap: "s3", children: [
-          grid(
-            labels.frames.map((n, i) => tile(n, p.frames === i, () => set({ frames: i }), part("frames", i))),
-            "frames"
-          ),
-          p.frames ? swatches("rim", "Frames", ["#211e2b", "#a76440", "#ffcc29", ...paints.slice(0, 5)]) : null
-        ] })
-      ),
-      section2(
-        "Accessories",
-        void 0,
-        /* @__PURE__ */ jsxs3(ui8.column, { gap: "s3", children: [
-          grid(
-            accessories.map((i) => tile(labels.extra[i], p.extra === i, () => set({ extra: i }), part("extra", i))),
-            "extra"
-          ),
-          p.extra ? swatches("accent", "Accessory colour", [...paints, "#211e2b", "#a76440", "#fff6eb"]) : null
-        ] })
-      ),
-      p.extra || p.neck ? fit() : null,
-      /* @__PURE__ */ jsxs3(ui8.column, { children: [
-        row2(
-          "Neckwear",
-          /* @__PURE__ */ jsxs3(ui8.column, { gap: "s3", children: [
-            chips(
-              "neck",
-              neckwear,
-              neckwear.map((i) => labels.extra[i])
-            ),
-            p.neck ? swatches("neckColor", "Neckwear colour", ["#008b82", "#ffb221", ...paints]) : null
-          ] }),
-          true
+        chips(
+          "slot",
+          choices2.map((v) => v[0]),
+          choices2.map((v) => v[1]),
+          (v) => {
+            e.slot = String(v);
+            e.custom = "";
+          },
+          (v) => v === e.slot
         ),
-        row2("Ears and horns", chips("crest", spec2.choices.crest, spec2.choices.crest)),
+        saveLook
+      ),
+      /* @__PURE__ */ jsxs3(ui8.column, { gap: "s3", children: [
+        grid(items, slot, 7),
+        p[slot] ? swatches(colour2, title + " colour", [...paints, "#de2442", "#12945d", "#211e2b", "#a76440", "#fff6eb"]) : null
+      ] }, slot),
+      worn ? section2("Material", "all accessories except glasses", chips("finish", spec2.choices.finish, spec2.choices.finish)) : null,
+      worn ? fit() : null,
+      looks3.length ? section2("Saved outfits", void 0, grid(savedTiles(), "outfits")) : null,
+      /* @__PURE__ */ jsxs3(ui8.column, { children: [
+        row2("Ears and horns", chips("crest", spec2.choices.crest, spec2.choices.crest), true),
         row2("Tail", chips("tail", spec2.choices.tail, spec2.choices.tail)),
         row2("Coat pattern", chips("pattern", spec2.choices.pattern, spec2.choices.pattern))
-      ] }, "rows")
+      ] })
     ] });
   }
   const body = e.tab === "Colour" ? colour() : e.tab === "Face" ? face() : e.tab === "Extras" ? extras() : character();
@@ -4553,10 +5001,17 @@ function studio(compact, changed4) {
       /* @__PURE__ */ jsx3(ui8.button, { kind: "primary", disabled: session.pending, onClick: save2, children: action })
     ] })
   ] });
-  return /* @__PURE__ */ jsxs3(ui8.row, { trackPointer: enhancedUI || void 0, style: { height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" }, children: [
-    stage2,
-    pane
-  ] });
+  return /* @__PURE__ */ jsxs3(
+    ui8.row,
+    {
+      trackPointer: enhancedUI || void 0,
+      style: { height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" },
+      children: [
+        stage2,
+        pane
+      ]
+    }
+  );
 }
 
 // bot/cli.ts

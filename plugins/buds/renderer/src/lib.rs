@@ -59,25 +59,72 @@ fn tree(svg: &[u8]) -> Option<usvg::Tree> {
     usvg::Tree::from_str(std::str::from_utf8(svg).ok()?, &usvg::Options::default()).ok()
 }
 
-fn layered(input: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
-    let mut layers = input.split(|&b| b == 0).filter(|l| !l.is_empty());
-    let body = tree(layers.next()?)?;
-    let scale = n as f32 / 310.;
-    let at = tiny_skia::Transform::from_scale(scale, scale);
+#[derive(Clone, Copy)]
+enum Finish {
+    Plush,
+    Knit,
+    Felt,
+    Metallic,
+    Translucent,
+}
+
+// Only the root of an accessory SVG has a finish. Keep face and eye
+// overlays untouched, including when composing a small thread portrait.
+fn finish(svg: &[u8]) -> Option<Finish> {
+    let root = std::str::from_utf8(svg.split(|&x| x == b'>').next()?).ok()?;
+    match root.split_once("data-finish=\"")?.1.split('"').next()? {
+        "Knit" => Some(Finish::Knit),
+        "Felt" => Some(Finish::Felt),
+        "Metallic" => Some(Finish::Metallic),
+        "Translucent" => Some(Finish::Translucent),
+        "Plush" => Some(Finish::Plush),
+        _ => None,
+    }
+}
+
+fn shaded(
+    tree: &usvg::Tree,
+    at: tiny_skia::Transform,
+    n: usize,
+    f: Finish,
+) -> Option<tiny_skia::Pixmap> {
     let mut pix = tiny_skia::Pixmap::new(n as u32, n as u32)?;
-    resvg::render(&body, at, &mut pix.as_mut());
-    // shade leaves straight alpha; what's drawn over it needs it premultiplied.
-    let mut data = pix.take();
-    shade(&mut data, n);
-    for p in data.chunks_exact_mut(4) {
+    resvg::render(tree, at, &mut pix.as_mut());
+    shade(pix.data_mut(), n, f);
+    // shade leaves straight alpha. Restore premultiplication before compositing.
+    for p in pix.data_mut().chunks_exact_mut(4) {
         let a = p[3] as u32;
         for c in &mut p[..3] {
             *c = (*c as u32 * a / 255) as u8;
         }
     }
-    let mut pix = tiny_skia::Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(n as u32, n as u32)?)?;
+    Some(pix)
+}
+fn layered(input: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
+    let mut layers = input.split(|&b| b == 0).filter(|l| !l.is_empty());
+    let body = tree(layers.next()?)?;
+    let scale = n as f32 / 310.;
+    let at = tiny_skia::Transform::from_scale(scale, scale);
+    let mut pix = shaded(&body, at, n, Finish::Plush)?;
     for layer in layers {
-        resvg::render(&tree(layer)?, at, &mut pix.as_mut());
+        let svg = tree(layer)?;
+        if let Some(f) = finish(layer) {
+            let cloth = shaded(&svg, at, n, f)?;
+            let mut paint = tiny_skia::PixmapPaint::default();
+            if std::str::from_utf8(layer).ok()?.contains("data-behind=") {
+                paint.blend_mode = tiny_skia::BlendMode::DestinationOver;
+            }
+            pix.draw_pixmap(
+                0,
+                0,
+                cloth.as_ref(),
+                &paint,
+                tiny_skia::Transform::identity(),
+                None,
+            );
+        } else {
+            resvg::render(&svg, at, &mut pix.as_mut());
+        }
     }
     let mut data = pix.take();
     for p in data.chunks_exact_mut(4) {
@@ -106,7 +153,7 @@ fn draw(svg: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
         &mut pix.as_mut(),
     );
     let mut data = pix.take();
-    shade(&mut data, n);
+    shade(&mut data, n, finish(svg).unwrap_or(Finish::Plush));
     let mut encoder = png::Encoder::new(png, n as u32, n as u32);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_compression(png::Compression::Fast);
@@ -116,7 +163,7 @@ fn draw(svg: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
 
 // Estimate depth from the silhouette. Two distance passes and a summed area
 // table give a smooth lighting normal at every pixel in linear time.
-fn shade(data: &mut [u8], n: usize) {
+fn shade(data: &mut [u8], n: usize, finish: Finish) {
     let mut depth: Vec<f32> = data
         .chunks_exact(4)
         .map(|p| if p[3] > 120 { n as f32 } else { 0. })
@@ -171,6 +218,37 @@ fn shade(data: &mut [u8], n: usize) {
         let light =
             0.034 + 0.244 * facing + (nx * 0.52 + ny * 0.82) * (0.105 + 0.095 * edge) - 0.17 * edge;
         let fleck = (rand() + rand() + rand() - 1.5) * 17.;
+        // Pattern coordinates belong to the cloth. No clock or frame-dependent
+        // noise, even on animated cuffs and wings.
+        let (light, fleck) = match finish {
+            Finish::Plush => (light, fleck),
+            Finish::Felt => (light * 0.64, fleck * 0.46),
+            Finish::Knit => {
+                let u = x as f32 * 310. / n as f32;
+                let v = y as f32 * 310. / n as f32;
+                let rib = (u % 6. - 3.).abs();
+                let stitch = (v + rib * 0.84) % 5.;
+                (
+                    light
+                        + if rib > 2.3 || stitch < 1. {
+                            -0.115
+                        } else if stitch < 2. {
+                            0.08
+                        } else {
+                            0.
+                        },
+                    fleck * 0.8,
+                )
+            }
+            Finish::Metallic => {
+                let reflection = (1. - (ny + 0.27 * nx - 0.23).abs() * 5.).max(0.);
+                (light * 1.35 + reflection * 0.51 - edge * 0.2, fleck * 0.15)
+            }
+            Finish::Translucent => {
+                pixel[3] = (alpha * (0.62 + 0.38 * edge)) as u8;
+                (light * 0.64 + edge * 0.46 + 0.07, fleck * 0.15)
+            }
+        };
         for (c, q) in pixel.iter_mut().zip([0.77, 0.96, 0.61]) {
             // tiny-skia is premultiplied, PNG is straight alpha.
             let v = *c as f32 * 255. / alpha;

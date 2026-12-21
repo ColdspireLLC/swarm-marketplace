@@ -67,9 +67,21 @@ test("a reply's summary and what's kept of a profile for drawing", () => {
 	expect(clip("word ".repeat(60), 40).length).toBeLessThan(41);
 	const [shown] = visualTeam({
 		revision: 0,
-		profiles: [{ name: "Maple", instructions: "private", memory: "private", tools: "private", rules: "private", looks: [] }],
+		profiles: [
+			{
+				name: "Maple",
+				instructions: "private",
+				memory: "private",
+				tools: "private",
+				rules: "private",
+				looks: [],
+				audioGear: 5,
+				charm: 2,
+				finish: "Knit",
+			},
+		],
 	});
-	expect(JSON.stringify(shown)).toBe('{"name":"Maple"}');
+	expect(JSON.stringify(shown)).toBe('{"name":"Maple","audioGear":5,"charm":2,"finish":"Knit"}');
 });
 
 // A Bud is a thread of its own, out of the sidebar in a folder of its own
@@ -354,10 +366,28 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Codebase health");
 	await w.see("What it owns");
 	await w.screenshot("buds-new", { delay: 600 });
+	// A draft keeps a layered outfit even when the active look changes.
+	await w.click("Customize look");
+	await w.click("Penguin");
+	await w.click("Extras");
+	await w.click("Santa hat");
+	await w.click("Neckwear");
+	await w.click("Candy cane scarf");
+	await w.click("Decorations");
+	await w.click("Holly");
+	await w.click("Knit");
+	await w.click("Save this look");
+	await w.click("No decorations");
+	await w.click("Use this look");
 	await w.click("Create Mochi");
 	await w.see("Small pieces only", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
+	await w.click("Change look");
+	await w.click("Look 1");
+	await w.click("Extras");
+	await w.see("Saved outfits");
+	await w.click("Save look");
 	await w.screenshot("buds-page", { delay: 600 });
 	await w.dark(true);
 	await w.screenshot("buds-page-dark", { delay: 300 });
