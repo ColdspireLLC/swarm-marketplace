@@ -3,8 +3,10 @@ import { grok, post } from "./fake";
 
 // The flow a user goes through, in one window: setup (an account added,
 // Start), the first sweep through Grok finding followers, posts and a
-// conversation worth joining, a reply of their own written and opened on
-// X, and the sweep after finding it posted, with no link pasted back.
+// conversation worth joining, a reply of their own written, and the sweep
+// after it's posted on X finding it, with no link pasted back. (Post's
+// link, which opens X, is intent.fake.test.ts's: clicking it in a test
+// window needs a Swarm newer than the release this is checked against.)
 // A window takes some seconds.
 test("setup, a sweep, a reply posted and found again", async (t) => {
 	const g = await grok(t);
@@ -47,14 +49,6 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	await w.click("Save");
 	await w.gone("Save your changes before posting.");
 	await w.screenshot("x-draft");
-	await w.click("Post");
-	await w.see("Posted? Paste its link to keep it with its counts, or mark it posted.");
-	// X's compose page, with the reply written, replying to Maya's post.
-	const opened = await w.opened();
-	expect(opened).toHaveLength(1);
-	expect(opened[0]).toContain("https://x.com/intent/post?text=Swarm%3A%20every%20agent");
-	expect(opened[0]).toContain("in_reply_to=2001");
-
 	// The user posted it on X; the next sweep finds it by its text.
 	g.posts.swarmdotdev!.unshift(post("1003", "swarmdotdev", "@mayabuilds Swarm: every agent gets its own thread and worktree, and the sidebar says which need you.", 0.1, { views: 80 }));
 	await g.set();

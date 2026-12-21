@@ -8,37 +8,11 @@ import * as db from "./db";
 import { playbook, playbookText } from "./playbook";
 import { data, reload, syncNav } from "./store";
 import { markPosted } from "./sweep";
+import { idOf, nextPart } from "./intent";
 
 export const LIMIT = 280;
 
-/** X counts a link as 23 characters, whatever its length. */
-export function length(text: string): number {
-	return [...text.replace(/https?:\/\/\S+/g, "x".repeat(23))].length;
-}
-
-/** An X post's address. */
-export const postUrl = (id: string, handle = "i") => `https://x.com/${handle === "i" ? "i" : handle}/status/${id}`;
-
-/** A post's ID from its link (or the ID itself), "" when it isn't one. */
-export function idOf(link: string): string {
-	const t = link.trim();
-	if (/^\d{5,25}$/.test(t)) return t;
-	const m = /(?:x|twitter)\.com\/(?:[A-Za-z0-9_]+|i(?:\/web)?)\/status(?:es)?\/(\d{5,25})/i.exec(t);
-	return m ? m[1]! : "";
-}
-
-/** Which part posts next: the first not yet posted. */
-export const nextPart = (d: db.Draft) => Math.min(d.posted.length, d.parts.length - 1);
-
-/** X's compose page for a draft's part: its text, what it replies to, and the post it quotes. */
-export function intentUrl(d: db.Draft, part = nextPart(d)): string {
-	const p = d.parts[part];
-	const q: string[] = [`text=${encodeURIComponent(p?.text ?? "")}`];
-	const replyTo = part > 0 ? d.posted[part - 1] : d.replyTo;
-	if (replyTo) q.push(`in_reply_to=${replyTo}`);
-	if (part === 0 && d.quoteOf) q.push(`url=${encodeURIComponent(postUrl(d.quoteOf))}`);
-	return `https://x.com/intent/post?${q.join("&")}`;
-}
+export { idOf, intentUrl, length, nextPart, postUrl } from "./intent";
 
 /** Whether the next part can go: a part after the first needs the one before it posted. */
 export const canPost = (d: db.Draft) => d.status !== "posted" && d.status !== "discarded" && (d.posted.length === 0 || d.posted.length < d.parts.length);

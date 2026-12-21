@@ -10,6 +10,7 @@ import { schedule, ui } from "swarm";
 import * as db from "./db";
 import * as grok from "./grok";
 import { compact } from "./fmt";
+import { alike } from "./intent";
 import { about, data, PAGE, reload, syncNav } from "./store";
 
 export interface SweepResult {
@@ -116,33 +117,20 @@ function tell(list: db.Opportunity[]) {
 	}
 }
 
-/** Words of a post's text, as matching goes: no links, no mentions, no case or punctuation. */
-export const words = (t: string) =>
-	t
-		.toLowerCase()
-		.replace(/https?:\/\/\S+/g, " ")
-		.replace(/[^\p{L}\p{N}\s]/gu, " ")
-		.split(/\s+/)
-		.filter(Boolean);
-
-/** How alike two texts are: the share of a's words that b has, in a's order, from its start. */
-export function alike(a: string, b: string): number {
-	const x = words(a).slice(0, 30);
-	const y = new Set(words(b));
-	if (!x.length) return 0;
-	return x.filter((w) => y.has(w)).length / x.length;
-}
-
-/** Drafts the user opened on X, found among their posts: each post's ID kept, and the draft posted once all are. */
+/**
+ * Drafts found among the user's posts: each post's ID kept, and the draft
+ * posted once all are. Any open draft, opened on X with Post or not: one
+ * copied into X by hand is found too.
+ */
 export async function matchPosted() {
-	const open = await db.drafts(["posting"]);
+	const open = await db.drafts(["draft", "scheduled", "posting"]);
 	if (!open.length) return;
 	const since = new Date(Date.now() - 7 * DAY).toISOString();
 	const ours = await db.ourPosts(since);
 	for (const d of open) {
 		const posted = [...d.posted];
 		for (let i = posted.length; i < d.parts.length; i++) {
-			const p = ours.find((o) => sameHandle(o.handle, d.account) && Date.parse(o.created) >= Date.parse(d.updatedAt) - DAY && alike(d.parts[i]!.text, o.text) >= 0.8 && !posted.includes(o.id));
+			const p = ours.find((o) => sameHandle(o.handle, d.account) && Date.parse(o.created) >= Date.parse(d.createdAt) - DAY && alike(d.parts[i]!.text, o.text) >= 0.8 && !posted.includes(o.id));
 			if (!p) break;
 			posted.push(p.id);
 		}
