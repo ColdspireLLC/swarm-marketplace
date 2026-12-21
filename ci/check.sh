@@ -3,7 +3,13 @@
 # entry matches it, what it builds from source is what's committed, it
 # passes swarm plugin check and pack (which hold the overview to the
 # listing's rules), its tests pass, and it installs as users get it: from
-# a clone of what's committed, through its tag where one is here.
+# a clone of what's committed, through its tag where one is here; and a
+# committed plugin.sig signs exactly the files git keeps.
+#
+# It leaves the checkout as it found it: swarm plugin types and pack run
+# on a copy of each plugin, so no plugin.sig is rewritten and no
+# plugin.schema.json, swarm.d.ts or .swarm-bundle.js is left behind for
+# the next commit to sign or take.
 #
 #   ci/check.sh [SWARM]     SWARM is the swarm binary, else the one on PATH
 set -euo pipefail
@@ -11,7 +17,18 @@ cd "$(dirname "$0")/.."
 SWARM=${1:-${SWARM:-swarm}}
 JQ=${JQ:-jq}
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+before=$(git status --porcelain)
+finish() {
+	rc=$?
+	rm -rf "$work"
+	if [ "$(git status --porcelain)" != "$before" ]; then
+		echo "ci/check.sh changed the checkout (git status differs from before it ran): its own bug, not a plugin's."
+		git status --short
+		[ "$rc" = 0 ] && rc=1
+	fi
+	exit "$rc"
+}
+trap finish EXIT
 
 echo "== the catalog"
 # Under another name: swarm is the one Swarm reads from GitHub itself.
@@ -34,6 +51,13 @@ done
 # Each entry offers its plugin as it is here: a merge that takes an older
 # catalog can't leave a range behind its release unseen.
 go run ./ci/ranges/main.go
+
+# A committed plugin.sig signs exactly the files committed beside it that
+# pack signs, as they're committed: one that signs a file git ignores
+# (plugin.schema.json, as Buds 0.18.1's did) fails every install of the
+# release. Before anything here packs, and from HEAD, not the checkout.
+echo "== plugin.sig against git"
+go run ./ci/sigs/main.go
 
 # What users install is a clone of a tag, which has only what's committed:
 # a file signed but not committed (one git ignores, as plugin.schema.json)
@@ -94,5 +118,18 @@ for dir in plugins/*/; do
 	for b in "$dir"*/build.sh; do
 		[ -f "$b" ] && "$b" --check
 	done
-	(cd "$dir" && "$SWARM" plugin types . >/dev/null && "$SWARM" plugin check . && "$SWARM" plugin pack . -o "$work/$id.zip" && "$SWARM" plugin test .)
+	# On a copy: types writes plugin.schema.json and swarm.d.ts, pack
+	# signs whatever is there into plugin.sig, and neither belongs in the
+	# checkout. The tests' screenshots come back, for CI's artifacts.
+	copy=$work/plugins/$id
+	mkdir -p "$work/plugins"
+	cp -a "${dir%/}" "$copy"
+	rm -rf "$copy/test-shots"
+	(cd "$copy" && "$SWARM" plugin types . >/dev/null && "$SWARM" plugin check . && "$SWARM" plugin pack . -o "$work/$id.zip" && "$SWARM" plugin test .) || failed=$?
+	if [ -d "$copy/test-shots" ]; then
+		rm -rf "$dir/test-shots"
+		cp -a "$copy/test-shots" "$dir/test-shots"
+	fi
+	rm -rf "$copy"
+	[ "${failed:-0}" = 0 ] || exit "$failed"
 done
