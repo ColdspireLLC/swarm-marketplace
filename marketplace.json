@@ -561,7 +561,10 @@
           "read",
           "threads"
         ],
-        "threads": true
+        "threads": true,
+        "network": [
+          "pbs.twimg.com"
+        ]
       },
       "category": "Business",
       "preview": "plugins/x/preview.png"
