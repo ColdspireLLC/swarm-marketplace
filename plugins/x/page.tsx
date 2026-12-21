@@ -71,13 +71,13 @@ function titleBar(view: View, sub: string): Child {
 
 /**
  * A phone's bar's end. Where its drawer has the sidebar beside the places
- * (UI format 45), the views are there: Sweep now and New draft, as a
+ * (UI format 46), the views are there: Sweep now and New draft, as a
  * desktop's bar has them. On an older Swarm, whose drawer lists the
  * places alone, a menu of every view, then what acts on them.
  */
 function phoneHead(view: View): Child {
 	if (!data.playbook.started) return null;
-	if (ui.format >= 45) return [<ui.box key="sweep">{refresh(sweeping(), runSweep, "Sweep now: read X through Grok")}</ui.box>, <ui.box key="new"><ui.iconButton icon="plus" label="New draft" onClick={() => void newDraft()} /></ui.box>];
+	if (ui.format >= 46) return [<ui.box key="sweep">{refresh(sweeping(), runSweep, "Sweep now: read X through Grok")}</ui.box>, <ui.box key="new"><ui.iconButton icon="plus" label="New draft" onClick={() => void newDraft()} /></ui.box>];
 	const go = (v: View, path: string) => <ui.item key={v} label={TITLES[v]} checked={view === v} onClick={() => ui.navTo(PAGE, path, v === "home" ? undefined : { title: TITLES[v] })} />;
 	return (
 		<ui.menu label="" icon="more" kind="ghost" tooltip="More">

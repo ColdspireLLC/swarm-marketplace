@@ -416,10 +416,10 @@ const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyConten
 
 /**
  * Whether a phone's drawer has the page's sidebar beside the places (UI
- * format 45), and with it which workspace (the side slot's switcher). An
+ * format 46), and with it which workspace (the side slot's switcher). An
  * older Swarm's lists the places alone, so the bar names the workspace.
  */
-const drawerSidebar = () => ui.format >= 45;
+const drawerSidebar = () => ui.format >= 46;
 
 /**
  * The end of a phone's bar, where Swarm draws the page's head: which

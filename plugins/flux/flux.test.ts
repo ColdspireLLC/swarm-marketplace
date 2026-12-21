@@ -1959,7 +1959,7 @@ test("the title bar gives way as it narrows: the filter, New issue's name, the s
 	await w.dark(false);
 });
 
-test("a phone's drawer (or its bar, before UI format 45) has the workspace, a tap from another, and still while one won't take its token", async (t) => {
+test("a phone's drawer (or its bar, before UI format 46) has the workspace, a tap from another, and still while one won't take its token", async (t) => {
 	await flux(t);
 	const second = await flux(t, { unset: true, workspace: "Syntad" });
 	for (const id of ["c1", "i1", "i2", "p1"]) second.put(id, null);
@@ -1974,7 +1974,7 @@ test("a phone's drawer (or its bar, before UI format 45) has the workspace, a ta
 	// A phone's sidebar is its drawer's, beside the places, which names
 	// the workspace; on an older Swarm, whose drawer lists the places
 	// alone, the bar's end names it, beside New issue.
-	const drawer = (t.uiFormat ?? 0) >= 45;
+	const drawer = (t.uiFormat ?? 0) >= 46;
 	await w.resize(390, 844);
 	if (drawer) {
 		await w.see("New issue");

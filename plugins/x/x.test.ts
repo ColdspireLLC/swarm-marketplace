@@ -63,10 +63,10 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	expect(d.replyTo).toBe("2001");
 
 	// On a phone: the same page, Home first. Where the drawer has the
-	// page's sidebar beside the places (UI format 45), the views are its,
+	// page's sidebar beside the places (UI format 46), the views are its,
 	// and the bar's end has Sweep now and New draft; on an older Swarm, a
 	// More menu there lists them.
-	const drawer = (t.uiFormat ?? 0) >= 45;
+	const drawer = (t.uiFormat ?? 0) >= 46;
 	const go = async (view: string) => {
 		await w.click(drawer ? "Menu" : "More");
 		await w.click(view);

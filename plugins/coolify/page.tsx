@@ -164,7 +164,7 @@ function phoneHead(end: Child[]): Child {
 
 /**
  * A phone's way to the other views, which a desktop's sidebar lists: a row
- * each, as a phone's settings are. Only on a Swarm before UI format 45,
+ * each, as a phone's settings are. Only on a Swarm before UI format 46,
  * whose phone drawer lists the places alone: from 45 it has the sidebar.
  */
 function browse(): Child {
@@ -239,7 +239,7 @@ function overview(base: string, open: string): Child {
 				{done.length ? list(done.map((d) => feedRow(d, base, open))) : state.recentReading ? loading("Reading deployments…") : <ui.text style={{ color: "text3", padding: 12 }}>No deployments yet.</ui.text>}
 			</ui.box>
 			{linkedSection(base, open)}
-			{phone.on && ui.format < 45 ? browse() : null}
+			{phone.on && ui.format < 46 ? browse() : null}
 		</ui.box>
 	);
 }

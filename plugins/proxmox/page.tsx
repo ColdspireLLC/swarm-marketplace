@@ -329,7 +329,7 @@ function phoneHead(view: View, open: string, refreshList: Child): Child {
 
 /**
  * A phone's way to the other views, which a desktop's sidebar lists: a row
- * each, as a phone's settings are. Only on a Swarm before UI format 45,
+ * each, as a phone's settings are. Only on a Swarm before UI format 46,
  * whose phone drawer lists the places alone: from 45 it has the sidebar.
  */
 function browse(): Child {
@@ -421,7 +421,7 @@ function overview(base: string, open: string): Child {
 				{sectionHead("Recent tasks", <ui.link key="all" label="All tasks" onClick={() => go("tasks")} style={{ fontSize: "small" }} />)}
 				{recent.length ? list(recent.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t)))) : state.tasks === undefined ? rowBones([44, 52, 38], { badge: true, chevron: true }) : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
 			</ui.box>
-			{phone.on && ui.format < 45 ? browse() : null}
+			{phone.on && ui.format < 46 ? browse() : null}
 		</ui.box>
 	);
 }

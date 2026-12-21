@@ -83292,7 +83292,7 @@ function ProjectPicker({ flux: flux2, project, style }) {
   ] });
 }
 var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" };
-var drawerSidebar = () => ui16.format >= 45;
+var drawerSidebar = () => ui16.format >= 46;
 function PhoneBarEnd({ onCreate }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }, children: [
     drawerSidebar() ? null : /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
