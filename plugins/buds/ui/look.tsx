@@ -166,7 +166,8 @@ function header(b: Bot, phone: boolean): Child {
 	return (
 		<ui.row align="center" gap="s2" style={{ width: "100%", minWidth: 0, height: 24 }}>
 			{face(22)}
-			<ui.text size="prose" weight={600} style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+			{/* Its name whole while what it's about has room, then cut with "…". */}
+			<ui.text size="prose" weight={600} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0 }}>
 				{b.name}
 			</ui.text>
 			{about ? (
@@ -327,8 +328,10 @@ function work(w: LookWork, phone: boolean): Child {
 		for (let i = steps.length - 1; i >= 0; i--) {
 			const s = steps[i]!;
 			if (s.running && !s.thought) {
-				verb = s.verb || s.obj;
-				obj = s.verb ? s.obj : "";
+				// A label with no verb Buds knows is all what it acts on: it
+				// gives way with "…", never past the line's end.
+				verb = s.verb;
+				obj = s.obj;
 				mono = s.mono;
 				break;
 			}
@@ -337,10 +340,17 @@ function work(w: LookWork, phone: boolean): Child {
 			<ui.column style={{ minWidth: 0 }}>
 				{line(w.key, (verb + " " + obj).trim(), open, [
 					<ui.spinner key="spin" tone="accent" />,
-					<ui.text key="verb" size={size} weight={500} style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
-						{verb}
-					</ui.text>,
-					obj ? (
+					verb ? (
+						<ui.text key="verb" size={size} weight={500} style={{ whiteSpace: "nowrap", flexShrink: 0 }}>
+							{verb}
+						</ui.text>
+					) : null,
+					obj && !verb ? (
+						<ui.text key="label" size={size} weight={500} maxLines={1} style={{ flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }}>
+							{obj}
+						</ui.text>
+					) : null,
+					obj && verb ? (
 						<ui.text key="obj" size={mono ? "caption" : size} mono={mono} maxLines={1} style={{ color: "text2", flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }}>
 							{obj}
 						</ui.text>
@@ -511,7 +521,7 @@ function crewNote(b: Bot, r: LookReport): Child {
 		<ui.column gap="s2">
 			<ui.pressable role="disclosure" checked={open} label={say} onClick={() => toggle(key)} style={{ height: 24, gap: 6, alignItems: "center", width: "100%" }}>
 				{hair}
-				<ui.text size="caption" style={{ color: "text3", whiteSpace: "nowrap", flexShrink: 0 }}>
+				<ui.text size="caption" maxLines={1} style={{ color: "text3", flexShrink: 1, minWidth: 0 }}>
 					{say}
 				</ui.text>
 				{hair}
@@ -640,7 +650,8 @@ function questionCard(q: Item, compact: boolean): Child {
 				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }} maxLines={2}>
 					{q.title}
 				</ui.text>
-				<ui.text size={compact ? "md" : "small"} weight={500} style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+				{/* Whole while the question wraps to make room, then cut with "…". */}
+				<ui.text size={compact ? "md" : "small"} weight={500} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0 }}>
 					{q.answer}
 				</ui.text>
 			</ui.row>
