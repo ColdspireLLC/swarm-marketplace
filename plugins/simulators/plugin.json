@@ -20,6 +20,7 @@
 	"icon": "icon.svg",
 	"main": "main.tsx",
 	"permissions": {
+		"required": ["storage"],
 		"api": [
 			"read",
 			"media"
