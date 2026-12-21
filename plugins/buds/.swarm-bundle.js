@@ -4350,6 +4350,10 @@ function choiceRow(o) {
     }
   );
 }
+function counted(value, label, n) {
+  if (!n) return { value, label };
+  return ui7.format >= 43 ? { value, label, detail: String(n) } : { value, label: `${label} ${n}` };
+}
 
 // seasonal.txt
 var seasonal_default = '[\n  {\n    "name": "Spring",\n    "look": {\n      "shape": 13,\n      "color": "#ffc4c9",\n      "eyes": 3,\n      "frames": 0,\n      "extra": 9,\n      "accent": "#fff6eb",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Summer",\n    "look": {\n      "shape": 15,\n      "color": "#3951b1",\n      "eyes": 0,\n      "frames": 3,\n      "extra": 7,\n      "accent": "#ff7057",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Autumn",\n    "look": {\n      "shape": 19,\n      "color": "#f96b25",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 3,\n      "accent": "#853321",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 2,\n      "neckColor": "#ffb221"\n    }\n  },\n  {\n    "name": "Winter",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#282932",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#008b82"\n    }\n  },\n  {\n    "name": "Santa",\n    "look": {\n      "shape": 15,\n      "color": "#325eb4",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 20,\n      "accent": "#de2442",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 0,\n      "neckColor": "#008b82",\n      "charm": 6,\n      "charmColor": "#e02b40"\n    }\n  },\n  {\n    "name": "Elf",\n    "look": {\n      "shape": 18,\n      "color": "#d5894c",\n      "eyes": 5,\n      "frames": 0,\n      "extra": 21,\n      "accent": "#119359",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 19,\n      "neckColor": "#ce233d",\n      "charm": 0,\n      "charmColor": "#ff8066"\n    }\n  },\n  {\n    "name": "Frost",\n    "look": {\n      "shape": 17,\n      "color": "#c57844",\n      "eyes": 4,\n      "frames": 0,\n      "extra": 22,\n      "accent": "#333459",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 11,\n      "neckColor": "#2198c9",\n      "charm": 7,\n      "charmColor": "#8ce6ff"\n    }\n  },\n  {\n    "name": "Mint",\n    "look": {\n      "shape": 19,\n      "color": "#ff702d",\n      "eyes": 0,\n      "frames": 0,\n      "extra": 0,\n      "accent": "#df2140",\n      "rim": "#211e2b",\n      "ink": "auto",\n      "neck": 23,\n      "neckColor": "#de2442",\n      "charm": 8,\n      "charmColor": "#e92845",\n      "audioGear": 2,\n      "audioColor": "#138967"\n    }\n  }\n]\n';
@@ -6803,7 +6807,7 @@ function filters(all, compact) {
       label: "Show",
       grow: compact ? 1 : void 0,
       value: view.filter,
-      options: ["All", "Needs you", "Done", "Mentions"].map((f) => ({ value: f, label: f, detail: f === "Needs you" && n ? String(n) : void 0 })),
+      options: ["All", "Needs you", "Done", "Mentions"].map((f) => counted(f, f, f === "Needs you" ? n : 0)),
       onChange: (f) => view.filter = f
     }
   ) });
@@ -7326,7 +7330,7 @@ function tabs2(b, compact) {
       kind: compact ? void 0 : "tabs",
       grow: compact ? 1 : void 0,
       value: view2.tab,
-      options: list2.map((t) => ({ value: t, label: t, detail: t === "Crew" && n ? String(n) : void 0 })),
+      options: list2.map((t) => counted(t, t, t === "Crew" ? n : 0)),
       onChange: (t) => view2.tab = t
     },
     compact ? "segmented" : "tabs"
