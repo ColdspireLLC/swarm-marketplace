@@ -2,8 +2,8 @@
 // parts of it Buds draws in Swarm's place: its header, its face moving
 // with what it's doing; its work, one calm line; its crew after its
 // answers and across its thread; what Buds told it, a line of Buds'; its
-// composer's chip; and its panel beside it. Its questions sit in the
-// thread where it asked them, as cards the user answers in place.
+// composer's chip; and its panel beside it. Its open questions are docked
+// over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
 import { answer, inbox, type Item } from "../bot/inbox";
@@ -174,7 +174,6 @@ function header(b: Bot, phone: boolean): Child {
 					{"· " + about}
 				</ui.text>
 			) : null}
-			<ui.box style={{ flexGrow: 1 }} />
 			{pill ? (
 				<ui.row
 					align="center"

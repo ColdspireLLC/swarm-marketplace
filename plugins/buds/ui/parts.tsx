@@ -415,8 +415,7 @@ export function choiceRow(o: { label: string; value: string; options: { value: s
 	);
 }
 
-/** A tab's choice with its count: after its label as a segmented choice's detail (UI format 43), or in its label on an older Swarm, which draws no detail. */
+/** A tab's choice with its count, quiet after its label (a segmented choice's detail). */
 export function counted(value: string, label: string, n: number) {
-	if (!n) return { value, label };
-	return ui.format >= 43 ? { value, label, detail: String(n) } : { value, label: `${label} ${n}` };
+	return n ? { value, label, detail: String(n) } : { value, label };
 }
