@@ -1,9 +1,9 @@
 {
   "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
   "id": "buds",
-  "version": "0.15.2",
+  "version": "0.15.3",
   "files": {
-    ".swarm-bundle.js": "5246319ca46eb34e4944f6be9dbf4ec305b23410bcf93d3e579590303a82a4a4",
+    ".swarm-bundle.js": "a8b9169945a38b99d4cd2b8f2ad3dffc32eb2fb0ff5c1cd19c3c3fc3879c6c3c",
     "PLUGIN_OVERVIEW.md": "89ef176541d56411f7523a08c1ac828743bd5e63bfe694c9a0f058f3f05de1d7",
     "README.md": "d473050d902e85cab2075f91cbd32fedba17b63548b8cc0329f36cd2da6353ef",
     "activity.ts": "cbb1df05ca466d815c3834f73a550026d7b94dbd3bf9b5a94c7c7f21e53aa71e",
@@ -311,7 +311,7 @@
     "bot/bots.ts": "f7081042ce91fe89c17f6442f800fae4e344194b15e482beaeea05245f7020cd",
     "bot/cli.ts": "7c6c6e341a335a9d970721c4b0f745572014d152196c9ce46d216b36a3bd6b84",
     "bot/connectors.ts": "c487658acd64adcabce7e5b0b74aa1faf6efc76f66d495e541aa71a940ba9e6e",
-    "bot/context.ts": "8454db4d8f6d09e87695b0d1a68010f2c7a852be2568381a7a41c203020272f2",
+    "bot/context.ts": "baf32ff63e010e2927344ec5fdacad2bfa0e1275094c83b6446c1c5fd6e0834c",
     "bot/crew.ts": "b29215a7a9f3b5d7bdef5e273ccda3041b514e8e21f73a2f292777b64dbb74a9",
     "bot/doing.ts": "03847250e775718a4184dd86f293301602851e0f77610d7f22cd993d845422a2",
     "bot/inbox.ts": "f53db1478101044a1972a64eb0c3a3d9e61db75732cb3501bf00b6255be8d740",
@@ -326,11 +326,11 @@
     "defaults.txt": "ef71edb30b8e657ec1528e7a06b85b0bfb0f207530fbf64361b709a60621e269",
     "icon.svg": "7f3b97767ba32ad1bfd27699e88f291fc03c17a86c9f3cf420df37e985865a15",
     "instructions.md": "06c914a751f86d0f7b1442250ccd4730dbb4d31a22f280308125bff884e4aaef",
-    "main.tsx": "669fbc0e26dc714ca9e363986584fb153f7587357fd44fbfc304b99f33fd7bdf",
+    "main.tsx": "fd5df82463d1a97c9d7b9d7d9692eed51abec41d8e93f3366d6681a5811dd31d",
     "material.ts": "ef3162306618aaa9df4371399da3a0ff00567cdf8ba2d14a5c35a5eaa4186fd0",
     "material.wasm": "0fb16938035faad080a11676b89dff957a98c279d8830defae527a1342235d4f",
     "motion.ts": "56ccf0364d68d6bda5960cee5a63942fab03894b154f9eb8f8864cb37f5feec7",
-    "plugin.json": "9a6a13805cc3cd7c1a10e66d818adeaacbed88e5da3dfe5e87ff23d8d13fa4bf",
+    "plugin.json": "6ede07a39c3ed74c6802a79e047a264e4d429ea44fcf61697b0a6f5663a4749a",
     "portrait.ts": "645dbe6cb0200f3ea8ced78e4e00e4aae62f484bc61cab23e6c20bfcdf81ba8d",
     "presets.txt": "e2c9be2bdd9aaa38ed59c6d477cd8e4b756bbb9cc6deaceaf46d6ef37188c7d4",
     "renderer/Cargo.lock": "7d1ef2fba499499649cc43c269cc85c4d0122bd03e744f6ad3d1d9ce6f0b467d",
@@ -363,5 +363,5 @@
     "ui/thread.tsx": "7aec6f06e772e5f6305b3375786dd842e641964bc17d455988df18d62272e351",
     "validation.ts": "994ece9ef0b8febeef4597f2e0c42cc04e3f193987a1347ba6fbc77acc193b10"
   },
-  "sig": "TsSHhQchs62Xsk60CwDh9F3BO4Yn+EWthuFLFoaS+FymJ3jb8k2/cn+1hkZTOLx0T8gxDNvOGhy02Ml8GwmbCQ=="
+  "sig": "wjZd4nDsOplqKKZl6Ala51CN5/k+DvZH96C5RW/GaVeUeyY+a3sx0EBCCqslKudnIkCA1xxdoymvykMN03xCBg=="
 }

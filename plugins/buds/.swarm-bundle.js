@@ -434,6 +434,7 @@ var sent = /* @__PURE__ */ new Map();
 var loose = /* @__PURE__ */ new Set();
 var LOOSE_MAX = 2e3;
 var reconsider = (thread) => (loose.delete(thread), sent.delete(thread));
+var compacted = (thread) => sent.delete(thread);
 function whole(thread, text2) {
   const h = hash(text2);
   const s2 = sent.get(thread);
@@ -7797,6 +7798,7 @@ function activate() {
   http3.route("POST", hookPath, webhook, { auth: "none" });
   on3("event", (e) => {
     if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
+    if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
     if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
   });
   const sync = () => {
