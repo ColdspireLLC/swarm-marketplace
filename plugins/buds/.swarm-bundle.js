@@ -7167,10 +7167,14 @@ function textEditor(key3, max, save2, compact) {
   });
   if (key3 === "area" || key3 === "talk")
     return /* @__PURE__ */ jsx7(ui14.column, { style: { padding: 16 }, children: editor(key3, max, save2, compact) }, key3);
-  return /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", style: { padding: "8 16" }, children: [
-    /* @__PURE__ */ jsx7(ui14.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v.slice(0, max), onSubmit: done, style: { flex: 1 } }),
-    /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
-    accentAction("Save", done)
+  const over = view2.text.trim().length > max;
+  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", style: { padding: "8 16" }, children: [
+    /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
+      /* @__PURE__ */ jsx7(ui14.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v, onSubmit: () => over ? void 0 : done(), style: { flex: 1 } }),
+      /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
+      accentAction("Save", done, session.pending || over)
+    ] }),
+    over ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "red", children: `${key3 === "name" ? "A name" : "A role"} of ${max} characters at most.` }) : null
   ] }, key3);
 }
 function textRow(b, key3, label, value, max, save2, compact) {
@@ -7646,14 +7650,16 @@ function way(title, detail3, checked, onChange, compact) {
     /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, onChange })
   ] });
 }
-function nameError(f) {
-  if (!f.name.trim()) return "";
+function problem(check, text2) {
   try {
-    checkName(f.name);
+    check(text2);
     return "";
   } catch (e) {
     return e instanceof Error ? e.message : "";
   }
+}
+function nameError(f) {
+  return f.name.trim() ? problem(checkName, f.name) : "";
 }
 function create(f, thread, compact) {
   return run(async () => {
@@ -7695,8 +7701,10 @@ function newBud(compact, start2, thread = "") {
   const f = formOf(thread + "|" + (start2 ?? ""), start2 || (thread ? "own" : TEMPLATES[0].id));
   const set = (patch) => edit(f, patch);
   const project = f.project;
-  const err = nameError(f);
-  const ready = !!f.name.trim() && !err && !session.pending;
+  const err = session.pending ? "" : nameError(f);
+  const roleErr = problem(checkRole, f.role);
+  const areaErr = problem(checkArea, f.area);
+  const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
   const field = (label, value, set2, placeholder, extra) => /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", style: compact ? { width: "100%" } : { flex: 1, minWidth: 0 }, children: [
     /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: label }),
     /* @__PURE__ */ jsx8(ui15.field, { value, placeholder, onChange: set2, style: { width: "100%" } }),
@@ -7715,15 +7723,21 @@ function newBud(compact, start2, thread = "") {
       /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", style: { lineHeight: 1.5 }, children: thread ? "Its conversation, folder and threads stay. From now on it keeps an area: it runs its own crew, remembers how you like things, and asks only when it needs you." : "It keeps that area from now on: runs its own crew, remembers how you like things, and asks only when it needs you." })
     ] }),
     personas(f, compact),
-    /* @__PURE__ */ jsxs8(ui15.row, { gap: "s4", wrap: compact, style: compact ? { flexDirection: "column", alignItems: "stretch" } : void 0, children: [
+    /* @__PURE__ */ jsxs8(ui15.row, { gap: "s4", wrap: compact, style: compact ? { flexDirection: "column", alignItems: "stretch" } : { alignItems: "flex-start" }, children: [
       field(
         "Name",
         f.name,
-        (v) => set({ name: v.slice(0, 28) }),
+        (v) => set({ name: v }),
         "Juniper",
         err ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: err }) : null
       ),
-      field("Role", f.role, (v) => set({ role: v.slice(0, 36) }), "Onboarding")
+      field(
+        "Role",
+        f.role,
+        (v) => set({ role: v }),
+        "Onboarding",
+        roleErr ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: roleErr }) : null
+      )
     ] }),
     thread ? null : /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
       /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Project" }),
@@ -7746,10 +7760,11 @@ function newBud(compact, start2, thread = "") {
           multiline: true,
           value: f.area,
           placeholder: "Everything about… Keep it… Tell me when…",
-          onChange: (v) => set({ area: v.slice(0, 2e3) }),
+          onChange: (v) => set({ area: v }),
           style: { height: compact ? 120 : 76 }
         }
-      )
+      ),
+      areaErr ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: areaErr }) : null
     ] }),
     thread ? null : /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
       /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [

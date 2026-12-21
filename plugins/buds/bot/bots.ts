@@ -148,13 +148,13 @@ export function checkName(name: string, except?: string): string {
 	return n;
 }
 
-function checkRole(role: string): string {
+export function checkRole(role: string): string {
 	const r = role.trim().replace(/\s+/g, " ");
 	if (r.length > ROLE_MAX) throw new BotError(`A role of ${ROLE_MAX} characters at most.`);
 	return r;
 }
 
-function checkArea(area: string): string {
+export function checkArea(area: string): string {
 	const a = area.trim();
 	if (a.length > AREA_MAX) throw new BotError(`Say what it owns in ${AREA_MAX} characters at most.`);
 	return a;

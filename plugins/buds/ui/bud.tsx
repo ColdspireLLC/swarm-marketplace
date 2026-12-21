@@ -469,14 +469,23 @@ function textEditor(key: "area" | "name" | "role" | "talk", max: number, save: (
 				{editor(key, max, save, compact)}
 			</ui.column>
 		);
+	// Past its most, what's typed stays and says so, as the editor's count does: not cut.
+	const over = view.text.trim().length > max;
 	return (
-		<ui.row key={key} gap="s2" align="center" style={{ padding: "8 16" }}>
-			<ui.field autoFocus value={view.text} onChange={(v) => (view.text = v.slice(0, max))} onSubmit={done} style={{ flex: 1 }} />
-			<ui.button kind="ghost" onClick={() => stopEdit()}>
-				Cancel
-			</ui.button>
-			{accentAction("Save", done)}
-		</ui.row>
+		<ui.column key={key} gap="s2" style={{ padding: "8 16" }}>
+			<ui.row gap="s2" align="center">
+				<ui.field autoFocus value={view.text} onChange={(v) => (view.text = v)} onSubmit={() => (over ? undefined : done())} style={{ flex: 1 }} />
+				<ui.button kind="ghost" onClick={() => stopEdit()}>
+					Cancel
+				</ui.button>
+				{accentAction("Save", done, session.pending || over)}
+			</ui.row>
+			{over ? (
+				<ui.text size="small" tone="red">
+					{`${key === "name" ? "A name" : "A role"} of ${max} characters at most.`}
+				</ui.text>
+			) : null}
+		</ui.column>
 	);
 }
 

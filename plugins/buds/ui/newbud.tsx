@@ -5,7 +5,7 @@
 // form, with Create at the bottom.
 import { ui, type Child } from "swarm";
 import presets from "../presets.txt";
-import { checkName, make, promote, USER } from "../bot/bots";
+import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
@@ -252,14 +252,18 @@ function way(title: string, detail: string, checked: boolean, onChange: (v: bool
 	);
 }
 
-function nameError(f: Form): string {
-	if (!f.name.trim()) return "";
+/** Why check refuses text, "" while it takes it: what's typed past a limit stays, and says so, rather than being cut. */
+function problem(check: (text: string) => unknown, text: string): string {
 	try {
-		checkName(f.name);
+		check(text);
 		return "";
 	} catch (e) {
 		return e instanceof Error ? e.message : "";
 	}
+}
+
+function nameError(f: Form): string {
+	return f.name.trim() ? problem(checkName, f.name) : "";
 }
 
 function create(f: Form, thread: string, compact: boolean) {
@@ -305,8 +309,11 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	const f = formOf(thread + "|" + (start ?? ""), start || (thread ? "own" : TEMPLATES[0]!.id));
 	const set = (patch: Partial<Form>) => edit(f, patch);
 	const project = f.project;
-	const err = nameError(f);
-	const ready = !!f.name.trim() && !err && !session.pending;
+	// While Create runs, the Bud it's making is there before the page moves to it: not another of that name.
+	const err = session.pending ? "" : nameError(f);
+	const roleErr = problem(checkRole, f.role);
+	const areaErr = problem(checkArea, f.area);
+	const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
 	const field = (label: string, value: string, set: (v: string) => void, placeholder: string, extra?: Child) => (
 		<ui.column gap="s2" style={compact ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
 			<ui.text weight={550}>{label}</ui.text>
@@ -342,11 +349,11 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 				</ui.column>
 			)}
 			{personas(f, compact)}
-			<ui.row gap="s4" wrap={compact} style={compact ? { flexDirection: "column", alignItems: "stretch" } : undefined}>
+			<ui.row gap="s4" wrap={compact} style={compact ? { flexDirection: "column", alignItems: "stretch" } : { alignItems: "flex-start" }}>
 				{field(
 					"Name",
 					f.name,
-					(v) => set({ name: v.slice(0, 28) }),
+					(v) => set({ name: v }),
 					"Juniper",
 					err ? (
 						<ui.text size="small" tone="red">
@@ -354,7 +361,17 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 						</ui.text>
 					) : null,
 				)}
-				{field("Role", f.role, (v) => set({ role: v.slice(0, 36) }), "Onboarding")}
+				{field(
+					"Role",
+					f.role,
+					(v) => set({ role: v }),
+					"Onboarding",
+					roleErr ? (
+						<ui.text size="small" tone="red">
+							{roleErr}
+						</ui.text>
+					) : null,
+				)}
 			</ui.row>
 			{thread ? null : (
 				<ui.column gap="s2">
@@ -374,9 +391,14 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					multiline
 					value={f.area}
 					placeholder="Everything about… Keep it… Tell me when…"
-					onChange={(v) => set({ area: v.slice(0, 2000) })}
+					onChange={(v) => set({ area: v })}
 					style={{ height: compact ? 120 : 76 }}
 				/>
+				{areaErr ? (
+					<ui.text size="small" tone="red">
+						{areaErr}
+					</ui.text>
+				) : null}
 			</ui.column>
 
 			{thread ? null : (
