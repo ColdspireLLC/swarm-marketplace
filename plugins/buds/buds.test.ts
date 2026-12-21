@@ -294,7 +294,7 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 		).stdout,
 	).toContain("Asked: it shows in your thread");
 	expect((await bud(t, "Pip")).questions.map((q) => q.options)).toEqual([["Merge", "Wait"]]);
-	expect((await t.notifications()).some((n) => n.text.startsWith("Pip asks:"))).toBe(true);
+	expect((await t.notifications()).some((n) => n.title === "Pip" && n.text.startsWith("Asks:"))).toBe(true);
 
 	const w = await t.window();
 	await w.click("Buds");
