@@ -1407,7 +1407,33 @@ function portrait(p, mode, split, part = "") {
   const parts = Object.entries(scene.layers).filter(([, v]) => v.length);
   return split ? parts.map(([key3, v]) => [key3, svg(v.join(""), key3), scene.pose]) : [["body", svg(parts.map(([, v]) => v.join("")).join(""))]];
 }
+function penguinArt(path2, oval2, tone) {
+  return {
+    body: "M0 -94C55 -94 84 -47 84 16C84 66 53 90 0 90C-53 90 -84 66 -84 16C-84 -47 -55 -94 0 -94Z",
+    bib: "M0 -39C-20 -65 -60 -57 -64 -10C-70 49 -48 76 0 76C48 76 70 49 64 -10C60 -57 20 -65 0 -39Z",
+    back(p, side, layer) {
+      layer("body");
+      if (side === 1 && (!p.crest || p.crest === "Natural") && ![1, 3, 4, 5, 7, 8, 10].includes(p.extra)) {
+        path2("M-15 -85C-17 -96 -7 -111 7 -111C17 -111 4 -102 4 -98C24 -111 34 -99 12 -88Z", p.color);
+      }
+      layer("fin" + side);
+      path2("M64 -9C90 -11 116 33 110 52C105 67 72 41 65 21Z", tone(p.color, -0.21));
+      layer("foot" + side);
+      oval2(37, 86, 23, 13, "#f68b23", 0.21);
+      oval2(37, 84, 22, 12, "#ffb42f", 0.21);
+    },
+    face(p) {
+      if (!p.mark || p.mark === "None") {
+        for (const s2 of [-1, 1]) oval2(46 * s2, 17, 10, 5.5, "#ff817790");
+      }
+      path2("M-15 14Q0 4 15 14Q7 26 0 26Q-7 26 -15 14Z", "#e66a21");
+      path2("M-15 14C-15 9 -7 6 0 6S15 9 15 14Q15 17 0 20Q-15 17 -15 14Z", "#ffab1c");
+      oval2(-4, 10, 4, 1.7, "#ffdf79", -0.24);
+    }
+  };
+}
 function painter() {
+  const penguin = penguinArt(path2, oval2, tone);
   const { sin, cos, PI, sqrt, max, min, abs, round, hypot, exp } = Math, tau = PI * 2;
   const sat = (x) => min(1, max(0, x)), ease = (x) => sat(x) ** 2 * (3 - 2 * sat(x));
   const black = "#211d27", ivory = "#fffaf0";
@@ -1462,7 +1488,7 @@ function painter() {
         oval2(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
       }
     } else if (i < 13) path2(paths[i], color);
-    else if (i === 15) oval2(0, 0, 82, 96, color);
+    else if (i === 15) path2(penguin.body, color);
     else if (i === 18) oval2(0, 0, 81, 77, color);
     else if (i === 20) oval2(0, 0, 89, 90, color);
     else if (i === 21) oval2(0, 0, 96, 79, color);
@@ -1476,7 +1502,7 @@ function painter() {
     return "rgb(" + rgb(color).map((q) => round(k < 0 ? q * (1 + k) : q + (255 - q) * k)).join(",") + ")";
   }
   const bibs = {
-    15: "M0 -39C-59 -92 -101 58 0 73C101 58 59 -92 0 -39",
+    15: penguin.bib,
     19: "M-120 -11H-88C-49 -11 -31 12 0 12S49 -11 88 -11H120V112H-120Z",
     22: "M-120 15H-88Q-66 13 -61 -4C-53 -31 -19 -57 -11 -22Q-6 16 0 16Q6 16 11 -22C19 -57 53 -31 61 -4Q66 13 88 15H120V112H-120Z",
     23: "M46 -12Q65 -22 89 -12Q94 13 55 28Q35 10 46 -12ZM-46 -12Q-65 -22 -89 -12Q-94 13 -55 28Q-35 10 -46 -12Z"
@@ -1566,6 +1592,9 @@ function painter() {
     const i = p.shape, b = p.color;
     for (let side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
+        if (i === 15) {
+          penguin.back(p, side, (key3) => c.layer(c.rig ? key3 : "material"));
+        }
         if (i === 18 || p.crest === "Antlers") {
           if (c.rig) c.layer("antler" + side);
           local(39, -52, c.split ? 0 : -0.1 * side * turn, 1, 1, () => {
@@ -1668,14 +1697,14 @@ function painter() {
     if (i === 12 || i === 17) oval2(0, 28, 32, 19, ivory);
     if (i === 14 && !natural) return;
     if (i === 14) path2("M-15 13Q0 25 15 13", black, 4);
-    else if (i === 15) path2("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");
+    else if (i === 15) penguin.face(p);
     else {
       path2("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
       if (natural) path2("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
     }
   }
   function eye(p, s2) {
-    const e = s2 === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes, ink = p.ink === "auto" ? p.shape === 16 || rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black : p.ink;
+    const e = s2 === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes, ink = p.ink === "auto" ? p.shape === 16 || p.shape !== 15 && rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black : p.ink;
     const shine = ink === "#fffef8" || ink === "#ffffff" ? black : "white";
     const joy = max(e === 7 ? 1 : pose[2], s2 === 1 ? wink : 0, excited, relieved);
     const closed = ease((joy + sleep - 0.15) / 0.58);
@@ -1692,6 +1721,7 @@ function painter() {
     if (e === 0 || e === 4 || e === 5) {
       const r = [14, 0, 0, 0, 7, 17][e];
       oval2(0, 0, r, r, ink);
+      if (p.shape === 15 && e === 0) oval2(-4, -5, 3.8, 3.8, shine);
       if (p.shape === 16 && e === 0) {
         if (c.rig) c.layer("pupil" + s2);
         oval2(turn * 4, 1, 9, 10, shine);
@@ -1887,7 +1917,14 @@ function painter() {
       for (const side of [-1, 1]) {
         const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
         const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-        local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path2("M-8 0Q0 -4 8 0", ink, 3.4));
+        local(
+          side * (p.frames || p.shape === 15 || p.shape >= 18 ? 31 : 26),
+          level,
+          angle * side,
+          show,
+          show,
+          () => path2("M-8 0Q0 -4 8 0", ink, 3.4)
+        );
       }
     if (!naturalMouth(p) || c.rig) return;
     if (surprise > 0) oval2(0, y, 5 * surprise, 8 * surprise, ink);
@@ -1903,6 +1940,7 @@ function painter() {
       c.translate(0, p.neck === 11 || p.extra === 11 ? 13 : 26);
     } else c.translate(0, shift + (i === 19 || i === 22 ? 9 : 0) - (p.neck === 11 || p.extra === 11 ? 13 : 0));
     if (part === "shape") {
+      if (i === 15) petBack(p);
       silhouette(i, p.color);
       return;
     }
@@ -1930,7 +1968,7 @@ function painter() {
       }
       c.layer("face");
     }
-    const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+    const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
     const yaw = c.split ? 0 : turn, pitch = c.split ? 0 : tilt;
     local(yaw * 28, rise + pitch * 18, 0.08 * yaw, cos(yaw * 0.84), cos(pitch * 0.55), () => {
       if (!neutral) {
@@ -1943,7 +1981,7 @@ function painter() {
         for (let s2 of [-1, 1]) {
           c.save();
           if (c.rig) c.layer("eye" + s2);
-          const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+          const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
           const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
           local(s2 * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s2 * turn * 0.14), blink * fit, () => eye(q, s2));
           c.restore();
@@ -2324,11 +2362,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   const tx = tail ? -13 : 0, outer = tail ? 0.94 : 1, unit = outer * (tall ? 0.92 : 1);
   const shift = (i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
   const ty = unit * (tall ? scarf ? 13 : 26 : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
-  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+  const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
   const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
   const behind = [], front = [], face = [], clothes = [];
   const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
-  const eyeInk = p.ink === "auto" ? i === 16 || rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
+  const eyeInk = p.ink === "auto" ? i === 16 || i !== 15 && rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
   if (tail) {
     const fluffy = p.tail === "Brush" || p.tail === "Natural" && i !== 12;
     const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
@@ -2345,7 +2383,14 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   for (const key3 of layers) {
     const s2 = key3.endsWith("-1") || key3 === "leftFlipper" ? -1 : 1;
     if (key3 === "body" || key3 === "crest") behind.push(image(key3));
-    else if (key3.startsWith("antler")) behind.push(image(key3, { ...pivot(s2 * 39, -52), r: mul(-0.1, turn) }));
+    else if (key3.startsWith("fin")) {
+      const flap = mul(add(0.075, mul(0.16, done)), wave2(3.3, s2 * 0.46));
+      const lift2 = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
+      behind.push(image(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }));
+    } else if (key3.startsWith("foot")) {
+      const step = mul(max(listen, done, excited, kick), wave2(6), s2);
+      behind.push(image(key3, { ...pivot(s2 * 37, 85), y: mul(-4, unit, step), r: mul(-0.17 * s2, step) }));
+    } else if (key3.startsWith("antler")) behind.push(image(key3, { ...pivot(s2 * 39, -52), r: mul(-0.1, turn) }));
     else if (key3.startsWith("ear") || key3.startsWith("cat") || key3.startsWith("wing")) {
       const [x, y, angle, initial2] = key3.startsWith("cat") ? [58, -46, mul(0.13, wave2(3, s2)), 0.13 * Math.sin(s2)] : i === 18 ? [
         70,
@@ -2411,7 +2456,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
     face.push(
       vector("brow" + s2, path("M-8 0Q0 -4 8 0", ink, 3.4), {
-        x: tx + s2 * (p.frames || i >= 18 ? 31 : 26) * unit,
+        x: tx + s2 * (p.frames || i === 15 || i >= 18 ? 31 : 26) * unit,
         y: add(
           ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
           mul(unit, add(mul(-5, surprise), mul(-4 * s2, add(curious, confused))))
@@ -2424,7 +2469,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     const e = s2 === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
     const joy = max(e === 7 ? 1 : done, s2 === 1 ? wink : 0, excited, relieved);
     const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
-    const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+    const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
     const ey = rise + (i === 14 && !p.frames ? -9 : 0);
     const origin = pivot(s2 * distance, ey);
     const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
@@ -2766,7 +2811,7 @@ function due2(r, now) {
 }
 
 // artwork.txt
-var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "177e73w": "artwork/18-motion-face.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "1bgny5f": "artwork/19-motion-face.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "sr92nb": "artwork/21-motion-face.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "1mh00rc": "artwork/22-motion-face.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1mjvp7k": "artwork/23-motion-face.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1ibf6ud": "artwork/12-motion-face.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "z0ebrm": "artwork/14-motion-face.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "3q0mvb": "artwork/13-motion-face.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "drduxm": "artwork/15-material.png",\n  "lj7ndq": "artwork/15-face.png",\n  "awyrb6": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "vjl3vi": "artwork/15-motion-material.png",\n  "vmfz2i": "artwork/15-motion-bib.png",\n  "5w082n": "artwork/15-motion-eye-1.png",\n  "rrzefc": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "myhfci": "artwork/16-motion-face.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "4owc3p": "artwork/17-motion-face.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "743yvq": "artwork/Summer-material.png",\n  "3s7y7c": "artwork/Summer-face.png",\n  "18t3wqm": "artwork/Summer-eyes.png",\n  "157rs61": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "9oerky": "artwork/Summer-motion-material.png",\n  "qgev7g": "artwork/Summer-motion-bib.png",\n  "mj3us6": "artwork/Summer-motion-eye-1.png",\n  "k5hxr3": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1xb75xt": "artwork/Autumn-motion-face.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
+var artwork_default = '{\n  "ci74xv": "artwork/4-material.png",\n  "10q59i0": "artwork/4-eyes.png",\n  "16k2dfb": "artwork/4-outfit.png",\n  "1e1urnp": "artwork/4-collar.png",\n  "tile4": "artwork/4-tile.png",\n  "ubtgb": "artwork/4-motion-eye-1.png",\n  "tgckpg": "artwork/4-motion-eye1.png",\n  "hxxfp": "artwork/0-material.png",\n  "s6gwv6": "artwork/0-eyes.png",\n  "1o3g6e9": "artwork/0-collar.png",\n  "tile0": "artwork/0-tile.png",\n  "1yxud09": "artwork/0-motion-eye-1.png",\n  "42itkm": "artwork/0-motion-eye1.png",\n  "mdfeyc": "artwork/3-material.png",\n  "3rzto3": "artwork/3-eyes.png",\n  "tile3": "artwork/3-tile.png",\n  "b3yreq": "artwork/3-motion-eye-1.png",\n  "15gvd44": "artwork/3-motion-shine-1.png",\n  "v1zeid": "artwork/3-motion-eye1.png",\n  "e4h8bu": "artwork/3-motion-shine1.png",\n  "wll8dx": "artwork/5-material.png",\n  "1xjb6bg": "artwork/5-eyes.png",\n  "1u8ayj3": "artwork/5-outfit.png",\n  "tile5": "artwork/5-tile.png",\n  "1sdiiqt": "artwork/5-motion-eye-1.png",\n  "1jrftv0": "artwork/5-motion-eye1.png",\n  "v6kqzz": "artwork/1-material.png",\n  "1572pkw": "artwork/1-eyes.png",\n  "f4hyxv": "artwork/1-outfit.png",\n  "1kox3jx": "artwork/1-collar.png",\n  "tile1": "artwork/1-tile.png",\n  "14uswgb": "artwork/1-motion-eye-1.png",\n  "1lkvalg": "artwork/1-motion-eye1.png",\n  "gdhnkv": "artwork/1-motion-neck.png",\n  "o7rq59": "artwork/7-material.png",\n  "1lcx75g": "artwork/7-eyes.png",\n  "ze8dfs": "artwork/7-collar.png",\n  "tile7": "artwork/7-tile.png",\n  "50e1m2": "artwork/7-motion-eye-1.png",\n  "s74wb5": "artwork/7-motion-eye1.png",\n  "xqfjai": "artwork/8-material.png",\n  "1jmz9q0": "artwork/8-eyes.png",\n  "1kgcz5c": "artwork/8-collar.png",\n  "tile8": "artwork/8-tile.png",\n  "hcqo3y": "artwork/8-motion-eye-1.png",\n  "1v77u03": "artwork/8-motion-pupil-1.png",\n  "w50mdd": "artwork/8-motion-eye1.png",\n  "fl62ac": "artwork/8-motion-pupil1.png",\n  "1k0ebxm": "artwork/10-material.png",\n  "1mx7v22": "artwork/10-eyes.png",\n  "1edu1qa": "artwork/10-collar.png",\n  "tile10": "artwork/10-tile.png",\n  "e3ocec": "artwork/10-motion-eye-1.png",\n  "f6oouh": "artwork/10-motion-eye1.png",\n  "uqpyj4": "artwork/2-material.png",\n  "6gcbae": "artwork/2-eyes.png",\n  "13w2hvn": "artwork/2-outfit.png",\n  "tile2": "artwork/2-tile.png",\n  "1phz8jm": "artwork/2-motion-eye-1.png",\n  "1i0xsxz": "artwork/2-motion-eye1.png",\n  "3tuouc": "artwork/9-material.png",\n  "1jy75dq": "artwork/9-eyes.png",\n  "1xhfsgc": "artwork/9-collar.png",\n  "tile9": "artwork/9-tile.png",\n  "1jrg5ju": "artwork/9-motion-eye-1.png",\n  "1yp54gr": "artwork/9-motion-eye1.png",\n  "1n7fgp1": "artwork/11-material.png",\n  "lz5gau": "artwork/11-eyes.png",\n  "tile11": "artwork/11-tile.png",\n  "1tjo4sr": "artwork/11-motion-eye-1.png",\n  "1r6hb70": "artwork/11-motion-eye1.png",\n  "qeulrd": "artwork/6-material.png",\n  "ol8d4y": "artwork/6-eyes.png",\n  "158ebl3": "artwork/6-collar.png",\n  "tile6": "artwork/6-tile.png",\n  "1t3me5k": "artwork/6-motion-eye-1.png",\n  "ey96qd": "artwork/6-motion-eye1.png",\n  "1y3tnbg": "artwork/18-body.png",\n  "1qz5ecn": "artwork/18-material.png",\n  "1c4ajn0": "artwork/18-face.png",\n  "19k27wc": "artwork/18-eyes.png",\n  "1o1uk66": "artwork/18-collar.png",\n  "tile18": "artwork/18-tile.png",\n  "hpxiyz": "artwork/18-motion-antler-1.png",\n  "1accrok": "artwork/18-motion-ear-1.png",\n  "11c8i7w": "artwork/18-motion-antler1.png",\n  "19eexz5": "artwork/18-motion-ear1.png",\n  "177e73w": "artwork/18-motion-face.png",\n  "11mtaiz": "artwork/18-motion-eye-1.png",\n  "1y95ltm": "artwork/18-motion-eye1.png",\n  "1yqsa01": "artwork/18-motion-neckScarf.png",\n  "yxwcdo": "artwork/18-motion-neckBand.png",\n  "1nxb87h": "artwork/19-body.png",\n  "iyw9cv": "artwork/19-material.png",\n  "lsqq6v": "artwork/19-face.png",\n  "1vajgc4": "artwork/19-eyes.png",\n  "tile19": "artwork/19-tile.png",\n  "d6j5nu": "artwork/19-motion-ear-1.png",\n  "pozbg5": "artwork/19-motion-ear1.png",\n  "y6yals": "artwork/19-motion-material.png",\n  "nx2bik": "artwork/19-motion-bib.png",\n  "1bgny5f": "artwork/19-motion-face.png",\n  "18ljhk": "artwork/19-motion-eye-1.png",\n  "13q1pg7": "artwork/19-motion-eye1.png",\n  "1vwmamw": "artwork/20-body.png",\n  "17v6zgf": "artwork/20-material.png",\n  "14d49h7": "artwork/20-face.png",\n  "1jo43gc": "artwork/20-eyes.png",\n  "tile20": "artwork/20-tile.png",\n  "qm8q3i": "artwork/20-motion-wing-1.png",\n  "1j5xrkh": "artwork/20-motion-wing1.png",\n  "x540al": "artwork/20-motion-eye-1.png",\n  "1et4t84": "artwork/20-motion-eye1.png",\n  "1de2pc3": "artwork/21-leftFlipper.png",\n  "1jlt0i4": "artwork/21-rightFlipper.png",\n  "cqry9v": "artwork/21-material.png",\n  "10smv6p": "artwork/21-face.png",\n  "uaxobc": "artwork/21-eyes.png",\n  "1d3f74o": "artwork/21-collar.png",\n  "tile21": "artwork/21-tile.png",\n  "sr92nb": "artwork/21-motion-face.png",\n  "1h6h1q5": "artwork/21-motion-eye-1.png",\n  "s9tdkg": "artwork/21-motion-eye1.png",\n  "1kcd7j6": "artwork/22-body.png",\n  "1ycqkt": "artwork/22-material.png",\n  "1gl7dmq": "artwork/22-face.png",\n  "142mkje": "artwork/22-eyes.png",\n  "tile22": "artwork/22-tile.png",\n  "p8z7xc": "artwork/22-motion-ear-1.png",\n  "lddtgp": "artwork/22-motion-ear1.png",\n  "p392ox": "artwork/22-motion-material.png",\n  "1mh00rc": "artwork/22-motion-face.png",\n  "84inmj": "artwork/22-motion-eye-1.png",\n  "tft4bg": "artwork/22-motion-eye1.png",\n  "ts7lue": "artwork/23-body.png",\n  "yuiqtx": "artwork/23-material.png",\n  "ucseui": "artwork/23-face.png",\n  "1te9cy8": "artwork/23-eyes.png",\n  "tile23": "artwork/23-tile.png",\n  "f9zfra": "artwork/23-motion-body.png",\n  "mw0api": "artwork/23-motion-material.png",\n  "1ydnq7h": "artwork/23-motion-bib.png",\n  "1mjvp7k": "artwork/23-motion-face.png",\n  "1wp030y": "artwork/23-motion-eye-1.png",\n  "1xcnfi5": "artwork/23-motion-eye1.png",\n  "15t30z8": "artwork/12-body.png",\n  "1issn68": "artwork/12-material.png",\n  "1vh1cq6": "artwork/12-face.png",\n  "dm6z91": "artwork/12-eyes.png",\n  "tile12": "artwork/12-tile.png",\n  "1ibf6ud": "artwork/12-motion-face.png",\n  "1eo3nk9": "artwork/12-motion-eye-1.png",\n  "fmyj5t": "artwork/12-motion-eye1.png",\n  "1vn8h01": "artwork/14-body.png",\n  "kmvdoe": "artwork/14-material.png",\n  "1p5zr8s": "artwork/14-face.png",\n  "ypk8va": "artwork/14-eyes.png",\n  "qhz7tn": "artwork/14-collar.png",\n  "tile14": "artwork/14-tile.png",\n  "z0ebrm": "artwork/14-motion-face.png",\n  "1hqn2dr": "artwork/14-motion-eye-1.png",\n  "4rur5c": "artwork/14-motion-eye1.png",\n  "nsdect": "artwork/14-motion-neck.png",\n  "bsrwii": "artwork/13-body.png",\n  "ic7dj9": "artwork/13-material.png",\n  "143se2r": "artwork/13-face.png",\n  "uvtf5g": "artwork/13-eyes.png",\n  "tile13": "artwork/13-tile.png",\n  "efhtks": "artwork/13-motion-ear-1.png",\n  "lojnwx": "artwork/13-motion-ear1.png",\n  "3q0mvb": "artwork/13-motion-face.png",\n  "1eu04yb": "artwork/13-motion-eye-1.png",\n  "1l0uppw": "artwork/13-motion-eye1.png",\n  "10zzniq": "artwork/15-material.png",\n  "5l0efk": "artwork/15-face.png",\n  "73c1yc": "artwork/15-eyes.png",\n  "tile15": "artwork/15-tile.png",\n  "1qkabqz": "artwork/15-motion-body.png",\n  "1n73hwd": "artwork/15-motion-fin-1.png",\n  "nulcog": "artwork/15-motion-foot-1.png",\n  "19ejtpv": "artwork/15-motion-fin1.png",\n  "1lqyw09": "artwork/15-motion-foot1.png",\n  "mo0n9y": "artwork/15-motion-material.png",\n  "1h2paji": "artwork/15-motion-bib.png",\n  "5cm1bp": "artwork/15-motion-eye-1.png",\n  "2eom5u": "artwork/15-motion-eye1.png",\n  "1xcggq5": "artwork/16-body.png",\n  "141mx6n": "artwork/16-material.png",\n  "je35uy": "artwork/16-face.png",\n  "mltawi": "artwork/16-eyes.png",\n  "tile16": "artwork/16-tile.png",\n  "myhfci": "artwork/16-motion-face.png",\n  "74zho3": "artwork/16-motion-eye-1.png",\n  "1xpb75p": "artwork/16-motion-pupil-1.png",\n  "oc9oko": "artwork/16-motion-eye1.png",\n  "1qro28m": "artwork/16-motion-pupil1.png",\n  "1otezr6": "artwork/17-body.png",\n  "1thq4sd": "artwork/17-material.png",\n  "4xoy8b": "artwork/17-face.png",\n  "1xmh06e": "artwork/17-eyes.png",\n  "wu3hb1": "artwork/17-collar.png",\n  "tile17": "artwork/17-tile.png",\n  "4owc3p": "artwork/17-motion-face.png",\n  "alsiad": "artwork/17-motion-eye-1.png",\n  "wm4xeq": "artwork/17-motion-eye1.png",\n  "546he": "artwork/Spring-body.png",\n  "gw7k27": "artwork/Spring-material.png",\n  "f1zrof": "artwork/Spring-collar.png",\n  "Spring": "artwork/Spring-tile.png",\n  "16r5qzy": "artwork/Spring-motion-ear-1.png",\n  "4jldwr": "artwork/Spring-motion-ear1.png",\n  "12j1bgb": "artwork/Summer-material.png",\n  "a2zrct": "artwork/Summer-face.png",\n  "1660lg0": "artwork/Summer-eyes.png",\n  "1xcfd6m": "artwork/Summer-outfit.png",\n  "1oq90ep": "artwork/Summer-collar.png",\n  "Summer": "artwork/Summer-tile.png",\n  "19ninmd": "artwork/Summer-motion-fin-1.png",\n  "1bzd1wj": "artwork/Summer-motion-foot-1.png",\n  "1t4eosz": "artwork/Summer-motion-fin1.png",\n  "1s3zpb2": "artwork/Summer-motion-foot1.png",\n  "oow9vu": "artwork/Summer-motion-material.png",\n  "tg1avc": "artwork/Summer-motion-bib.png",\n  "15z4567": "artwork/Summer-motion-eye-1.png",\n  "1m3udks": "artwork/Summer-motion-eye1.png",\n  "1tyzd8i": "artwork/Autumn-body.png",\n  "ibf5qr": "artwork/Autumn-material.png",\n  "1colj7v": "artwork/Autumn-face.png",\n  "1v6ymzu": "artwork/Autumn-eyes.png",\n  "5dcse1": "artwork/Autumn-collar.png",\n  "Autumn": "artwork/Autumn-tile.png",\n  "17pp5t1": "artwork/Autumn-motion-ear-1.png",\n  "1d0bkm8": "artwork/Autumn-motion-ear1.png",\n  "1suvcpu": "artwork/Autumn-motion-material.png",\n  "1ycyaw9": "artwork/Autumn-motion-bib.png",\n  "1xb75xt": "artwork/Autumn-motion-face.png",\n  "1wb1urt": "artwork/Autumn-motion-eye-1.png",\n  "105oz1y": "artwork/Autumn-motion-eye1.png",\n  "1sw5ik5": "artwork/Autumn-motion-neck.png",\n  "1s6aqxj": "artwork/Autumn-motion-collar.png",\n  "Winter": "artwork/Winter-tile.png",\n  "glass": "artwork/glass.png",\n  "sleep": "artwork/sleep.png",\n  "question": "artwork/question.png"\n}\n';
 
 // avatar.tsx
 import { jsx, jsxs } from "swarm/jsx-runtime";

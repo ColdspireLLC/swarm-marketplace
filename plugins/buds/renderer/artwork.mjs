@@ -2,12 +2,26 @@
 // frame to bake transparent layers. The native plugin loads the PNGs.
 import fs from "node:fs";
 import { chromium } from "playwright-core";
-import { naturalMouth, portrait } from "../art.js";
+import { naturalMouth, penguinArt, portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
-const original = source.slice(source.indexOf("function painter() {"), source.indexOf("// A companion never needs")).trim();
+const original = source
+	.slice(source.indexOf("function painter() {"), source.indexOf("// A companion never needs"))
+	.trim()
+	.replace("function painter() {", `function painter() { const penguin = (${penguinArt})(path, oval, tone);`)
+	.replace("oval(0, 0, 82, 96, color);", "path(penguin.body, color);")
+	.replace('"M0 -39C-59 -92 -101 58 0 73C101 58 59 -92 0 -39"', "penguin.bib")
+	.replace(
+		'if (i === 18 || p.crest === "Antlers") {',
+		'if (i === 15) penguin.back(p, side, () => {}); if (i === 18 || p.crest === "Antlers") {',
+	)
+	.replace('path("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");', "penguin.face(p);")
+	.replace("if (p.shape === 16 && e === 0)", "if (p.shape === 15 && e === 0) oval(-4,-5,3.8,3.8,shine); if (p.shape === 16 && e === 0)")
+	.replace("i >= 18 ? 31 : p.eyes", "i === 15 || i >= 18 ? 31 : p.eyes")
+	.replace("i === 14 ? -19 : i >= 12", "i === 14 ? -19 : i === 15 ? -12 : i >= 12");
 const painter = original
+	.replace("penguin.back(p, side, () => {})", 'penguin.back(p, side, () => active = "material")')
 	.replace("function painter() {", 'function painter() { let active="body";')
 	.replace(
 		'c = canvas.getContext("2d");',
@@ -27,6 +41,7 @@ const painter = original
 // The moving version uses the same painter and canvas coordinates,
 // split only where two parts have different pivots or time functions.
 const moving = painter
+	.replace('() => active = "material"', "key => active = key")
 	.replace(
 		"coatDetails(bodyShape);",
 		'if([15,19,22,23].includes(bodyShape)){active="bib";c.drawImage(fabric(bodyShape,bodyShape===15?"#fff6de":"#fff5df"),-112,-112,224,224)}else coatDetails(bodyShape);',

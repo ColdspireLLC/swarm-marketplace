@@ -198,14 +198,14 @@ export function buildRig(
 	const shift =
 		(i === 13 ? 16 : i === 1 || i === 7 ? 6 : i === 11 ? 4 : 0) + (i !== 13 && [3, 5, 7, 8, 10].includes(Number(p.extra)) ? 16 : 0);
 	const ty = unit * (tall ? (scarf ? 13 : 26) : shift + (i === 19 || i === 22 ? 9 : 0) - (scarf ? 13 : 0));
-	const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+	const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
 	const pivot = (x: number, y: number) => ({ ox: tx + unit * x, oy: ty + unit * y });
 	const behind: Piece[] = [],
 		front: Piece[] = [],
 		face: Piece[] = [],
 		clothes: Piece[] = [];
 	const ink = p.ink === "auto" ? (i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27") : String(p.ink);
-	const eyeInk = p.ink === "auto" ? (i === 16 || rgbSum(p.color) < 220 ? "#fffef8" : "#211d27") : String(p.ink);
+	const eyeInk = p.ink === "auto" ? (i === 16 || (i !== 15 && rgbSum(p.color) < 220) ? "#fffef8" : "#211d27") : String(p.ink);
 	if (tail) {
 		const fluffy = p.tail === "Brush" || (p.tail === "Natural" && i !== 12);
 		const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
@@ -224,7 +224,14 @@ export function buildRig(
 	for (const key of layers) {
 		const s = key.endsWith("-1") || key === "leftFlipper" ? -1 : 1;
 		if (key === "body" || key === "crest") behind.push(image(key));
-		else if (key.startsWith("antler")) behind.push(image(key, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
+		else if (key.startsWith("fin")) {
+			const flap = mul(add(0.075, mul(0.16, done)), wave(3.3, s * 0.46));
+			const lift = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s, turn));
+			behind.push(image(key, { ...pivot(s * 72, 6), r: mul(s, mix(add(flap, lift), 0.18, sleep)) }));
+		} else if (key.startsWith("foot")) {
+			const step = mul(max(listen, done, excited, kick), wave(6), s);
+			behind.push(image(key, { ...pivot(s * 37, 85), y: mul(-4, unit, step), r: mul(-0.17 * s, step) }));
+		} else if (key.startsWith("antler")) behind.push(image(key, { ...pivot(s * 39, -52), r: mul(-0.1, turn) }));
 		else if (key.startsWith("ear") || key.startsWith("cat") || key.startsWith("wing")) {
 			const [x, y, angle, initial]: [number, number, Value, number] = key.startsWith("cat")
 				? [58, -46, mul(0.13, wave(3, s)), 0.13 * Math.sin(s)]
@@ -304,7 +311,7 @@ export function buildRig(
 			show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
 		face.push(
 			vector("brow" + s, path("M-8 0Q0 -4 8 0", ink, 3.4), {
-				x: tx + s * (p.frames || i >= 18 ? 31 : 26) * unit,
+				x: tx + s * (p.frames || i === 15 || i >= 18 ? 31 : 26) * unit,
 				y: add(
 					ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
 					mul(unit, add(mul(-5, surprise), mul(-4 * s, add(curious, confused)))),
@@ -317,7 +324,7 @@ export function buildRig(
 		const e = s === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
 		const joy = max(e === 7 ? 1 : done, s === 1 ? wink : 0, excited, relieved);
 		const closed = ease(mul(add(joy, sleep, -0.15), 1 / 0.58));
-		const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+		const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
 		const ey = rise + (i === 14 && !p.frames ? -9 : 0);
 		const origin = pivot(s * distance, ey);
 		const fit = add(1, mul(0.17, surprise), mul(-0.13, stretch));

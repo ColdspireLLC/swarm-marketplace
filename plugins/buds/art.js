@@ -134,7 +134,35 @@ export function portrait(p, mode, split, part = "") {
 		? parts.map(([key, v]) => [key, svg(v.join(""), key), scene.pose])
 		: [["body", svg(parts.map(([, v]) => v.join("")).join(""))]];
 }
+// The canvas bake and the native vector fallback share the same contours.
+// Each side is drawn in mirrored coordinates with the hinge inside the coat.
+export function penguinArt(path, oval, tone) {
+	return {
+		body: "M0 -94C55 -94 84 -47 84 16C84 66 53 90 0 90C-53 90 -84 66 -84 16C-84 -47 -55 -94 0 -94Z",
+		bib: "M0 -39C-20 -65 -60 -57 -64 -10C-70 49 -48 76 0 76C48 76 70 49 64 -10C60 -57 20 -65 0 -39Z",
+		back(p, side, layer) {
+			layer("body");
+			if (side === 1 && (!p.crest || p.crest === "Natural") && ![1, 3, 4, 5, 7, 8, 10].includes(p.extra)) {
+				path("M-15 -85C-17 -96 -7 -111 7 -111C17 -111 4 -102 4 -98C24 -111 34 -99 12 -88Z", p.color);
+			}
+			layer("fin" + side);
+			path("M64 -9C90 -11 116 33 110 52C105 67 72 41 65 21Z", tone(p.color, -0.21));
+			layer("foot" + side);
+			oval(37, 86, 23, 13, "#f68b23", 0.21);
+			oval(37, 84, 22, 12, "#ffb42f", 0.21);
+		},
+		face(p) {
+			if (!p.mark || p.mark === "None") {
+				for (const s of [-1, 1]) oval(46 * s, 17, 10, 5.5, "#ff817790");
+			}
+			path("M-15 14Q0 4 15 14Q7 26 0 26Q-7 26 -15 14Z", "#e66a21");
+			path("M-15 14C-15 9 -7 6 0 6S15 9 15 14Q15 17 0 20Q-15 17 -15 14Z", "#ffab1c");
+			oval(-4, 10, 4, 1.7, "#ffdf79", -0.24);
+		},
+	};
+}
 function painter() {
+	const penguin = penguinArt(path, oval, tone);
 	const { sin, cos, PI, sqrt, max, min, abs, round, hypot, exp } = Math,
 		tau = PI * 2;
 	const sat = (x) => min(1, max(0, x)),
@@ -194,7 +222,7 @@ function painter() {
 				oval(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
 			}
 		} else if (i < 13) path(paths[i], color);
-		else if (i === 15) oval(0, 0, 82, 96, color);
+		else if (i === 15) path(penguin.body, color);
 		else if (i === 18) oval(0, 0, 81, 77, color);
 		else if (i === 20) oval(0, 0, 89, 90, color);
 		else if (i === 21) oval(0, 0, 96, 79, color);
@@ -214,7 +242,7 @@ function painter() {
 		);
 	}
 	const bibs = {
-		15: "M0 -39C-59 -92 -101 58 0 73C101 58 59 -92 0 -39",
+		15: penguin.bib,
 		19: "M-120 -11H-88C-49 -11 -31 12 0 12S49 -11 88 -11H120V112H-120Z",
 		22: "M-120 15H-88Q-66 13 -61 -4C-53 -31 -19 -57 -11 -22Q-6 16 0 16Q6 16 11 -22C19 -57 53 -31 61 -4Q66 13 88 15H120V112H-120Z",
 		23: "M46 -12Q65 -22 89 -12Q94 13 55 28Q35 10 46 -12ZM-46 -12Q-65 -22 -89 -12Q-94 13 -55 28Q-35 10 -46 -12Z",
@@ -309,6 +337,10 @@ function painter() {
 			b = p.color;
 		for (let side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
+				if (i === 15) {
+					// Still portraits shade the flippers and coat as one layer.
+					penguin.back(p, side, (key) => c.layer(c.rig ? key : "material"));
+				}
 				if (i === 18 || p.crest === "Antlers") {
 					if (c.rig) c.layer("antler" + side);
 					// Each antler pivots with the head. The ears flick separately.
@@ -412,7 +444,7 @@ function painter() {
 		if (i === 12 || i === 17) oval(0, 28, 32, 19, ivory);
 		if (i === 14 && !natural) return;
 		if (i === 14) path("M-15 13Q0 25 15 13", black, 4);
-		else if (i === 15) path("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");
+		else if (i === 15) penguin.face(p);
 		else {
 			path("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
 			if (natural) path("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
@@ -420,7 +452,12 @@ function painter() {
 	}
 	function eye(p, s) {
 		const e = s === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes,
-			ink = p.ink === "auto" ? (p.shape === 16 || rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black) : p.ink;
+			ink =
+				p.ink === "auto"
+					? p.shape === 16 || (p.shape !== 15 && rgb(p.color).reduce((a, b) => a + b, 0) < 220)
+						? "#fffef8"
+						: black
+					: p.ink;
 		const shine = ink === "#fffef8" || ink === "#ffffff" ? black : "white";
 		// Close the open eye down to a line before curving the eyelid.
 		const joy = max(e === 7 ? 1 : pose[2], s === 1 ? wink : 0, excited, relieved);
@@ -438,6 +475,7 @@ function painter() {
 		if (e === 0 || e === 4 || e === 5) {
 			const r = [14, 0, 0, 0, 7, 17][e];
 			oval(0, 0, r, r, ink);
+			if (p.shape === 15 && e === 0) oval(-4, -5, 3.8, 3.8, shine);
 			if (p.shape === 16 && e === 0) {
 				if (c.rig) c.layer("pupil" + s);
 				oval(turn * 4, 1, 9, 10, shine);
@@ -650,7 +688,9 @@ function painter() {
 			for (const side of [-1, 1]) {
 				const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
+				local(side * (p.frames || p.shape === 15 || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () =>
+					path("M-8 0Q0 -4 8 0", ink, 3.4),
+				);
 			}
 		if (!naturalMouth(p) || c.rig) return;
 		if (surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
@@ -669,6 +709,7 @@ function painter() {
 			c.translate(0, p.neck === 11 || p.extra === 11 ? 13 : 26);
 		} else c.translate(0, shift + (i === 19 || i === 22 ? 9 : 0) - (p.neck === 11 || p.extra === 11 ? 13 : 0));
 		if (part === "shape") {
+			if (i === 15) petBack(p);
 			silhouette(i, p.color);
 			return;
 		}
@@ -697,7 +738,7 @@ function painter() {
 			}
 			c.layer("face");
 		}
-		const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+		const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i === 15 ? -12 : i >= 12 ? -6 : -7;
 
 		const yaw = c.split ? 0 : turn,
 			pitch = c.split ? 0 : tilt;
@@ -715,7 +756,7 @@ function painter() {
 					c.save();
 
 					if (c.rig) c.layer("eye" + s);
-					const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+					const distance = p.frames ? 33 : i === 14 ? 37 : i === 15 || i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
 					const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
 					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
 					c.restore();
