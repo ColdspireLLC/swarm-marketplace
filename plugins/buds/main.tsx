@@ -17,7 +17,7 @@ import { compacted, contextFor, forgetThread, mentionContext } from "./bot/conte
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
 import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
-import { botOfThread, bots, find, listeners, load, profileOf, syncProfiles, type Bot } from "./bot/store";
+import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitMark } from "./avatar";
 import { NAV, PHONE_PATHS, refreshDirectory, VIEW_OF } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
@@ -96,7 +96,9 @@ const OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "
 function render(args: { [k: string]: string | undefined }): Child {
 	const path = args.path || "team",
 		compact = args.compact === "1";
-	const [raw, id = "", sub] = path.split("/");
+	const [raw, ref = "", sub] = path.split("/");
+	// A Bud named by its mention (@pip's link, b/pip) is the Bud of that name.
+	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
 	// A phone's paths for the sidebar's sections (parts.ts, pathFor).
 	const view = VIEW_OF[raw] ?? raw;
 	if (args.slot === "side")
@@ -184,7 +186,8 @@ export function activate() {
 			return [...bots.values()]
 				.filter((b) => !q || b.name.toLowerCase().includes(q))
 				.slice(0, 8)
-				.map((b) => ({ id: b.id, title: b.name, subtitle: b.role || "Bud", mark: markOf(b) }));
+				// Its name, as the composer and the message show the item: @pip, not its store's id.
+				.map((b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: markOf(b) }));
 		},
 		resolve: (id, ctx) => {
 			const b = bots.get(id) ?? find(id);

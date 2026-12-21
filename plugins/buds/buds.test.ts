@@ -137,6 +137,13 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 
 	// Another thread's agent reads them, but doesn't write them.
 	const other = await t.thread("say Here.");
+
+	// @-mentioned in a thread, it's @fig, its name, not its store's id; the
+	// message tells that thread's agent who it is.
+	const found = await t.call("MentionSearch", { trigger: "@", text: "fi", thread: other.id });
+	const hit = found.hits.find((h: { title: string }) => h.title === "Fig");
+	expect([hit?.provider, hit?.id]).toEqual(["bud", "fig"]);
+	expect(await reply(t, other.id, "say Ask @bud:fig about it.")).toContain("The user mentioned Fig, a Bud");
 	expect((await t.runIn(other, "rules", "Fig")).stdout).toContain("Label every issue");
 	const refused = await t.runIn(other, "notes", "Fig", "--set", "mine now");
 	expect([refused.code, refused.stderr.includes("Only Fig itself or the user")]).toEqual([1, true]);
