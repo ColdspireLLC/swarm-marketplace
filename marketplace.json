@@ -48,7 +48,8 @@
         "threads": true,
         "mentions": true,
         "rpc": true
-      }
+      },
+      "category": "Planning"
     },
     {
       "id": "coolify",
@@ -92,7 +93,8 @@
           "read",
           "agents"
         ]
-      }
+      },
+      "category": "Infrastructure"
     },
     {
       "id": "proxmox",
@@ -132,7 +134,8 @@
         "localNetwork": true,
         "terminal": true,
         "storage": true
-      }
+      },
+      "category": "Infrastructure"
     },
     {
       "id": "test-machines",
@@ -188,7 +191,8 @@
           }
         ],
         "machines": true
-      }
+      },
+      "category": "Testing & devices"
     },
     {
       "id": "simulators",
@@ -235,7 +239,8 @@
         ],
         "machines": true,
         "storage": true
-      }
+      },
+      "category": "Testing & devices"
     },
     {
       "id": "browser",
@@ -287,7 +292,10 @@
           }
         ],
         "machines": true
-      }
+      },
+      "category": "Design & web",
+      "featured": true,
+      "preview": "plugins/browser/preview.png"
     },
     {
       "id": "design",
@@ -358,7 +366,10 @@
           "storage",
           "fs+write:~/.cache/swarm-design"
         ]
-      }
+      },
+      "category": "Design & web",
+      "featured": true,
+      "preview": "plugins/design/preview.png"
     },
     {
       "id": "automations",
@@ -403,9 +414,9 @@
         ],
         "storage": true,
         "rpc": true
-      }
+      },
+      "category": "Automation"
     },
-
     {
       "id": "stripe",
       "displayName": "Stripe",
@@ -451,7 +462,8 @@
         "api": [
           "read"
         ]
-      }
+      },
+      "category": "Business"
     },
     {
       "id": "buds",
@@ -507,7 +519,8 @@
           "api:threads",
           "threads"
         ]
-      }
+      },
+      "category": "Automation"
     }
   ]
 }
