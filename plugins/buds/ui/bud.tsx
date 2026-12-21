@@ -60,6 +60,7 @@ import {
 	statusLine,
 	sunk,
 	wakeWords,
+	counted,
 } from "./parts";
 
 type Tab = "Drive" | "Crew" | "Schedule" | "Settings";
@@ -682,7 +683,7 @@ function tabs(b: Bot, compact: boolean): Child {
 			kind={compact ? undefined : "tabs"}
 			grow={compact ? 1 : undefined}
 			value={view.tab}
-			options={list.map((t) => ({ value: t, label: t, detail: t === "Crew" && n ? String(n) : undefined }))}
+			options={list.map((t) => counted(t, t, t === "Crew" ? n : 0))}
 			onChange={(t) => (view.tab = t as Tab)}
 		/>
 	);

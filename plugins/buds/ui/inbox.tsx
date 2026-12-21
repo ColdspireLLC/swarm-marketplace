@@ -7,7 +7,7 @@ import { ui, type Child, type IconName } from "swarm";
 import { inbox, markRead, type Item } from "../bot/inbox";
 import { needsYou, own, crew, standing, type Member } from "../bot/crew";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { Face, age, go, line, openBud, page, accentAction, pathFor } from "./parts";
+import { Face, age, go, line, openBud, page, accentAction, pathFor, counted } from "./parts";
 import { questionCard, waitingCard } from "./team";
 import type { Profile } from "../team";
 
@@ -192,7 +192,7 @@ function filters(all: Row[], compact: boolean): Child {
 				label="Show"
 				grow={compact ? 1 : undefined}
 				value={view.filter}
-				options={(["All", "Needs you", "Done", "Mentions"] as Filter[]).map((f) => ({ value: f, label: f, detail: f === "Needs you" && n ? String(n) : undefined }))}
+				options={(["All", "Needs you", "Done", "Mentions"] as Filter[]).map((f) => counted(f, f, f === "Needs you" ? n : 0))}
 				onChange={(f) => (view.filter = f as Filter)}
 			/>
 		</ui.row>
