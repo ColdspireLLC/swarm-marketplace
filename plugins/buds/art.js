@@ -18,6 +18,21 @@ export const laptop = {
 		'<path d="M-14 26H14Q13 30 10 30H-10Q-13 30 -14 26" fill="#888fb7"/>',
 	light: '<rect x="51" y="32" width="9" height="3" rx="1.5" fill="#95ffcf"/>',
 };
+// Keep the same silhouettes on the stage and on tiny thread badges.
+export const magnifier =
+	'<path d="M15 20L40 54" stroke="#31304c" stroke-width="14"/><path d="M23 31L40 54" stroke="#d6793d" stroke-width="14"/><path d="M24 31L34 45" stroke="#ffc079" stroke-width="6"/>' +
+	'<circle r="27" fill="#b1f4ff" fill-opacity=".22" stroke="#31304c" stroke-width="7"/><circle r="24" stroke="#66cfdb" stroke-width="2.4" fill="none"/>' +
+	'<path d="M-18 -5Q-16 -14 -7 -17M-1 -18H1" fill="none" stroke="#fff" stroke-width="4"/>';
+export const clipboard = {
+	y: 86,
+	x: [-39, -13, 13, 39],
+	board:
+		'<rect x="-66" y="-30" width="132" height="66" rx="12" fill="#854936"/><rect x="-66" y="-32" width="132" height="64" rx="12" fill="#da8853"/>' +
+		'<rect x="-58" y="-26" width="116" height="52" rx="6" fill="#fff3d7"/><rect x="-19" y="-36" width="38" height="15" rx="6" fill="#555673"/><path d="M-11 -31H11" stroke="#a6abc7" stroke-width="4"/>' +
+		'<path d="M-39 19H-26M-20 19H20M26 19H39" stroke="#e8cdac" stroke-width="3"/>' +
+		[-39, -13, 13, 39].map((x) => '<circle cx="' + x + '" cy="5" r="9.7" fill="#dbc9ae"/>').join(""),
+	check: '<circle r="10" fill="#0fa77f"/><path d="M-4 0L-1 3.5L5 -4" fill="none" stroke="white" stroke-width="3"/>',
+};
 // The reader faces the printed side. The loose leaf travels from our
 // left to our right behind the covers, disappearing into the page block.
 export const book = {
@@ -511,18 +526,37 @@ function painter() {
 	}
 	function paws(p) {
 		const i = p.shape;
-		if (![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
+		const mitts = i < 12 && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
+		if (!mitts && ![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
 		const typing = !c.rig && !!pose[4];
 		for (const side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
+				if (mitts && pose[3] && side === -1) return;
 				if (c.rig || (c.animated && typing)) c.layer("paw" + side);
 				const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
-				local(typing ? 61 : 51, typing ? 81 - headOffset(p) : 60, -0.37, 1, 1, () => {
-					oval(0, 3, 20, 19, "#421a3038");
-					plush(0, 0, 19, 18, b);
-					if (i === 12 || i === 19) oval(0, 7, 17, 11, ivory);
-					for (const j of [-1, 1]) path("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
-				});
+				const lens = !c.rig && pose[3] && side === 1 ? faceLayout(p) : null;
+				local(
+					lens ? max(26, lens.distance) + 36 : typing || pose[8] ? 64 : pose[7] ? 55 : 51,
+					lens
+						? lens.rise + lens.eyeY + 49
+						: typing
+							? 76 - headOffset(p)
+							: pose[8]
+								? 97 - headOffset(p)
+								: pose[7]
+									? 88 - headOffset(p)
+									: 60,
+					-0.37,
+					1,
+					1,
+					() => {
+						oval(0, 3, 20, 19, "#421a3038");
+						plush(0, 0, 19, 18, b);
+						if (mitts) return;
+						if (i === 12 || i === 19) oval(0, 7, 17, 11, ivory);
+						for (const j of [-1, 1]) path("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
+					},
+				);
 			});
 	}
 	function winterFace(i, natural) {
@@ -1283,7 +1317,9 @@ function painter() {
 
 					if (c.rig) c.layer("eye" + s);
 
-					const fit = ([2, 4, 6, 7, 8, 10].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
+					const fit =
+						([2, 4, 6, 7, 8, 10].includes(p.frames) ? 0.72 : 1) *
+						(1 + 0.17 * surprise - 0.13 * stretch + (s === 1 && !c.rig && pose[3] ? 0.23 : 0));
 					local(s * distance + gaze, eyeY, 0, fit * (1 - s * turn * 0.14), fit, () => eye(q, s));
 					c.restore();
 				}
@@ -1500,20 +1536,13 @@ function painter() {
 				drawPage(book.cover);
 			});
 		if (testing > 0.005)
-			local(0, 77, 0, testing, testing, () => {
-				box(0, 0, 139, 54, 14, "#29293c");
-				for (let j = 0; j < 4; j++) {
-					const x = j * 30 - 45,
-						progress = c.animated ? 1 : ease((sin(t * 3 - j * 0.83) + 0.5) / 1.2);
-					c.cue();
-					oval(x, 0, 10, 10, "#555368");
-					c.cue("Check" + j, x);
-					if (progress > 0.01)
-						local(x, 0, 0, progress, progress, () => {
-							oval(0, 0, 10, 10, "#36c59c");
-							path("M-4 0L-1 4L5 -4", "white", 2.6);
-						});
-				}
+			local(0, clipboard.y, 0, testing, testing, () => {
+				const draw = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
+				draw(clipboard.board);
+				clipboard.x.forEach((x, j) => {
+					c.cue("Check" + j, x, 5);
+					if (c.animated || j < 3) local(x, 5, 0, 1, 1, () => draw(clipboard.check));
+				});
 			});
 		if (trouble > 0.01)
 			local(92, -83 + 4 * sin(t * 2), 0.08 * sin(5 * t), trouble, trouble, () => {
@@ -1523,13 +1552,8 @@ function painter() {
 				oval(0, 11, 3.5, 3.5, ivory);
 			});
 		if (research > 0.01)
-			local(57 + 30 * sin(3 * t), 12 + 18 * cos(3 * t), 0.18, research, research, () => {
-				path("M16 16L40 40", black, 10);
-				oval(0, 0, 26, 26, "#dcf6ff9c");
-				c.lineWidth = 6;
-				c.strokeStyle = black;
-				c.shape(c.last, c.strokeStyle, c.lineWidth);
-				path("M-15 -4Q-12 -13 -5 -15", "white", 4);
+			local(max(26, faceLayout(p).distance), headOffset(p) + faceLayout(p).rise + faceLayout(p).eyeY, 0, research, research, () => {
+				c.out.push('<g transform="' + c.transform() + '">' + magnifier + "</g>");
 			});
 		if (code > 0.01)
 			local(0, laptop.y, 0, code, code, () => {

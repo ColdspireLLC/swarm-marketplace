@@ -34,3 +34,6 @@ export const book: {
 export function naturalMouth(p: Profile): boolean;
 
 export function faceLayout(p: Profile): { rise: number; distance: number; eyeY: number };
+
+export const magnifier: string;
+export const clipboard: { y: number; x: number[]; board: string; check: string };

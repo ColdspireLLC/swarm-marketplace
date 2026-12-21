@@ -1310,6 +1310,13 @@ var laptop = {
   base: '<path d="M-75 27H75Q78 27 76 31Q74 37 65 37H-65Q-74 37 -76 31Q-78 27 -75 27Z" fill="#626889"/><rect x="-77" y="26" width="154" height="5" rx="2.5" fill="#bdc4e5"/><path d="M-14 26H14Q13 30 10 30H-10Q-13 30 -14 26" fill="#888fb7"/>',
   light: '<rect x="51" y="32" width="9" height="3" rx="1.5" fill="#95ffcf"/>'
 };
+var magnifier = '<path d="M15 20L40 54" stroke="#31304c" stroke-width="14"/><path d="M23 31L40 54" stroke="#d6793d" stroke-width="14"/><path d="M24 31L34 45" stroke="#ffc079" stroke-width="6"/><circle r="27" fill="#b1f4ff" fill-opacity=".22" stroke="#31304c" stroke-width="7"/><circle r="24" stroke="#66cfdb" stroke-width="2.4" fill="none"/><path d="M-18 -5Q-16 -14 -7 -17M-1 -18H1" fill="none" stroke="#fff" stroke-width="4"/>';
+var clipboard = {
+  y: 86,
+  x: [-39, -13, 13, 39],
+  board: '<rect x="-66" y="-30" width="132" height="66" rx="12" fill="#854936"/><rect x="-66" y="-32" width="132" height="64" rx="12" fill="#da8853"/><rect x="-58" y="-26" width="116" height="52" rx="6" fill="#fff3d7"/><rect x="-19" y="-36" width="38" height="15" rx="6" fill="#555673"/><path d="M-11 -31H11" stroke="#a6abc7" stroke-width="4"/><path d="M-39 19H-26M-20 19H20M26 19H39" stroke="#e8cdac" stroke-width="3"/>' + [-39, -13, 13, 39].map((x) => '<circle cx="' + x + '" cy="5" r="9.7" fill="#dbc9ae"/>').join(""),
+  check: '<circle r="10" fill="#0fa77f"/><path d="M-4 0L-1 3.5L5 -4" fill="none" stroke="white" stroke-width="3"/>'
+};
 var book = {
   y: 78,
   period: 3.12,
@@ -1734,18 +1741,29 @@ function painter() {
   }
   function paws(p) {
     const i = p.shape;
-    if (![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
+    const mitts = i < 12 && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
+    if (!mitts && ![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
     const typing = !c.rig && !!pose[4];
     for (const side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
+        if (mitts && pose[3] && side === -1) return;
         if (c.rig || c.animated && typing) c.layer("paw" + side);
         const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
-        local(typing ? 61 : 51, typing ? 81 - headOffset(p) : 60, -0.37, 1, 1, () => {
-          oval2(0, 3, 20, 19, "#421a3038");
-          plush(0, 0, 19, 18, b);
-          if (i === 12 || i === 19) oval2(0, 7, 17, 11, ivory);
-          for (const j of [-1, 1]) path2("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
-        });
+        const lens = !c.rig && pose[3] && side === 1 ? faceLayout(p) : null;
+        local(
+          lens ? max(26, lens.distance) + 36 : typing || pose[8] ? 64 : pose[7] ? 55 : 51,
+          lens ? lens.rise + lens.eyeY + 49 : typing ? 76 - headOffset(p) : pose[8] ? 97 - headOffset(p) : pose[7] ? 88 - headOffset(p) : 60,
+          -0.37,
+          1,
+          1,
+          () => {
+            oval2(0, 3, 20, 19, "#421a3038");
+            plush(0, 0, 19, 18, b);
+            if (mitts) return;
+            if (i === 12 || i === 19) oval2(0, 7, 17, 11, ivory);
+            for (const j of [-1, 1]) path2("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
+          }
+        );
       });
   }
   function winterFace(i, natural) {
@@ -2459,7 +2477,7 @@ function painter() {
         for (let s2 of [-1, 1]) {
           c.save();
           if (c.rig) c.layer("eye" + s2);
-          const fit = ([2, 4, 6, 7, 8, 10].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
+          const fit = ([2, 4, 6, 7, 8, 10].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch + (s2 === 1 && !c.rig && pose[3] ? 0.23 : 0));
           local(s2 * distance + gaze, eyeY, 0, fit * (1 - s2 * turn * 0.14), fit, () => eye(q, s2));
           c.restore();
         }
@@ -2623,19 +2641,13 @@ function painter() {
         drawPage(book.cover);
       });
     if (testing > 5e-3)
-      local(0, 77, 0, testing, testing, () => {
-        box(0, 0, 139, 54, 14, "#29293c");
-        for (let j = 0; j < 4; j++) {
-          const x = j * 30 - 45, progress = c.animated ? 1 : ease((sin(t * 3 - j * 0.83) + 0.5) / 1.2);
-          c.cue();
-          oval2(x, 0, 10, 10, "#555368");
-          c.cue("Check" + j, x);
-          if (progress > 0.01)
-            local(x, 0, 0, progress, progress, () => {
-              oval2(0, 0, 10, 10, "#36c59c");
-              path2("M-4 0L-1 4L5 -4", "white", 2.6);
-            });
-        }
+      local(0, clipboard.y, 0, testing, testing, () => {
+        const draw3 = (svg) => c.out.push('<g transform="' + c.transform() + '">' + svg + "</g>");
+        draw3(clipboard.board);
+        clipboard.x.forEach((x, j) => {
+          c.cue("Check" + j, x, 5);
+          if (c.animated || j < 3) local(x, 5, 0, 1, 1, () => draw3(clipboard.check));
+        });
       });
     if (trouble > 0.01)
       local(92, -83 + 4 * sin(t * 2), 0.08 * sin(5 * t), trouble, trouble, () => {
@@ -2645,13 +2657,8 @@ function painter() {
         oval2(0, 11, 3.5, 3.5, ivory);
       });
     if (research > 0.01)
-      local(57 + 30 * sin(3 * t), 12 + 18 * cos(3 * t), 0.18, research, research, () => {
-        path2("M16 16L40 40", black, 10);
-        oval2(0, 0, 26, 26, "#dcf6ff9c");
-        c.lineWidth = 6;
-        c.strokeStyle = black;
-        c.shape(c.last, c.strokeStyle, c.lineWidth);
-        path2("M-15 -4Q-12 -13 -5 -15", "white", 4);
+      local(max(26, faceLayout(p).distance), headOffset(p) + faceLayout(p).rise + faceLayout(p).eyeY, 0, research, research, () => {
+        c.out.push('<g transform="' + c.transform() + '">' + magnifier + "</g>");
       });
     if (code > 0.01)
       local(0, laptop.y, 0, code, code, () => {
@@ -2755,17 +2762,21 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     const nap = ease(mul(sub(idle, (sleepy ? 12 : 45) * tempo), 1 / (1.1 * tempo)));
     states[6] = add(states[6], mul(nap, sub(1, sat(add(...states)))));
   }
-  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states;
   const rest = sub(1, sat(add(...states, kick)));
-  const stretch = mul(rest, pow(max(0, cos(add(mul(t, 0.45), -4.6))), 18));
+  for (const j of [3, 4, 7, 8]) states[j] = activities ? pow(max(0, sub(mul(2, states[j]), 1)), 1.5) : 0;
+  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states;
+  const reaction = max(done, wait, trouble);
+  const notice = mul(reaction, max(0, sub(1, mul(1.15, op("idle")))));
+  const playful = temper === "Playful";
+  const focused = temper === "Focused";
+  const stretch = mul(rest, pow(max(0, cos(add(mul(t, sleepy ? 0.67 : focused ? 0.31 : 0.45), -4.6))), 18));
   const glance = mul(0.5, add(1, wave2(2.25))), lean = mul(0.5, add(1, wave2(2.25, -0.32))), light = pow(mul(0.5, add(1, wave2(2.25, -0.55))), 3);
   const bob = wave2(2.65), z = wave2(1.56);
   let turn = add(
     mul(0.46, gx),
     mul(inquisitive || i === 20 ? 0.38 : temper === "Focused" ? 0.04 : 0.18, z),
     mul(0.36, listen),
-    mul(0.37, research, wave2(4)),
-    mul(0.28, testing, wave2(2.6)),
+    mul(0.26, notice),
     mul(0.35, curious),
     mul(0.21, confused, wave2(3)),
     mul(0.14, rest, wave2(0.87))
@@ -2781,26 +2792,39 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(-0.34, surprise),
     mul(-0.25, stretch)
   );
-  const typing = activities ? ease(add(0.9, wave2(2.1), mul(0.3, wave2(4.9)))) : 0;
-  const cadence = activities ? sin(add(mul(t, 14), mul(0.76, wave2(4)))) : 0;
+  const typing = activities ? ease(add(focused ? 1.18 : sleepy ? 0.55 : 0.9, wave2(2.1), mul(0.3, wave2(4.9)))) : 0;
+  const cadence = activities ? sin(add(mul(t, playful ? 15 : 12), mul(0.76, wave2(4)))) : 0;
   const tap = (side) => mul(code, typing, pow(max(0, mul(side, cadence)), 2));
-  turn = mix(turn, mul(0.15, wave2(2.6)), mul(0.9, code));
+  turn = mix(turn, mul(0.19, wave2(2.6)), mul(0.9, code));
   tilt = mix(tilt, add(0.29, mul(0.25, typing)), mul(0.92, code));
-  turn = mix(turn, mul(0.23, wave2(4)), mul(0.85, reading));
-  tilt = mix(tilt, 0.63, mul(0.88, reading));
+  const elapsed = op("mod", t, book.period);
+  const line2 = op("mod", min(elapsed, book.start), book.start / 2);
+  const scan = min(mul(1.28, line2), mul(6, sub(book.start / 2, line2)));
+  const tests = op("mod", t, 3.6);
+  const step = min(1, mul(0.41, tests), mul(2, sub(3.6, tests)));
+  const inspect = wave2(2.6);
+  turn = mix(turn, sub(0.17, mul(0.34, scan)), reading);
+  tilt = mix(
+    tilt,
+    add(0.5, mul(0.17, elapsed), mul(-0.17 * book.period / (book.period - book.start), max(0, sub(elapsed, book.start)))),
+    reading
+  );
+  turn = mix(turn, sub(mul(0.44, step), 0.22), testing);
+  turn = mix(turn, mul(0.22, inspect), research);
+  tilt = mix(tilt, mul(0.12, bob), research);
   turn = add(turn, mul(think, add(0.2, mul(0.37, glance), mul(0.09, gx), mul(-0.92, turn))));
   tilt = add(tilt, mul(think, add(-0.15, mul(-0.42, glance), mul(0.08, gy), mul(-0.92, tilt))));
   const glanceAt = mul(rest, pow(max(0, cos(add(mul(t, 0.98), -2.6))), 8));
   const sideLook = neighbor || (temper === "Mischievous" ? -1 : temper === "Focused" ? 0.12 : 0.68);
   const gaze = add(
-    mul(2.2, gx, sub(1, add(reading, code))),
-    mul(2.6, code, wave2(2.6, 0.5)),
+    mul(2.2, gx, sub(1, add(reading, code, research, testing))),
+    mul(3.7, code, wave2(2.6, 0.5)),
     mul(3 * sideLook, glanceAt),
-    mul(3, reading, wave2(4, 0.4))
+    mul(reading, sub(3.4, mul(6.8, scan)))
   );
   turn = add(turn, mul(0.23 * sideLook, glanceAt));
   tilt = add(tilt, mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
-  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done));
+  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(0.32, done), mul(0.6, notice));
   const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
   const phase = sub(op("mod", t, 3.78), 1.65);
   const pulse = ease(min(mul(10, add(phase, 0.12)), mul(6.25, sub(0.18, phase))));
@@ -2826,8 +2850,9 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(inquisitive ? 0.15 : 0.055, z, sub(1, mul(0.74, code))),
     mul(0.14, listen),
     mul(-0.12, done),
+    mul(-0.23, notice),
     mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
-    mul(0.18, wait),
+    mul(wait, add(0.16, mul(0.055, wave2(2)))),
     mul(0.29, confused, wave2(2)),
     mul(0.21, curious),
     mul(0.06, trouble, wave2(6)),
@@ -2838,6 +2863,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     mul(temper === "Playful" ? -10 : -4, bob, sub(1, mul(0.62, code))),
     mul(-4, listen),
     mul(-7, done),
+    mul(-11, notice),
     i === 13 ? mul(-10, cheer, pow(max(0, wave2(9)), 2)) : 0,
     mul(-9, kick),
     mul(8, sleep),
@@ -2855,21 +2881,37 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   const { rise, distance, eyeY } = faceLayout(p);
   const pivot = (x, y) => ({ ox: tx + unit * x, oy: ty + unit * y });
   const behind = [], front = [], face = [], clothes = [];
-  const grip = activities ? sat(add(reading, testing, code)) : 0;
+  const grip = add(reading, testing, code);
+  const hand = (side) => side === 1 ? add(grip, research) : grip;
+  const lensX = add(Math.max(distance, 26), mul(7, inspect));
+  const lensY = add(headOffset(p) + rise + eyeY, mul(3, bob));
+  const handleX = add(lensX, 36);
+  const handleY = add(lensY, 49);
+  const checkTap = mul(testing, pow(max(0, wave2(2 * Math.PI / 0.72, -1.4)), 2));
   const ink = p.ink === "auto" ? i < 12 && rgbSum(p.color) < 220 ? "#fffaf0" : "#211d27" : String(p.ink);
   const eyeInk = p.ink === "auto" ? i === 16 || ![14, 15, 20, 22].includes(i) && rgbSum(p.color) < 220 ? "#fffef8" : "#211d27" : String(p.ink);
   if (tail && !layers.includes("brush")) {
     const fluffy = p.tail === "Brush";
-    const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick));
-    const step = 5.2 * unit / 310;
-    let x = (tx + 49 * unit) / 310, y = (ty + 42 * unit) / 310;
-    for (let j = 0; j < 19; j++) {
-      const k = j / 18, a = add(-0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03), mul(wag, wave2(3.5, -k * 1.7)));
-      x = add(x, mul(step, cos(a)));
-      y = add(y, mul(step, sin(a)));
-      const r = (fluffy ? 10 + 11 * Math.sin(k * 3.14) : 8) * (1 - 0.28 * k) * unit;
-      const color = k > 0.77 ? "#fffaf0" : p.color;
-      behind.push({ key: "tail" + j, svg: oval(0, 0, r, r, color), bind: { x: slot(x), y: slot(y) } });
+    const wag = add(i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26, mul(0.22, excited), mul(0.25, done), mul(0.28, kick), mul(0.095, glanceAt));
+    let x = tx + 49 * unit, y = ty + 42 * unit;
+    let parent = behind;
+    let previous = 0;
+    for (let j = 0; j < 6; j++) {
+      const bend = mul(wag, wave2(3.5, -j * 0.31));
+      const children = [];
+      parent.push(group2("tail" + j, { ox: x, oy: y, r: sub(bend, previous) }, children));
+      previous = bend;
+      let ink2 = "";
+      for (let n = 0; n < 4; n++) {
+        const k = (j * 4 + n) / 23;
+        const a = -0.04 - k * (p.tail === "Curl" ? 3.7 : 2.03);
+        x += 4.1 * unit * Math.cos(a);
+        y += 4.1 * unit * Math.sin(a);
+        const radius = (fluffy ? 10 + 11 * Math.sin(k * Math.PI) : 8) * (1 - 0.28 * k) * unit;
+        ink2 += oval(x, y, radius, radius, k > 0.77 ? "#fffaf0" : p.color);
+      }
+      children.push(vector("fur", ink2));
+      parent = children;
     }
   }
   function hold(key3, rest2, side, x, y, angle, raised = 0) {
@@ -2877,13 +2919,33 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       behind.push(image(key3, rest2));
       return;
     }
-    const depth = max(ease(grip), raised);
+    const grip2 = hand(side);
+    const depth = max(ease(grip2), raised);
+    const reach = side === 1 ? research : 0;
+    const offset = y < 50 ? 26 : 0;
     const press = tap(side);
     const tr = {
       ...rest2,
-      x: mix(rest2.x ?? 0, add(tx - rest2.ox, mul(side * outer, add(x, mul(-13, reading), mul(-8, code), mul(-4, press)))), grip),
-      y: mix(rest2.y ?? 0, add(-rest2.oy, mul(outer, add(y, mul(5, testing), mul(5, code), mul(10, press)))), grip),
-      r: mix(rest2.r ?? 0, mul(side, add(angle, mul(0.13, press))), grip)
+      x: mix(
+        rest2.x ?? 0,
+        add(
+          tx - rest2.ox,
+          mul(side * outer, add(x, mul(-13, reading), mul(-8, code), mul(-5, press), mul(reach, sub(handleX, x - offset * 0.5))))
+        ),
+        grip2
+      ),
+      y: mix(
+        rest2.y ?? 0,
+        add(
+          -rest2.oy,
+          mul(
+            outer,
+            add(y, mul(5, testing), code, mul(16, press), mul(reach, sub(handleY, y + offset)), mul(side === 1 ? 6 : 0, checkTap))
+          )
+        ),
+        grip2
+      ),
+      r: mix(rest2.r ?? 0, mul(side, add(angle, mul(0.18, press), mul(-0.33, reach))), grip2)
     };
     behind.push(image(key3, { ...tr, alpha: gt(1, depth) }));
     front.push(image(key3, { ...tr, alpha: depth }, key3 + "Front"));
@@ -2893,12 +2955,12 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
     if (key3 === "body" || key3 === "crest") behind.push(image(key3));
     else if (key3 === "brush") {
       const swing = wave2(i === 22 ? 4.6 : i === 12 ? 2.4 : i === 19 ? 3.2 : 1.95, -0.42);
-      const amplitude = add(i === 22 ? 0.24 : i === 23 ? 0.13 : 0.17, mul(0.11, cheer), mul(-0.06, think));
+      const amplitude = add(i === 22 ? 0.24 : i === 23 ? 0.13 : 0.17, mul(0.11, cheer), mul(-0.06, think), mul(0.095, glanceAt));
       behind.push(image(key3, { ...pivot(55, 44), r: mix(add(-0.04, mul(amplitude, swing), mul(0.13, lag)), 0.19, sleep) }));
     } else if (key3.startsWith("toe")) {
-      const step = mul(cheer, wave2(i === 18 ? 8 : 5, s2 * 1.5));
-      const offset = i === 14 ? mul(-0.21, hop) : mul(0.16, step);
-      const tr = { ...pivot(45 * s2, 65), r: mul(s2, offset), y: mul(unit, add(mul(-4, step), mul(-4, sleep))) };
+      const step2 = mul(cheer, wave2(i === 18 ? 8 : 5, s2 * 1.5));
+      const offset = i === 14 ? mul(-0.21, hop) : mul(0.16, step2);
+      const tr = { ...pivot(45 * s2, 65), r: mul(s2, offset), y: mul(unit, add(mul(-4, step2), mul(-4, sleep))) };
       if (i === 18) hold(key3, tr, s2, 70, 79, 0.35);
       else if (i === 14) hold(key3, { ...tr, scale: sub(1, mul(0.31, grip)) }, s2, 74, 74, 1.47);
       else behind.push(image(key3, tr));
@@ -2915,14 +2977,37 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         add(mul(i === 17 ? -25 : -17, tuck), mul(i === 16 ? 0 : 10, cheer), mul(-32, clap), mul(4, ponder), mul(1.6, wave2(2.65, s2)))
       );
       const press = tap(s2);
-      const gripX = add(tx - root.ox, mul(s2 * outer, add(6, mul(68, grip), mul(-19, reading), mul(-13, code), mul(-4, press))));
-      const gripY = add(-root.oy, mul(outer, add(83, mul(6, testing), mul(-2, code), mul(12, press))));
+      const grip2 = hand(s2);
+      const examining = s2 === 1 ? research : 0;
+      const gripX = add(
+        tx - root.ox,
+        mul(
+          s2 * outer,
+          add(
+            42,
+            mul(32, grip2),
+            mul(-19, reading),
+            mul(-10, code),
+            mul(-6, press),
+            mul(examining, sub(handleX, 74)),
+            mul(-9, testing),
+            mul(s2 === 1 ? -6 : 0, checkTap)
+          )
+        )
+      );
+      const gripY = add(
+        -root.oy,
+        mul(
+          outer,
+          add(83, mul(9, testing), mul(-7, code), mul(17, press), mul(examining, sub(handleY, 83)), mul(s2 === 1 ? 7 : 0, checkTap))
+        )
+      );
       front.push(
         image(key3, {
           ...root,
-          x: mix(freeX, gripX, grip),
-          y: mix(mul(-unit, reach), gripY, grip),
-          r: mul(s2, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip), mul(0.18, press)))
+          x: mix(freeX, gripX, grip2),
+          y: mix(mul(-unit, reach), gripY, grip2),
+          r: mul(s2, add(mul(0.46, ponder), mul(0.29, beat), mul(-0.32, sleep), mul(0.28, grip2), mul(0.23, press)))
         })
       );
     } else if (key3.startsWith("ear") && (i === 16 || i === 17 || i === 23)) {
@@ -2943,8 +3028,8 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       const lift2 = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
       hold(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }, s2, 84, 33, 1.06);
     } else if (key3.startsWith("foot")) {
-      const step = mul(max(listen, done, excited, kick), wave2(6), s2);
-      behind.push(image(key3, { ...pivot(s2 * 37, 85), x: mul(-11 * s2 * unit, code), y: mul(-4, unit, step), r: mul(-0.17 * s2, step) }));
+      const step2 = mul(max(listen, done, excited, kick), wave2(6), s2);
+      behind.push(image(key3, { ...pivot(s2 * 37, 85), x: mul(-11 * s2 * unit, code), y: mul(-4, unit, step2), r: mul(-0.17 * s2, step2) }));
     } else if (key3.startsWith("antler")) behind.push(image(key3, { ...pivot(s2 * 39, -52), r: mul(-0.1, turn) }));
     else if (key3.startsWith("roundEar")) {
       behind.push(
@@ -2977,6 +3062,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         -45,
         add(
           mul(0.08, wave2(2.6, s2)),
+          mul(0.2, glanceAt, wave2(14, s2)),
           mul(0.72, sleep),
           mul(0.26, cheer, wave2(7, s2)),
           mul(s2 === 1 ? 0.42 : -0.17, think),
@@ -3050,13 +3136,13 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
   }
   const wink = temper === "Mischievous" ? max(kick, ease(mul(sub(0.3, abs(sub(op("mod", t, 5), 4.7))), 1 / 0.18))) : 0;
   for (const s2 of [-1, 1]) {
-    const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused) : 1;
+    const brow = p.brows || "Natural", show = brow === "Natural" ? max(trouble, surprise, curious, confused, wait, notice) : 1;
     face.push(
       vector("brow" + s2, path("M-8 0Q0 -4 8 0", ink, 3.4), {
         x: tx + s2 * (p.frames || i >= 15 ? 31 : 26) * unit,
         y: add(
           ty + (rise + (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0)) * unit,
-          mul(unit, add(mul(-5, surprise), mul(-4 * s2, add(curious, confused))))
+          mul(unit, add(mul(-5, max(surprise, notice)), mul(-4 * s2, add(curious, confused))))
         ),
         r: add(brow === "Determined" ? -0.34 * s2 : brow === "Curious" ? 0.31 : 0, mul(0.46 * s2, trouble), mul(0.22, confused)),
         scale: mul(unit, show),
@@ -3064,11 +3150,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       })
     );
     const e = s2 === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-    const joy = e === 7 ? sub(1, sleep) : max(done, s2 === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
+    const joy = e === 7 ? sub(1, sleep) : max(mul(done, sub(1, notice)), s2 === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
     const closed = max(blink, ease(add(joy, sleep)));
     const ey = rise + eyeY;
     const origin = pivot(s2 * distance, ey);
-    const fit2 = add(1, mul(0.17, surprise), mul(-0.13, stretch));
+    const fit2 = add(1, mul(0.17, max(surprise, notice)), mul(-0.13, stretch), mul(s2 === 1 ? 0.23 : 0, research));
     const lens = [2, 4, 6, 7, 8, 10].includes(Number(p.frames)) ? 0.72 : 1;
     const open = [];
     if (layers.includes("eye" + s2) && e !== 7) open.push(image("eye" + s2));
@@ -3114,7 +3200,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       continue;
     }
     const [ox, oy] = root;
-    const flex = add(mul(-0.12, lag), mul(0.025, bob), mul(0.045, kick, wave2(10)));
+    const flex = add(mul(-0.18, lag), mul(playful ? 0.042 : 0.031, wave2(2.65, -0.42)), mul(0.045, kick, wave2(10)));
     let movement;
     if (key3.endsWith("Train")) {
       behind.unshift(image(key3, { ox, oy, r: mul(-1.25, flex), sx: add(1, mul(0.08, cheer)) }));
@@ -3233,8 +3319,18 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         pieces
       )
     );
-    const held = (key3, y, amount, pieces) => props.push(group2(key3, { x: tx, y: mul(outer, add(lift, y)), scale: mul(outer, grip), alpha: ease(mul(1.5, amount)) }, pieces));
-    const elapsed = op("mod", t, book.period);
+    const held = (key3, y, amount, pieces) => props.push(
+      group2(
+        key3,
+        {
+          x: tx,
+          y: mul(outer, add(lift, y, mul(36, sub(1, amount)))),
+          scale: mul(outer, add(0.66, mul(0.34, amount))),
+          alpha: min(1, mul(2, amount))
+        },
+        pieces
+      )
+    );
     const angle = mul(Math.PI, ease(mul(sub(elapsed, book.start), 1 / book.duration)));
     const curl = mul(book.lift, sin(angle));
     const sec = pow(cos(curl), -1);
@@ -3249,19 +3345,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       ]),
       vector("cover", book.cover)
     ]);
-    let board = rect(0, 0, 139, 54, 14, "#29293c");
-    const checks = [];
+    const checks = [vector("board", clipboard.board)];
+    const reset = min(1, mul(5, sub(3.6, tests)));
     for (let j = 0; j < 4; j++) {
-      const x = j * 30 - 45;
-      board += oval(x, 0, 10, 10, "#555368");
-      const progress = ease(mul(add(wave2(3, -j * 0.83), 0.5), 1 / 1.2));
-      checks.push(
-        vector("check" + j, oval(0, 0, 10, 10, "#36c59c") + path("M-4 0L-1 4L5 -4", "white", 2.6), {
-          x,
-          scale: progress,
-          alpha: gt(progress, 0.01)
-        })
-      );
+      const progress = min(reset, max(0, mul(5, sub(tests, 0.36 + j * 0.72))));
+      checks.push(vector("check" + j, clipboard.check, { x: clipboard.x[j], y: 5, scale: progress, alpha: gt(progress, 0) }));
       if (p.celebrate) {
         const a = j * Math.PI * 0.5 + 0.87;
         prop(
@@ -3281,16 +3369,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         );
       }
     }
-    held("testing", 77, testing, [vector("board", board), ...checks]);
+    held("testing", clipboard.y, testing, checks);
     prop("trouble", 92, add(-83, mul(4, wave2(2))), mul(0.08, wave2(5)), trouble, [
       vector("alert", oval(0, 0, 27, 27, "#ed6344") + rect(0, -5, 6, 19, 3, "#fffaf0") + oval(0, 11, 3.5, 3.5, "#fffaf0"))
     ]);
-    prop("research", add(57, mul(30, wave2(3))), add(12, mul(18, cos(mul(t, 3)))), 0.18, research, [
-      vector(
-        "lens",
-        path("M16 16L40 40", "#211d27", 10) + '<circle r="26" fill="#dcf6ff" fill-opacity=".61" stroke="#211d27" stroke-width="6"/>' + path("M-15 -4Q-12 -13 -5 -15", "white", 4)
-      )
-    ]);
+    prop("research", lensX, mix(60, lensY, research), 0, research, [vector("lens", magnifier)]);
     const question = gt(max(wait, confused), sleep);
     const high = i >= 12 && i !== 15;
     prop(
@@ -3308,6 +3391,22 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
       ]
     );
   }
+  if (activities && i < 12) {
+    for (const s2 of [-1, 1]) {
+      const reach = hand(s2);
+      const press = tap(s2);
+      const x = add(56, mul(8, code), mul(8, testing));
+      const y = add(83, mul(-7, code), mul(17, press), mul(9, testing), mul(s2 === 1 ? 7 : 0, checkTap));
+      front.push(
+        vector("mitt" + s2, oval(0, 3, 17, 16, "#231d3d42") + oval(0, 0, 17, 16, p.color) + oval(-4, -7, 7, 3, "#ffffff38"), {
+          x: add(tx, mul(s2 * outer, s2 === 1 ? mix(x, handleX, research) : x)),
+          y: mul(outer, s2 === 1 ? mix(y, handleY, research) : y),
+          scale: mul(outer, reach),
+          alpha: gt(reach, 0)
+        })
+      );
+    }
+  }
   if (front.length) {
     props.push(
       group2(
@@ -3315,9 +3414,9 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         {
           ...bodyPose,
           y: mul(bodyPose.y, sub(1, code)),
-          r: mul(rot, sub(1, grip)),
-          sx: mix(bodyPose.sx, 1, grip),
-          sy: mix(bodyPose.sy, 1, grip)
+          r: mul(rot, sub(1, add(grip, research))),
+          sx: mix(bodyPose.sx, 1, add(grip, research)),
+          sy: mix(bodyPose.sy, 1, add(grip, research))
         },
         front
       )
@@ -3329,7 +3428,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities) {
         "code",
         {
           x: tx,
-          y: outer * laptop.y,
+          y: mul(outer, add(laptop.y, mul(18, sub(1, code)))),
           scale: outer,
           alpha: ease(mul(1.6, code))
         },
@@ -3544,7 +3643,7 @@ function cycle(rate, sample, delay, steps = 24) {
     easing: "linear"
   };
 }
-function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = true) {
+function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = true, lightweight = false) {
   if (!motion && !mode && size < 54) {
     const src = portraitMark(p);
     return /* @__PURE__ */ jsx(
@@ -3585,7 +3684,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
     { maxWidth: 920, style: { width: 210, height: 210 } },
     { maxWidth: 730, style: { width: 132, height: 132 } }
   ] : [{ maxWidth: 560, style: { width: narrow, height: narrow } }];
-  if (ui5.format >= 40 && (studio2 || size >= 37 && (motion || mode))) {
+  if (!lightweight && ui5.format >= 40 && (studio2 || size >= 37 && (motion || mode))) {
     return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio2);
   }
   const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || motion && size >= 37);
@@ -3599,7 +3698,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
           2.1 * pace,
           (t) => {
             const press = Math.max(0, side * Math.sin(7 * t)) ** 2 * Math.max(0, Math.min(1, 0.9 + Math.sin(t)));
-            return { transform: "translate(" + px(-side * 4 * press) + "," + px(11 * press) + ")" };
+            return { transform: "translate(" + px(-side * 4 * press) + "," + px(17 * press) + ")" };
           },
           delay,
           48
@@ -3627,7 +3726,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
   function layerView([layer, src, , source], front = false) {
     const eyes = layer === "eyes", face = eyes || layer === "face" || layer === "outfit", collar = /^(neck|collar)/.test(layer);
     const arm = layer.endsWith("Flipper") ? layer === "leftFlipper" ? -1 : 1 : 0;
-    const follow2 = motion && p.tracking && enhancedUI && mode !== 7 && mode !== 5 ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
+    const follow2 = motion && p.tracking && enhancedUI && ![4, 5, 7, 8, 9].includes(mode) ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
     const asset = enhancedUI && source;
     const shaded = textured(layer) && size >= 54 && enhancedUI;
     const expanded = collar && accessorySize(p) > 310;
@@ -3665,12 +3764,14 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
           easing: "ease-in-out"
         };
       } else if ([4, 5, 8, 9].includes(mode)) {
-        const rate = mode === 5 || mode === 9 ? 2.6 : 4;
-        const yaw = mode === 5 ? 0.14 : mode === 9 ? 0.28 : mode === 8 ? 0.31 : 0.37;
+        const rate = mode === 8 ? 2 * Math.PI / book.period : mode === 5 || mode === 9 ? 2.6 : 3;
+        const yaw = mode === 5 ? 0.19 : mode === 9 ? 0.22 : mode === 8 ? 0.17 : 0.12;
         gaze = wave(
           rate * pace,
           (t) => {
-            const turn2 = yaw * Math.sin(t);
+            const time = t / rate;
+            const line2 = Math.min(time, book.start) % (book.start / 2);
+            const turn2 = mode === 8 ? yaw * (1 - 2 * Math.min(1.28 * line2, 6 * (book.start / 2 - line2))) : yaw * Math.sin(t);
             return "translateX(" + px(28 * turn2) + ") rotate(" + deg(0.08 * turn2) + ") scaleX(" + Math.cos(turn2 * 0.84).toFixed(4) + ")";
           },
           delay
@@ -3694,7 +3795,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       front ? layer + "Front" : layer
     );
   }
-  const rotation = mode === 5 ? 0.035 : curious ? 0.15 : 0.055;
+  const rotation = [4, 5, 8, 9].includes(mode) ? 0.035 : curious ? 0.15 : 0.055;
   const body = layers.filter(([k]) => !k.startsWith("cue"));
   const cues = layers.filter(([k]) => k.startsWith("cue"));
   function prop() {
@@ -3731,8 +3832,9 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
         };
       }
       if (key3.startsWith("cueCheck"))
-        return loop(3, (t) => {
-          const progress = smooth((Math.sin(t - j * 0.83) + 0.5) / 1.2);
+        return loop(2 * Math.PI / 3.6, (t) => {
+          const time = 3.6 * t / (2 * Math.PI);
+          const progress = smooth(5 * Math.min(time - 0.36 - j * 0.72, 3.6 - time));
           return { transform: "scale(" + factor(progress) + ")", opacity: progress > 0.01 ? 1 : 0 };
         });
       if (key3 === "cueStatus") return loop(2.1, (t) => ({ opacity: 0.38 + 0.62 * smooth(0.9 + Math.sin(t)) }));
@@ -3757,8 +3859,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
             transform: "translateY(" + px(-4 * nod - 3 * light(t)) + ") rotate(" + deg(0.15 + 0.09 * nod) + ") scale(" + factor(0.91 + 0.09 * light(t)) + ")"
           };
         });
-      if (mode === 4)
-        return loop(3, (t) => ({ transform: "translate(" + px(26.4 * Math.sin(t)) + "," + px(15.84 * (Math.cos(t) - 1)) + ")" }));
+      if (mode === 4) return loop(3, (t) => ({ transform: "translate(" + px(3 * Math.sin(t)) + "," + px(2 * (Math.cos(t) - 1)) + ")" }));
       if (mode === 10)
         return cycle(
           pace,
@@ -3773,7 +3874,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       ui5.box,
       {
         style: { ...fill, animation: bob },
-        transition: motion ? { duration: 220, enter: { opacity: 0, scale: 0.75 }, exit: { opacity: 0, scale: 0.9 } } : void 0,
+        transition: motion ? { duration: 200, enter: { opacity: 0, scale: 0.86 } } : void 0,
         children: /* @__PURE__ */ jsx(ui5.box, { style: { ...fill, transformOrigin: pivot?.cue, animation: motion ? whole2() : void 0 }, children: cues.map(([key3, src], i) => /* @__PURE__ */ jsx(
           ui5.image,
           {
@@ -3841,7 +3942,7 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
     rigs.set(key3, rig);
   }
   const tempo = tempos[String(p.temper || "Curious")] || 1;
-  const duration = studio2?.cycle ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
+  const duration = studio2?.cycle || [4, 5, 8, 9].includes(mode) ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
   const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
   const fill = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
   const expanded = accessorySize(p) > 310;
@@ -3883,7 +3984,7 @@ function nativeAvatar(p, frame, mode, playing, neighbor, studio2) {
         paused: !playing,
         inputs,
         duration: Math.round(duration * tempo),
-        release: [0, Math.round(600 * tempo)],
+        release: [0, 600, 0, 780, 780, 0, 0, 780, 780].map((ms) => Math.round(ms * tempo)),
         trigger: studio2?.trigger,
         seek: !playing ? ([0, 1.8, 4.6, 6.9, 2, 3, 4, 5][mode] ?? 1.2) * tempo : void 0
       },
@@ -4117,7 +4218,7 @@ function Face(props) {
   const mood = props.mood ?? "resting";
   const pose = props.state ?? poseOf(mood);
   const dim = mood === "resting" || mood === "new";
-  return /* @__PURE__ */ jsx2(ui7.box, { style: { width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }, children: avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, void 0, false) });
+  return /* @__PURE__ */ jsx2(ui7.box, { style: { width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }, children: avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, void 0, false, props.lightweight) });
 }
 function pill(text2, tone, icon) {
   const bg = tone === "amber" ? "amberSoft" : tone === "green" ? "greenSoft" : tone === "red" ? "redSoft" : "hover";
@@ -4293,12 +4394,6 @@ var labels = {
   ink: ["Auto", "Navy", "White"]
 };
 var cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
-var moods = [
-  [7, "Sleeping"],
-  [5, "Working"],
-  [6, "Needs you"],
-  [3, "Done"]
-];
 var tabs = ["Character", "Colour", "Face", "Extras"];
 var lockKeys = [
   ["shape", "Character"],
@@ -4436,28 +4531,38 @@ function studio(compact, changed4) {
   }
   const random = (count2) => Math.floor(Math.random() * count2);
   const locked = (i) => !!(Number(p.locks) & 1 << i);
-  function shuffle() {
-    record2();
+  function shuffle(only) {
+    const different = (choices2, current2) => {
+      const other = choices2.filter((v) => v !== current2);
+      return other[random(other.length)];
+    };
+    const index = (key3) => different(
+      Array.from({ length: spec2.numbers[key3][1] + 1 }, (_, i) => i),
+      p[key3]
+    );
     const pick = {
-      shape: () => ({ shape: random(spec2.numbers.shape[1] + 1) }),
-      color: () => ({ color: paints[random(paints.length)] }),
-      eyes: () => ({ eyes: random(spec2.numbers.eyes[1] + 1), rightEye: -1 }),
-      frames: () => ({ frames: random(spec2.numbers.frames[1] + 1) }),
+      shape: () => ({ shape: index("shape") }),
+      color: () => ({ color: different(paints, p.color) }),
+      eyes: () => ({ eyes: index("eyes"), rightEye: -1 }),
+      frames: () => ({ frames: index("frames") }),
       extra: () => ({
-        extra: headwear[random(headwear.length)],
+        extra: different(headwear, p.extra),
         neck: spec2.choices.neck[random(spec2.choices.neck.length)],
         charm: random(3) ? 0 : random(labels.charm.length),
         audioGear: random(4) ? 0 : random(labels.audioGear.length)
       }),
       accent: () => ({
-        accent: paints[random(paints.length)],
-        charmColor: paints[random(paints.length)],
-        neckColor: paints[random(paints.length)],
-        audioColor: paints[random(paints.length)]
+        accent: different(paints, p.accent),
+        charmColor: different(paints, p.charmColor),
+        neckColor: different(paints, p.neckColor),
+        audioColor: different(paints, p.audioColor)
       })
     };
-    lockKeys.forEach(([k], i) => locked(i) || Object.assign(p, pick[k]()));
-    if (e.custom) e.hex = String(p[e.custom]);
+    const change = {};
+    lockKeys.forEach(([k], i) => {
+      if (!locked(i) && (!only || only === k)) Object.assign(change, pick[k]());
+    });
+    set(change);
   }
   function cancel() {
     closeStudio();
@@ -4675,28 +4780,57 @@ function studio(compact, changed4) {
       children: "Save this look"
     }
   );
-  const savedTiles = () => looks3.map((q, i) => {
+  const savedTiles = () => looks3.map((q, i) => ({ q, i })).sort((a, b) => Number(!!b.q.favorite) - Number(!!a.q.favorite)).map(({ q, i }) => {
     const title = String(q.title || "Look " + (i + 1));
     const look = lookOf2(initial({ ...q, name: p.name }));
-    return tile(
-      title,
-      lookKeys.every((k) => p[k] === look[k]),
-      () => set(look),
-      /* @__PURE__ */ jsxs3(Fragment, { children: [
-        thumbnail({ ...p, ...look }, false, "", "", picture2),
-        /* @__PURE__ */ jsx3(ui8.menu, { context: true, children: /* @__PURE__ */ jsx3(
-          ui8.item,
-          {
-            icon: "trash",
-            danger: true,
-            label: "Remove " + title,
-            onClick: () => {
-              p.looks = looks3.filter((x) => x !== q);
+    const favorite = q.favorite ? "Unfavorite " : "Favorite ";
+    return /* @__PURE__ */ jsxs3(ui8.column, { align: "center", style: { gap: 2, minWidth: 0 }, children: [
+      /* @__PURE__ */ jsx3(ui8.box, { style: { alignSelf: "stretch" }, children: tile(
+        title,
+        lookKeys.every((k) => p[k] === look[k]),
+        () => set(look),
+        /* @__PURE__ */ jsxs3(Fragment, { children: [
+          thumbnail({ ...p, ...look }, false, "", "", picture2),
+          /* @__PURE__ */ jsx3(ui8.menu, { context: true, children: /* @__PURE__ */ jsx3(
+            ui8.item,
+            {
+              icon: "trash",
+              danger: true,
+              label: "Remove " + title,
+              onClick: () => {
+                p.looks = looks3.filter((x) => x !== q);
+              }
             }
-          }
-        ) })
-      ] })
-    );
+          ) })
+        ] })
+      ) }),
+      /* @__PURE__ */ jsxs3(
+        ui8.pressable,
+        {
+          label: favorite + title,
+          role: "checkbox",
+          checked: !!q.favorite,
+          tooltip: favorite + title,
+          onClick: () => {
+            p.looks = looks3.map((item, n) => n === i ? { ...item, favorite: !item.favorite } : item);
+          },
+          style: {
+            height: compact ? 36 : 26,
+            alignSelf: "stretch",
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 3,
+            borderRadius: "button",
+            hover: { backgroundColor: "hover" }
+          },
+          children: [
+            /* @__PURE__ */ jsx3(ui8.icon, { icon: "heart", style: { width: 13, height: 13, color: q.favorite ? "red" : "text3" } }),
+            /* @__PURE__ */ jsx3(ui8.text, { size: "caption", style: { color: q.favorite ? "text" : "text2" }, children: title })
+          ]
+        }
+      )
+    ] }, title);
   });
   function character() {
     const all = outfits.map(
@@ -4887,22 +5021,46 @@ function studio(compact, changed4) {
       ]
     }
   );
+  const shuffleOne = /* @__PURE__ */ jsxs3(ui8.menu, { kind: "ghost", icon: "chevron-down", tooltip: "Shuffle one category", disabled: keeping === lockKeys.length, children: [
+    /* @__PURE__ */ jsx3(ui8.heading, { text: "Shuffle one category" }),
+    lockKeys.map(([k, label2], i) => /* @__PURE__ */ jsx3(
+      ui8.item,
+      {
+        label: "Shuffle " + label2.toLowerCase(),
+        icon: locked(i) ? "lock" : void 0,
+        disabled: locked(i),
+        onClick: () => shuffle(k)
+      },
+      k
+    ))
+  ] });
   const undoRedo = /* @__PURE__ */ jsxs3(Fragment, { children: [
     /* @__PURE__ */ jsx3(ui8.iconButton, { icon: "undo", label: "Undo", disabled: !e.undo.length, onClick: () => step(e.undo, e.redo) }),
     /* @__PURE__ */ jsx3(ui8.iconButton, { icon: "redo", label: "Redo", disabled: !e.redo.length, onClick: () => step(e.redo, e.undo) })
   ] });
   const moodPicker = /* @__PURE__ */ jsx3(
-    ui8.segmented,
+    ui8.select,
     {
-      label: "Mood",
+      label: "Activity",
       value: String(mode),
-      options: moods.map(([v, l]) => ({ value: String(v), label: l })),
+      options: cycleOrder.map((v) => ({ value: String(v), label: STATE_NAMES[v] })),
       onChange: (v) => {
         e.cycle = false;
         e.mode = Number(v);
       }
     }
   );
+  const replySize = compact ? 28 : 30;
+  const actualSizes = /* @__PURE__ */ jsxs3(ui8.row, { align: "center", style: { gap: 18, marginTop: compact ? 0 : 16 }, children: [
+    /* @__PURE__ */ jsxs3(ui8.row, { align: "center", gap: "s1", children: [
+      /* @__PURE__ */ jsx3(ui8.image, { src: portraitMark(p, mode), alt: "", style: { width: 32, height: 32 } }),
+      /* @__PURE__ */ jsx3(ui8.text, { size: "small", tone: "muted", children: "Sidebar" })
+    ] }),
+    /* @__PURE__ */ jsxs3(ui8.row, { align: "center", gap: "s1", children: [
+      avatar(p, replySize, mode, true, 0, void 0, false),
+      /* @__PURE__ */ jsx3(ui8.text, { size: "small", tone: "muted", children: "Thread" })
+    ] })
+  ] });
   const character3d = (size) => /* @__PURE__ */ jsx3(
     ui8.pressable,
     {
@@ -4922,10 +5080,9 @@ function studio(compact, changed4) {
     e.start = Date.now();
     e.cycle = !e.cycle;
   }
-  const playing = e.cycle ? /* @__PURE__ */ jsx3(ui8.text, { size: "small", tone: "muted", children: STATE_NAMES[mode] }) : null;
-  const playEvery = /* @__PURE__ */ jsxs3(ui8.row, { gap: "s2", align: "center", style: { marginTop: 6 }, children: [
-    /* @__PURE__ */ jsx3(ui8.button, { kind: "ghost", size: "small", icon: e.cycle ? "pause" : "play", onClick: toggleCycle, children: e.cycle ? "Stop" : "Play every mood" }),
-    playing
+  const playEvery = /* @__PURE__ */ jsxs3(ui8.row, { gap: "s2", align: "center", style: { marginTop: compact ? 0 : 14 }, children: [
+    moodPicker,
+    /* @__PURE__ */ jsx3(ui8.button, { kind: "ghost", size: "small", icon: e.cycle ? "pause" : "play", onClick: toggleCycle, children: e.cycle ? "Stop" : "Play every mood" })
   ] });
   if (compact) {
     return /* @__PURE__ */ jsxs3(ui8.column, { trackPointer: enhancedUI || void 0, style: { minHeight: 0, flexShrink: 1, backgroundColor: "bg" }, children: [
@@ -4953,13 +5110,13 @@ function studio(compact, changed4) {
               /* @__PURE__ */ jsxs3(ui8.row, { align: "center", style: { alignSelf: "stretch" }, children: [
                 undoRedo,
                 /* @__PURE__ */ jsx3(ui8.spacer, {}),
-                playing,
-                /* @__PURE__ */ jsx3(ui8.iconButton, { icon: e.cycle ? "pause" : "play", label: e.cycle ? "Stop" : "Play every mood", onClick: toggleCycle }),
                 keep,
-                /* @__PURE__ */ jsx3(ui8.iconButton, { icon: "refresh", label: "Shuffle", onClick: shuffle })
+                /* @__PURE__ */ jsx3(ui8.iconButton, { icon: "refresh", label: "Shuffle", disabled: keeping === lockKeys.length, onClick: () => shuffle() }),
+                shuffleOne
               ] }),
               /* @__PURE__ */ jsx3(ui8.box, { style: { marginTop: -20 }, children: character3d(140) }),
-              moodPicker
+              playEvery,
+              actualSizes
             ]
           }
         ),
@@ -4998,13 +5155,14 @@ function studio(compact, changed4) {
       undoRedo,
       /* @__PURE__ */ jsx3(ui8.spacer, {}),
       keep,
-      /* @__PURE__ */ jsx3(ui8.button, { kind: "secondary", icon: "refresh", onClick: shuffle, children: "Shuffle" })
+      /* @__PURE__ */ jsx3(ui8.button, { kind: "secondary", icon: "refresh", disabled: keeping === lockKeys.length, onClick: () => shuffle(), children: "Shuffle" }),
+      shuffleOne
     ] }),
-    /* @__PURE__ */ jsx3(ui8.box, { style: { marginTop: 44 }, children: character3d(228) }),
+    /* @__PURE__ */ jsx3(ui8.box, { style: { marginTop: 24 }, children: character3d(228) }),
     /* @__PURE__ */ jsx3(ui8.text, { size: "display", weight: 600, maxLines: 1, style: { marginTop: 18, letterSpacing: "-.015em" }, children: name }),
     e.role ? /* @__PURE__ */ jsx3(ui8.text, { tone: "muted", maxLines: 1, style: { marginTop: 2 }, children: e.role }) : null,
-    /* @__PURE__ */ jsx3(ui8.box, { style: { marginTop: 16 }, children: moodPicker }),
-    playEvery
+    playEvery,
+    actualSizes
   ] });
   const pane = /* @__PURE__ */ jsxs3(ui8.column, { style: { flex: 1, minWidth: 0, minHeight: 0 }, children: [
     /* @__PURE__ */ jsxs3(ui8.row, { style: { padding: "22 20 0 28", alignItems: "flex-start" }, children: [
@@ -6297,7 +6455,7 @@ function metaLine(b) {
     /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: text2 })
   ] });
 }
-function budCard(p, b, mood) {
+function budCard(p, b, mood, lightweight) {
   const s2 = statusLine(b, p, false);
   return /* @__PURE__ */ jsxs5(
     ui12.pressable,
@@ -6317,7 +6475,7 @@ function budCard(p, b, mood) {
       },
       children: [
         /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", style: { width: "100%" }, children: [
-          /* @__PURE__ */ jsx5(Face, { p, size: 52, mood, state: b ? stateOf(b) : void 0 }),
+          /* @__PURE__ */ jsx5(Face, { p, size: 52, mood, lightweight, state: b ? stateOf(b) : void 0 }),
           /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
             /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 15, ...line }, children: p.name }),
             /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: p.role ? String(p.role) : b ? "" : "Not started" })
@@ -6331,7 +6489,7 @@ function budCard(p, b, mood) {
     String(p.id)
   );
 }
-function budRow(p, b, mood) {
+function budRow(p, b, mood, lightweight) {
   const s2 = statusLine(b, p, false);
   return /* @__PURE__ */ jsxs5(
     ui12.pressable,
@@ -6348,7 +6506,17 @@ function budRow(p, b, mood) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx5(ui12.box, { style: { position: "relative" }, children: /* @__PURE__ */ jsx5(Face, { p, size: 48, mood, state: b ? stateOf(b) : void 0, still: mood === "resting" || mood === "new" }) }),
+        /* @__PURE__ */ jsx5(ui12.box, { style: { position: "relative" }, children: /* @__PURE__ */ jsx5(
+          Face,
+          {
+            p,
+            size: 48,
+            mood,
+            lightweight,
+            state: b ? stateOf(b) : void 0,
+            still: mood === "resting" || mood === "new"
+          }
+        ) }),
         /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
           /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
             /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 17 }, children: p.name }),
@@ -6458,6 +6626,7 @@ function places() {
 function team(compact) {
   const list2 = roster();
   if (!list2.length) return page(welcome(compact), compact, 820);
+  const lightweight = list2.length > 8;
   const many = needsCount() > 1;
   const needs = needsCards(compact, compact && many ? 300 : void 0);
   const title = needs.length ? `${greeting()} ${needs.length === 1 ? "One thing needs you." : `${count(needs.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
@@ -6488,7 +6657,7 @@ function team(compact) {
         if (!rows2.length) return null;
         return /* @__PURE__ */ jsxs5(ui12.column, { gap: "s1", children: [
           /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", weight: 550, children: m === "needs" ? "Waiting on you" : m === "working" ? "Working" : m === "gone" ? "Thread gone" : m === "resting" ? "Resting" : "Not started" }),
-          rows2.map((r) => budRow(r.p, r.b, r.mood))
+          rows2.map((r) => budRow(r.p, r.b, r.mood, lightweight))
         ] }, m);
       }) : /* @__PURE__ */ jsxs5(ui12.column, { gap: "s3", children: [
         sectionHead("Your Buds", list2.length),
@@ -6504,7 +6673,7 @@ function team(compact) {
                 { maxWidth: 640, style: { gridTemplateColumns: "1fr" } }
               ]
             },
-            children: list2.map((r) => budCard(r.p, r.b, r.mood))
+            children: list2.map((r) => budCard(r.p, r.b, r.mood, lightweight))
           }
         )
       ] })

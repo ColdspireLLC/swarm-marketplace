@@ -206,7 +206,7 @@ function metaLine(b: Bot): Child {
 	);
 }
 
-function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
+function budCard(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean): Child {
 	const s = statusLine(b, p, false);
 	return (
 		<ui.pressable
@@ -226,7 +226,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} size={52} mood={mood} state={b ? stateOf(b) : undefined} />
+				<Face p={p} size={52} mood={mood} lightweight={lightweight} state={b ? stateOf(b) : undefined} />
 				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
 						{p.name}
@@ -255,7 +255,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood): Child {
 	);
 }
 
-function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
+function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean): Child {
 	const s = statusLine(b, p, false);
 	return (
 		<ui.pressable
@@ -273,7 +273,14 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood): Child {
 			}}
 		>
 			<ui.box style={{ position: "relative" }}>
-				<Face p={p} size={48} mood={mood} state={b ? stateOf(b) : undefined} still={mood === "resting" || mood === "new"} />
+				<Face
+					p={p}
+					size={48}
+					mood={mood}
+					lightweight={lightweight}
+					state={b ? stateOf(b) : undefined}
+					still={mood === "resting" || mood === "new"}
+				/>
 			</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">
@@ -404,6 +411,9 @@ function places(): Child {
 export function team(compact: boolean): Child {
 	const list = roster();
 	if (!list.length) return page(welcome(compact), compact, 820);
+	// Full motion graphs for every card can exceed the window's 1 MB
+	// recording limit. Large rosters use the thread badges' native keyframes.
+	const lightweight = list.length > 8;
 	const many = needsCount() > 1;
 	const needs = needsCards(compact, compact && many ? 300 : undefined);
 	const title = needs.length
@@ -458,7 +468,7 @@ export function team(compact: boolean): Child {
 												? "Resting"
 												: "Not started"}
 							</ui.text>
-							{rows.map((r) => budRow(r.p, r.b, r.mood))}
+							{rows.map((r) => budRow(r.p, r.b, r.mood, lightweight))}
 						</ui.column>
 					);
 				})
@@ -476,7 +486,7 @@ export function team(compact: boolean): Child {
 							],
 						}}
 					>
-						{list.map((r) => budCard(r.p, r.b, r.mood))}
+						{list.map((r) => budCard(r.p, r.b, r.mood, lightweight))}
 					</ui.box>
 				</ui.column>
 			)}
