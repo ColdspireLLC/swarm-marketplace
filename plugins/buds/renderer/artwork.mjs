@@ -2,48 +2,69 @@
 // frame to bake transparent layers. The native plugin loads the PNGs.
 import fs from "node:fs";
 import { chromium } from "playwright-core";
-import { naturalMouth, portrait } from "../art.js";
+import { faceLayout, naturalMouth, penguinArt, portrait } from "../art.js";
 if (!process.argv[2]) throw Error("Pass the exported Buds customizer HTML");
 const source = fs.readFileSync(process.argv[2], "utf8");
 if (!source.includes("function painter() {") || !source.includes("// A companion never needs")) throw Error("Missing studio painter");
-const original = source.slice(source.indexOf("function painter() {"), source.indexOf("// A companion never needs")).trim();
+// Keep the studio's fabric, lighting and layout. Pull the animal drawing
+// functions from the native painter so every contour and layer stays in sync.
+const vector = fs.readFileSync(new URL("../art.js", import.meta.url), "utf8");
+function section(text, from, until) {
+	const start = text.indexOf(from),
+		end = text.indexOf(until, start + 1);
+	if (start < 0 || end < 0) throw Error("Missing painter section " + from);
+	return text.slice(start, end);
+}
+const studio = section(source, "function painter() {", "// A companion never needs");
+const original = studio
+	.replace("function painter() {", `function painter() { const faceLayout=(${faceLayout}), penguin = (${penguinArt})(path, oval, tone);`)
+	.replace(section(studio, "function dimensions(", "function flippers("), section(vector, "function dimensions(", "function flippers("))
+	.replace("const bodyShape = i === 12 && !natural ? 17 : i;", "const bodyShape=i;")
+	.replace(section(studio, "function silhouette(", "function rgb("), section(vector, "function silhouette(", "function rgb("))
+	.replace(section(studio, "function tail(", "function crest("), section(vector, "function naturalTail(", "function crest("))
+	.replace(
+		section(studio, "function petBack(", "function coatDetails("),
+		section(vector, "function petBack(", "function paws(") + section(vector, "const bibs =", "function fabric("),
+	)
+	.replace(section(studio, "const bib = i === 19", "if (bib) {"), "const bib=bibs[i];")
+	.replace(section(studio, "} else if(i===12) {", "function glasses("), "} }" + section(vector, "function paws(", "function glasses("))
+	.replace("petFace(p);", 'petFace(p, !p.mouth || p.mouth==="Natural");')
+	.replace(section(studio, "const rise = i === 1", "local(turn * 28"), "if(!neutral)paws(p);const {rise,distance,eyeY}=faceLayout(p);")
+	.replace(section(studio, "const distance = p.frames", "const fit ="), "")
+	.replace("i === 14 && !p.frames ? -9 : 0", "eyeY")
+	.replace('c = canvas.getContext("2d");', 'c = canvas.getContext("2d");c.layer=()=>{};');
 const painter = original
+	.replace("c.layer=()=>{};", "c.split=true;c.layer=key=>active=key;")
+	.replace("if (!neutral) tail(p);", 'if(i>=12 && i!==21)active="material";if (!neutral) tail(p);')
+	.replace("if(!neutral)paws(p);", 'active="paws";if(!neutral)paws(p);')
 	.replace("function painter() {", 'function painter() { let active="body";')
 	.replace(
 		'c = canvas.getContext("2d");',
 		`active="body";
  c=new Proxy(canvas.getContext("2d"),{get(o,k){if (["fill","stroke","drawImage","fillRect"].includes(k)&&canvas.only&&active!==canvas.only) return ()=>{}; const v=o[k];return typeof v==="function"?v.bind(o):v},set(o,k,v){o[k]=v;return true}});`,
 	)
-	.replace("if (i === 21) flippers(q.color, false);", 'if (i === 21) flippers(q.color, false);active="body";')
+	.replace("if (i === 21) flippers(q.color, false);", 'if (i === 21) {flippers(q.color, false);active="body";}')
 	.replace(
 		"const rest = -0.3 + 0.13 * sin(3 * t + side);",
 		'active=side<0?"leftFlipper":"rightFlipper";const rest = -0.3 + 0.13 * sin(3 * t + side);',
 	)
 	.replace("if (neutral) silhouette(i, q.color);", 'active="material"; if (neutral) silhouette(i, q.color);')
-	.replace("const rise = i === 1", 'active="face";const rise = i === 1')
+	.replace("const {rise,distance,eyeY}", 'active="face";const {rise,distance,eyeY}')
 	.replace('if (!neutral || part === "eyes")', 'active="eyes";if (!neutral || part === "eyes")')
 	.replace('if (!neutral || part === "frames")', 'active="outfit";if (!neutral || part === "frames")')
 	.replace("if (!neutral && p.neck)", 'active="collar";if (!neutral && p.neck)');
 // The moving version uses the same painter and canvas coordinates,
 // split only where two parts have different pivots or time functions.
 const moving = painter
+	.replace("c.split=true;", "c.split=true;c.rig=true;")
+	.replace('if(i>=12 && i!==21)active="material";', "")
 	.replace(
 		"coatDetails(bodyShape);",
-		'if([15,19,22,23].includes(bodyShape)){active="bib";c.drawImage(fabric(bodyShape,bodyShape===15?"#fff6de":"#fff5df"),-112,-112,224,224)}else coatDetails(bodyShape);',
+		'if(bibs[bodyShape]){active="bib";c.drawImage(fabric(bodyShape,bodyShape===15?"#fff6de":"#fff5df"),-112,-112,224,224)}else coatDetails(bodyShape);',
 	)
-	.replace("if (!neutral) tail(p);", "")
 	.replace('if (p.crest === "Cat ears") {', 'if (p.crest === "Cat ears") {active="cat"+side;')
-	.replace("local(39, -52,", 'active="antler"+side;local(39, -52,')
-	.replace("const twitch =", 'active="ear"+side;const twitch =')
-	.replace("if (i === 19 || i === 22) {", 'if (i === 19 || i === 22) {active="ear"+side;')
-	.replace("local(71, 23,", 'active="wing"+side;local(71, 23,')
-	.replace("local(37, -45,", 'active="ear"+side;local(37, -45,')
 	.replace('if (!natural && p.crest !== "Antlers") crest(q);', 'active="crest";if (!natural && p.crest !== "Antlers") crest(q);')
-	.replace("const distance = p.frames", 'active="eye"+s;const distance = p.frames')
-	.replace("oval(turn * 4, 1,", 'active="pupil"+s;oval(turn * 4, 1,')
-	.replace("oval(-6 + turn * 4,", 'active="pupil"+s;oval(-6 + turn * 4,')
-	.replace("star(-2, -5,", 'active="shine"+s;star(-2, -5,')
-	.replace("oval(6, 6, 2.8", 'active="eye"+s;oval(6, 6, 2.8')
+	.replace("if (!neutral) shadow(0.7);", 'active="eye"+s;if (!neutral) shadow(0.7);')
 	.replace("if (show > 0)", "if (false)")
 	.replace('active="collar";if (!neutral && p.neck)', 'active="neck";if (!neutral && p.neck)')
 	.replace('if (!neutral || part === "extra") {', 'active="collar";if (!neutral || part === "extra") {')

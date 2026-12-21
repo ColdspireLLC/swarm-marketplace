@@ -23,6 +23,13 @@ export const book = {
 		{ key: "Second", svg: second, show: 3.36, hide: 4.86, start: 3.64 },
 	],
 };
+// The portrait, gallery bake and moving eyelids use the same anchors.
+export function faceLayout(p) {
+	const i = p.shape;
+	const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -27 : i === 15 ? -12 : i >= 12 ? -9 : -7;
+	const distance = p.frames ? 33 : i === 14 ? 37 : i >= 15 ? 31 : p.eyes === 4 ? 19 : 26;
+	return { rise, distance, eyeY: i === 14 && !p.frames ? -14 : 0 };
+}
 // Only these expressions own a movable mouth. Beaks and chosen
 // mouths (including None) stay part of the face in every pose.
 export function naturalMouth(p) {
@@ -134,7 +141,35 @@ export function portrait(p, mode, split, part = "") {
 		? parts.map(([key, v]) => [key, svg(v.join(""), key), scene.pose])
 		: [["body", svg(parts.map(([, v]) => v.join("")).join(""))]];
 }
+// The canvas bake and the native vector fallback share the same contours.
+// Each side is drawn in mirrored coordinates with the hinge inside the coat.
+export function penguinArt(path, oval, tone) {
+	return {
+		body: "M0 -94C55 -94 84 -47 84 16C84 66 53 90 0 90C-53 90 -84 66 -84 16C-84 -47 -55 -94 0 -94Z",
+		bib: "M0 -39C-20 -65 -60 -57 -64 -10C-70 49 -48 76 0 76C48 76 70 49 64 -10C60 -57 20 -65 0 -39Z",
+		back(p, side, layer) {
+			layer("body");
+			if (side === 1 && (!p.crest || p.crest === "Natural") && ![1, 3, 4, 5, 7, 8, 10].includes(p.extra)) {
+				path("M-15 -85C-17 -96 -7 -111 7 -111C17 -111 4 -102 4 -98C24 -111 34 -99 12 -88Z", p.color);
+			}
+			layer("fin" + side);
+			path("M64 -9C90 -11 116 33 110 52C105 67 72 41 65 21Z", tone(p.color, -0.21));
+			layer("foot" + side);
+			oval(37, 86, 23, 13, "#f68b23", 0.21);
+			oval(37, 84, 22, 12, "#ffb42f", 0.21);
+		},
+		face(p) {
+			if (!p.mark || p.mark === "None") {
+				for (const s of [-1, 1]) oval(46 * s, 17, 10, 5.5, "#ff817790");
+			}
+			path("M-15 14Q0 4 15 14Q7 26 0 26Q-7 26 -15 14Z", "#e66a21");
+			path("M-15 14C-15 9 -7 6 0 6S15 9 15 14Q15 17 0 20Q-15 17 -15 14Z", "#ffab1c");
+			oval(-4, 10, 4, 1.7, "#ffdf79", -0.24);
+		},
+	};
+}
 function painter() {
+	const penguin = penguinArt(path, oval, tone);
 	const { sin, cos, PI, sqrt, max, min, abs, round, hypot, exp } = Math,
 		tau = PI * 2;
 	const sat = (x) => min(1, max(0, x)),
@@ -180,7 +215,6 @@ function painter() {
 		"M-77 -58 Q-73 -74 -54 -78L20 -93 Q40 -97 53 -81 L90 -33 Q99 -22 94 -4 L76 61Q72 75 54 78L-19 93Q-39 98 -52 82L-90 38Q-102 24 -97 7Z",
 		"M-80 -25 L-24 -84 Q0 -108 24 -84 L80 -25 Q105 0 80 25L24 84Q0 108 -24 84L-80 25Q-105 0 -80 -25Z",
 		"M-21 -79 Q0 -120 21 -79 L37 -47 L76 -41 Q118 -36 87 -5 L58 21 L65 62 Q71 103 30 82 L0 66 L-30 82 Q-71 103 -65 62 L-58 21 L-87 -5 Q-118 -36 -76 -41 L-37 -47Z",
-		"M-85 -11Q-86 -117 -59 -91L-26 -65Q0 -70 26 -65L59 -91Q86 -117 85 -11 C115 102 -115 102 -85 -11Z",
 	];
 	function silhouette(i, color) {
 		if (i === 0) oval(0, 0, 94, 94, color);
@@ -193,12 +227,15 @@ function painter() {
 					r = n === 7 ? 60 : 72;
 				oval(r * cos(a), r * sin(a), n === 7 ? 37 : 25, n === 7 ? 37 : 25, color);
 			}
-		} else if (i < 13) path(paths[i], color);
-		else if (i === 15) oval(0, 0, 82, 96, color);
-		else if (i === 18) oval(0, 0, 81, 77, color);
-		else if (i === 20) oval(0, 0, 89, 90, color);
-		else if (i === 21) oval(0, 0, 96, 79, color);
-		else box(0, 0, 178, 145, 71, color);
+		} else if (i < 12) path(paths[i], color);
+		else if (i === 15) path(penguin.body, color);
+		else if (i === 18) path("M0 -77C55 -77 82 -39 82 7Q82 79 0 79Q-82 79 -82 7C-82 -39 -55 -77 0 -77Z", color);
+		else if (i === 20) path("M0 -91C59 -91 86 -50 86 6C86 68 54 87 0 87C-54 87 -86 68 -86 6C-86 -50 -59 -91 0 -91Z", color);
+		else if (i === 21) path("M0 -78C54 -78 96 -43 96 14C96 61 59 80 0 80C-59 80 -96 61 -96 14C-96 -43 -54 -78 0 -78Z", color);
+		else if (i === 14) path("M0 -63C54 -63 90 -37 90 11C90 53 58 71 0 71C-58 71 -90 53 -90 11C-90 -37 -54 -63 0 -63Z", color);
+		else if ([12, 19, 22, 23].includes(i))
+			path("M0 -72C54 -72 77 -44 85 -11C97 37 67 75 0 75C-67 75 -97 37 -85 -11C-77 -44 -54 -72 0 -72Z", color);
+		else path("M0 -77C52 -77 88 -42 88 11C88 55 58 78 0 78C-58 78 -88 55 -88 11C-88 -42 -52 -77 0 -77Z", color);
 	}
 	function rgb(color) {
 		let n = parseInt(color.slice(1), 16);
@@ -214,17 +251,21 @@ function painter() {
 		);
 	}
 	const bibs = {
-		15: "M0 -39C-59 -92 -101 58 0 73C101 58 59 -92 0 -39",
+		13: "M-55 100C-55 4 55 4 55 100Z",
+		14: "M-72 102C-72 -7 72 -7 72 102Z",
+		15: penguin.bib,
+		17: "M-49 104C-45 11 45 11 49 104Z",
+		21: "M-72 100C-65 2 65 2 72 100Z",
 		19: "M-120 -11H-88C-49 -11 -31 12 0 12S49 -11 88 -11H120V112H-120Z",
 		22: "M-120 15H-88Q-66 13 -61 -4C-53 -31 -19 -57 -11 -22Q-6 16 0 16Q6 16 11 -22C19 -57 53 -31 61 -4Q66 13 88 15H120V112H-120Z",
-		23: "M46 -12Q65 -22 89 -12Q94 13 55 28Q35 10 46 -12ZM-46 -12Q-65 -22 -89 -12Q-94 13 -55 28Q-35 10 -46 -12Z",
+		23: "M41 -1Q73 -29 99 -6L91 24Q53 40 41 -1ZM-41 -1Q-73 -29 -99 -6L-91 24Q-53 40 -41 -1Z",
 	};
 	function fabric(i, color, p) {
 		silhouette(i, color);
 		// The coat shares the silhouette's transform and lighting. Only the
 		// expression and gaze move on top of it as the head turns.
 		const bib = !c.rig && bibs[i];
-		if (!bib && i !== 12 && (!p.pattern || p.pattern === "Solid")) return;
+		if (!bib && (!p.pattern || p.pattern === "Solid")) return;
 		c.save();
 		const start = c.out.length;
 		silhouette(i, "white");
@@ -236,15 +277,14 @@ function painter() {
 			oval(84, 58, 40, 42, coat);
 		}
 		if (p.pattern === "Stripes") for (let x = -64; x <= 64; x += 32) oval(x, -82, 9, 39, coat);
-		if (p.pattern === "Speckles")
-			for (let x = -80; x <= 80; x += 32) for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) oval(x, y, 5, 5, coat);
+		if (p.pattern === "Speckles") {
+			// Share one transform and clip across the dots, especially on a page of custom portraits.
+			let dots = "";
+			for (let x = -80; x <= 80; x += 32)
+				for (let y = -80; y <= 80; y += 32) if (x * x + y * y > 3100) dots += "M" + (x - 5) + " " + y + "a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z";
+			path(dots, coat);
+		}
 		if (bib) path(bib, i === 15 ? "#fff6de" : "#fff5df");
-		if (i === 12)
-			for (const side of [-1, 1])
-				local(0, 0, 0, side, 1, () => {
-					path("M46 -66L69 -87Q74 -88 72 -51Z", "#d76753");
-					path("M74 -6L56 -1L73 5M70 12L57 16L68 20", "#50241055");
-				});
 		c.restore();
 	}
 	function plush(x, y, w, h, color, a = 0) {
@@ -253,12 +293,32 @@ function painter() {
 	function star(x, y, r, color) {
 		local(x, y, 0, r, r, () => path("M0 -1Q.21 -.2 1 0Q.2 .22 0 1Q-.21 .2 -1 0Q-.2 -.21 0 -1", color));
 	}
+	// Pivot each natural tail as one piece, keeping the tip and bands joined.
+	function naturalTail(i, b) {
+		if (i === 12) {
+			path("M57 46Q118 55 109 -18", b, 22);
+			path("M110 -8L109 -18", ivory, 22);
+		} else if (i === 23) {
+			path("M51 28C92 46 97 14 83 -22C73 -47 109 -59 118 -33C141 35 111 87 51 65Z", b);
+			path("M86 -13Q104 -11 121 -23Q124 -13 125 -4Q107 6 89 4Z", "#713238");
+			path("M88 16Q104 26 125 21Q123 33 117 42Q95 42 79 28Z", "#713238");
+			path("M66 32Q65 54 81 69Q68 70 55 66L55 30Z", "#713238");
+		} else {
+			path("M44 50C76 28 65 1 95 -16Q110 -25 114 -41C135 20 112 88 44 50Z", b);
+			path("M85 -7Q89 -12 95 -16Q110 -25 114 -41Q123 -15 121 10L112 2L105 10L101 -3L92 3Z", ivory);
+		}
+	}
 	function tail(p) {
 		const i = p.shape,
 			kind = p.tail || "Natural";
 		if (kind === "None" || (kind === "Natural" && ![12, 19, 22, 23].includes(i))) return;
-		// A chain of tapered sections follows the root with a slight lag.
-		const fluffy = kind === "Brush" || (kind === "Natural" && i !== 12);
+		if (kind === "Natural") {
+			if (c.rig) c.layer("brush");
+			naturalTail(i, p.color);
+			return;
+		}
+		// Custom brush and curl tails follow the root with a slight lag.
+		const fluffy = kind === "Brush";
 		let x = 49,
 			y = 42;
 		const wag = (i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26) + (c.split ? 0 : 0.22 * excited + 0.25 * pose[2] + kick * 0.28);
@@ -268,8 +328,8 @@ function painter() {
 			x += cos(a) * 5.2;
 			y += sin(a) * 5.2;
 			const r = (fluffy ? 10 + 11 * sin(k * 3.14) : 8) * (1 - 0.28 * k);
-			const band = kind === "Natural" && i === 23 && Math.floor(j / 4) % 2;
-			oval(x, y, r, r, band ? "#6f3031" : k > 0.77 ? ivory : p.color);
+
+			oval(x, y, r, r, k > 0.77 ? ivory : p.color);
 		}
 	}
 	function crest(p) {
@@ -309,6 +369,29 @@ function painter() {
 			b = p.color;
 		for (let side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
+				if (i === 20 || i === 14 || i === 18 || i === 21) {
+					if (c.rig) c.layer("toe" + side);
+					if (i === 14) {
+						path("M22 49Q45 42 64 59Q84 65 73 73Q82 87 61 82Q54 95 40 79L24 76Z", tone(b, -0.18));
+						for (let j = 0; j < 3; j++) oval(44 + j * 11, 77 - j * j * 2, 6, 5, tone(b, 0.12));
+					} else if (i === 20) {
+						for (let j = -1; j <= 1; j++) oval(33 + j * 10, 80 - j * j * 2, 6.6, 12, "#f2a034", j * 0.2);
+					} else if (i === 21) {
+						oval(60, 62, 21, 12, tone(b, -0.16), 0.7);
+						oval(45, 68, 15, 10, tone(b, -0.16), 0.9);
+					} else {
+						plush(48, 68, 17, 19, "#59322b", 0.2);
+						path("M49 86l1 -7", "#381d1b", 3);
+					}
+				}
+				if (i === 23 || i === 22) {
+					if (c.rig) c.layer("body");
+					path("M68 -15Q81 -2 94 -3Q93 5 87 10L96 16Q80 31 52 30Z", i === 23 ? "#fff5df" : b);
+				}
+				if (i === 15)
+					penguin.back(p, side, (key) => {
+						if (c.rig) c.layer(key);
+					});
 				if (i === 18 || p.crest === "Antlers") {
 					if (c.rig) c.layer("antler" + side);
 					// Each antler pivots with the head. The ears flick separately.
@@ -325,7 +408,7 @@ function painter() {
 						oval(11, -9, 23, 9, "#913b30aa", -0.49);
 					});
 				}
-				if (i === 19 || i === 22) {
+				if (i === 12 || i === 19 || i === 22) {
 					if (c.rig) c.layer("ear" + side);
 					local(
 						57,
@@ -334,33 +417,54 @@ function painter() {
 						1,
 						1,
 						() => {
-							path("M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
-							path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : "#ffc7b8");
+							path(i === 12 ? "M-34 -9Q1 -54 15 -58Q32 -62 25 27Z" : "M-33 -6Q-8 -63 14 -69Q33 -70 25 20Z", b);
+							path("M-16 -12Q1 -49 11 -50Q20 -42 16 -7Z", i === 19 ? "#7a3529" : i === 12 ? "#ef826b" : "#ffc7b8");
 						},
 					);
 				}
 				if (i === 23) {
+					if (c.rig) c.layer("ear" + side);
 					plush(64, -54, 32, 35, ivory, 0.52);
 					plush(64, -54, 24, 27, "#633138", 0.52);
 				}
 				if (i === 20) {
 					if (c.rig) c.layer("wing" + side);
-					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => plush(0, 14, 20, 36, b));
+					local(71, 23, -0.3 + sin(3 * t + side) * 0.13 - (c.split ? 0 : pose[2] * 1.12), 1, 1, () => {
+						path("M-7 -29C20 -30 32 21 16 50Q10 57 5 47Q-7 57 -10 42L-21 0Z", tone(b, -0.2));
+						path("M-10 -24C10 -33 26 6 17 33Q9 44 5 31Q-5 41 -9 28Z", b);
+					});
 				}
 				if (i === 13) {
 					if (c.rig) c.layer("ear" + side);
 					local(37, -45, 0.2 + sin(t * 2.6 + side) * 0.072, 1, 1, () => {
-						plush(0, -27, 20, 52, b);
-						oval(0, -30, 10, 36, "#f69399");
+						plush(0, -27, 23, 55, b);
+						oval(0, -30, 12, 38, "#ee859e");
 					});
 				}
-				if (i === 14) {
-					plush(46, -55, 32, 32, b);
+				if (i === 14 && (!p.crest || p.crest === "Natural")) {
+					if (c.rig) c.layer("body");
+					plush(42, -54, 37, 37, b);
 				}
 				if (i === 16 || i === 17) {
-					plush(62, -60, 35, 35, i === 16 ? "#312c3c" : b);
-					if (i === 17) oval(62, -60, 20, 20, "#65261d60");
+					if (c.rig) c.layer("ear" + side);
+					plush(62, -60, 34, 34, i === 16 ? "#312c3c" : b);
+					oval(62, -60, 20, 20, i === 17 ? "#7b353988" : "#645468");
 				}
+			});
+	}
+	function paws(p) {
+		const i = p.shape;
+		if (![12, 13, 16, 17, 19, 22, 23].includes(i)) return;
+		for (const side of [-1, 1])
+			local(0, 0, 0, side, 1, () => {
+				if (c.rig) c.layer("paw" + side);
+				const b = i === 16 ? "#302938" : i === 23 ? "#572a32" : i === 22 ? "#fff5df" : p.color;
+				local(51, 60, -0.37, 1, 1, () => {
+					oval(0, 1, 20, 19, "#421a3029");
+					plush(0, 0, 19, 18, b);
+					if (i === 12 || i === 19) oval(0, 7, 17, 11, ivory);
+					for (const j of [-1, 1]) path("M" + j * 5 + " 11v5", i === 16 || i === 23 ? "#ffffff44" : "#54172c44", 2.4);
+				});
 			});
 	}
 	function winterFace(i, natural) {
@@ -368,37 +472,46 @@ function painter() {
 		for (const side of [-1, 1])
 			local(0, 0, 0, side, 1, () => {
 				if (i === 18) {
-					oval(48, 22, 10, 5, "#e96d51aa");
+					oval(48, 22, 10, 5, "#ff8b76bb");
 					oval(26, -34, 7, 3.8, "#ffe2b4", 0.23);
+					oval(49, -37, 4.2, 5.2, "#ffe2b4", 0.35);
+					oval(40, -48, 3.3, 4.2, "#ffe2b4", 0.35);
 				}
 				if (i === 19) {
-					oval(31, -29, 7, 4, ivory, 0.26);
+					oval(31, -29, 9, 4, ivory, 0.26);
+					oval(49, 13, 10, 5, "#ff837b83");
 				}
 				if (i === 20) {
-					oval(31, 1, 38, 42, ivory, side * 0.04);
-					oval(31, 0, 25, 25, "#ffd05d");
-					for (let j = 0; j < 2; j++) path("M" + (10 + j * 19) + " 57l4 4 4 -4", "#65729380", 3.6);
+					oval(31, 1, 41, 44, ivory, side * 0.04);
+					oval(31, 0, 26, 26, "#ffb836");
+					oval(51, 28, 10, 4.5, "#ff89798a");
+					for (let j = 0; j < 3; j++) path("M" + (4 + j * 17) + " " + (61 - j * 3) + "q6 9 12 -1", "#7185ac88", 4);
 				}
 				if (i === 22) {
-					oval(30, -40, 7, 3, ivory, 0.27);
+					oval(31, -34, 10, 4.5, ivory, 0.27);
+					path("M50 13l11 -4M51 20l8 -1", "#59658888", 3);
 				}
 				if (i === 23) {
-					oval(29, -27, 16, 8, ivory, -0.42);
-					oval(34, 11, 12, 23, "#763137", -0.51);
+					oval(34, -31, 13, 7, ivory, -0.06);
+					path("M23 4Q34 -5 46 8C57 26 52 31 44 25Q29 21 23 4Z", "#823935");
+					oval(52, 14, 8, 4, "#f99e83aa");
 				}
 				if (i === 21) {
-					for (let j = -1; j <= 1; j++) path("M35 " + (26 + j * 6) + "l26 " + j * 8, cocoa, 2.5);
+					oval(51, 7, 11, 5, "#ff85798c");
+					for (let j = -1; j <= 1; j++) path("M34 " + (28 + j * 6) + "l28 " + j * 9, cocoa, 2.5);
+					for (const x of [53, 64, 70]) oval(x, -30 + (x % 5) * 3, 3, 3, "#5264a044");
 				}
 			});
 		if (i === 20) {
-			path("M-10 22Q0 14 10 22L0 35Z", "#ed8325");
+			path("M-12 21Q0 10 12 21Q0 48 -12 21Z", "#ed8025");
+			path("M-12 21Q0 9 12 21Q0 30 -12 21Z", "#ffb334");
 			return;
 		}
 		if (i !== 19 && i !== 22) plush(0, 32, i === 18 ? 36 : 32, i === 18 ? 24 : 21, "#fff1d7");
 		if (natural) path("M-12 36Q-5 41 0 34Q5 41 12 36", cocoa, 2.8);
 		if (natural) path("M0 28V34", cocoa, 2.6);
-		plush(0, 23, i === 18 ? 15 : 11, i === 18 ? 11 : 8, cocoa);
-		oval(-4, 20, 3.5, 1.8, "#ffffff88", -0.35);
+		plush(0, 23, i === 18 ? 17 : 11, i === 18 ? 12 : 8, i === 18 ? "#9c392a" : cocoa);
+		oval(-4, 20, i === 18 ? 5 : 3.5, i === 18 ? 2.6 : 1.8, "#ffffff99", -0.35);
 	}
 	function petFace(p, natural) {
 		const i = p.shape;
@@ -406,21 +519,46 @@ function painter() {
 		if (i >= 18) return winterFace(i, natural);
 		for (let s of [-1, 1])
 			local(0, 0, 0, s, 1, () => {
-				if (i === 16) oval(30, -4, 23, 28, "#443847", -0.53);
-				if (i !== 16 && i !== 15) oval(46, 15, 11, 6, "#fc716480");
+				if (i === 16) oval(32, 1, 24, 27, "#473e4f", -0.59);
+				if (i === 12) {
+					path("M61 3L83 -3M61 14L81 16", "#6a351d88", 3.5);
+					for (let j = 0; j < 2; j++) oval(10 + j * 13, -47, 4, 12 - j * 3, "#93422166", 0.07);
+				}
+				if (i === 14) {
+					const { distance, eyeY } = faceLayout(p);
+					oval(distance, eyeY, 26, 27, "#fff8df");
+					oval(9, -1, 2, 3, "#31502d99");
+				}
+				if (i !== 15 && (!p.mark || p.mark === "None")) oval(i === 16 ? 54 : 48, i === 16 ? 23 : 16, 11, 5.5, "#ff817799");
 			});
-		if (i === 12 || i === 17) oval(0, 28, 32, 19, ivory);
+		if ([12, 13, 17].includes(i)) oval(0, 28, i === 13 ? 24 : 34, i === 13 ? 15 : 22, ivory);
+		if (i === 17)
+			for (const side of [-1, 1])
+				for (const [x, y] of [
+					[16, 19],
+					[22, 24],
+					[15, 28],
+				])
+					oval(side * x, y, 1.9, 1.9, "#8d4a2b99");
 		if (i === 14 && !natural) return;
 		if (i === 14) path("M-15 13Q0 25 15 13", black, 4);
-		else if (i === 15) path("M-14 14Q0 8 14 14L0 26Z", "#ff9c20");
+		else if (i === 15) penguin.face(p);
 		else {
-			path("M-7 17Q0 13 7 17Q5 24 0 24Q-5 24 -7 17", black);
+			if (i === 13 && c.rig) c.layer("nose");
+			path("M-9 16Q0 10 9 16Q5 24 0 24Q-5 24 -9 16", i === 13 ? "#c55161" : black);
+			oval(-2, 16, 2.4, 1.3, "#ffffff82");
+			if (i === 13 && c.rig) c.layer("face");
 			if (natural) path("M-10 27Q-6 31 0 24Q6 31 10 27", black, 2.5);
 		}
 	}
 	function eye(p, s) {
 		const e = s === 1 && p.rightEye >= 0 ? p.rightEye : p.eyes,
-			ink = p.ink === "auto" ? (p.shape === 16 || rgb(p.color).reduce((a, b) => a + b, 0) < 220 ? "#fffef8" : black) : p.ink;
+			ink =
+				p.ink === "auto"
+					? p.shape === 16 || (![14, 15, 20, 22].includes(p.shape) && rgb(p.color).reduce((a, b) => a + b, 0) < 220)
+						? "#fffef8"
+						: black
+					: p.ink;
 		const shine = ink === "#fffef8" || ink === "#ffffff" ? black : "white";
 		// Close the open eye down to a line before curving the eyelid.
 		const joy = max(e === 7 ? 1 : pose[2], s === 1 ? wink : 0, excited, relieved);
@@ -436,19 +574,24 @@ function painter() {
 		c.scale(1, 1 - closed * 0.94);
 		c.globalAlpha *= 1 - ease((closed - 0.55) / 0.45);
 		if (e === 0 || e === 4 || e === 5) {
-			const r = [14, 0, 0, 0, 7, 17][e];
+			const r = p.shape === 16 && e === 0 ? 14.5 : [14, 0, 0, 0, 7, 17][e];
 			oval(0, 0, r, r, ink);
+			if (p.shape === 17 && e === 4) oval(-2, -2.5, 2, 2, shine);
+			if ([14, 15, 19, 23].includes(p.shape) && e === 0) oval(-4, -5, 3.8, 3.8, shine);
 			if (p.shape === 16 && e === 0) {
 				if (c.rig) c.layer("pupil" + s);
-				oval(turn * 4, 1, 9, 10, shine);
-				oval(turn * 4 - 3, -3, 3, 3, ink);
+				oval(turn * 2, 0, 13, 13, shine);
+				oval(turn * 2 - 4, -4, 4, 4, ink);
+				oval(turn * 2 + 5, 4, 1.8, 1.8, ink);
 			}
 			if (e === 5) {
 				oval(-4, -6, 5, 5, shine);
 				oval(6, 5, 2, 2, shine);
 			}
-		} else if (e === 1) box(0, 0, 15, 27, 9, ink);
-		else if (e === 2 || e === 3) {
+		} else if (e === 1) {
+			box(0, 0, 15, 27, 9, ink);
+			if (p.shape === 21) oval(-2, -7, 2.4, 2.4, shine);
+		} else if (e === 2 || e === 3) {
 			box(0, 0, e === 2 ? 29 : 23, e === 2 ? 45 : 35, 16, ink);
 			if (e === 2) {
 				if (c.rig) c.layer("shine" + s);
@@ -594,7 +737,7 @@ function painter() {
 			[89, 79, 74],
 			[88, 70, 76],
 			[89, 74, 72],
-			[89, 73, 72],
+			[89, 96, 72],
 			[82, 96, 96],
 			[89, 72, 72],
 			[89, 72, 72],
@@ -650,7 +793,7 @@ function painter() {
 			for (const side of [-1, 1]) {
 				const angle = (brow === "Determined" ? -0.34 : brow === "Curious" ? side * 0.31 : 0) + trouble * 0.46 + 0.22 * confused * side;
 				const level = (p.frames ? -38 : -28) - (brow === "Raised" ? 6 : 0) - 5 * surprise - 4 * side * (curious + confused);
-				local(side * (p.frames || p.shape >= 18 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
+				local(side * (p.frames || p.shape >= 15 ? 31 : 26), level, angle * side, show, show, () => path("M-8 0Q0 -4 8 0", ink, 3.4));
 			}
 		if (!naturalMouth(p) || c.rig) return;
 		if (surprise > 0) oval(0, y, 5 * surprise, 8 * surprise, ink);
@@ -669,22 +812,25 @@ function painter() {
 			c.translate(0, p.neck === 11 || p.extra === 11 ? 13 : 26);
 		} else c.translate(0, shift + (i === 19 || i === 22 ? 9 : 0) - (p.neck === 11 || p.extra === 11 ? 13 : 0));
 		if (part === "shape") {
+			if (i >= 12) petBack(p);
 			silhouette(i, p.color);
 			return;
 		}
-		if (!neutral && !c.rig) tail(p);
+		// In stills shade the coat over the ears, feet and tail in one pass.
+		if (!c.rig && i >= 12 && i !== 21) c.layer("material");
+		if (!neutral && (!c.rig || !p.tail || p.tail === "Natural")) tail(p);
 		if (i === 21) {
 			flippers(q.color, false);
 			c.layer(c.split ? "body" : "seal");
 		}
 		if (c.rig) c.pose.bounds = { w, top, bottom };
 		const natural = !p.crest || p.crest === "Natural";
-		if (natural || p.crest === "Antlers" || [15, 20, 21].includes(i)) petBack(q);
+		if (natural || p.crest === "Antlers" || [14, 15, 20, 21].includes(i)) petBack(q);
 		if (c.rig) c.layer("crest");
 		if (!natural && p.crest !== "Antlers") crest(q);
-		const bodyShape = i === 12 && !natural ? 17 : i;
+		const bodyShape = i;
 		if (!part && i === 20) c.rotate(0.21 * sin(1.75 * t) + (c.split ? 0 : 0.44 * pose[0] + kick * 0.36));
-		if (!part && i === 14) c.translate(0, -10 * max(0, sin(t * 3)) ** 8);
+		if (!part && i === 14) c.translate(0, -11 * (1 - sleep) * max(0, sin(t * 3.25)) ** 6);
 
 		if (neutral) silhouette(i, q.color);
 		else {
@@ -695,9 +841,11 @@ function painter() {
 				c.layer("bib");
 				silhouette(bodyShape, bodyShape === 15 ? "#fff6de" : "#fff5df");
 			}
+			c.layer("paws");
+			paws(p);
 			c.layer("face");
 		}
-		const rise = i === 1 || i === 7 ? 12 : i === 5 ? -17 : i === 14 ? -19 : i >= 12 ? -6 : -7;
+		const { rise, distance, eyeY } = faceLayout(p);
 
 		const yaw = c.split ? 0 : turn,
 			pitch = c.split ? 0 : tilt;
@@ -710,14 +858,18 @@ function painter() {
 				expression(p);
 			}
 			c.layer("eyes");
+			if (c.split && !c.rig) {
+				const [, , , scaleY, , offsetY] = c.getTransform();
+				c.pose.eyeLine = round2((offsetY + eyeY * scaleY) / 3.1);
+			}
 			if (!neutral || part === "eyes") {
 				for (let s of [-1, 1]) {
 					c.save();
 
 					if (c.rig) c.layer("eye" + s);
-					const distance = p.frames ? 33 : i === 14 ? 37 : i >= 18 ? 31 : p.eyes === 4 ? 19 : 26;
+
 					const fit = ([2, 4, 6].includes(p.frames) ? 0.72 : 1) * (1 + 0.17 * surprise - 0.13 * stretch);
-					local(s * distance + gaze, i === 14 && !p.frames ? -9 : 0, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
+					local(s * distance + gaze, eyeY, 0, fit * (1 - s * turn * 0.14), blink * fit, () => eye(q, s));
 					c.restore();
 				}
 			}
@@ -974,8 +1126,9 @@ function painter() {
 		// The question, sleep bubble and bulb share the upper corner.
 		// Give the outgoing cue time to fold away before the next one opens.
 		const bubble = max(wait, sleep, confused) * (1 - ease(think * 2.2));
+		const high = p.shape >= 12 && p.shape !== 15;
 		if (bubble > 0.01)
-			local(92, -85 + 4 * sin(t * 3), 0, bubble, bubble, () => {
+			local(high ? 115 : 92, (high ? -114 : -85) + 4 * sin(t * 3), 0, bubble, bubble, () => {
 				oval(0, 0, 31, 27, "#252335");
 				oval(-20, 23, 6, 6, "#252335");
 				if (max(wait, confused) > sleep) {
