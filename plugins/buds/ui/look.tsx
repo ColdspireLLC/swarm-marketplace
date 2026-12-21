@@ -208,7 +208,9 @@ function chip(b: Bot, again: () => void): Child {
 				alignItems: "center",
 				borderRadius: "button",
 				backgroundColor: "field",
-				flexShrink: 0,
+				// It gives way last in a narrow composer, after the model and access (SWARM-487): its name cut with "…".
+				flexShrink: 1,
+				minWidth: 0,
 				hover: { backgroundColor: "hover" },
 			}}
 		>
@@ -222,7 +224,7 @@ function chip(b: Bot, again: () => void): Child {
 					</ui.text>
 				</ui.box>
 			)}
-			<ui.text size="small" weight={500} style={{ whiteSpace: "nowrap" }}>
+			<ui.text size="small" weight={500} maxLines={1} style={{ minWidth: 0 }}>
 				{b.name}
 			</ui.text>
 		</ui.pressable>
