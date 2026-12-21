@@ -32,5 +32,5 @@ compose page (its web intent).
   storage. Dismissed and answered opportunities, others' posts and
   closed drafts go after a month.
 
-Tests run against `fake.ts`, a server that answers in Grok's place
-(`grokApi`), never the user's plan.
+Tests run against `fake.ts`, Grok's answers set as the hidden
+`grokAnswers` setting, never the user's plan.

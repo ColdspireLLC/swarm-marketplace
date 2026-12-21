@@ -8,8 +8,9 @@
 // first (a tool call that was rate-limited, then retried), so the text can
 // hold more than one object: the last that parses is the answer.
 //
-// Tests set grokApi to a server that answers in Grok's place, told the
-// prompt and the schema.
+// Tests set grokAnswers to what Grok answers in their place (fake.ts): an
+// account's read by its handle, a search's, a post's. Each goes through
+// the same parsing as Grok's text, the empty object first included.
 import { process, settings } from "swarm";
 
 export class GrokError extends Error {
@@ -82,13 +83,8 @@ const MINUTE = 60_000;
 
 /** Asks Grok, and returns the answer's JSON. */
 export async function ask<T>(prompt: string, schema: object, timeout = 6 * MINUTE): Promise<T> {
-	const stand = String(settings.get("grokApi") ?? "");
-	if (stand) {
-		const res = await fetch(stand, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt, schema }) });
-		const body = await res.text();
-		if (!res.ok) throw classify(body);
-		return answer<T>(JSON.parse(body).text ?? "");
-	}
+	const fake = String(settings.get("grokAnswers") ?? "");
+	if (fake) return answer<T>(`{}\n\n${JSON.stringify(standIn(JSON.parse(fake), prompt))}`);
 	let out;
 	try {
 		out = await process.run("grok", ["-p", prompt, "--json-schema", JSON.stringify(schema), "--output-format", "json", "--disable-web-search"], { timeout });
@@ -106,6 +102,14 @@ export async function ask<T>(prompt: string, schema: object, timeout = 6 * MINUT
 		throw new GrokError(`Grok answered with something other than JSON: ${out.stdout.slice(0, 200)}`, "failed");
 	}
 	return answer<T>(text);
+}
+
+/** What the tests' answers say to a prompt, as Grok would. */
+function standIn(a: { accounts?: { [handle: string]: unknown }; search?: unknown; post?: unknown }, prompt: string): unknown {
+	const acct = /x_user_search for "([^"]+)"/.exec(prompt);
+	if (acct) return a.accounts?.[acct[1]!] ?? { found: false, handle: acct[1], name: "", followers: 0, posts: [], mentions: [], problems: [] };
+	if (prompt.includes("For each of these X searches")) return a.search ?? { posts: [], problems: [] };
+	return a.post ?? { found: false, post: {}, problems: [] };
 }
 
 function classify(said: string): GrokError {
@@ -218,7 +222,7 @@ Call x_thread_fetch with post_id "${id}" and answer with the post whose ID is ${
 
 /** Whether Grok is there and signed in: what the page says before the first sweep. */
 export async function check(): Promise<{ ok: true } | { ok: false; error: GrokError }> {
-	if (settings.get("grokApi")) return { ok: true };
+	if (settings.get("grokAnswers")) return { ok: true };
 	try {
 		const out = await process.run("grok", ["--version"], { timeout: 20_000 });
 		if (out.code !== 0) return { ok: false, error: classify(out.stderr || out.stdout) };

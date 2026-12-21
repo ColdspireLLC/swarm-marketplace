@@ -26,7 +26,6 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	await w.see("2,418", { timeout: 20_000 });
 	await w.see("Looking for you");
 	await w.screenshot("x-home");
-	expect(g.prompts.some((p) => p.includes('x_user_search for "swarmdotdev"'))).toBe(true);
 
 	await w.click("Opportunities");
 	await w.see("Write my own");
@@ -58,6 +57,7 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 
 	// The user posted it on X; the next sweep finds it by its text.
 	g.posts.swarmdotdev!.unshift(post("1003", "swarmdotdev", "@mayabuilds Swarm: every agent gets its own thread and worktree, and the sidebar says which need you.", 0.1, { views: 80 }));
+	await g.set();
 	expect((await t.run("sweep")).code).toBe(0);
 	await w.see("Posted", { timeout: 10_000 });
 	const shown = await t.run("drafts", "--all", "--json");

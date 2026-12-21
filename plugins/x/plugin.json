@@ -12,17 +12,16 @@
 		"required": ["storage"],
 		"storage": true,
 		"process": ["grok"],
-		"network": ["127.0.0.1", "localhost"],
 		"api": ["read", "threads"],
 		"threads": true
 	},
 	"settings": [
 		{
-			"key": "grokApi",
-			"title": "Grok stand-in",
+			"key": "grokAnswers",
+			"title": "Grok's answers, stood in for",
 			"type": "text",
 			"default": "",
-			"description": "An address that answers in Grok's place. Only tests set it.",
+			"description": "What Grok answers, as JSON, in its place. Only tests set it.",
 			"hidden": true
 		}
 	],
