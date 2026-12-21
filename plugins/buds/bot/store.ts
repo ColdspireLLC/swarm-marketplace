@@ -126,12 +126,25 @@ export function botOfThread(thread: string): Bot | undefined {
 }
 
 /** A Bud by id, by name (case aside), or by a unique start of either. */
+/** A Bud's name as a mention's item: lower case, a dash for each run of anything a mention's item can't hold. */
+export function mentionId(name: string): string {
+	return (
+		name
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9._-]+/g, "-")
+			.replace(/^[^a-z0-9]+|-+$/g, "")
+			.slice(0, 64) || "bud"
+	);
+}
+
 export function find(ref: string): Bot | undefined {
 	const all = [...bots.values()];
 	const r = ref.trim().toLowerCase().replace(/^@/, "");
 	return (
 		bots.get(ref) ??
 		all.find((b) => b.name.toLowerCase() === r) ??
+		all.find((b) => mentionId(b.name) === r) ??
 		(() => {
 			const hits = all.filter(
 				(b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r),
