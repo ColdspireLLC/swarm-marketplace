@@ -16,6 +16,7 @@ const allowed = new Set([
 ]);
 const looks = new Set([...spec.look, ...Object.keys(spec.appearance), "title", "favorite"]);
 function valid(k: string, v: unknown) {
+	if (spec.autoColors.includes(k)) return v === "auto" || (typeof v === "string" && /^#[a-f0-9]{6}$/i.test(v));
 	if (k === "id") return typeof v === "string" && /^[a-z0-9_-]{1,64}$/i.test(v);
 	if (k === "at") return typeof v === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v);
 	if (Object.hasOwn(spec.text, k))
@@ -50,4 +51,39 @@ export function validate(profiles: Profile[]) {
 	}
 	if (profiles.some((p) => p.partner && (p.partner === p.id || !ids.has(p.partner))))
 		throw Error("Choose another member of this team as a partner.");
+}
+// A code contains appearance only. Use the same allowlist and ranges as
+// stored profiles, and never merge arbitrary JSON into a live draft.
+// The original fit was shared by headwear, neckwear, audio and charms.
+// Fill independent slots once for older looks before applying defaults.
+export function withAppearance<T extends Record<string, unknown>>(p: T): T {
+	const q = { ...spec.appearance, ...p };
+	for (const slot of ["neck", "audioGear", "charm"])
+		for (const key of ["offsetX", "offsetY", "scale", "angle"]) {
+			const field = fitField(slot, key);
+			if (!Object.hasOwn(p, field)) q[field] = q[key];
+		}
+	return q;
+}
+export function fitField(slot: string, key: string) {
+	return slot === "extra" ? key : slot + key[0]!.toUpperCase() + key.slice(1);
+}
+const fields = [...new Set<string>([...spec.look, ...Object.keys(spec.appearance)])];
+export function lookCode(p: Profile) {
+	const normalized = withAppearance(p);
+	const values = Object.fromEntries(
+		fields.filter((k) => normalized[k] !== undefined && normalized[k] !== spec.appearance[k]).map((k) => [k, normalized[k]]),
+	);
+	return "buds1." + btoa(JSON.stringify(values)).replace(/=+$/, "");
+}
+export function parseLook(code: string): Record<string, unknown> {
+	try {
+		if (code.length > 4096 || !/^buds1\.[A-Za-z0-9+/]+$/.test(code)) throw Error();
+		const data = code.slice(6);
+		const value = JSON.parse(atob(data.padEnd(Math.ceil(data.length / 4) * 4, "=")));
+		if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((k) => !fields.includes(k))) throw Error();
+		const look = { ...spec.appearance, ...value };
+		if (isLook(look)) return look;
+	} catch {}
+	throw Error("Use a complete Buds appearance code.");
 }

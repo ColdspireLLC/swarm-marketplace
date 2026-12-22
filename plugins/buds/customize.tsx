@@ -3,22 +3,61 @@
 // its character, colours, face and extras in tabs. Opened for a Bud of the
 // team (Save writes its profile) or on a look not saved anywhere yet, New
 // Bud's (Use this look hands it back).
+import { fitField, withAppearance, lookCode, parseLook } from "./validation";
+import catalog from "./collections.txt";
 import { STATE_NAMES } from "./bot/doing";
 import { ui, type Child, type Style } from "swarm";
 import { read, write, type Team, type Profile } from "./team";
 import { enhancedUI, avatar, thumbnail, portraitMark } from "./avatar";
-import { run, session } from "./ui/parts";
+import { run, session, tabStyle } from "./ui/parts";
 import rules from "./rules.txt";
 import presets from "./presets.txt";
 import seasonal from "./seasonal.txt";
 
+const families = JSON.parse(catalog) as Record<string, string[]>;
 const spec = JSON.parse(rules);
 const paints = ["#f85b9b", "#dc56d6", "#8941ed", "#4668ff", "#00adfa", "#04be9e", "#bbda08", "#ffcc29", "#ff765b"];
 const labels = {
 	shape: ["Bubble", "Trio", "Pillow", "Cloud", "Bloom", "Heart", "Butterfly", "Pear", "Daisy", "Pebble", "Diamond", "Star"],
-	pet: ["Cat", "Bunny", "Frog", "Penguin", "Panda", "Bear", "Reindeer", "Fox", "Snowy owl", "Seal", "Husky", "Red panda"],
+	pet: [
+		"Cat",
+		"Bunny",
+		"Frog",
+		"Penguin",
+		"Panda",
+		"Bear",
+		"Reindeer",
+		"Fox",
+		"Snowy owl",
+		"Seal",
+		"Husky",
+		"Red panda",
+		"Golden Retriever",
+		"Corgi",
+		"Shiba Inu",
+		"Dalmatian",
+		"Dachshund",
+		"Chihuahua",
+		"Tuxedo",
+		"Calico",
+		"Siamese",
+		"Maine Coon",
+	],
 	eyes: ["Round", "Dashes", "Starry", "Shiny", "Tiny", "Bright", "Curious", "Happy", "Focused", "Lashes"],
-	frames: ["None", "Round", "Square", "Shades", "Cat eye", "Oval", "Wayfarers", "Aviators", "Heart glasses", "Monocle", "Ski goggles"],
+	frames: [
+		"None",
+		"Round",
+		"Square",
+		"Shades",
+		"Cat eye",
+		"Oval",
+		"Wayfarers",
+		"Aviators",
+		"Heart glasses",
+		"Monocle",
+		"Ski goggles",
+		"Pilot goggles",
+	],
 	extra: [
 		"None",
 		"Headphones",
@@ -44,14 +83,45 @@ const labels = {
 		"Elf hat",
 		"Snowy top hat",
 		"Candy cane scarf",
+		"Gingham bandana",
+		"Heart collar",
+		"Satin bow",
+		"Twin bells",
+		"Flower crown",
+		"Detective cap",
+		"Witch hat",
+		"Snow cap",
+		"Heart crown",
+		"Gold chain",
+		"Pearls",
+		"Bow collar",
 	],
 	audioGear: ["None", "Headphones", "Earmuffs", "Studio headphones", "Earbuds", "Gaming headset"],
-	charm: ["None", "Tiny duck", "Butterfly", "Mushroom", "Strawberry", "Cherries", "Holly", "Snowflake", "Peppermint"],
+	charm: [
+		"None",
+		"Tiny duck",
+		"Butterfly",
+		"Mushroom",
+		"Strawberry",
+		"Cherries",
+		"Holly",
+		"Snowflake",
+		"Peppermint",
+		"Star clip",
+		"Enamel pin",
+		"Heart pin",
+		"Star earrings",
+		"Pumpkin pin",
+	],
+	jacket: ["None", "Hoodie", "Sweater", "Raincoat", "Pajamas", "Backpack", "Crossbody bag"],
 	ink: ["Auto", "Navy", "White"],
 };
 /** The order "Play every mood" goes through the states in. */
 const cycleOrder = [0, 1, 12, 2, 8, 4, 5, 9, 6, 10, 15, 13, 14, 11, 7, 3];
-const tabs = ["Character", "Colour", "Face", "Extras"] as const;
+const names = [...labels.shape, ...labels.pet, ...Object.values(families).flat()];
+const category = (id: number) =>
+	id < 12 ? "Shapes" : id < 34 ? "Animals" : Object.keys(families).find((key) => families[key]!.includes(names[id]!))!;
+const tabs = ["Character", "Body", "Colour", "Face", "Extras"] as const;
 /** What Shuffle may keep, by its bit in a profile's locks. */
 const lockKeys: [string, string][] = [
 	["shape", "Character"],
@@ -62,17 +132,18 @@ const lockKeys: [string, string][] = [
 	["accent", "Accessory colour"],
 ];
 /** An accessory's fit: its profile key, its name here, and its unit. */
-const fits: [string, string, string?][] = [
+const fitFields: [string, string, string?][] = [
 	["scale", "Size", "%"],
 	["offsetX", "Left/right"],
 	["offsetY", "Up/down"],
 	["angle", "Tilt", "°"],
 ];
 const headwear = (spec.choices.extra as number[]).filter((i) => ![1, 2, 11].includes(i));
-const holidayColours: Record<string, Record<number, string>> = {
-	extra: { 20: "#de2442", 21: "#12945d", 22: "#313457" },
-	charm: { 6: "#ea2541", 7: "#85dcff", 8: "#de2442" },
-	neck: { 23: "#de2442" },
+const itemColours: Record<string, Record<number, string>> = {
+	jacket: { 1: "#3b83ea", 2: "#259468", 3: "#ffbd16", 4: "#8375d4", 5: "#e37a41", 6: "#a9563b" },
+	extra: { 28: "#ed6d98", 29: "#aa6334", 30: "#5745ab", 31: "#ec3950", 32: "#ed4b65", 20: "#de2442", 21: "#12945d", 22: "#313457" },
+	charm: { 13: "#f5892f", 6: "#ea2541", 7: "#85dcff", 8: "#de2442" },
+	neck: { 33: "#fdbb30", 34: "#fff3dc", 35: "#ef5071", 23: "#de2442", 24: "#cf344d", 25: "#229f9e", 26: "#de426d", 27: "#41569d" },
 };
 const MAX_LOOKS = 8;
 type Tab = (typeof tabs)[number];
@@ -85,6 +156,22 @@ const seasons = (JSON.parse(seasonal) as { name: string; look: Record<string, un
 	name,
 	look: { ...spec.appearance, ...look },
 }));
+// These choices only change the fur. Keep the same face, accessories
+// and pattern across a coat change, including a shuffle with locks.
+const coats: Record<number, Record<string, string>> = {
+	12: { "Ginger tabby": "#ff9131", "Black cat": "#302e3b", "Silver tabby": "#a7b4ca", Snow: "#fff7e7" },
+	22: { Slate: "#62688d", Wolf: "#949da6", Copper: "#b16345", Coal: "#393442" },
+	24: { Honey: "#ffba46", Cream: "#ffe2ae", Caramel: "#df8942", Maple: "#b96a35" },
+	25: { Fawn: "#e88933", Sable: "#a65632", Red: "#d75d32", Tricolour: "#433746" },
+	26: { Red: "#ee7534", Sesame: "#aa6e51", Cream: "#ffe5bc", "Black and tan": "#42343c" },
+	27: { Ivory: "#fffcf3", Pearl: "#f2edf0", Biscuit: "#ffdca8", Blue: "#c1d6e9" },
+	28: { Chestnut: "#87422f", Cocoa: "#643838", Ebony: "#3c303a", Caramel: "#ba6b38" },
+	29: { Fawn: "#f2ac65", Chocolate: "#754031", Cream: "#ffe4b9", "Black and tan": "#40323b" },
+	30: { Midnight: "#353446", Smoke: "#71748c", Ginger: "#ec8b4a", Mocha: "#79504a" },
+	31: { Cream: "#fff4d9", "Dilute calico": "#e9e7ef", Peach: "#ffd7b9" },
+	32: { "Seal point": "#ffe2b9", "Blue point": "#eceaf5", "Lilac point": "#f7e3ed" },
+	33: { Silver: "#8796b5", Brown: "#ac7957", Ginger: "#e79050", Smoke: "#606174" },
+};
 const palette = ["#b4bbcd", ...paints, "#ffad18", "#252538", "#a76440"];
 const seconds = ["#fff0c9", "#ffffff", "#f6d6c2", "#d5894c", "#a76440", "#211e2b", ...paints];
 
@@ -102,6 +189,14 @@ const editing = ui.store(
 			p: null as Profile | null,
 			slot: "extra",
 			tab: "Character" as Tab,
+			category: "All",
+			compare: false,
+			original: null as Profile | null,
+			code: "",
+			error: "",
+			importing: false,
+			copied: false,
+			shelf: "All",
 			mode: 5,
 			cycle: false,
 			start: 0,
@@ -120,7 +215,7 @@ const drafts = new Map<string, (look: Profile) => void>();
 let draftSeq = 0;
 
 function initial(p: Profile) {
-	const q = { ...spec.appearance, ...spec.extras, ...copy(p) } as Profile;
+	const q = withAppearance({ ...spec.extras, ...copy(p) }) as Profile;
 	// Older looks wore a bow tie or a scarf as their accessory: it's neckwear now.
 	if (!q.neck && (q.extra === 2 || q.extra === 11)) Object.assign(q, { neck: q.extra, neckColor: q.accent, extra: 0, accent: "#262436" });
 	if (q.extra === 1 && !q.audioGear) Object.assign(q, { audioGear: 1, audioColor: q.accent, extra: 0 });
@@ -132,8 +227,16 @@ function begin(p: Profile, o: { id: string; draft: string; name: string; role: s
 	Object.assign(editing.editor, {
 		...o,
 		p: initial(p),
+		original: initial(p),
+		compare: false,
+		code: "",
+		error: "",
+		importing: false,
+		copied: false,
+		shelf: "All",
 		slot: "extra",
 		tab: "Character",
+		category: "All",
 		mode: 5,
 		cycle: false,
 		start: 0,
@@ -148,7 +251,7 @@ function begin(p: Profile, o: { id: string; draft: string; name: string; role: s
 function closeStudio() {
 	const e = editing.editor;
 	if (e.draft) drafts.delete(e.draft);
-	Object.assign(e, { id: "", draft: "", p: null, undo: [], redo: [], cycle: false });
+	Object.assign(e, { id: "", draft: "", p: null, original: null, code: "", undo: [], redo: [], cycle: false });
 	editing.open = false;
 }
 
@@ -179,6 +282,54 @@ export function registerStudio(changed: (t: Team) => void) {
 	});
 }
 
+const isLocked = (p: Profile, i: number) => !!(Number(p.locks) & (1 << i));
+export const allLocked = (p: Profile) => lockKeys.every((_, i) => isLocked(p, i));
+
+// Only return fields that changed so the editor and New Bud keep
+// the same locks, saved outfits and non-visual profile fields.
+export function shuffleChanges(p: Profile, only?: string) {
+	const random = (count: number) => Math.floor(Math.random() * count);
+
+	const different = <T,>(choices: T[], current: unknown) => {
+		const other = choices.filter((v) => v !== current);
+		return other[random(other.length)];
+	};
+	const index = (key: string) =>
+		different(
+			Array.from({ length: spec.numbers[key][1] + 1 }, (_, i) => i),
+			p[key],
+		);
+	const change: Record<string, unknown> = {};
+	const pick: Record<string, () => Record<string, unknown>> = {
+		shape: () => ({ shape: index("shape") }),
+		color: () => {
+			const options = coats[Number(change.shape ?? p.shape)];
+			return { color: different(options ? Object.values(options) : paints, p.color) };
+		},
+		eyes: () => ({ eyes: index("eyes"), rightEye: -1 }),
+		frames: () => ({ frames: index("frames") }),
+		extra: () => ({
+			extra: different(headwear, p.extra),
+			jacket: random(3) ? 0 : random(labels.jacket.length),
+			neck: spec.choices.neck[random(spec.choices.neck.length)],
+			charm: random(3) ? 0 : random(labels.charm.length),
+			audioGear: random(4) ? 0 : random(labels.audioGear.length),
+		}),
+		accent: () => ({
+			accent: different(paints, p.accent),
+			jacketColor: different(paints, p.jacketColor),
+			charmColor: different(paints, p.charmColor),
+			neckColor: different(paints, p.neckColor),
+			audioColor: different(paints, p.audioColor),
+		}),
+	};
+	lockKeys.forEach(([k], i) => {
+		if (!isLocked(p, i) && (!only || only === k)) Object.assign(change, pick[k]!());
+	});
+
+	return change;
+}
+
 function studio(compact: boolean, changed: (t: Team) => void): Child {
 	const e = editing.editor;
 	const p = e.p!;
@@ -190,6 +341,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		: e.mode;
 
 	function record() {
+		e.copied = false;
 		e.undo = [...e.undo.slice(-15), lookOf(p)];
 		e.redo = [];
 	}
@@ -200,47 +352,17 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		if (e.custom) e.hex = String(p[e.custom]);
 	}
 	function step(from: typeof e.undo, to: typeof e.redo) {
+		e.copied = false;
 		const q = from.pop();
 		if (!q) return;
 		to.push(lookOf(p));
 		Object.assign(p, q);
 		if (e.custom) e.hex = String(p[e.custom]);
 	}
-	const random = (count: number) => Math.floor(Math.random() * count);
-	const locked = (i: number) => !!(Number(p.locks) & (1 << i));
-	// The same six saved lock bits apply to both shuffle actions.
+	const locked = (i: number) => isLocked(p, i);
 	function shuffle(only?: string) {
-		const different = <T,>(choices: T[], current: unknown) => {
-			const other = choices.filter((v) => v !== current);
-			return other[random(other.length)];
-		};
-		const index = (key: string) =>
-			different(
-				Array.from({ length: spec.numbers[key][1] + 1 }, (_, i) => i),
-				p[key],
-			);
-		const pick: Record<string, () => Record<string, unknown>> = {
-			shape: () => ({ shape: index("shape") }),
-			color: () => ({ color: different(paints, p.color) }),
-			eyes: () => ({ eyes: index("eyes"), rightEye: -1 }),
-			frames: () => ({ frames: index("frames") }),
-			extra: () => ({
-				extra: different(headwear, p.extra),
-				neck: spec.choices.neck[random(spec.choices.neck.length)],
-				charm: random(3) ? 0 : random(labels.charm.length),
-				audioGear: random(4) ? 0 : random(labels.audioGear.length),
-			}),
-			accent: () => ({
-				accent: different(paints, p.accent),
-				charmColor: different(paints, p.charmColor),
-				neckColor: different(paints, p.neckColor),
-				audioColor: different(paints, p.audioColor),
-			}),
-		};
-		const change = {};
-		lockKeys.forEach(([k], i) => {
-			if (!locked(i) && (!only || only === k)) Object.assign(change, pick[k]!());
-		});
+		const change = shuffleChanges(p, only);
+		if (change.shape !== undefined && e.category !== "All") e.category = category(Number(change.shape));
 		set(change);
 	}
 	function cancel() {
@@ -261,7 +383,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			const t = read();
 			if (!t.profiles.some((q) => q.id === e.id)) throw Error(name + " is no longer in the team.");
 			// Its saved looks and what Shuffle keeps are the Bud's too.
-			const look = { ...lookOf(p), looks: p.looks ?? [], locks: Number(p.locks) || 0 };
+			const look = { ...lookOf(p), looks: p.looks ?? [], itemStars: p.itemStars, itemHistory: p.itemHistory, locks: Number(p.locks) || 0 };
 			const saved = write({ revision: t.revision, profiles: t.profiles.map((q) => (q.id === e.id ? { ...q, ...look } : q)) });
 			cancel();
 			changed(saved);
@@ -388,7 +510,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	}
 	function swatches(k: string, title: string, colors: string[]) {
 		const value = String(p[k]);
-		const custom = !colors.includes(value);
+		const custom = value !== "auto" && !colors.includes(value);
 		const swatch = (c: string, on: boolean, child?: Child, onClick?: () => void) => (
 			<ui.pressable
 				key={c}
@@ -473,6 +595,11 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 
 	const looks = (Array.isArray(p.looks) ? p.looks : []) as Record<string, unknown>[];
 	const titles = new Set(looks.map((q) => String(q.title)));
+	const saveCurrent = () => {
+		let n = 1;
+		while (titles.has("Look " + n)) n++;
+		p.looks = [...looks, { ...lookOf(p), title: "Look " + n }];
+	};
 	const saveLook = (
 		<ui.button
 			kind="ghost"
@@ -480,11 +607,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			icon="plus"
 			disabled={looks.length >= MAX_LOOKS}
 			tooltip={looks.length >= MAX_LOOKS ? `${MAX_LOOKS} at most: remove one first` : undefined}
-			onClick={() => {
-				let n = 1;
-				while (titles.has("Look " + n)) n++;
-				p.looks = [...looks, { ...lookOf(p), title: "Look " + n }];
-			}}
+			onClick={saveCurrent}
 		>
 			Save this look
 		</ui.button>
@@ -546,62 +669,276 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					</ui.column>
 				);
 			});
+	function numberControl(k: string, title: string) {
+		const [lo, hi, step] = spec.numbers[k];
+		return (
+			<ui.column key={k} gap="s1" style={{ minWidth: 0 }}>
+				<ui.text size="small" tone="muted">
+					{title}
+				</ui.text>
+				<ui.number
+					label={title}
+					value={Number(p[k])}
+					min={lo}
+					max={hi}
+					step={step}
+					onChange={(v) => set({ [k]: Math.min(hi, Math.max(lo, Math.round(v / step) * step)) })}
+				/>
+			</ui.column>
+		);
+	}
+	function captioned(q: Profile, title: string, preset = "") {
+		return (
+			<ui.column align="center" gap="s1" style={{ width: "100%", height: "92%" }}>
+				{thumbnail(q, false, preset, "", { width: "100%", height: "74%" })}
+				<ui.text weight={500} size="small" maxLines={1}>
+					{title}
+				</ui.text>
+			</ui.column>
+		);
+	}
+	function detailStrip(key: string, options: string[]) {
+		const base = { ...p, frames: 0, extra: 0, neck: 0, jacket: 0, charm: 0, audioGear: 0 };
+		return (
+			<ui.box key={key} style={{ display: "grid", gridTemplateColumns: compact ? 3 : 5, gap: 8 }}>
+				{options.map((label, j) => {
+					const v = key === "eyes" ? j : label;
+					const look = { ...base, face: "On", ...(key === "eyes" ? { rightEye: -1 } : {}), [key]: v };
+					return tile(label, p[key] === v, () => set({ [key]: v }), captioned(look, label));
+				})}
+			</ui.box>
+		);
+	}
+	function styleOptions(k: string, title: string) {
+		return section(title, undefined, detailStrip(k, spec.choices[k]));
+	}
+	function bodySettings() {
+		const id = Number(p.shape);
+		return (
+			<>
+				{row("Build", chips("build", spec.choices.build, spec.choices.build), true)}
+				{row("Motion", chips("movement", spec.choices.movement, spec.choices.movement))}
+				{row("Surface", chips("bodyFinish", spec.choices.bodyFinish, spec.choices.bodyFinish))}
+				<ui.box style={{ display: "grid", gridTemplateColumns: compact ? 2 : 3, gap: 12 }}>
+					{numberControl("softness", "Squish %")}
+					{[34, 40, 55].includes(id) ? numberControl("roundness", "Roundness") : null}
+					{[38, 40].includes(id) ? numberControl("lobes", id === 40 ? "Points" : "Lobes") : null}
+				</ui.box>
+				{styleOptions("aura", "Around the body")}
+				{row("Arms", chips("arms", spec.choices.arms, spec.choices.arms))}
+				{row("Feet", chips("feet", spec.choices.feet, spec.choices.feet))}
+				{styleOptions("fur", "Fur")}
+				{styleOptions("crest", "Ears and horns")}
+				{styleOptions("tail", "Tail")}
+				{styleOptions("pattern", "Coat pattern")}
+			</>
+		);
+	}
+	function customTint(k: string, title: string) {
+		return section(
+			title,
+			undefined,
+			<ui.row align="center" wrap gap="s2">
+				{chips(k, ["auto"], ["Auto"])}
+				{swatches(k, title, seconds.slice(0, 9))}
+			</ui.row>,
+		);
+	}
+	function share() {
+		return (
+			<ui.column gap="s2" style={{ marginTop: 8 }}>
+				<ui.row align="center" gap="s1" wrap>
+					<ui.button
+						kind="ghost"
+						size="sm"
+						icon="columns"
+						onClick={() => {
+							e.compare = !e.compare;
+						}}
+					>
+						{e.compare ? "Show current" : "Compare"}
+					</ui.button>
+					<ui.button
+						kind="ghost"
+						size="sm"
+						icon="copy"
+						onClick={() => {
+							ui.copy(lookCode(p));
+							e.copied = true;
+						}}
+					>
+						{e.copied ? "Copied" : "Copy look"}
+					</ui.button>
+					<ui.button
+						kind="ghost"
+						size="sm"
+						icon="download"
+						onClick={() => {
+							e.importing = !e.importing;
+							e.error = "";
+						}}
+					>
+						Import
+					</ui.button>
+				</ui.row>
+				{e.importing ? (
+					<ui.column gap="s1">
+						<ui.row gap="s1">
+							<ui.field
+								style={{ flex: 1, minWidth: 0 }}
+								placeholder="Paste appearance code"
+								value={e.code}
+								onChange={(v) => {
+									e.code = v.slice(0, 4097);
+									e.error = "";
+								}}
+							/>
+							<ui.button
+								kind="secondary"
+								size="sm"
+								onClick={() => {
+									try {
+										set(parseLook(e.code.trim()));
+										e.code = "";
+										e.importing = false;
+										e.category = "All";
+									} catch {
+										e.error = "Check the appearance code and try again.";
+									}
+								}}
+							>
+								Apply code
+							</ui.button>
+						</ui.row>
+						{e.error ? (
+							<ui.text size="small" tone="red">
+								{e.error}
+							</ui.text>
+						) : null}
+					</ui.column>
+				) : null}
+			</ui.column>
+		);
+	}
 	function character(): Child {
-		const all = outfits.map((q) =>
+		const groups = ["All", "Animals", "Shapes", ...Object.keys(families), "Seasonal"];
+		const filtered = outfits.filter(
+			(q) => e.category === "All" || e.category === category(q.shape) || (e.category === "Animals" && q.shape >= 56 && q.shape <= 65),
+		);
+		const named = filtered.length > 0 && filtered.length <= 12;
+		const all = filtered.map((q) =>
 			tile(
-				[...labels.shape, ...labels.pet][q.shape],
+				names[q.shape],
 				p.shape === q.shape,
 				() => {
 					// The character comes as it's dressed: a new one replaces the look.
 					if (p.shape !== q.shape) set(lookOf(initial({ ...q, name: p.name })));
 				},
-				thumbnail(q, false, "tile" + q.shape, "", picture),
+				named ? captioned(q, names[q.shape]!, "tile" + q.shape) : thumbnail(q, false, "tile" + q.shape, "", picture),
 			),
 		);
 
 		return (
 			<>
 				{looks.length
-					? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved"), saveLook)
+					? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved"))
 					: null}
-				{section("Characters", String(outfits.length), grid(all, "characters"), looks.length ? undefined : saveLook)}
-				{section(
-					"Seasonal",
-					"an outfit over its character",
-					<ui.box style={{ display: "grid", gridTemplateColumns: 4, gap: 8 }}>
-						{seasons.map(({ name: season, look }) => {
-							const on = Object.entries(look).every(([k, v]) => p[k] === v);
-							return (
-								<ui.pressable
-									key={season}
-									label={season}
-									role="radio"
-									checked={on}
-									onClick={() => set(look)}
-									style={{
-										...tileStyle(on),
-										aspectRatio: undefined,
-										flexDirection: "column",
-										height: compact ? 88 : 92,
-										gap: 2,
-										paddingTop: 4,
-									}}
-								>
-									{thumbnail({ ...p, ...look }, false, season, "", { width: 58, height: 58 })}
-									<ui.text size="small" weight={500} style={{ color: on ? "text" : "text2" }}>
-										{season}
-									</ui.text>
-								</ui.pressable>
-							);
-						})}
-					</ui.box>,
-				)}
+				<ui.row align="start" style={{ gap: 6 }}>
+					<ui.box style={{ flex: 1, minWidth: 0 }}>
+						{chips(
+							"category",
+							groups,
+							groups,
+							(v) => (e.category = String(v)),
+							(v) => v === e.category,
+						)}
+					</ui.box>
+					{compact ? (
+						<ui.iconButton label="Save this look" icon="plus" disabled={looks.length >= MAX_LOOKS} onClick={saveCurrent} />
+					) : (
+						saveLook
+					)}
+				</ui.row>
+				{named ? (
+					<ui.box key={e.category} style={{ display: "grid", gridTemplateColumns: compact ? 3 : 4, gap: 10 }}>
+						{all}
+					</ui.box>
+				) : all.length ? (
+					grid(all, e.category)
+				) : null}
+				{e.category === "Seasonal" || e.category === "All" ? (
+					<>
+						{section(
+							"Seasonal",
+							"includes the character and outfit",
+							<ui.box style={{ display: "grid", gridTemplateColumns: 4, gap: 8 }}>
+								{seasons.map(({ name: season, look }) => {
+									const on = Object.entries(look).every(([k, v]) => p[k] === v);
+									return (
+										<ui.pressable
+											key={season}
+											label={season}
+											role="radio"
+											checked={on}
+											onClick={() => set(look)}
+											style={{
+												...tileStyle(on),
+												aspectRatio: undefined,
+												flexDirection: "column",
+												height: compact ? 88 : 92,
+												gap: 2,
+												paddingTop: 4,
+											}}
+										>
+											{thumbnail({ ...p, ...look }, false, season, "", { width: 58, height: 58 })}
+											<ui.text size="small" weight={500} style={{ color: on ? "text" : "text2" }}>
+												{season}
+											</ui.text>
+										</ui.pressable>
+									);
+								})}
+							</ui.box>,
+						)}
+					</>
+				) : null}
 			</>
 		);
 	}
 	function colour(): Child {
+		const options = coats[Number(p.shape)];
+		const base = outfits.find((o) => o.shape === p.shape);
 		return (
 			<>
+				{options && base
+					? section(
+							labels.pet[Number(p.shape) - 12] + " coats",
+							undefined,
+							<ui.box style={{ display: "grid", gridTemplateColumns: compact ? 2 : 4, gap: 8 }}>
+								{Object.entries(options).map(([title, color]) => {
+									const on = p.color === color;
+									return (
+										<ui.pressable
+											key={title}
+											label={title}
+											role="radio"
+											checked={on}
+											onClick={() => set({ color })}
+											style={{ ...tileStyle(on), aspectRatio: undefined, flexDirection: "column", height: compact ? 100 : 112, gap: 2 }}
+										>
+											{thumbnail({ ...base, color }, false, color === base.color ? "tile" + base.shape : "", "", {
+												width: compact ? 64 : 78,
+												height: compact ? 64 : 78,
+											})}
+											<ui.text size="small" weight={500}>
+												{title}
+											</ui.text>
+											{on ? check : null}
+										</ui.pressable>
+									);
+								})}
+							</ui.box>,
+						)
+					: null}
 				{section("Colour", "its body", swatches("color", "Colour", palette))}
 				{section("Second colour", "its face, belly and coat pattern", swatches("coat", "Second colour", seconds))}
 				{section(
@@ -609,35 +946,42 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					"its freckles, blush, stripes or stars",
 					swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]),
 				)}
+				{customTint("earColor", "Ears")}
+				{customTint("pawColor", "Paws")}
+				{customTint("muzzleColor", "Muzzle")}
+				{customTint("bellyColor", "Belly")}
 			</>
 		);
 	}
 	function face(): Child {
 		return (
-			<ui.column>
-				{row(
-					"Eyes",
-					chips(
-						"eyes",
-						labels.eyes.map((_, i) => i),
-						labels.eyes,
-					),
-					true,
-				)}
+			<ui.column gap="s3">
+				{section("Eyes", undefined, detailStrip("eyes", labels.eyes))}
+				{row("Show face", chips("face", spec.choices.face, spec.choices.face))}
+				<ui.box style={{ display: "grid", gridTemplateColumns: 2, gap: 12, padding: "10 0" }}>
+					{numberControl("eyeSize", "Eye size %")}
+					{numberControl("spacing", "Eye spacing")}
+				</ui.box>
 				{row("Right eye", chips("rightEye", [-1, ...labels.eyes.map((_, i) => i)], ["Same as left", ...labels.eyes]))}
-				{row("Mouth", chips("mouth", spec.choices.mouth, spec.choices.mouth))}
-				{row("Eyebrows", chips("brows", spec.choices.brows, spec.choices.brows))}
+				{section("Mouth", undefined, detailStrip("mouth", spec.choices.mouth))}
+				{section("Eyebrows", undefined, detailStrip("brows", spec.choices.brows))}
 				{row("Eye colour", chips("ink", spec.choices.ink, labels.ink))}
-				{row("Markings", chips("mark", spec.choices.mark, spec.choices.mark))}
+				{section("Markings", undefined, detailStrip("mark", spec.choices.mark))}
+				{section("Nose", undefined, detailStrip("nose", spec.choices.nose))}
+				{section("Whiskers", undefined, detailStrip("whiskers", spec.choices.whiskers))}
+				{section("Teeth", undefined, detailStrip("teeth", spec.choices.teeth))}
+				{customTint("irisLeft", "Left iris")}
+				{customTint("irisRight", "Right iris")}
 			</ui.column>
 		);
 	}
 	// Where headwear, decorations, audio and neckwear sit, as rules.txt bounds them.
-	function fit(): Child {
+	function fit(slot: string): Child {
+		const fits = fitFields.map(([key, label, unit]) => [fitField(slot, key), label, unit] as [string, string, string?]);
 		const moved = fits.some(([k]) => Number(p[k]) !== Number(spec.appearance[k]));
 		return section(
 			"Fit",
-			"headwear, decorations, audio and neckwear",
+			"only the selected item",
 			<ui.box style={{ display: "grid", gridTemplateColumns: compact ? 2 : 4, gap: 10 }}>
 				{fits.map(([k, title, unit]) => {
 					const [min, max, stepBy] = spec.numbers[k];
@@ -676,19 +1020,46 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			["frames", "Glasses", "rim", labels.frames, labels.frames.map((_, i) => i)],
 			["charm", "Decorations", "charmColor", labels.charm, labels.charm.map((_, i) => i)],
 			["audioGear", "Audio", "audioColor", labels.audioGear, labels.audioGear.map((_, i) => i)],
+			["jacket", "Clothes", "jacketColor", labels.jacket, labels.jacket.map((_, i) => i)],
 			["neck", "Neckwear", "neckColor", labels.extra, spec.choices.neck as number[]],
 		] as const;
 		const [slot, title, colour, names, options] = choices.find(([key]) => key === e.slot) ?? choices[0];
-		const worn = !!(p.extra || p.charm || p.audioGear || p.neck);
-		const reset = { extra: 0, neck: 0, frames: 0, audioGear: 0, charm: 0 };
-		const items = options.map((i) => {
-			const tint = holidayColours[slot]?.[i];
+		const worn = !!(p.extra || p.charm || p.audioGear || p.neck || p.jacket);
+		const reset = { jacket: 0, extra: 0, neck: 0, frames: 0, audioGear: 0, charm: 0 };
+		const recents = String(p.itemHistory || "")
+			.split(",")
+			.filter(Boolean);
+		const stars = String(p.itemStars || "")
+			.split(",")
+			.filter(Boolean);
+		const token = slot + "." + p[slot],
+			starred = stars.includes(token);
+		const shown =
+			e.shelf === "All"
+				? options
+				: (e.shelf === "Recent" ? recents : stars)
+						.filter((id) => id.startsWith(slot + "."))
+						.map((id) => Number(id.split(".")[1]))
+						.filter((i) => options.includes(i));
+		const items = shown.map((i) => {
+			const tint = itemColours[slot]?.[i];
 			const change = { [slot]: i, ...(tint && p[slot] !== i ? { [colour]: tint } : {}) };
-			const q: Profile = { ...p, ...reset, ...change, offsetX: 0, offsetY: 0, scale: 100, angle: 0 };
+			const q: Profile = {
+				...p,
+				...reset,
+				...change,
+				...Object.fromEntries(fitFields.map(([k]) => [fitField(slot, k), spec.appearance[k]])),
+			};
 			return tile(
 				i ? names[i]! : "No " + title.toLowerCase(),
 				p[slot] === i,
-				() => set(change),
+				() => {
+					set(change);
+					if (i) {
+						const id = slot + "." + i;
+						p.itemHistory = [id, ...recents.filter((t) => t !== id)].slice(0, 12).join(",");
+					}
+				},
 				thumbnail(q, true, "", slot === "frames" ? "frames" : "extra", picture),
 			);
 		});
@@ -703,6 +1074,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						choices.map((v) => v[1]),
 						(v) => {
 							e.slot = String(v);
+							e.shelf = "All";
 							e.custom = "";
 						},
 						(v) => v === e.slot,
@@ -710,21 +1082,51 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					saveLook,
 				)}
 				<ui.column gap="s3" key={slot}>
-					{grid(items, slot, 7)}
+					<ui.row align="center" wrap gap="s1">
+						{chips(
+							"shelf",
+							["All", "Favorites", "Recent"],
+							["All", "Favorites", "Recent"],
+							(v) => (e.shelf = String(v)),
+							(v) => e.shelf === v,
+						)}
+						<ui.spacer />
+						{p[slot] ? (
+							<ui.iconButton
+								label={(starred ? "Unfavorite " : "Favorite ") + names[Number(p[slot])]}
+								icon="heart"
+								style={{ color: starred ? "red" : "text2" }}
+								onClick={() => {
+									p.itemStars = (starred ? stars.filter((x) => x !== token) : [token, ...stars].slice(0, 18)).join(",");
+								}}
+							/>
+						) : null}
+					</ui.row>
+					{items.length ? (
+						grid(items, slot, 7)
+					) : (
+						<ui.text tone="muted" size="small">
+							{"No " + e.shelf.toLowerCase() + " here yet."}
+						</ui.text>
+					)}
 					{p[slot] ? swatches(colour, title + " colour", [...paints, "#de2442", "#12945d", "#211e2b", "#a76440", "#fff6eb"]) : null}
 				</ui.column>
 				{worn ? section("Material", "all accessories except glasses", chips("finish", spec.choices.finish, spec.choices.finish)) : null}
-				{worn ? fit() : null}
+				{p[slot] ? fit(slot) : null}
 				{looks.length ? section("Saved outfits", undefined, grid(savedTiles(), "outfits")) : null}
-				<ui.column>
-					{row("Ears and horns", chips("crest", spec.choices.crest, spec.choices.crest), true)}
-					{row("Tail", chips("tail", spec.choices.tail, spec.choices.tail))}
-					{row("Coat pattern", chips("pattern", spec.choices.pattern, spec.choices.pattern))}
-				</ui.column>
 			</>
 		);
 	}
-	const body = e.tab === "Colour" ? colour() : e.tab === "Face" ? face() : e.tab === "Extras" ? extras() : character();
+	const body =
+		e.tab === "Body"
+			? bodySettings()
+			: e.tab === "Colour"
+				? colour()
+				: e.tab === "Face"
+					? face()
+					: e.tab === "Extras"
+						? extras()
+						: character();
 
 	// The stage: the character large, in the mood previewed.
 
@@ -800,20 +1202,32 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			</ui.row>
 		</ui.row>
 	);
-	const character3d = (size: number) => (
-		<ui.pressable
-			label={name + ", " + STATE_NAMES[mode]}
-			tooltip={compact ? undefined : "Next mood"}
-			onClick={() => {
-				e.cycle = false;
-				e.trigger++;
-				e.mode = cycleOrder[(cycleOrder.indexOf(mode) + 1) % cycleOrder.length];
-			}}
-			style={{ width: size, height: size }}
-		>
-			{avatar(p, size, mode, true, 0, { cycle: e.cycle, trigger: e.trigger }, false)}
-		</ui.pressable>
-	);
+	const character3d = (size: number) =>
+		e.compare ? (
+			<ui.row align="center" gap="s1">
+				{[e.original!, p].map((look, j) => (
+					<ui.column align="center" key={String(j)}>
+						{thumbnail(look, false, "", "", { width: compact ? 120 : 156, height: compact ? 120 : 156 })}
+						<ui.text size="small" tone="muted">
+							{j ? "Current" : "Before"}
+						</ui.text>
+					</ui.column>
+				))}
+			</ui.row>
+		) : (
+			<ui.pressable
+				label={name + ", " + STATE_NAMES[mode]}
+				tooltip={compact ? undefined : "Next mood"}
+				onClick={() => {
+					e.cycle = false;
+					e.trigger++;
+					e.mode = cycleOrder[(cycleOrder.indexOf(mode) + 1) % cycleOrder.length];
+				}}
+				style={{ width: size, height: size }}
+			>
+				{avatar(p, size, mode, true, 0, { cycle: e.cycle, trigger: e.trigger }, false)}
+			</ui.pressable>
+		);
 	function toggleCycle() {
 		e.mode = e.cycle ? mode : cycleOrder[0];
 		e.start = Date.now();
@@ -835,8 +1249,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		<ui.segmented
 			key={phone ? "segmented" : "tabs"}
 			label="What to change"
-			kind={phone ? undefined : "tabs"}
-			grow={phone ? 1 : undefined}
+			{...tabStyle(phone)}
 			value={e.tab}
 			options={tabs.map((t) => ({ value: t, label: t }))}
 			onChange={(t) => {
@@ -882,6 +1295,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 						<ui.box style={{ marginTop: -20 }}>{character3d(140)}</ui.box>
 						{playEvery}
 						{actualSizes}
+						{share()}
 					</ui.column>
 					{tabRow(true)}
 					<ui.column key={e.tab} style={{ gap: 20, flexShrink: 0 }}>
@@ -893,7 +1307,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	}
 
 	const stage = (
-		<ui.column align="center" style={{ width: 380, flexShrink: 0, backgroundColor: "hover", padding: "22 24 20" }}>
+		<ui.column align="center" style={{ overflowY: "auto", width: 380, flexShrink: 0, backgroundColor: "hover", padding: "22 24 20" }}>
 			<ui.row align="center" gap="s1" style={{ alignSelf: "stretch" }}>
 				{undoRedo}
 				<ui.spacer />
@@ -914,6 +1328,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 			) : null}
 			{playEvery}
 			{actualSizes}
+			{share()}
 		</ui.column>
 	);
 	const pane = (
@@ -925,8 +1340,8 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					</ui.text>
 					<ui.text tone="muted">
 						{draft
-							? "Pick its character and dress it: you can change it again any time."
-							: `How ${name} looks everywhere: its thread, the team, the sidebar.`}
+							? "Pick a character, then choose its colours and accessories."
+							: `Choose how ${name} looks in threads, on the team and in the sidebar.`}
 					</ui.text>
 				</ui.column>
 				<ui.iconButton icon="x" label="Close" onClick={cancel} />

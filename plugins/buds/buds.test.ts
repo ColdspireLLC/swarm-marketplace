@@ -1,4 +1,5 @@
 import { expect, test } from "swarm/test";
+import { lookCode, parseLook, withAppearance } from "./validation";
 import { visualTeam } from "./activity";
 import { clip, summary } from "./bot/text";
 import { STATE, stepState } from "./bot/steps";
@@ -54,7 +55,17 @@ test("what a step shows a Bud doing", () => {
 		run("npm run build"),
 		stepState("tool", { Kind: "edit", Title: "Edit main.go" }),
 		stepState("thought"),
-	]).toEqual([STATE.thinking, STATE.thinking, STATE.thinking, STATE.testing, STATE.testing, STATE.testing, STATE.coding, STATE.coding, STATE.thinking]);
+	]).toEqual([
+		STATE.thinking,
+		STATE.thinking,
+		STATE.thinking,
+		STATE.testing,
+		STATE.testing,
+		STATE.testing,
+		STATE.coding,
+		STATE.coding,
+		STATE.thinking,
+	]);
 });
 
 test("a reply's summary and what's kept of a profile for drawing", () => {
@@ -84,6 +95,46 @@ test("a reply's summary and what's kept of a profile for drawing", () => {
 	expect(JSON.stringify(shown)).toBe('{"name":"Maple","audioGear":5,"charm":2,"finish":"Knit"}');
 });
 
+test("appearance codes carry only validated look fields and preserve legacy accessory fits", () => {
+	const source = {
+		name: "Private name",
+		shape: 42,
+		color: "#8f74ed",
+		eyes: 5,
+		extra: 3,
+		ink: "auto",
+		accent: "#ffbb24",
+		rim: "#ffbb24",
+		frames: 0,
+		offsetX: 9,
+		neck: 11,
+		jacket: 3,
+		jacketAngle: -12,
+		instructions: "secret",
+		itemStars: "neck.11",
+		looks: [],
+	};
+	const decoded = parseLook(lookCode(source));
+	expect([
+		decoded.shape,
+		decoded.neckOffsetX,
+		decoded.jacketAngle,
+		decoded.name,
+		decoded.instructions,
+		decoded.looks,
+		decoded.itemStars,
+	]).toEqual([42, 9, -12, undefined, undefined, undefined, undefined]);
+	expect(withAppearance({ ...source, neckOffsetX: 0 }).neckOffsetX).toBe(0);
+	for (const bad of [{ role: "admin" }, { shape: 70 }, { offsetY: 200 }, { irisLeft: "invalid" }, { jacketScale: 0 }]) {
+		let rejected = false;
+		try {
+			parseLook("buds1." + btoa(JSON.stringify({ ...decoded, ...bad })).replace(/=+$/, ""));
+		} catch {
+			rejected = true;
+		}
+		expect(rejected).toBe(true);
+	}
+});
 // A Bud is a thread of its own, out of the sidebar in a folder of its own
 // (no project, no worktree), in no project unless one's named, though
 // there's one to take, told who it is (with
@@ -168,7 +219,19 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 // alone) tells it as it finishes, is told the Bud's crew rules, and shows
 // on its crew until it's let go.
 test("a Bud's crew", async (t) => {
-	await t.run("create", "--name", "Atlas", "--persona", "feature", "--owns", "The search feature.", "--project", "project", "--approval", "auto");
+	await t.run(
+		"create",
+		"--name",
+		"Atlas",
+		"--persona",
+		"feature",
+		"--owns",
+		"The search feature.",
+		"--project",
+		"project",
+		"--approval",
+		"auto",
+	);
 	const b = await bud(t, "Atlas");
 	await idle(t, b.thread);
 	const worker = await t.thread("say Working.");
@@ -224,6 +287,11 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.runIn(agent, "delete", "Helper", "--yes")).stderr).toContain("Only the user");
 	expect((await t.runIn(agent, "webhook", "Helper", "--on")).stderr).toContain("the user's");
 	expect((await t.runIn(agent, "profile", "Helper", "--name", "Mine")).stderr).toContain("Only the user");
+
+	const { code } = JSON.parse((await t.run("look", "Helper", "--json")).stdout);
+	expect((await t.runIn(agent, "profile", "Helper", "--look", code)).stderr).toContain("Only the user");
+	expect((await t.run("profile", "Helper", "--look", code)).code).toBe(0);
+	expect((await t.run("look", "Helper")).stdout.trim()).toBe(code);
 
 	// HTTP is optional, as the install dialog leaves it: Buds runs without it,
 	// and where its webhook would be turned on says what it needs. Granted,
@@ -405,8 +473,17 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.screenshot("buds-new", { delay: 600 });
 	// A draft keeps a layered outfit even when the active look changes.
 	await w.click("Customize look");
+	await w.click("Cosmic");
+	await w.click("Saturn");
+	await w.click("Extras");
+	await w.click("Clothes");
+	await w.click("Hoodie");
+	await w.click("Favorite Hoodie");
+	await w.click("Character");
+	await w.click("Animals");
 	await w.click("Penguin");
 	await w.click("Extras");
+	await w.click("Headwear");
 	await w.click("Santa hat");
 	await w.click("Neckwear");
 	await w.click("Candy cane scarf");
@@ -417,13 +494,25 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("No decorations");
 	await w.click("Character");
 	await w.click("Favorite Look 1");
+	await w.click("Animals");
+	await w.click("Chihuahua");
+	await w.click("Colour");
+	await w.click("Chocolate");
+	await w.click("Keep when shuffling");
+	await w.click("Character");
+	await w.key("Escape");
 	await w.click("Use this look");
+	// The draft's shuffle must respect the lock and keep its saved looks.
+	await w.click("Shuffle");
 	await w.click("Create Mochi");
 	await w.see("Small pieces only", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
 	await w.click("Change look");
 	await w.see("Unfavorite Look 1");
+	await w.click("Colour");
+	await w.see("Chihuahua coats");
+	await w.click("Character");
 	await w.click("Look 1");
 	await w.click("Coding");
 	await w.click("Researching");
@@ -433,6 +522,9 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Undo");
 	await w.click("Extras");
 	await w.see("Saved outfits");
+	await w.click("Clothes");
+	await w.click("Favorites");
+	await w.see("Hoodie");
 	await w.click("Save look");
 	await w.screenshot("buds-page", { delay: 600 });
 	await w.dark(true);

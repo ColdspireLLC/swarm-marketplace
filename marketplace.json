@@ -520,7 +520,8 @@
           "threads"
         ]
       },
-      "category": "Automation"
+      "category": "Automation",
+      "preview": "listings/buds/preview.png"
     },
     {
       "id": "x",

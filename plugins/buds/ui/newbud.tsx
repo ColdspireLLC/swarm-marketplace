@@ -11,7 +11,7 @@ import { bots } from "../bot/store";
 import { granted } from "../bot/grants";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
-import { openLookDraft } from "../customize";
+import { allLocked, openLookDraft, shuffleChanges } from "../customize";
 import type { Profile } from "../team";
 import { accentAction, card, go, goBud, line, projectOptions, run, session, type Mood } from "./parts";
 
@@ -153,9 +153,15 @@ function stage(f: Form, compact: boolean): Child {
 				<ui.button
 					kind="secondary"
 					icon="refresh"
+					tooltip={compact ? "Shuffle" : undefined}
+					disabled={allLocked(p)}
 					onClick={() => {
+						if (f.custom) {
+							edit(f, { custom: { ...p, ...shuffleChanges(p) } });
+							return;
+						}
 						let next = Math.floor(Math.random() * LOOKS.length);
-						if (next === f.look) next = (next + 1) % LOOKS.length;
+						if (LOOKS[next]!.shape === p.shape) next = (next + 1) % LOOKS.length;
 						edit(f, { look: next, custom: null });
 					}}
 				>
