@@ -6,6 +6,7 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
+import { avatar } from "../avatar";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { crewAtWork, crewOpen, Face, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
@@ -102,7 +103,7 @@ export function syncLooks(again: () => void) {
 			turn: () => null,
 			report: (c) => withBud(id, (b) => crewNote(b, c.data)),
 			note: (c) => note(c.data),
-			composer: () => withBud(id, (b) => chip(b, again)),
+			composer: () => withBud(id, (b) => chip(b)),
 		});
 	}
 	for (const t of drawn) if (!now.has(t)) ui.look(t, null);
@@ -192,9 +193,9 @@ function header(b: Bot, phone: boolean): Child {
 }
 
 /** Its composer's chip: its picture and name, which show its panel. */
-function chip(b: Bot, again: () => void): Child {
-	const png = faceOf(b, again);
-	const color = profileOf(b)?.color;
+function chip(b: Bot): Child {
+	const p = profileOf(b);
+	const color = p?.color;
 	const tint = (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : "accent") as ColorValue;
 	return (
 		<ui.pressable
@@ -214,10 +215,12 @@ function chip(b: Bot, again: () => void): Child {
 				hover: { backgroundColor: "hover" },
 			}}
 		>
-			{png ? (
-				<ui.image src={png} alt="" style={{ width: 20, height: 20, flexShrink: 0 }} />
+			{p ? (
+				// Its mark as its header and the sidebar draw it, which a new
+				// look shows at once: not a picture of its own, decoded anew.
+				avatar(p, 20, 0, false)
 			) : (
-				// Its initial on its colour while its picture is drawn, as Swarm's marks have it.
+				// Its initial on its colour, as Swarm's marks have it, for a Bud with no character.
 				<ui.box style={{ width: 20, height: 20, flexShrink: 0, borderRadius: 3, backgroundColor: tint, alignItems: "center", justifyContent: "center" }}>
 					<ui.text weight={700} style={{ fontSize: 13, color: "#ffffff", whiteSpace: "nowrap" }}>
 						{b.name.slice(0, 1)}
