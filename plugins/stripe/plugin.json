@@ -15,7 +15,8 @@
   "main": "main.tsx",
   "permissions": {
     "required": [
-      "network:api.stripe.com"
+      "network:api.stripe.com",
+      "storage"
     ],
     "network": [
       "api.stripe.com",

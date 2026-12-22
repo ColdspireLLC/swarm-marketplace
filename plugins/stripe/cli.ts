@@ -8,7 +8,7 @@ import { call, cliCommand, defineCli, PluginCliError, ui, type CliInput, type Co
 import * as api from "./stripe";
 import * as m from "./metrics";
 import { actionsOf, refund } from "./actions";
-import { forwardsOf, fwd, listen, ok, replay, signingSecret, stop, type Delivery, type Forward } from "./forward";
+import { forwardsOf, fwd, listen, NEEDS_HTTP, ok, replay, signingSecret, stop, type Delivery, type Forward } from "./forward";
 import { changed, computeOverview, connOf, keys, knowProductsOf } from "./store";
 import { trigger, TRIGGERS } from "./triggers";
 
@@ -214,11 +214,11 @@ export function registerCli() {
 				run: guard(async (input, io) => {
 					const k = keys();
 					const mine = io.thread ? forwardsOf(io.thread) : [];
-					const v = { account: k.account ?? null, test: !!k.test, live: !!k.live, forwarding: { endpoint: fwd.endpoint.status || "none", secret: k.test ? signingSecret() : null, thisThread: mine.map((f) => ({ url: f.url, events: f.events })) } };
+					const v = { account: k.account ?? null, test: !!k.test, live: !!k.live, forwarding: { endpoint: fwd.routed ? fwd.endpoint.status || "none" : "needs-http", secret: k.test ? signingSecret() : null, thisThread: mine.map((f) => ({ url: f.url, events: f.events })) } };
 					out(io, input, v, () => [
 						k.test || k.live ? `Connected to ${k.account?.name ?? "Stripe"}${k.account ? ` (${k.account.id})` : ""}: ${[k.test ? "test" : "", k.live ? "live" : ""].filter(Boolean).join(" and ")} mode.` : "Not connected: ask the user to connect Stripe in Settings, Stripe.",
 						!k.live ? "No live key: --live won't work." : "",
-						mine.length ? `This thread forwards webhooks to ${mine.map((f) => f.url).join(", ")}; their signing secret is ${signingSecret()}.` : k.test ? "This thread forwards no webhooks: swarm stripe listen URL starts." : "",
+						mine.length ? `This thread forwards webhooks to ${mine.map((f) => f.url).join(", ")}; their signing secret is ${signingSecret()}.` : !fwd.routed ? NEEDS_HTTP : k.test ? "This thread forwards no webhooks: swarm stripe listen URL starts." : "",
 					]);
 				}),
 			}),
@@ -428,7 +428,7 @@ export function registerCli() {
 				run: guard(async (input, io) => {
 					const thread = threadOf(io);
 					const list = forwardsOf(thread).flatMap((f) => (fwd.deliveries.get(f.id) ?? []).map((d) => ({ ...d, url: f.url }))).sort((a, b) => b.at - a.at).slice(0, Math.min(30, Number(input.options.limit) || 15));
-					out(io, input, list, () => (forwardsOf(thread).length ? (list.length ? list.map(deliveryLine) : "Nothing forwarded yet: swarm stripe trigger EVENT makes an event.") : "This thread forwards no webhooks: swarm stripe listen URL starts."));
+					out(io, input, list, () => (forwardsOf(thread).length ? (list.length ? list.map(deliveryLine) : "Nothing forwarded yet: swarm stripe trigger EVENT makes an event.") : fwd.routed ? "This thread forwards no webhooks: swarm stripe listen URL starts." : NEEDS_HTTP));
 				}),
 			}),
 			trigger: cliCommand({
