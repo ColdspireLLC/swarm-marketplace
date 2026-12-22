@@ -7,6 +7,10 @@ import * as db from "./db";
 const KEEP = 64;
 const shown = new Map<string, Uint8Array | null>();
 const reading = new Set<string>();
+/** Downloads that failed (no network grant yet, X unreachable): when each may be tried again, and how long it waited last. */
+const failed = new Map<string, { at: number; wait: number }>();
+const FIRST_WAIT = 60_000;
+const MOST_WAIT = 3600_000;
 let listeners: (() => void)[] = [];
 
 /** Runs fn as each picture arrives (the sidebar, to show it). */
@@ -32,6 +36,22 @@ async function load(url: string): Promise<Uint8Array | null> {
 	return bytes;
 }
 
+let retry: { at: number; timer: ReturnType<typeof setTimeout> } | null = null;
+
+/** Draws again at the earliest retry, once: what's drawn asks for its failed pictures again. */
+function retryAt(at: number) {
+	if (retry && retry.at <= at) return;
+	if (retry) clearTimeout(retry.timer);
+	retry = {
+		at,
+		timer: setTimeout(() => {
+			retry = null;
+			for (const fn of listeners) fn();
+			ui.update();
+		}, Math.max(0, at - Date.now())),
+	};
+}
+
 /** A picture's bytes when they're here; null while they're read, or for none. */
 export function pictureOf(url: string): Uint8Array | null {
 	if (!url) return null;
@@ -41,18 +61,26 @@ export function pictureOf(url: string): Uint8Array | null {
 		shown.set(url, b);
 		return b;
 	}
-	if (!reading.has(url)) {
+	const f = failed.get(url);
+	if (!reading.has(url) && (!f || Date.now() >= f.at)) {
 		reading.add(url);
 		void load(url)
 			.catch(() => null)
 			.then((b) => {
 				reading.delete(url);
+				if (!b) {
+					// Tried again later, longer each time, so a grant given since (pbs.twimg.com) takes without a restart.
+					const wait = f ? Math.min(f.wait * 2, MOST_WAIT) : FIRST_WAIT;
+					failed.set(url, { at: Date.now() + wait, wait });
+					while (failed.size > 4 * KEEP) failed.delete(failed.keys().next().value!);
+					retryAt(Date.now() + wait);
+					return;
+				}
+				failed.delete(url);
 				shown.set(url, b);
 				while (shown.size > KEEP) shown.delete(shown.keys().next().value!);
-				if (b) {
-					for (const fn of listeners) fn();
-					ui.update();
-				}
+				for (const fn of listeners) fn();
+				ui.update();
 			});
 	}
 	return null;
