@@ -34,7 +34,7 @@ export function schedulesPage(compact: boolean): Child {
 								style={{ padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : undefined }}
 							>
 								<ui.pressable label={`${b.name}'s page`} onClick={() => goBud(b.id, b.name, compact)} style={{ flexShrink: 0 }}>
-									<Face p={p} size={36} mood="resting" still />
+									<Face p={p} b={b} size={36} still />
 								</ui.pressable>
 								<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 									<ui.row gap="s2" align="center">
@@ -146,7 +146,7 @@ export function memoryPage(compact: boolean): Child {
 									backgroundColor: on ? "accentSoft" : "transparent",
 								}}
 							>
-								<Face p={p} size={30} mood={bots.has(sid(p)) ? "resting" : "new"} still />
+								<Face p={p} b={bots.get(sid(p))} size={30} still />
 								<ui.text weight={500}>{p.name}</ui.text>
 								{on ? <ui.icon icon="check" tone="accent" size="sm" /> : null}
 							</ui.pressable>
