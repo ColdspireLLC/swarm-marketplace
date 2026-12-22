@@ -5453,11 +5453,11 @@ import { jsx as jsx2, jsxs as jsxs2 } from "swarm/jsx-runtime";
 var tabStyle = (compact) => compact ? { grow: 1 } : { kind: "tabs" };
 var NAV = "buds";
 var go = (path2, title, replace = false) => ui7.navTo(NAV, path2, { title, replace });
-function pathFor(view3, id, compact) {
-  if (view3 === "bud" && id && !compact) return `bud/${id}/drive`;
+function pathFor(view3, id) {
+  if (view3 === "bud" && id) return `bud/${id}/drive`;
   return id ? `${view3}/${id}` : view3;
 }
-var goBud = (id, name, compact, replace = false) => go(pathFor("bud", id, compact), name, replace);
+var goBud = (id, name, replace = false) => go(pathFor("bud", id), name, replace);
 var sid = (p) => String(p.id);
 var chosen = ui7.store({ project: "", pending: false }, { window: true });
 var session = {
@@ -8605,7 +8605,7 @@ function budRow(p, b, mood, lightweight) {
     ui12.pressable,
     {
       label: `${p.name}: ${s2.text}`,
-      onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name, true),
+      onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name),
       style: {
         flexDirection: "row",
         alignItems: "center",
@@ -8805,7 +8805,7 @@ function row(r, compact, selected) {
       checked: selected,
       onClick: () => {
         if (r.item && !r.item.read && r.item.kind !== "question") markRead([r.item.id]);
-        if (compact) go(pathFor("inbox", r.id, true), kind);
+        if (compact) go(pathFor("inbox", r.id), kind);
         else view.selected = r.id;
       },
       style: {
@@ -9804,7 +9804,7 @@ function create(f, thread, compact) {
         USER
       );
     draft.key = "";
-    goBud(b.id, b.name, compact, true);
+    goBud(b.id, b.name, true);
     ui15.toast(`${b.name} is starting`);
   });
 }
@@ -9974,7 +9974,7 @@ function schedulesPage(compact) {
             gap: "s3",
             style: { padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : void 0 },
             children: [
-              /* @__PURE__ */ jsx9(ui16.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name, compact), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx9(Face, { p, size: 36, mood: "resting", still: true }) }),
+              /* @__PURE__ */ jsx9(ui16.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx9(Face, { p, size: 36, mood: "resting", still: true }) }),
               /* @__PURE__ */ jsxs9(ui16.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
                 /* @__PURE__ */ jsxs9(ui16.row, { gap: "s2", align: "center", children: [
                   /* @__PURE__ */ jsx9(ui16.text, { weight: 600, children: b.name }),
@@ -10218,7 +10218,7 @@ function budPanel(b, compact) {
         ] })
       ] }),
       list2.length ? list2.map((m) => memberRow(m, true)) : /* @__PURE__ */ jsx10(ui17.text, { size: "md", tone: "muted", style: { padding: "8 4" }, children: "It starts threads as it takes things on." }),
-      heading("Rules", /* @__PURE__ */ jsx10(ui17.link, { label: "Drive", onClick: () => goBud(b.id, b.name, true) }), true),
+      heading("Rules", /* @__PURE__ */ jsx10(ui17.link, { label: "Drive", onClick: () => goBud(b.id, b.name) }), true),
       rulesBox,
       heading("Ways in", void 0, true),
       ways
@@ -10233,7 +10233,7 @@ function budPanel(b, compact) {
     /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "0 6" }, children: [
       heading("Crew", list2.length ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", children: `${done} of ${list2.length} done` }) : null),
       list2.length ? list2.map((m) => memberRow(m)) : /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { padding: "0 10" }, children: "No crew at work. It starts threads as it takes things on." }),
-      heading("Drive", /* @__PURE__ */ jsx10(ui17.link, { label: "Edit", onClick: () => goBud(b.id, b.name, false), size: "small" })),
+      heading("Drive", /* @__PURE__ */ jsx10(ui17.link, { label: "Edit", onClick: () => goBud(b.id, b.name), size: "small" })),
       rulesBox,
       heading("Ways in"),
       ways
@@ -10245,7 +10245,7 @@ function details(b, compact) {
   return /* @__PURE__ */ jsxs10(ui17.column, { style: { gap: 2, paddingBottom: 6 }, children: [
     list2.length ? list2.slice(0, 6).map((m) => memberRow(m)) : /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { padding: "6 10" }, children: "No crew at work. It starts threads as it takes things on." }),
     b.rules.trim() ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", maxLines: 3, style: { padding: "6 10", lineHeight: 1.5 }, children: b.rules.trim() }) : null,
-    /* @__PURE__ */ jsx10(ui17.row, { style: { padding: "4 6" }, children: /* @__PURE__ */ jsx10(ui17.button, { kind: "ghost", size: "sm", icon: "arrow-right", onClick: () => goBud(b.id, b.name, compact), children: `${b.name}'s page` }) })
+    /* @__PURE__ */ jsx10(ui17.row, { style: { padding: "4 6" }, children: /* @__PURE__ */ jsx10(ui17.button, { kind: "ghost", size: "sm", icon: "arrow-right", onClick: () => goBud(b.id, b.name), children: `${b.name}'s page` }) })
   ] });
 }
 var giveMenu;

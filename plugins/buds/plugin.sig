@@ -3,7 +3,7 @@
   "id": "buds",
   "version": "0.19.0",
   "files": {
-    ".swarm-bundle.js": "f40ed9688b782d847c8d46b53da2b33f1f30ebadad632c6e2c2eb1dde44c1225",
+    ".swarm-bundle.js": "0d7ee239c40edbc4bce73720caefba435caeaaf0059545dd7d3fc98cc1ae3376",
     "PLUGIN_OVERVIEW.md": "2bd76e7c65f842a3c2325db32d9312667799f0ed55310cdd12720d447ec7043d",
     "README.md": "6448b96295422c1a20e3ca7ddcfcc1932a942a90f1b48a8b62111e969942f7d9",
     "activity.ts": "8d141111e470b0937163b1194a16cb6acd5d91ae38e0dcfe4a61031a68400195",
@@ -564,15 +564,15 @@
     "textures/pip.png": "a1a82e764dc66d2003e51efdba58c8f9871b0847b42ef50cc14703570ab0d3b3",
     "tsconfig.json": "877cdd1386347856602af7b85ccfbf085dd3221fabd05f436156fba989fa5731",
     "ui/bud.tsx": "908c0b324af284af0c6b5aa76990af9d9d09de3b47932562b27876dc16f83494",
-    "ui/inbox.tsx": "bd1aee7b54bd7d4a61cb6ff4a4adfe7291271249d405f71de6ef53c3d391969c",
+    "ui/inbox.tsx": "23c0da86c08c97de521cf34f9122bcf8f571bb759be42e2ea7b3ad6133ee63bd",
     "ui/look.tsx": "3612e205ba1319c409bd7986c049105666ecef8199d079f2882774ae14f7cce7",
-    "ui/newbud.tsx": "6c8dec7cf1edb9ddc57f14ba10039cd945e71aa73c2ca125a20b22bd38f4343a",
-    "ui/parts.tsx": "fb4cadbde4f072006028633973787351fc51f286e61850f4cf6a7c44e83f00d1",
-    "ui/places.tsx": "afb0dbce621801dbd4299915f0fe18d5528b44e406ab140cc17bc5ce641f825b",
+    "ui/newbud.tsx": "b10ff1f2fa3d3997f03cedb99e271cd0cee5f21bf933687f8f5621d612b4c908",
+    "ui/parts.tsx": "d71fbeb82e48462140e7ba59896182b41a1d102832f2915d619f507eebe1d70a",
+    "ui/places.tsx": "cb0ffdb89c7b2b30882357ae8e060f111181175e4c9ff5d5a5a8bc4baa1f2a4c",
     "ui/sidebar.ts": "a3c48ee070a007d538a33aa24cd050a2f9d986b45c7e9d46b274ed47cfcaa712",
-    "ui/team.tsx": "c40a5b222d9a5e66617572d4692b4c95c2aa3100e99b69b601438e662b81500d",
-    "ui/thread.tsx": "405397cff2c5a03b49a0b0807b7990bc4296e717f11a2874a21fd69f1eacb69b",
+    "ui/team.tsx": "e0433f99c5374ac813c52ae27a79f0211c74502e63e5449e11cdf5a34080dd19",
+    "ui/thread.tsx": "d0464fb943be5198b120f0a6cab197f7bbf7143225cdd98eb6dc7416376f3834",
     "validation.ts": "75235ecc28a8c3a875e8095d3aacf7d60f5d41e7fc9b2d26ce6e559fcba185f8"
   },
-  "sig": "RC5HctKf1ojN8nieRNl0JBUWwzjg/qNJTfACkNbG8VVW/dVdqNB/dZvIh4h+TA0KnUMMf5+RQ3w2bqzxOoNeDA=="
+  "sig": "o0cQXSrYwqjVCpCTIl9DXf7JMBvRq3x4CY5VIHk4zfY2dwEkRDgu7YcOj7s2CoLxXBkkUxLXzdJyvYEh3HxzCw=="
 }
