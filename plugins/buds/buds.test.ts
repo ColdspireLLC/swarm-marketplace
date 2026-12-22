@@ -581,6 +581,13 @@ test("a Bud wakes on its schedule", async (t) => {
 	await clock.advance(6_000);
 	await idle(t, b.thread);
 	expect(await doing()).not.toBe("Surprised");
+	// Its replies reach the user's inbox only where they answer the user:
+	// not its first turn's, nor its answer to another thread.
+	const replies = async () =>
+		(JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; title: string }[]).filter((i) => i.kind === "reply").map((i) => i.title);
+	expect(await replies()).toEqual([]);
+	await t.run("tell", "Maple", "say On it.");
+	await t.until(async () => ((await replies()).includes("On it.") ? true : null), { what: "Maple's answer to the user in the inbox" });
 	const at = new Date(clock.now() + 2 * 60_000);
 	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
 	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(

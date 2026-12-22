@@ -11,6 +11,13 @@
 // It reads HEAD, not the working tree: a sig rewritten by a local pack,
 // or a file changed and not committed, is not what ships.
 //
+// Only a release is held to it: a plugin whose plugin.json version has
+// no tag ID/vVERSION yet (a release in progress), or whose tag points at
+// HEAD (the release's own pipeline). One whose version is tagged at
+// another commit is between releases: its source changes and its
+// plugin.sig waits for the next release's pack, so it's skipped, saying
+// so. It needs the repository's tags (CI fetches them).
+//
 // Which files pack signs is Swarm's rule (internal/plugins/sign.go,
 // fileHashes and shipped): every file of the plugin's folder but
 // plugin.sig at its top, anything under a folder named .git,
@@ -81,9 +88,32 @@ func main() {
 	if err != nil {
 		fail("ci/sigs: %v", err)
 	}
+	head, err := revParse("HEAD")
+	if err != nil || head == "" {
+		fail("ci/sigs: git rev-parse HEAD: %v", err)
+	}
 	bad := 0
 	for _, dir := range plugins {
 		id := strings.TrimPrefix(dir, "plugins/")
+		var manifest struct {
+			Version string `json:"version"`
+		}
+		if o, ok := tree[dir+"/plugin.json"]; ok {
+			if raw, err := cat.read(o.blob); err == nil {
+				_ = json.Unmarshal(raw, &manifest)
+			}
+		}
+		if manifest.Version != "" {
+			tag := id + "/v" + manifest.Version
+			at, err := revParse("refs/tags/" + tag + "^{commit}")
+			if err != nil {
+				fail("ci/sigs: %v", err)
+			}
+			if at != "" && at != head {
+				fmt.Printf("%s %s: skipped, %s is already tagged, so this is work between releases; its %s is checked at the next release, when its version isn't tagged yet\n", id, manifest.Version, tag, sigFile)
+				continue
+			}
+		}
 		var sig struct {
 			ID      string            `json:"id"`
 			Version string            `json:"version"`
@@ -151,6 +181,18 @@ func main() {
 		fmt.Printf("\nPack again from a clean checkout of the commit (git status empty, no plugin.schema.json or swarm.d.ts left from swarm plugin types), then commit the plugin.sig it writes.\n")
 		os.Exit(1)
 	}
+}
+
+// revParse is the object rev names, "" if there's none.
+func revParse(rev string) (string, error) {
+	out, err := exec.Command("git", "rev-parse", "-q", "--verify", rev).Output()
+	if err != nil {
+		if e, ok := err.(*exec.ExitError); ok && e.ExitCode() == 1 {
+			return "", nil
+		}
+		return "", fmt.Errorf("git rev-parse %s: %w", rev, err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // lsTree is every path HEAD keeps, with its mode and blob.

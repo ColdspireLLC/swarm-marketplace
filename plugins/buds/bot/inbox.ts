@@ -97,10 +97,26 @@ export function ask(b: Bot, question: string, context: string, options: string[]
 
 /** b's turn ended with a reply: one line of it, in place of its last one not yet read. */
 export function replied(b: Bot, markdown: string) {
+	// Only what answers the user: a turn of its crew's news, another
+	// thread's question or its schedule tells them nothing they asked.
+	if (!b.thread || !heard.delete(b.thread)) return;
 	const s = summary(markdown);
 	if (!s.title) return;
 	const item: Item = { id: newId(), bud: b.id, kind: "reply", title: s.title, detail: s.detail, at: Date.now(), read: false };
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+}
+
+/** The Buds' threads whose turn now answers the user: they wrote to it, answered its question or told it something. */
+const heard = new Set<string>();
+
+/** The user spoke to the Bud of thread: its reply as its turn ends is for them (replied). */
+export function heardUser(thread: string) {
+	heard.add(thread);
+}
+
+/** thread is gone: nothing it says is for the user any more. */
+export function forgetHeard(thread: string) {
+	heard.delete(thread);
 }
 
 /** Something reached b from outside Swarm. */
@@ -143,6 +159,7 @@ export async function answer(id: string, text: string) {
 	if (!said) throw new BotError("Say the answer.", "missing");
 	// Said as the user's reply; its agent is told which question it answers (answering).
 	answering.set(b.thread, { title: item.title, at: Date.now() });
+	heardUser(b.thread);
 	await call("Tell", { thread: b.thread, text: said });
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }

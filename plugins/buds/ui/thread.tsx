@@ -10,7 +10,7 @@ import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
-import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
+import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud, threadsWorking } from "./parts";
 import { lookAbout } from "./look";
 import { clip } from "../bot/text";
 import { granted } from "../bot/grants";
@@ -175,7 +175,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 		</ui.column>
 	);
 	if (compact) {
-		const counts = [list.length ? `${done} of ${list.length} done` : "No crew at work", working ? `${working} at work` : ""]
+		const counts = [list.length ? `${done} of ${list.length} done` : "No crew at work", working ? threadsWorking(working) : ""]
 			.filter(Boolean)
 			.join(" · ");
 		return (

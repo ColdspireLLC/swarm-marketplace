@@ -117,7 +117,7 @@ function detail(b: Bot): string {
 		`Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`,
 	];
 	if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-	lines.push(open.length ? `Crew:     ${open.length} open` : "Crew:     none open");
+	lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
 	for (const m of list) lines.push("  " + memberLine(m));
 	const ws = wakesOf(b.id);
 	if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
@@ -195,7 +195,7 @@ export function registerCli() {
 					const lines = list.map((b) => {
 						const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 						const o = own.get(b.id);
-						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew open` : "no crew open"}`;
+						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
 					});
 					for (const p of waiting) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
 					return { stdout: lines.join("\n") + "\n" };
