@@ -26,6 +26,9 @@ check:
         GOTOOLCHAIN: auto
     script:
         - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq >/dev/null)
+        # The tags, which ci/sigs reads to tell a release (its version not
+        # tagged yet) from work between releases: a clone has only its own.
+        - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
         - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.coldspire.com/".insteadOf "https://gitlab.coldspire.com/"
         - |
             # Each plugin against the newest release line it runs on
