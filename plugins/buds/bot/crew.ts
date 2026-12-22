@@ -12,6 +12,13 @@ export interface Member {
 	status: string;
 	/** What it waits for the user to do: "permission", "question" or "plan"; "" for nothing. */
 	waiting: string;
+	/**
+	 * Its last turn ended without finishing it: its agent waits on what it
+	 * started, its crew at work or their reports gathering for it, or
+	 * tasks it awaits (ThreadInfo.waits). False from a host that doesn't
+	 * say, as before it did.
+	 */
+	waits: boolean;
 	error?: string;
 	archived: boolean;
 	branch?: string;
@@ -58,6 +65,7 @@ const slim = (t: ThreadInfo): Member => ({
 	title: t.title || "Untitled",
 	status: t.status,
 	waiting: t.waiting ?? "",
+	waits: !!t.waits,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
@@ -86,7 +94,7 @@ async function read() {
 	const byId = new Map(list.map((t) => [t.id, t]));
 	// What live told while the listing was on its way is newer than it.
 	const newer = (m: Member, was: Member | null | undefined): Member =>
-		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting } : m;
+		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting, waits: was.waits } : m;
 	const kids = new Map<string, ThreadInfo[]>();
 	for (const t of list)
 		if (t.parent) {
@@ -176,14 +184,15 @@ export function forget(b: Bot) {
  * come) would land while its thread still read as at rest, and its
  * character show idle or done for a moment as the turn began.
  */
-function heard(thread: string, live: { status: string }) {
+function heard(thread: string, live: { status: string; waits?: boolean }) {
 	const id = known.get(thread);
 	if (!id) return;
 	told.set(thread, ++tells);
 	const fresh = (m: Member): Member | undefined => {
 		const waiting = live.status === "waiting" ? m.waiting : "";
-		if (m.status === live.status && m.waiting === waiting) return undefined;
-		return { ...m, status: live.status, waiting };
+		const waits = !!live.waits;
+		if (m.status === live.status && m.waiting === waiting && m.waits === waits) return undefined;
+		return { ...m, status: live.status, waiting, waits };
 	};
 	const mine = own.get(id);
 	if (mine?.id === thread) {
@@ -251,6 +260,16 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
 	if (m.request) return { label: "Request open", tone: "green" };
 	return { label: "Idle", tone: "muted" };
+}
+
+/**
+ * Whether a bot watches its crew: one of them works, or its own thread
+ * waits on what it started (its crew's reports gathering for it, between
+ * the last of them done and it woken), not done until that ends.
+ */
+export function watching(b: Bot): boolean {
+	if (own.get(b.id)?.waits) return true;
+	return (crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"));
 }
 
 /** Whether a member needs the user: it waits on them, or failed. */

@@ -4,7 +4,7 @@
 // pages are drawn from.
 import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
-import { crew, needsYou, own, standing, type Member } from "../bot/crew";
+import { crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
@@ -106,7 +106,7 @@ export function moodOf(b: Bot | undefined): Mood {
 	const o = own.get(b.id);
 	if (o === null) return "gone";
 	if (o && (o.status === "running" || o.status === "starting")) return "working";
-	if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
+	if (watching(b)) return "working";
 	return "resting";
 }
 
@@ -116,6 +116,8 @@ export const crewAtWork = (b: Bot) =>
 /** How many of a Bud's crew threads are working, in the one way every count says it: "1 thread working", "2 threads working". */
 export const threadsWorking = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
+/** What a Bud watching (watching) waits on, in words: its crew, or, with none, the tasks its agent awaits. */
+export const watchWords = (b: Bot) => (crewOpen(b).length ? "Watching its crew" : "Waiting on its tasks");
 
 export function age(t: number) {
 	const mins = Math.floor((Date.now() - t) / 60000);
@@ -150,6 +152,8 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
 	const state = stateOf(b);
 	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
+	// Its crew's reports gathering for it, none of them at work now: it waits for them, not done.
+	if (state === STATE.curious) return { text: watchWords(b), tone: "accent" };
 	if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
 		return {
 			text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
@@ -233,7 +237,7 @@ export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone
 		case STATE.surprised:
 			return { text: "Someone wrote to it", tone: "accent" };
 		case STATE.curious:
-			return { text: "Watching its crew" + crewLeft, tone: "accent" };
+			return { text: watchWords(b) + crewLeft, tone: "accent" };
 		case STATE.idle:
 		case STATE.sleeping: {
 			const wake = nextWake(b.id);
@@ -269,7 +273,7 @@ export function moodPill(m: Mood, b?: Bot): Child {
 	if (b && m !== "needs" && m !== "gone") {
 		const s = stateOf(b);
 		if (s === STATE.done || s === STATE.relieved || s === STATE.excited) return pill("Done", "green", "check");
-		if (s === STATE.curious) return pill("Watching its crew", "accent");
+		if (s === STATE.curious) return pill(watchWords(b), "accent");
 		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
 		if (s === STATE.error) return pill("Error", "red", "alert");
 		if (s === STATE.waiting) return pill("Needs you", "amber");
