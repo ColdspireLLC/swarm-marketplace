@@ -20,7 +20,7 @@ import {
 import { crew, standing, requestOpen, worksAs, type Member } from "../bot/crew";
 import { hookUrl } from "../bot/cli";
 import { configured, flux } from "../bot/connectors";
-import { granted, needs } from "../bot/grants";
+import { grantHref, granted, needs, type Optional } from "../bot/grants";
 import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "../bot/store";
 import { addWake, DAYS, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
 import { inbox } from "../bot/inbox";
@@ -203,7 +203,7 @@ function wayRow(
 	detail: string,
 	toggle?: { checked: boolean; onChange: (v: boolean) => unknown; disabled?: boolean },
 	onClick?: () => unknown,
-	note?: string,
+	note?: { text: string; grant: Optional },
 ): Child {
 	return (
 		<ui.row align="center" gap="s3" style={{ minHeight: 44, padding: note ? "8 0" : undefined, borderBottom: "1px solid divider" }}>
@@ -217,9 +217,10 @@ function wayRow(
 				) : null}
 				{note ? (
 					<ui.text size="small" tone="muted">
-						{note}
+						{note.text}
 					</ui.text>
 				) : null}
+				{note ? <ui.link label="Grant…" size="sm" href={grantHref(note.grant)} style={{ alignSelf: "flex-start" }} /> : null}
 			</ui.column>
 			{toggle ? (
 				<ui.toggle tooltip={title} checked={toggle.checked} disabled={toggle.disabled} onChange={toggle.onChange} />
@@ -248,7 +249,7 @@ function waysIn(b: Bot): Child {
 					onChange: (v) => run(() => setOutside(bots.get(b.id)!, v, USER)),
 				},
 				undefined,
-				granted.mentions ? undefined : needs("mentions", `@${b.name} in a thread`),
+				granted.mentions ? undefined : { text: needs("mentions", `@${b.name} in a thread`), grant: "mentions" },
 			)}
 			{wayRow(
 				"calendar",
@@ -267,7 +268,7 @@ function waysIn(b: Bot): Child {
 					onChange: (v) => run(() => setWebhook(bots.get(b.id)!, v, USER)),
 				},
 				undefined,
-				granted.http ? undefined : needs("http", "A webhook"),
+				granted.http ? undefined : { text: needs("http", "A webhook"), grant: "http" },
 			)}
 			{hook ? (
 				<ui.row align="center" gap="s2" style={{ marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }}>

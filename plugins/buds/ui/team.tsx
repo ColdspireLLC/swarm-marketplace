@@ -2,11 +2,10 @@
 // each Bud as itself (its character in its mood, what it owns, what it's
 // doing and its crew at work). A phone stacks it: the questions a row to
 // swipe, the Buds a list.
-import { ui, type Child, type IconName } from "swarm";
+import { ui, type Child } from "swarm";
 import {
 	standingMark,
 	goBud,
-	pathFor,
 	crewOpen,
 	needsOf,
 	sectionHead,
@@ -27,7 +26,7 @@ import {
 	wakeWords,
 	type Mood,
 } from "./parts";
-import { answer, dismiss, inbox, openQuestions, type Item } from "../bot/inbox";
+import { answer, dismiss, type Item } from "../bot/inbox";
 import { standing, type Member } from "../bot/crew";
 import type { Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
@@ -280,7 +279,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 		<ui.pressable
 			key={String(p.id)}
 			label={`${p.name}: ${s.text}`}
-			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name, true))}
+			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name))}
 			style={{
 				flexDirection: "row",
 				alignItems: "center",
@@ -362,62 +361,6 @@ function welcome(compact: boolean): Child {
 	);
 }
 
-/** A phone has no sidebar: the Inbox, the schedules and the team's memory are a row of links over the page. */
-function places(): Child {
-	const unread = inbox.items.filter((i) => !i.read).length;
-	const asks = openQuestions().length;
-	const n = asks || unread;
-	const link = (title: string, icon: IconName, view: string, badge = 0) => (
-		<ui.pressable
-			key={view}
-			label={title}
-			onClick={() => go(pathFor(view, undefined, true), title)}
-			style={{
-				flex: 1,
-				minWidth: 0,
-				flexDirection: "row",
-				alignItems: "center",
-				justifyContent: "center",
-				gap: 6,
-				height: 44,
-				padding: "0 8",
-				borderRadius: "button",
-				borderWidth: 1,
-				borderColor: "border",
-				active: { backgroundColor: "hover" },
-			}}
-		>
-			<ui.text weight={500} style={line}>
-				{title}
-			</ui.text>
-			{badge ? (
-				<ui.box
-					style={{
-						minWidth: 18,
-						height: 18,
-						borderRadius: "full",
-						backgroundColor: "amber",
-						alignItems: "center",
-						justifyContent: "center",
-						padding: "0 5",
-					}}
-				>
-					<ui.text size="caption" weight={600} style={{ color: "bg" }}>
-						{String(badge)}
-					</ui.text>
-				</ui.box>
-			) : null}
-		</ui.pressable>
-	);
-	return (
-		<ui.row gap="s2">
-			{link("Inbox", "inbox", "inbox", n)}
-			{link("Schedules", "calendar", "schedules")}
-			{link("Memory", "book", "memory")}
-		</ui.row>
-	);
-}
-
 export function team(compact: boolean): Child {
 	const list = roster();
 	if (!list.length) return page(welcome(compact), compact, 820);
@@ -431,7 +374,6 @@ export function team(compact: boolean): Child {
 		: `${greeting()} Nothing needs you.`;
 	return page(
 		<>
-			{compact ? places() : null}
 			{compact ? null : (
 				<ui.column gap="s1">
 					<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>

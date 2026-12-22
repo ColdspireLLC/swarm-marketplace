@@ -13,20 +13,20 @@ function pruneNotes(team2, removed) {
   const notes2 = entries().filter((n) => n.project !== removed).map((n) => ({ ...n, ids: n.ids.filter((id) => ids.has(id)) })).filter((n) => n.ids.length);
   storage.set(key, notes2);
 }
-async function updateNotes(team2, note2) {
-  if (typeof note2.text !== "string" || note2.text.length > 2e3) throw Error("Keep shared notes under 2,000 characters.");
-  if (!Array.isArray(note2.ids) || note2.ids.length > 24 || note2.ids.some((id) => !team2.profiles.some((p) => p.id === id)))
+async function updateNotes(team2, note3) {
+  if (typeof note3.text !== "string" || note3.text.length > 2e3) throw Error("Keep shared notes under 2,000 characters.");
+  if (!Array.isArray(note3.ids) || note3.ids.length > 24 || note3.ids.some((id) => !team2.profiles.some((p) => p.id === id)))
     throw Error("Check the list of Buds.");
-  const text2 = note2.text.trim();
-  if (text2 && !note2.ids.length) throw Error("Select who can use these notes.");
-  if (note2.project && !(await call("Projects", {})).some((p) => p.id === note2.project && !p.chats)) throw Error("Choose an available project.");
-  const all = entries().filter((n) => n.project !== note2.project);
+  const text2 = note3.text.trim();
+  if (text2 && !note3.ids.length) throw Error("Select who can use these notes.");
+  if (note3.project && !(await call("Projects", {})).some((p) => p.id === note3.project && !p.chats)) throw Error("Choose an available project.");
+  const all = entries().filter((n) => n.project !== note3.project);
   if (text2) {
     if (all.length >= 64) throw Error("Clear a project's notes to make room.");
-    all.push({ project: note2.project, ids: [...new Set(note2.ids)], text: text2 });
+    all.push({ project: note3.project, ids: [...new Set(note3.ids)], text: text2 });
   }
   storage.set(key, all);
-  return shared(note2.project);
+  return shared(note3.project);
 }
 
 // team.ts
@@ -272,7 +272,8 @@ var slim = (t) => ({
   branch: t.branch || void 0,
   request: t.request || void 0,
   requestState: t.requestState || void 0,
-  updated: t.updated
+  updated: t.updated,
+  created: t.created
 });
 var same = (a, b) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 async function read2() {
@@ -1061,10 +1062,10 @@ async function tell(b, text2, who2, via, relay) {
   }
   if (!who2.user && who2.thread && who2.thread !== b.thread) {
     const from = await threadInfo(who2.thread);
-    const note2 = `[Buds: thread ${who2.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who2.thread} "…"\` once you have something; don't send acknowledgements.]
+    const note3 = `[Buds: thread ${who2.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who2.thread} "…"\` once you have something; don't send acknowledgements.]
 
 `;
-    return call5("Tell", { thread: b.thread, text: note2 + body });
+    return call5("Tell", { thread: b.thread, text: note3 + body });
   }
   if (who2.user && !via) heardUser(b.thread);
   return call5("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]
@@ -3938,8 +3939,8 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
   turn = mix(turn, mul(0.19, wave2(2.6)), mul(0.9, code));
   tilt = mix(tilt, add(0.29, mul(0.25, typing)), mul(0.92, code));
   const elapsed = op("mod", t, book.period);
-  const line2 = op("mod", min(elapsed, book.start), book.start / 2);
-  const scan = min(mul(1.28, line2), mul(6, sub(book.start / 2, line2)));
+  const line3 = op("mod", min(elapsed, book.start), book.start / 2);
+  const scan = min(mul(1.28, line3), mul(6, sub(book.start / 2, line3)));
   const tests = op("mod", t, 3.6);
   const step = min(1, mul(0.41, tests), mul(2, sub(3.6, tests)));
   const inspect = wave2(2.6);
@@ -5169,8 +5170,8 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
           rate * pace,
           (t) => {
             const time = t / rate;
-            const line2 = Math.min(time, book.start) % (book.start / 2);
-            const turn2 = mode === 8 ? yaw * (1 - 2 * Math.min(1.28 * line2, 6 * (book.start / 2 - line2))) : yaw * Math.sin(t);
+            const line3 = Math.min(time, book.start) % (book.start / 2);
+            const turn2 = mode === 8 ? yaw * (1 - 2 * Math.min(1.28 * line3, 6 * (book.start / 2 - line3))) : yaw * Math.sin(t);
             return "translateX(" + px(28 * turn2) + ") rotate(" + deg(0.08 * turn2) + ") scaleX(" + Math.cos(turn2 * 0.84).toFixed(4) + ")";
           },
           delay
@@ -5506,14 +5507,11 @@ import { jsx as jsx2, jsxs as jsxs2 } from "swarm/jsx-runtime";
 var tabStyle = (compact) => compact ? { grow: 1 } : { kind: "tabs" };
 var NAV = "buds";
 var go = (path2, title, replace = false) => ui7.navTo(NAV, path2, { title, replace });
-var PHONE_PATHS = { bud: "b", inbox: "in", schedules: "sched", memory: "mem" };
-var VIEW_OF = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
-function pathFor(view3, id, compact) {
-  const v = compact ? PHONE_PATHS[view3] ?? view3 : view3;
-  if (view3 === "bud" && id && !compact) return `bud/${id}/drive`;
-  return id ? `${v}/${id}` : v;
+function pathFor(view3, id) {
+  if (view3 === "bud" && id) return `bud/${id}/drive`;
+  return id ? `${view3}/${id}` : view3;
 }
-var goBud = (id, name, compact, replace = false) => go(pathFor("bud", id, compact), name, replace);
+var goBud = (id, name, replace = false) => go(pathFor("bud", id), name, replace);
 var sid = (p) => String(p.id);
 var chosen = ui7.store({ project: "", pending: false }, { window: true });
 var session = {
@@ -5806,8 +5804,7 @@ function choiceRow(o) {
   );
 }
 function counted(value, label, n) {
-  if (!n) return { value, label };
-  return ui7.format >= 43 ? { value, label, detail: String(n) } : { value, label: `${label} ${n}` };
+  return n ? { value, label, detail: String(n) } : { value, label };
 }
 
 // seasonal.txt
@@ -7031,7 +7028,9 @@ var GRANT_NAMES = {
   http: "Receive HTTP requests",
   mentions: "Suggest mentions"
 };
-var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
+var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission.`;
+var needsHere = (k, what) => `${needs(k, what)} Grant it in Plugins, Buds, Permissions.`;
+var grantHref = (k) => `swarm://grants/buds?keys=${k}`;
 var refusal = (e) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);
 function optional(k, register) {
   try {
@@ -7827,7 +7826,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         run: async ({ positionals, options }, io) => {
           if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
           let b = await which(positionals.bud, io);
-          if (!options.off && !granted.http) throw new PluginCliError(needs("http", "A Bud's webhook"), { code: "missing" });
+          if (!options.off && !granted.http) throw new PluginCliError(needsHere("http", "A Bud's webhook"), { code: "missing" });
           if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
           else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
           if (!b.hookKey)
@@ -7871,7 +7870,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         options: J,
         run: async ({ options }, io) => {
           if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-          if (!granted.http) throw new PluginCliError(needs("http", "Ember"), { code: "missing" });
+          if (!granted.http) throw new PluginCliError(needsHere("http", "Ember"), { code: "missing" });
           const url = await emberAddress().catch((e) => {
             throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
           });
@@ -7994,9 +7993,9 @@ function questionCard(q, b, p, compact, width, full = false) {
   const send = (text2) => run(async () => {
     await answer(q.id, text2);
     const { [q.id]: _a, ...answers } = typed.answers;
-    const { [q.id]: _o, ...opened } = typed.own;
+    const { [q.id]: _o, ...opened2 } = typed.own;
     typed.answers = answers;
-    typed.own = opened;
+    typed.own = opened2;
     ui11.toast(`Told ${b.name}`);
   });
   const field = /* @__PURE__ */ jsxs4(ui11.row, { gap: "s2", align: "center", children: [
@@ -8138,7 +8137,7 @@ function budRow(p, b, mood, lightweight) {
     ui11.pressable,
     {
       label: `${p.name}: ${s2.text}`,
-      onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name, true),
+      onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name),
       style: {
         flexDirection: "row",
         alignItems: "center",
@@ -8206,56 +8205,6 @@ function welcome(compact) {
     /* @__PURE__ */ jsx4(ui11.row, { style: { justifyContent: compact ? "stretch" : "center" }, children: accentAction("New Bud", () => go("new", "New Bud"), false, "plus", compact) })
   ] });
 }
-function places() {
-  const unread = inbox.items.filter((i) => !i.read).length;
-  const asks = openQuestions().length;
-  const n = asks || unread;
-  const link = (title, icon, view3, badge = 0) => /* @__PURE__ */ jsxs4(
-    ui11.pressable,
-    {
-      label: title,
-      onClick: () => go(pathFor(view3, void 0, true), title),
-      style: {
-        flex: 1,
-        minWidth: 0,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        height: 44,
-        padding: "0 8",
-        borderRadius: "button",
-        borderWidth: 1,
-        borderColor: "border",
-        active: { backgroundColor: "hover" }
-      },
-      children: [
-        /* @__PURE__ */ jsx4(ui11.text, { weight: 500, style: line, children: title }),
-        badge ? /* @__PURE__ */ jsx4(
-          ui11.box,
-          {
-            style: {
-              minWidth: 18,
-              height: 18,
-              borderRadius: "full",
-              backgroundColor: "amber",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0 5"
-            },
-            children: /* @__PURE__ */ jsx4(ui11.text, { size: "caption", weight: 600, style: { color: "bg" }, children: String(badge) })
-          }
-        ) : null
-      ]
-    },
-    view3
-  );
-  return /* @__PURE__ */ jsxs4(ui11.row, { gap: "s2", children: [
-    link("Inbox", "inbox", "inbox", n),
-    link("Schedules", "calendar", "schedules"),
-    link("Memory", "book", "memory")
-  ] });
-}
 function team(compact) {
   const list2 = roster();
   if (!list2.length) return page(welcome(compact), compact, 820);
@@ -8265,7 +8214,6 @@ function team(compact) {
   const title = needs2.length ? `${greeting()} ${needs2.length === 1 ? "One thing needs you." : `${count(needs2.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
   return page(
     /* @__PURE__ */ jsxs4(Fragment2, { children: [
-      compact ? places() : null,
       compact ? null : /* @__PURE__ */ jsxs4(ui11.column, { gap: "s1", children: [
         /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: title }),
         /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", children: summaryLine(list2) })
@@ -8379,7 +8327,7 @@ function row(r, compact, selected) {
       checked: selected,
       onClick: () => {
         if (r.item && !r.item.read && r.item.kind !== "question") markRead([r.item.id]);
-        if (compact) go(pathFor("inbox", r.id, true), kind);
+        if (compact) go(pathFor("inbox", r.id), kind);
         else view.selected = r.id;
       },
       style: {
@@ -8629,15 +8577,16 @@ function stat(n, label) {
     /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: label })
   ] });
 }
-function wayRow(icon, title, detail3, toggle, onClick, note2) {
-  return /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s3", style: { minHeight: 44, padding: note2 ? "8 0" : void 0, borderBottom: "1px solid divider" }, children: [
+function wayRow(icon, title, detail3, toggle2, onClick, note3) {
+  return /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s3", style: { minHeight: 44, padding: note3 ? "8 0" : void 0, borderBottom: "1px solid divider" }, children: [
     /* @__PURE__ */ jsx6(ui13.icon, { icon, tone: "muted" }),
     /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx6(ui13.text, { style: line, children: title }),
       detail3 ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null,
-      note2 ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: note2 }) : null
+      note3 ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: note3.text }) : null,
+      note3 ? /* @__PURE__ */ jsx6(ui13.link, { label: "Grant…", size: "sm", href: grantHref(note3.grant), style: { alignSelf: "flex-start" } }) : null
     ] }),
-    toggle ? /* @__PURE__ */ jsx6(ui13.toggle, { tooltip: title, checked: toggle.checked, disabled: toggle.disabled, onChange: toggle.onChange }) : onClick ? /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "chevron-right", label: title, onClick }) : null
+    toggle2 ? /* @__PURE__ */ jsx6(ui13.toggle, { tooltip: title, checked: toggle2.checked, disabled: toggle2.disabled, onChange: toggle2.onChange }) : onClick ? /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "chevron-right", label: title, onClick }) : null
   ] });
 }
 function waysIn(b) {
@@ -8656,7 +8605,7 @@ function waysIn(b) {
         onChange: (v) => run(() => setOutside(bots.get(b.id), v, USER))
       },
       void 0,
-      granted.mentions ? void 0 : needs("mentions", `@${b.name} in a thread`)
+      granted.mentions ? void 0 : { text: needs("mentions", `@${b.name} in a thread`), grant: "mentions" }
     ),
     wayRow(
       "calendar",
@@ -8675,7 +8624,7 @@ function waysIn(b) {
         onChange: (v) => run(() => setWebhook(bots.get(b.id), v, USER))
       },
       void 0,
-      granted.http ? void 0 : needs("http", "A webhook")
+      granted.http ? void 0 : { text: needs("http", "A webhook"), grant: "http" }
     ),
     hook3 ? /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
       /* @__PURE__ */ jsx6(ui13.text, { mono: true, size: "small", tone: "muted", style: { ...line, flex: 1 }, children: hookUrl(b) }),
@@ -9328,13 +9277,14 @@ function personas(f, compact) {
     )
   ] });
 }
-function way(title, detail3, checked, onChange, compact, disabled = false) {
+function way(title, detail3, checked, onChange, compact, grant) {
   return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }, children: [
     /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: title }),
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 })
+      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 }),
+      grant ? /* @__PURE__ */ jsx7(ui14.link, { label: "Grant…", size: "sm", href: grantHref(grant), style: { alignSelf: "flex-start" } }) : null
     ] }),
-    /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked, disabled, onChange })
+    /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked, disabled: grant === "http", onChange })
   ] });
 }
 function problem(check, text2) {
@@ -9377,7 +9327,7 @@ function create(f, thread, compact) {
         USER
       );
     draft.key = "";
-    goBud(b.id, b.name, compact, true);
+    goBud(b.id, b.name, true);
     ui14.toast(`${b.name} is starting`);
   });
 }
@@ -9497,11 +9447,11 @@ function newBud(compact, start2, thread = "") {
             way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact),
             way(
               "Webhook",
-              granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
+              granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
               f.webhook && granted.http,
               (v) => set({ webhook: v }),
               compact,
-              !granted.http
+              granted.http ? void 0 : "http"
             )
           ]
         }
@@ -9547,7 +9497,7 @@ function schedulesPage(compact) {
             gap: "s3",
             style: { padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : void 0 },
             children: [
-              /* @__PURE__ */ jsx8(ui15.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name, compact), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx8(Face, { p, b, size: 36, still: true }) }),
+              /* @__PURE__ */ jsx8(ui15.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx8(Face, { p, b, size: 36, still: true }) }),
               /* @__PURE__ */ jsxs8(ui15.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
                 /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [
                   /* @__PURE__ */ jsx8(ui15.text, { weight: 600, children: b.name }),
@@ -9671,7 +9621,7 @@ import { ui as ui17 } from "swarm";
 
 // ui/look.tsx
 import { ui as ui16 } from "swarm";
-import { jsx as jsx9, jsxs as jsxs9 } from "swarm/jsx-runtime";
+import { Fragment as Fragment6, jsx as jsx9, jsxs as jsxs9 } from "swarm/jsx-runtime";
 var faces = /* @__PURE__ */ new Map();
 function faceOf(b, then) {
   const p = profileOf(b);
@@ -9701,31 +9651,397 @@ function syncLooks(again) {
   for (const b of bots.values()) {
     if (!b.thread) continue;
     now.add(b.thread);
-    const s2 = lookStatus(b);
     const color = profileOf(b)?.color;
+    const id = b.id;
     ui16.look(b.thread, {
       name: b.name,
       mark: faceOf(b, again),
       initial: b.name.slice(0, 1),
       // Its character's colour, for its mark where its picture isn't drawn yet.
       tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : void 0,
-      about: lookAbout(b),
-      status: s2.text,
-      tone: s2.tone,
-      crew: "crew",
       panel: "bud",
       panelIcon: "users",
-      // Its character, moving, in the state it's in (doing.ts): where the thread shows it.
-      face: ({ args }) => {
-        const now2 = bots.get(b.id);
-        const p = now2 && profileOf(now2);
-        return p ? /* @__PURE__ */ jsx9(Face, { p, b: now2, size: Number(args?.size) || 30 }) : null;
-      }
+      header: (c) => withBud(id, (b2) => header2(b2, c.args.compact === "1")),
+      work: (c) => work(c.data, c.args.compact === "1"),
+      after: (c) => withBud(id, (b2) => crewChip(b2, c.data, c.args.compact === "1")),
+      turn: () => null,
+      report: (c) => withBud(id, (b2) => crewNote(b2, c.data)),
+      note: (c) => note2(c.data),
+      composer: () => withBud(id, (b2) => chip(b2))
     });
   }
   for (const t of drawn) if (!now.has(t)) ui16.look(t, null);
   drawn.clear();
   for (const t of now) drawn.add(t);
+}
+var withBud = (id, draw2) => {
+  const b = bots.get(id);
+  return b ? draw2(b) : null;
+};
+var opened = ui16.store({ keys: [] }, { window: true });
+var isOpen = (key3) => opened.keys.includes(key3);
+var toggle = (key3) => {
+  opened.keys = isOpen(key3) ? opened.keys.filter((k) => k !== key3) : [...opened.keys.slice(-63), key3];
+};
+function header2(b, phone) {
+  const p = profileOf(b);
+  const s2 = lookStatus(b);
+  const face = (size, ring) => p ? /* @__PURE__ */ jsx9(Face, { p, b, size, ring }) : /* @__PURE__ */ jsx9(ui16.box, { style: { width: size, height: size, flexShrink: 0 } });
+  if (phone) {
+    return /* @__PURE__ */ jsxs9(ui16.row, { align: "center", gap: "s4", style: { minWidth: 0 }, children: [
+      face(40, "bg"),
+      /* @__PURE__ */ jsxs9(ui16.column, { style: { gap: 1, flexShrink: 1, minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx9(ui16.text, { size: "title", weight: 600, maxLines: 1, children: b.name }),
+        /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", maxLines: 1, children: s2.text })
+      ] })
+    ] });
+  }
+  const about = lookAbout(b);
+  const pill2 = stateOf(b) !== STATE.error && s2.text;
+  return /* @__PURE__ */ jsxs9(ui16.row, { align: "center", gap: "s2", style: { width: "100%", minWidth: 0, height: 24 }, children: [
+    face(22),
+    /* @__PURE__ */ jsx9(ui16.text, { size: "prose", weight: 600, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0 }, children: b.name }),
+    about ? /* @__PURE__ */ jsx9(ui16.text, { size: "prose", tone: "muted", maxLines: 1, style: { flexShrink: 1, minWidth: 0 }, children: "· " + about }) : null,
+    pill2 ? /* @__PURE__ */ jsxs9(
+      ui16.row,
+      {
+        align: "center",
+        gap: "s2",
+        style: { height: 20, paddingLeft: 4, paddingRight: 6, borderRadius: "full", backgroundColor: "field", flexShrink: 0 },
+        children: [
+          /* @__PURE__ */ jsx9(ui16.box, { style: { width: 7, height: 7, borderRadius: "full", backgroundColor: TONE_COLOR[s2.tone], flexShrink: 0 } }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: "caption", weight: 500, style: { whiteSpace: "nowrap", color: "text" }, children: s2.text })
+        ]
+      }
+    ) : null
+  ] });
+}
+function chip(b) {
+  const p = profileOf(b);
+  const color = p?.color;
+  const tint = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : "accent";
+  return /* @__PURE__ */ jsxs9(
+    ui16.pressable,
+    {
+      href: "swarm://panel/buds/bud",
+      label: `Show ${b.name}'s panel`,
+      style: {
+        height: 28,
+        gap: 4,
+        paddingLeft: 2,
+        paddingRight: 6,
+        alignItems: "center",
+        borderRadius: "button",
+        backgroundColor: "field",
+        // It gives way last in a narrow composer, after the model and access (SWARM-487): its name cut with "…".
+        flexShrink: 1,
+        minWidth: 0,
+        hover: { backgroundColor: "hover" }
+      },
+      children: [
+        p ? (
+          // Its face as its header and the sidebar draw it, in what it's
+          // doing (SWARM-507), which a new look shows at once: not a
+          // picture of its own, decoded anew.
+          /* @__PURE__ */ jsx9(Face, { p, b, size: 20, still: true })
+        ) : (
+          // Its initial on its colour, as Swarm's marks have it, for a Bud with no character.
+          /* @__PURE__ */ jsx9(ui16.box, { style: { width: 20, height: 20, flexShrink: 0, borderRadius: 3, backgroundColor: tint, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx9(ui16.text, { weight: 700, style: { fontSize: 13, color: "#ffffff", whiteSpace: "nowrap" }, children: b.name.slice(0, 1) }) })
+        ),
+        /* @__PURE__ */ jsx9(ui16.text, { size: "small", weight: 500, maxLines: 1, style: { minWidth: 0 }, children: b.name })
+      ]
+    }
+  );
+}
+var VERBS = [
+  "Reading",
+  "Read",
+  "Editing",
+  "Edited",
+  "Writing",
+  "Wrote",
+  "Creating",
+  "Created",
+  "Deleting",
+  "Deleted",
+  "Moving",
+  "Moved",
+  "Running",
+  "Ran",
+  "Searching for",
+  "Searched for",
+  "Searching",
+  "Searched",
+  "Fetching",
+  "Fetched",
+  "Failed:",
+  "Denied by"
+];
+var ICONS = {
+  read: "file-text",
+  edit: "pencil",
+  search: "search",
+  run: "terminal",
+  fetch: "globe",
+  plan: "list",
+  ask: "help",
+  other: "sparkle",
+  think: "thought"
+};
+function story(s2) {
+  const st = {
+    id: s2.id,
+    icon: s2.icon ?? ICONS[s2.kind],
+    verb: "",
+    obj: s2.label ?? "",
+    detail: "",
+    add: s2.add ?? 0,
+    del: s2.del ?? 0,
+    mono: false,
+    running: !!s2.running,
+    failed: !!s2.failed,
+    side: !!s2.side,
+    thought: ""
+  };
+  if (s2.kind === "think") {
+    st.thought = (s2.text ?? "").split(/\s+/).filter(Boolean).join(" ") || st.obj;
+    return st;
+  }
+  for (const v of VERBS) {
+    const label = s2.label ?? "";
+    if (label.startsWith(v) && (label.length === v.length || label[v.length] === " ")) {
+      st.verb = v;
+      st.obj = label.slice(v.length).trim();
+      break;
+    }
+  }
+  if (s2.kind === "read" || s2.kind === "edit") {
+    const files = s2.files ?? [];
+    if (files.length > 1) st.obj = [...files.slice(0, 2), ...files.length > 2 ? ["+" + (files.length - 2)] : []].join(", ");
+    st.mono = st.verb !== "";
+  } else if (s2.kind === "run") st.mono = !!s2.code;
+  if ((s2.kind === "search" || s2.kind === "fetch") && (s2.count ?? 0) > 1) st.detail = `${s2.count} times`;
+  return st;
+}
+function line2(key3, label, open, kids) {
+  return /* @__PURE__ */ jsx9(
+    ui16.pressable,
+    {
+      role: "disclosure",
+      checked: open,
+      label,
+      onClick: () => toggle(key3),
+      style: {
+        minHeight: 26,
+        gap: 6,
+        alignItems: "center",
+        alignSelf: "flex-start",
+        paddingLeft: 4,
+        paddingRight: 6,
+        marginLeft: -4,
+        borderRadius: "button",
+        minWidth: 0,
+        maxWidth: "100%",
+        hover: { backgroundColor: "hover" }
+      },
+      children: kids
+    }
+  );
+}
+var chevron = (open) => /* @__PURE__ */ jsx9(ui16.icon, { icon: open ? "up" : "chevron-down", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } });
+function work(w, phone) {
+  const steps = w.steps.map(story);
+  const open = isOpen(w.key);
+  const size = phone ? "body" : "small";
+  if (w.live) {
+    let verb = "Thinking", obj = "", mono = false, done = 0;
+    for (const s2 of steps) if (!s2.thought && !s2.running) done++;
+    for (let i = steps.length - 1; i >= 0; i--) {
+      const s2 = steps[i];
+      if (s2.running && !s2.thought) {
+        verb = s2.verb;
+        obj = s2.obj;
+        mono = s2.mono;
+        break;
+      }
+    }
+    return /* @__PURE__ */ jsxs9(ui16.column, { style: { minWidth: 0 }, children: [
+      line2(w.key, (verb + " " + obj).trim(), open, [
+        /* @__PURE__ */ jsx9(ui16.spinner, { tone: "accent" }, "spin"),
+        verb ? /* @__PURE__ */ jsx9(ui16.text, { size, weight: 500, style: { whiteSpace: "nowrap", flexShrink: 0 }, children: verb }, "verb") : null,
+        obj && !verb ? /* @__PURE__ */ jsx9(ui16.text, { size, weight: 500, maxLines: 1, style: { flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "label") : null,
+        obj && verb ? /* @__PURE__ */ jsx9(ui16.text, { size: mono ? "caption" : size, mono, maxLines: 1, style: { color: "text2", flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "obj") : null,
+        done > 0 ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text3", whiteSpace: "nowrap", flexShrink: 0 }, children: `· ${done} ${done === 1 ? "step" : "steps"}` }, "done") : null,
+        /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open) }, "chev")
+      ]),
+      open ? storySteps(steps, true, phone) : null
+    ] });
+  }
+  let title = (w.title ?? "").replace("Thought for ", "Worked ");
+  if (w.summary) title += " · " + w.summary.slice(0, 1).toLowerCase() + w.summary.slice(1);
+  const failed2 = steps.filter((s2) => s2.failed).length;
+  if (failed2 > 0) title += `, ${failed2} failed`;
+  return /* @__PURE__ */ jsxs9(ui16.column, { style: { minWidth: 0 }, children: [
+    line2(w.key, title, open, [
+      /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open) }, "chev"),
+      /* @__PURE__ */ jsx9(ui16.text, { size: "small", maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: title }, "title")
+    ]),
+    open ? storySteps(steps, false, phone) : null
+  ] });
+}
+function storySteps(steps, live, phone) {
+  const size = phone ? "body" : "small";
+  const small = phone ? "small" : "caption";
+  const rowH = phone ? 34 : 26;
+  return /* @__PURE__ */ jsx9(ui16.column, { style: { marginTop: 4, marginBottom: 2, paddingLeft: 8, minWidth: 0, borderWidth: "0 0 0 1.5", borderColor: "divider" }, children: steps.map((s2) => {
+    if (s2.thought) {
+      return /* @__PURE__ */ jsxs9(ui16.row, { gap: "s3", style: { alignItems: "flex-start", paddingTop: 4, paddingBottom: 6, minWidth: 0 }, children: [
+        /* @__PURE__ */ jsx9(ui16.icon, { icon: "thought", style: { width: 13, height: 13, color: "text3", flexShrink: 0, marginTop: 3 } }),
+        /* @__PURE__ */ jsx9(ui16.text, { size, maxLines: 4, style: { color: "text3", fontStyle: "italic", flexShrink: 1, minWidth: 0 }, children: s2.thought })
+      ] }, "t" + s2.id);
+    }
+    const going = s2.running && live;
+    return /* @__PURE__ */ jsxs9(ui16.row, { align: "center", gap: "s3", style: { minHeight: rowH, minWidth: 0, opacity: s2.side && !s2.running ? 0.55 : 1 }, children: [
+      going ? /* @__PURE__ */ jsx9(ui16.spinner, { tone: "accent" }) : /* @__PURE__ */ jsx9(ui16.icon, { icon: s2.icon, style: { width: 13, height: 13, color: s2.failed ? "red" : "text3", flexShrink: 0 } }),
+      s2.verb ? /* @__PURE__ */ jsx9(ui16.text, { size, weight: 500, style: { whiteSpace: "nowrap", flexShrink: 0, color: "text" }, children: s2.verb }) : null,
+      s2.obj ? /* @__PURE__ */ jsx9(
+        ui16.text,
+        {
+          size: s2.mono ? small : size,
+          mono: s2.mono,
+          maxLines: 1,
+          style: { color: "text2", flexShrink: 1, minWidth: 0, ...going ? { animation: { name: "shimmer" } } : {} },
+          children: s2.obj
+        }
+      ) : null,
+      /* @__PURE__ */ jsx9(ui16.box, { style: { flexGrow: 1 } }),
+      s2.add > 0 || s2.del > 0 ? /* @__PURE__ */ jsxs9(ui16.row, { gap: "s2", style: { flexShrink: 0 }, children: [
+        s2.add > 0 ? /* @__PURE__ */ jsx9(ui16.text, { size: small, style: { color: "green" }, children: "+" + s2.add }) : null,
+        s2.del > 0 ? /* @__PURE__ */ jsx9(ui16.text, { size: small, style: { color: "red" }, children: "−" + s2.del }) : null
+      ] }) : s2.detail ? /* @__PURE__ */ jsx9(ui16.text, { size: small, style: { color: "text3", flexShrink: 0 }, children: s2.detail }) : null
+    ] }, "s" + s2.id);
+  }) });
+}
+function startedIn(b, span) {
+  const from = span.from ?? 0, to = span.to ?? Infinity;
+  return (crew.get(b.id) ?? []).filter((m) => {
+    const at = Date.parse(m.created);
+    return at >= from && at < to;
+  }).sort((x, y) => x.created.localeCompare(y.created));
+}
+function crewChip(b, span, phone) {
+  const started = startedIn(b, span);
+  if (!started.length) return null;
+  const what = `Started ${started.length} crew ${started.length === 1 ? "thread" : "threads"}`;
+  const titles = started.map((m) => m.title).join(" · ");
+  const size = phone ? "body" : "small";
+  return /* @__PURE__ */ jsxs9(
+    ui16.pressable,
+    {
+      href: "swarm://panel/buds/bud",
+      label: what + ": " + titles,
+      style: {
+        minHeight: phone ? 24 : 32,
+        gap: 6,
+        alignItems: "center",
+        paddingLeft: 8,
+        paddingRight: 8,
+        borderRadius: "card",
+        backgroundColor: "field",
+        minWidth: 0,
+        hover: { backgroundColor: "hover" },
+        ...phone ? {} : { alignSelf: "flex-start" }
+      },
+      children: [
+        /* @__PURE__ */ jsx9(ui16.icon, { icon: "fork", style: { width: 14, height: 14, color: "text2", flexShrink: 0 } }),
+        /* @__PURE__ */ jsx9(ui16.text, { size, style: { color: "text2", whiteSpace: "nowrap", flexShrink: 0 }, children: what }),
+        phone ? /* @__PURE__ */ jsxs9(Fragment6, { children: [
+          /* @__PURE__ */ jsx9(ui16.box, { style: { flexGrow: 1 } }),
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: "chevron-right", style: { width: 14, height: 14, color: "text3", flexShrink: 0 } })
+        ] }) : /* @__PURE__ */ jsx9(ui16.text, { size, maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: titles })
+      ]
+    }
+  );
+}
+function stamp(ms) {
+  if (!ms) return "";
+  const t = new Date(ms), now = /* @__PURE__ */ new Date();
+  const h = t.getHours(), m = t.getMinutes();
+  const clock = `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+  if (t.toDateString() === now.toDateString()) return clock;
+  if (t.getTime() < now.getTime() && now.getTime() - t.getTime() < 6 * 864e5) return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][t.getDay()] + " " + clock;
+  return ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][t.getMonth()] + " " + t.getDate() + ", " + clock;
+}
+var childIcon = (what) => what === "finished" ? "check-circle" : what === "failed" || what === "hit a usage limit" ? "alert-circle" : "alert";
+function crewNote(b, r) {
+  const key3 = "report/" + b.thread + "/" + (r.time ?? 0);
+  const open = isOpen(key3);
+  const odd = r.children.filter((n) => n.what !== "finished").map((n) => n.title + " " + n.what);
+  let say = odd.join(", ");
+  if (!odd.length) {
+    const all = crew.get(b.id) ?? [];
+    const done = all.filter((m) => m.status !== "running" && m.status !== "starting").length;
+    say = "Crew finished" + (all.length > 1 ? ` ${Math.min(done, all.length)} of ${all.length}` : "");
+  }
+  say += " · " + stamp(r.time);
+  const hair = /* @__PURE__ */ jsx9(ui16.box, { style: { height: 1, flexGrow: 1, backgroundColor: "divider" } });
+  return /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", children: [
+    /* @__PURE__ */ jsxs9(ui16.pressable, { role: "disclosure", checked: open, label: say, onClick: () => toggle(key3), style: { height: 24, gap: 6, alignItems: "center", width: "100%" }, children: [
+      hair,
+      /* @__PURE__ */ jsx9(ui16.text, { size: "caption", maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: say }),
+      hair
+    ] }),
+    open ? /* @__PURE__ */ jsx9(ui16.column, { gap: "s1", style: { alignSelf: "center" }, children: r.children.map((n) => /* @__PURE__ */ jsxs9(
+      ui16.pressable,
+      {
+        label: n.title + " " + n.what,
+        onClick: () => ui16.openThread(n.thread),
+        style: { height: 24, gap: 6, alignItems: "center", paddingLeft: 6, paddingRight: 6, borderRadius: "button", hover: { backgroundColor: "hover" } },
+        children: [
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: childIcon(n.what), style: { width: 13, height: 13, color: "text3" } }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: "small", weight: 500, children: n.title }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text3" }, children: n.what })
+        ]
+      },
+      n.thread
+    )) }) : null
+  ] });
+}
+function note2(n) {
+  const key3 = "note/" + n.id;
+  const open = isOpen(key3);
+  const first = (n.text.trim().split("\n")[0] ?? "").trim().replace(/:$/, "");
+  return /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", style: { minWidth: 0 }, children: [
+    /* @__PURE__ */ jsxs9(
+      ui16.pressable,
+      {
+        role: "disclosure",
+        checked: open,
+        label: `From ${n.name}: ${first}`,
+        onClick: () => toggle(key3),
+        style: {
+          minHeight: 26,
+          gap: 4,
+          alignItems: "center",
+          alignSelf: "flex-start",
+          paddingLeft: 4,
+          paddingRight: 6,
+          marginLeft: -4,
+          borderRadius: "button",
+          minWidth: 0,
+          maxWidth: "100%",
+          hover: { backgroundColor: "hover" }
+        },
+        children: [
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: "puzzle", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text2", whiteSpace: "nowrap", flexShrink: 0 }, children: "From " + n.name }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: "small", maxLines: 1, style: { color: "text3", minWidth: 0, flexShrink: 1 }, children: "· " + first }),
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: open ? "up" : "down", style: { width: 11, height: 11, color: "text3", flexShrink: 0 } })
+        ]
+      }
+    ),
+    open ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", selectable: true, style: { lineHeight: 1.5, color: "text2", paddingTop: 4, paddingLeft: 16 }, children: n.text }) : null
+  ] });
 }
 var cards = /* @__PURE__ */ new Map();
 var asking = /* @__PURE__ */ new Map();
@@ -9751,6 +10067,8 @@ function syncCards() {
       id: "q-" + id,
       title: `${b.name} asks`,
       icon: "help",
+      // Folded, what it asks.
+      summary: item.title,
       render: ({ args, answer: pick }) => {
         const now = inbox.items.find((i) => i.id === id);
         return now && !now.answer ? questionCard2(now, args?.compact === "1", (o) => pick?.(o)) : null;
@@ -9828,7 +10146,7 @@ function questionCard2(q, compact, pick) {
 }
 
 // ui/thread.tsx
-import { Fragment as Fragment6, jsx as jsx10, jsxs as jsxs10 } from "swarm/jsx-runtime";
+import { Fragment as Fragment7, jsx as jsx10, jsxs as jsxs10 } from "swarm/jsx-runtime";
 function bossOf(thread) {
   const id = botIdOf(thread);
   const b = id ? bots.get(id) : void 0;
@@ -9924,7 +10242,7 @@ function budPanel(b, compact) {
         borderRadius: compact ? 16 : 10,
         backgroundColor: "hover"
       },
-      children: /* @__PURE__ */ jsx10(ui17.text, { size: compact ? "md" : "small", tone: "muted", maxLines: compact ? 4 : 6, style: { lineHeight: 1.5 }, children: rules ? /* @__PURE__ */ jsxs10(Fragment6, { children: [
+      children: /* @__PURE__ */ jsx10(ui17.text, { size: compact ? "md" : "small", tone: "muted", maxLines: compact ? 4 : 6, style: { lineHeight: 1.5 }, children: rules ? /* @__PURE__ */ jsxs10(Fragment7, { children: [
         /* @__PURE__ */ jsx10(ui17.text, { weight: 500, style: { color: "text" }, children: compact ? "" : "Rules. " }),
         rules
       ] }) : "None yet. Tell it how you want things done." })
@@ -9951,7 +10269,7 @@ function budPanel(b, compact) {
         ] })
       ] }),
       list2.length ? list2.map((m) => memberRow(m, true)) : /* @__PURE__ */ jsx10(ui17.text, { size: "md", tone: "muted", style: { padding: "8 4" }, children: "It starts threads as it takes things on." }),
-      heading("Rules", /* @__PURE__ */ jsx10(ui17.link, { label: "Drive", onClick: () => goBud(b.id, b.name, true) }), true),
+      heading("Rules", /* @__PURE__ */ jsx10(ui17.link, { label: "Drive", onClick: () => goBud(b.id, b.name) }), true),
       rulesBox,
       heading("Ways in", void 0, true),
       ways
@@ -9966,7 +10284,7 @@ function budPanel(b, compact) {
     /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "0 6" }, children: [
       heading("Crew", list2.length ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", children: `${done} of ${list2.length} done` }) : null),
       list2.length ? list2.map((m) => memberRow(m)) : /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { padding: "0 10" }, children: "No crew at work. It starts threads as it takes things on." }),
-      heading("Drive", /* @__PURE__ */ jsx10(ui17.link, { label: "Edit", onClick: () => goBud(b.id, b.name, false), size: "small" })),
+      heading("Drive", /* @__PURE__ */ jsx10(ui17.link, { label: "Edit", onClick: () => goBud(b.id, b.name), size: "small" })),
       rulesBox,
       heading("Ways in"),
       ways
@@ -9978,7 +10296,7 @@ function details(b, compact) {
   return /* @__PURE__ */ jsxs10(ui17.column, { style: { gap: 2, paddingBottom: 6 }, children: [
     list2.length ? list2.slice(0, 6).map((m) => memberRow(m)) : /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { padding: "6 10" }, children: "No crew at work. It starts threads as it takes things on." }),
     b.rules.trim() ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", maxLines: 3, style: { padding: "6 10", lineHeight: 1.5 }, children: b.rules.trim() }) : null,
-    /* @__PURE__ */ jsx10(ui17.row, { style: { padding: "4 6" }, children: /* @__PURE__ */ jsx10(ui17.button, { kind: "ghost", size: "sm", icon: "arrow-right", onClick: () => goBud(b.id, b.name, compact), children: `${b.name}'s page` }) })
+    /* @__PURE__ */ jsx10(ui17.row, { style: { padding: "4 6" }, children: /* @__PURE__ */ jsx10(ui17.button, { kind: "ghost", size: "sm", icon: "arrow-right", onClick: () => goBud(b.id, b.name), children: `${b.name}'s page` }) })
   ] });
 }
 var giveMenu;
@@ -10170,7 +10488,7 @@ function render(args) {
   const path2 = args.path || "team", compact = args.compact === "1";
   const [raw, ref = "", sub] = path2.split("/");
   const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? find(ref)?.id ?? ref : ref;
-  const view3 = VIEW_OF[raw] ?? raw;
+  const view3 = raw === "b" ? "bud" : raw;
   if (args.slot === "side")
     return /* @__PURE__ */ jsx11(
       ui18.iconButton,
@@ -10183,8 +10501,6 @@ function render(args) {
     );
   if (args.slot === "section") return null;
   if (args.slot === "head") {
-    if (compact && PHONE_PATHS[raw])
-      return /* @__PURE__ */ jsx11(ui18.iconButton, { icon: "house", label: "Team", onClick: () => ui18.navTo(NAV, "team", { title: "Buds", replace: true }) });
     if (view3 === "team") return teamHead(compact);
     if (view3 === "inbox" && !id) return inboxHead(compact);
     if (view3 === "bud") return budHead(id, compact);

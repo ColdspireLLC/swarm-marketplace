@@ -19,22 +19,18 @@ export const NAV = "buds";
 export const go = (path: string, title?: string, replace = false) => ui.navTo(NAV, path, { title, replace });
 
 /**
- * A page's path for a phone or a desktop. The sidebar's rows are the
- * page's sections, which a phone opens with nothing under them, so Back
- * would leave Buds; a phone goes to the same page by another path, which
- * isn't a section, and Team stays under it. A desktop goes by the row's
- * own path, which it highlights.
+ * A page's path, the sidebar's row's own, which it highlights: a phone's
+ * sidebar is its drawer's.
  */
-export const PHONE_PATHS: { [path: string]: string } = { bud: "b", inbox: "in", schedules: "sched", memory: "mem" };
-export const VIEW_OF: { [alias: string]: string } = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
-export function pathFor(view: string, id: string | undefined, compact: boolean): string {
-	const v = compact ? (PHONE_PATHS[view] ?? view) : view;
-	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
-	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
-	return id ? `${v}/${id}` : v;
+export function pathFor(view: string, id: string | undefined): string {
+	// A Bud's row opens its thread (navItems): its page is under the row,
+	// which stays lit. On a phone too, now its drawer is the sidebar:
+	// bud/ID there is the row's, its thread, and Drive went nowhere.
+	if (view === "bud" && id) return `bud/${id}/drive`;
+	return id ? `${view}/${id}` : view;
 }
 /** Opens a Bud's page. */
-export const goBud = (id: string, name: string, compact: boolean, replace = false) => go(pathFor("bud", id, compact), name, replace);
+export const goBud = (id: string, name: string, replace = false) => go(pathFor("bud", id), name, replace);
 export const sid = (p: Profile) => String(p.id);
 export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 
@@ -488,8 +484,7 @@ export function choiceRow(o: { label: string; value: string; options: { value: s
 	);
 }
 
-/** A tab's choice with its count: after its label as a segmented choice's detail (UI format 43), or in its label on an older Swarm, which draws no detail. */
+/** A tab's choice with its count, quiet after its label (a segmented choice's detail). */
 export function counted(value: string, label: string, n: number) {
-	if (!n) return { value, label };
-	return ui.format >= 43 ? { value, label, detail: String(n) } : { value, label: `${label} ${n}` };
+	return n ? { value, label, detail: String(n) } : { value, label };
 }

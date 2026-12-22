@@ -195,7 +195,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 						It starts threads as it takes things on.
 					</ui.text>
 				)}
-				{heading("Rules", <ui.link label="Drive" onClick={() => goBud(b.id, b.name, true)} />, true)}
+				{heading("Rules", <ui.link label="Drive" onClick={() => goBud(b.id, b.name)} />, true)}
 				{rulesBox}
 				{heading("Ways in", undefined, true)}
 				{ways}
@@ -223,7 +223,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 							No crew at work. It starts threads as it takes things on.
 						</ui.text>
 					)}
-					{heading("Drive", <ui.link label="Edit" onClick={() => goBud(b.id, b.name, false)} size="small" />)}
+					{heading("Drive", <ui.link label="Edit" onClick={() => goBud(b.id, b.name)} size="small" />)}
 					{rulesBox}
 					{heading("Ways in")}
 					{ways}
@@ -251,7 +251,7 @@ function details(b: Bot, compact: boolean): Child {
 				</ui.text>
 			) : null}
 			<ui.row style={{ padding: "4 6" }}>
-				<ui.button kind="ghost" size="sm" icon="arrow-right" onClick={() => goBud(b.id, b.name, compact)}>
+				<ui.button kind="ghost" size="sm" icon="arrow-right" onClick={() => goBud(b.id, b.name)}>
 					{`${b.name}'s page`}
 				</ui.button>
 			</ui.row>

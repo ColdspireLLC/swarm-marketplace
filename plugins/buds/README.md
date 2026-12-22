@@ -3,8 +3,10 @@
 Buds are animated agents you name and keep, after Capy's Captains (and
 Swarm's Bots, whose engine Buds carries). Each one owns an area of your
 work, in a project or none: it is a thread of its own, which you chat with in Buds, drawn
-as the Bud's (Swarm's `ui.look`: its face and name on each answer, its
-work told as its steps, its panel beside it) and out of Swarm's sidebar,
+as the Bud's (Swarm's `ui.look`, whose parts Buds draws: its face, moving,
+and what it's doing in its header, its work as one calm line that opens on
+its steps, its crew after its answers, its panel beside it) and out of
+Swarm's sidebar,
 in a folder of its own; the threads it starts are its **crew**, which
 Swarm's thread family tells it about as each finishes or needs you, out
 of the sidebar with it; and what it must remember is its **drive** (its

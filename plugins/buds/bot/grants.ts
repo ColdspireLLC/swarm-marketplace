@@ -17,8 +17,14 @@ export const GRANT_NAMES: { [k in Optional]: string } = {
 	mentions: "Suggest mentions",
 };
 
-/** What a feature that needs k says, where it would be turned on. */
-export const needs = (k: Optional, what: string) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
+/** What a feature that needs k says, where it would be turned on, beside a link to grant it (grantHref). */
+export const needs = (k: Optional, what: string) => `${what} needs Buds' ${GRANT_NAMES[k]} permission.`;
+
+/** needs, for where there's no link to click: the command line. */
+export const needsHere = (k: Optional, what: string) => `${needs(k, what)} Grant it in Plugins, Buds, Permissions.`;
+
+/** Opens Buds' Permissions with k ticked, for the user to save. */
+export const grantHref = (k: Optional) => `swarm://grants/buds?keys=${k}`;
 
 /** Whether e is Swarm refusing what Buds wasn't granted ("Buds may not receive HTTP: grant it in Plugins…"). */
 export const refusal = (e: unknown) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);

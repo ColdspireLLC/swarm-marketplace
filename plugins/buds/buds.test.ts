@@ -297,15 +297,22 @@ test("who may do what, and the webhook", async (t) => {
 	// and where its webhook would be turned on says what it needs. Granted,
 	// Swarm starts Buds again, and the webhook works (SWARM-501).
 	await t.revoke("http", "mentions");
-	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission");
+	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission. Grant it in Plugins, Buds, Permissions");
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
 	await w.click("Edit");
-	await w.see("A webhook needs Buds' Receive HTTP requests permission: grant it in Plugins, Buds, Permissions");
-	await w.see("@Helper in a thread needs Buds' Suggest mentions permission");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
+	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
-	await t.grant("http", "mentions");
-	expect((await t.run("webhook", "Helper")).stdout).toContain("webhook is off");
+	// The webhook's Grant… opens Buds' Permissions, HTTP ticked: saved, Buds starts again with it.
+	await t.grant("mentions");
+	await w.panel(b.thread, "bud");
+	await w.click("Edit");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
+	await w.click("Grant…");
+	await w.see("What Buds may do");
+	await w.click("Save");
+	await t.until(async () => ((await t.run("webhook", "Helper")).stdout.includes("webhook is off") ? true : null), { what: "HTTP granted" });
 	const url = (await t.run("webhook", "Helper", "--on")).stdout.trim();
 	const path = url.slice(url.indexOf("/hook"));
 	expect((await t.http("POST", path.replace(/key=\w+/, "key=wrong"), { body: "nope" })).status).toBe(404);
