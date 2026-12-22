@@ -62,13 +62,16 @@ fn tree(svg: &[u8]) -> Option<usvg::Tree> {
 #[derive(Clone, Copy)]
 enum Finish {
     Plush,
+    Matte,
+    Glossy,
+    Jelly,
     Knit,
     Felt,
     Metallic,
     Translucent,
 }
 
-// Only the root of an accessory SVG has a finish. Keep face and eye
+// Only the root of a material SVG has a finish. Keep face and eye
 // overlays untouched, including when composing a small thread portrait.
 fn finish(svg: &[u8]) -> Option<Finish> {
     let root = std::str::from_utf8(svg.split(|&x| x == b'>').next()?).ok()?;
@@ -77,6 +80,9 @@ fn finish(svg: &[u8]) -> Option<Finish> {
         "Felt" => Some(Finish::Felt),
         "Metallic" => Some(Finish::Metallic),
         "Translucent" => Some(Finish::Translucent),
+        "Matte" => Some(Finish::Matte),
+        "Jelly" => Some(Finish::Jelly),
+        "Glossy" => Some(Finish::Glossy),
         "Plush" => Some(Finish::Plush),
         _ => None,
     }
@@ -102,10 +108,11 @@ fn shaded(
 }
 fn layered(input: &[u8], n: usize, png: &mut Vec<u8>) -> Option<()> {
     let mut layers = input.split(|&b| b == 0).filter(|l| !l.is_empty());
-    let body = tree(layers.next()?)?;
+    let first = layers.next()?;
+    let body = tree(first)?;
     let scale = n as f32 / 310.;
     let at = tiny_skia::Transform::from_scale(scale, scale);
-    let mut pix = shaded(&body, at, n, Finish::Plush)?;
+    let mut pix = shaded(&body, at, n, finish(first).unwrap_or(Finish::Plush))?;
     for layer in layers {
         let svg = tree(layer)?;
         if let Some(f) = finish(layer) {
@@ -221,6 +228,19 @@ fn shade(data: &mut [u8], n: usize, finish: Finish) {
         // Pattern coordinates belong to the cloth. No clock or frame-dependent
         // noise, even on animated cuffs and wings.
         let (light, fleck) = match finish {
+            Finish::Matte => (light * 0.35, fleck * 0.18),
+            Finish::Glossy | Finish::Jelly => {
+                let sheen = (1. - 3.2 * ((nx - 0.44).powi(2) + (ny - 0.76).powi(2)))
+                    .max(0.)
+                    .powi(3);
+                let rim = if matches!(finish, Finish::Jelly) {
+                    pixel[3] = (alpha * (0.8 + 0.2 * edge)) as u8;
+                    edge * 0.42
+                } else {
+                    0.
+                };
+                (light + sheen * 0.58 + rim, fleck * 0.09)
+            }
             Finish::Plush => (light, fleck),
             Finish::Felt => (light * 0.64, fleck * 0.46),
             Finish::Knit => {

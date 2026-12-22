@@ -40,6 +40,7 @@ const SPEEDS: [number, string][] = [
 ];
 import {
 	standingMark,
+	tabStyle,
 	Face,
 	accentAction,
 	age,
@@ -689,8 +690,7 @@ function tabs(b: Bot, compact: boolean): Child {
 		<ui.segmented
 			key={compact ? "segmented" : "tabs"}
 			label={`${b.name}'s page`}
-			kind={compact ? undefined : "tabs"}
-			grow={compact ? 1 : undefined}
+			{...tabStyle(compact)}
 			value={view.tab}
 			options={list.map((t) => counted(t, t, t === "Crew" ? n : 0))}
 			onChange={(t) => (view.tab = t as Tab)}

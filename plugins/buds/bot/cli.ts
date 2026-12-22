@@ -37,6 +37,7 @@ import { answer, ask, inbox, openQuestions } from "./inbox";
 import { addWake, DAYS, removeWake, when, wakesOf } from "./schedules";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
+import { lookCode } from "../validation";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -94,7 +95,7 @@ function json(b: Bot, full: boolean) {
 	};
 	if (full) return base;
 	const { rules, crewRules, notes, ...short } = base;
-	void rules, void crewRules, void notes;
+	(void rules, void crewRules, void notes);
 	return short;
 }
 
@@ -153,7 +154,7 @@ function driveCommand(file: DriveFile) {
 				const bytes = await io.readFile(options.file);
 				if (!bytes) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
 				text = new TextDecoder().decode(bytes);
-			} else if (typeof options.append === "string") (text = options.append), (mode = "append");
+			} else if (typeof options.append === "string") ((text = options.append), (mode = "append"));
 			else if (typeof options.set === "string") text = options.set;
 			const nb = text === undefined ? b : await writeDrive(b, file, text, mode, who(io)).catch(fail);
 			if (options.json) return { stdout: JSON.stringify({ bud: nb.id, file: FILE_NAMES[file], text: nb[file] }) + "\n" };
@@ -231,7 +232,10 @@ export function registerCli() {
 					"Make a Bud: its thread starts at once, told what it owns. From a thread, it's that thread's project's and may do no more than its agent",
 				options: {
 					name: { type: "string", description: "What it's called, 28 characters at most (the persona's name when left out)" },
-					project: { type: "string", description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)" },
+					project: {
+						type: "string",
+						description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)",
+					},
 					persona: { type: "string", description: "Start from one: swarm buds personas lists them" },
 					owns: {
 						type: "string",
@@ -422,17 +426,32 @@ export function registerCli() {
 					};
 				},
 			}),
+			look: cliCommand({
+				summary: "Print the appearance code of a Bud, without its settings or history",
+				positionals: [BUD],
+				options: J,
+				run: async ({ positionals, options }, io) => {
+					const b = await which(positionals.bud, io);
+					const p = profileOf(b);
+					if (!p) throw new PluginCliError("This Bud has no profile.");
+					const code = lookCode(p);
+					return { stdout: (options.json ? JSON.stringify({ code }) : code) + "\n" };
+				},
+			}),
 			profile: cliCommand({
-				summary: "Change a Bud's name or role (the user's alone); its look is changed in its studio, on its page",
+				summary: "Change a Bud's name, role or appearance (the user's alone)",
 				positionals: [BUD],
 				options: {
 					name: { type: "string", description: "A new name" },
+					look: { type: "string", description: "An appearance code from Copy look or buds look" },
 					role: { type: "string", description: "What it does, in a few words ('' for none)" },
 					...J,
 				},
 				run: async ({ positionals, options }, io) => {
 					const b = await which(positionals.bud, io);
-					const nb = await setProfile(b, { name: s(options, "name"), role: s(options, "role") }, who(io)).catch(fail);
+					const nb = await setProfile(b, { look: s(options, "look"), name: s(options, "name"), role: s(options, "role") }, who(io)).catch(
+						fail,
+					);
 					return {
 						stdout: options.json ? JSON.stringify(json(nb, false), null, 2) + "\n" : `${nb.name}${nb.role ? `, ${nb.role}` : ""}.\n`,
 					};
