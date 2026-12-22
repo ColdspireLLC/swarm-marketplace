@@ -1656,6 +1656,9 @@ test("the board opens an issue, and a status change is pushed", async (t) => {
 	expect(items.get("i3")!.body!.title).toBe("Keep the redirect's query");
 	// That Escape was the field's: the page stays; the next goes back.
 	expect((await w.texts()).some((x) => x.includes("Sub-issue of"))).toBe(true);
+	// The pointer off the title it clicked: rested there a while, as on a
+	// slow machine, its tooltip shows, and Escape closes that first.
+	await w.scroll("Description", 0);
 	await w.key("Escape");
 	await w.gone("Sub-issue of");
 	await w.see("Activity");

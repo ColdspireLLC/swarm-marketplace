@@ -1,4 +1,4 @@
-Grow on X with your agents, without X's paid API. Agents and Buds find conversations worth joining, write posts, replies, quotes and threads for each of your accounts, and track how your posts and followers do. You post every one yourself, with a click: Post opens X with the draft written, replying to what it answers, and its picture on your clipboard to paste.
+Grow on X with your agents, without X's paid API. Agents and Buds find conversations worth joining, write posts, replies, quotes and threads for each of your accounts, and track how your posts and followers do. You post every one yourself, with a click: Post opens X with the draft written, replying to what it answers, and its picture on your clipboard to paste. Videos and further pictures are there to save or copy, and add on X yourself.
 
 X reads X through Grok's X search, on your own Grok plan: Grok Build (grok) must be installed and signed in on this computer. Twice a day, or when you ask, a sweep reads each of your accounts (its followers, its latest posts and their counts, who mentioned it) and each search you watch, and Grok judges what it finds against your Playbook: a question you can answer, someone looking for what you make, a big conversation in your space. Grok's plan has limits it doesn't publish, so sweeps keep to a few dozen searches a day.
 
@@ -6,4 +6,4 @@ Home shows what needs you (drafts due, the best new conversations), the week's f
 
 Agents get swarm x: playbook, search, sweep, opportunities, draft, thread, drafts, edit, stats and watches, and a skill that says how to help you grow, never posting themselves. A draft shows in their reply as a card with Post on it. A Playbook change from an agent asks you in its thread first, unless you let agents change it.
 
-It runs grok, and starts threads for the replies and tasks you hand it. It keeps your accounts, drafts and their pictures, what sweeps found and your Playbook in its own storage.
+It runs grok, and starts threads for the replies and tasks you hand it. It keeps your accounts, drafts with their pictures and videos, what sweeps found and your Playbook in its own storage.

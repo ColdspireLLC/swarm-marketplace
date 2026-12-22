@@ -17,7 +17,10 @@ compose page (its web intent).
 - **Posting** (`post.ts`): Post opens `x.com/intent/post` with the
   part's text, `in_reply_to` the post it answers (or the part before),
   `url` the post it quotes; its first picture goes to the clipboard
-  (`ui.copyImage`). Nothing posts by itself.
+  (`ui.copyImage`), and the rest, videos too, are listed to copy or save
+  while it's being posted, as the page takes no files (`media.tsx`).
+  Files are read as a draft is shown, not at the click: Swarm copies and
+  saves only in the click itself. Nothing posts by itself.
 - **Its page** (`page.tsx` and a file a view): Home, Drafts (a draft
   opened beside the list), Opportunities, Calendar, Performance, Crew,
   Playbook; each account and each watch. On a phone the views are in

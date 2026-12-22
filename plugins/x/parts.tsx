@@ -3,6 +3,7 @@
 import { ui, type Child } from "swarm";
 import * as db from "./db";
 import { ago, commas, compact, when } from "./fmt";
+import { readAgain } from "./media";
 import { postUrl } from "./post";
 import { pictureOf } from "./pictures";
 import { data, PAGE, tintOf } from "./store";
@@ -72,4 +73,8 @@ export const byLine = (d: db.Draft) => (d.byName ? (d.byName === "you" ? "by you
 
 /** A draft's path, opened beside the drafts. */
 export const draftPath = (id: string) => `drafts/r/${id}`;
-export const openDraft = (id: string) => ui.navTo(PAGE, draftPath(id), phone.on ? { title: "Draft" } : undefined);
+export function openDraft(id: string) {
+	const d = data.drafts.find((x) => x.id === id) ?? data.posted.find((x) => x.id === id);
+	if (d) readAgain(d);
+	ui.navTo(PAGE, draftPath(id), phone.on ? { title: "Draft" } : undefined);
+}
