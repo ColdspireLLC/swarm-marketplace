@@ -4,7 +4,8 @@
 // with its counts. What's read is kept for the last 100 shown.
 import { ui, type Child } from "swarm";
 import * as db from "./db";
-import { draftBadge, mark, post as postView } from "./parts";
+import { carries, ready, toAdd } from "./media";
+import { draftBadge, mark, openDraft, post as postView } from "./parts";
 import { canPost, intentUrl, opened } from "./post";
 import { data, PAGE } from "./store";
 import { faint, line } from "./view";
@@ -59,7 +60,8 @@ function draftCard(id: string): Child {
 	const s = live ? { draft: live, reading: false } : read(`d:${id}`, async () => ({ draft: await db.draftById(id) }));
 	const d = s.draft;
 	if (!d) return shell("Draft", undefined, [<ui.text key="t" style={{ ...faint, color: s.reading ? "text3" : "red" }}>{s.reading ? "Reading the draft…" : `There's no draft ${id}.`}</ui.text>]);
-	const open = () => ui.navTo(PAGE, `drafts/r/${d.id}`);
+	if (canPost(d)) ready(d);
+	const open = () => openDraft(d.id);
 	return shell(`Draft: ${d.title}`, open, [
 		<ui.box key="h" style={{ flexDirection: "row", gap: 8, alignItems: "center", minWidth: 0 }}>
 			<ui.icon icon="x:logo" style={{ width: 13, height: 13, color: "text", flexShrink: 0 }} />
@@ -70,7 +72,7 @@ function draftCard(id: string): Child {
 		<ui.box key="b" style={{ flexDirection: "row", gap: 10 }}>
 			{mark(d.account, 22)}
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 4 }}>
-				<ui.text style={{ ...faint }}>{`@${d.account}${d.parts.length > 1 ? ` · ${d.parts.length} posts` : ""}${d.parts.some((p) => p.media.length) ? " · with pictures" : ""}`}</ui.text>
+				<ui.text style={{ ...faint }}>{`@${d.account}${d.parts.length > 1 ? ` · ${d.parts.length} posts` : ""}${carries(d) ? ` · ${carries(d)}` : ""}`}</ui.text>
 				<ui.text maxLines={6} style={{ whiteSpace: "pre-wrap" }}>{d.parts[0]?.text ?? ""}</ui.text>
 			</ui.box>
 		</ui.box>,
@@ -79,7 +81,7 @@ function draftCard(id: string): Child {
 				<ui.button kind="primary" size="sm" icon="share" href={intentUrl(d)} onClick={() => void opened(d)}>{d.parts.length > 1 ? "Post thread" : "Post"}</ui.button>
 				<ui.button kind="secondary" size="sm" onClick={open}>Edit</ui.button>
 			</ui.box>
-		) : null,
+		) : d.status === "posting" ? toAdd(d) : null,
 	]);
 }
 

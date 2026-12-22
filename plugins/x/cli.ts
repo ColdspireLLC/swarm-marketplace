@@ -61,9 +61,17 @@ async function byOf(io: CommandIO): Promise<{ byThread: string; byName: string }
 const MIMES: { [ext: string]: string } = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime" };
 const MAX_PICTURE = 5 * 1024 * 1024;
 const MAX_VIDEO = 32 * 1024 * 1024;
+/** What a post on X takes: pictures and videos together. */
+const MAX_FILES = 4;
 
-/** A picture or video the command line names, read where it ran. */
-async function media(io: CommandIO, path: string): Promise<{ name: string; mime: string; data: Uint8Array }> {
+function checkFiles(n: number) {
+	if (n > MAX_FILES) throw new PluginCliError(`A post on X takes ${MAX_FILES} pictures and videos; this would have ${n}.`, { code: "too_many" });
+}
+
+const listOf = (v: unknown) => (v as string[] | undefined) ?? [];
+
+/** A picture or video the command line names: checked now, read where it ran as it's kept. */
+async function media(io: CommandIO, path: string): Promise<db.NewMedia> {
 	const name = path.split(/[\\/]/).pop()!;
 	const mime = MIMES[name.split(".").pop()!.toLowerCase()];
 	if (!mime) throw new PluginCliError(`${name} isn't a picture or video X takes.`, { code: "bad_media", hint: "PNG, JPEG, GIF, WebP, MP4 or MOV." });
@@ -71,19 +79,26 @@ async function media(io: CommandIO, path: string): Promise<{ name: string; mime:
 	if (!st) throw new PluginCliError(`There's no file at ${path}.`, { code: "no_file" });
 	const max = mime.startsWith("video/") ? MAX_VIDEO : MAX_PICTURE;
 	if (st.size > max) throw new PluginCliError(`${name} is ${compact(st.size)}B; X's page keeps ${mime.startsWith("video/") ? "videos to 32 MB" : "pictures to 5 MB"}.`, { code: "too_big" });
-	const data = await io.readFile(path);
-	if (!data) throw new PluginCliError(`Couldn't read ${path}.`, { code: "no_file" });
-	return { name, mime, data };
+	return {
+		name,
+		mime,
+		read: async () => {
+			const data = await io.readFile(path);
+			if (!data) throw new PluginCliError(`Couldn't read ${path}.`, { code: "no_file" });
+			return data;
+		},
+	};
 }
 
-/** A thread's text as its posts: split at lines of ---, else at blank lines; pictures written ![…](path) in a post are its own. */
-async function partsOf(io: CommandIO, text: string): Promise<{ text: string; media: { name: string; mime: string; data: Uint8Array }[] }[]> {
+/** A thread's text as its posts: split at lines of ---, else at blank lines; pictures and videos written ![…](path) in a post are its own. */
+async function partsOf(io: CommandIO, text: string): Promise<{ text: string; media: db.NewMedia[] }[]> {
 	const chunks = /^\s*---\s*$/m.test(text) ? text.split(/^\s*---\s*$/m) : text.split(/\n\s*\n/);
 	const parts = [];
 	for (const raw of chunks) {
 		const pics: string[] = [];
 		const t = raw.replace(/!\[[^\]]*\]\(([^)\s]+)\)/g, (_, p) => (pics.push(p), "")).trim();
 		if (!t && !pics.length) continue;
+		checkFiles(pics.length);
 		const m = [];
 		for (const p of pics) m.push(await media(io, p));
 		parts.push({ text: t, media: m });
@@ -285,7 +300,7 @@ export function registerCli() {
 					"reply-to": { type: "string", description: "A post's ID or link: the draft replies to it" },
 					quote: { type: "string", description: "A post's ID or link: the draft quotes it" },
 					image: { type: "string", repeatable: true, description: "A picture to attach (PNG, JPEG, GIF, WebP; 5 MB): give it once for each" },
-					video: { type: "string", description: "A video to attach (MP4 or MOV; 32 MB)" },
+					video: { type: "string", repeatable: true, description: "A video to attach (MP4 or MOV; 32 MB); 4 pictures and videos at most" },
 					at: { type: "string", description: "When to post it: 15:00, tomorrow 9:00, 2026-12-22 15:00 (the user is reminded)" },
 					title: { type: "string", description: "What the drafts list calls it; its first line when left out" },
 					...json,
@@ -299,8 +314,9 @@ export function registerCli() {
 					if (input.options["reply-to"] && !replyTo) throw new PluginCliError("--reply-to is a post's ID or its link.", { code: "bad_post" });
 					if (input.options.quote && !quoteOf) throw new PluginCliError("--quote is a post's ID or its link.", { code: "bad_post" });
 					const pics = [];
-					for (const p of (input.options.image as string[] | undefined) ?? []) pics.push(await media(io, p));
-					if (input.options.video) pics.push(await media(io, String(input.options.video)));
+					const paths = [...listOf(input.options.image), ...listOf(input.options.video)];
+					checkFiles(paths.length);
+					for (const p of paths) pics.push(await media(io, p));
 					const at = await scheduleOf(input.options.at, io);
 					const opp = replyTo || quoteOf ? await db.opportunity(replyTo || quoteOf) : null;
 					const d = await db.addDraft({ account: acct, kind: replyTo ? "reply" : quoteOf ? "quote" : "post", title: input.options.title ? String(input.options.title) : replyTo || quoteOf ? `${replyTo ? "Reply to" : "Quote"} @${opp?.post.handle ?? (await db.postById(replyTo || quoteOf))?.handle ?? "a post"}` : undefined, parts: [{ text, media: pics }], replyTo, quoteOf, at, opportunity: opp ? opp.post.id : undefined, ...(await byOf(io)) });
@@ -310,7 +326,7 @@ export function registerCli() {
 				}),
 			},
 			thread: {
-				summary: "Leave a thread for the user to post: its posts from a file or the text, split at lines of --- (else at blank lines); ![…](path) in a post attaches that picture",
+				summary: "Leave a thread for the user to post: its posts from a file or the text, split at lines of --- (else at blank lines); ![…](path) in a post attaches that picture or video",
 				positionals: [{ name: "FILE", description: "A Markdown file of the thread; or give --text" }],
 				options: { text: { type: "string", stdin: true, description: "The thread's text instead of a file" }, account: { type: "string", description: "Which account, as @handle" }, at: { type: "string", description: "When to post it: 15:00, tomorrow 9:00, 2026-12-22 15:00" }, title: { type: "string", description: "What the drafts list calls it" }, ...json },
 				run: guard(async (input, io) => {
@@ -347,18 +363,31 @@ export function registerCli() {
 				options: { ...json },
 				run: guard(async (input, io) => {
 					const d = await need(String(input.positionals.DRAFT));
-					out(io, input, d, () => [...draftLines(d), "", ...d.parts.flatMap((p, i) => [`${d.parts.length > 1 ? `${i + 1}/${d.parts.length}  ` : ""}(${length(p.text)}/${LIMIT})`, p.text, ...p.media.map((m) => `[${m.mime.startsWith("video/") ? "video" : "picture"}: ${m.name}]`), ""])]);
+					out(io, input, d, () => [...draftLines(d), "", ...d.parts.flatMap((p, i) => [`${d.parts.length > 1 ? `${i + 1}/${d.parts.length}  ` : ""}(${length(p.text)}/${LIMIT})`, p.text, ...p.media.map((m) => `[${m.mime.startsWith("video/") ? "video" : "picture"}: ${m.name}, ${m.id}]`), ""])]);
 				}),
 			},
 			edit: {
-				summary: "Change a draft: a post's text, its time, or its title",
+				summary: "Change a draft: a post's text, pictures and videos, its time, or its title",
 				positionals: [{ name: "DRAFT", required: true }, { name: "TEXT", variadic: true, description: "The new text of the post --part says (the first when left out)" }],
-				options: { part: { type: "number", description: "Which post of a thread, from 1" }, at: { type: "string", description: "A new time; none to unschedule it" }, title: { type: "string" }, image: { type: "string", repeatable: true, description: "Add a picture to the post --part says" } },
+				options: { part: { type: "number", description: "Which post of a thread, from 1" }, at: { type: "string", description: "A new time; none to unschedule it" }, title: { type: "string" }, image: { type: "string", repeatable: true, description: "Add a picture to the post --part says" }, video: { type: "string", repeatable: true, description: "Add a video to the post --part says" }, "remove-media": { type: "string", repeatable: true, description: "Take a picture or video off the post --part says, by its name or ID (swarm x show); with --image or --video, replaces it" } },
 				run: guard(async (input, io) => {
 					let d = await need(String(input.positionals.DRAFT));
 					if (d.status === "posted" || d.status === "discarded") throw new PluginCliError(`${d.id} is ${d.status}.`, { code: "closed" });
 					const part = Math.max(1, Number(input.options.part ?? 1)) - 1;
 					if (part >= d.parts.length) throw new PluginCliError(`${d.id} has ${d.parts.length} posts.`, { code: "bad_part" });
+					// Its files are checked before anything changes.
+					const has = d.parts[part]!.media;
+					const off = new Set(
+						listOf(input.options["remove-media"]).map((want) => {
+							const hits = has.filter((m) => m.id === want || m.name === want);
+							if (hits.length === 1) return hits[0]!.id;
+							throw new PluginCliError(hits.length ? `${hits.length} files there are named ${want}: say which by its ID.` : `That post has no ${want}.`, { code: hits.length ? "ambiguous" : "no_media", hint: `swarm x show ${d.id} lists them.` });
+						}),
+					);
+					const paths = [...listOf(input.options.image), ...listOf(input.options.video)];
+					if (paths.length) checkFiles(has.length - off.size + paths.length);
+					const files: db.NewMedia[] = [];
+					for (const p of paths) files.push(await media(io, p));
 					const text = ([] as string[]).concat((input.positionals.TEXT as string[] | undefined) ?? []).join(" ").trim();
 					if (text) {
 						checkLength([{ text }]);
@@ -369,7 +398,8 @@ export function registerCli() {
 						const at = String(input.options.at) === "none" ? "" : await scheduleOf(input.options.at, io);
 						d = await db.updateDraft(d.id, { at, status: d.status === "posting" ? "posting" : at ? "scheduled" : "draft" });
 					}
-					for (const p of (input.options.image as string[] | undefined) ?? []) d = await db.addMedia(d, part, await media(io, p));
+					for (const f of files) d = await db.addMedia(d, part, f);
+					for (const id of off) d = await db.removeMedia(d, id);
 					await reload();
 					syncNav();
 					io.print(`Changed ${d.id}.\n${card(d)}`);

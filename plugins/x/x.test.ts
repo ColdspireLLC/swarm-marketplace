@@ -167,3 +167,54 @@ test("a draft's card in a thread, on a phone and a desktop", async (t) => {
 	await w.see("Edit");
 	await w.screenshot("x-card-desktop", { delay: 300 });
 });
+
+// Pictures and videos on a draft: attached, replaced and refused past
+// what a post takes; then Post's click puts the picture on the clipboard
+// (Swarm copies only in the click itself) and lists the video to save.
+test("a draft's pictures and videos, from an agent to X", async (t) => {
+	await grok(t);
+	await t.run("accounts", "add", "swarmdotdev");
+	const pic = `${t.plugin.dir}/preview.png`;
+	const clip = `${t.plugin.dir}/fake.mp4`;
+	const show = async (id: string) => JSON.parse((await t.run("show", id, "--json")).stdout);
+	const names = async (id: string) => (await show(id)).parts.map((p: any) => p.media.map((m: any) => m.name));
+
+	const five = await t.run("draft", "Too many", "--image", pic, "--image", pic, "--image", pic, "--video", clip, "--video", clip);
+	expect(five.code).not.toBe(0);
+	expect(five.stderr).toContain("takes 4 pictures and videos; this would have 5");
+	const thread = await t.run("thread", "--text", `One ![](${clip})\n---\nTwo ![](${pic})`);
+	expect(await names(/d_[a-z0-9]+/.exec(thread.stdout)![0])).toEqual([["fake.mp4"], ["preview.png"]]);
+
+	const made = await t.run("draft", "Every agent in one window.", "--video", clip);
+	const id = /d_[a-z0-9]+/.exec(made.stdout)![0];
+	const old = (await show(id)).parts[0].media[0].id;
+	expect((await t.run("edit", id, "--remove-media", "nothing.mp4", "--image", pic)).stderr).toContain("That post has no nothing.mp4");
+	expect(await names(id)).toEqual([["fake.mp4"]]);
+	expect((await t.run("edit", id, "--remove-media", "fake.mp4", "--video", clip, "--image", pic)).code).toBe(0);
+	const now = (await show(id)).parts[0].media;
+	expect(now.map((m: any) => m.name)).toEqual(["preview.png", "fake.mp4"]);
+	expect(now[1].id).not.toBe(old);
+
+	const card = made.stdout.split("\n").find((l) => l.startsWith("::x{"))!;
+	const th = await t.thread(`say A draft for you:\n\n${card}`);
+	await th.idle();
+	const w = await t.window();
+	await w.show(th);
+	await w.see("@swarmdotdev · picture and video");
+	await w.click("Edit");
+	await w.see("Its first picture goes to your clipboard");
+	await t.idle();
+	await w.screenshot("x-draft-media", { delay: 500 });
+	await w.setClipboard("before");
+	await w.click("Post");
+	await w.see("Its first picture is on your clipboard: paste it in X. Add its other files from the draft.");
+	await w.see("Files to add on X");
+	await t.until(async () => (await w.clipboard()) !== "before", { what: "the picture on the clipboard" });
+	await w.screenshot("x-draft-media-posting", { delay: 300 });
+	await w.resize(402, 874);
+	await w.dark(true);
+	await w.screenshot("x-draft-media-phone-dark", { delay: 300 });
+	await w.show(th);
+	await w.see("Files to add on X");
+	await w.screenshot("x-card-posting-phone-dark", { delay: 300 });
+});

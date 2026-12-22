@@ -5,10 +5,11 @@
 // before, once its link is pasted back or a sweep finds it.
 import { call, threads, ui } from "swarm";
 import * as db from "./db";
+import { copyFirst } from "./media";
 import { playbook, playbookText } from "./playbook";
 import { data, reload, syncNav } from "./store";
 import { markPosted } from "./sweep";
-import { idOf, nextPart } from "./intent";
+import { idOf } from "./intent";
 
 export const LIMIT = 280;
 
@@ -19,20 +20,15 @@ export const canPost = (d: db.Draft) => d.status !== "posted" && d.status !== "d
 
 /**
  * What Post does as X opens: the part's first picture to the clipboard,
- * and the draft marked as being posted. Runs in the click, as the
- * clipboard asks.
+ * and the draft marked as being posted. The copy comes first, before
+ * anything is awaited: Swarm copies only in the click.
  */
 export async function opened(d: db.Draft) {
-	const part = d.parts[nextPart(d)];
-	const pic = part?.media.find((m) => m.mime.startsWith("image/"));
-	if (pic) {
-		const m = await db.mediaBytes(pic.id);
-		if (m) ui.copyImage(m.data);
-	}
+	const files = copyFirst(d);
+	if (files) ui.toast(files);
 	if (d.status !== "posting") await db.updateDraft(d.id, { status: "posting" });
 	await reload();
 	syncNav();
-	if (pic) ui.toast(part!.media.length > 1 ? `The first picture is on your clipboard: paste it in X. Save the other ${part!.media.length - 1} from the draft.` : "Its picture is on your clipboard: paste it in X.");
 }
 
 /** The link the user pasted back, of the part they just posted. */
