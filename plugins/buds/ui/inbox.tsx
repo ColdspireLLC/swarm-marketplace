@@ -76,7 +76,7 @@ function row(r: Row, compact: boolean, selected: boolean): Child {
 			checked={selected}
 			onClick={() => {
 				if (r.item && !r.item.read && r.item.kind !== "question") markRead([r.item.id]);
-				if (compact) go(pathFor("inbox", r.id, true), kind);
+				if (compact) go(pathFor("inbox", r.id), kind);
 				else view.selected = r.id;
 			}}
 			style={{

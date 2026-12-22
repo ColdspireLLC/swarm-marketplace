@@ -280,7 +280,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 		<ui.pressable
 			key={String(p.id)}
 			label={`${p.name}: ${s.text}`}
-			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name, true))}
+			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name))}
 			style={{
 				flexDirection: "row",
 				alignItems: "center",

@@ -22,13 +22,15 @@ export const go = (path: string, title?: string, replace = false) => ui.navTo(NA
  * A page's path, the sidebar's row's own, which it highlights: a phone's
  * sidebar is its drawer's.
  */
-export function pathFor(view: string, id: string | undefined, compact: boolean): string {
-	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
-	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
+export function pathFor(view: string, id: string | undefined): string {
+	// A Bud's row opens its thread (navItems): its page is under the row,
+	// which stays lit. On a phone too, now its drawer is the sidebar:
+	// bud/ID there is the row's, its thread, and Drive went nowhere.
+	if (view === "bud" && id) return `bud/${id}/drive`;
 	return id ? `${view}/${id}` : view;
 }
 /** Opens a Bud's page. */
-export const goBud = (id: string, name: string, compact: boolean, replace = false) => go(pathFor("bud", id, compact), name, replace);
+export const goBud = (id: string, name: string, replace = false) => go(pathFor("bud", id), name, replace);
 export const sid = (p: Profile) => String(p.id);
 export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 

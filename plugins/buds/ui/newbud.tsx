@@ -303,7 +303,7 @@ function create(f: Form, thread: string, compact: boolean) {
 				USER,
 			);
 		draft.key = "";
-		goBud(b.id, b.name, compact, true);
+		goBud(b.id, b.name, true);
 		ui.toast(`${b.name} is starting`);
 	});
 }

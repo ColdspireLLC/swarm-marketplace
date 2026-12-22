@@ -33,7 +33,7 @@ export function schedulesPage(compact: boolean): Child {
 								gap="s3"
 								style={{ padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : undefined }}
 							>
-								<ui.pressable label={`${b.name}'s page`} onClick={() => goBud(b.id, b.name, compact)} style={{ flexShrink: 0 }}>
+								<ui.pressable label={`${b.name}'s page`} onClick={() => goBud(b.id, b.name)} style={{ flexShrink: 0 }}>
 									<Face p={p} size={36} mood="resting" still />
 								</ui.pressable>
 								<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
