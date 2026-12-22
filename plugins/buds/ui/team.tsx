@@ -23,6 +23,7 @@ import {
 	age,
 	card,
 	crewAtWork,
+	threadsWorking,
 	wakeWords,
 	type Mood,
 } from "./parts";
@@ -53,7 +54,7 @@ function summaryLine(list: ReturnType<typeof roster>): string {
 	const parts = [];
 	if (working) parts.push(`${count(working)} ${working === 1 ? "is" : "are"} on it`);
 	if (resting) parts.push(`${count(resting).toLowerCase()} ${resting === 1 ? "is" : "are"} resting`);
-	if (crew) parts.push(`${crew} crew ${crew === 1 ? "thread" : "threads"} at work`);
+	if (crew) parts.push(threadsWorking(crew));
 	return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 

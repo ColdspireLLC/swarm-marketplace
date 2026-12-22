@@ -105,6 +105,8 @@ export const poseOf = (m: Mood) => (m === "needs" ? 6 : m === "working" ? 5 : m 
 
 export const crewAtWork = (b: Bot) =>
 	(crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+/** How many of a Bud's crew threads are working, in the one way every count says it: "1 thread working", "2 threads working". */
+export const threadsWorking = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
 
 export function age(t: number) {
@@ -136,7 +138,7 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	if (o === null) return { text: "Its thread is gone", tone: "red" };
 	const working = crewAtWork(b);
 	if (working.length)
-		return { text: working.length === 1 ? working[0]!.title : `${working.length} crew at work · ${working[0]!.title}`, tone: "accent" };
+		return { text: working.length === 1 ? working[0]!.title : `${threadsWorking(working.length)} · ${working[0]!.title}`, tone: "accent" };
 	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
 	const state = stateOf(b);
 	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
