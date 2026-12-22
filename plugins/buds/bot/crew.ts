@@ -175,7 +175,8 @@ export function forget(b: Bot) {
 }
 
 /**
- * A thread of a bot's as Swarm tells it live: its status, kept at once. The read that follows a moment
+ * A thread of a bot's as Swarm tells it live: its status and whether it
+ * waits on what it started, kept at once. The read that follows a moment
  * later has the rest; without this, a turn's first steps (heard as they
  * come) would land while its thread still read as at rest, and its
  * character show idle or done for a moment as the turn began.
@@ -185,8 +186,8 @@ function heard(thread: string, live: { status: string; waits?: boolean }) {
 	if (!id) return;
 	told.set(thread, ++tells);
 	const fresh = (m: Member): Member | undefined => {
-		const waiting = live.status === "waiting" ? m.waiting : "";
 		const waits = live.waits || undefined;
+		const waiting = live.status === "waiting" ? m.waiting : "";
 		if (m.status === live.status && m.waits === waits && m.waiting === waiting) return undefined;
 		return { ...m, status: live.status, waits, waiting };
 	};

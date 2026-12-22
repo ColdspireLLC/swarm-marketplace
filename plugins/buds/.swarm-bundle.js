@@ -353,8 +353,8 @@ function heard(thread, live) {
   if (!id) return;
   told.set(thread, ++tells);
   const fresh2 = (m2) => {
-    const waiting2 = live.status === "waiting" ? m2.waiting : "";
     const waits = live.waits || void 0;
+    const waiting2 = live.status === "waiting" ? m2.waiting : "";
     if (m2.status === live.status && m2.waits === waits && m2.waiting === waiting2) return void 0;
     return { ...m2, status: live.status, waits, waiting: waiting2 };
   };
