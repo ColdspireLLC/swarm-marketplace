@@ -17,7 +17,7 @@ import {
 	writeDrive,
 	FILE_NAMES,
 } from "../bot/bots";
-import { crew, standing, requestOpen, type Member } from "../bot/crew";
+import { crew, standing, requestOpen, worksAs, type Member } from "../bot/crew";
 import { hookUrl } from "../bot/cli";
 import { configured, flux } from "../bot/connectors";
 import { granted, needs } from "../bot/grants";
@@ -285,6 +285,7 @@ function aside(b: Bot, compact: boolean): Child {
 	const list = crew.get(b.id) ?? [];
 	const weekAgo = Date.now() - 7 * 864e5;
 	const asked = inbox.items.filter((i) => i.bud === b.id && i.kind === "question" && i.at > weekAgo).length;
+	const w = worksAs(b);
 	return (
 		<ui.column gap="s5" style={compact ? undefined : { width: 300, flexShrink: 0 }}>
 			<ui.column gap="s2">
@@ -308,12 +309,14 @@ function aside(b: Bot, compact: boolean): Child {
 				</ui.text>
 				{wayRow(
 					"sparkle",
-					[session.providers.find((p) => p.id === b.provider)?.name || "Default agent", b.model].filter(Boolean).join(" · "),
-					"Set as it started",
+					[(w.provider && session.providers.find((p) => p.id === w.provider)?.name) || w.provider || "Default agent", w.model]
+						.filter(Boolean)
+						.join(" · "),
+					"Its thread's agent: switch it there",
 				)}
 				{wayRow(
 					"shield",
-					APPROVAL_NAMES[b.approval || "ask"] ?? "Ask before acting",
+					APPROVAL_NAMES[w.approval || "ask"] ?? "Ask before acting",
 					"What it may do without asking; its crew get no more",
 				)}
 			</ui.column>

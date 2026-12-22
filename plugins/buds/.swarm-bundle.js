@@ -264,6 +264,9 @@ var slim = (t) => ({
   waiting: t.waiting ?? "",
   // Swarm 0.12's (SWARM-506), which older types don't name yet.
   waits: t.waits || void 0,
+  provider: t.provider || void 0,
+  model: t.model || void 0,
+  approval: t.approval || void 0,
   error: t.error || void 0,
   archived: !!t.archived,
   branch: t.branch || void 0,
@@ -403,6 +406,10 @@ function follow() {
       case "thread.request":
       case "thread.requestRead":
       case "thread.branch":
+      // What it works as, switched in its thread (worksAs).
+      case "thread.ran":
+      case "thread.model":
+      case "thread.approval":
         touched(e.thread);
     }
   });
@@ -422,6 +429,11 @@ function standing(m) {
 }
 var atWork = (m) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
 var watching = (b) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
+function worksAs(b) {
+  const o = own.get(b.id);
+  if (!o) return { provider: b.provider, model: b.model, effort: b.effort, approval: b.approval };
+  return { provider: o.provider, model: o.model, effort: o.provider === b.provider ? b.effort : void 0, approval: o.approval };
+}
 var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
 var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
 
@@ -7322,6 +7334,8 @@ function json(b, full) {
   const o = own.get(b.id);
   const base2 = {
     ...rest,
+    // What it works as now: its thread's, switched there or not.
+    ...worksAs(b),
     webhook: !!hookKey,
     created: iso(b.created),
     updated: iso(b.updated),
@@ -7342,19 +7356,20 @@ function memberLine(m) {
 }
 function detail(b) {
   const o = own.get(b.id);
+  const w = worksAs(b);
   const list2 = crew.get(b.id) ?? [];
   const open = list2.filter((m) => !m.archived);
   const lines = [
     `${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
     `Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
     `Doing:    ${STATE_NAMES[stateOf(b)]}`,
-    `Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`
+    `Agent:    ${[w.provider || "the default agent", w.model, w.effort, w.approval && `approval ${w.approval}`].filter(Boolean).join(", ")}`
   ];
   if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
   lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
   for (const m of list2) lines.push("  " + memberLine(m));
   const ws = wakesOf(b.id);
-  if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
+  if (ws.length) lines.push("Schedule:", ...ws.map((w2) => `  ${w2.id}  ${when(w2)}${w2.paused ? " (paused)" : ""}: ${w2.task.split("\n")[0]}`));
   const qs = openQuestions(b.id);
   if (qs.length) lines.push("Asked the user:", ...qs.map((q) => `  ${q.title}`));
   if (hook.missing)
@@ -8672,6 +8687,7 @@ function aside(b, compact) {
   const list2 = crew.get(b.id) ?? [];
   const weekAgo = Date.now() - 7 * 864e5;
   const asked = inbox.items.filter((i) => i.bud === b.id && i.kind === "question" && i.at > weekAgo).length;
+  const w = worksAs(b);
   return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s5", style: compact ? void 0 : { width: 300, flexShrink: 0 }, children: [
     /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
       /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Lately" }),
@@ -8688,12 +8704,12 @@ function aside(b, compact) {
       /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Works as" }),
       wayRow(
         "sparkle",
-        [session.providers.find((p) => p.id === b.provider)?.name || "Default agent", b.model].filter(Boolean).join(" · "),
-        "Set as it started"
+        [w.provider && session.providers.find((p) => p.id === w.provider)?.name || w.provider || "Default agent", w.model].filter(Boolean).join(" · "),
+        "Its thread's agent: switch it there"
       ),
       wayRow(
         "shield",
-        APPROVAL_NAMES[b.approval || "ask"] ?? "Ask before acting",
+        APPROVAL_NAMES[w.approval || "ask"] ?? "Ask before acting",
         "What it may do without asking; its crew get no more"
       )
     ] })
