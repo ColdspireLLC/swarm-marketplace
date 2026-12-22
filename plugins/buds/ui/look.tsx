@@ -9,10 +9,9 @@ import { lookKey, portraitPng } from "../portrait";
 import { avatar } from "../avatar";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { crewAtWork, crewOpen, Face, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
+import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
 import { crew } from "../bot/crew";
-import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
-import { nextWake } from "../bot/schedules";
+import { STATE, stateOf } from "../bot/doing";
 
 /** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
 const faces = new Map<string, { key: string; png?: Uint8Array; drawing?: boolean }>();
@@ -35,41 +34,6 @@ function faceOf(b: Bot, then: () => void): Uint8Array | undefined {
 		})
 		.catch(() => (next.drawing = false));
 	return next.png;
-}
-
-/** What a Bud's doing, as its thread's header says it, and its dot's tone. */
-export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
-	// In its state's words, as its face shows it (doing.ts).
-	const state = stateOf(b);
-	const open = crewOpen(b).length;
-	const left = crewAtWork(b).length;
-	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
-	switch (state) {
-		case STATE.waiting: {
-			const n = needsOf(b);
-			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
-		}
-		case STATE.error:
-			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
-		case STATE.done:
-			return { text: "Done" + crewLeft, tone: "green" };
-		case STATE.relieved:
-			return { text: "Done, after a snag" + crewLeft, tone: "green" };
-		case STATE.excited:
-			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
-		case STATE.confused:
-			return { text: "Hit a snag", tone: "amber" };
-		case STATE.surprised:
-			return { text: "Someone wrote to it", tone: "accent" };
-		case STATE.curious:
-			return { text: "Watching its crew" + crewLeft, tone: "accent" };
-		case STATE.idle:
-		case STATE.sleeping: {
-			const wake = nextWake(b.id);
-			return { text: STATE_NAMES[state]! + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
-		}
-	}
-	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
 /** What a Bud is about, after its name: its role, and where. */
@@ -124,32 +88,16 @@ const toggle = (key: string) => {
 	opened.keys = isOpen(key) ? opened.keys.filter((k) => k !== key) : [...opened.keys.slice(-63), key];
 };
 
-const TONE_COLOR = { accent: "accent", amber: "amber", red: "red", green: "green", muted: "text3" } as const;
-
 /** Its header's title: its face, moving, its name and what it's about, and what it's doing; a phone's bar, its face with what it's doing as a dot on its corner, its name, and what it's doing under it. */
 function header(b: Bot, phone: boolean): Child {
 	const p = profileOf(b);
 	const s = lookStatus(b);
-	const face = (size: number) => (p ? <Face p={p} size={size} state={stateOf(b)} /> : <ui.box style={{ width: size, height: size, flexShrink: 0 }} />);
+	const face = (size: number, ring?: "bg") =>
+		p ? <Face p={p} b={b} size={size} ring={ring} /> : <ui.box style={{ width: size, height: size, flexShrink: 0 }} />;
 	if (phone) {
 		return (
 			<ui.row align="center" gap="s4" style={{ minWidth: 0 }}>
-				<ui.box style={{ width: 40, height: 40, flexShrink: 0, position: "relative" }}>
-					{face(40)}
-					<ui.box
-						style={{
-							position: "absolute",
-							right: -1,
-							bottom: -1,
-							width: 13,
-							height: 13,
-							borderRadius: "full",
-							backgroundColor: TONE_COLOR[s.tone],
-							borderWidth: 2.5,
-							borderColor: "bg",
-						}}
-					/>
-				</ui.box>
+				{face(40, "bg")}
 				<ui.column style={{ gap: 1, flexShrink: 1, minWidth: 0 }}>
 					<ui.text size="title" weight={600} maxLines={1}>
 						{b.name}

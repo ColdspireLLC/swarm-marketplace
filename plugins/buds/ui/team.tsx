@@ -2,7 +2,6 @@
 // each Bud as itself (its character in its mood, what it owns, what it's
 // doing and its crew at work). A phone stacks it: the questions a row to
 // swipe, the Buds a list.
-import { stateOf } from "../bot/doing";
 import { ui, type Child } from "swarm";
 import {
 	standingMark,
@@ -90,7 +89,7 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 	return (
 		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
 			<ui.row align="center" gap="s3">
-				<Face p={p} size={compact ? 36 : 40} mood="needs" still />
+				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
 				<ui.text tone="muted" size="small" style={line}>
 					{[b.role, age(q.at)].filter(Boolean).join(" · ")}
@@ -147,7 +146,7 @@ export function waitingCard(m: Member, b: Bot, p: Profile, compact: boolean, wid
 	return (
 		<ui.column key={m.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
 			<ui.row align="center" gap="s3">
-				<Face p={p} size={compact ? 36 : 40} mood="needs" still />
+				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
 				<ui.text tone="muted" size="small" style={line}>
 					{own ? "its thread" : "its crew"}
@@ -245,7 +244,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolea
 			}}
 		>
 			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} size={52} mood={mood} lightweight={lightweight} state={b ? stateOf(b) : undefined} />
+				<Face p={p} b={b} size={52} lightweight={lightweight} />
 				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
 						{p.name}
@@ -291,16 +290,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			<ui.box style={{ position: "relative" }}>
-				<Face
-					p={p}
-					size={48}
-					mood={mood}
-					lightweight={lightweight}
-					state={b ? stateOf(b) : undefined}
-					still={mood === "resting" || mood === "new"}
-				/>
-			</ui.box>
+			<Face p={p} b={b} size={48} lightweight={lightweight} still={mood === "resting" || mood === "new"} ring="bg" />
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">
 					<ui.text weight={600} style={{ fontSize: 17 }}>

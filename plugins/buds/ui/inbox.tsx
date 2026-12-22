@@ -103,7 +103,7 @@ function row(r: Row, compact: boolean, selected: boolean): Child {
 					}}
 				/>
 			) : null}
-			<Face p={r.p} size={compact ? 40 : 32} mood={r.needs ? "needs" : "resting"} still />
+			<Face p={r.p} b={r.bud} size={compact ? 40 : 32} still />
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">
 					<ui.text weight={600} style={compact ? { fontSize: 16 } : undefined}>
@@ -154,7 +154,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 	return (
 		<ui.column gap="s4" style={{ padding: compact ? 0 : 28, maxWidth: 680 }}>
 			<ui.row align="center" gap="s3">
-				<Face p={r.p} size={44} mood="resting" still />
+				<Face p={r.p} b={r.bud} size={44} still />
 				<ui.column gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15 }}>
 						{r.bud.name}
