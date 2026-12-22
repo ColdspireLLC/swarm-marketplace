@@ -1,7 +1,7 @@
 {
   "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
   "id": "buds",
-  "version": "0.18.4",
+  "version": "0.18.5",
   "files": {
     ".swarm-bundle.js": "6039542f411dd4f055cd02bf2ad2c3331ebebbc3138c06b06a7e59da018d36ed",
     "PLUGIN_OVERVIEW.md": "89ef176541d56411f7523a08c1ac828743bd5e63bfe694c9a0f058f3f05de1d7",
@@ -413,7 +413,7 @@
     "material.ts": "ef3162306618aaa9df4371399da3a0ff00567cdf8ba2d14a5c35a5eaa4186fd0",
     "material.wasm": "51b48403d4ae4ac53912c640a1677a16dfeaacec874b122a52ff5bba4ce95b22",
     "motion.ts": "63e8004f1beb23c197ca121bc45c2165282aab643daf077b1790e470cedf7c5c",
-    "plugin.json": "75c05c9be25f4cad1e08b7ad2a766c68f47a9150431aeb7b6a43a1d9519918df",
+    "plugin.json": "de1c9d0813b39ae11ba49e0466154bf5f6e213aa9d67b8d54721d4cff4425958",
     "portrait.ts": "645dbe6cb0200f3ea8ced78e4e00e4aae62f484bc61cab23e6c20bfcdf81ba8d",
     "presets.txt": "e2c9be2bdd9aaa38ed59c6d477cd8e4b756bbb9cc6deaceaf46d6ef37188c7d4",
     "renderer/Cargo.lock": "7d1ef2fba499499649cc43c269cc85c4d0122bd03e744f6ad3d1d9ce6f0b467d",
@@ -447,5 +447,5 @@
     "ui/thread.tsx": "d9e9e0cec0e8af6463e5eedb199dfd9702c69e544e10b4b94dd9b83ac26d8608",
     "validation.ts": "994ece9ef0b8febeef4597f2e0c42cc04e3f193987a1347ba6fbc77acc193b10"
   },
-  "sig": "66/ZU5ZPJV5c5/C/zItjtwB/irPppfX9vOYEIjUa73hsu4ZXt+AT8kxegbeqXvreFIyY62aMPK9kNNzmcYHjAQ=="
+  "sig": "cPLW9vXm2r4A92MiVLQYC9lnzYIAP1+MSEUnI1na331vzpjxfYfmJUHFQeMzqAjhM7LBRflrMwN6RAduqg35DQ=="
 }
