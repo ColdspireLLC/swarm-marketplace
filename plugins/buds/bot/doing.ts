@@ -8,7 +8,7 @@
 // over that: surprised, written to by other than the user; confused, a
 // step failed.
 import { on } from "swarm";
-import { atWork, crew, mergeListeners, needsYou, own, ownMovedAt } from "./crew";
+import { crew, mergeListeners, needsYou, own, ownMovedAt, watching } from "./crew";
 import { openQuestions } from "./inbox";
 import { botOfThread, bots, type Bot } from "./store";
 import { STATE, stepState } from "./steps";
@@ -133,7 +133,7 @@ export function stateOf(b: Bot | undefined): number {
 	}
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
 	if (list.some(needsYou)) return STATE.waiting;
-	if (list.some(atWork)) return STATE.curious;
+	if (watching(b)) return STATE.curious;
 	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
 		return was.state;
 	if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;

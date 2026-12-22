@@ -265,6 +265,13 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 /** Whether a member is at work: its turn under way, or waiting on what it started past its turn (SWARM-506). */
 export const atWork = (m: Member) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
 
+/**
+ * Whether a bot watches its crew: one of them at work, or its own thread
+ * waiting on what it started, as its crew's reports gather for it between
+ * the last of them done and it woken (SWARM-507). Not done until it ends.
+ */
+export const watching = (b: Bot) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
+
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
 
