@@ -259,6 +259,8 @@ var slim = (t) => ({
   title: t.title || "Untitled",
   status: t.status,
   waiting: t.waiting ?? "",
+  // Swarm 0.12's (SWARM-506), which older types don't name yet.
+  waits: t.waits || void 0,
   error: t.error || void 0,
   archived: !!t.archived,
   branch: t.branch || void 0,
@@ -377,11 +379,12 @@ function standing(m) {
       tone: "amber"
     };
   if (m.status === "error") return { label: "Failed", tone: "red" };
-  if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+  if (atWork(m)) return { label: "Working", tone: "accent" };
   if (m.requestState === "merged") return { label: "Merged", tone: "green" };
   if (m.request) return { label: "Request open", tone: "green" };
   return { label: "Idle", tone: "muted" };
 }
+var atWork = (m) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
 var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
 var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
 
@@ -1333,7 +1336,7 @@ function stateOf(b) {
   }
   const list2 = (crew.get(b.id) ?? []).filter((m2) => !m2.archived);
   if (list2.some(needsYou)) return STATE.waiting;
-  if (list2.some((m2) => m2.status === "running" || m2.status === "starting")) return STATE.curious;
+  if (list2.some(atWork)) return STATE.curious;
   if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
     return was.state;
   if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;
@@ -5514,11 +5517,11 @@ function moodOf(b) {
   const o = own.get(b.id);
   if (o === null) return "gone";
   if (o && (o.status === "running" || o.status === "starting")) return "working";
-  if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
+  if ((crew.get(b.id) ?? []).some(atWork)) return "working";
   return "resting";
 }
 var poseOf = (m) => m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0;
-var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+var crewAtWork = (b) => (crew.get(b.id) ?? []).filter(atWork);
 var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
 function age(t) {
