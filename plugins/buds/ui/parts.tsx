@@ -4,7 +4,7 @@
 // pages are drawn from.
 import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
-import { crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
+import { atWork, crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
@@ -112,7 +112,7 @@ export function moodOf(b: Bot | undefined): Mood {
 
 
 export const crewAtWork = (b: Bot) =>
-	(crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+	(crew.get(b.id) ?? []).filter(atWork);
 /** How many of a Bud's crew threads are working, in the one way every count says it: "1 thread working", "2 threads working". */
 export const threadsWorking = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);

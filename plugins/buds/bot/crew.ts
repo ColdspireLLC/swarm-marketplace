@@ -12,13 +12,8 @@ export interface Member {
 	status: string;
 	/** What it waits for the user to do: "permission", "question" or "plan"; "" for nothing. */
 	waiting: string;
-	/**
-	 * Its last turn ended without finishing it: its agent waits on what it
-	 * started, its crew at work or their reports gathering for it, or
-	 * tasks it awaits (ThreadInfo.waits). False from a host that doesn't
-	 * say, as before it did.
-	 */
-	waits: boolean;
+	/** Its turn ended, but it waits on what it started (tasks it awaits, threads that report to it): still at work (SWARM-506). */
+	waits?: boolean;
 	error?: string;
 	archived: boolean;
 	branch?: string;
@@ -65,7 +60,8 @@ const slim = (t: ThreadInfo): Member => ({
 	title: t.title || "Untitled",
 	status: t.status,
 	waiting: t.waiting ?? "",
-	waits: !!t.waits,
+	// Swarm 0.12's (SWARM-506), which older types don't name yet.
+	waits: (t as ThreadInfo & { waits?: boolean }).waits || undefined,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
@@ -94,7 +90,7 @@ async function read() {
 	const byId = new Map(list.map((t) => [t.id, t]));
 	// What live told while the listing was on its way is newer than it.
 	const newer = (m: Member, was: Member | null | undefined): Member =>
-		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting, waits: was.waits } : m;
+		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waits: was.waits, waiting: was.waiting } : m;
 	const kids = new Map<string, ThreadInfo[]>();
 	for (const t of list)
 		if (t.parent) {
@@ -190,9 +186,9 @@ function heard(thread: string, live: { status: string; waits?: boolean }) {
 	told.set(thread, ++tells);
 	const fresh = (m: Member): Member | undefined => {
 		const waiting = live.status === "waiting" ? m.waiting : "";
-		const waits = !!live.waits;
-		if (m.status === live.status && m.waiting === waiting && m.waits === waits) return undefined;
-		return { ...m, status: live.status, waiting, waits };
+		const waits = live.waits || undefined;
+		if (m.status === live.status && m.waits === waits && m.waiting === waiting) return undefined;
+		return { ...m, status: live.status, waits, waiting };
 	};
 	const mine = own.get(id);
 	if (mine?.id === thread) {
@@ -256,21 +252,21 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 			tone: "amber",
 		};
 	if (m.status === "error") return { label: "Failed", tone: "red" };
-	if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+	if (atWork(m)) return { label: "Working", tone: "accent" };
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
 	if (m.request) return { label: "Request open", tone: "green" };
 	return { label: "Idle", tone: "muted" };
 }
 
+/** Whether a member is at work: its turn under way, or waiting on what it started past its turn (SWARM-506). */
+export const atWork = (m: Member) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
+
 /**
- * Whether a bot watches its crew: one of them works, or its own thread
- * waits on what it started (its crew's reports gathering for it, between
- * the last of them done and it woken), not done until that ends.
+ * Whether a bot watches its crew: one of them at work, or its own thread
+ * waiting on what it started, as its crew's reports gather for it between
+ * the last of them done and it woken (SWARM-507). Not done until it ends.
  */
-export function watching(b: Bot): boolean {
-	if (own.get(b.id)?.waits) return true;
-	return (crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"));
-}
+export const watching = (b: Bot) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
 
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
