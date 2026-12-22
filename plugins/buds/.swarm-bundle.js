@@ -7883,7 +7883,7 @@ function syncLooks(again) {
       turn: () => null,
       report: (c) => withBud(id, (b2) => crewNote(b2, c.data)),
       note: (c) => note2(c.data),
-      composer: () => withBud(id, (b2) => chip(b2, again))
+      composer: () => withBud(id, (b2) => chip(b2))
     });
   }
   for (const t of drawn) if (!now.has(t)) ui10.look(t, null);
@@ -7951,9 +7951,9 @@ function header(b, phone) {
     ) : null
   ] });
 }
-function chip(b, again) {
-  const png = faceOf(b, again);
-  const color = profileOf(b)?.color;
+function chip(b) {
+  const p = profileOf(b);
+  const color = p?.color;
   const tint = typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : "accent";
   return /* @__PURE__ */ jsxs4(
     ui10.pressable,
@@ -7974,8 +7974,12 @@ function chip(b, again) {
         hover: { backgroundColor: "hover" }
       },
       children: [
-        png ? /* @__PURE__ */ jsx4(ui10.image, { src: png, alt: "", style: { width: 20, height: 20, flexShrink: 0 } }) : (
-          // Its initial on its colour while its picture is drawn, as Swarm's marks have it.
+        p ? (
+          // Its mark as its header and the sidebar draw it, which a new
+          // look shows at once: not a picture of its own, decoded anew.
+          avatar(p, 20, 0, false)
+        ) : (
+          // Its initial on its colour, as Swarm's marks have it, for a Bud with no character.
           /* @__PURE__ */ jsx4(ui10.box, { style: { width: 20, height: 20, flexShrink: 0, borderRadius: 3, backgroundColor: tint, alignItems: "center", justifyContent: "center" }, children: /* @__PURE__ */ jsx4(ui10.text, { weight: 700, style: { fontSize: 13, color: "#ffffff", whiteSpace: "nowrap" }, children: b.name.slice(0, 1) }) })
         ),
         /* @__PURE__ */ jsx4(ui10.text, { size: "small", weight: 500, maxLines: 1, style: { minWidth: 0 }, children: b.name })
