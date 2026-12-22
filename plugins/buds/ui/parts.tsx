@@ -15,19 +15,13 @@ export const NAV = "buds";
 export const go = (path: string, title?: string, replace = false) => ui.navTo(NAV, path, { title, replace });
 
 /**
- * A page's path for a phone or a desktop. The sidebar's rows are the
- * page's sections, which a phone opens with nothing under them, so Back
- * would leave Buds; a phone goes to the same page by another path, which
- * isn't a section, and Team stays under it. A desktop goes by the row's
- * own path, which it highlights.
+ * A page's path, the sidebar's row's own, which it highlights: a phone's
+ * sidebar is its drawer's.
  */
-export const PHONE_PATHS: { [path: string]: string } = { bud: "b", inbox: "in", schedules: "sched", memory: "mem" };
-export const VIEW_OF: { [alias: string]: string } = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
 export function pathFor(view: string, id: string | undefined, compact: boolean): string {
-	const v = compact ? (PHONE_PATHS[view] ?? view) : view;
 	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
 	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
-	return id ? `${v}/${id}` : v;
+	return id ? `${view}/${id}` : view;
 }
 /** Opens a Bud's page. */
 export const goBud = (id: string, name: string, compact: boolean, replace = false) => go(pathFor("bud", id, compact), name, replace);

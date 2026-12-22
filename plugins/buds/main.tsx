@@ -19,7 +19,7 @@ import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replie
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
-import { NAV, PHONE_PATHS, refreshDirectory, VIEW_OF } from "./ui/parts";
+import { NAV, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead } from "./ui/team";
 import { inboxHead, inboxPage } from "./ui/inbox";
@@ -100,8 +100,8 @@ function render(args: { [k: string]: string | undefined }): Child {
 	const [raw, ref = "", sub] = path.split("/");
 	// A Bud named by its mention (@pip's link, b/pip) is the Bud of that name.
 	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
-	// A phone's paths for the sidebar's sections (parts.ts, pathFor).
-	const view = VIEW_OF[raw] ?? raw;
+	// A Bud's link (a mention's, b/ID or b/NAME) is its page.
+	const view = raw === "b" ? "bud" : raw;
 	if (args.slot === "side")
 		return (
 			<ui.iconButton
@@ -113,9 +113,6 @@ function render(args: { [k: string]: string | undefined }): Child {
 		);
 	if (args.slot === "section") return null;
 	if (args.slot === "head") {
-		// On a phone, a sidebar section's own path has nothing under it (an old visit resumed, a link from elsewhere): Team, from its bar.
-		if (compact && PHONE_PATHS[raw])
-			return <ui.iconButton icon="house" label="Team" onClick={() => ui.navTo(NAV, "team", { title: "Buds", replace: true })} />;
 		if (view === "team") return teamHead(compact);
 		if (view === "inbox" && !id) return inboxHead(compact);
 		if (view === "bud") return budHead(id, compact);
