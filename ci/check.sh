@@ -57,6 +57,14 @@ here=https://github.com/ColdspireLLC/swarm-marketplace.git
 	[ "$("$JQ" -r .id "$dir/plugin.json")" = "$id" ] || { echo "$id: $dir/plugin.json has another id"; exit 1; }
 	[ "$("$JQ" -r .source.git.tagPrefix <<<"$p")" = "$id/" ] || { echo "$id: its tagPrefix isn't $id/"; exit 1; }
 	[ -n "$("$JQ" -r '.source.git.range // empty' <<<"$p")" ] || { echo "$id: give its source a range, so updates follow its tags"; exit 1; }
+	# Its card says what it asks for and adds before it's installed, from
+	# the entry: as its plugin.json does, or the card offers what the
+	# install doesn't ask for (Design's entry left webview out).
+	for k in permissions adds; do
+		want=$("$JQ" -S -c ".$k" "$dir/plugin.json")
+		have=$("$JQ" -S -c ".$k" <<<"$p")
+		[ "$want" = "$have" ] || { echo "$id: its entry's $k aren't its plugin.json's: copy them over."; echo "  plugin.json: $want"; echo "  entry:       $have"; exit 1; }
+	done
 done
 
 # Each entry offers its plugin as it is here: a merge that takes an older

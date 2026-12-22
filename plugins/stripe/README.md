@@ -37,6 +37,9 @@ shape the plugin reads whatever the account's own version is).
   archived or deleted. The row above the composer shows it, its last
   deliveries, a few triggers and the secret; a project that forwarded
   once is offered the same URL in its next thread, and its agent is told.
+  Forwarding needs HTTP (`http`), which is optional: without it, it's
+  off and says so where it would start (`fwd.routed`); the rest of Stripe
+  runs. Swarm starts Stripe again as HTTP is granted.
 - **For agents** (`cli.ts`, `triggers.ts`, `skills/stripe`): `swarm stripe`,
   test mode unless `--live`. A live change from an agent (`act`,
   `refund`, a POST or DELETE through `api`) waits for the user's Allow in
