@@ -12,6 +12,8 @@ export interface Member {
 	status: string;
 	/** What it waits for the user to do: "permission", "question" or "plan"; "" for nothing. */
 	waiting: string;
+	/** Its turn ended, but it waits on what it started (tasks it awaits, threads that report to it): still at work (SWARM-506). */
+	waits?: boolean;
 	error?: string;
 	archived: boolean;
 	branch?: string;
@@ -53,6 +55,8 @@ const slim = (t: ThreadInfo): Member => ({
 	title: t.title || "Untitled",
 	status: t.status,
 	waiting: t.waiting ?? "",
+	// Swarm 0.12's (SWARM-506), which older types don't name yet.
+	waits: (t as ThreadInfo & { waits?: boolean }).waits || undefined,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
@@ -200,11 +204,14 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 			tone: "amber",
 		};
 	if (m.status === "error") return { label: "Failed", tone: "red" };
-	if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+	if (atWork(m)) return { label: "Working", tone: "accent" };
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
 	if (m.request) return { label: "Request open", tone: "green" };
 	return { label: "Idle", tone: "muted" };
 }
+
+/** Whether a member is at work: its turn under way, or waiting on what it started past its turn (SWARM-506). */
+export const atWork = (m: Member) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
 
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
