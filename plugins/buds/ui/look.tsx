@@ -6,9 +6,7 @@ import { ui, type Child, type Remove, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
 import { answer, inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { crewAtWork, crewOpen, Face, moodOf, needsOf, projectName, run, wakeWords, type Mood } from "./parts";
-import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
-import { nextWake } from "../bot/schedules";
+import { Face, lookStatus, projectName, run } from "./parts";
 
 /** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
 const faces = new Map<string, { key: string; png?: Uint8Array; drawing?: boolean }>();
@@ -31,41 +29,6 @@ function faceOf(b: Bot, then: () => void): Uint8Array | undefined {
 		})
 		.catch(() => (next.drawing = false));
 	return next.png;
-}
-
-/** What a Bud's doing, as its thread's header says it, and its dot's tone. */
-export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
-	// In its state's words, as its face shows it (doing.ts).
-	const state = stateOf(b);
-	const open = crewOpen(b).length;
-	const left = crewAtWork(b).length;
-	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
-	switch (state) {
-		case STATE.waiting: {
-			const n = needsOf(b);
-			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
-		}
-		case STATE.error:
-			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
-		case STATE.done:
-			return { text: "Done" + crewLeft, tone: "green" };
-		case STATE.relieved:
-			return { text: "Done, after a snag" + crewLeft, tone: "green" };
-		case STATE.excited:
-			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
-		case STATE.confused:
-			return { text: "Hit a snag", tone: "amber" };
-		case STATE.surprised:
-			return { text: "Someone wrote to it", tone: "accent" };
-		case STATE.curious:
-			return { text: "Watching its crew" + crewLeft, tone: "accent" };
-		case STATE.idle:
-		case STATE.sleeping: {
-			const wake = nextWake(b.id);
-			return { text: STATE_NAMES[state]! + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
-		}
-	}
-	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
 /** What a Bud is about, after its name: its role, and where. */
@@ -101,7 +64,7 @@ export function syncLooks(again: () => void) {
 			face: ({ args }) => {
 				const now = bots.get(b.id);
 				const p = now && profileOf(now);
-				return p ? <Face p={p} size={Number(args?.size) || 30} state={stateOf(now)} /> : null;
+				return p ? <Face p={p} b={now} size={Number(args?.size) || 30} /> : null;
 			},
 		});
 	}
