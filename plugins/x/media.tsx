@@ -136,7 +136,7 @@ export function mediaTile(d: db.Draft, m: db.MediaRef): Child {
 	const bytes = bytesOf(m);
 	const shape = { width: 150, height: 92, borderRadius: "control", border: "1px solid divider" } as const;
 	return (
-		<ui.box key={m.id} style={{ gap: 4, maxWidth: "100%", flexShrink: 0, ...(video && bytes ? {} : { width: 150 }) }}>
+		<ui.box key={m.id} style={{ gap: 4, ...(video && bytes ? { width: "100%", maxWidth: 420 } : { width: 150 }) }}>
 			{video && bytes ? (
 				<ui.video src={bytes} alt={m.name} style={{ maxWidth: "100%", maxHeight: 240, borderRadius: "control", alignSelf: "flex-start" }} />
 			) : bytes ? (
@@ -147,7 +147,7 @@ export function mediaTile(d: db.Draft, m: db.MediaRef): Child {
 				</ui.pressable>
 			)}
 			<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center" }}>
-				<ui.text style={{ ...faint, ...line, flex: 1 }}>{m.name}</ui.text>
+				<ui.text style={{ ...faint, ...line, ...(video && bytes ? {} : { flex: 1 }) }}>{m.name}</ui.text>
 				<ui.iconButton icon="download" label={`Save ${m.name}`} onClick={() => save(m)} />
 				<ui.iconButton icon="trash" label={`Remove ${m.name}`} onClick={async () => {
 					await db.removeMedia(d, m.id);
