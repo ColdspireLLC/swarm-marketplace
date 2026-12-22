@@ -2,9 +2,9 @@
 	"$schema": "./plugin.schema.json",
 	"id": "simulators",
 	"name": "Simulators",
-	"version": "0.4.3",
+	"version": "0.5.1",
 	"engines": {
-		"swarm": ">=0.4.0"
+		"swarm": ">=0.11.0"
 	},
 	"description": "Your own iOS simulators and Android emulators on a page, live, with a picker, new ones and 120 Hz copies; and the agents' own, one thread's each, slim: about a third of the memory, so more of them run at once. Screenshots, touches, apps and device settings through tools.",
 	"adds": [
@@ -20,6 +20,7 @@
 	"icon": "icon.svg",
 	"main": "main.tsx",
 	"permissions": {
+		"required": ["storage"],
 		"api": [
 			"read",
 			"media"

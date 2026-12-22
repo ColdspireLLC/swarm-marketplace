@@ -321,8 +321,12 @@ export class SSH implements Driver {
 		return { code: r.code, output: out(r), timedOut: !!r.timedOut };
 	}
 
-	async app(m: Machine, action: string, target: string, o: { args: string[] }): Promise<string> {
-		if (m.kind === "mac" && action === "launch") return out(await this.ssh(m, `open -a ${sh(target)}${o.args.length ? " --args " + o.args.map(sh).join(" ") : ""}`));
+	async app(m: Machine, action: string, target: string, o: { args: string[]; env: Record<string, string>; cwd?: string }): Promise<string> {
+		if (m.kind === "mac" && action === "launch") {
+			if (o.cwd) throw new DriverError(`macOS starts an app in its own folder, not in ${o.cwd}: launch it without cwd, or run a program there with machine_run.`);
+			const env = Object.entries(o.env).map(([k, v]) => ` --env ${sh(`${k}=${v}`)}`).join("");
+			return out(await this.ssh(m, `open -a ${sh(target)}${env}${o.args.length ? " --args " + o.args.map(sh).join(" ") : ""}`));
+		}
 		if (m.kind === "mac" && action === "focus") return out(await this.ssh(m, `osascript -e ${sh(`tell application "${target}" to activate`)}`));
 		throw new DriverError(`The ssh driver can't ${action} apps on a ${m.kind} machine: use the bb driver.`);
 	}
@@ -533,11 +537,12 @@ export class ADB implements Driver {
 
 	private launched = new Set<string>();
 
-	async app(m: Machine, action: string, target: string, o: { args: string[] }): Promise<string> {
+	async app(m: Machine, action: string, target: string, o: { args: string[]; env: Record<string, string>; cwd?: string }): Promise<string> {
 		const pkg = target.trim();
 		switch (action) {
 			case "launch":
 			case "focus": {
+				if (action === "launch" && (Object.keys(o.env).length || o.cwd)) throw new DriverError("An Android app starts with no environment or folder of its own: launch it without env and cwd.");
 				await this.wake(m);
 				if (!/^[\w.]+$/.test(pkg)) throw new DriverError(`launch takes a package name, as com.example.app: not ${target}`);
 				const said = await this.shell(m, `monkey -p ${pkg} -c android.intent.category.LAUNCHER 1`, 60);
@@ -1114,13 +1119,15 @@ export class WDA implements Driver {
 		return out(r);
 	}
 
-	async app(m: Machine, action: string, target: string): Promise<string> {
+	async app(m: Machine, action: string, target: string, o: { args: string[]; env: Record<string, string>; cwd?: string }): Promise<string> {
 		if (action === "launch" || action === "focus") await this.awake(m);
 		const id = target.trim();
 		switch (action) {
 			case "launch":
 			case "focus":
-				await this.inSession(m, "POST", "/wda/apps/launch", { bundleId: id });
+				if (action === "launch" && o.cwd) throw new DriverError("An iOS app starts in its own container, with no folder to give it: launch it without cwd.");
+				// Its arguments and environment reach a process WebDriverAgent starts; one running is brought forward as it is.
+				await this.inSession(m, "POST", "/wda/apps/launch", action === "launch" ? { bundleId: id, arguments: o.args, environment: o.env } : { bundleId: id });
 				if (action === "launch") this.launched.add(id);
 				return `${action === "launch" ? "Launched" : "Brought forward"} ${id}.`;
 			case "kill":

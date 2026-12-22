@@ -9,8 +9,8 @@ import { joinedMachines } from "./where";
 import { doctor, examine } from "./doctor";
 import { doctorBody } from "./page";
 
-/** Text settings being edited, saved with Enter or Save. */
-const draft = ui.store(new Map<string, string>(), { shallow: true });
+/** Text settings being edited, saved with Enter or Save: each window's own (window), so what's typed on a desktop isn't on the phone. */
+const draft = ui.store(new Map<string, string>(), { shallow: true, window: true });
 /** The computers joined to Swarm, for the pickers: looked up as the page first shows. */
 const joined = ui.store({ at: 0, list: [] as { id: string; name: string; os?: string; connected: boolean }[] });
 

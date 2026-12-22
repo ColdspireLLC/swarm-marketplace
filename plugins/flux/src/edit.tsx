@@ -172,12 +172,11 @@ export function CommentEditor({ flux, issue, image }: { flux: Flux; issue: Issue
 	);
 }
 
-// Start agent's dialog, tracked: the pickers' choices, the agent
-// configuration they came from, and the name of one being saved (null
-// while none is), the prompt, the
-// issue it's for and was seeded from, whether it's starting; the Swarm
-// project it starts in (the Flux project's link, else one of its name,
-// else the only one), and Swarm's projects, null until read.
+// Start agent's dialog, tracked, each window's own: the pickers'
+// choices, the agent configuration they came from, and the name of one
+// being saved (null while none is), the prompt, the issue it's for and
+// was seeded from, whether it's starting; the Swarm project it starts in
+// (the Flux project's link, else one of its name, else the only one).
 const st = ui.store({
 	provider: "",
 	model: "",
@@ -195,14 +194,15 @@ const st = ui.store({
 	starting: null as string | null,
 	busy: false,
 	swarmProject: "",
-	swarmProjects: null as { id: string; name: string }[] | null,
-});
+}, { window: true });
+/** Swarm's projects, null until read: every window's. */
+const swarmProjects = ui.state<{ id: string; name: string }[] | null>(null);
 
 /** Reads Swarm's projects ahead, so Start agent opens with its project chosen, not a moment after. */
 export function warmStart() {
 	void call("Projects", {}).then(
 		(list) => {
-			st.swarmProjects = list.map((p) => ({ id: p.id, name: p.name }));
+			swarmProjects.value = list.map((p) => ({ id: p.id, name: p.name }));
 		},
 		() => {},
 	);
@@ -213,8 +213,8 @@ function knownProject(flux: Flux, issue: Issue): string {
 	const linked = flux.projects().find((project) => project.id === issue.projectId);
 	if (linked?.swarmProjectId) return linked.swarmProjectId;
 	const name = linked?.name.trim().toLowerCase();
-	const match = name ? st.swarmProjects?.find((project) => project.name.trim().toLowerCase() === name) : undefined;
-	return match?.id ?? (st.swarmProjects?.length === 1 ? st.swarmProjects[0]!.id : "");
+	const match = name ? swarmProjects.value?.find((project) => project.name.trim().toLowerCase() === name) : undefined;
+	return match?.id ?? (swarmProjects.value?.length === 1 ? swarmProjects.value[0]!.id : "");
 }
 
 /** Opens Start agent's dialog for the issue, as bb's: over whatever shows it. */
@@ -264,15 +264,16 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 				{/* Where it's from, as New issue's head: the Flux project, then the issue. */}
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", height: 28 }}>
 					<ProjectMark project={fluxProject} size={14} />
-					<ui.text style={{ fontSize: 13, color: "text2", flexShrink: 0 }}>{fluxProject?.name ?? "No project"}</ui.text>
+					<ui.text style={{ fontSize: "body", color: "text2", flexShrink: 0 }}>{fluxProject?.name ?? "No project"}</ui.text>
 					<ui.icon icon="chevron-right" style={{ width: 12, height: 12, color: "text3" }} />
 					<StatusIcon status={issue.status} size={14} />
-					<ui.text style={{ fontSize: 13, color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
+					<ui.text style={{ fontSize: "body", color: "text2", flexShrink: 0 }}>{issue.key}</ui.text>
 					<ui.box style={{ flex: 1 }} />
 					<ui.iconButton icon="x" label="Close" style={{ width: 28, height: 28, marginRight: -6 }} onClick={closeStart} />
 				</ui.box>
 				<ui.text style={{ fontSize: 18, fontWeight: 500, lineHeight: "26px" }} maxLines={2}>{issue.title.trim() || "Untitled"}</ui.text>
-				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: 180, maxHeight: "44vh", fontSize: 14, lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
+				{/* A phone's sheet keeps its pickers and Start in sight under it, the keyboard up too. */}
+				<ui.field key={"agent-prompt-" + issue.id} value={st.prompt} multiline autoFocus placeholder="What should the agent do?" onChange={(value) => { st.prompt = value; }} style={{ minHeight: phone ? 96 : 180, maxHeight: phone ? "28vh" : "44vh", fontSize: "prose", lineHeight: "22px", backgroundColor: "transparent", boxShadow: "none", padding: 0 }} />
 			</ui.box>
 			<ui.box style={{ height: 1, backgroundColor: "divider" }} />
 			<ui.box style={{ gap: 6, paddingLeft: 16, paddingRight: 16, paddingTop: 10, paddingBottom: 4 }}>
@@ -287,7 +288,7 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 				{st.askSwitch ? (
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
 						<ui.icon icon="alert" style={{ width: 12, height: 12, color: "amber" }} />
-						<ui.text style={{ fontSize: 12, color: "amber", flex: 1, minWidth: 0 }}>The checkout has changes.</ui.text>
+						<ui.text style={{ fontSize: "small", color: "amber", flex: 1, minWidth: 0 }}>The checkout has changes.</ui.text>
 						<ui.button kind="secondary" size="sm" onClick={() => void run(flux, issue, true)}>Switch anyway</ui.button>
 					</ui.box>
 				) : null}
@@ -302,33 +303,34 @@ function StartAgent({ flux, issue }: { flux: Flux; issue: Issue }) {
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 20, paddingRight: 16, paddingTop: 12, paddingBottom: 14 }}>
 				{/* What starting does to the issue: the rest Flux's agents always do. */}
 				<ui.box style={{ flex: 1, minWidth: 0, flexDirection: "row", gap: 6, alignItems: "center" }}>
-					{moves ? <ui.text style={{ fontSize: 12, color: "text2" }}>Moves to</ui.text> : null}
+					{moves ? <ui.text style={{ fontSize: "small", color: "text2", flexShrink: 0 }} maxLines={1}>Moves to</ui.text> : null}
 					{moves ? <StatusIcon status="progress" size={12} /> : null}
-					{moves ? <ui.text style={{ fontSize: 12, color: "text2" }} maxLines={1}>In Progress</ui.text> : null}
+					{moves ? <ui.text style={{ fontSize: "small", color: "text2" }} maxLines={1}>In Progress</ui.text> : null}
 				</ui.box>
-				<ui.button kind="ghost" size="sm" onClick={closeStart}>Cancel</ui.button>
-				<ui.button kind="primary" size="sm" icon="bot" disabled={st.busy || !st.prompt.trim()} onClick={go}>{st.busy ? "Starting…" : "Start  ⌘↵"}</ui.button>
+				{/* A phone's sheet closes by its X and by a swipe down: no room for Cancel beside Start. */}
+				{phone ? null : <ui.button kind="ghost" size="sm" onClick={closeStart}>Cancel</ui.button>}
+				<ui.button kind="primary" size="sm" icon="bot" disabled={st.busy || !st.prompt.trim()} onClick={go}>{st.busy ? "Starting…" : phone ? "Start" : "Start  ⌘↵"}</ui.button>
 			</ui.box>
 		</ui.box>
 	);
 }
 
 // A row's label, ahead of its pickers.
-const rowLabel = { fontSize: 12, color: "text3", width: 64, flexShrink: 0 } as const;
+const rowLabel = { fontSize: "small", color: "text3", width: 64, flexShrink: 0 } as const;
 // Swarm's pickers' look, for the dialog's own menus beside them.
-const pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "control", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } } as const;
+const pickerStyle = { flexDirection: "row", gap: 6, alignItems: "center", height: 28, paddingLeft: 8, paddingRight: 8, borderRadius: "button", backgroundColor: "transparent", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "press", color: "text" } } as const;
 
 /** The Swarm project the agent works in, with its icon, as Swarm's own menus show projects. */
 function SwarmProjectMenu({ fluxProject }: { fluxProject: Project | undefined }) {
-	const chosen = st.swarmProjects?.find((p) => p.id === st.swarmProject);
-	const shown = chosen?.name ?? (st.swarmProjects ? "Choose a project" : "…");
+	const chosen = swarmProjects.value?.find((p) => p.id === st.swarmProject);
+	const shown = chosen?.name ?? (swarmProjects.value ? "Choose a project" : "…");
 	const remembers = fluxProject && !fluxProject.swarmProjectId ? `Remembered for ${fluxProject.name} once it starts` : undefined;
 	return (
 		<ui.menu label={`Swarm project: ${shown}`} search="Choose a Swarm project…" tooltip={remembers} style={pickerStyle}>
 			{chosen ? <ui.projectIcon project={chosen.id} style={{ width: 14, height: 14, flexShrink: 0 }} /> : <ui.icon icon="folder" style={{ width: 14, height: 14, color: "currentColor" }} />}
-			<ui.text style={{ fontSize: 13, color: chosen ? "text" : "currentColor" }} maxLines={1}>{shown}</ui.text>
+			<ui.text style={{ fontSize: "body", color: chosen ? "text" : "currentColor" }} maxLines={1}>{shown}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text2" }} />
-			{(st.swarmProjects ?? []).map((p) => (
+			{(swarmProjects.value ?? []).map((p) => (
 				<ui.item key={p.id} project={p.id} checked={p.id === st.swarmProject} onClick={() => {
 					// Another project's branches aren't this one's.
 					if (p.id !== st.swarmProject) st.where = { place: "new" };
@@ -367,7 +369,7 @@ function ConfigMenu() {
 	return (
 		<ui.menu label={`Configuration: ${shown}`} tooltip="Agent configuration" wide style={pickerStyle}>
 			<ui.icon icon="sliders" style={{ width: 14, height: 14, color: "currentColor" }} />
-			<ui.text style={{ fontSize: 13, color: "currentColor" }} maxLines={1}>{shown}</ui.text>
+			<ui.text style={{ fontSize: "body", color: "currentColor" }} maxLines={1}>{shown}</ui.text>
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text2" }} />
 			{spawnConfigs().map((c) => <ui.item key={c.id} checked={c.id === config.id} onClick={() => useConfig(c.id)}>{c.name}</ui.item>)}
 			<ui.separator />
@@ -406,7 +408,7 @@ async function loadProjects(flux: Flux, issue: Issue) {
 	const found = (await projectFor(flux, issue)) ?? "";
 	// Another issue's Start agent opened meanwhile: this answer isn't its.
 	if (st.seeded !== issue.id) return;
-	st.swarmProjects = projects;
+	swarmProjects.value = projects;
 	if (!st.swarmProject) st.swarmProject = found;
 }
 
@@ -484,7 +486,7 @@ async function run(flux: Flux, issue: Issue, force = false) {
 			await flux.attach(issue.id, spawned.id, true);
 			// Where this project's work happens, for next time.
 			const fluxProject = flux.projects().find((p) => p.id === issue.projectId);
-			if (fluxProject && !fluxProject.swarmProjectId && project && st.swarmProjects?.some((p) => p.id === project)) flux.link(fluxProject.id, project);
+			if (fluxProject && !fluxProject.swarmProjectId && project && swarmProjects.value?.some((p) => p.id === project)) flux.link(fluxProject.id, project);
 		} catch (e) {
 			ui.toast(`The agent started, but ${issue.key} wasn't updated: ${e instanceof Error ? e.message : String(e)}`);
 		}

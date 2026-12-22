@@ -6,7 +6,7 @@
 // them twice; one off longer than a day starts from now.
 import { settings, storage, ui } from "swarm";
 import * as api from "./stripe";
-import { changed, connOf, PAGE, readAttention, syncNav } from "./store";
+import { changed, connOf, everyWindow, PAGE, readAttention, syncNav } from "./store";
 
 export type NotifyKind = "problems" | "sales" | "cancels";
 
@@ -116,13 +116,16 @@ async function lookLive() {
 	syncNav();
 }
 
+/** Watches live mode, as the plugin's own doing for every window, whichever window's keys started it again. */
 export function watch() {
 	stopWatching();
 	if (!connOf("live")) return;
-	events = setInterval(() => void poll(), EVERY.events);
-	attention = setInterval(() => void lookLive(), EVERY.attention);
-	void poll();
-	void lookLive();
+	everyWindow(() => {
+		events = setInterval(() => void poll(), EVERY.events);
+		attention = setInterval(() => void lookLive(), EVERY.attention);
+		void poll();
+		void lookLive();
+	});
 }
 
 export function stopWatching() {

@@ -1,0 +1,52 @@
+{
+  "Abstract": [
+    "Mochi",
+    "Pip",
+    "Loop",
+    "River pebble",
+    "Ripple",
+    "Twist"
+  ],
+  "Cosmic": [
+    "Nova",
+    "Luna",
+    "Saturn",
+    "Comet",
+    "Eclipse"
+  ],
+  "Elements": [
+    "Ember",
+    "Dew",
+    "Breeze",
+    "Bolt",
+    "Crystal"
+  ],
+  "Objects": [
+    "Toast",
+    "Boba",
+    "Pixel",
+    "Vinyl",
+    "Brew",
+    "Lucky"
+  ],
+  "Wildlife": [
+    "Capybara",
+    "Otter",
+    "Raccoon",
+    "Sloth",
+    "Koala",
+    "Hedgehog"
+  ],
+  "Tiny": [
+    "Hamster",
+    "Guinea pig",
+    "Duckling",
+    "Axolotl"
+  ],
+  "Fantasy": [
+    "Baby dragon",
+    "Ghost",
+    "Mushroom",
+    "Little alien"
+  ]
+}

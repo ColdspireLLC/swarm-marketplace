@@ -1,0 +1,720 @@
+[
+  {
+    "shape": 4,
+    "color": "#ffad18",
+    "eyes": 3,
+    "frames": 1,
+    "extra": 3,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 0,
+    "color": "#04be9e",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 1,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 3,
+    "color": "#43a5ff",
+    "eyes": 2,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 5,
+    "color": "#f65896",
+    "eyes": 1,
+    "frames": 3,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 1,
+    "color": "#ffcd32",
+    "eyes": 7,
+    "frames": 5,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "neck": 2,
+    "neckColor": "#262436"
+  },
+  {
+    "shape": 7,
+    "color": "#b6dc2d",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 4,
+    "accent": "#298d58",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 8,
+    "color": "#ac72f1",
+    "eyes": 6,
+    "frames": 0,
+    "extra": 9,
+    "accent": "#f7e9de",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 10,
+    "color": "#e95164",
+    "eyes": 9,
+    "frames": 0,
+    "extra": 10,
+    "accent": "#ffce37",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 2,
+    "color": "#7951ef",
+    "eyes": 5,
+    "frames": 2,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 9,
+    "color": "#ff7b4f",
+    "eyes": 8,
+    "frames": 0,
+    "extra": 7,
+    "accent": "#3b41e8",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 11,
+    "color": "#ffc533",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 6,
+    "color": "#cc51cc",
+    "eyes": 7,
+    "frames": 0,
+    "extra": 6,
+    "accent": "#ffbb11",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 18,
+    "color": "#d5894c",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "neck": 11,
+    "neckColor": "#008b82"
+  },
+  {
+    "shape": 19,
+    "color": "#ff702d",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 20,
+    "color": "#c8d6ea",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 21,
+    "color": "#a6c8df",
+    "eyes": 1,
+    "frames": 0,
+    "extra": 8,
+    "accent": "#f04159",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 22,
+    "color": "#62688d",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 23,
+    "color": "#cf522d",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 12,
+    "color": "#ff9131",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 14,
+    "color": "#76cf33",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "neck": 2,
+    "neckColor": "#372333"
+  },
+  {
+    "shape": 13,
+    "color": "#ffb6cb",
+    "eyes": 3,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 15,
+    "color": "#325eb4",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 16,
+    "color": "#e0e2eb",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 17,
+    "color": "#c57844",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 6,
+    "accent": "#df5353",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 24,
+    "color": "#ffba46",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 25,
+    "color": "#e88933",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 26,
+    "color": "#ee7534",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 27,
+    "color": "#fffcf3",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 28,
+    "color": "#87422f",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "#192134"
+  },
+  {
+    "shape": 29,
+    "color": "#f2ac65",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 30,
+    "color": "#353446",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "#192134"
+  },
+  {
+    "shape": 31,
+    "color": "#fff4d9",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 32,
+    "color": "#ffe2b9",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 33,
+    "color": "#8796b5",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 34,
+    "color": "#ff91b1",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 35,
+    "color": "#36cfa9",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 36,
+    "color": "#8068eb",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 37,
+    "color": "#7ba6dd",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 38,
+    "color": "#fb6557",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "lobes": 8
+  },
+  {
+    "shape": 39,
+    "color": "#39bccc",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 40,
+    "color": "#ffb52c",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "lobes": 4
+  },
+  {
+    "shape": 41,
+    "color": "#ffcc58",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 42,
+    "color": "#9788fa",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 43,
+    "color": "#40c1ff",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 44,
+    "color": "#545099",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 45,
+    "color": "#ff5830",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 46,
+    "color": "#4cbdff",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "bodyFinish": "Glossy"
+  },
+  {
+    "shape": 47,
+    "color": "#6ed8c2",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 48,
+    "color": "#ffd835",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 49,
+    "color": "#a57afe",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "bodyFinish": "Glossy",
+    "movement": "Float"
+  },
+  {
+    "shape": 50,
+    "color": "#ed9142",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 51,
+    "color": "#f6c58b",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 52,
+    "color": "#57c7b3",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 53,
+    "color": "#39354d",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 54,
+    "color": "#f46464",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 55,
+    "color": "#ff6573",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 56,
+    "color": "#b57749",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 57,
+    "color": "#995d44",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 58,
+    "color": "#8089a2",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 59,
+    "color": "#b58364",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 60,
+    "color": "#939dbb",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 61,
+    "color": "#90523e",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 62,
+    "color": "#f4b34f",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 63,
+    "color": "#c47f49",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 64,
+    "color": "#ffcc36",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 65,
+    "color": "#ff9fbc",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 66,
+    "color": "#60c194",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 67,
+    "color": "#dcd9ff",
+    "eyes": 0,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  },
+  {
+    "shape": 68,
+    "color": "#fff2d6",
+    "eyes": 4,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto"
+  },
+  {
+    "shape": 69,
+    "color": "#94d75e",
+    "eyes": 5,
+    "frames": 0,
+    "extra": 0,
+    "accent": "#262436",
+    "rim": "#211e2b",
+    "ink": "auto",
+    "movement": "Float"
+  }
+]

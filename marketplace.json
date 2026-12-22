@@ -48,7 +48,8 @@
         "threads": true,
         "mentions": true,
         "rpc": true
-      }
+      },
+      "category": "Planning"
     },
     {
       "id": "coolify",
@@ -92,7 +93,8 @@
           "read",
           "agents"
         ]
-      }
+      },
+      "category": "Infrastructure"
     },
     {
       "id": "proxmox",
@@ -111,7 +113,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/proxmox",
-          "range": "^0.6.0",
+          "range": "^0.8.0",
           "tagPrefix": "proxmox/"
         }
       },
@@ -132,7 +134,8 @@
         "localNetwork": true,
         "terminal": true,
         "storage": true
-      }
+      },
+      "category": "Infrastructure"
     },
     {
       "id": "test-machines",
@@ -157,6 +160,8 @@
         }
       },
       "adds": [
+        "App page",
+        "Composer status",
         "Side panel",
         "Settings page",
         "Agent tools",
@@ -188,7 +193,8 @@
           }
         ],
         "machines": true
-      }
+      },
+      "category": "Testing & devices"
     },
     {
       "id": "simulators",
@@ -209,7 +215,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/simulators",
-          "range": "^0.4.0",
+          "range": "^0.5.0",
           "tagPrefix": "simulators/"
         }
       },
@@ -224,6 +230,9 @@
         "Command line"
       ],
       "permissions": {
+        "required": [
+          "storage"
+        ],
         "api": [
           "read",
           "media"
@@ -235,7 +244,8 @@
         ],
         "machines": true,
         "storage": true
-      }
+      },
+      "category": "Testing & devices"
     },
     {
       "id": "browser",
@@ -255,7 +265,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/browser",
-          "range": "^0.4.0",
+          "range": "^0.5.0",
           "tagPrefix": "browser/"
         }
       },
@@ -273,6 +283,7 @@
           "media"
         ],
         "storage": true,
+        "webview": true,
         "process": [
           "*"
         ],
@@ -286,8 +297,18 @@
             "write": true
           }
         ],
+        "required": [
+          "process:*",
+          "network:localhost",
+          "storage",
+          "webview",
+          "fs+write:~/.cache/swarm-browser"
+        ],
         "machines": true
-      }
+      },
+      "category": "Design & web",
+      "featured": true,
+      "preview": "plugins/browser/preview.png"
     },
     {
       "id": "design",
@@ -307,7 +328,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/design",
-          "range": "^0.3.0",
+          "range": "^0.6.0",
           "tagPrefix": "design/"
         }
       },
@@ -328,12 +349,16 @@
           "media"
         ],
         "storage": true,
+        "webview": true,
         "process": [
           "*"
         ],
         "network": [
           "localhost",
-          "googlechromelabs.github.io"
+          "googlechromelabs.github.io",
+          "fonts.googleapis.com",
+          "fonts.gstatic.com",
+          "api.iconify.design"
         ],
         "fs": [
           {
@@ -356,9 +381,13 @@
           "process:*",
           "network:localhost",
           "storage",
+          "webview",
           "fs+write:~/.cache/swarm-design"
         ]
-      }
+      },
+      "category": "Design & web",
+      "featured": true,
+      "preview": "plugins/design/preview.png"
     },
     {
       "id": "automations",
@@ -378,7 +407,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/automations",
-          "range": "^0.1.0",
+          "range": "^0.3.0",
           "tagPrefix": "automations/"
         }
       },
@@ -402,62 +431,15 @@
           "python3"
         ],
         "storage": true,
-        "rpc": true
-      }
-    },
-    {
-      "id": "bots",
-      "displayName": "Bots",
-      "description": "Long-lived agents you name and keep: each owns an area of a project, runs a crew of threads for the work, reviews it, and remembers how you want things done. Ask one in its thread, by @-mention, from Flux or Ember, or on a schedule.",
-      "icon": "plugins/bots/icon.svg",
-      "tags": [
-        "agents",
-        "bots",
-        "crews",
-        "flux",
-        "ember"
-      ],
-      "author": "Coldspire",
-      "overview": "plugins/bots/PLUGIN_OVERVIEW.md",
-      "source": {
-        "git": {
-          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
-          "subdir": "plugins/bots",
-          "range": "^0.2.0",
-          "tagPrefix": "bots/"
-        }
-      },
-      "adds": [
-        "Sidebar section",
-        "App page",
-        "Side panel",
-        "Composer status",
-        "Thread menu",
-        "Mentions",
-        "Command line",
-        "Agent skill",
-        "Flux and Ember"
-      ],
-      "permissions": {
-        "api": [
-          "read",
-          "threads",
-          "full"
-        ],
-        "threads": true,
-        "storage": true,
-        "mentions": true,
-        "http": true,
-        "rpcTo": [
-          "thread-list",
-          "automations",
-          "flux"
-        ],
-        "publicHttp": true,
-        "network": [
-          "*"
+        "rpc": true,
+        "required": [
+          "storage",
+          "api:read",
+          "api:threads",
+          "threads"
         ]
-      }
+      },
+      "category": "Automation"
     },
     {
       "id": "stripe",
@@ -477,7 +459,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/stripe",
-          "range": "^0.1.0",
+          "range": "^0.2.0",
           "tagPrefix": "stripe/"
         }
       },
@@ -490,7 +472,8 @@
       ],
       "permissions": {
         "required": [
-          "network:api.stripe.com"
+          "network:api.stripe.com",
+          "storage"
         ],
         "network": [
           "api.stripe.com",
@@ -504,7 +487,113 @@
         "api": [
           "read"
         ]
-      }
+      },
+      "category": "Business"
+    },
+    {
+      "id": "buds",
+      "displayName": "Buds",
+      "description": "Animated agents you name and keep: each Bud owns an area of your work, runs threads of its own (its crew) for the work, remembers how you want things done, and asks you when it needs a call. Chat with one, @-mention it from any thread or from Flux and Ember, wake it on a schedule or from a webhook.",
+      "icon": "plugins/buds/icon.svg",
+      "tags": [
+        "agents",
+        "bots",
+        "avatars",
+        "crew",
+        "schedules"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/buds/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/buds",
+          "range": ">=0.18.2 <0.21.0",
+          "tagPrefix": "buds/"
+        }
+      },
+      "adds": [
+        "App page",
+        "Side panel",
+        "Composer status",
+        "Thread menu",
+        "Mentions",
+        "Command line",
+        "Agent skill",
+        "Flux and Ember"
+      ],
+      "permissions": {
+        "storage": true,
+        "api": [
+          "read",
+          "threads"
+        ],
+        "threads": true,
+        "mentions": true,
+        "http": true,
+        "publicHttp": true,
+        "rpcTo": [
+          "flux"
+        ],
+        "network": [
+          "*"
+        ],
+        "required": [
+          "storage",
+          "api:read",
+          "api:threads",
+          "threads"
+        ]
+      },
+      "category": "Automation",
+      "preview": "listings/buds/preview.png"
+    },
+    {
+      "id": "x",
+      "displayName": "X",
+      "description": "Grow on X with your agents: conversations worth joining, drafts of posts, replies and threads for each of your accounts, and how posts and followers do, read through Grok on your plan. You post every one yourself, with a click, so nothing needs X's paid API.",
+      "icon": "plugins/x/icons/x.svg",
+      "tags": [
+        "x",
+        "twitter",
+        "marketing",
+        "growth",
+        "agents"
+      ],
+      "author": "Coldspire",
+      "overview": "plugins/x/PLUGIN_OVERVIEW.md",
+      "source": {
+        "git": {
+          "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
+          "subdir": "plugins/x",
+          "range": "^0.1.0",
+          "tagPrefix": "x/"
+        }
+      },
+      "adds": [
+        "App page",
+        "Agent skill",
+        "Agent instructions"
+      ],
+      "permissions": {
+        "required": [
+          "storage"
+        ],
+        "storage": true,
+        "process": [
+          "grok"
+        ],
+        "network": [
+          "pbs.twimg.com"
+        ],
+        "api": [
+          "read",
+          "threads"
+        ],
+        "threads": true
+      },
+      "category": "Business",
+      "preview": "plugins/x/preview.png"
     }
   ]
 }

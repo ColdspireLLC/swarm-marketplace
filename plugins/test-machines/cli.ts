@@ -175,9 +175,16 @@ export function registerCli() {
 			app: cliCommand({
 				summary: "Launch, focus, kill (only what you launched), install or uninstall an app, or read a phone app's logs",
 				positionals: [machine, { name: "action", required: true, description: "launch, focus, kill, install, uninstall or logs" }, { name: "target", required: true, description: "The app: a name, a package or bundle id, or a build's file" }, { name: "args", variadic: true, description: "Its arguments, after -- (launch)" }],
-				options: { cwd: { type: "string", description: "Where it runs (launch)" }, ...wait },
-				run: async ({ positionals, options }, io) =>
-					act(io, (thread) => ops.app(thread, String(positionals.machine), String(positionals.action), String(positionals.target), { args: (positionals.args as string[] | undefined) ?? [], cwd: options.cwd as string | undefined, wait: minutes(options.wait) })),
+				options: { cwd: { type: "string", description: "Where it runs (launch)" }, env: { type: "string", repeatable: true, placeholder: "NAME=VALUE", description: "A variable of its environment, once each (launch)" }, ...wait },
+				run: async ({ positionals, options }, io) => {
+					const env: Record<string, string> = {};
+					for (const kv of (options.env as string[] | undefined) ?? []) {
+						const at = kv.indexOf("=");
+						if (at < 1) throw new PluginCliError(`--env takes NAME=VALUE, not ${kv}`, { code: "usage" });
+						env[kv.slice(0, at)] = kv.slice(at + 1);
+					}
+					return act(io, (thread) => ops.app(thread, String(positionals.machine), String(positionals.action), String(positionals.target), { args: (positionals.args as string[] | undefined) ?? [], env, cwd: options.cwd as string | undefined, wait: minutes(options.wait) }));
+				},
 			}),
 			put: cliCommand({
 				summary: "Copy files from the computer Swarm runs on to a machine",

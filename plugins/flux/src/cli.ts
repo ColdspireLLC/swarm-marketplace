@@ -104,7 +104,7 @@ async function context(io: CommandIO): Promise<Context> {
 	if (!io.thread) return { thread: "", project: "", agent: null };
 	try {
 		const d = { info: await threadInfo(io.thread) };
-		const names: Record<string, string> = { claude: "Claude Code", cursor: "Cursor", grok: "Grok Build", fake: "Demo agent" };
+		const names: Record<string, string> = { claude: "Claude Code", grok: "Grok Build", fake: "Demo agent" };
 		return {
 			thread: io.thread,
 			project: d.info.project,

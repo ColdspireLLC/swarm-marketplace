@@ -585,6 +585,11 @@ export async function saveTurn(t: Turn) {
 	await db.exec(`UPDATE turns SET created = ?, updated = ?, restored = ? WHERE thread = ? AND turn = ?`, [JSON.stringify(t.created), JSON.stringify(t.updated), t.restored ? 1 : 0, t.thread, t.turn]);
 }
 
+/** Sets the timeline's item a turn's card comes after: one kept without (older builds), found since. */
+export async function setTurnItem(thread: string, n: number, item: number) {
+	await db.exec(`UPDATE turns SET item = ? WHERE thread = ? AND turn = ?`, [item, thread, n]);
+}
+
 /** A turn as kept, without its snapshot. */
 export async function turn(thread: string, n: number): Promise<Turn | null> {
 	const r = await db.get(`SELECT thread, turn, work, item, created, updated, at, restored FROM turns WHERE thread = ? AND turn = ?`, [thread, n]);

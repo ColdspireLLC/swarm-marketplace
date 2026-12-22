@@ -159,6 +159,15 @@ test("webhooks forward to the thread's dev server, signed with the forwarding se
 	const th = await t.thread("say on it");
 	await th.idle();
 
+	// HTTP is optional, as the install dialog leaves it: Stripe runs without it, and forwarding says what it needs.
+	// Granted, Swarm starts Stripe again, and it forwards (SWARM-508).
+	await t.revoke("http");
+	const off = await t.runIn(th, "listen", `${dev.url}/webhooks/stripe`);
+	expect(off.code).toBe(1);
+	expect(off.stderr).toContain("Forwarding webhooks needs Stripe's Receive HTTP requests permission");
+	expect((await t.runIn(th, "status")).stdout).toContain("needs Stripe's Receive HTTP requests permission");
+	await t.grant("http");
+
 	// Tests have no public address: the forward starts, and says Stripe can't reach it yet.
 	const l = await t.runIn(th, "listen", `${dev.url}/webhooks/stripe`);
 	expect(l.code).toBe(0);

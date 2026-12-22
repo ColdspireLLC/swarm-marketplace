@@ -1,0 +1,732 @@
+import { expect, test } from "swarm/test";
+import { lookCode, parseLook, withAppearance } from "./validation";
+import { visualTeam } from "./activity";
+import { clip, summary } from "./bot/text";
+import { STATE, stepState } from "./bot/steps";
+
+type T = Parameters<Parameters<typeof test>[1]>[0];
+
+/** The demo agent says what follows "say ", and a message's context comes after it: a reply shows what the agent was told. */
+async function reply(t: T, thread: string, text: string): Promise<string> {
+	const before = (await t.call("ThreadInfo", { thread })).turns;
+	await t.call("Tell", { thread, text });
+	const said = await t.until(
+		async () => {
+			const i = await t.call("ThreadInfo", { thread });
+			return i.turns > before && i.status === "idle" ? (i.lastReply ?? "") : null;
+		},
+		{ what: `${thread}'s reply to ${text}` },
+	);
+	return said ?? "";
+}
+
+type Shown = {
+	id: string;
+	thread: string;
+	project: string;
+	approval: string;
+	rules: string;
+	area: string;
+	role: string;
+	webhook: boolean;
+	questions: { id: string; question: string; options: string[] }[];
+};
+
+async function bud(t: T, name: string): Promise<Shown> {
+	return JSON.parse((await t.run("show", name, "--json")).stdout);
+}
+
+const idle = (t: T, thread: string) =>
+	t.until(async () => (await t.call("ThreadInfo", { thread })).status === "idle", { what: `${thread} idle` });
+const textOf = async (t: T, thread: string) => (await t.call("Thread", { thread })).thread!.items.map((i) => i?.text ?? "").join("\n");
+
+// What a step shows a Bud doing: its own Swarm commands and a look at
+// git are its thinking, not coding; a test is a test command, not any
+// word "check" in a command.
+test("what a step shows a Bud doing", () => {
+	const run = (Input: string) => stepState("tool", { Kind: "execute", Input });
+	expect([
+		run("swarm buds notes --set 'Plan'"),
+		run("swarm thread spawn --project p --worktree"),
+		run("git status"),
+		run("go test ./internal/gui"),
+		run("python3 -m unittest -v"),
+		run("cat > a.py <<'EOF'\nx = 1\nEOF\nnpm test"),
+		run("npm run build"),
+		stepState("tool", { Kind: "edit", Title: "Edit main.go" }),
+		stepState("thought"),
+	]).toEqual([
+		STATE.thinking,
+		STATE.thinking,
+		STATE.thinking,
+		STATE.testing,
+		STATE.testing,
+		STATE.testing,
+		STATE.coding,
+		STATE.coding,
+		STATE.thinking,
+	]);
+});
+
+test("a reply's summary and what's kept of a profile for drawing", () => {
+	expect(summary("**Done.** The 0.11 notes are in CHANGELOG.md, ready for you.\n\n- one\n- two")).toEqual({
+		title: "Done. The 0.11 notes are in CHANGELOG.md, ready for you.",
+		detail: "one",
+	});
+	expect(summary("## Release notes ready for review\nTwelve changes are new.").title).toBe("Release notes ready for review");
+	expect(summary("```\ncode only\n```").title).toBe("");
+	expect(clip("word ".repeat(60), 40).length).toBeLessThan(41);
+	const [shown] = visualTeam({
+		revision: 0,
+		profiles: [
+			{
+				name: "Maple",
+				instructions: "private",
+				memory: "private",
+				tools: "private",
+				rules: "private",
+				looks: [],
+				audioGear: 5,
+				charm: 2,
+				finish: "Knit",
+			},
+		],
+	});
+	expect(JSON.stringify(shown)).toBe('{"name":"Maple","audioGear":5,"charm":2,"finish":"Knit"}');
+});
+
+test("appearance codes carry only validated look fields and preserve legacy accessory fits", () => {
+	const source = {
+		name: "Private name",
+		shape: 42,
+		color: "#8f74ed",
+		eyes: 5,
+		extra: 3,
+		ink: "auto",
+		accent: "#ffbb24",
+		rim: "#ffbb24",
+		frames: 0,
+		offsetX: 9,
+		neck: 11,
+		jacket: 3,
+		jacketAngle: -12,
+		instructions: "secret",
+		itemStars: "neck.11",
+		looks: [],
+	};
+	const decoded = parseLook(lookCode(source));
+	expect([
+		decoded.shape,
+		decoded.neckOffsetX,
+		decoded.jacketAngle,
+		decoded.name,
+		decoded.instructions,
+		decoded.looks,
+		decoded.itemStars,
+	]).toEqual([42, 9, -12, undefined, undefined, undefined, undefined]);
+	expect(withAppearance({ ...source, neckOffsetX: 0 }).neckOffsetX).toBe(0);
+	for (const bad of [{ role: "admin" }, { shape: 70 }, { offsetY: 200 }, { irisLeft: "invalid" }, { jacketScale: 0 }]) {
+		let rejected = false;
+		try {
+			parseLook("buds1." + btoa(JSON.stringify({ ...decoded, ...bad })).replace(/=+$/, ""));
+		} catch {
+			rejected = true;
+		}
+		expect(rejected).toBe(true);
+	}
+});
+// A Bud is a thread of its own, out of the sidebar in a folder of its own
+// (no project, no worktree), in no project unless one's named, though
+// there's one to take, told who it is (with
+// what it owns and its profile's voice) and its drive as its messages go:
+// whole as the drive changes and every few messages, a line and its
+// crew's state between. Only it, or the user, changes its drive.
+test("a Bud is told who it is and its drive, as it changes", async (t) => {
+	const made = await t.run("create", "--name", "Fig", "--persona", "triage", "--owns", "The bug reports.", "--approval", "auto");
+	expect(made.stdout).toMatch(/^Made Fig \(bud-[a-z0-9]+\): its thread is \S+\.\n$/);
+	const b = await bud(t, "Fig");
+	const info = await t.call("ThreadInfo", { thread: b.thread });
+	expect([info.title, info.hidden, !!info.worktree, b.project, b.approval, b.role, b.area, b.webhook]).toEqual([
+		"Fig",
+		true,
+		false,
+		"",
+		"auto",
+		"Triage",
+		"The bug reports.",
+		false,
+	]);
+	expect(b.rules).toContain("reproduce it");
+	await idle(t, b.thread);
+
+	const quiet = await reply(t, b.thread, "say hi");
+	expect(quiet).toContain("rules and notes are as last given");
+	expect(quiet).toContain("(no crew threads open)");
+	expect(quiet).not.toContain("[Buds: you are Fig");
+
+	// Its context compacted, what it was given whole may be gone: its next
+	// message gives it its drive whole again, not the digest.
+	await t.call("Compact", { thread: b.thread });
+	await idle(t, b.thread);
+	const after = await reply(t, b.thread, "say again");
+	expect(after).toContain("[Buds: you are Fig");
+	expect(after).not.toContain("rules and notes are as last given");
+
+	// Team memory reaches a Bud in no project too, kept for the Buds in none.
+	expect((await t.run("memory", "--buds", "Fig", "--text", "Ship nothing on Fridays.")).stdout).toContain("For: Fig");
+	expect((await t.runIn(b.thread, "rules", "--append", "Label every issue you touch.")).stdout).toMatch(/^Added to Fig's rules/);
+	const told = await reply(t, b.thread, "say ok");
+	expect(told).toContain("[Buds: you are Fig, Triage, a Bud");
+	expect(told).toContain("What you own: The bug reports.");
+	expect(told).toContain("Label every issue you touch.");
+	expect(told).toContain("## Your notes");
+	expect(told).toContain("Ship nothing on Fridays.");
+	const page = await t.window();
+	await page.click("Buds");
+	await page.click("Team memory");
+	await page.see(`${"Ship nothing on Fridays.".length} / 2,000`); // the notes kept, in its field
+
+	// Another thread's agent reads them, but doesn't write them.
+	const other = await t.thread("say Here.");
+
+	// @-mentioned in a thread, it's @fig, its name, not its store's id; the
+	// message tells that thread's agent who it is.
+	const found = await t.call("MentionSearch", { trigger: "@", text: "fi", thread: other.id });
+	const hit = found.hits.find((h: { title: string }) => h.title === "Fig");
+	expect([hit?.provider, hit?.id]).toEqual(["bud", "fig"]);
+	expect(await reply(t, other.id, "say Ask @bud:fig about it.")).toContain("The user mentioned Fig, a Bud");
+	expect((await t.runIn(other, "rules", "Fig")).stdout).toContain("Label every issue");
+	const refused = await t.runIn(other, "notes", "Fig", "--set", "mine now");
+	expect([refused.code, refused.stderr.includes("Only Fig itself or the user")]).toEqual([1, true]);
+	expect((await t.run("notes", "Fig", "--set", "x".repeat(20_000))).stderr).toContain("12000 at most");
+
+	// Without its message hook, it isn't told who it is: it says so once its thread moves on unheard.
+	await t.revoke("hook:message");
+	await t.reload();
+	await t.run("show", "Fig");
+	await reply(t, b.thread, "say unheard");
+	const warned = await t.until(
+		async () => {
+			const out = (await t.run("show", "Fig")).stdout;
+			return out.includes("its message hook isn't granted") ? out : null;
+		},
+		{ what: "the missing hook said" },
+	);
+	expect(warned).toContain("Settings > Plugins > Buds");
+});
+
+// The crew is Swarm's family: a thread given to a Bud (the user's call
+// alone) tells it as it finishes, is told the Bud's crew rules, and shows
+// on its crew until it's let go.
+test("a Bud's crew", async (t) => {
+	await t.run(
+		"create",
+		"--name",
+		"Atlas",
+		"--persona",
+		"feature",
+		"--owns",
+		"The search feature.",
+		"--project",
+		"project",
+		"--approval",
+		"auto",
+	);
+	const b = await bud(t, "Atlas");
+	await idle(t, b.thread);
+	const worker = await t.thread("say Working.");
+	await worker.idle();
+
+	const asked = await t.runIn(b.thread, "adopt", "Atlas", worker.id);
+	expect([asked.code, asked.stderr.includes("Only the user")]).toEqual([1, true]);
+	expect((await t.run("adopt", "Atlas", worker.id)).stdout).toBe(`Gave Atlas thread ${worker.id}.\n`);
+	expect((await worker.info()).parent).toBe(b.thread);
+	await t.until(async () => (await t.call("ThreadInfo", { thread: b.thread })).turns >= 2, { what: "Atlas told of its new crew" });
+	expect(JSON.parse((await t.run("crew", "Atlas", "--json")).stdout).map((m: { id: string }) => m.id)).toEqual([worker.id]);
+
+	await idle(t, b.thread);
+	const heard = (await t.call("ThreadInfo", { thread: b.thread })).turns;
+	const said = await reply(t, worker.id, "say on it");
+	expect(said).toContain("[Buds: you're on Atlas's crew.");
+	expect(said).toContain("Open a draft merge request when your piece works.");
+	await t.until(
+		async () => {
+			const i = await t.call("ThreadInfo", { thread: b.thread });
+			return i.turns > heard && i.status === "idle";
+		},
+		{ what: "Atlas told what its crew said" },
+	);
+	expect(await reply(t, b.thread, "say status")).toContain(`- ${worker.id} "`);
+
+	// Its row opens its thread, drawn as Atlas's, in Buds; its panel shows it on its crew.
+	const w = await t.window();
+	await w.click("Buds");
+	await w.click("Atlas");
+	await w.see("· Feature lead in project");
+	await w.click("Show Atlas's panel");
+	await w.see("say Working.");
+	await w.screenshot("buds-crew");
+
+	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Atlas let thread ${worker.id} go.\n`);
+	expect((await worker.info()).parent ?? "").toBe("");
+	await t.until(async () => JSON.parse((await t.run("crew", "Atlas", "--json")).stdout).length === 0, { what: "the crew empty" });
+});
+
+// An agent's Bud may do no more than the agent; Buds make no Buds; what's
+// the user's (deleting, the webhook, its name) stays theirs; a webhook's
+// body reaches the Bud with the right key.
+test("who may do what, and the webhook", async (t) => {
+	const agent = await t.thread("say Here.", { approval: "auto" });
+	expect((await t.runIn(agent, "create", "--name", "Helper", "--approval", "all", "--owns", "Help.")).code).toBe(0);
+	const b = await bud(t, "Helper");
+	expect(b.approval).toBe("auto");
+	await idle(t, b.thread);
+
+	const breed = await t.runIn(b.thread, "create", "--name", "Spawn");
+	expect([breed.code, breed.stderr.includes("can't make Buds")]).toEqual([1, true]);
+	expect((await t.runIn(agent, "delete", "Helper", "--yes")).stderr).toContain("Only the user");
+	expect((await t.runIn(agent, "webhook", "Helper", "--on")).stderr).toContain("the user's");
+	expect((await t.runIn(agent, "profile", "Helper", "--name", "Mine")).stderr).toContain("Only the user");
+
+	const { code } = JSON.parse((await t.run("look", "Helper", "--json")).stdout);
+	expect((await t.runIn(agent, "profile", "Helper", "--look", code)).stderr).toContain("Only the user");
+	expect((await t.run("profile", "Helper", "--look", code)).code).toBe(0);
+	expect((await t.run("look", "Helper")).stdout.trim()).toBe(code);
+
+	// HTTP is optional, as the install dialog leaves it: Buds runs without it,
+	// and where its webhook would be turned on says what it needs. Granted,
+	// Swarm starts Buds again, and the webhook works (SWARM-501).
+	await t.revoke("http", "mentions");
+	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission. Grant it in Plugins, Buds, Permissions");
+	const w = await t.window();
+	await w.panel(b.thread, "bud");
+	await w.click("Edit");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
+	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
+	await w.screenshot("buds-without-http", { delay: 600 });
+	// The webhook's Grant… opens Buds' Permissions, HTTP ticked: saved, Buds starts again with it.
+	await t.grant("mentions");
+	await w.panel(b.thread, "bud");
+	await w.click("Edit");
+	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
+	await w.click("Grant…");
+	await w.see("What Buds may do");
+	await w.click("Save");
+	await t.until(async () => ((await t.run("webhook", "Helper")).stdout.includes("webhook is off") ? true : null), { what: "HTTP granted" });
+	const url = (await t.run("webhook", "Helper", "--on")).stdout.trim();
+	const path = url.slice(url.indexOf("/hook"));
+	expect((await t.http("POST", path.replace(/key=\w+/, "key=wrong"), { body: "nope" })).status).toBe(404);
+	expect((await t.http("POST", path, { body: "Deploy of web failed: exit 2" })).status).toBe(202);
+	await t.until(async () => ((await textOf(t, b.thread)).includes("Deploy of web failed") ? true : null), {
+		what: "Helper told of the webhook",
+	});
+	expect(await textOf(t, b.thread)).toContain("a webhook sent you this");
+	const fresh = (await t.run("webhook", "Helper", "--rotate")).stdout.trim();
+	expect(fresh).not.toBe(url);
+	expect((await t.http("POST", path, { body: "old" })).status).toBe(404);
+	await t.run("webhook", "Helper", "--off");
+	expect((await t.http("POST", fresh.slice(fresh.indexOf("/hook")), { body: "off" })).status).toBe(404);
+
+	// A new name renames its thread.
+	expect((await t.run("profile", "Helper", "--name", "Hawk", "--role", "Review")).stdout).toBe("Hawk, Review.\n");
+	expect((await t.call("ThreadInfo", { thread: b.thread })).title).toBe("Hawk");
+
+	// A thread of the user's made a Bud: a Bud of its own thread, told of it, with it on its crew.
+	const old = await t.thread("say I was QA.", { approval: "auto" });
+	await old.idle();
+	expect((await t.runIn(agent, "promote", old.id)).stderr).toContain("Only the user");
+	const promoted = (await t.run("promote", old.id, "--name", "QA", "--role", "QA agent", "--persona", "review")).stdout;
+	const qa = await bud(t, "QA");
+	expect(promoted).toBe(`QA is a Bud now: its thread is ${qa.thread}.\n`);
+	expect([qa.thread !== old.id, qa.role, qa.rules.includes("Review for bugs first")]).toEqual([true, "QA agent", true]);
+	expect((await old.info()).parent).toBe(qa.thread);
+	await t.until(async () => ((await textOf(t, qa.thread)).includes(`You were made from my thread ${old.id}`) ? true : null), {
+		what: "QA told of the thread it was made from",
+	});
+	await t.run("delete", "QA", "--yes");
+
+	// A plain thread again: its character waits to be started; deleting it archives nothing more.
+	expect((await t.run("demote", "Hawk", "--yes")).stdout).toBe("Hawk is a thread again.\n");
+	expect((await t.run("list")).stdout).toContain("Hawk  (not started");
+	expect((await t.run("delete", "Hawk", "--yes")).stdout).toBe("Deleted Hawk.\n");
+	expect((await t.run("list")).stdout).toBe("No Buds.\n");
+});
+
+// A Bud asks the user from its own thread; it shows on the Team page and
+// in the Inbox with its answers to tap, and the one tapped is told it.
+test("a Bud asks, and the user answers on the Team page", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--owns", "The merge requests.", "--approval", "auto");
+	await t.run("create", "--name", "Lulu", "--persona", "docs", "--owns", "The guides.", "--approval", "auto");
+	const b = await bud(t, "Pip");
+	await idle(t, b.thread);
+
+	const other = await t.thread("say Here.");
+	const refused = await t.runIn(other, "ask", "--question", "Merge it?", "--option", "Yes", "--option", "No");
+	expect([refused.code, refused.stderr.includes("Only a Bud asks")]).toEqual([1, true]);
+	expect((await t.runIn(b.thread, "ask", "--question", "Merge it?", "--option", "Yes")).stderr).toContain("two to four");
+	expect(
+		(
+			await t.runIn(
+				b.thread,
+				"ask",
+				"--question",
+				"!1391 is green and reviewed. Merge it into main?",
+				"--context",
+				"stress:linux passed 40 runs.",
+				"--option",
+				"Merge",
+				"--option",
+				"Wait",
+			)
+		).stdout,
+	).toContain("Asked: it shows in your thread");
+	expect((await bud(t, "Pip")).questions.map((q) => q.options)).toEqual([["Merge", "Wait"]]);
+	expect((await t.notifications()).some((n) => n.title === "Pip" && n.text.startsWith("Asks:"))).toBe(true);
+
+	const w = await t.window();
+	await w.click("Buds");
+	await w.see("!1391 is green and reviewed. Merge it into main?");
+	await w.screenshot("buds-team", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-team-dark", { delay: 300 });
+	await w.dark(false);
+	await w.click("Merge");
+	// Said as the user's reply, in the user's words: its agent is told what it answers with it.
+	await t.until(async () => ((await textOf(t, b.thread)).split("\n").includes("Merge") ? true : null), {
+		what: "Pip told the answer",
+	});
+	await w.gone("!1391 is green and reviewed. Merge it into main?");
+	expect((await bud(t, "Pip")).questions).toEqual([]);
+
+	// The Inbox keeps it, answered, and what each said as its turn ended.
+	await w.click("Inbox");
+	await w.see("You: Merge");
+	await w.screenshot("buds-inbox", { delay: 300 });
+	const inbox = JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; answer?: string }[];
+	expect(inbox.find((i) => i.kind === "question")?.answer).toBe("Merge");
+
+	// A free answer, typed.
+	await t.runIn(b.thread, "ask", "--question", "Which branch should I base the fix on?");
+	await w.click("Team");
+	await w.see("Which branch should I base the fix on?");
+	await w.click("Answer Pip");
+	await w.type("release/0.11");
+	await w.key("Enter");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("release/0.11") ? true : null), { what: "the typed answer told" });
+	// The user's own answer to one with options: Other… opens its field.
+	await t.runIn(b.thread, "ask", "--question", "Who reviews it?", "--option", "Lulu", "--option", "Me");
+	await w.see("Who reviews it?");
+	await w.click("Other…");
+	await w.screenshot("buds-team-own", { delay: 300 });
+	await w.type("Both of us");
+	await w.key("Enter");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
+	await w.gone("Who reviews it?");
+	expect((await bud(t, "Pip")).questions).toEqual([]);
+
+	// In its own thread, which its row opens: the question where it asked it, answered there.
+	await t.runIn(
+		b.thread,
+		"ask",
+		"--question",
+		"Ship the hotfix now?",
+		"--context",
+		"It's green on main and the release line.",
+		"--option",
+		"Ship",
+		"--option",
+		"Hold",
+	);
+	await w.click("Pip");
+	await w.see("Ship the hotfix now?");
+	await w.screenshot("buds-thread", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-thread-dark", { delay: 300 });
+	await w.dark(false);
+	await w.click("Ship");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
+	// What the user writes to it while it asks answers it too; what another thread tells it doesn't.
+	// Of two waiting, the one docked, the older, is the one it answers.
+	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it", "--option", "Not yet");
+	await w.see("Tag it as 0.11.1?");
+	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Skip");
+	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
+	await idle(t, b.thread);
+	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
+	await w.see("Tag it as 0.11.1?");
+	await w.see("Or type your own answer below");
+	await w.click("Message");
+	await w.type("Yes, 0.11.1.");
+	await w.key("Enter");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "the typed reply answered one" });
+	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?"]);
+	await w.see("Write its notes?");
+	await w.click("Write them");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the other answered" });
+	await w.resize(390, 844);
+	await w.screenshot("buds-thread-phone", { delay: 600 });
+});
+
+// Made on the page: a persona to start from, Create, and its page shows
+// it, its drive editable; the sidebar lists it once, under how it stands.
+// A Bud not started (made a plain thread) starts again from its page.
+test("making a Bud on the page, its page and its panel", async (t) => {
+	const w = await t.window();
+	await w.click("Buds");
+	await w.see("Give an area to a Bud");
+	await w.screenshot("buds-welcome", { delay: 600 });
+	await w.click("Codebase health");
+	await w.see("What it owns");
+	await w.screenshot("buds-new", { delay: 600 });
+	// A draft keeps a layered outfit even when the active look changes.
+	await w.click("Customize look");
+	await w.click("Cosmic");
+	await w.click("Saturn");
+	await w.click("Extras");
+	await w.click("Clothes");
+	await w.click("Hoodie");
+	await w.click("Favorite Hoodie");
+	await w.click("Character");
+	await w.click("Animals");
+	await w.click("Penguin");
+	await w.click("Extras");
+	await w.click("Headwear");
+	await w.click("Santa hat");
+	await w.click("Neckwear");
+	await w.click("Candy cane scarf");
+	await w.click("Decorations");
+	await w.click("Holly");
+	await w.click("Knit");
+	await w.click("Save this look");
+	await w.click("No decorations");
+	await w.click("Character");
+	await w.click("Favorite Look 1");
+	await w.click("Animals");
+	await w.click("Chihuahua");
+	await w.click("Colour");
+	await w.click("Chocolate");
+	await w.click("Keep when shuffling");
+	await w.click("Character");
+	await w.key("Escape");
+	await w.click("Use this look");
+	// The draft's shuffle must respect the lock and keep its saved looks.
+	await w.click("Shuffle");
+	await w.click("Create Mochi");
+	await w.see("Small pieces only", { timeout: 15_000 });
+	const b = await bud(t, "Mochi");
+	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
+	await w.click("Change look");
+	await w.see("Unfavorite Look 1");
+	await w.click("Colour");
+	await w.see("Chihuahua coats");
+	await w.click("Character");
+	await w.click("Look 1");
+	await w.click("Coding");
+	await w.click("Researching");
+	await w.see("Mochi, Researching");
+	await w.click("Shuffle one category");
+	await w.click("Shuffle eyes");
+	await w.click("Undo");
+	await w.click("Extras");
+	await w.see("Saved outfits");
+	await w.click("Clothes");
+	await w.click("Favorites");
+	await w.see("Hoodie");
+	await w.click("Save look");
+	await w.screenshot("buds-page", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("buds-page-dark", { delay: 300 });
+	await w.dark(false);
+
+	// Its notes, edited here.
+	await w.click("Edit", {});
+	await w.click("Its rules");
+	await w.key("Mod+End");
+	await w.type("\n- Look at the flaky upload test first.");
+	await w.screenshot("buds-drive-edit");
+	await w.click("Save");
+	await t.until(async () => ((await bud(t, "Mochi")).rules.includes("flaky upload test") ? true : null), { what: "the rules saved" });
+
+	// Its thread, with its panel beside it: it asks before acting, so its first turn waits on the user.
+	await w.panel(b.thread, "bud");
+	await w.see("No crew at work");
+	await w.screenshot("buds-panel", { delay: 400 });
+
+	// Made a thread again, it waits to be started; started, it has a thread of its own again.
+	await t.run("demote", "Mochi", "--yes");
+	await w.click("Buds");
+	await w.click("Mochi");
+	await w.see("Start Mochi");
+	await w.screenshot("buds-start", { delay: 400 });
+	await w.click("Start Mochi");
+	const again = await t.until(
+		async () => {
+			const out = JSON.parse((await t.run("list", "--json")).stdout) as { buds: { name: string; thread: string }[] };
+			return out.buds.find((x) => x.name === "Mochi") ?? null;
+		},
+		{ what: "Mochi started again" },
+	);
+	expect(again!.thread).not.toBe(b.thread);
+});
+
+// What wakes a Bud: a task told its thread at a time, on its days.
+test("a Bud wakes on its schedule", async (t) => {
+	await t.run("create", "--name", "Maple", "--persona", "planner", "--approval", "auto");
+	const b = await bud(t, "Maple");
+	await idle(t, b.thread);
+	const clock = await t.clock();
+	// What it's doing follows its thread: done a while after a turn, then idle.
+	const doing = async () => JSON.parse((await t.run("show", "Maple", "--json")).stdout).doing;
+	expect(await doing()).toBe("Done");
+	await clock.advance(100_000);
+	expect(await doing()).toBe("Idle");
+	// Written to by another thread's agent, not the user: surprised a moment.
+	const other = await t.thread("say Here.");
+	await other.idle();
+	await t.runIn(other.id, "tell", "Maple", "say Noted.");
+	await t.until(async () => ((await doing()) === "Surprised" ? true : null), { what: "Maple surprised" });
+	await clock.advance(6_000);
+	await idle(t, b.thread);
+	expect(await doing()).not.toBe("Surprised");
+	// Its replies reach the user's inbox only where they answer the user:
+	// not its first turn's, nor its answer to another thread.
+	const replies = async () =>
+		(JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; title: string }[]).filter((i) => i.kind === "reply").map((i) => i.title);
+	expect(await replies()).toEqual([]);
+	await t.run("tell", "Maple", "say On it.");
+	await t.until(async () => ((await replies()).includes("On it.") ? true : null), { what: "Maple's answer to the user in the inbox" });
+	const at = new Date(clock.now() + 2 * 60_000);
+	const hhmm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+	expect((await t.runIn(b.thread, "schedule", "--task", "Plan the week.", "--days", "Daily", "--at", hhmm)).stdout).toContain(
+		"Every day at " + hhmm,
+	);
+	expect((await t.run("schedule", "Maple", "--at", "25:00", "--task", "x")).stderr).toContain("HH:MM");
+	await clock.advance(3 * 60_000);
+	await t.until(async () => ((await textOf(t, b.thread)).includes("your schedule woke you") ? true : null), { what: "Maple woken" });
+	expect(await textOf(t, b.thread)).toContain("Plan the week.");
+	const id = JSON.parse((await t.run("schedule", "Maple", "--json")).stdout)[0].id;
+	expect((await t.run("schedule", "Maple", "--remove", id)).stdout).toBe("Nothing wakes Maple.\n");
+});
+
+const hex = async (secret: string, data: string) => {
+	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+	return [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(data)))]
+		.map((b) => b.toString(16).padStart(2, "0"))
+		.join("");
+};
+
+// Flux and Ember: a request is taken only from whom the user lets ask (and
+// in Ember only with its signature), and only for a Bud asked from
+// outside; it reaches the Bud it names, marked as from outside Swarm, and
+// its answer goes back as the Bud's.
+test("asked from Flux and Ember", async (t) => {
+	await t.run("create", "--name", "Miso", "--owns", "say ready", "--approval", "auto");
+	await t.run("create", "--name", "Fig", "--owns", "say ready", "--approval", "auto");
+	const miso = await bud(t, "Miso");
+	const fig = await bud(t, "Fig");
+	await idle(t, miso.thread);
+	await idle(t, fig.thread);
+	const told = async (thread: string, what: string) =>
+		t.until(async () => ((await textOf(t, thread)).includes(what) ? true : null), { what: `told ${what}` });
+	const untold = async (thread: string, what: string) => {
+		await t.idle();
+		return !(await textOf(t, thread)).includes(what);
+	};
+	const ember = await t.server((req) => (req.method === "POST" ? { json: { id: "m" + Math.random() } } : undefined));
+	for (const [k, v] of Object.entries({ emberWebhook: ember.url + "/webhooks/abc/tok", emberSecret: "e1", emberUsers: "maya" }))
+		await t.set(k, v);
+
+	expect((await t.run("introduce", "Fig")).stdout).toBe("Fig posted in Ember.\n");
+	const intro = ember.requests.at(-1)!.json<{ username: string; key: string; content: string; avatar_url?: string }>();
+	// Its character, a PNG for Ember to fetch.
+	const png = await t.http("GET", "/avatar?bud=" + fig.id);
+	expect([png.status, png.headers["content-type"], png.body.slice(1, 4)]).toEqual([200, "image/png", "PNG"]);
+	expect((await t.http("GET", "/avatar?bud=nobody")).status).toBe(404);
+	expect([intro.username, intro.key.startsWith(fig.id + "."), intro.content.includes("Reply to this")]).toEqual(["Fig", true, true]);
+	const emberEvent = async (event: string, body: object, secret = "e1") => {
+		const raw = JSON.stringify(body),
+			ts = String(Math.floor(Date.now() / 1000));
+		return t.http("POST", "/ember", {
+			headers: { "x-ember-event": event, "x-ember-timestamp": ts, "x-ember-signature": "sha256=" + (await hex(secret, `${ts}.${raw}`)) },
+			body: raw,
+		});
+	};
+	const replying = (id: string, user: string, content: string) => ({
+		id,
+		type: "reply",
+		key: intro.key,
+		user: { id: "u-" + user, username: user },
+		display_name: user,
+		reply: { id: "r-" + id, content },
+	});
+	expect((await emberEvent("reply", replying("1", "maya", "check the deploy"), "wrong")).status).toBe(401);
+	await emberEvent("reply", replying("2", "stranger", "from a stranger"));
+	expect(await untold(fig.thread, "from a stranger")).toBe(true);
+	await emberEvent("reply", replying("3", "maya", "triage the new crash"));
+	await told(fig.thread, "triage the new crash");
+	expect(await textOf(t, fig.thread)).toContain("an Ember reply by maya");
+	const answer = await t.until(
+		async () => ember.requests.map((q) => q.json<{ reply_to?: string; username?: string }>()).find((p) => p.reply_to === "r-3") ?? null,
+		{ what: "Fig's answer in Ember" },
+	);
+	expect(answer!.username).toBe("Fig");
+	// It's in the Inbox, as a mention.
+	expect(
+		JSON.parse((await t.run("inbox", "--json")).stdout).some(
+			(i: { kind: string; source: string }) => i.kind === "mention" && i.source === "Ember · maya",
+		),
+	).toBe(true);
+	// A Bud asked from outside no more: nothing reaches it.
+	await t.run("outside", "Fig", "--off");
+	await emberEvent("reply", replying("4", "maya", "while it's closed"));
+	expect(await untold(fig.thread, "while it's closed")).toBe(true);
+
+	// Flux: through the Flux plugin, stood in for.
+	type FC = { id: string; issue: object; author: object; markdown: string; agent: object | null; createdAt: string };
+	const comments: FC[] = [];
+	const flux = await t.rpc("flux", {
+		status: () => ({ connected: true, me: { id: "u-you", username: "you" } }),
+		comments: (input: { since?: string }) => {
+			const from = input?.since ? Number(input.since) : comments.length;
+			return { cursor: String(Math.min(from + 50, comments.length)), comments: comments.slice(from, from + 50) };
+		},
+		comment: () => ({ id: "fc", url: "https://flux.example/FLX-1" }),
+	});
+	await t.reload();
+	await t.idle();
+	const clock = await t.clock();
+	const fc = (id: string, user: string, markdown: string): FC => ({
+		id,
+		issue: { id: "i1", key: "FLX-1", title: "Release notes", url: "https://flux.example/FLX-1" },
+		author: { id: "u-" + user, username: user, name: user },
+		markdown,
+		agent: null,
+		createdAt: new Date(clock.now()).toISOString(),
+	});
+	comments.push(fc("c1", "you", "Hey @Miso, write the changelog"), fc("c2", "maya", "@Miso from maya"));
+	await clock.advance(5_000);
+	await told(miso.thread, "write the changelog");
+	const commented = await t.until(
+		async () =>
+			flux.calls
+				.filter((c) => c.name === "comment")
+				.map(
+					(c) =>
+						c.input as {
+							issue: string;
+							markdown: string;
+							agent?: { name: string; icon: string; tint: { light: string }; threadId: string };
+						},
+				)
+				.find((a) => !a.markdown.startsWith("Only the people")) ?? null,
+		{ what: "Miso's comment in Flux" },
+	);
+	expect([
+		commented!.issue,
+		commented!.agent?.name,
+		commented!.agent?.threadId,
+		commented!.agent?.icon.startsWith("data:image/svg+xml;base64,"),
+		/^#[0-9a-f]{6}$/i.test(commented!.agent?.tint.light ?? ""),
+	]).toEqual(["FLX-1", "Miso", miso.thread, true, true]);
+	expect(await untold(miso.thread, "from maya")).toBe(true);
+});

@@ -10,7 +10,7 @@
 // simulators are in the picker too, to watch.
 import { settings, ui, type Child, type IconName } from "swarm";
 import { caps, recording, screenshot, startRecording, stopRecording, RECORD_MAX_MS } from "./captures";
-import { catalog, cleanBars, create, current, deviceSetting, dims, erase, loadCatalog, looks, makeTwin, markWatched, measureScreen, openURL, page, pick, readLook, refresh, refreshIfStale, remove, saved, shutdown, toggleLook } from "./mine";
+import { catalog, cleanBars, create, current, deviceSetting, dims, erase, loadCatalog, looks, makeTwin, markWatched, measureScreen, openURL, own, page, pick, readLook, refresh, refreshIfStale, remove, saved, shutdown, toggleLook } from "./mine";
 import { canTwin, isTwinName, shelves, TWIN_SUFFIX, type Device } from "./picker";
 import { message, title } from "./state";
 import * as hw from "./hw";
@@ -43,7 +43,7 @@ function pickerItems(cur: Device | undefined): Child[] {
 	const now = Date.now();
 	const used = saved().used;
 	const out: Child[] = [];
-	const list = shelves(page.devices, used, page.query, now);
+	const list = shelves(page.devices, used, own.query, now);
 	for (const s of list) {
 		out.push(<ui.heading key={"h" + s.title} text={s.title} />);
 		for (const d of s.devices) {
@@ -51,7 +51,7 @@ function pickerItems(cur: Device | undefined): Child[] {
 			out.push(<ui.item key={d.id} label={shortName(d)} icon={iconOf(d)} detail={[s.title === d.os ? "" : d.os, said].filter(Boolean).join(" · ")} badge={isTwinName(d.name) ? "120 Hz" : undefined} checked={cur?.id === d.id} onClick={() => void pick(d)} />);
 		}
 	}
-	if (!list.length) out.push(<ui.item key="none" label={page.query ? "No simulator has that name" : page.loading ? "Looking…" : "No simulators yet"} disabled />);
+	if (!list.length) out.push(<ui.item key="none" label={own.query ? "No simulator has that name" : page.loading ? "Looking…" : "No simulators yet"} disabled />);
 	out.push(<ui.separator key="sep" />);
 	out.push(<ui.item key="new" label="New simulator…" icon="plus" disabled={!!page.problem && !page.devices.some((d) => d.platform === "ios")} onClick={openNew} />);
 	return out;
@@ -67,12 +67,12 @@ const swarmBar = (cur: Device | undefined) => !!cur && cur.state === "Booted" &&
 function picker(cur: Device | undefined, compact: boolean, iconOnly = false): Child {
 	if (iconOnly)
 		return (
-			<ui.menu icon={cur ? iconOf(cur) : "mobile"} kind="ghost" size="sm" search="Search simulators" onChange={(q) => (page.query = q)} tooltip="Choose a simulator">
+			<ui.menu icon={cur ? iconOf(cur) : "mobile"} kind="ghost" size="sm" search="Search simulators" onChange={(q) => (own.query = q)} tooltip="Choose a simulator">
 				{() => pickerItems(cur)}
 			</ui.menu>
 		);
 	return (
-		<ui.menu label={cur ? shortName(cur) : "Choose a simulator"} icon={cur ? iconOf(cur) : "mobile"} kind="ghost" size="sm" search="Search simulators" onChange={(q) => (page.query = q)} wide={!compact}>
+		<ui.menu label={cur ? shortName(cur) : "Choose a simulator"} icon={cur ? iconOf(cur) : "mobile"} kind="ghost" size="sm" search="Search simulators" onChange={(q) => (own.query = q)} wide={!compact}>
 			{() => pickerItems(cur)}
 		</ui.menu>
 	);
@@ -80,7 +80,8 @@ function picker(cur: Device | undefined, compact: boolean, iconOnly = false): Ch
 
 // ---- Asking first ----
 
-const ask = ui.store({ what: null as null | { kind: "erase" | "delete"; d: Device } });
+/** What the window asks about: each window's own (window), so a question on a desktop isn't on the phone. */
+const ask = ui.store({ what: null as null | { kind: "erase" | "delete"; d: Device } }, { window: true });
 
 function confirm(kind: "erase" | "delete", d: Device) {
 	ask.what = { kind, d };
@@ -115,7 +116,8 @@ function confirmBody(): Child {
 
 // ---- New simulator ----
 
-const draft = ui.store({ runtime: "", type: "", name: "", busy: false, error: "" });
+/** The form as it's filled: each window's own (window), so one open on a desktop isn't on the phone. */
+const draft = ui.store({ runtime: "", type: "", name: "", busy: false, error: "" }, { window: true });
 
 function openNew() {
 	Object.assign(draft, { runtime: "", type: "", name: "", busy: false, error: "" });
@@ -163,7 +165,8 @@ function newBody(): Child {
 
 // ---- Open a link ----
 
-const link = ui.store({ url: "", busy: false, error: "" });
+/** The link as it's typed, and how its opening went: each window's own (window). */
+const link = ui.store({ url: "", busy: false, error: "" }, { window: true });
 
 function linkBody(): Child {
 	const d = current();
@@ -256,7 +259,7 @@ function moreMenu(d: Device | undefined, compact = false): Child {
 	return (
 		<ui.menu icon="more" tooltip="More" kind="ghost" size="sm" wide>
 			{() => [
-				...rest.map((k) => <ui.item key={"k" + k.name} label={k.label} icon={k.icon} detail={k.tip} disabled={busy} onClick={() => void hw.press(d!, k.name).then((e) => e && (page.error = e))} />),
+				...rest.map((k) => <ui.item key={"k" + k.name} label={k.label} icon={k.icon} detail={k.tip} disabled={busy} onClick={() => void hw.press(d!, k.name).then((e) => e && (own.error = e))} />),
 				rest.length ? <ui.item key="dark" label={dark ? "Light appearance" : "Dark appearance"} icon={dark ? "sun" : "moon"} disabled={busy} onClick={() => void toggleLook(d!)} /> : null,
 				rest.length ? <ui.item key="caps" label="Captures" icon="images" detail={caps.list.length ? `${caps.list.length} screenshots and recordings` : "Screenshots and recordings you take"} checked={shown} onClick={() => setStrip(compact, !shown)} /> : null,
 				rest.length ? <ui.separator key="s0" /> : null,
@@ -303,7 +306,7 @@ function recordingPill(): Child {
 	if (!r) return null;
 	const secs = (ui.now(1000) - r.at) / 1000;
 	return (
-		<ui.pressable label={`Stop recording ${r.device.name}`} role="button" onClick={() => void stopNow()} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: "full", backgroundColor: "color-mix(in srgb, red 14%, transparent)", hover: { backgroundColor: "color-mix(in srgb, red 22%, transparent)" } }}>
+		<ui.pressable label={`Stop recording ${r.device.name}`} role="button" onClick={() => void stopNow()} style={{ flexDirection: "row", alignItems: "center", gap: 6, padding: "3px 10px", borderRadius: "button", backgroundColor: "color-mix(in srgb, red 14%, transparent)", hover: { backgroundColor: "color-mix(in srgb, red 22%, transparent)" } }}>
 			<ui.box style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "red", animation: r.stopping ? undefined : { name: "pulse" } }} />
 			<ui.text style={{ fontSize: "small", fontWeight: 600, color: "red", fontVariantNumeric: "tabular-nums" }}>{r.stopping ? "Saving…" : `${clock(secs)} / ${clock(RECORD_MAX_MS / 1000)}`}</ui.text>
 			{r.stopping ? null : <ui.icon icon="stop" style={{ width: 12, height: 12, color: "red" }} />}
@@ -350,7 +353,7 @@ function tool(icon: IconName, label: string, onClick: () => unknown, o: { disabl
 				minWidth: o.compact ? 0 : undefined,
 				minHeight: o.compact ? 52 : 30,
 				padding: o.compact ? "6px 0 5px" : "0 10px",
-				borderRadius: o.compact ? "control" : "full",
+				borderRadius: "control",
 				backgroundColor: o.active ? "hover" : "transparent",
 				hover: o.disabled ? undefined : { backgroundColor: "hover" },
 			}}
@@ -363,7 +366,7 @@ function tool(icon: IconName, label: string, onClick: () => unknown, o: { disabl
 
 async function stopNow() {
 	const r = await stopRecording();
-	if (typeof r === "string") page.error = r;
+	if (typeof r === "string") own.error = r;
 	else say(`Recording saved, ${clock(r.secs ?? 0)}`);
 }
 
@@ -382,20 +385,20 @@ function controls(d: Device, compact: boolean): Child {
 				() =>
 					void screenshot(d)
 						.then(() => say("Screenshot saved to your captures"))
-						.catch((e) => (page.error = message(e))),
+						.catch((e) => (own.error = message(e))),
 				{ disabled: busy, compact, tip: `A screenshot of ${d.name}, into your captures` },
 			),
 			recHere
 				? tool("stop", rec!.stopping ? "Saving…" : "Stop", () => void stopNow(), { tone: "red", compact, disabled: rec!.stopping, tip: "Stop recording and keep the clip" })
-				: tool("video", "Record", () => void startRecording(d).then((e) => e && (page.error = e)), { disabled: busy || !!rec, compact, tip: rec ? `${rec.device.name} is being recorded` : `Record ${d.name}'s screen, up to 3 minutes` }),
+				: tool("video", "Record", () => void startRecording(d).then((e) => e && (own.error = e)), { disabled: busy || !!rec, compact, tip: rec ? `${rec.device.name} is being recorded` : `Record ${d.name}'s screen, up to 3 minutes` }),
 		);
-		for (const k of keysShown(d, compact)) items.push(tool(k.icon, k.label, () => void hw.press(d, k.name).then((e) => e && (page.error = e)), { disabled: busy, compact, tip: k.tip }));
+		for (const k of keysShown(d, compact)) items.push(tool(k.icon, k.label, () => void hw.press(d, k.name).then((e) => e && (own.error = e)), { disabled: busy, compact, tip: k.tip }));
 		if (!compact || !hw.keysFor(d).length) items.push(tool(dark ? "sun" : "moon", dark ? "Light" : "Dark", () => void toggleLook(d), { disabled: busy, compact, tip: `Switch ${d.name} to its ${dark ? "light" : "dark"} appearance` }));
 	}
 	if (!compact || !hw.keysFor(d).length || d.agent) items.push(tool("images", compact ? "Captures" : `Captures${caps.list.length ? ` ${caps.list.length}` : ""}`, () => setStrip(compact, !shown), { compact, active: shown, tip: shown ? "Hide the captures" : "Show the captures" }));
 	return (
 		<ui.box style={{ alignItems: compact ? "stretch" : "center", alignSelf: "stretch", paddingTop: compact ? 10 : 12 }}>
-			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 5%, transparent)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: "full", backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
+			<ui.box style={compact ? { flexDirection: "row", alignItems: "center", padding: "2px 4px", borderRadius: "panel", backgroundColor: "color-mix(in srgb, text 5%, transparent)" } : { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 2, padding: 3, borderRadius: "card", backgroundColor: "raised", border: "1px solid border", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", maxWidth: "100%" }}>{items}</ui.box>
 		</ui.box>
 	);
 }
@@ -471,11 +474,11 @@ function body(compact: boolean): Child {
 	const cur = current();
 	const now = ui.now(1000);
 	const said = note.text && now - note.at < 3000 ? note.text : "";
-	const err = page.error ? (
+	const err = own.error ? (
 		<ui.box key="err" style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: "s3 s6 0", justifyContent: "center" }}>
 			<ui.icon icon="alert-circle" style={{ width: 14, height: 14, color: "red" }} />
-			<ui.text style={{ fontSize: "small", color: "red", flexShrink: 1 }}>{page.error}</ui.text>
-			<ui.iconButton icon="x" label="Dismiss" onClick={() => (page.error = "")} />
+			<ui.text style={{ fontSize: "small", color: "red", flexShrink: 1 }}>{own.error}</ui.text>
+			<ui.iconButton icon="x" label="Dismiss" onClick={() => (own.error = "")} />
 		</ui.box>
 	) : null;
 	let main: Child;

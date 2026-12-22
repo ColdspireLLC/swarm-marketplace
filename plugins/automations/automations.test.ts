@@ -104,6 +104,12 @@ test("agent and script runs", async (t) => {
 	expect((await t.run("create", "--name", "Bad", "--cron", "9 9 9")).stderr).toContain("five fields");
 	expect((await t.run("delete", "Bad", "--yes")).code).toBe(1);
 	expect((await t.run("delete", "Soon", "--yes")).stdout).toBe("Deleted Soon.\n");
+
+	// Answering other plugins is optional: not granted (an update from a
+	// release that didn't ask for it), Automations still starts and runs.
+	await t.revoke("rpc");
+	await t.reload();
+	expect((await t.run("list")).stdout).toContain("Report  [on]");
 });
 
 // What an agent makes runs with no more than the agent may do: no scripts
@@ -160,7 +166,15 @@ test("the page", async (t) => {
 	await w.screenshot("detail-dark");
 	await w.dark(false);
 
-	await w.click("Close");
+	// Narrow, the one opened takes the list's place, and its head leads back to it.
+	await w.resize(900, 820);
+	await w.see("Back to Automations");
+	await w.screenshot("detail-narrow");
+	await w.click("Back to Automations");
+	await w.see("Needs a look");
+	await w.resize(1280, 820);
+
+	// New, in the head over the list, opens the form beside it.
 	await w.click("New");
 	await w.click("CI failure watch");
 	await w.see("New automation");

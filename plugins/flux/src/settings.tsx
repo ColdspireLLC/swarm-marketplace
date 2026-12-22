@@ -10,11 +10,12 @@ import { SpawnConfigs } from "./spawn";
 import { CARD, phone, SectionHead, TAP, TONAL } from "./phone";
 import { MarkPicker, confirmDelete, keyNote, markOf, openNewProject, openProjectSettings, setMark } from "./projects";
 
-/** The Fluxes whose Change form is open, and whether Add another is. */
-// Tracked, with whether Add another is open, Swarm's projects for the
-// links (null until they're read), and whether they're being read.
-const editing = ui.store(new Set<string>());
-const st = ui.store({ adding: false, swarmProjects: null as { id: string; name: string }[] | null, reading: false });
+/** The Fluxes whose Change form is open, and whether Add another is: each window's own. */
+// Tracked, as Swarm's projects for the links (null until they're read),
+// and whether they're being read, which every window shows.
+const editing = ui.store(new Set<string>(), { window: true });
+const adding = ui.state(false, { window: true });
+const st = ui.store({ swarmProjects: null as { id: string; name: string }[] | null, reading: false });
 
 /** Reads Swarm's projects again, as one is added, renamed or removed. */
 export function refreshProjects() {
@@ -58,13 +59,13 @@ export function FluxSettings() {
 		<ui.box style={{ gap: 24, maxWidth: 640 }}>
 			<ui.box style={{ gap: 12 }}>
 				{list.map((flux) => <ConnectionCard key={flux.id} flux={flux} active={several ? flux.id === active.id : null} />)}
-				{st.adding ? (
+				{adding.value ? (
 					<ui.box style={cardStyle()}>
 						<ui.text style={{ fontWeight: 500 }}>Add another Flux</ui.text>
-						<ConnectForm name="another" target={null} done={() => { st.adding = false; }} cancel={() => { st.adding = false; }} />
+						<ConnectForm name="another" target={null} done={() => { adding.value = false; }} cancel={() => { adding.value = false; }} />
 					</ui.box>
 				) : (
-					<ui.button kind="secondary" size="sm" icon="plus" onClick={() => { st.adding = true; }} style={{ alignSelf: "flex-start" }}>Add another Flux</ui.button>
+					<ui.button kind="secondary" size="sm" icon="plus" onClick={() => { adding.value = true; }} style={{ alignSelf: "flex-start" }}>Add another Flux</ui.button>
 				)}
 			</ui.box>
 			{connection.state === "ready" || active.projects().length > 0 ? <ProjectLinks flux={active} /> : null}
@@ -139,7 +140,7 @@ function ConnectionCard({ flux, active }: { flux: Flux; active: boolean | null }
 						<ui.text style={{ fontWeight: 500, minWidth: 0 }} maxLines={1}>{headline(flux)}</ui.text>
 						{active ? (
 							<ui.box style={{ paddingLeft: 6, paddingRight: 6, paddingTop: 1, paddingBottom: 1, borderRadius: 4, backgroundColor: "hover" }}>
-								<ui.text style={{ fontSize: 11, color: "text2" }}>Active</ui.text>
+								<ui.text style={{ fontSize: "caption", color: "text2" }}>Active</ui.text>
 							</ui.box>
 						) : null}
 					</ui.box>
@@ -185,7 +186,7 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 	if (st.swarmProjects === null) refreshProjects();
 	const projects = flux.projects();
 	const known = st.swarmProjects ?? [];
-	const column = { fontSize: 12, fontWeight: 500, color: "text3" } as const;
+	const column = { fontSize: "small", fontWeight: 500, color: "text3" } as const;
 	return (
 		<ui.box style={{ gap: 12 }}>
 			<SectionHead
@@ -212,7 +213,7 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 								...known.map((p) => <ui.item key={p.id} checked={p.id === linked} onClick={() => flux.link(project.id, p.id)}>{p.name}</ui.item>),
 							];
 							const actions = (
-								<ui.menu label={`Actions for ${project.name}`} tooltip="Project actions" style={{ width: TAP, height: TAP, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+								<ui.menu label={`Actions for ${project.name}`} tooltip="Project actions" style={{ width: TAP, height: TAP, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 									<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 									<ui.item icon="settings" onClick={() => openProjectSettings(project)}>Project settings…</ui.item>
 									<ui.separator />
@@ -227,10 +228,10 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 										<MarkPicker label={`Icon of ${project.name}`} value={markOf(project)} size={TAP} onChange={(next) => setMark(flux, project, next)} />
 										<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 											<ui.text style={{ fontWeight: 500 }} maxLines={1}>{project.name}</ui.text>
-											<ui.text style={{ fontSize: 12, fontFamily: "mono", color: "text2" }} maxLines={1}>{project.key}</ui.text>
+											<ui.text style={{ fontSize: "small", fontFamily: "mono", color: "text2" }} maxLines={1}>{project.key}</ui.text>
 										</ui.box>
-										<ui.menu label={`Swarm project for ${project.name}: ${shown}`} search="Choose a Swarm project…" style={{ flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 148, minWidth: 0, flexShrink: 1, height: TAP, paddingLeft: 10, paddingRight: 8, borderRadius: "control", backgroundColor: "color-mix(in srgb, text 6%, transparent)" }}>
-											<ui.text style={{ minWidth: 0, fontSize: 13, color: linked ? "text" : "text2" }} maxLines={1}>{shown}</ui.text>
+										<ui.menu label={`Swarm project for ${project.name}: ${shown}`} search="Choose a Swarm project…" style={{ flexDirection: "row", gap: 6, alignItems: "center", maxWidth: 148, minWidth: 0, flexShrink: 1, height: TAP, paddingLeft: 10, paddingRight: 8, borderRadius: "button", backgroundColor: "color-mix(in srgb, text 6%, transparent)" }}>
+											<ui.text style={{ minWidth: 0, fontSize: "body", color: linked ? "text" : "text2" }} maxLines={1}>{shown}</ui.text>
 											<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3", flexShrink: 0 }} />
 											{linkItems}
 										</ui.menu>
@@ -243,15 +244,15 @@ function ProjectLinks({ flux }: { flux: Flux }) {
 							<ui.box key={project.id} style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingLeft: 16, paddingRight: 12, height: 44, borderTop: i === 0 ? "none" : "1px solid divider" }}>
 								<MarkPicker label={`Icon of ${project.name}`} value={markOf(project)} onChange={(next) => setMark(flux, project, next)} />
 								<ui.text style={{ flex: 1, minWidth: 0, fontWeight: 500 }} maxLines={1}>{project.name}</ui.text>
-								<ui.text style={{ width: 52, fontSize: 12, fontFamily: "mono", color: "text2" }} tooltip={keyNote(flux, project)}>{project.key}</ui.text>
+								<ui.text style={{ width: 52, fontSize: "small", fontFamily: "mono", color: "text2" }} tooltip={keyNote(flux, project)}>{project.key}</ui.text>
 								<ui.menu label={`Swarm project for ${project.name}: ${shown}`} search="Choose a Swarm project…" style={{ flexDirection: "row", gap: 6, alignItems: "center", width: 200, height: 28, paddingLeft: 10, paddingRight: 8, borderRadius: "control", border: "1px solid border", backgroundColor: "field", hover: { backgroundColor: "hover" }, checked: { backgroundColor: "hover" } }}>
-									<ui.text style={{ flex: 1, minWidth: 0, fontSize: 13, color: linked ? "text" : "text3" }} maxLines={1}>{shown}</ui.text>
+									<ui.text style={{ flex: 1, minWidth: 0, fontSize: "body", color: linked ? "text" : "text3" }} maxLines={1}>{shown}</ui.text>
 									<ui.icon icon="chevron-down" style={{ width: 12, height: 12, color: "text3" }} />
 									<ui.item checked={!linked} onClick={() => flux.link(project.id, null)}>Not linked</ui.item>
 									{known.length ? <ui.separator /> : null}
 									{known.map((p) => <ui.item key={p.id} checked={p.id === linked} onClick={() => flux.link(project.id, p.id)}>{p.name}</ui.item>)}
 								</ui.menu>
-								<ui.menu label={`Actions for ${project.name}`} tooltip="Project actions" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+								<ui.menu label={`Actions for ${project.name}`} tooltip="Project actions" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 									<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 									<ui.item icon="settings" onClick={() => openProjectSettings(project)}>Project settings…</ui.item>
 									<ui.separator />

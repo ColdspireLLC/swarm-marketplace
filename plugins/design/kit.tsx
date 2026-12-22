@@ -5,6 +5,8 @@
 import { ui, type Child } from "swarm";
 import { bump } from "./engine";
 import * as ops from "./ops";
+import * as store from "./store";
+import type { Gradient, HSVA } from "./color";
 import type { Comment } from "./store";
 
 // ---- what the window keeps of each design it shows ----
@@ -19,28 +21,45 @@ export type View = {
 	renaming: boolean;
 	/** The page being renamed in the layers, by its id; null for none. */
 	renamingPage: string | null;
-	/** An export being made, and one made, waiting to be saved. */
+	/** An export being made, and one made, waiting to be saved or copied, with what of the frame it couldn't keep. */
 	exporting: string;
-	ready: { name: string; data: Uint8Array | string; copy?: boolean } | null;
-	comments: Comment[] | null;
-	commentsRev: number;
+	ready: { name: string; data: Uint8Array | string; copy?: boolean; notes?: string[] } | null;
 	/** The layers folded shut, each as frame/element. */
 	folded: Set<string>;
 	color: string;
-	/** The style whose colors are offered under its field, "" for none. */
+	/** The color field whose picker is open, "" for none. */
 	swatches: string;
+	/** The open picker's color, as hue, saturation and brightness (a grey keeps its hue). */
+	pick: { key: string; hsv: HSVA } | null;
+	/** A gradient as it's dragged, before it's kept; the stop in hand. */
+	grad: { key: string; g: Gradient } | null;
+	stop: number;
+	/** The font picker: open, what it's searched for, the kind shown. */
+	fonts: { open: boolean; query: string; category: string };
 };
 
-const views = new Map<string, View>();
+/** What the window keeps of each design it shows: each window's own (window), so what's open, typed or picked on a desktop isn't on the phone. Shallow: a View is changed in place, as the plain object it is. */
+const views = ui.store(new Map<string, View>(), { window: true, shallow: true });
 
 export function viewOf(work: string): View {
 	let v = views.get(work);
-	if (!v) views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, comments: null, commentsRev: -1, folded: new Set(), color: "", swatches: "" }));
+	if (!v) {
+		// A design deleted in another window, or by an agent, took its view only there: this window's goes as it next opens one, and its comments with it.
+		for (const id of views.keys()) if (!store.get(id)) views.delete(id);
+		for (const id of commentsRead.keys()) if (!store.get(id)) commentsRead.delete(id);
+		views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
+	}
 	return v;
 }
 
+/** A design's comments as last read, and how many changes in they were read: every window's, read once. */
+export const commentsRead = new Map<string, { rev: number; list: Comment[] | null }>();
+
 /** Lets go of what was kept for a design that's gone. */
-export const forgetView = (work: string) => void views.delete(work);
+export const forgetView = (work: string) => {
+	views.delete(work);
+	commentsRead.delete(work);
+};
 
 export const said = (e: unknown) => ops.said(e);
 
@@ -71,13 +90,13 @@ export function ago(at: number): string {
 // ---- the look ----
 
 export const line = { flexShrink: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
-export const small = { fontSize: 11, color: "text3", flexShrink: 0 } as const;
-export const heading = { fontSize: 12, fontWeight: 600, color: "text" } as const;
+export const small = { fontSize: "caption", color: "text3", flexShrink: 0 } as const;
+export const heading = { fontSize: "small", fontWeight: 600, color: "text" } as const;
 /** What floats over the canvas: a toolbar, the zoom. Solid, as Swarm's popovers: an edge, a soft shadow. */
 export const floating = { flexDirection: "row", alignItems: "center", gap: 2, padding: 4, borderRadius: "panel", backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)", pointerEvents: "auto" } as const;
 
 /** An icon's button: its hover a circle, as Swarm's icon buttons. */
-const press = { alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
+const press = { alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", flexShrink: 0, hover: { backgroundColor: "hover", color: "text" }, disabled: { opacity: 0.4 } } as const;
 const lit = { backgroundColor: "accent", color: "accentText", hover: { backgroundColor: "accent", color: "accentText" } } as const;
 
 /** A round button of an icon: a tool, an act. On, it's filled with the accent, as the tool in hand. */
@@ -94,7 +113,7 @@ export function iconPress(icon: string, name: string, onClick: () => void, o: { 
 export const rule = (key: string): Child => <ui.box key={key} style={{ width: 1, height: 16, backgroundColor: "divider", margin: "0 3px", flexShrink: 0 }} />;
 
 const fieldBox = { flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", minWidth: 0, boxShadow: "inset 0 0 0 1px transparent", hover: { boxShadow: "inset 0 0 0 1px border" }, focus: { boxShadow: "inset 0 0 0 1px accent" } } as const;
-const bare = { flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: 12, backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" } as const;
+const bare = { flex: 1, minWidth: 0, height: 26, padding: 0, fontSize: "small", backgroundColor: "transparent", boxShadow: "none", fontVariantNumeric: "tabular-nums" } as const;
 
 export type Field = {
 	id: string;
@@ -111,18 +130,21 @@ export type Field = {
 };
 
 /** A property's field: what it is, then its value, which Enter applies. */
+/** What a field shows for elements whose values differ: left as it is, it changes none of them. */
+export const MIXED = "Mixed";
+
 export function propField(f: Field): Child {
 	return (
 		<ui.box key={f.id} tooltip={f.name} style={fieldBox}>
 			{f.before}
-			{f.icon ? <ui.icon icon={f.icon as never} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : f.letter ? <ui.text style={{ fontSize: 11, color: "text3", flexShrink: 0, minWidth: 9 }}>{f.letter}</ui.text> : null}
-			<ui.field key={f.id} value={f.value} placeholder={f.name} onSubmit={f.onSubmit} style={{ ...bare, color: f.dim ? "text2" : "text" }} />
+			{f.icon ? <ui.icon icon={f.icon as never} style={{ width: 14, height: 14, color: "text3", flexShrink: 0 }} /> : f.letter ? <ui.text style={{ fontSize: "caption", color: "text3", flexShrink: 0, minWidth: 9 }}>{f.letter}</ui.text> : null}
+			<ui.field key={f.id} value={f.value} placeholder={f.name} onSubmit={(t) => (f.value === MIXED && t.trim() === MIXED ? undefined : f.onSubmit(t))} style={{ ...bare, color: f.dim ? "text2" : "text" }} />
 		</ui.box>
 	);
 }
 
 /** A select, as the fields beside it. */
-export const pick = { height: 28, minWidth: 0, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", fontSize: 12, justifyContent: "space-between", alignSelf: "stretch", hover: { boxShadow: "inset 0 0 0 1px border" } } as const;
+export const pick = { height: 28, minWidth: 0, paddingLeft: 8, paddingRight: 6, borderRadius: "control", backgroundColor: "field", fontSize: "small", justifyContent: "space-between", alignSelf: "stretch", hover: { boxShadow: "inset 0 0 0 1px border" } } as const;
 
 /** Two fields side by side, or one across. */
 export const pair = (key: string, ...children: Child[]): Child => (
@@ -150,9 +172,9 @@ const thumb = { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px 
 /** A choice of a few, each an icon: the one chosen raised, as Swarm's segmented control, its track and thumb capsules. */
 export function choice(name: string, value: string, options: readonly (readonly [value: string, icon: string, name: string])[], onChange: (value: string) => void): Child {
 	return (
-		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "full", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
+		<ui.box key={name} tooltip={name} style={{ flexDirection: "row", height: 28, padding: 2, gap: 2, borderRadius: "button", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", minWidth: 0 }}>
 			{options.map(([val, icon, label]) => (
-				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text3", hover: { color: "text" }, ...(value === val ? thumb : {}) }}>
+				<ui.pressable key={val} label={label} tooltip={label} role="radio" checked={value === val} onClick={() => onChange(val)} style={{ flex: 1, height: 24, alignItems: "center", justifyContent: "center", borderRadius: "control", color: "text3", hover: { color: "text" }, ...(value === val ? thumb : {}) }}>
 					<ui.icon icon={icon as never} style={{ width: 14, height: 14, color: "currentColor" }} />
 				</ui.pressable>
 			))}
@@ -186,7 +208,7 @@ export function notice(icon: string, title: string, text: string, more?: Child):
 		<ui.box style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 6 }}>
 			{tile(icon)}
 			<ui.text style={{ fontWeight: 600, textAlign: "center" }}>{title}</ui.text>
-			<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 360, fontSize: 13 }}>{text}</ui.text>
+			<ui.text style={{ color: "text2", textAlign: "center", maxWidth: 360, fontSize: "body" }}>{text}</ui.text>
 			{more}
 		</ui.box>
 	);

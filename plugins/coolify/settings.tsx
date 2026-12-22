@@ -7,7 +7,9 @@ import { line, phone, problem, setPhone } from "./view";
 
 // ---- Its page of Settings ----
 
-const form = { url: "", token: "", busy: false, error: "", version: "", editing: false };
+/** What's typed and asked in the form, each window its own (a phone's beside a desktop's); and the version Coolify said as it connected. */
+const form = ui.store({ url: "", token: "", busy: false, error: "", editing: false }, { window: true });
+const connected = { version: "" };
 
 async function connect() {
 	const url = api.baseOf(form.url);
@@ -23,7 +25,7 @@ async function connect() {
 		await api.resources({ url, token });
 		settings.set({ url, token });
 		mcp.state = "";
-		form.version = v;
+		connected.version = v;
 		form.token = "";
 		form.editing = false;
 		forget();
@@ -49,9 +51,23 @@ async function connect() {
 
 const MCP_NAME = "coolify";
 /** Swarm's agents, by ID, which the server is added to where they take remote servers. */
-const AGENTS: { [id: string]: string } = { claude: "Claude Code", codex: "Codex", cursor: "Cursor", grok: "Grok Build" };
+const AGENTS: { [id: string]: string } = { claude: "Claude Code", codex: "Codex", grok: "Grok Build" };
 
 const mcp = { state: "" as string, checking: false, busy: false, err: "" };
+
+/** Whether Coolify was granted HTTP as it started: the agents reach Coolify's server through its route. Swarm starts it again as HTTP is granted or taken back. */
+let routed = true;
+const NEEDS_HTTP = "The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions.";
+
+/** Registers the agents' route, as Coolify starts; refused, the rest of Coolify runs on. */
+export function routeMcp(register: () => void) {
+	try {
+		register();
+	} catch (e) {
+		if (!/ may not .*: grant it in Plugins/.test(message(e))) throw e;
+		routed = false;
+	}
+}
 
 const mcpKey = () => String(settings.get("mcpKey") ?? "");
 const hooked = () => String(settings.get("mcpAgents") ?? "").split(",").filter(Boolean);
@@ -146,10 +162,11 @@ async function turnOnMcp() {
 }
 
 function agentsCard(): Child {
-	if (!mcp.state && !mcp.checking) void checkMcp();
+	if (routed && !mcp.state && !mcp.checking) void checkMcp();
 	const on = hooked();
 	let detail: string;
-	if (mcp.checking || !mcp.state) detail = "Asking Coolify whether its MCP server is on…";
+	if (!routed) detail = NEEDS_HTTP;
+	else if (mcp.checking || !mcp.state) detail = "Asking Coolify whether its MCP server is on…";
 	else if (mcp.state === "off") detail = "Coolify's MCP server is off. Turn it on in Coolify, under Settings, Advanced, or here with a token of its root team.";
 	else if (mcp.state !== "on") detail = mcp.state;
 	else if (on.length) detail = `On for ${on.map((id) => AGENTS[id] ?? id).join(", ")}. They can create and change applications, databases and services, as far as the token may: read, deploy, write.`;
@@ -164,7 +181,7 @@ function agentsCard(): Child {
 				</ui.box>
 				{mcp.state === "off" && !phone.on ? <ui.button kind="secondary" disabled={mcp.busy} onClick={() => void turnOnMcp()}>{mcp.busy ? "Turning on…" : "Turn it on"}</ui.button> : null}
 				{mcp.state && mcp.state !== "on" && mcp.state !== "off" && !phone.on ? <ui.button kind="ghost" onClick={() => void checkMcp()}>Try again</ui.button> : null}
-				<ui.toggle tooltip="Let agents use Coolify's MCP server" checked={on.length > 0} disabled={mcp.busy || (mcp.state !== "on" && on.length === 0)} onChange={(v) => void toggleAgents(v)} />
+				<ui.toggle tooltip="Let agents use Coolify's MCP server" checked={on.length > 0} disabled={mcp.busy || ((!routed || mcp.state !== "on") && on.length === 0)} onChange={(v) => void toggleAgents(v)} />
 			</ui.box>
 			{/* On a phone what acts on it goes under what it says, the row's width: beside it, the text had a word a line. */}
 			{phone.on && mcp.state === "off" ? <ui.button kind="secondary" disabled={mcp.busy} onClick={() => void turnOnMcp()}>{mcp.busy ? "Turning on…" : "Turn it on"}</ui.button> : null}
@@ -254,12 +271,12 @@ export function settingsPage({ args }: RenderContext): Child {
 							<ui.icon icon="check-circle" style={{ width: 16, height: 16, color: "green", alignSelf: "flex-start", marginTop: 1, flexShrink: 0 }} />
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 								<ui.text style={{ fontWeight: 500 }}>Connected</ui.text>
-								<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (form.version ? ` · ${form.version}` : "")}</ui.text>
+								<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (connected.version ? ` · ${connected.version}` : "")}</ui.text>
 							</ui.box>
 						</ui.box>
 						<ui.box style={{ flexDirection: "row", gap: 8 }}>
 							<ui.button kind="secondary" onClick={() => { form.url = c.url; form.token = ""; form.error = ""; form.editing = true; }} style={{ flex: 1 }}>Change…</ui.button>
-							<ui.button kind="secondary" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); form.version = ""; }} style={{ flex: 1 }}>Disconnect</ui.button>
+							<ui.button kind="secondary" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); connected.version = ""; }} style={{ flex: 1 }}>Disconnect</ui.button>
 						</ui.box>
 					</ui.card>
 				) : (
@@ -267,10 +284,10 @@ export function settingsPage({ args }: RenderContext): Child {
 						<ui.icon icon="check-circle" style={{ width: 16, height: 16, color: "green", alignSelf: "flex-start", marginTop: 1, flexShrink: 0 }} />
 						<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 							<ui.text style={{ fontWeight: 500 }}>Connected</ui.text>
-							<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (form.version ? ` · ${form.version}` : "")}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{api.baseOf(c.url) + (connected.version ? ` · ${connected.version}` : "")}</ui.text>
 						</ui.box>
 						<ui.button kind="ghost" onClick={() => { form.url = c.url; form.token = ""; form.error = ""; form.editing = true; }}>Change…</ui.button>
-						<ui.button kind="ghost" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); form.version = ""; }}>Disconnect</ui.button>
+						<ui.button kind="ghost" onClick={() => { void unhookAgents(); settings.set({ url: null, token: null }); mcp.state = ""; forget(); connected.version = ""; }}>Disconnect</ui.button>
 					</ui.card>
 				)}
 				{tokenCard()}

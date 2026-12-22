@@ -33,12 +33,15 @@ a script run here, on a cron or once.
   mirrored in tracked stores the page reads.
 - **Agents**: `swarm automations …` (`cli.ts`) and the `automations`
   skill.
-- **Window**: the Automations page (`page.tsx`), laid out as Pull
-  requests is: the list (grouped Needs a look, Active, Paused, Done, each
-  row a strip of its latest runs and its switch) in one island, the
-  automation opened or its form (`form.tsx`) beside it. Ideas to start
-  from (`ideas.ts`) fill the form, or ask an agent in a new thread to set
-  one up. Above a thread's composer, the automation that started or
+- **Window**: the Automations page (`page.tsx`), one pane split by a
+  line, as the new shell has it: the list (grouped Needs a look, Active,
+  Paused, Done, each row a strip of its latest runs and its switch) at its
+  start, the automation opened or its form (`form.tsx`) beside it, alone
+  where the page is narrow. The window's top row is the page's head
+  (`fill`, `bare`), split as the page is: the list's title and New over
+  the list, the opened one's name and More over it; its actions are in
+  the pane. Ideas to start from (`ideas.ts`) fill the form, or ask an
+  agent in a new thread to set one up. Above a thread's composer, the automation that started or
   re-prompts it, and "Automate this thread…" in its menu (`thread.tsx`).
   What the views share is `parts.tsx`.
 

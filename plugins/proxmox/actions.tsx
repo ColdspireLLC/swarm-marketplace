@@ -5,7 +5,7 @@
 import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Backup, Guest } from "./pve";
-import { act, storages, conn, guests, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, type GuestForm, type OpenedGuest } from "./store";
+import { act, storages, conn, guests, looking, nodes, openedGuest, readAllBackups, readBackupStores, readGuest, readGuestBackups, state, TASK_POLL, type GuestForm, type OpenedGuest } from "./store";
 import { tabs, badge, faint, line, list, meter, phone, problem, refresh, rowOf, sectionHead } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
 import { bone, pickBone, rowBones } from "./bones";
@@ -17,14 +17,10 @@ export const otherNodes = (node: string) => nodes().filter((n) => n.status === "
 const hostOk = (s: string) => /^[a-zA-Z0-9]([a-zA-Z0-9.-]{0,61}[a-zA-Z0-9])?$/.test(s);
 const vmidOk = (s: string) => /^\d+$/.test(s) && Number(s) >= 100 && Number(s) <= 999_999_999 && !guests().some((g) => g.vmid === Number(s));
 
-/** Where a guest a form made opens (a clone, a restore as new): the page says, as it renders. */
-let goTo: (id: string) => void = () => undefined;
-export const setGo = (go: (id: string) => void) => void (goTo = go);
-
 /** Opens a form over a guest, in a dialog, with what it starts from. */
 export function openForm(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid = "") {
 	openFormState(g, o, kind, volid);
-	showDialog("form", () => guestForm(g, o, (id) => goTo(id)), () => void (o.form = undefined));
+	showDialog("form", () => guestForm(g, o, (id) => o.go?.(id)), () => void (o.form = undefined));
 }
 
 function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid: string) {
@@ -43,8 +39,9 @@ function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid:
 	} else if (kind === "migrate") {
 		o.form = { kind, target: otherNodes(g.node)[0] ?? "" };
 	} else if (kind === "edit") {
-		const cfg = o.config ?? {};
-		o.form = { kind, name: g.name ?? "", cores: String(cfg.cores ?? g.maxcpu ?? 1), memory: String(cfg.memory ?? Math.round((g.maxmem ?? 0) / 1048576)), onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") };
+		o.form = { kind, filled: false, name: "", cores: 1, memory: 0, onboot: false, tags: "" };
+		fillEdit(g, o);
+		if (!o.config) void readGuest(g, o);
 	} else {
 		const f: GuestForm = { kind, volid, asNew: true, newid: "" };
 		o.form = f;
@@ -54,6 +51,20 @@ function openFormState(g: Guest, o: OpenedGuest, kind: GuestForm["kind"], volid:
 		}).catch(() => undefined);
 	}
 }
+
+/**
+ * Fills the Edit form from its configuration, once that's read: before, its cores and "start when its node starts" would
+ * be guesses, and Save would send them as changes.
+ */
+function fillEdit(g: Guest, o: OpenedGuest) {
+	const f = o.form;
+	const cfg = o.config;
+	if (f?.kind !== "edit" || f.filled || !cfg) return;
+	Object.assign(f, { filled: true, name: g.name ?? "", cores: Number(cfg.cores ?? coresAll(g)), memory: api.gibOf(Number(cfg.memory ?? 512)), onboot: String(cfg.onboot ?? "0") === "1", tags: api.tagsOf(g).join(" ") });
+}
+
+/** A guest's cores where its configuration says none: a VM has 1; a container may use all its node's. */
+const coresAll = (g: Guest) => (g.type === "lxc" ? (nodes().find((n) => n.node === g.node)?.maxcpu ?? g.maxcpu ?? 1) : 1);
 
 /** Closes a guest's form, as its action ends well. */
 const close = (o: OpenedGuest) => () => {
@@ -90,7 +101,6 @@ const labelled = (label: string, child: Child, hint?: string): Child => (
 );
 
 /** A select at the start of its line, its words in line with its label. */
-const pick = { alignSelf: "flex-start" as const, marginLeft: -8 };
 
 const fieldError = (text: string): Child => <ui.text style={{ fontSize: "small", color: "red" }}>{text}</ui.text>;
 
@@ -114,11 +124,10 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				: read && !stores.length
 					? [problem(`No storage of ${g.node} takes backups: give one the Backup content in Proxmox, Datacenter, Storage.`)]
 					: [
-						labelled("To", read ? <ui.select style={pick} label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
+						labelled("To", read ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map((s) => ({ value: s.storage, label: `${s.storage}${s.total ? ` (${api.bytes(s.avail)} free)` : ""}` }))} onChange={(v) => void (f.storage = v)} /> : pickBone()),
 						labelled(
 							"Mode",
-							<ui.select
-								style={pick}
+							<ui.select kind="field"
 								label="Mode"
 								value={f.mode}
 								options={[
@@ -148,10 +157,10 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				</ui.box>,
 				idErr ? fieldError(idErr) : null,
 				nameErr ? fieldError(nameErr) : null,
-				targets.length > 1 ? labelled("On", <ui.select style={pick} label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n === g.node ? `${n} (where it is)` : n }))} onChange={(v) => void (f.target = v)} />) : null,
+				targets.length > 1 ? labelled("On", <ui.select kind="field" label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n === g.node ? `${n} (where it is)` : n }))} onChange={(v) => void (f.target = v)} />) : null,
 				g.template
 					? <ui.checkbox key="full" label="A full copy, apart from the template's disks" checked={f.full} onChange={(v) => void (f.full = v)} />
-					: <ui.text key="full" style={{ fontSize: "small", color: "text3" }}>A full copy of its disks{running ? ", taken as it runs" : ""}: it takes as long as copying them.</ui.text>,
+					: <ui.text key="full" style={{ fontSize: "small", color: "text3" }}>{running && g.type === "lxc" ? "A full copy of its disks, from a snapshot taken for it as it runs and deleted after: it takes as long as copying them." : `A full copy of its disks${running ? ", taken as it runs" : ""}: it takes as long as copying them.`}</ui.text>,
 			],
 			{
 				label: g.template ? "Create" : "Clone",
@@ -159,7 +168,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 				disabled: !vmidOk(f.newid) || !!nameErr,
 				run: () => {
 					const id = Number(f.newid);
-					void act(g, o, "clone", (c) => api.clone(c, g, id, f.name, f.full, f.target), `${g.template ? "Created" : "Cloned to"} ${f.name || id} (${id})`, undefined, () => {
+					void act(g, o, "clone", (c) => api.clone(c, g, id, f.name, f.full, f.target, TASK_POLL.every), `${g.template ? "Created" : "Cloned to"} ${f.name || id} (${id})`, undefined, () => {
 						o.form = undefined;
 						go(`${g.type}/${id}`);
 					});
@@ -173,7 +182,7 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		return formCard(
 			`Move ${name} to another node`,
 			[
-				labelled("To", <ui.select style={pick} label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n }))} onChange={(v) => void (f.target = v)} />),
+				labelled("To", <ui.select kind="field" label="Node" value={f.target} options={targets.map((n) => ({ value: n, label: n }))} onChange={(v) => void (f.target = v)} />),
 				<ui.text key="how" style={{ fontSize: "small", color: "text3" }}>
 					{running ? (g.type === "qemu" ? "It moves as it runs: its memory, then its local disks, are copied over while it keeps serving." : "It stops, moves, and starts again there.") : "Its configuration and local disks are copied over."}
 				</ui.text>,
@@ -183,31 +192,34 @@ export function guestForm(g: Guest, o: OpenedGuest, go: (id: string) => void): C
 		);
 	}
 	if (f.kind === "edit") {
+		fillEdit(g, o);
 		const cfg = o.config ?? {};
 		const maxCores = nodes().find((n) => n.node === g.node)?.maxcpu ?? 512;
-		const cores = Number(f.cores);
-		const mem = Number(f.memory);
+		const cores = f.cores;
+		const mem = Math.round(f.memory * 1024);
 		const tags = f.tags.split(/[\s,;]+/).filter(Boolean);
 		const errs = [
 			f.name && !hostOk(f.name) ? "A name is letters, digits, - and ., as a host's." : "",
 			!Number.isInteger(cores) || cores < 1 || cores > maxCores ? `Cores are 1 to ${maxCores}, as ${g.node} has.` : "",
-			!Number.isInteger(mem) || mem < 16 ? "Memory is a whole number of MiB, 16 or more." : "",
+			mem < 16 ? "Memory is 16 MiB or more." : "",
 			tags.some((t) => !api.tagOk(t)) ? "A tag is letters, digits and - _ + ." : "",
 		].filter(Boolean);
 		const ch: api.Changes = {};
 		if (f.name && f.name !== (g.name ?? "")) ch.name = f.name;
-		if (cores !== Number(cfg.cores ?? g.maxcpu)) ch.cores = cores;
-		if (mem !== Number(cfg.memory ?? 0)) ch.memory = mem;
+		if (cores !== Number(cfg.cores ?? coresAll(g))) ch.cores = cores;
+		if (mem !== Number(cfg.memory ?? 512)) ch.memory = mem;
 		if (f.onboot !== (String(cfg.onboot ?? "0") === "1")) ch.onboot = f.onboot;
 		if (tags.join(";") !== api.tagsOf(g).join(";")) ch.tags = tags;
-		const changed = Object.keys(ch).length > 0;
+		const changed = f.filled && Object.keys(ch).length > 0;
 		return formCard(
 			`Edit ${name}`,
-			[
+			!f.filled
+				? [o.configErr ? problem(o.configErr) : <ui.box key="bones" style={{ gap: 12 }}>{rowBones([46, 38], {})}</ui.box>]
+				: [
 				labelled("Name", <ui.field key="editname" value={f.name} placeholder={String(g.vmid)} onChange={(v) => void (f.name = v.trim())} />),
 				<ui.box key="res" style={{ flexDirection: phone.on ? "column" : "row", gap: 12 }}>
-					<ui.box style={{ flex: 1 }}>{labelled("Cores", <ui.number label="Cores" value={Number.isFinite(cores) ? cores : null} min={1} max={maxCores} step={1} onChange={(v) => void (f.cores = String(v))} />)}</ui.box>
-					<ui.box style={{ flex: 1 }}>{labelled("Memory", <ui.number label="Memory" value={Number.isFinite(mem) ? mem : null} min={16} step={512} unit="MiB" onChange={(v) => void (f.memory = String(v))} />)}</ui.box>
+					<ui.box style={{ flex: 1 }}>{labelled("Cores", <ui.number label="Cores" value={cores} min={1} max={maxCores} step={1} onChange={(v) => void (f.cores = v)} />)}</ui.box>
+					<ui.box style={{ flex: 1 }}>{labelled("Memory", <ui.number label="Memory" value={f.memory} min={0.25} step={0.25} unit="GiB" onChange={(v) => void (f.memory = v)} />)}</ui.box>
 				</ui.box>,
 				labelled("Tags", <ui.field key="tags" value={f.tags} placeholder="prod web" onChange={(v) => void (f.tags = v)} />, "Separated by spaces."),
 				<ui.checkbox key="onboot" label="Start it when its node starts" checked={f.onboot} onChange={(v) => void (f.onboot = v)} />,
@@ -318,7 +330,7 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 	if (state.backupsErr && !state.backups) return problem(state.backupsErr);
 	const all = state.backups ?? [];
 	const now = Date.now() / 1000;
-	const q = state.search.trim().toLowerCase();
+	const q = looking.search.trim().toLowerCase();
 	const rows = guests()
 		.filter((g) => !g.template && (!q || [g.name ?? "", String(g.vmid), g.node, g.tags ?? ""].some((s) => s.toLowerCase().includes(q))))
 		.map((g) => {
@@ -360,7 +372,7 @@ export function backupsView(open: string, openIn: (id: string) => void): Child {
 				<ui.text style={{ fontSize: "small", color: "text2", paddingLeft: phone.on ? 4 : 0, paddingBottom: 2 }}>
 					{none || old ? [none ? `${none} never backed up` : "", old ? `${old} not in the last week` : ""].filter(Boolean).join(", ") + "." : "Every guest was backed up in the last week."}
 				</ui.text>
-				{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${state.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
+				{rows.length ? list(rows.map(row)) : <ui.text style={{ color: "text3", textAlign: "center", padding: 24 }}>{q ? `Nothing matches ${looking.search.trim()}.` : "No VMs or containers yet."}</ui.text>}
 			</ui.box>
 		</ui.box>
 	);

@@ -28,8 +28,8 @@ export function holderOf(d: Device): string | undefined {
 
 export const iconOf = (d: Device): IconName => (d.platform === "android" ? "mobile-signal" : /iPad/.test(d.name) ? "tablet" : /Watch/.test(d.name) ? "watch" : /TV/.test(d.name) ? "tv" : "mobile");
 
-/** Said once and gone: what the user just did came of. */
-export const note = ui.store({ text: "", at: 0 });
+/** Said once and gone: what the user just did came of. Each window's own (window): said where it was done. */
+export const note = ui.store({ text: "", at: 0 }, { window: true });
 export function say(text: string) {
 	note.text = text;
 	note.at = Date.now();

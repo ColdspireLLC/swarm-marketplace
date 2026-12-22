@@ -6,7 +6,7 @@
 import { ui, type Child } from "swarm";
 import * as api from "./coolify";
 import type { EnvVar, Resource } from "./coolify";
-import { conn, message, openedOf, press, readEnvs, type Opened } from "./store";
+import { conn, message, paneOf, press, readEnvs, type Opened } from "./store";
 import { badge, faint, line, list, loading, phone, problem, refresh, sectionHead } from "./view";
 
 interface Draft {
@@ -31,13 +31,16 @@ interface Editing {
 	/** Something changed since the last deploy. */
 	changed: boolean;
 	previews: boolean;
+	/** The variables whose values show. */
+	shown: Set<string>;
 }
 
-const editing = new Map<string, Editing>();
+/** Each resource's variables as the user has them in hand: a draft, a paste, a delete asked, the values shown. Each window its own: one typed on a phone isn't the desktop's. */
+const editing = ui.store(new Map<string, Editing>(), { window: true, shallow: true });
 
 function editOf(r: Resource): Editing {
 	let e = editing.get(r.uuid);
-	if (!e) editing.set(r.uuid, (e = { deleting: "", busy: false, err: "", changed: false, previews: false }));
+	if (!e) editing.set(r.uuid, (e = { deleting: "", busy: false, err: "", changed: false, previews: false, shown: new Set() }));
 	return e;
 }
 
@@ -197,7 +200,7 @@ function pastePanel(r: Resource, o: Opened, e: Editing): Child {
  */
 function phoneRow(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 	const value = valueOf(v);
-	const shown = o.shown.has(v.key);
+	const shown = e.shown.has(v.key);
 	const confirming = e.deleting === v.key;
 	const app = r.type === "application";
 	const marks = [app && v.is_buildtime && !v.is_runtime ? "Build" : "", app && v.is_runtime && !v.is_buildtime ? "Runtime" : "", v.is_literal ? "Literal" : ""].filter(Boolean);
@@ -211,7 +214,7 @@ function phoneRow(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 						{marks.map((m) => <ui.box key={m}>{badge("muted", m)}</ui.box>)}
 					</ui.box>
 				</ui.box>
-				{value != null ? <ui.iconButton icon={shown ? "eye-off" : "eye"} label={`${shown ? "Hide" : "Show"} ${v.key}`} onClick={() => void (shown ? o.shown.delete(v.key) : o.shown.add(v.key))} /> : null}
+				{value != null ? <ui.iconButton icon={shown ? "eye-off" : "eye"} label={`${shown ? "Hide" : "Show"} ${v.key}`} onClick={() => void (shown ? e.shown.delete(v.key) : e.shown.add(v.key))} /> : null}
 				<ui.menu label="" tooltip={`More for ${v.key}`} icon="more" kind="ghost">
 					{value != null ? <ui.item icon="copy" label="Copy the value" onClick={() => { ui.copy(value); ui.toast(`Copied ${v.key}.`); }} /> : null}
 					<ui.item icon="pencil" label="Edit" onClick={() => { e.draft = draftOf(v, e.previews); e.err = ""; e.paste = undefined; }} />
@@ -233,7 +236,7 @@ function row(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 	if (e.draft?.was === v) return editor(r, o, e);
 	if (phone.on) return phoneRow(r, o, e, v);
 	const value = valueOf(v);
-	const shown = o.shown.has(v.key);
+	const shown = e.shown.has(v.key);
 	const confirming = e.deleting === v.key;
 	const app = r.type === "application";
 	return (
@@ -250,7 +253,7 @@ function row(r: Resource, o: Opened, e: Editing, v: EnvVar): Child {
 				</ui.box>
 			) : (
 				<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center", flexShrink: 0 }}>
-					{value != null ? <ui.iconButton icon={shown ? "eye-off" : "eye"} label={`${shown ? "Hide" : "Show"} ${v.key}`} onClick={() => void (shown ? o.shown.delete(v.key) : o.shown.add(v.key))} /> : null}
+					{value != null ? <ui.iconButton icon={shown ? "eye-off" : "eye"} label={`${shown ? "Hide" : "Show"} ${v.key}`} onClick={() => void (shown ? e.shown.delete(v.key) : e.shown.add(v.key))} /> : null}
 					{value != null ? <ui.iconButton icon="copy" label={`Copy ${v.key}`} onClick={() => { ui.copy(value); ui.toast(`Copied ${v.key}.`); }} /> : null}
 					<ui.iconButton icon="pencil" label={`Edit ${v.key}`} onClick={() => { e.draft = draftOf(v, e.previews); e.err = ""; e.paste = undefined; }} />
 					<ui.iconButton icon="trash" label={`Delete ${v.key}`} onClick={() => askDelete(r, o, e, v)} />
@@ -295,7 +298,7 @@ export function environmentTab(r: Resource, o: Opened): Child {
 	for (const v of vars) items.push(row(r, o, e, v));
 	const redeploy = () => {
 		e.changed = false;
-		void press(r, openedOf(r), r.type.startsWith("standalone-") ? "restart" : "deploy");
+		void press(r, paneOf(r), r.type.startsWith("standalone-") ? "restart" : "deploy");
 	};
 	return (
 		<ui.box style={{ gap: 8 }}>

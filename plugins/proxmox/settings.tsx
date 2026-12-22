@@ -31,9 +31,14 @@ type Form = {
 	changed: boolean;
 };
 
-/** The form in Settings, and the one on the page: apart, so each is where it was left. */
-let form: Form | undefined;
-let pageForm: Form | undefined;
+/**
+ * The form in Settings, and the one on the page: apart, so each is where
+ * it was left; each window's own (window), so one filled on a desktop
+ * isn't on the phone. In one object (f) changed in place: a render that
+ * starts one for no window, before Swarm renders the page for each,
+ * starts no window's.
+ */
+const forms = ui.store({ f: { settings: undefined as Form | undefined, page: undefined as Form | undefined } }, { window: true, shallow: true });
 
 const blank = (): Form => ({ id: "", name: "", url: "", auth: "token", who: "", secret: "", otp: "", needsCode: false, busy: false, error: "", certificate: "", changed: false });
 
@@ -76,9 +81,9 @@ async function connect(f: Form, trust = "") {
 			throw new Error(`Connected to ${s.name}, but Swarm couldn't keep it: ${message(e)}`);
 		}
 		if (!f.id || servers().length === 1) setCurrent(s.id);
-		if (form === f) form = undefined;
-		if (pageForm === f) {
-			pageForm = undefined;
+		if (forms.f.settings === f) forms.f.settings = undefined;
+		if (forms.f.page === f) {
+			forms.f.page = undefined;
 			ui.navTo(PAGE, "");
 		}
 		forget();
@@ -107,8 +112,8 @@ const hostOf = (url: string) => {
 	}
 };
 
-/** The current server's code, as a sign-in that lapsed asks it. */
-const signIn = { otp: "", busy: false, error: "" };
+/** The current server's code, as a sign-in that lapsed asks it: each window's own (window). */
+const signIn = ui.store({ otp: "", busy: false, error: "" }, { window: true });
 
 async function signInAgain() {
 	const c = conn();
@@ -189,7 +194,7 @@ function formView(f: Form, onCancel?: () => void, onPage = false): Child {
 	);
 	const editing = !!f.id;
 	const first = !servers().length;
-	const cancel = onCancel ?? (first ? undefined : () => void (form = undefined));
+	const cancel = onCancel ?? (first ? undefined : () => void (forms.f.settings = undefined));
 	const set = (k: "name" | "url" | "who" | "secret" | "otp") => (v: string) => {
 		f[k] = v;
 		f.error = "";
@@ -253,11 +258,11 @@ function tokenSteps(): Child {
  */
 export function pageSetup(kind: "first" | "add" | "edit"): Child {
 	const cur = current();
-	if (kind === "edit" && cur && pageForm?.id !== cur.id) pageForm = { ...blank(), id: cur.id, name: cur.name, url: cur.url, auth: cur.auth, who: cur.who };
-	if (kind !== "edit" && (!pageForm || pageForm.id)) pageForm = blank();
-	const f = pageForm!;
+	if (kind === "edit" && cur && forms.f.page?.id !== cur.id) forms.f.page = { ...blank(), id: cur.id, name: cur.name, url: cur.url, auth: cur.auth, who: cur.who };
+	if (kind !== "edit" && (!forms.f.page || forms.f.page.id)) forms.f.page = blank();
+	const f = forms.f.page!;
 	const cancel = kind === "first" ? undefined : () => {
-		pageForm = undefined;
+		forms.f.page = undefined;
 		ui.navTo(PAGE, "");
 	};
 	const title = kind === "first" ? "Connect Proxmox VE" : kind === "edit" ? `Change ${f.name}` : "Add a server";
@@ -267,7 +272,7 @@ export function pageSetup(kind: "first" | "add" | "edit"): Child {
 		<ui.scroll style={{ flexGrow: 1, minHeight: 0 }}>
 			<ui.box style={{ width: "100%", maxWidth: tips && !phone.on ? 880 : 560, alignSelf: "center", padding: phone.on ? "16 16 32" : "48 32 32", gap: phone.on ? 18 : 24 }}>
 				<ui.box style={{ gap: 10, alignItems: phone.on ? "flex-start" : "center" }}>
-					<ui.box style={{ width: 48, height: 48, borderRadius: 12, backgroundColor: "color-mix(in srgb, #e57000 12%, transparent)", alignItems: "center", justifyContent: "center" }}>
+					<ui.box style={{ width: 48, height: 48, borderRadius: "panel", backgroundColor: "color-mix(in srgb, #e57000 12%, transparent)", alignItems: "center", justifyContent: "center" }}>
 						<ui.icon icon="proxmox:logo" style={{ width: 26, height: 26, color: "#e57000" }} />
 					</ui.box>
 					<ui.text style={{ fontSize: phone.on ? 20 : 22, fontWeight: 600, textAlign: phone.on ? "left" : "center" }}>{title}</ui.text>
@@ -305,7 +310,7 @@ export function certPrompt(): Child {
 }
 
 function serverRow(s: Server, isCurrent: boolean): Child {
-	const edit = () => void (form = { ...blank(), id: s.id, name: s.name, url: s.url, auth: s.auth, who: s.who });
+	const edit = () => void (forms.f.settings = { ...blank(), id: s.id, name: s.name, url: s.url, auth: s.auth, who: s.who });
 	return (
 		<ui.box key={s.id} style={{ borderTop: "1px solid divider" }}>
 			<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6" }}>
@@ -394,15 +399,15 @@ function execCard(): Child {
 export function settingsPage({ args }: RenderContext): Child {
 	setPhone(args);
 	const all = servers();
-	if (!all.length) form ??= blank();
-	if (form) return formView(form);
+	if (!all.length) forms.f.settings ??= blank();
+	if (forms.f.settings) return formView(forms.f.settings);
 	const cur = current();
 	return (
 		<ui.box style={{ gap: 16 }}>
 			<ui.card padding="s0" gap="s0">
 				<ui.box style={{ flexDirection: "row", gap: 12, alignItems: "center", padding: "s4 s6" }}>
 					<ui.text style={{ fontWeight: 500, flex: 1 }}>{all.length === 1 ? "Server" : "Servers"}</ui.text>
-					<ui.button size="sm" icon="plus" onClick={() => void (form = blank())}>Add server</ui.button>
+					<ui.button size="sm" icon="plus" onClick={() => void (forms.f.settings = blank())}>Add server</ui.button>
 				</ui.box>
 				{all.map((s) => serverRow(s, s.id === cur?.id))}
 			</ui.card>

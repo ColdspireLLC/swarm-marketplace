@@ -10,10 +10,12 @@ import { importFrom, ImportError, importSaid, sources, type Place, type Source }
 const said = (e: unknown) => (e instanceof ChromiumError || e instanceof PageError || e instanceof ImportError ? e.message : `Couldn't: ${message(e)}`);
 const mb = (n: number) => (n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : n < 1 << 20 ? (n ? "Under 1 MB" : "Nothing kept yet") : `${Math.round(n / (1 << 20))} MB`);
 
-/** What the page shows that's read off the disk, and what it's doing: looked up as it first shows, and after each thing done. */
-const disk = ui.store({ looked: false, chromium: 0, version: "", latest: "", busy: "", sources: [] as Source[], places: [] as Place[], failed: [] as { place: Place; why: string }[], looking: false, sizes: {} as Record<string, number>, into: "", naming: "" });
-/** Text settings being edited, saved with Enter or Save. */
-const draft = ui.store(new Map<string, string>(), { shallow: true });
+/** What the page shows that's read off the disk, and what it's doing: looked up as it first shows, and after each thing done. Every window's: what's done to the disk is done for all. */
+const disk = ui.store({ looked: false, chromium: 0, version: "", latest: "", busy: "", sources: [] as Source[], places: [] as Place[], failed: [] as { place: Place; why: string }[], looking: false, sizes: {} as Record<string, number> });
+/** The profile sign-ins are imported into, and the new profile's name as it's typed: each window's own (window), so what's typed on a desktop isn't on the phone. */
+const form = ui.store({ into: "", naming: "" }, { window: true });
+/** Text settings being edited, saved with Enter or Save: each window's own. */
+const draft = ui.store(new Map<string, string>(), { shallow: true, window: true });
 
 async function measure() {
 	const k = await kept();
@@ -225,7 +227,7 @@ function profileRow(p: Profile, chosen: string): Child {
 		control: (
 			<>
 				{p.id !== chosen ? <ui.button label="Make default" kind="ghost" size="sm" disabled={!!disk.busy} onClick={() => chooseProfile(p.id)} /> : null}
-				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
+				<ui.menu label={`More for the profile ${p.name}`} tooltip="More" style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" } }}>
 					<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 					<ui.item
 						icon="trash"
@@ -290,11 +292,11 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 	}
 	const all = profiles();
 	const chosen = chosenProfile().id;
-	const into = all.find((p) => p.id === disk.into) ?? chosenProfile();
+	const into = all.find((p) => p.id === form.into) ?? chosenProfile();
 	const add = () => {
 		try {
-			addProfile(disk.naming);
-			disk.naming = "";
+			addProfile(form.naming);
+			form.naming = "";
 			void measure();
 		} catch (e) {
 			ui.toast(said(e));
@@ -321,8 +323,8 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 					icon: "plus",
 					title: (
 						<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-							<ui.field key="new-profile" value={disk.naming} placeholder="A new profile: Work, Staging…" style={{ flex: 1, maxWidth: 280 }} onChange={(v) => void (disk.naming = v)} onSubmit={add} />
-							<ui.button label="Add" kind="secondary" size="sm" disabled={!disk.naming.trim() || all.length > 8} onClick={add} />
+							<ui.field key="new-profile" value={form.naming} placeholder="A new profile: Work, Staging…" style={{ flex: 1, maxWidth: 280 }} onChange={(v) => void (form.naming = v)} onSubmit={add} />
+							<ui.button label="Add" kind="secondary" size="sm" disabled={!form.naming.trim() || all.length > 8} onClick={add} />
 						</ui.box>
 					),
 				}),
@@ -331,7 +333,7 @@ export function settingsPage({ args }: { args: { [name: string]: string } }): Ch
 				"Sign-ins from your browser",
 				"Copy a browser's cookies into a profile, once, so its pages are signed in where you are: the agents' too. What you sign in to later stays apart.",
 				[
-					...(all.length > 1 && disk.sources.length ? [{ key: "into", rows: [row({ icon: "user", title: "Import into", about: "The profile the cookies are copied to.", control: <ui.select value={into.id} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => void (disk.into = v)} /> })] }] : []),
+					...(all.length > 1 && disk.sources.length ? [{ key: "into", rows: [row({ icon: "user", title: "Import into", about: "The profile the cookies are copied to.", control: <ui.select value={into.id} options={all.map((p) => ({ value: p.id, label: p.name }))} onChange={(v) => void (form.into = v)} /> })] }] : []),
 					...disk.places
 						.map((p) => ({ p, found: disk.sources.filter((src) => src.place.machine === p.machine) }))
 						.filter((g) => g.found.length)

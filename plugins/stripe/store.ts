@@ -85,10 +85,8 @@ const slot = <T>(): Slot<T> => ({ reading: false, err: "", at: 0 });
 export interface ListState<T> extends Slot<T[]> {
 	more: boolean;
 	truncated?: boolean;
-	/** Its filter (a status), "" for all. */
+	/** The filter it's read with (a status), "" for all. */
 	filter: string;
-	/** What it was read for: the filter, and the search when it's one of Stripe's. */
-	key: string;
 }
 
 export interface Overview {
@@ -110,21 +108,26 @@ export interface Opened {
 	reading: boolean;
 	err: string;
 	at: number;
-	/** Its tab, where it has them. */
-	tab: string;
+}
+
+/** What a window has of an object opened: what the user does there, which another window (a phone beside a desktop) has its own of. */
+export interface Pane {
 	/** Its JSON shown. */
 	raw: boolean;
+	/** The action it began, under way. */
 	busy: string;
 }
+
+/** The customers' search, read of Stripe's search, for what's typed; and the timer of its typing. */
+export type Found = Slot<api.Customer[]> & { q: string; typing?: ReturnType<typeof setTimeout> };
 
 export interface Side {
 	overview: Map<m.Range, Slot<Overview>>;
 	balance: Slot<api.Balance>;
 	attention: Slot<Attention>;
+	/** By name, and the filter where Stripe filters it (listOf): one for each filter a window shows. */
 	lists: Map<string, ListState<any>>;
 	opened: Map<string, Opened>;
-	/** The customers' search, read of Stripe's search. */
-	found: Slot<api.Customer[]> & { q: string };
 }
 
 /** What needs the user: disputes to answer, subscriptions past due, invoices overdue, payouts that failed, an endpoint Stripe turned off. */
@@ -137,21 +140,47 @@ export interface Attention {
 	endpoints: api.WebhookEndpoint[];
 }
 
-const side = (): Side => ({ overview: new Map(), balance: slot(), attention: slot(), lists: new Map(), opened: new Map(), found: { ...slot(), q: "" } });
+const side = (): Side => ({ overview: new Map(), balance: slot(), attention: slot(), lists: new Map(), opened: new Map() });
+const found = (): { [k in api.Mode]: Found } => ({ test: { ...slot(), q: "" }, live: { ...slot(), q: "" } });
 
 export const state = {
 	sides: { test: side(), live: side() } as { [k in api.Mode]: Side },
-	range: "30d" as m.Range,
-	searches: {} as { [view: string]: string },
 	/** The account's check as the page opens: its name, and the key still good. */
 	checked: { test: 0, live: 0 } as { [k in api.Mode]: number },
 };
 
+/**
+ * What the user does in the page, each window its own (window: a phone's
+ * and a desktop's renders and handlers each read theirs, so what's chosen
+ * or typed on one isn't on the other): the dashboard's range, each view's
+ * search and each list's filter, the customers its search found in each
+ * mode, and what it has of each object opened. What a render fills in, it
+ * fills in place (found, panes): a render for no window, before Swarm
+ * renders the page for each, then fills in no window's.
+ */
+export const looking = ui.store(
+	{
+		range: "30d" as m.Range,
+		searches: {} as { [view: string]: string },
+		filters: {} as { [list: string]: string },
+		found: found(),
+		panes: new Map<string, Pane>(),
+	},
+	{ window: true, shallow: true },
+);
+
 export const here = () => state.sides[mode()];
 
-/** Forgets what was read: the keys changed. */
+/** Runs fn for every window, as the plugin's own doing: on a Swarm from before there's one copy, and fn runs as it is. */
+export const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
+
+/** Forgets what was read: the keys changed. What every window found and had of objects goes with it. */
 export function forget() {
 	state.sides = { test: side(), live: side() };
+	everyWindow(() => {
+		looking.found = found();
+		looking.panes = new Map();
+	});
 	productsRead = { test: 0, live: 0 };
 	productsReading = {};
 	api.productNames.clear();
@@ -311,10 +340,12 @@ export function knowProducts() {
 export interface ListDef {
 	path: string;
 	params?: (filter: string) => api.Params;
+	/** Its filters are the page's own, over what's read: one read serves them all. */
+	own?: boolean;
 }
 
 export const LISTS: { [name: string]: ListDef } = {
-	payments: { path: "/v1/charges", params: (f) => ({ "expand[]": "data.customer", ...(f === "succeeded" || f === "failed" ? {} : {}) }) },
+	payments: { path: "/v1/charges", own: true, params: () => ({ "expand[]": "data.customer" }) },
 	customers: { path: "/v1/customers" },
 	subscriptions: { path: "/v1/subscriptions", params: (f) => ({ status: f || "all", "expand[]": "data.customer" }) },
 	invoices: { path: "/v1/invoices", params: (f) => (f ? { status: f } : {}) },
@@ -330,10 +361,16 @@ export const LISTS: { [name: string]: ListDef } = {
 /** A page of a list. */
 export const PAGE_SIZE = 50;
 
+/** A list's filter, as the window acting now chose it (a status), "" for all. */
+export const filterOf = (name: string) => looking.filters[name] ?? (name === "products" ? "active" : "");
+
+/** The list read for the window acting now: its filter's where Stripe filters it, each kept as read, as a window shows another filter. */
 export function listOf<T = any>(name: string): ListState<T> {
 	const l = here().lists;
-	let s = l.get(name);
-	if (!s) l.set(name, (s = { ...slot<any[]>(), more: false, filter: name === "products" ? "active" : "", key: "" }));
+	const filter = LISTS[name]?.own ? "" : filterOf(name);
+	const key = filter ? `${name}\n${filter}` : name;
+	let s = l.get(key);
+	if (!s) l.set(key, (s = { ...slot<any[]>(), more: false, filter }));
 	return s as ListState<T>;
 }
 
@@ -343,63 +380,57 @@ export async function readList(name: string, opts: { force?: boolean; more?: boo
 	const def = LISTS[name];
 	if (!c || !def) return;
 	const s = listOf(name);
-	const key = s.filter;
 	if (s.reading) return;
-	if (!opts.force && !opts.more && s.key === key && s.at && fresh(s)) return;
+	if (!opts.force && !opts.more && s.at && fresh(s)) return;
 	s.reading = true;
 	ui.update();
 	try {
 		const after = opts.more && s.value?.length ? s.value[s.value.length - 1].id : undefined;
 		const r = await api.req<api.List<any>>(c, "GET", def.path, { ...(def.params?.(s.filter) ?? {}), limit: PAGE_SIZE, starting_after: after });
-		// The filter changed while this was read: what it read isn't what's shown.
-		if (s.filter === key) {
-			s.value = opts.more && s.key === key ? [...(s.value ?? []), ...r.data] : r.data;
-			s.more = r.has_more;
-			s.key = key;
-			s.err = "";
-		}
+		s.value = opts.more ? [...(s.value ?? []), ...r.data] : r.data;
+		s.more = r.has_more;
+		s.err = "";
 	} catch (e) {
 		s.err = message(e);
 	}
 	s.reading = false;
 	s.at = Date.now();
 	ui.update();
-	if (s.filter !== key) void readList(name);
 }
 
+/** Shows a list with another filter, in the window acting now: as it was last read with it, and read again. */
 export function setFilter(name: string, filter: string) {
-	const s = listOf(name);
-	if (s.filter === filter) return;
-	s.filter = filter;
-	s.value = undefined;
-	s.more = false;
+	if (filterOf(name) === filter) return;
+	looking.filters[name] = filter;
+	if (LISTS[name]?.own) return ui.update();
 	void readList(name, { force: true });
 }
-
-/** Customers by name or email, as Stripe's search finds them; an email exactly where search isn't on for the account. */
-let typing: ReturnType<typeof setTimeout> | undefined;
 
 /** How long the search waits for the typing to stop before it asks Stripe. */
 export const SEARCH_WAIT = 300;
 
+/** The customers the window acting now found, in the mode shown. */
+export const foundHere = () => looking.found[mode()];
+
+/** Customers by name or email, as Stripe's search finds them; an email exactly where search isn't on for the account. */
 export function findCustomers(q: string) {
-	const f = here().found;
+	const f = foundHere();
 	q = q.trim();
 	if (f.q === q) return;
 	f.q = q;
-	if (typing) clearTimeout(typing);
+	if (f.typing) clearTimeout(f.typing);
 	if (!q) {
 		f.value = undefined;
 		f.reading = false;
 		return ui.update();
 	}
 	f.reading = true;
-	typing = setTimeout(() => void searchNow(q), SEARCH_WAIT);
+	f.typing = setTimeout(() => void searchNow(q), SEARCH_WAIT);
 }
 
 async function searchNow(q: string) {
 	const c = conn();
-	const f = here().found;
+	const f = foundHere();
 	if (!c || f.q !== q) return;
 	const esc = q.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 	try {
@@ -435,10 +466,21 @@ export function openedOf(id: string): Opened {
 		o.set(id, s);
 		return s;
 	}
-	s = { related: {}, reading: false, err: "", at: 0, tab: "", raw: false, busy: "" };
+	s = { related: {}, reading: false, err: "", at: 0 };
 	o.set(id, s);
 	while (o.size > KEEP) o.delete(o.keys().next().value!);
 	return s;
+}
+
+/** What the window acting now has of an object opened: the last KEEP it opened, as opened's. */
+export function paneOf(id: string): Pane {
+	const ps = looking.panes;
+	let p = ps.get(id);
+	if (p) ps.delete(id);
+	else p = { raw: false, busy: "" };
+	ps.set(id, p);
+	while (ps.size > KEEP) ps.delete(ps.keys().next().value!);
+	return p;
 }
 
 /** What's expanded as an object's read, by its kind. */

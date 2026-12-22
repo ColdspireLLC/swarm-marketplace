@@ -21,12 +21,16 @@ export async function activate() {
 	registerThread();
 	hook("turnEnd", (p) => turnEnded(p.thread, p.reason, p.error));
 	// Another plugin may read which automations there are, or those that re-prompt a thread (target): a bot's page lists what wakes it.
-	rpc.handle("list", (input: { target?: unknown }) => {
-		const target = typeof input?.target === "string" ? input.target : "";
-		return [...automations.values()]
-			.filter((a) => !target || a.target === target)
-			.map((a) => ({ id: a.id, name: a.name, schedule: a.cron ? describeCron(a.cron) : "Once", state: state(a), nextAt: a.enabled ? a.nextAt : null, target: a.target ?? null, href: `swarm://plugin/automations/a/${a.id}` }));
-	});
+	try {
+		rpc.handle("list", (input: { target?: unknown }) => {
+			const target = typeof input?.target === "string" ? input.target : "";
+			return [...automations.values()]
+				.filter((a) => !target || a.target === target)
+				.map((a) => ({ id: a.id, name: a.name, schedule: a.cron ? describeCron(a.cron) : "Once", state: state(a), nextAt: a.enabled ? a.nextAt : null, target: a.target ?? null, href: `swarm://plugin/automations/a/${a.id}` }));
+		});
+	} catch {
+		// Not granted rpc (it's optional, and an update from 0.1.5 hasn't it yet): the rest of Automations still runs.
+	}
 	schedule("tick", "* * * * *", async () => {
 		tick();
 		await learnProjects();

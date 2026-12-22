@@ -10,12 +10,13 @@ import { phone, setPhone } from "./view";
 const ID = "proxmox-dialog";
 
 type Open = { tag: string; render: () => Child; onClose?: () => void };
-let open: Open | null = null;
+/** The dialog open: each window's own (window), so one opened on a desktop isn't on the phone. */
+const shown = ui.state<Open | null>(null, { window: true });
 
 /** Opens a dialog: tag names what it's for, render draws it, onClose is told as it closes, whichever way. */
 export function showDialog(tag: string, render: () => Child, onClose?: () => void) {
-	const was = open;
-	open = { tag, render, onClose };
+	const was = shown.value;
+	shown.value = { tag, render, onClose };
 	if (was && was.tag !== tag) was.onClose?.();
 	ui.showOverlay(ID);
 	ui.update();
@@ -23,16 +24,16 @@ export function showDialog(tag: string, render: () => Child, onClose?: () => voi
 
 /** Closes the dialog, or only the one for tag. */
 export function closeDialog(tag?: string) {
-	if (!open || (tag !== undefined && open.tag !== tag)) return;
-	const was = open;
-	open = null;
+	const was = shown.value;
+	if (!was || (tag !== undefined && was.tag !== tag)) return;
+	shown.value = null;
 	ui.hideOverlay(ID);
 	was.onClose?.();
 	ui.update();
 }
 
 /** Whether the dialog for tag is open. */
-export const dialogOpen = (tag: string) => open?.tag === tag;
+export const dialogOpen = (tag: string) => shown.value?.tag === tag;
 
 export function registerDialog() {
 	ui.overlay({
@@ -40,13 +41,14 @@ export function registerDialog() {
 		bare: true,
 		width: 460,
 		onClose: () => {
-			const was = open;
-			open = null;
+			const was = shown.value;
+			shown.value = null;
 			was?.onClose?.();
 			ui.update();
 		},
 		render: ({ args }) => {
 			setPhone(args);
+			const open = shown.value;
 			return open ? open.render() : null;
 		},
 	});

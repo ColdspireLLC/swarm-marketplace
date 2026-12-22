@@ -5,7 +5,7 @@
 import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Conn } from "./pve";
-import { conn, message, readTasks, shown, state, syncNav, TASK_POLL } from "./store";
+import { conn, drawnLately, message, readTasks, state, syncNav, TASK_POLL } from "./store";
 import { faint, line } from "./view";
 
 /** What's under way, by what it's of and what it does: its words. */
@@ -27,7 +27,7 @@ async function follow(c: Conn, upids: string[], what: string) {
 	} finally {
 		for (const u of upids) state.started.delete(u);
 		syncNav();
-		if (shown.tasks) void readTasks();
+		if (drawnLately().has("tasks")) void readTasks();
 	}
 }
 

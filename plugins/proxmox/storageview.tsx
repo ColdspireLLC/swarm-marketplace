@@ -11,7 +11,7 @@ import { ui, type Child } from "swarm";
 import * as api from "./pve";
 import type { Resource } from "./pve";
 import * as vol from "./volumes";
-import { conn, message, PAGE, state, storages } from "./store";
+import { conn, looking, message, PAGE, state, storages, windowFields, type StorePane } from "./store";
 import { current } from "./servers";
 import { badge, empty, faint, line, list, meter, phone, phoneCard, problem, refresh, rowOf, searchField, sectionHead, tabs, usage } from "./view";
 import { closeDialog, confirmDialog, dialogButton, dialogFrame, showDialog } from "./dialog";
@@ -33,17 +33,14 @@ const go = (path: string) => ui.navTo(PAGE, path, { title: path.startsWith("stor
 
 // ---- What's read of a storage opened ----
 
-interface Opened {
+/** What's read of it, which every window shows; and the pane of the window acting now (StorePane, its own): why the last action it began couldn't start (an ISO in a CD drive), and the volume it looks into before asking about it. */
+interface Opened extends StorePane {
 	volumes?: vol.Content[];
 	/** What uses each disk image, once that's read after the volumes. */
 	uses?: Map<string, vol.Use>;
 	err: string;
 	reading: boolean;
 	at: number;
-	/** Why the last action couldn't start (an ISO in a CD drive). */
-	actErr: string;
-	/** The volume being looked into before it's asked about. */
-	checking: string;
 }
 
 /** The storages opened, the last few of this server's: one opened again shows what was read, and reads it anew. */
@@ -54,7 +51,10 @@ function openedOf(node: string, storage: string): Opened {
 	const key = `${current()?.id ?? ""}\n${node}\n${storage}`;
 	let o = opened.get(key);
 	if (o) opened.delete(key);
-	else o = { err: "", reading: false, at: 0, actErr: "", checking: "" };
+	else {
+		o = { err: "", reading: false, at: 0 } as Opened;
+		windowFields<StorePane>(o, () => looking.stores, key, () => ({ actErr: "", checking: "" }));
+	}
 	opened.set(key, o);
 	while (opened.size > KEEP) opened.delete(opened.keys().next().value!);
 	return o;
@@ -358,7 +358,6 @@ const labelled = (label: string, child: Child, hint?: string, bad = false): Chil
 		{hint ? <ui.text style={{ fontSize: "small", color: bad ? "red" : "text3" }}>{hint}</ui.text> : null}
 	</ui.box>
 );
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 
 /** How long the URL rests, as it's typed, before its server is asked its file's name and size. */
 export const ASK_AFTER = { ms: 400 };
@@ -426,7 +425,7 @@ function downloadDialog(node: string, storage: string, kinds: ("iso" | "vztmpl")
 					kinds.length > 1 ? tabs("kind", "What it is", f.kind, [{ value: "iso", label: "ISO image" }, { value: "vztmpl", label: "Container template" }], (v) => { f.kind = v as "iso" | "vztmpl"; f.kindChosen = true; }, { fill: true }) : null,
 					labelled("Save as", <ui.field key="name" value={f.filename} placeholder={f.kind === "iso" ? "name.iso" : "name.tar.zst"} onChange={(v) => { f.filename = v; f.named = !!v; guessKind(); }} onSubmit={start} />, nameBad || undefined, !!nameBad),
 					<ui.box key="sum" style={{ flexDirection: "row", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
-						<ui.box style={{ flexShrink: 0 }}>{labelled("Checksum", <ui.select label="Checksum" value={f.algorithm} options={[{ value: "", label: "None" }, ...vol.ALGORITHMS.map((a) => ({ value: a, label: a.toUpperCase().replace(/^SHA/, "SHA-") }))]} onChange={(v) => void (f.algorithm = v as typeof f.algorithm)} style={pick} />)}</ui.box>
+						<ui.box style={{ flexShrink: 0 }}>{labelled("Checksum", <ui.select kind="field" label="Checksum" value={f.algorithm} options={[{ value: "", label: "None" }, ...vol.ALGORITHMS.map((a) => ({ value: a, label: a.toUpperCase().replace(/^SHA/, "SHA-") }))]} onChange={(v) => void (f.algorithm = v as typeof f.algorithm)} />)}</ui.box>
 						{f.algorithm ? <ui.box style={{ flex: 1, minWidth: 160 }}><ui.field key="hex" value={f.checksum} placeholder="Its hex digits, from where you got it" onChange={(v) => void (f.checksum = v)} onSubmit={start} style={{ fontFamily: "mono" }} /></ui.box> : null}
 					</ui.box>,
 					sumBad ? <ui.text key="sumbad" style={{ fontSize: "small", color: "red" }}>{sumBad}</ui.text> : null,

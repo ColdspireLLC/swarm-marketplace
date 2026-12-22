@@ -50,6 +50,7 @@ function answer(r: { code: number; stdout: string; stderr: string }): any {
 export class Desktop implements Driver {
 	readonly name = "desktop";
 	private places = new Map<string, Place>();
+	private looks = 0;
 	/** What each machine needs of the plugin's own programs: its system's alone (Windows' command line is 32K at most). */
 	private forOs(m: Machine, mac: Record<string, unknown>, linux: Record<string, unknown> = {}): Record<string, unknown> {
 		const os = this.places.get(m.id)?.os;
@@ -84,6 +85,9 @@ export class Desktop implements Driver {
 
 	async machines(): Promise<Machine[]> {
 		// A new map, swapped in whole: a copy or a recording running beside a refresh keeps its machine.
+		// The latest look counts: one that started before a setting changed, and answers after, keeps
+		// its machines out of the map, as the plugin's own refresh does.
+		const look = ++this.looks;
 		const places = new Map<string, Place>();
 		const found: Machine[] = [];
 		if (settings.get("thisComputer") === true) {
@@ -107,7 +111,7 @@ export class Desktop implements Driver {
 				found.push({ id, name: x.name || x.id, kind: KIND[x.os!]!, about: `${x.os === "darwin" ? "macOS" : x.os === "windows" ? "Windows" : "Linux"}, joined to Swarm (${x.id}).`, driver: this, where: x.id, screen: x.screen ? screenLink(x.id) : undefined });
 			}
 		}
-		this.places = places;
+		if (look === this.looks) this.places = places;
 		return found;
 	}
 
@@ -137,13 +141,15 @@ export class Desktop implements Driver {
 		return { code: r.code, output: out(r), timedOut: !!r.timedOut };
 	}
 
-	async app(m: Machine, action: string, target: string, o: { args: string[] }): Promise<string> {
+	async app(m: Machine, action: string, target: string, o: { args: string[]; env: Record<string, string>; cwd?: string }): Promise<string> {
 		const mine = this.launched.get(m.id) ?? new Map<string, number>();
 		this.launched.set(m.id, mine);
 		switch (action) {
 			case "launch":
 			case "focus": {
-				const a = await this.helper(m, action, { app: target, args: o.args }, 60);
+				// macOS opens an app through Launch Services, which starts it in / whatever it's asked.
+				if (action === "launch" && o.cwd && this.places.get(m.id)?.os === "darwin") throw new DriverError(`macOS starts an app in its own folder, not in ${o.cwd}: launch it without cwd, or run a program there with machine_run.`);
+				const a = await this.helper(m, action, action === "launch" ? { app: target, args: o.args, env: o.env, cwd: o.cwd } : { app: target }, 60);
 				if (action === "launch" && Number(a.pid) > 0) mine.set(target, Number(a.pid));
 				return a.said ?? `${action === "launch" ? "Launched" : "Brought forward"} ${target}.`;
 			}

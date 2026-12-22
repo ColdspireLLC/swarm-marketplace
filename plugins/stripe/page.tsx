@@ -12,16 +12,19 @@ import { ui, type Child, type IconName, type RenderContext } from "swarm";
 import * as api from "./stripe";
 import * as m from "./metrics";
 import { renderDetail } from "./detail";
-import { fwd, isOurs, ok, signingSecret } from "./forward";
+import { fwd, isOurs, NEEDS_HTTP, ok, signingSecret } from "./forward";
 import { settingsHref, setupCard } from "./settings";
 import {
 	accountName,
 	conn,
+	filterOf,
 	findCustomers,
+	foundHere,
 	here,
 	keys,
 	knowProducts,
 	listOf,
+	looking,
 	mode,
 	navItems,
 	overviewOf,
@@ -32,12 +35,11 @@ import {
 	readOverview,
 	setFilter,
 	setMode,
-	state,
 	syncNav,
 	type Attention,
 	type Overview,
 } from "./store";
-import { badge, chart, columnStyle, empty, faint, idChip, kpis, line, list, loading, more, objRow, pair, phone, problem, refresh, searchField, sectionHead, setPhone, shares, skeleton, tabs, testMark } from "./view";
+import { badge, chart, columnStyle, empty, faint, idChip, kpis, line, list, loading, more, objRow, pair, phone, problem, refresh, searchField, sectionHead, setPhone, shares, skeleton, chips, tabs, testMark } from "./view";
 
 type View = "home" | "payments" | "customers" | "subscriptions" | "invoices" | "products" | "checkout" | "balance" | "disputes" | "events" | "webhooks";
 const VIEWS: View[] = ["payments", "customers", "subscriptions", "invoices", "products", "checkout", "balance", "disputes", "events", "webhooks"];
@@ -57,6 +59,9 @@ export function parsePath(path: string): { view: View; base: string; open: strin
 const join = (base: string, open: string) => (open ? (base ? `${base}/r/${open}` : `r/${open}`) : base);
 /** Opens an object beside the view; on a phone, as a page of its own, titled by what it is. */
 export const openIn = (base: string, id: string) => ui.navTo(PAGE, join(base, id), id && api.kindOf(id) ? { title: api.kindLabel[api.kindOf(id)!] } : undefined);
+
+/** Opens a view of Home's, a page over it on a phone, which Back returns from (a view's path is one of the sidebar's rows'). */
+const goTo = (view: Exclude<View, "home">) => ui.navTo(PAGE, view, { title: TITLES[view] });
 
 const TITLES: { [v in View]: string } = {
 	home: "Home",
@@ -83,7 +88,7 @@ function modeSwitch(): Child {
 
 function readAll(view: View, force = true) {
 	if (view === "home") {
-		void readOverview(state.range, force);
+		void readOverview(looking.range, force);
 		void readAttention(force);
 		void readBalance(force);
 	} else if (view === "balance") {
@@ -92,7 +97,7 @@ function readAll(view: View, force = true) {
 	} else void readList(view, { force });
 }
 
-const busy = (view: View) => (view === "home" ? !!overviewOf(state.range).reading || here().attention.reading : view === "balance" ? here().balance.reading || listOf("payouts").reading : listOf(view).reading);
+const busy = (view: View) => (view === "home" ? !!overviewOf(looking.range).reading || here().attention.reading : view === "balance" ? here().balance.reading || listOf("payouts").reading : listOf(view).reading);
 
 function titleBar(view: View): Child {
 	const c = conn();
@@ -110,20 +115,33 @@ function titleBar(view: View): Child {
 	);
 }
 
-/** A phone's head, at the end of its bar: test or live, and a menu of the rest. */
+/**
+ * A phone's head, at the end of its bar: one button, as wide as the drawer's
+ * button or Back across from it, so the bar's centred title has the width
+ * between them. Test or live, Refresh and the rest are in its menu; test
+ * mode says so in a band over the page (testBand).
+ */
 function phoneHead(view: View): Child {
 	const c = conn();
+	const k = keys();
 	return (
-		<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center", flexShrink: 0 }}>
-			{c ? (modeSwitch() ?? (mode() === "test" ? testMark() : null)) : null}
-			{c ? refresh(busy(view), () => readAll(view)) : null}
-			<ui.menu label="" icon="more" kind="ghost" tooltip="More">
-				{c ? <ui.item icon="external" label="Open Stripe's dashboard" href={api.dashboardUrl(mode())} /> : null}
-				<ui.item icon="settings" label="Stripe settings" href={settingsHref} />
-			</ui.menu>
-		</ui.box>
+		<ui.menu label="" icon="more" kind="ghost" tooltip="More">
+			{c && k.test && k.live ? <ui.item label="Test mode" checked={mode() === "test"} onClick={() => setMode("test")} /> : null}
+			{c && k.test && k.live ? <ui.item label="Live mode" checked={mode() === "live"} onClick={() => setMode("live")} /> : null}
+			{c ? <ui.item icon="refresh" label="Refresh" onClick={() => readAll(view)} /> : null}
+			{c ? <ui.item icon="external" label="Open Stripe's dashboard" href={api.dashboardUrl(mode())} /> : null}
+			<ui.item icon="settings" label="Stripe settings" href={settingsHref} />
+		</ui.menu>
 	);
 }
+
+/** Test mode's band, over a phone's page, as Stripe's app marks it: the bar has no room for it beside the title. */
+const testBand = (): Child => (
+	<ui.box key="test-band" style={{ flexDirection: "row", flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 6, height: 26, backgroundColor: "color-mix(in srgb, amber 16%, transparent)" }}>
+		<ui.icon icon="flask" style={{ width: 13, height: 13, color: "amber", flexShrink: 0 }} />
+		<ui.text style={{ fontSize: "small", fontWeight: 500, color: "amber" }}>Test mode</ui.text>
+	</ui.box>
+);
 
 // ---- Home ----
 
@@ -135,19 +153,19 @@ function attentionRows(a: Attention, base: string): Child[] {
 		const due = d.evidence_details?.due_by;
 		rows.push(row(d.id, "gavel", "red", `Dispute of ${api.money(d.amount, d.currency)} needs a response`, `${d.reason.replace(/_/g, " ")}${due ? ` · respond within ${api.until(due)}` : ""}`, () => openIn(base, d.id)));
 	}
-	if (a.disputes.length > 3) rows.push(row("more-disputes", "gavel", "red", `${a.disputes.length - 3} more disputes need a response`, "", () => ui.navTo(PAGE, "disputes")));
+	if (a.disputes.length > 3) rows.push(row("more-disputes", "gavel", "red", `${a.disputes.length - 3} more disputes need a response`, "", () => goTo("disputes")));
 	if (a.pastDue.length)
 		rows.push(
 			row("pastdue", "subscription", "red", `${a.pastDue.length} subscription${a.pastDue.length === 1 ? "" : "s"} past due`, a.pastDue.slice(0, 3).map((s) => api.customerLabel(s.customer)).join(", ") + (a.pastDue.length > 3 ? "…" : ""), () => {
 				setFilter("subscriptions", "past_due");
-				ui.navTo(PAGE, "subscriptions");
+				goTo("subscriptions");
 			}),
 		);
 	if (a.overdue.length)
 		rows.push(
 			row("overdue", "invoice", "amber", `${a.overdue.length} invoice${a.overdue.length === 1 ? "" : "s"} unpaid`, `${api.money(a.overdue.reduce((s, i) => s + i.amount_remaining, 0), a.overdue[0]!.currency)} owed`, () => {
 				setFilter("invoices", "open");
-				ui.navTo(PAGE, "invoices");
+				goTo("invoices");
 			}),
 		);
 	for (const p of a.payouts) rows.push(row(p.id, "bank-statement", "red", `Payout of ${api.money(p.amount, p.currency)} failed`, p.failure_message ?? api.date(p.created), () => openIn(base, p.id)));
@@ -171,10 +189,10 @@ function figures(o: Overview, base: string, open: string): Child {
 			{kpis([
 				{ label: "Gross volume", value: api.money(v.total.gross, cur, { short: true }), change: m.changeText(m.change(v.total.gross, v.prev.gross)), sub: `${api.count(p.total.succeeded)} payment${p.total.succeeded === 1 ? "" : "s"}`, spark: v.gross, sparkKind: "bars", sparkColor: "accent", tooltip: `Money taken in the last ${rangeWord}, before refunds and fees; the change is against the ${rangeWord} before.` },
 				{ label: "Net volume", value: api.money(v.total.net, cur, { short: true }), change: m.changeText(m.change(v.total.net, v.prev.net)), sub: [`${api.money(v.total.fees, cur, { short: true })} fees`, v.total.disputes ? `${api.money(v.total.disputes, cur, { short: true })} disputed` : "", v.total.refunds || !v.total.disputes ? `${api.money(v.total.refunds, cur, { short: true })} refunded` : ""].filter(Boolean).join(" · "), spark: v.net, sparkKind: "bars", sparkColor: "green", tooltip: "Gross volume less refunds, disputes and Stripe's fees: what's left for you." },
-				{ label: "MRR", value: api.money(Math.round(r.mrr), r.currency, { short: true }), change: m.changeText(mrrChange), sub: `${api.money(Math.round(r.mrr * 12), r.currency, { short: true })} a year · ${api.money(Math.round(r.arpu), r.currency, { short: true })} each`, spark: r.mrrSeries, sparkColor: "violet", tooltip: "Monthly recurring revenue: what the subscriptions paying now bring a month, yearly ones as a twelfth, discounts off. The change and the line are at today's prices.", onClick: () => ui.navTo(PAGE, "subscriptions") },
-				{ label: "Subscribers", value: api.count(r.active + r.pastDue), change: m.changeText(m.change(r.series[r.series.length - 1] ?? 0, r.atStart)), sub: [r.trialing ? `${r.trialing} trialing` : "", r.pastDue ? `${r.pastDue} past due` : "", r.cancelling ? `${r.cancelling} cancelling` : ""].filter(Boolean).join(" · ") || `${r.started} new · ${r.ended} ended`, spark: r.series, sparkColor: "accent", onClick: () => ui.navTo(PAGE, "subscriptions") },
-				{ label: "New customers", value: api.count(o.customers.total), change: m.changeText(m.change(o.customers.total, o.customers.prev)), sub: `in the last ${rangeWord}`, spark: o.customers.series, sparkKind: "bars", sparkColor: "accent", onClick: () => ui.navTo(PAGE, "customers") },
-				{ label: "Payment success", value: pctText(p.rate), sub: p.total.failed ? `${api.count(p.total.failed)} failed${p.reasons[0] ? ` · mostly ${p.reasons[0].reason.toLowerCase()}` : ""}` : p.rate === undefined ? "No payments tried" : "None failed", share: p.rate ?? 0, shareTone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : "green", tone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : undefined, onClick: () => ui.navTo(PAGE, "payments") },
+				{ label: "MRR", value: api.money(Math.round(r.mrr), r.currency, { short: true }), change: m.changeText(mrrChange), sub: `${api.money(Math.round(r.mrr * 12), r.currency, { short: true })} a year · ${api.money(Math.round(r.arpu), r.currency, { short: true })} each`, spark: r.mrrSeries, sparkColor: "violet", tooltip: "Monthly recurring revenue: what the subscriptions paying now bring a month, yearly ones as a twelfth, discounts off. The change and the line are at today's prices.", onClick: () => goTo("subscriptions") },
+				{ label: "Subscribers", value: api.count(r.active + r.pastDue), change: m.changeText(m.change(r.series[r.series.length - 1] ?? 0, r.atStart)), sub: [r.trialing ? `${r.trialing} trialing` : "", r.pastDue ? `${r.pastDue} past due` : "", r.cancelling ? `${r.cancelling} cancelling` : ""].filter(Boolean).join(" · ") || `${r.started} new · ${r.ended} ended`, spark: r.series, sparkColor: "accent", onClick: () => goTo("subscriptions") },
+				{ label: "New customers", value: api.count(o.customers.total), change: m.changeText(m.change(o.customers.total, o.customers.prev)), sub: `in the last ${rangeWord}`, spark: o.customers.series, sparkKind: "bars", sparkColor: "accent", onClick: () => goTo("customers") },
+				{ label: "Payment success", value: pctText(p.rate), sub: p.total.failed ? `${api.count(p.total.failed)} failed${p.reasons[0] ? ` · mostly ${p.reasons[0].reason.toLowerCase()}` : ""}` : p.rate === undefined ? "No payments tried" : "None failed", share: p.rate ?? 0, shareTone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : "green", tone: p.rate !== undefined && p.rate < 0.8 ? "red" : p.rate !== undefined && p.rate < 0.95 ? "amber" : undefined, onClick: () => goTo("payments") },
 			])}
 			{chart("volume", {
 				title: "Gross volume",
@@ -247,8 +265,8 @@ function balanceCard(): Child {
 	const avail = b.available.filter((x) => x.amount || b.available.length === 1);
 	return kpis(
 		[
-		...avail.slice(0, 2).map((x) => ({ label: `Available${avail.length > 1 ? ` (${x.currency.toUpperCase()})` : ""}`, value: api.money(x.amount, x.currency), sub: "To pay out", onClick: () => ui.navTo(PAGE, "balance") })),
-		...b.pending.filter((x) => x.amount || b.pending.length === 1).slice(0, 1).map((x) => ({ label: "Pending", value: api.money(x.amount, x.currency), sub: "On its way", onClick: () => ui.navTo(PAGE, "balance") })),
+		...avail.slice(0, 2).map((x) => ({ label: `Available${avail.length > 1 ? ` (${x.currency.toUpperCase()})` : ""}`, value: api.money(x.amount, x.currency), sub: "To pay out", onClick: () => goTo("balance") })),
+		...b.pending.filter((x) => x.amount || b.pending.length === 1).slice(0, 1).map((x) => ({ label: "Pending", value: api.money(x.amount, x.currency), sub: "On its way", onClick: () => goTo("balance") })),
 		next ? { label: "Next payout", value: api.money(next.amount, next.currency), sub: `Arrives ${api.date(next.arrival_date)}`, onClick: () => ui.navTo(PAGE, `balance/r/${next.id}`) } : { label: "Next payout", value: "—", sub: "None scheduled" },
 		],
 		// Three figures, one row, on a phone too.
@@ -260,13 +278,17 @@ function recentPayments(charges: api.Charge[], base: string, open: string): Chil
 	if (!charges.length) return null;
 	return (
 		<ui.box style={{ gap: 6 }}>
-			{sectionHead("Latest payments", <ui.button key="all" kind="ghost" size="sm" onClick={() => ui.navTo(PAGE, "payments")}>View all</ui.button>)}
+			{sectionHead("Latest payments", <ui.button key="all" kind="ghost" size="sm" onClick={() => goTo("payments")}>View all</ui.button>)}
 			{list(charges.map((c) => chargeRow(c, base, open)))}
 		</ui.box>
 	);
 }
 
-/** A phone's way to the other views, which a desktop's sidebar lists: a row each, as a phone's settings are. */
+/**
+ * A phone's way to the other views, which a desktop's sidebar lists: a row
+ * each, as a phone's settings are. Only on a Swarm before UI format 46,
+ * whose phone drawer lists the places alone: from 45 it has the sidebar.
+ */
 function browse(): Child {
 	return (
 		<ui.box style={{ gap: 6 }}>
@@ -291,14 +313,14 @@ function browse(): Child {
 
 /** The range the figures are of: 7 days to 12 months. */
 const range = (): Child =>
-	tabs("range", "Range", state.range, m.RANGES, (v) => {
-		state.range = v as m.Range;
-		void readOverview(state.range);
+	tabs("range", "Range", looking.range, m.RANGES, (v) => {
+		looking.range = v as m.Range;
+		void readOverview(looking.range);
 		ui.update();
 	}, { fill: phone.on });
 
 function home(base: string, open: string): Child {
-	const o = overviewOf(state.range);
+	const o = overviewOf(looking.range);
 	const a = here().attention.value;
 	const att = a ? attentionRows(a, base) : [];
 	return (
@@ -316,13 +338,13 @@ function home(base: string, open: string): Child {
 				</ui.box>
 			) : null}
 			<ui.box style={{ gap: phone.on ? 10 : 6, marginBottom: phone.on ? -4 : -8 }}>
-				{phone.on ? sectionHead("Overview") : sectionHead("Overview", <ui.text key="vs" style={{ ...faint, marginRight: 8 }}>{`against the ${m.RANGES.find((x) => x.value === state.range)!.label} before`}</ui.text>, range())}
+				{phone.on ? sectionHead("Overview") : sectionHead("Overview", <ui.text key="vs" style={{ ...faint, marginRight: 8 }}>{`against the ${m.RANGES.find((x) => x.value === looking.range)!.label} before`}</ui.text>, range())}
 				{phone.on ? range() : null}
 			</ui.box>
 			{o.err && !o.value ? problem(o.err) : null}
 			{o.value ? figures(o.value, base, open) : o.err ? null : homeBones()}
 			{o.value && o.err ? problem(o.err) : null}
-			{phone.on ? browse() : null}
+			{phone.on && ui.format < 46 ? browse() : null}
 		</ui.box>
 	);
 }
@@ -536,8 +558,16 @@ function hasText(o: any, q: string): boolean {
 	return parts.some((p) => typeof p === "string" && p.toLowerCase().includes(q));
 }
 
-/** A view's search: each its own, kept while Swarm runs. */
-const searchOf = (view: View) => state.searches[view] ?? "";
+/** A list's filters: tabs over it on a desktop, a strip of chips under its search on a phone. */
+function filterTabs(view: View): Child {
+	const filters = FILTERS[view];
+	if (!filters) return null;
+	const set = (v: string) => setFilter(view, v);
+	return phone.on ? chips(`${view}-filter`, "Show", filterOf(view), filters, set) : tabs(`${view}-filter`, "Show", filterOf(view), filters, set);
+}
+
+/** A view's search: each its own, and each window's (looking), kept while Swarm runs. */
+const searchOf = (view: View) => looking.searches[view] ?? "";
 
 function listView(view: View, base: string, open: string): Child {
 	// Balance's list is its payouts.
@@ -545,16 +575,15 @@ function listView(view: View, base: string, open: string): Child {
 	const s = listOf(name);
 	const typed = searchOf(view);
 	const q = typed.trim().toLowerCase();
-	const filters = FILTERS[view];
 	let items = (s.value ?? []) as any[];
-	if (view === "payments") items = items.filter((c) => paymentShown(c, s.filter));
+	if (view === "payments") items = items.filter((c) => paymentShown(c, filterOf(view)));
 	if (view === "webhooks") items = items.filter((e) => !isOurs(e));
 	// An id searched for opens.
 	const looksLikeId = api.kindOf(typed.trim());
 	items = items.filter((o) => hasText(o, q));
 	let found: Child = null;
 	if (view === "customers" && q) {
-		const f = here().found;
+		const f = foundHere();
 		void findCustomers(typed);
 		const extra = (f.value ?? []).filter((c) => !items.some((x) => x.id === c.id));
 		items = [...items, ...extra];
@@ -566,7 +595,7 @@ function listView(view: View, base: string, open: string): Child {
 	const noun = view === "balance" ? "payouts" : TITLES[view].toLowerCase();
 	return (
 		<ui.box style={{ gap: 12 }}>
-			{filters ? tabs(`${view}-filter`, "Show", s.filter, filters, (v) => (view === "payments" ? ((s.filter = v), ui.update()) : setFilter(view, v)), { fill: phone.on }) : null}
+			{phone.on ? null : filterTabs(view)}
 			{view === "events" ? eventFilter() : null}
 			{view === "webhooks" ? forwarding() : null}
 			{view === "webhooks" ? sectionHead("Your endpoints") : null}
@@ -576,7 +605,7 @@ function listView(view: View, base: string, open: string): Child {
 			{s.err ? problem(s.err) : null}
 			{!s.value && s.reading ? <ui.card padding="s0">{skeleton([60, 40, 0, 70, 50, 0, 55, 35])}</ui.card> : null}
 			{s.value && !items.length && !found
-				? empty(view === "webhooks" ? "webhook" : "search", q ? `Nothing matches ${typed.trim()}` : `No ${noun}${s.filter ? ` ${FILTERS[view]?.find((f) => f.value === s.filter)?.label.toLowerCase() ?? ""}` : ""} in ${mode()} mode`, q ? (s.more ? "Only what's loaded is searched: load more, or search by id." : "") : view === "webhooks" ? "Add an endpoint in Stripe's dashboard; forwarding to a thread's dev server is above." : "")
+				? empty(view === "webhooks" ? "webhook" : "search", q ? `Nothing matches ${typed.trim()}` : `No ${noun}${filterOf(view) ? ` ${FILTERS[view]?.find((f) => f.value === filterOf(view))?.label.toLowerCase() ?? ""}` : ""} in ${mode()} mode`, q ? (s.more ? "Only what's loaded is searched: load more, or search by id." : "") : view === "webhooks" ? "Add an endpoint in Stripe's dashboard; forwarding to a thread's dev server is above." : "")
 				: null}
 			{items.length ? list(items.map(row)) : null}
 			{found}
@@ -587,11 +616,11 @@ function listView(view: View, base: string, open: string): Child {
 
 /** The events' type filter: a type, or a kind of them (invoice.*). */
 function eventFilter(): Child {
-	const s = listOf("events");
+	const filter = filterOf("events");
 	const common = ["", "checkout.session.*", "customer.subscription.*", "invoice.*", "payment_intent.*", "charge.*", "customer.*"];
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-			<ui.select label="Type" value={common.includes(s.filter) ? s.filter : "custom"} options={[...common.map((c) => ({ value: c, label: c || "Every type" })), ...(common.includes(s.filter) ? [] : [{ value: "custom", label: s.filter }])]} onChange={(v) => v !== "custom" && setFilter("events", v)} />
+			<ui.select label="Type" value={common.includes(filter) ? filter : "custom"} options={[...common.map((c) => ({ value: c, label: c || "Every type" })), ...(common.includes(filter) ? [] : [{ value: "custom", label: filter }])]} onChange={(v) => v !== "custom" && setFilter("events", v)} />
 		</ui.box>
 	);
 }
@@ -605,11 +634,13 @@ function forwarding(): Child {
 			{sectionHead("Forwarding to dev servers")}
 			<ui.card padding="s5 s6" gap="s4">
 				<ui.text style={{ fontSize: "small", color: "text2", whiteSpace: "normal" }}>
-					{hasTest
+					{!fwd.routed
+						? NEEDS_HTTP
+						: hasTest
 						? "Test events reach a thread's dev server as they happen, signed with the secret below, as Stripe's CLI forwards them. A thread starts with swarm stripe listen localhost:PORT/path, or Forward webhooks above its composer; its forward stops as it's archived."
 						: "Forwarding sends test events to a thread's dev server. Give a test-mode key in Settings, Stripe, to start."}
 				</ui.text>
-				{hasTest ? (
+				{hasTest && fwd.routed ? (
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 						<ui.text style={faint}>Signing secret</ui.text>
 						{idChip(signingSecret())}
@@ -667,11 +698,12 @@ function board(view: View, base: string, open: string): Child {
 	return (
 		<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
 			{search ? (
-				<ui.box style={{ ...columnStyle(), flexShrink: 0, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
+				<ui.box style={{ ...columnStyle(), flexShrink: 0, gap: 10, paddingTop: phone.on ? 8 : 20, paddingBottom: 12 }}>
 					{searchField(`search-${view}`, searchOf(view), view === "customers" ? "Search customers by name or email, or an id" : `Search ${TITLES[view].toLowerCase()}, or an id`, (v) => {
-						state.searches[view] = v;
+						looking.searches[view] = v;
 						ui.update();
 					})}
+					{phone.on ? filterTabs(view) : null}
 				</ui.box>
 			) : (
 				<ui.box style={{ height: phone.on ? 8 : 20, flexShrink: 0 }} />
@@ -691,8 +723,9 @@ export function renderPage({ args }: RenderContext): Child {
 	if (args.slot === "head") return phone.on ? phoneHead(view) : titleBar(view);
 	if (args.slot) return null;
 	syncNav();
-	return (
-		<ui.box style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, alignItems: "stretch" }}>
+	const band = phone.on && conn() && mode() === "test" ? testBand() : null;
+	const page = (
+		<ui.box key="page" style={{ flexDirection: "row", flexGrow: 1, minHeight: 0, alignItems: "stretch" }}>
 			<ui.box key="list" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, minHeight: 0, display: open ? "none" : "flex", media: [{ minWidth: 900, style: { display: "flex" } }] }}>
 				{board(view, base, open)}
 			</ui.box>
@@ -704,5 +737,6 @@ export function renderPage({ args }: RenderContext): Child {
 			) : null}
 		</ui.box>
 	);
+	return <ui.box style={{ flexGrow: 1, minHeight: 0 }}>{[band, page]}</ui.box>;
 }
 

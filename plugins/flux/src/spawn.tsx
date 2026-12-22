@@ -83,8 +83,8 @@ export function freshName(): string {
 }
 
 // Settings' rows: the name typed into a new one's field, and the
-// configuration whose name is being changed.
-const st = ui.store({ renaming: "", name: "" });
+// configuration whose name is being changed; each window's own.
+const st = ui.store({ renaming: "", name: "" }, { window: true });
 
 /**
  * Flux's page of Settings' agent configurations: each one's name, its
@@ -135,7 +135,7 @@ export function SpawnConfigs() {
 					) : st.renaming === config.id ? (
 						<ui.iconButton icon="check" label={`Save the name of ${config.name}`} style={{ width: side, height: side }} onClick={() => finishRename(config.id)} />
 					) : (
-						<ui.menu label={`Actions for ${config.name}`} tooltip="Configuration actions" style={{ width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "full", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
+						<ui.menu label={`Actions for ${config.name}`} tooltip="Configuration actions" style={{ width: side, height: side, alignItems: "center", justifyContent: "center", borderRadius: "button", color: "text2", hover: { backgroundColor: "hover", color: "text" }, checked: { backgroundColor: "hover", color: "text" } }}>
 							<ui.icon icon="more" style={{ width: 14, height: 14, color: "currentColor" }} />
 							<ui.item icon="pencil" onClick={() => { st.renaming = config.id; st.name = config.name; }}>Rename</ui.item>
 							<ui.separator />

@@ -36,7 +36,6 @@ const pair = (...kids: Child[]): Child => (
 		))}
 	</ui.box>
 );
-const pick = { marginLeft: -8, alignSelf: "flex-start" as const, maxWidth: "100%" as const };
 const note = (text: string, tone: "amber" | "text3" | "red" = "text3"): Child => <ui.text key={text} style={{ fontSize: "small", color: tone }}>{text}</ui.text>;
 const intIn = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
 
@@ -137,60 +136,69 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 	const cur = cfg.balloon === undefined ? null : Number(cfg.balloon);
 	// No floor set, or one at its memory: the floor follows its memory until it's changed.
 	const follows = cur === null || cur === mem0;
+	// A container with no cores set may use all its node's.
+	const allCores0 = !vm && cfg.cores === undefined;
 	const f = {
 		sockets: Number(cfg.sockets ?? 1),
-		cores: Number(cfg.cores ?? 1),
+		allCores: allCores0,
+		cores: Number(cfg.cores ?? (vm ? 1 : (nodes().find((n) => n.node === g.node)?.maxcpu ?? 1))),
 		cpu: api.parseOpts(String(cfg.cpu ?? "")).head || (vm ? "kvm64" : ""),
 		limit: Number(cfg.cpulimit ?? 0),
-		memory: mem0,
+		// GiB, as they're shown; Proxmox keeps MiB.
+		memory: api.gibOf(mem0),
 		ballooning: vm && cur !== 0,
-		floor: cur || mem0,
+		floor: api.gibOf(cur || mem0),
 		floorTouched: false,
-		swap: Number(cfg.swap ?? 512),
+		swap: api.gibOf(Number(cfg.swap ?? 512)),
 	};
+	const mib = (gib: number) => Math.round(gib * 1024);
 	const cpu0 = f.cpu;
 	hwDialog("hw-resources", o, () => {
 		const most = nodes().find((n) => n.node === g.node)?.maxcpu ?? 512;
 		const errs = [
-			!intIn(f.cores, 1, most) ? `Cores are 1 to ${most}, as ${g.node} has.` : "",
+			!f.allCores && !intIn(f.cores, 1, most) ? `Cores are 1 to ${most}, as ${g.node} has.` : "",
 			vm && !intIn(f.sockets, 1, 4) ? "Sockets are 1 to 4." : "",
 			!(f.limit >= 0 && f.limit <= most) ? `Its CPU limit is 0 (none) to ${most}.` : "",
-			!intIn(f.memory, 16, 16 * 1024 * 1024) ? "Memory is a whole number of MiB, 16 or more." : "",
-			vm && f.ballooning && !(follows && !f.floorTouched) && !intIn(f.floor, 16, f.memory) ? `The least it's given is 16 MiB to its memory, ${f.memory} MiB.` : "",
-			!vm && !intIn(f.swap, 0, 16 * 1024 * 1024) ? "Swap is a whole number of MiB." : "",
+			!intIn(mib(f.memory), 16, 16 * 1024 * 1024) ? "Memory is 16 MiB or more." : "",
+			vm && f.ballooning && !(follows && !f.floorTouched) && !intIn(mib(f.floor), 16, mib(f.memory)) ? `The least it's given is 16 MiB to its memory, ${api.bytes(mib(f.memory) * 1048576)}.` : "",
+			!vm && !intIn(mib(f.swap), 0, 16 * 1024 * 1024) ? "Swap is 0 or more." : "",
 		].filter(Boolean);
 		const ch: api.Changes = {};
-		if (f.cores !== Number(cfg.cores ?? 1)) ch.cores = f.cores;
+		if (vm ? f.cores !== Number(cfg.cores ?? 1) : f.allCores !== allCores0 || (!f.allCores && f.cores !== Number(cfg.cores))) ch.cores = !vm && f.allCores ? 0 : f.cores;
 		if (vm && f.sockets !== Number(cfg.sockets ?? 1)) ch.sockets = f.sockets;
 		if (vm && f.cpu !== cpu0) ch.cpu = hw.cpuLine(String(cfg.cpu ?? ""), f.cpu);
 		if (f.limit !== Number(cfg.cpulimit ?? 0)) ch.cpulimit = f.limit;
-		if (f.memory !== mem0) ch.memory = f.memory;
-		const floor = !f.ballooning ? 0 : follows && !f.floorTouched ? f.memory : f.floor;
+		const memory = mib(f.memory);
+		if (memory !== mem0) ch.memory = memory;
+		const floor = !f.ballooning ? 0 : follows && !f.floorTouched ? memory : mib(f.floor);
 		if (vm) {
 			if (!f.ballooning) {
 				if (cur !== 0) ch.balloon = 0;
-			} else if (floor === f.memory) {
-				if (cur !== null && cur !== f.memory) ch.balloon = f.memory;
+			} else if (floor === memory) {
+				if (cur !== null && cur !== memory) ch.balloon = memory;
 			} else if (floor !== cur) ch.balloon = floor;
 		}
-		if (!vm && f.swap !== Number(cfg.swap ?? 512)) ch.swap = f.swap;
+		if (!vm && mib(f.swap) !== Number(cfg.swap ?? 512)) ch.swap = mib(f.swap);
 		const changed = Object.values(ch).some((v) => v !== undefined);
 		const running = g.status === "running";
 		return {
 			title: `Processor and memory of ${api.guestName(g)}`,
 			body: [
-				pair(
-					vm ? labelled("Sockets", <ui.number label="Sockets" value={f.sockets} min={1} max={4} step={1} onChange={(v) => void (f.sockets = v)} />) : null,
-					labelled("Cores", <ui.number label="Cores" value={f.cores} min={1} max={most} step={1} onChange={(v) => void (f.cores = v)} />, vm && f.sockets > 1 ? `${f.cores * f.sockets} in all.` : undefined),
-				),
+				!vm ? <ui.checkbox key="all" label={`All ${g.node}'s cores, as many as it has`} checked={f.allCores} onChange={(v) => void (f.allCores = v)} /> : null,
+				vm || !f.allCores
+					? pair(
+							vm ? labelled("Sockets", <ui.number label="Sockets" value={f.sockets} min={1} max={4} step={1} onChange={(v) => void (f.sockets = v)} />) : null,
+							labelled("Cores", <ui.number label="Cores" value={f.cores} min={1} max={most} step={1} onChange={(v) => void (f.cores = v)} />, vm && f.sockets > 1 ? `${f.cores * f.sockets} in all.` : undefined),
+						)
+					: null,
 				vm
-					? labelled("CPU type", <ui.select label="CPU type" value={f.cpu} options={[...new Set([...CPU_TYPES, cpu0])].map((t) => ({ value: t, label: t === "host" ? "host (all the node's CPU has)" : t }))} onChange={(v) => void (f.cpu = v)} style={pick} />, f.cpu === "host" ? "Fastest, but it can't move live to a node with another CPU." : "x86-64-v2-AES moves between most nodes; host is fastest.")
+					? labelled("CPU type", <ui.select kind="field" label="CPU type" value={f.cpu} options={[...new Set([...CPU_TYPES, cpu0])].map((t) => ({ value: t, label: t === "host" ? "host (all the node's CPU has)" : t }))} onChange={(v) => void (f.cpu = v)} />, f.cpu === "host" ? "Fastest, but it can't move live to a node with another CPU." : "x86-64-v2-AES moves between most nodes; host is fastest.")
 					: null,
 				labelled("CPU limit", <ui.number label="CPU limit" value={f.limit} min={0} max={most} step={0.5} unit="cores" onChange={(v) => void (f.limit = v)} />, "0 for none: it may use all its cores."),
-				labelled("Memory", <ui.number label="Memory" value={f.memory} min={16} step={512} unit="MiB" onChange={(v) => void (f.memory = v)} />),
+				labelled("Memory", <ui.number label="Memory" value={f.memory} min={0.25} step={0.25} unit="GiB" onChange={(v) => void (f.memory = v)} />),
 				vm ? <ui.checkbox key="balloon" label="Give the node back memory it doesn't use (ballooning)" checked={f.ballooning} onChange={(v) => void (f.ballooning = v)} /> : null,
-				vm && f.ballooning ? labelled("The least it's given", <ui.number label="The least it's given" value={follows && !f.floorTouched ? f.memory : f.floor} min={16} max={f.memory} step={256} unit="MiB" onChange={(v) => { f.floor = v; f.floorTouched = true; }} />, "Its memory when the node runs short; all of it otherwise.") : null,
-				!vm ? labelled("Swap", <ui.number label="Swap" value={f.swap} min={0} step={256} unit="MiB" onChange={(v) => void (f.swap = v)} />) : null,
+				vm && f.ballooning ? labelled("The least it's given", <ui.number label="The least it's given" value={follows && !f.floorTouched ? f.memory : f.floor} min={0.25} max={f.memory} step={0.25} unit="GiB" onChange={(v) => { f.floor = v; f.floorTouched = true; }} />, "Its memory when the node runs short; all of it otherwise.") : null,
+				!vm ? labelled("Swap", <ui.number label="Swap" value={f.swap} min={0} step={0.25} unit="GiB" onChange={(v) => void (f.swap = v)} />) : null,
 				...errs.map((e) => note(e, "red")),
 				running && vm && changed ? note("It's running: new cores and memory take hold at its next start, unless hotplug is on for them.", "amber") : null,
 			],
@@ -202,6 +210,7 @@ function resourcesDialog(g: Guest, o: OpenedGuest) {
 function resourcesSection(g: Guest, o: OpenedGuest, cfg: hw.Cfg): Child {
 	const vm = g.type === "qemu";
 	const cores = Number(cfg.cores ?? 1) * Number(cfg.sockets ?? 1);
+	const allCores = !vm && cfg.cores === undefined;
 	const mem = Number(cfg.memory ?? 512);
 	const cpuType = api.parseOpts(String(cfg.cpu ?? "")).head || (vm ? "kvm64" : "");
 	const balloon = cfg.balloon === undefined ? undefined : Number(cfg.balloon);
@@ -209,7 +218,7 @@ function resourcesSection(g: Guest, o: OpenedGuest, cfg: hw.Cfg): Child {
 		<ui.box style={{ gap: 8 }}>
 			{sectionHead("Processor and memory", g.template ? null : <ui.button key="edit" size="sm" icon="pencil" disabled={!!o.busy} onClick={() => resourcesDialog(g, o)}>{phone.on ? "Edit" : "Edit processor and memory"}</ui.button>)}
 			{list([
-				hwRow({ key: "cpu", icon: "microchip", title: `${cores} ${cores === 1 ? "core" : "cores"}${Number(cfg.sockets ?? 1) > 1 ? `, ${cfg.sockets} sockets` : ""}`, detail: [cpuType, cfg.cpulimit ? `limited to ${cfg.cpulimit}` : ""].filter(Boolean).join(" · ") || undefined }),
+				hwRow({ key: "cpu", icon: "microchip", title: allCores ? `All ${g.node}'s cores` : `${cores} ${cores === 1 ? "core" : "cores"}${Number(cfg.sockets ?? 1) > 1 ? `, ${cfg.sockets} sockets` : ""}`, detail: [cpuType, cfg.cpulimit ? `limited to ${cfg.cpulimit}` : ""].filter(Boolean).join(" · ") || undefined }),
 				hwRow({ key: "mem", icon: "ram", title: api.bytes(mem * 1048576), detail: [vm ? (balloon === 0 ? "no ballooning" : balloon !== undefined && balloon !== mem ? `ballooning down to ${api.bytes(balloon * 1048576)}` : "") : "", !vm ? `${api.bytes(Number(cfg.swap ?? 512) * 1048576)} swap` : ""].filter(Boolean).join(" · ") || undefined }),
 			])}
 		</ui.box>
@@ -240,13 +249,13 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 			title: lxc ? `Add a mount point to ${api.guestName(g)}` : `Add a disk to ${api.guestName(g)}`,
 			body: [
 				pair(
-					labelled("Storage", r ? <ui.select label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone(), r && !stores.length ? `${g.node} has no storage for ${lxc ? "containers" : "VM disks"}.` : undefined, !!r && !stores.length),
-					labelled("Size", <ui.number label="Size" value={f.gib} min={1} step={8} unit="GiB" onChange={(v) => void (f.gib = v)} />),
+					labelled("Storage", r ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone(), r && !stores.length ? `${g.node} has no storage for ${lxc ? "containers" : "VM disks"}.` : undefined, !!r && !stores.length),
+					labelled("Size", <ui.number label="Size" value={f.gib} min={1} step={1} unit="GiB" onChange={(v) => void (f.gib = v)} />),
 				),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
 				lxc
 					? labelled("Mount it at", <ui.field key="mp" value={f.path} placeholder="/mnt/data" onChange={(v) => void (f.path = v)} />, slot ? `As ${slot}.` : undefined)
-					: labelled("Bus", <ui.select label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} style={pick} />, slot ? `As ${slot}.` : undefined),
+					: labelled("Bus", <ui.select kind="field" label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} />, slot ? `As ${slot}.` : undefined),
 				!lxc && f.bus !== "virtio" ? <ui.checkbox key="ssd" label="Say it's an SSD" checked={f.ssd} onChange={(v) => void (f.ssd = v)} /> : null,
 				!lxc ? <ui.checkbox key="discard" label="Pass TRIM on (discard), so thin storage frees what it deletes" checked={f.discard} onChange={(v) => void (f.discard = v)} /> : null,
 				ioOk ? <ui.checkbox key="io" label="An I/O thread of its own" checked={f.iothread} onChange={(v) => void (f.iothread = v)} /> : null,
@@ -265,28 +274,54 @@ function addDiskDialog(g: Guest, o: OpenedGuest) {
 	});
 }
 
-function growDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
-	const f = { by: 8 };
+/** The drive as its guest's config has it now: the menu it was chosen from may have been drawn before the last change landed. */
+const liveDrive = (g: Guest, o: OpenedGuest, shown: hw.Drive) => (o.config && hw.drives(g.type, o.config).find((x) => x.key === shown.key)) || shown;
+
+function growDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
+	const GiB = 1024 ** 3;
+	// Grown by so much, or to a size: the size it ends at, the math done. Its size to start from is the one it has as the dialog first draws.
+	const f = { how: "by" as "by" | "to", by: 8, to: 0 };
+	void readOffer(g.node);
 	hwDialog("hw-grow", o, () => {
-		const grow = api.growth(d.size, `+${f.by}G`);
-		const ok = intIn(f.by, 1, 1024 * 1024) && !("error" in grow);
+		const d = liveDrive(g, o, shown);
+		const known = Number.isFinite(d.size);
+		if (!f.to) f.to = known ? Math.ceil(d.size / GiB) + 8 : 8;
+		const to = f.how === "to";
+		const n = to ? f.to : f.by;
+		const want = `${to ? "" : "+"}${n}G`;
+		const grow = api.growth(d.size, want);
+		const ok = intIn(n, 1, 1024 * 1024) && !("error" in grow);
+		const end = "error" in grow ? NaN : grow.bytes;
+		const hint = "error" in grow ? (intIn(n, 1, 1024 * 1024) ? `It's ${api.bytes(d.size)} already: say a bigger size.` : undefined) : !known ? undefined : to ? `${api.bytes(end - d.size)} more than its ${api.bytes(d.size)}.` : `From ${api.bytes(d.size)} to ${api.bytes(end)}.`;
+		const label = to ? "Its new size" : "Grow it by";
+		// More than its storage has free: thin storage takes it, and fills
+		// once that much is written; thick storage refuses it.
+		const r = offerOf(g);
+		const store = ((g.type === "lxc" ? r?.rootDisks : r?.imageDisks) ?? []).find((s) => s.storage === d.storage);
+		const short = ok && known && store?.avail !== undefined && end - d.size > store.avail;
+		const thin = /^(lvmthin|zfspool|rbd|dir|nfs|cifs|glusterfs|btrfs)$/.test(store?.type ?? "");
+		const room = short ? note(thin ? `${d.storage} has ${api.bytes(store!.avail)} free: the disk grows, but the storage fills once more than that is written to it.` : `${d.storage} has ${api.bytes(store!.avail)} free: Proxmox refuses to grow it past that.`, thin ? "amber" : "red") : null;
 		return {
-			title: `Grow ${hw.driveName(d)}`,
+			title: `Grow ${d.kind === "root" ? "the root disk" : d.key}`,
 			body: [
-				labelled("Grow it by", <ui.number label="Grow it by" value={f.by} min={1} step={8} unit="GiB" onChange={(v) => void (f.by = v)} />, ok && Number.isFinite(d.size) ? `From ${api.bytes(d.size)} to ${api.bytes((grow as { bytes: number }).bytes)}.` : undefined),
+				<ui.segmented key="how" label="Grow it" value={f.how} options={[{ value: "by", label: "By an amount" }, { value: "to", label: "To a size" }]} onChange={(v) => void (f.how = v as typeof f.how)} style={{ alignSelf: "flex-start" }} />,
+				// Whole GiB, any of them: the arrows step one.
+				labelled(label, <ui.number key={f.how} label={to ? `${d.key}'s new size` : `Grow ${d.key} by`} value={n} min={to && known ? Math.floor(d.size / GiB) + 1 : 1} step={1} unit="GiB" onChange={(v) => void (to ? (f.to = v) : (f.by = v))} />, hint, !ok && !!hint),
+				room,
 				note("A disk only grows: it can't be made smaller after."),
 				g.type === "qemu" ? note("Its partition and filesystem grow too where cloud-init's growpart runs, at its next boot; else grow them inside it (growpart, resize2fs).") : note("Its filesystem grows with it."),
 			],
-			submit: { label: "Grow", busy: "Growing…", disabled: !ok, run: () => void change(g, o, d.key, `Growing ${d.key}`, (c) => api.resizeDisk(c, g, d.key, `+${f.by}G`), `Grew ${api.guestName(g)}'s ${d.key} by ${f.by} GiB`, () => closeDialog("hw-grow"), true) },
+			submit: { label: "Grow", busy: "Growing…", disabled: !ok, run: () => void change(g, o, d.key, `Growing ${d.key}`, (c) => api.resizeDisk(c, g, d.key, want), `Grew ${api.guestName(g)}'s ${d.key} ${to ? "to" : "by"} ${n} GiB`, () => closeDialog("hw-grow"), true) },
 		};
 	});
 }
 
-function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function moveDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	void readOffer(g.node);
 	const lxc = g.type === "lxc";
 	const f = { storage: "", del: true };
 	hwDialog("hw-move", o, () => {
+		const d = liveDrive(g, o, shown);
 		const r = offerOf(g);
 		const stores = ((lxc ? r?.rootDisks : r?.imageDisks) ?? []).filter((s) => s.storage !== d.storage);
 		if (stores.length && !stores.some((s) => s.storage === f.storage)) f.storage = stores[0]!.storage;
@@ -294,7 +329,7 @@ function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 		return {
 			title: `Move ${hw.driveName(d)}`,
 			body: [
-				labelled("To", r ? <ui.select label="To" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone(), r && !stores.length ? `${g.node} has no other storage for it.` : `From ${d.storage}${Number.isFinite(d.size) ? `, ${api.bytes(d.size)}` : ""}.`, !!r && !stores.length),
+				labelled("To", r ? <ui.select kind="field" label="To" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone(), r && !stores.length ? `${g.node} has no other storage for it.` : `From ${d.storage}${Number.isFinite(d.size) ? `, ${api.bytes(d.size)}` : ""}.`, !!r && !stores.length),
 				<ui.checkbox key="del" label={`Delete the copy left on ${d.storage}`} checked={f.del} onChange={(v) => void (f.del = v)} />,
 				!f.del ? note("It's kept as an unused disk, to attach again or delete.") : null,
 				!stopped ? note(`${api.guestName(g)} is running: a container's volumes move only while it's stopped.`, "red") : g.type === "qemu" && g.status === "running" ? note("It moves as the VM runs.") : null,
@@ -304,12 +339,14 @@ function moveDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 	});
 }
 
-function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function diskOptionsDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
+	const d0 = liveDrive(g, o, shown);
 	const lxc = g.type === "lxc";
-	const bus = d.key.replace(/\d+$/, "") as hw.Bus;
-	const was = { backup: d.opts.backup !== "0", ssd: d.opts.ssd === "1", discard: d.opts.discard === "on", iothread: d.opts.iothread === "1", cache: (d.opts.cache ?? "none") as NonNullable<hw.DiskOptions["cache"]>, readOnly: d.opts.ro === "1", path: d.opts.mp ?? "" };
+	const bus = d0.key.replace(/\d+$/, "") as hw.Bus;
+	const was = { backup: d0.opts.backup !== "0", ssd: d0.opts.ssd === "1", discard: d0.opts.discard === "on", iothread: d0.opts.iothread === "1", cache: (d0.opts.cache ?? "none") as NonNullable<hw.DiskOptions["cache"]>, readOnly: d0.opts.ro === "1", path: d0.opts.mp ?? "" };
 	const f = { ...was };
 	hwDialog("hw-disk-options", o, () => {
+		const d = liveDrive(g, o, shown);
 		const cfg = o.config ?? {};
 		const o2: hw.DiskOptions = {};
 		if (f.backup !== was.backup) o2.backup = f.backup;
@@ -338,7 +375,7 @@ function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 				!lxc ? <ui.checkbox key="discard" label="Pass TRIM on (discard)" checked={f.discard} onChange={(v) => void (f.discard = v)} /> : null,
 				!lxc && hw.iothreadOk(cfg, bus) ? <ui.checkbox key="io" label="An I/O thread of its own" checked={f.iothread} onChange={(v) => void (f.iothread = v)} /> : null,
 				!lxc
-					? labelled("Cache", <ui.select label="Cache" value={f.cache} options={[{ value: "none", label: "None (safest)" }, { value: "writeback", label: "Write back (faster; a power cut can lose the last writes)" }, { value: "writethrough", label: "Write through" }, { value: "directsync", label: "Direct sync" }, { value: "unsafe", label: "Unsafe (fastest; for scratch disks)" }]} onChange={(v) => void (f.cache = v as typeof f.cache)} style={pick} />)
+					? labelled("Cache", <ui.select kind="field" label="Cache" value={f.cache} options={[{ value: "none", label: "None (safest)" }, { value: "writeback", label: "Write back (faster; a power cut can lose the last writes)" }, { value: "writethrough", label: "Write through" }, { value: "directsync", label: "Direct sync" }, { value: "unsafe", label: "Unsafe (fastest; for scratch disks)" }]} onChange={(v) => void (f.cache = v as typeof f.cache)} />)
 					: null,
 				err ? note(err, "red") : null,
 				!lxc && g.status === "running" && Object.keys(o2).length ? note("It's running: these take hold at its next start.", "amber") : null,
@@ -348,10 +385,11 @@ function diskOptionsDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 	});
 }
 
-function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
+function attachDialog(g: Guest, o: OpenedGuest, shown: hw.Drive) {
 	const lxc = g.type === "lxc";
 	const f = { bus: "scsi" as hw.Bus, path: "" };
 	hwDialog("hw-attach", o, () => {
+		const d = liveDrive(g, o, shown);
 		const cfg = o.config ?? {};
 		const slot = hw.freeSlot(cfg, lxc ? "mp" : f.bus);
 		const bad = lxc && !!f.path && !hw.mountPathOk(f.path);
@@ -360,7 +398,7 @@ function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 			body: [
 				lxc
 					? labelled("Mount it at", <ui.field key="mp" value={f.path} placeholder="/mnt/data" onChange={(v) => void (f.path = v)} />, bad ? "A path is absolute, as /mnt/data." : slot ? `As ${slot}.` : undefined, bad)
-					: labelled("Bus", <ui.select label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} style={pick} />, slot ? `As ${slot}.` : `Every ${f.bus.toUpperCase()} slot is taken.`, !slot),
+					: labelled("Bus", <ui.select kind="field" label="Bus" value={f.bus} options={[{ value: "scsi", label: "SCSI" }, { value: "virtio", label: "VirtIO block" }, { value: "sata", label: "SATA" }, { value: "ide", label: "IDE" }]} onChange={(v) => void (f.bus = v as hw.Bus)} />, slot ? `As ${slot}.` : `Every ${f.bus.toUpperCase()} slot is taken.`, !slot),
 			],
 			submit: { label: "Attach", busy: "Attaching…", disabled: !slot || (lxc && (!f.path.trim() || bad)), run: () => void change(g, o, d.key, `Attaching ${d.key}`, (c) => hw.attachUnused(c, g, cfg, d, { bus: f.bus, path: f.path }), `Attached ${d.volume} as ${slot}`, () => closeDialog("hw-attach")) },
 		};
@@ -368,21 +406,22 @@ function attachDialog(g: Guest, o: OpenedGuest, d: hw.Drive) {
 }
 
 /** Puts an ISO in a CD/DVD drive: the one given, or a new one where key is undefined. */
-function isoDialog(g: Guest, o: OpenedGuest, d?: hw.Drive) {
+function isoDialog(g: Guest, o: OpenedGuest, shown?: hw.Drive) {
 	void readOffer(g.node);
-	const f = { iso: d?.volume ?? "" };
+	const f = { iso: (shown && liveDrive(g, o, shown).volume) ?? "" };
 	hwDialog("hw-iso", o, () => {
+		const d = shown && liveDrive(g, o, shown);
 		const r = offerOf(g);
 		const isos = r?.isos ?? [];
 		if (isos.length && !isos.some((v) => v.volid === f.iso)) f.iso = isos[0]!.volid;
 		return {
 			title: d ? `Put an ISO in ${d.key}` : `Add a CD/DVD drive to ${api.guestName(g)}`,
 			body: [
-				labelled("ISO", r ? <ui.select label="ISO" value={f.iso} options={isos.map((v) => ({ value: v.volid, label: `${api.volumeName(v.volid)}${v.size ? ` (${api.bytes(v.size)})` : ""}` }))} onChange={(v) => void (f.iso = v)} style={pick} /> : pickBone(260), r && !isos.length ? `${g.node} has no ISO images: upload one in Proxmox, or download one to its storage.` : undefined, !!r && !isos.length),
+				labelled("ISO", r ? <ui.select kind="field" label="ISO" value={f.iso} options={isos.map((v) => ({ value: v.volid, label: `${api.volumeName(v.volid)}${v.size ? ` (${api.bytes(v.size)})` : ""}` }))} onChange={(v) => void (f.iso = v)} /> : pickBone(260), r && !isos.length ? `${g.node} has no ISO images: upload one in Proxmox, or download one to its storage.` : undefined, !!r && !isos.length),
 				offerErr(g) && !r ? problem(offerErr(g)!) : null,
-				g.status === "running" ? note("It shows in the VM at once, as a disc put in.") : null,
+				g.status === "running" ? note(d ? "It shows in the VM at once, as a disc put in." : "The drive is added at its next start: a running VM takes no new IDE or SATA drive.") : null,
 			],
-			submit: { label: d ? "Put it in" : "Add drive", busy: "Saving…", disabled: !f.iso, run: () => void change(g, o, d?.key ?? "cdrom", "Saving", (c) => hw.setCdrom(c, g, o.config ?? {}, f.iso, d?.key), d ? `Put ${api.volumeName(f.iso)} in ${d.key}` : `Added a CD/DVD drive with ${api.volumeName(f.iso)}`, () => closeDialog("hw-iso")) },
+			submit: { label: d ? "Put it in" : "Add drive", busy: "Saving…", disabled: !f.iso, run: () => void change(g, o, d?.key ?? "cdrom", "Saving", (c) => hw.setCdrom(c, g, o.config ?? {}, f.iso, d?.key, !d), d ? `Put ${api.volumeName(f.iso)} in ${d.key}` : `Added a CD/DVD drive with ${api.volumeName(f.iso)}`, () => closeDialog("hw-iso")) },
 		};
 	});
 }
@@ -397,7 +436,7 @@ function cloudInitDriveDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Add a cloud-init drive to ${api.guestName(g)}`,
 			body: [
-				labelled("Storage", r ? <ui.select label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} style={pick} /> : pickBone()),
+				labelled("Storage", r ? <ui.select kind="field" label="Storage" value={f.storage} options={stores.map(storageOption)} onChange={(v) => void (f.storage = v)} /> : pickBone()),
 				note("A cloud image reads its user, SSH keys and network from it as it boots: set them under Cloud-init, once it's added."),
 			],
 			submit: { label: "Add drive", busy: "Adding…", disabled: !f.storage, run: () => void change(g, o, "cloudinit", "Adding the cloud-init drive", (c) => hw.addCloudInitDrive(c, g, o.config ?? {}, f.storage), `Gave ${api.guestName(g)} a cloud-init drive`, () => closeDialog("hw-ci-drive")) },
@@ -413,7 +452,15 @@ function driveRow(g: Guest, o: OpenedGuest, d: hw.Drive, boot: string[]): Child 
 	const items: Child[] = [];
 	// Copying is with what only looks, above the line, away from what can't be undone.
 	const copy = d.volume ? <ui.item key="copy" icon="copy" label="Copy its volume ID" onClick={() => ui.copy(d.volume)} /> : null;
-	if (isDataKind(d) && !t) {
+	if (isDataKind(d) && hw.fromHost(d) && !t) {
+		// The host's own: it neither grows nor moves, and taking it out leaves it there.
+		const what = g.type === "lxc" ? "folder" : "device";
+		items.push(<ui.item key="opts" icon="sliders" label="Options…" onClick={() => diskOptionsDialog(g, o, d)} />, <ui.item key="copy" icon="copy" label="Copy its path" onClick={() => ui.copy(d.volume)} />);
+		items.push(
+			<ui.separator key="sep" />,
+			<ui.item key="detach" icon="disconnected" label="Remove…" onClick={() => confirmDialog(`Remove ${d.key} from ${name}?`, `The host's ${what} ${d.volume} stays as it is, with what's in it: only ${name}'s ${g.type === "lxc" ? "mount of it" : "use of it"} goes.${g.status === "running" ? " It's running: it lets go of it when it can." : ""}`, "Remove", () => void change(g, o, d.key, `Removing ${d.key}`, (c) => hw.detachDrive(c, g, d), `Took ${d.key} out of ${name}`), { tone: "amber", keep: "Keep it" })} />,
+		);
+	} else if (isDataKind(d) && !t) {
 		items.push(<ui.item key="grow" icon="up" label="Grow…" onClick={() => growDialog(g, o, d)} />);
 		items.push(<ui.item key="move" icon="arrow-right" label="Move to another storage…" onClick={() => moveDialog(g, o, d)} />);
 		if (d.kind !== "root") items.push(<ui.item key="opts" icon="sliders" label="Options…" onClick={() => diskOptionsDialog(g, o, d)} />);
@@ -437,8 +484,9 @@ function driveRow(g: Guest, o: OpenedGuest, d: hw.Drive, boot: string[]): Child 
 		items.push(<ui.separator key="sep" />, <ui.item key="del" icon="trash" label="Delete…" danger onClick={() => confirmDialog(`Delete ${d.volume}?`, `It's gone from ${d.storage || "its storage"}, with what's on it, and can't be had back.`, "Delete disk", () => void change(g, o, d.key, `Deleting ${d.key}`, (c) => hw.deleteUnused(c, g, d), `Deleted ${d.volume}`), { keep: "Keep it" })} />);
 	}
 	const size = Number.isFinite(d.size) ? api.bytes(d.size) : "";
+	const host = hw.fromHost(d);
 	const title = d.kind === "cdrom" ? `${hw.driveName(d)}` : `${hw.driveName(d)}${size ? `, ${size}` : ""}`;
-	const detail = d.kind === "cdrom" ? (d.volume ? api.volumeName(d.volume) : "Empty") : [d.volume, ...hw.driveFlags(d)].filter(Boolean).join(" · ");
+	const detail = d.kind === "cdrom" ? (d.volume ? api.volumeName(d.volume) : "Empty") : [host ? `The host's ${d.volume}` : d.volume, ...hw.driveFlags(d)].filter(Boolean).join(" · ");
 	return hwRow({
 		key: d.key,
 		icon: driveIcon(d),
@@ -525,8 +573,8 @@ function netDialog(g: Guest, o: OpenedGuest, n?: hw.Net) {
 			title: n ? `${n.key} of ${api.guestName(g)}` : `Add a network to ${api.guestName(g)}`,
 			body: [
 				pair(
-					lxc ? labelled("Name", <ui.field key="name" value={f.name} placeholder="eth0" onChange={(v) => void (f.name = v)} />) : labelled("Card", <ui.select label="Card" value={f.model} options={hw.MODELS} onChange={(v) => void (f.model = v)} style={pick} />),
-					labelled("Bridge", r ? <ui.select label="Bridge" value={f.bridge} options={bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} style={pick} /> : pickBone(90)),
+					lxc ? labelled("Name", <ui.field key="name" value={f.name} placeholder="eth0" onChange={(v) => void (f.name = v)} />) : labelled("Card", <ui.select kind="field" label="Card" value={f.model} options={hw.MODELS} onChange={(v) => void (f.model = v)} />),
+					labelled("Bridge", r ? <ui.select kind="field" label="Bridge" value={f.bridge} options={bridges.map((b) => ({ value: b, label: b }))} onChange={(v) => void (f.bridge = v)} /> : pickBone(90)),
 				),
 				pair(labelled("VLAN", <ui.field key="vlan" value={f.tag} placeholder="None" onChange={(v) => void (f.tag = v.trim())} />), labelled("Rate limit", <ui.field key="rate" value={f.rate} placeholder="None (MB/s)" onChange={(v) => void (f.rate = v.trim())} />)),
 				lxc
@@ -620,7 +668,7 @@ function pciDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Pass a PCI device through to ${api.guestName(g)}`,
 			body: [
-				labelled("Device", p?.rows ? <ui.select label="Device" value={f.device} options={choices.map((r) => ({ value: r.id, label: label(r) }))} onChange={(v) => void (f.device = v)} style={pick} /> : pickBone(280), p?.rows && !choices.length ? `${g.node} has no device to pass through: its IOMMU may be off (intel_iommu=on or amd_iommu=on).` : dev ? `${dev.vendor_name ?? ""}, IOMMU group ${dev.iommugroup}${dev.mapping ? `, mapping ${dev.mapping}` : ""}.` : undefined, !!p?.rows && !choices.length),
+				labelled("Device", p?.rows ? <ui.select kind="field" label="Device" value={f.device} options={choices.map((r) => ({ value: r.id, label: label(r) }))} onChange={(v) => void (f.device = v)} /> : pickBone(280), p?.rows && !choices.length ? `${g.node} has no device to pass through: its IOMMU may be off (intel_iommu=on or amd_iommu=on).` : dev ? `${dev.vendor_name ?? ""}, IOMMU group ${dev.iommugroup}${dev.mapping ? `, mapping ${dev.mapping}` : ""}.` : undefined, !!p?.rows && !choices.length),
 				p?.err ? problem(p.err) : null,
 				<ui.checkbox key="all" label="Every function of it (a GPU's audio beside it)" checked={f.all} onChange={(v) => void (f.all = v)} />,
 				<ui.checkbox key="pcie" label="As PCI-Express" checked={f.pcie} onChange={(v) => void (f.pcie = v)} />,
@@ -697,7 +745,9 @@ function cloudInitDialog(g: Guest, o: OpenedGuest) {
 		if (f.password) ch.password = f.password;
 		if (f.ip !== was.ip || f.ipAddr !== was.ipAddr || f.gw !== was.gw) ch.ip = f.ip === "default" ? "" : hw.withOpts(ci.ip ?? "", { ip: f.ip === "dhcp" ? "dhcp" : f.ipAddr, gw: f.ip === "static" && f.gw ? f.gw : undefined }, "");
 		if (f.dns !== was.dns) ch.dns = f.dns;
-		if (f.search !== was.search) ch.search = f.search;
+		// What's typed stays as typed (domains apart by spaces); its ends are trimmed as it's saved.
+		const search = f.search.trim();
+		if (search !== was.search) ch.search = search;
 		if (f.upgrade !== was.upgrade) ch.upgrade = f.upgrade;
 		if (f.keys !== was.keys) ch.keys = keys;
 		const changed = Object.keys(ch).length > 0;
@@ -708,7 +758,7 @@ function cloudInitDialog(g: Guest, o: OpenedGuest) {
 				labelled("SSH keys", <ui.field key="keys" multiline value={f.keys} placeholder="ssh-ed25519 AAAA… you@laptop" onChange={(v) => void (f.keys = v)} style={{ minHeight: 96, maxHeight: 160 }} />, "One per line: each may log in as its user."),
 				labelled("Network", <ui.segmented key="ip" label="Network" value={f.ip} options={[{ value: "dhcp", label: "DHCP" }, { value: "static", label: "Static" }, { value: "default", label: "Image's default" }]} onChange={(v) => void (f.ip = v as typeof f.ip)} />),
 				f.ip === "static" ? pair(labelled("Address", <ui.field key="ipaddr" value={f.ipAddr} placeholder="192.168.1.20/24" onChange={(v) => void (f.ipAddr = v.trim())} />), labelled("Gateway", <ui.field key="gw" value={f.gw} placeholder="192.168.1.1" onChange={(v) => void (f.gw = v.trim())} />)) : null,
-				pair(labelled("DNS servers", <ui.field key="dns" value={f.dns} placeholder="The node's" onChange={(v) => void (f.dns = v)} />), labelled("Search domain", <ui.field key="search" value={f.search} placeholder="The node's" onChange={(v) => void (f.search = v.trim())} />)),
+				pair(labelled("DNS servers", <ui.field key="dns" value={f.dns} placeholder="The node's" onChange={(v) => void (f.dns = v)} />), labelled("Search domain", <ui.field key="search" value={f.search} placeholder="The node's" onChange={(v) => void (f.search = v)} />)),
 				<ui.checkbox key="upgrade" label="Upgrade its packages at first boot" checked={f.upgrade} onChange={(v) => void (f.upgrade = v)} />,
 				...errs.map((e) => note(e, "red")),
 				changed ? note(g.status === "running" ? "It's running: it reads these as it next boots." : "It reads these as it next starts.") : null,
@@ -812,13 +862,13 @@ function optionsDialog(g: Guest, o: OpenedGuest) {
 		return {
 			title: `Options of ${api.guestName(g)}`,
 			body: [
-				labelled("It runs", <ui.select label="It runs" value={f.ostype} options={[...api.osTypes(g.type), ...(api.osTypes(g.type).some((x) => x.value === was.ostype) ? [] : [{ value: was.ostype, label: was.ostype }])]} onChange={(v) => void (f.ostype = v)} style={pick} />, "Proxmox tunes what it emulates for it."),
+				labelled("It runs", <ui.select kind="field" label="It runs" value={f.ostype} options={[...api.osTypes(g.type), ...(api.osTypes(g.type).some((x) => x.value === was.ostype) ? [] : [{ value: was.ostype, label: was.ostype }])]} onChange={(v) => void (f.ostype = v)} />, "Proxmox tunes what it emulates for it."),
 				pair(
 					labelled("Start order", <ui.number label="Start order" value={f.order} min={0} step={1} onChange={(v) => void (f.order = v)} />, "1 first; 0 for any."),
 					labelled("Wait after", <ui.number label="Wait after" value={f.up} min={0} step={5} unit="s" onChange={(v) => void (f.up = v)} />, "Before the next starts."),
 				),
 				labelled("Time to shut down", <ui.number label="Time to shut down" value={f.down} min={0} step={30} unit="s" onChange={(v) => void (f.down = v)} />, "As its node shuts down, before it's stopped; 0 for Proxmox's own."),
-				vm ? labelled("Machine", <ui.select label="Machine" value={f.machine} options={[{ value: "q35", label: "q35 (PCI-Express)" }, { value: "i440fx", label: "i440fx" }]} onChange={(v) => void (f.machine = v)} style={pick} />, machine && g.status === "running" ? "It changes when it's next shut down and started." : machine && /windows|win/.test(String(cfg.ostype ?? "")) ? "Windows may see new hardware, and ask to be activated again." : undefined) : null,
+				vm ? labelled("Machine", <ui.select kind="field" label="Machine" value={f.machine} options={[{ value: "q35", label: "q35 (PCI-Express)" }, { value: "i440fx", label: "i440fx" }]} onChange={(v) => void (f.machine = v)} />, machine && g.status === "running" ? "It changes when it's next shut down and started." : machine && /windows|win/.test(String(cfg.ostype ?? "")) ? "Windows may see new hardware, and ask to be activated again." : undefined) : null,
 				!vm ? <ui.checkbox key="nest" label="Nesting: containers (Docker) and systemd's sandboxing in it" checked={f.nesting} onChange={(v) => void (f.nesting = v)} /> : null,
 				!vm ? <ui.checkbox key="keyctl" label="keyctl: the kernel's keyring (Docker in an unprivileged one needs it)" checked={f.keyctl} onChange={(v) => void (f.keyctl = v)} /> : null,
 				!vm ? <ui.checkbox key="fuse" label="FUSE filesystems" checked={f.fuse} onChange={(v) => void (f.fuse = v)} /> : null,

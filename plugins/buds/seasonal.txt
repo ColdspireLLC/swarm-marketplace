@@ -1,0 +1,227 @@
+[
+  {
+    "name": "Spring",
+    "look": {
+      "shape": 13,
+      "color": "#ffc4c9",
+      "eyes": 3,
+      "frames": 0,
+      "extra": 9,
+      "accent": "#fff6eb",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Summer",
+    "look": {
+      "shape": 15,
+      "color": "#3951b1",
+      "eyes": 0,
+      "frames": 3,
+      "extra": 7,
+      "accent": "#ff7057",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Autumn",
+    "look": {
+      "shape": 19,
+      "color": "#f96b25",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 3,
+      "accent": "#853321",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 2,
+      "neckColor": "#ffb221"
+    }
+  },
+  {
+    "name": "Winter",
+    "look": {
+      "shape": 18,
+      "color": "#d5894c",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 0,
+      "accent": "#282932",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 11,
+      "neckColor": "#008b82"
+    }
+  },
+  {
+    "name": "Santa",
+    "look": {
+      "shape": 15,
+      "color": "#325eb4",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 20,
+      "accent": "#de2442",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 0,
+      "neckColor": "#008b82",
+      "charm": 6,
+      "charmColor": "#e02b40"
+    }
+  },
+  {
+    "name": "Elf",
+    "look": {
+      "shape": 18,
+      "color": "#d5894c",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 21,
+      "accent": "#119359",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 19,
+      "neckColor": "#ce233d",
+      "charm": 0,
+      "charmColor": "#ff8066"
+    }
+  },
+  {
+    "name": "Frost",
+    "look": {
+      "shape": 17,
+      "color": "#c57844",
+      "eyes": 4,
+      "frames": 0,
+      "extra": 22,
+      "accent": "#333459",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 11,
+      "neckColor": "#2198c9",
+      "charm": 7,
+      "charmColor": "#8ce6ff"
+    }
+  },
+  {
+    "name": "Mint",
+    "look": {
+      "shape": 19,
+      "color": "#ff702d",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 0,
+      "accent": "#df2140",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 23,
+      "neckColor": "#de2442",
+      "charm": 8,
+      "charmColor": "#e92845",
+      "audioGear": 2,
+      "audioColor": "#138967"
+    }
+  },
+  {
+    "name": "Spooky",
+    "look": {
+      "shape": 67,
+      "color": "#dcd9ff",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 30,
+      "accent": "#563582",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "movement": "Float",
+      "neck": 18,
+      "neckColor": "#fa8530"
+    }
+  },
+  {
+    "name": "Snow day",
+    "look": {
+      "shape": 60,
+      "color": "#939dbb",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 20,
+      "accent": "#ec4149",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 2,
+      "jacketColor": "#247e71",
+      "charm": 7
+    }
+  },
+  {
+    "name": "Valentine",
+    "look": {
+      "shape": 34,
+      "color": "#ff91b1",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 32,
+      "accent": "#eb3151",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 35,
+      "neckColor": "#e73960",
+      "charm": 11
+    }
+  },
+  {
+    "name": "Garden",
+    "look": {
+      "shape": 64,
+      "color": "#ffcc36",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 28,
+      "accent": "#ff9cbe",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 3,
+      "jacketColor": "#f59c21",
+      "charm": 2
+    }
+  },
+  {
+    "name": "Detective",
+    "look": {
+      "shape": 58,
+      "color": "#8089a2",
+      "eyes": 0,
+      "frames": 9,
+      "extra": 29,
+      "accent": "#ac6d45",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 6,
+      "jacketColor": "#83432a"
+    }
+  },
+  {
+    "name": "Dreamer",
+    "look": {
+      "shape": 41,
+      "color": "#ffcc58",
+      "eyes": 4,
+      "frames": 0,
+      "extra": 15,
+      "accent": "#8180da",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "movement": "Float",
+      "jacket": 4,
+      "jacketColor": "#8071cc"
+    }
+  }
+]
