@@ -2,7 +2,7 @@
 	"$schema": "./plugin.schema.json",
 	"id": "simulators",
 	"name": "Simulators",
-	"version": "0.5.0",
+	"version": "0.5.1",
 	"engines": {
 		"swarm": ">=0.11.0"
 	},
@@ -20,6 +20,7 @@
 	"icon": "icon.svg",
 	"main": "main.tsx",
 	"permissions": {
+		"required": ["storage"],
 		"api": [
 			"read",
 			"media"
