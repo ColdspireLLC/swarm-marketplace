@@ -13,6 +13,7 @@
 // for only reads.
 import { call, threads, type ThreadInfo } from "swarm";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
+import { heardUser } from "./inbox";
 import { openingPrompt, pending, reconsider } from "./context";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newKey, profileOf, remove, save, type Bot, type DriveFile } from "./store";
 import { profileFor, template } from "./templates";
@@ -449,6 +450,8 @@ export async function tell(b: Bot, text: string, who: Who, via?: string, relay?:
 		const note = `[Buds: thread ${who.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who.thread} "…"\` once you have something; don't send acknowledgements.]\n\n`;
 		return call("Tell", { thread: b.thread, text: note + body });
 	}
+	// The user's own, from a terminal: what it answers is for them.
+	if (who.user && !via) heardUser(b.thread);
 	return call("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]\n\n${body}` : body });
 }
 

@@ -976,6 +976,7 @@ async function tell(b, text2, who2, via, relay) {
 `;
     return call5("Tell", { thread: b.thread, text: note2 + body });
   }
+  if (who2.user && !via) heardUser(b.thread);
   return call5("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]
 
 ${body}` : body });
@@ -1081,10 +1082,18 @@ function ask(b, question, context, options) {
   return item;
 }
 function replied(b, markdown) {
+  if (!b.thread || !heard.delete(b.thread)) return;
   const s2 = summary(markdown);
   if (!s2.title) return;
   const item = { id: newId(), bud: b.id, kind: "reply", title: s2.title, detail: s2.detail, at: Date.now(), read: false };
   put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+}
+var heard = /* @__PURE__ */ new Set();
+function heardUser(thread) {
+  heard.add(thread);
+}
+function forgetHeard(thread) {
+  heard.delete(thread);
 }
 function arrived(b, kind, source, text2) {
   put([
@@ -1116,6 +1125,7 @@ async function answer(id, text2) {
   const said = text2.trim();
   if (!said) throw new BotError("Say the answer.", "missing");
   answering.set(b.thread, { title: item.title, at: Date.now() });
+  heardUser(b.thread);
   await call6("Tell", { thread: b.thread, text: said });
   put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(said, 200), read: true } : i));
 }
@@ -8464,7 +8474,10 @@ function activate() {
   optional("http", registerConnectors);
   hook2("message", async ({ thread, text: text2, from, plugin, swarm }) => {
     const b = botOfThread(thread);
-    if (b && !from && !plugin && !swarm && !answering.has(thread)) settle(b, text2);
+    if (b && !from && !plugin && !swarm) {
+      heardUser(thread);
+      if (!answering.has(thread)) settle(b, text2);
+    }
     const context = await contextFor(thread);
     return context ? { context } : void 0;
   });
@@ -8500,7 +8513,10 @@ function activate() {
   optional("http", () => http3.route("POST", hookPath, webhook, { auth: "none" }));
   if (!granted.http) settings2.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
   on3("event", (e) => {
-    if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
+    if (e.type === "thread.deleted" && e.thread) {
+      forgetThread(e.thread);
+      forgetHeard(e.thread);
+    }
     if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
     if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
   });
