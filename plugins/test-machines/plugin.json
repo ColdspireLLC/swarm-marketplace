@@ -2,12 +2,12 @@
   "$schema": "./plugin.schema.json",
   "id": "test-machines",
   "name": "Test machines",
-  "version": "1.7.7",
+  "version": "1.7.8",
   "engines": {
     "swarm": ">=0.4.0"
   },
   "description": "The shared test machines for the agents: a queue each machine, screenshots, input, commands, apps, files and recordings, through bb's test-machines, ssh, adb, WebDriverAgent, or a demo machine.",
-  "adds": ["App page", "Composer status", "Side panel", "Settings page", "Agent skill", "Agent instructions"],
+  "adds": ["App page", "Composer status", "Side panel", "Settings page", "Agent tools", "Agent skill", "Agent instructions", "Command line"],
   "icon": "icon.svg",
   "main": "main.tsx",
   "permissions": {
