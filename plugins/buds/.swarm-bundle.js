@@ -4188,6 +4188,7 @@ function moodOf(b) {
 }
 var poseOf = (m) => m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0;
 var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
 function age(t) {
   const mins = Math.floor((Date.now() - t) / 6e4);
@@ -4214,7 +4215,7 @@ function statusLine(b, p, asked = true) {
   if (o === null) return { text: "Its thread is gone", tone: "red" };
   const working = crewAtWork(b);
   if (working.length)
-    return { text: working.length === 1 ? working[0].title : `${working.length} crew at work · ${working[0].title}`, tone: "accent" };
+    return { text: working.length === 1 ? working[0].title : `${threadsWorking(working.length)} · ${working[0].title}`, tone: "accent" };
   const state = stateOf(b);
   if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state], tone: "accent" };
   if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
@@ -5579,7 +5580,7 @@ function detail(b) {
     `Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`
   ];
   if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-  lines.push(open.length ? `Crew:     ${open.length} open` : "Crew:     none open");
+  lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
   for (const m of list2) lines.push("  " + memberLine(m));
   const ws = wakesOf(b.id);
   if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
@@ -5653,7 +5654,7 @@ function registerCli() {
           const lines = list2.map((b) => {
             const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
             const o = own.get(b.id);
-            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew open` : "no crew open"}`;
+            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
           });
           for (const p of waiting2) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
           return { stdout: lines.join("\n") + "\n" };
@@ -6371,7 +6372,7 @@ function summaryLine(list2) {
   const parts = [];
   if (working) parts.push(`${count(working)} ${working === 1 ? "is" : "are"} on it`);
   if (resting) parts.push(`${count(resting).toLowerCase()} ${resting === 1 ? "is" : "are"} resting`);
-  if (crew2) parts.push(`${crew2} crew ${crew2 === 1 ? "thread" : "threads"} at work`);
+  if (crew2) parts.push(threadsWorking(crew2));
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 function questionCard2(q, b, p, compact, width, full = false) {
@@ -8172,7 +8173,7 @@ function budPanel(b, compact) {
     b.hookKey && !compact ? way2("webhook", "Webhook", granted.http ? "On" : "Needs HTTP") : null
   ] });
   if (compact) {
-    const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? `${working} at work` : ""].filter(Boolean).join(" · ");
+    const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? threadsWorking(working) : ""].filter(Boolean).join(" · ");
     return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "4 16 24", gap: 0 }, children: [
       /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s4", style: { padding: "4 4 12" }, children: [
         /* @__PURE__ */ jsx10(Face, { p, size: 56, mood: moodOf(b), state: stateOf(b) }),
