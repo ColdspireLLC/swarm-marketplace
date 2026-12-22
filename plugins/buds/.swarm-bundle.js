@@ -4120,12 +4120,9 @@ function startWakes() {
 import { jsx as jsx2, jsxs as jsxs2 } from "swarm/jsx-runtime";
 var NAV = "buds";
 var go = (path2, title, replace = false) => ui7.navTo(NAV, path2, { title, replace });
-var PHONE_PATHS = { bud: "b", inbox: "in", schedules: "sched", memory: "mem" };
-var VIEW_OF = Object.fromEntries(Object.entries(PHONE_PATHS).map(([k, v]) => [v, k]));
 function pathFor(view3, id, compact) {
-  const v = compact ? PHONE_PATHS[view3] ?? view3 : view3;
   if (view3 === "bud" && id && !compact) return `bud/${id}/drive`;
-  return id ? `${v}/${id}` : v;
+  return id ? `${view3}/${id}` : view3;
 }
 var goBud = (id, name, compact, replace = false) => go(pathFor("bud", id, compact), name, replace);
 var sid = (p) => String(p.id);
@@ -6988,56 +6985,6 @@ function welcome(compact) {
     /* @__PURE__ */ jsx5(ui12.row, { style: { justifyContent: compact ? "stretch" : "center" }, children: accentAction("New Bud", () => go("new", "New Bud"), false, "plus", compact) })
   ] });
 }
-function places() {
-  const unread = inbox.items.filter((i) => !i.read).length;
-  const asks = openQuestions().length;
-  const n = asks || unread;
-  const link = (title, icon, view3, badge = 0) => /* @__PURE__ */ jsxs5(
-    ui12.pressable,
-    {
-      label: title,
-      onClick: () => go(pathFor(view3, void 0, true), title),
-      style: {
-        flex: 1,
-        minWidth: 0,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 6,
-        height: 44,
-        padding: "0 8",
-        borderRadius: "button",
-        borderWidth: 1,
-        borderColor: "border",
-        active: { backgroundColor: "hover" }
-      },
-      children: [
-        /* @__PURE__ */ jsx5(ui12.text, { weight: 500, style: line, children: title }),
-        badge ? /* @__PURE__ */ jsx5(
-          ui12.box,
-          {
-            style: {
-              minWidth: 18,
-              height: 18,
-              borderRadius: "full",
-              backgroundColor: "amber",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0 5"
-            },
-            children: /* @__PURE__ */ jsx5(ui12.text, { size: "caption", weight: 600, style: { color: "bg" }, children: String(badge) })
-          }
-        ) : null
-      ]
-    },
-    view3
-  );
-  return /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", children: [
-    link("Inbox", "inbox", "inbox", n),
-    link("Schedules", "calendar", "schedules"),
-    link("Memory", "book", "memory")
-  ] });
-}
 function team(compact) {
   const list2 = roster();
   if (!list2.length) return page(welcome(compact), compact, 820);
@@ -7047,7 +6994,6 @@ function team(compact) {
   const title = needs2.length ? `${greeting()} ${needs2.length === 1 ? "One thing needs you." : `${count(needs2.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
   return page(
     /* @__PURE__ */ jsxs5(Fragment3, { children: [
-      compact ? places() : null,
       compact ? null : /* @__PURE__ */ jsxs5(ui12.column, { gap: "s1", children: [
         /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: title }),
         /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: summaryLine(list2) })
@@ -8788,7 +8734,7 @@ function render(args) {
   const path2 = args.path || "team", compact = args.compact === "1";
   const [raw, ref = "", sub] = path2.split("/");
   const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? find(ref)?.id ?? ref : ref;
-  const view3 = VIEW_OF[raw] ?? raw;
+  const view3 = raw === "b" ? "bud" : raw;
   if (args.slot === "side")
     return /* @__PURE__ */ jsx11(
       ui18.iconButton,
@@ -8801,8 +8747,6 @@ function render(args) {
     );
   if (args.slot === "section") return null;
   if (args.slot === "head") {
-    if (compact && PHONE_PATHS[raw])
-      return /* @__PURE__ */ jsx11(ui18.iconButton, { icon: "house", label: "Team", onClick: () => ui18.navTo(NAV, "team", { title: "Buds", replace: true }) });
     if (view3 === "team") return teamHead(compact);
     if (view3 === "inbox" && !id) return inboxHead(compact);
     if (view3 === "bud") return budHead(id, compact);
