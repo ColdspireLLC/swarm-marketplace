@@ -67,6 +67,9 @@ go run ./ci/ranges/main.go
 # pack signs, as they're committed: one that signs a file git ignores
 # (plugin.schema.json, as Buds 0.18.1's did) fails every install of the
 # release. Before anything here packs, and from HEAD, not the checkout.
+# Only at a release: a plugin whose version isn't tagged yet, or whose tag
+# is this commit. One already tagged elsewhere is between releases, its
+# source edited and its sig left for the next release's pack: skipped.
 echo "== plugin.sig against git"
 go run ./ci/sigs/main.go
 
