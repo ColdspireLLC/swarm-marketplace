@@ -46,6 +46,13 @@ const KEEP_ARCHIVED = 8;
 /** Which bot each thread we follow is of: its own thread, or one of its crew. */
 const known = new Map<string, string>();
 
+/** When each bot's own thread's status last changed as heard here, by the bot's id. */
+export const ownMovedAt = new Map<string, number>();
+
+/** What Swarm told live last, by thread, numbered as it came (heard): a read begun before it doesn't undo it. */
+const told = new Map<string, number>();
+let tells = 0;
+
 const slim = (t: ThreadInfo): Member => ({
 	id: t.id,
 	title: t.title || "Untitled",
@@ -68,6 +75,7 @@ const same = (a: Member[] | undefined, b: Member[]) =>
  * from one listing of the threads, the hidden ones with them.
  */
 async function read() {
+	const since = tells;
 	let list: ThreadInfo[];
 	try {
 		list = await call("Threads", {});
@@ -76,6 +84,9 @@ async function read() {
 		return;
 	}
 	const byId = new Map(list.map((t) => [t.id, t]));
+	// What live told while the listing was on its way is newer than it.
+	const newer = (m: Member, was: Member | null | undefined): Member =>
+		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting } : m;
 	const kids = new Map<string, ThreadInfo[]>();
 	for (const t of list)
 		if (t.parent) {
@@ -91,8 +102,11 @@ async function read() {
 			if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
 			else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)!) hook.missing = true;
 		}
-		const m = mine ? slim(mine) : null;
-		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) (moved = true), own.set(b.id, m);
+		const m = mine ? newer(slim(mine), own.get(b.id)) : null;
+		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
+			if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
+			(moved = true), own.set(b.id, m);
+		}
 		known.set(b.thread, b.id);
 		const members = kids.get(b.thread) ?? [];
 		const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
@@ -100,14 +114,16 @@ async function read() {
 			.filter((t) => t.archived)
 			.sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated))
 			.slice(0, KEEP_ARCHIVED);
-		const next = [...open, ...done].map(slim);
+		const had = crew.get(b.id);
+		const next = [...open, ...done].map((t) => newer(slim(t), had?.find((h) => h.id === t.id)));
 		for (const m of next) known.set(m.id, b.id);
 		// A request of its crew's merged since it was last read.
-		const had = crew.get(b.id);
 		if (had && next.some((m) => m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")))
 			mergeListeners.forEach((f) => f(b.id));
 		if (!same(crew.get(b.id), next)) (moved = true), crew.set(b.id, next);
 	}
+	// What live told before the listing began is in it now.
+	for (const [t, n] of told) if (n <= since) told.delete(t);
 	if (moved) crewListeners.forEach((f) => f());
 }
 
@@ -150,12 +166,46 @@ export function touched(thread: string | undefined) {
 export function forget(b: Bot) {
 	crew.delete(b.id);
 	own.delete(b.id);
+	ownMovedAt.delete(b.id);
 	for (const [t, id] of known) if (id === b.id) known.delete(t);
+}
+
+/**
+ * A thread of a bot's as Swarm tells it live: its status, kept at once. The read that follows a moment
+ * later has the rest; without this, a turn's first steps (heard as they
+ * come) would land while its thread still read as at rest, and its
+ * character show idle or done for a moment as the turn began.
+ */
+function heard(thread: string, live: { status: string }) {
+	const id = known.get(thread);
+	if (!id) return;
+	told.set(thread, ++tells);
+	const fresh = (m: Member): Member | undefined => {
+		const waiting = live.status === "waiting" ? m.waiting : "";
+		if (m.status === live.status && m.waiting === waiting) return undefined;
+		return { ...m, status: live.status, waiting };
+	};
+	const mine = own.get(id);
+	if (mine?.id === thread) {
+		const m = fresh(mine);
+		if (m && m.status !== mine.status) ownMovedAt.set(id, Date.now());
+		if (m) own.set(id, m), crewListeners.forEach((f) => f());
+		return;
+	}
+	const list = crew.get(id);
+	const i = list?.findIndex((m) => m.id === thread) ?? -1;
+	const m = i >= 0 ? fresh(list![i]) : undefined;
+	if (!m) return;
+	crew.set(id, list!.map((x, j) => (j === i ? m : x)));
+	crewListeners.forEach((f) => f());
 }
 
 /** Follows the threads as they change: theirs as they go, and new ones whose parent is a bot's thread. */
 export function follow() {
-	on("live", ({ thread }) => touched(thread));
+	on("live", ({ thread, live }) => {
+		heard(thread, live);
+		touched(thread);
+	});
 	on("attention", ({ thread }) => touched(thread));
 	on("event", (e) => {
 		if (!e.thread) return;
