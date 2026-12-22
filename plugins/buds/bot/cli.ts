@@ -28,7 +28,7 @@ import {
 	type Spec,
 	type Who,
 } from "./bots";
-import { botIdOf, crew, hook, own, standing, type Member } from "./crew";
+import { botIdOf, crew, hook, own, standing, worksAs, type Member } from "./crew";
 import { driveText } from "./context";
 import { emberAddress, introduce } from "./connectors";
 import { granted, needs } from "./grants";
@@ -85,6 +85,8 @@ function json(b: Bot, full: boolean) {
 	const o = own.get(b.id);
 	const base = {
 		...rest,
+		// What it works as now: its thread's, switched there or not.
+		...worksAs(b),
 		webhook: !!hookKey,
 		created: iso(b.created),
 		updated: iso(b.updated),
@@ -108,13 +110,14 @@ function memberLine(m: Member): string {
 
 function detail(b: Bot): string {
 	const o = own.get(b.id);
+	const w = worksAs(b);
 	const list = crew.get(b.id) ?? [];
 	const open = list.filter((m) => !m.archived);
 	const lines = [
 		`${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
 		`Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
 		`Doing:    ${STATE_NAMES[stateOf(b)]}`,
-		`Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`,
+		`Agent:    ${[w.provider || "the default agent", w.model, w.effort, w.approval && `approval ${w.approval}`].filter(Boolean).join(", ")}`,
 	];
 	if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
 	lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");

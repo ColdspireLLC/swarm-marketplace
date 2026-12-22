@@ -14,6 +14,10 @@ export interface Member {
 	waiting: string;
 	/** Its turn ended, but it waits on what it started (tasks it awaits, threads that report to it): still at work (SWARM-506). */
 	waits?: boolean;
+	/** Its agent, model and approval as its thread has them now: switched in its composer since it started, they're these. */
+	provider?: string;
+	model?: string;
+	approval?: string;
 	error?: string;
 	archived: boolean;
 	branch?: string;
@@ -62,6 +66,9 @@ const slim = (t: ThreadInfo): Member => ({
 	waiting: t.waiting ?? "",
 	// Swarm 0.12's (SWARM-506), which older types don't name yet.
 	waits: (t as ThreadInfo & { waits?: boolean }).waits || undefined,
+	provider: t.provider || undefined,
+	model: t.model || undefined,
+	approval: t.approval || undefined,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
@@ -239,6 +246,10 @@ export function follow() {
 			case "thread.request":
 			case "thread.requestRead":
 			case "thread.branch":
+			// What it works as, switched in its thread (worksAs).
+			case "thread.ran":
+			case "thread.model":
+			case "thread.approval":
 				touched(e.thread);
 		}
 	});
@@ -268,6 +279,18 @@ export const atWork = (m: Member) => !m.archived && (m.status === "running" || m
  * the last of them done and it woken (SWARM-507). Not done until it ends.
  */
 export const watching = (b: Bot) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
+
+/**
+ * What a bot works as: its thread's agent, model and approval as they are
+ * now, switched in its thread or not; what it was made with only until its
+ * thread is read. Its effort, which a thread doesn't tell, is what it was
+ * made with, while its agent is the one it was made with.
+ */
+export function worksAs(b: Bot): { provider?: string; model?: string; effort?: string; approval?: string } {
+	const o = own.get(b.id);
+	if (!o) return { provider: b.provider, model: b.model, effort: b.effort, approval: b.approval };
+	return { provider: o.provider, model: o.model, effort: o.provider === b.provider ? b.effort : undefined, approval: o.approval };
+}
 
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
