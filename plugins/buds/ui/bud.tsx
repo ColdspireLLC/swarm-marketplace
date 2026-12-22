@@ -21,6 +21,7 @@ import {
 import { crew, standing, requestOpen, type Member } from "../bot/crew";
 import { hookUrl } from "../bot/cli";
 import { configured, flux } from "../bot/connectors";
+import { granted, needs } from "../bot/grants";
 import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "../bot/store";
 import { addWake, DAYS, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
 import { inbox } from "../bot/inbox";
@@ -203,15 +204,21 @@ function wayRow(
 	detail: string,
 	toggle?: { checked: boolean; onChange: (v: boolean) => unknown; disabled?: boolean },
 	onClick?: () => unknown,
+	note?: string,
 ): Child {
 	return (
-		<ui.row align="center" gap="s3" style={{ minHeight: 44, borderBottom: "1px solid divider" }}>
+		<ui.row align="center" gap="s3" style={{ minHeight: 44, padding: note ? "8 0" : undefined, borderBottom: "1px solid divider" }}>
 			<ui.icon icon={icon} tone="muted" />
 			<ui.column grow={1} style={{ minWidth: 0 }}>
 				<ui.text style={line}>{title}</ui.text>
 				{detail ? (
 					<ui.text size="small" tone="muted" style={line}>
 						{detail}
+					</ui.text>
+				) : null}
+				{note ? (
+					<ui.text size="small" tone="muted">
+						{note}
 					</ui.text>
 				) : null}
 			</ui.column>
@@ -229,12 +236,21 @@ function waysIn(b: Bot): Child {
 	const fluxOn = flux.state === "on";
 	const emberOn = configured("ember");
 	const services = [fluxOn && "Flux", emberOn && "Ember"].filter(Boolean).join(" and ");
+	// Without HTTP its webhook is off, whatever it kept: its address would take nothing.
+	const hook = granted.http && !!b.hookKey;
 	return (
 		<ui.column>
-			{wayRow("at", "Mentions", `@${b.name} in any thread${services ? `, ${services}` : ""}`, {
-				checked: b.outside,
-				onChange: (v) => run(() => setOutside(bots.get(b.id)!, v, USER)),
-			})}
+			{wayRow(
+				"at",
+				"Mentions",
+				granted.mentions ? `@${b.name} in any thread${services ? `, ${services}` : ""}` : `@${b.name} in ${services || "Flux and Ember"}`,
+				{
+					checked: b.outside,
+					onChange: (v) => run(() => setOutside(bots.get(b.id)!, v, USER)),
+				},
+				undefined,
+				granted.mentions ? undefined : needs("mentions", `@${b.name} in a thread`),
+			)}
 			{wayRow(
 				"calendar",
 				ws.length ? when(ws[0]!) : "Schedule",
@@ -242,11 +258,19 @@ function waysIn(b: Bot): Child {
 				undefined,
 				() => (view.tab = "Schedule"),
 			)}
-			{wayRow("webhook", "Webhook", b.hookKey ? "POST to it from this computer" : "Off", {
-				checked: !!b.hookKey,
-				onChange: (v) => run(() => setWebhook(bots.get(b.id)!, v, USER)),
-			})}
-			{b.hookKey ? (
+			{wayRow(
+				"webhook",
+				"Webhook",
+				hook ? "POST to it from this computer" : "Off",
+				{
+					checked: hook,
+					disabled: !granted.http,
+					onChange: (v) => run(() => setWebhook(bots.get(b.id)!, v, USER)),
+				},
+				undefined,
+				granted.http ? undefined : needs("http", "A webhook"),
+			)}
+			{hook ? (
 				<ui.row align="center" gap="s2" style={{ marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }}>
 					<ui.text mono size="small" tone="muted" style={{ ...line, flex: 1 }}>
 						{hookUrl(b)}

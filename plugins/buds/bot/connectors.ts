@@ -22,6 +22,7 @@ import { bots, find, profileOf, type Bot } from "./store";
 import { arrived } from "./inbox";
 import { mark } from "../avatar";
 import { lookKey, portraitPng } from "../portrait";
+import { refusal } from "./grants";
 
 export type Service = "flux" | "ember";
 export const SERVICES: Service[] = ["flux", "ember"];
@@ -365,7 +366,13 @@ export function answered(thread: string, reason: string, text: string | undefine
  * check its requests by it gets none.
  */
 export async function emberAddress(): Promise<string | null> {
-	return configured("ember") ? http.publicUrl(EMBER_PATH).catch(() => null) : null;
+	// Not granted the internet, it says so: no address is Swarm's or the relay's.
+	return configured("ember")
+		? http.publicUrl(EMBER_PATH).catch((e) => {
+				if (refusal(e)) throw e;
+				return null;
+			})
+		: null;
 }
 
 export function registerConnectors() {

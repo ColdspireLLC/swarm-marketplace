@@ -13,6 +13,7 @@ import { wakesOf, when } from "../bot/schedules";
 import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
 import { lookAbout } from "./look";
 import { clip } from "../bot/text";
+import { granted } from "../bot/grants";
 
 /** The Bud whose crew a thread is on, as we follow it. */
 function bossOf(thread: string): Bot | undefined {
@@ -166,9 +167,11 @@ function budPanel(b: Bot, compact: boolean): Child {
 	);
 	const ways = (
 		<ui.column style={{ gap: 2 }}>
-			{way("at", `@${b.name.toLowerCase()} ${b.outside ? "in Flux and Ember" : "in threads"}`)}
+			{b.outside
+				? way("at", `@${b.name.toLowerCase()} in Flux and Ember`)
+				: way("at", `@${b.name.toLowerCase()} in threads`, granted.mentions ? undefined : "Needs mentions")}
 			{ws.map((w) => way("calendar", when(w), clip(w.task, 24), w.id))}
-			{b.hookKey && !compact ? way("webhook", "Webhook", "On") : null}
+			{b.hookKey && !compact ? way("webhook", "Webhook", granted.http ? "On" : "Needs HTTP") : null}
 		</ui.column>
 	);
 	if (compact) {

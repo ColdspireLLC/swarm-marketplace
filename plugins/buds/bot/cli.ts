@@ -31,6 +31,7 @@ import {
 import { botIdOf, crew, hook, own, standing, type Member } from "./crew";
 import { driveText } from "./context";
 import { emberAddress, introduce } from "./connectors";
+import { granted, needs } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { answer, ask, inbox, openQuestions } from "./inbox";
@@ -597,6 +598,8 @@ export function registerCli() {
 				run: async ({ positionals, options }, io) => {
 					if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
 					let b = await which(positionals.bud, io);
+					// Off needs nothing; on, or its address, needs the route.
+					if (!options.off && !granted.http) throw new PluginCliError(needs("http", "A Bud's webhook"), { code: "missing" });
 					if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
 					else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
 					if (!b.hookKey)
@@ -640,7 +643,10 @@ export function registerCli() {
 				options: J,
 				run: async ({ options }, io) => {
 					if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-					const url = await emberAddress();
+					if (!granted.http) throw new PluginCliError(needs("http", "Ember"), { code: "missing" });
+					const url = await emberAddress().catch((e) => {
+						throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
+					});
 					if (!url)
 						throw new PluginCliError(
 							"No address yet: set Ember's webhook and signing secret in Buds' settings, and turn public addresses on in Swarm.",

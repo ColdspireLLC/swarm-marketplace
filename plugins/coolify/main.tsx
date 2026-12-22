@@ -15,7 +15,7 @@ import { http, settings, ui } from "swarm";
 import { registerCli } from "./cli";
 import { registerContext } from "./context";
 import { renderPage } from "./page";
-import { mcpRoute, settingsPage } from "./settings";
+import { mcpRoute, routeMcp, settingsPage } from "./settings";
 import { conn, forget, PAGE, readList, stopWatching, syncNav, watch } from "./store";
 import { overviewBones, registerLogOverlay } from "./view";
 
@@ -36,9 +36,12 @@ export function activate() {
 	ui.page({ id: PAGE, title: "Coolify", icon: "coolify:logo", render: settingsPage });
 	registerContext();
 	registerLogOverlay();
-	http.route("POST", "/mcp", mcpRoute, { auth: "none" });
-	http.route("GET", "/mcp", mcpRoute, { auth: "none" });
-	http.route("DELETE", "/mcp", mcpRoute, { auth: "none" });
+	// The agents' MCP server: off without HTTP, which is optional.
+	routeMcp(() => {
+		http.route("POST", "/mcp", mcpRoute, { auth: "none" });
+		http.route("GET", "/mcp", mcpRoute, { auth: "none" });
+		http.route("DELETE", "/mcp", mcpRoute, { auth: "none" });
+	});
 	let was = `${settings.get("url")}\n${settings.get("token")}`;
 	settings.onChange((v) => {
 		const now = `${v.url}\n${v.token}`;
