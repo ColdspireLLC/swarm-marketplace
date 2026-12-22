@@ -3,14 +3,13 @@
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
-import { stateOf } from "../bot/doing";
 import { ui, type Child, type Remove } from "swarm";
 import { adopt, BotError, threadInfo, USER } from "../bot/bots";
 import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
-import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud, threadsWorking } from "./parts";
+import { standingMark, age, crewAtWork, Face, goBud, line, NAV, needCount, needsOf, openBud, threadsWorking } from "./parts";
 import { lookAbout } from "./look";
 import { clip } from "../bot/text";
 import { granted } from "../bot/grants";
@@ -181,7 +180,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 		return (
 			<ui.column style={{ padding: "4 16 24", gap: 0 }}>
 				<ui.row align="center" gap="s4" style={{ padding: "4 4 12" }}>
-					<Face p={p} size={56} mood={moodOf(b)} state={stateOf(b)} />
+					<Face p={p} b={b} size={56} />
 					<ui.column grow={1} style={{ minWidth: 0, gap: 2 }}>
 						<ui.text weight={600} style={{ fontSize: 18, ...line }}>{`${b.name}'s crew`}</ui.text>
 						<ui.text size="md" tone="muted" style={line}>
@@ -207,7 +206,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 		<ui.scroll style={{ flexGrow: 1 }}>
 			<ui.column style={{ paddingBottom: 16 }}>
 				<ui.column style={{ alignItems: "center", gap: 6, padding: "22 20 18", borderBottom: "1px solid divider" }}>
-					<Face p={p} size={88} mood={moodOf(b)} state={stateOf(b)} />
+					<Face p={p} b={b} size={88} />
 					<ui.text weight={600} style={{ fontSize: 17, marginTop: 4 }}>
 						{b.name}
 					</ui.text>
@@ -361,7 +360,7 @@ export function registerThread() {
 					<ui.text tone="muted" style={{ flexShrink: 0 }}>
 						On the crew of
 					</ui.text>
-					{p ? <Face p={p} size={18} mood="resting" still /> : null}
+					{p ? <Face p={p} b={boss} size={18} still /> : null}
 					<ui.text weight={500} style={line}>
 						{boss.name}
 					</ui.text>

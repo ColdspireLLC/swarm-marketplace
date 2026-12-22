@@ -216,7 +216,9 @@ export function avatar(
 			size < 120 && motion ? ((seed * 379) % 997) / 100 : 0,
 		);
 	}
-	const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || (motion && size >= 37));
+	// Still, in any state, it's in layers as at rest: its body shaded as
+	// the tile's and its moving face's are, with no clock on any of them.
+	const layers = picture(p, mode, motion && mode ? "activity" : !motion || size >= 37);
 	const pose = layers[0][2];
 	function animation(layer: string): Style {
 		if (!motion) return {};
@@ -269,7 +271,7 @@ export function avatar(
 				? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1)
 				: 0;
 		const asset = enhancedUI && source;
-		const shaded = textured(layer) && size >= 54 && enhancedUI;
+		const shaded = textured(layer) && (size >= 54 || !motion) && enhancedUI;
 		const expanded = (collar || layer === "outfit") && accessorySize(p) > 310;
 		const image = (
 			<ui.image

@@ -2,7 +2,7 @@
 // choices (session), how a Bud stands (needs you, working, resting) read
 // from its thread, its crew and its questions, and the small pieces the
 // pages are drawn from.
-import { call, ui, type Child, type IconName, type Style } from "swarm";
+import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
 import { crew, needsYou, own, standing, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
@@ -106,8 +106,6 @@ export function moodOf(b: Bot | undefined): Mood {
 	return "resting";
 }
 
-/** The character's pose for a mood: Buds' expressions (customize.tsx's states). */
-export const poseOf = (m: Mood) => (m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0);
 
 export const crewAtWork = (b: Bot) =>
 	(crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
@@ -163,17 +161,82 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 
 export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
-/** The Bud's character in its mood: animated where it's large, a still where it's small. */
-export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean; lightweight?: boolean; state?: number }) {
-	const mood = props.mood ?? "resting";
-	// What it's doing, as its character shows it (doing.ts), where it's started; else its mood's.
-	const pose = props.state ?? poseOf(mood);
-	const dim = mood === "resting" || mood === "new";
+/** A Bud's status as a dot's colour, as its thread's header draws it: muted, the theme's faint text. */
+export const TONE_COLOR = { accent: "accent", amber: "amber", red: "red", green: "green", muted: "text3" } as const;
+
+/**
+ * A Bud's character as it is now, wherever it's drawn: in what it's doing
+ * (doing.ts), as its thread's header shows it; asleep with its eyes shut
+ * and its "zz", at work at its laptop, waiting with its "?". A Bud not
+ * started stands awake and faded.
+ *
+ * still draws that state as one picture with no clock (a resting row, a
+ * card, a chip): what it's doing, not how it moves. lightweight keeps a
+ * moving one on plain keyframes, for long lists. ring, the ground it sits
+ * on, puts what it's doing as a dot on its corner, ringed in it, as a
+ * phone's bar has it.
+ */
+export function Face(props: { p: Profile; b?: Bot; size: number; still?: boolean; lightweight?: boolean; ring?: Color }) {
+	const { p, b, size, still } = props;
+	const state = b ? stateOf(b) : STATE.idle;
+	const dot = b && props.ring ? TONE_COLOR[lookStatus(b).tone] : undefined;
+	// The dot as the phone's bar draws it on its 40: a third of the face, ringed.
+	const d = Math.max(7, Math.round(size / 3));
 	return (
-		<ui.box style={{ width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }}>
-			{avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, undefined, false, props.lightweight)}
+		<ui.box style={{ width: size, height: size, flexShrink: 0, position: "relative", opacity: !b && still ? 0.62 : 1 }}>
+			{avatar(p, size, state, !still, 0, undefined, false, props.lightweight || still)}
+			{dot ? (
+				<ui.box
+					style={{
+						position: "absolute",
+						right: -1,
+						bottom: -1,
+						width: d,
+						height: d,
+						borderRadius: "full",
+						backgroundColor: dot,
+						borderWidth: size >= 40 ? 2.5 : 2,
+						borderColor: props.ring,
+					}}
+				/>
+			) : null}
 		</ui.box>
 	);
+}
+
+/** What a Bud's doing, as its thread's header says it, and its dot's tone. */
+export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
+	// In its state's words, as its face shows it (doing.ts).
+	const state = stateOf(b);
+	const open = crewOpen(b).length;
+	const left = crewAtWork(b).length;
+	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+	switch (state) {
+		case STATE.waiting: {
+			const n = needsOf(b);
+			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
+		}
+		case STATE.error:
+			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
+		case STATE.done:
+			return { text: "Done" + crewLeft, tone: "green" };
+		case STATE.relieved:
+			return { text: "Done, after a snag" + crewLeft, tone: "green" };
+		case STATE.excited:
+			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
+		case STATE.confused:
+			return { text: "Hit a snag", tone: "amber" };
+		case STATE.surprised:
+			return { text: "Someone wrote to it", tone: "accent" };
+		case STATE.curious:
+			return { text: "Watching its crew" + crewLeft, tone: "accent" };
+		case STATE.idle:
+		case STATE.sleeping: {
+			const wake = nextWake(b.id);
+			return { text: STATE_NAMES[state]! + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
+		}
+	}
+	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
 export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" | "red", icon?: IconName): Child {
