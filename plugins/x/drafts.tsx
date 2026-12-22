@@ -5,6 +5,7 @@
 import { ui, type Child } from "swarm";
 import * as db from "./db";
 import { fieldTime, parseWhen, when } from "./fmt";
+import { mediaTile, postNote, toAdd } from "./media";
 import { byLine, draftBadge, mark, openDraft, post as postView } from "./parts";
 import { canPost, intentUrl, length, LIMIT, nextPart, opened, pasted, postedAnyway, postUrl, tighten } from "./post";
 import { data, PAGE, reload, syncNav } from "./store";
@@ -112,42 +113,6 @@ export function renderDrafts(open: string): Child {
 
 // ---- A draft, opened ----
 
-const pics = ui.store<{ [media: string]: Uint8Array | null }>({}, { shallow: true });
-const picOrder: string[] = [];
-
-/** A picture's bytes, read once and kept for the last 24 shown. */
-function picOf(id: string): Uint8Array | null | undefined {
-	if (id in pics) return pics[id];
-	pics[id] = null;
-	void db.mediaBytes(id).then((m) => {
-		pics[id] = m?.data ?? null;
-		picOrder.push(id);
-		while (picOrder.length > 24) delete pics[picOrder.shift()!];
-		ui.update();
-	});
-	return null;
-}
-
-function media(d: db.Draft, m: db.MediaRef): Child {
-	const video = m.mime.startsWith("video/");
-	const bytes = video ? null : picOf(m.id);
-	return (
-		<ui.box key={m.id} style={{ width: 150, gap: 4 }}>
-			<ui.box style={{ width: 150, height: 92, borderRadius: "control", overflow: "hidden", backgroundColor: "color-mix(in srgb, text 6%, transparent)", alignItems: "center", justifyContent: "center", border: "1px solid divider" }}>
-				{bytes ? <ui.image src={bytes} alt={m.name} viewer style={{ width: 150, height: 92, objectFit: "cover" }} /> : <ui.icon icon={video ? "film" : "image"} style={{ width: 20, height: 20, color: "text3" }} />}
-			</ui.box>
-			<ui.box style={{ flexDirection: "row", gap: 2, alignItems: "center" }}>
-				<ui.text style={{ ...faint, ...line, flex: 1 }}>{m.name}</ui.text>
-				<ui.iconButton icon="download" label={`Save ${m.name}`} onClick={async () => {
-					const b = await db.mediaBytes(m.id);
-					if (b) ui.saveFile(b.name, b.data);
-				}} />
-				<ui.iconButton icon="trash" label={`Remove ${m.name}`} onClick={async () => (await db.removeMedia(d, m.id), await reload())} />
-			</ui.box>
-		</ui.box>
-	);
-}
-
 function partCard(d: db.Draft, i: number, e: ReturnType<typeof editOf>): Child {
 	const p = d.parts[i]!;
 	const text = e.parts[i] ?? "";
@@ -165,7 +130,7 @@ function partCard(d: db.Draft, i: number, e: ReturnType<typeof editOf>): Child {
 			<ui.field key={`text-${d.id}-${i}`} multiline value={text} placeholder={i === 0 ? "What's happening?" : "And then…"} disabled={done} onChange={(v) => {
 				e.parts[i] = v;
 			}} />
-			{p.media.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>{p.media.map((m) => media(d, m))}</ui.box> : null}
+			{p.media.length ? <ui.box style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>{p.media.map((m) => mediaTile(d, m))}</ui.box> : null}
 		</ui.card>
 	);
 }
@@ -282,6 +247,7 @@ export function draftDetail(id: string, base: string): Child {
 									if (!e.error) e.link = "";
 								}}>Done</ui.button>
 							</ui.box>
+							{toAdd(d)}
 							<ui.text style={{ ...faint, whiteSpace: "normal" }}>Or leave it: the next sweep finds your post by its text.</ui.text>
 						</ui.card>
 					) : null}
@@ -308,7 +274,7 @@ export function draftDetail(id: string, base: string): Child {
 					{closed ? null : (
 						<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
 							<ui.icon icon="info" style={{ width: 14, height: 14, color: "text3", marginTop: 2 }} />
-							<ui.text style={{ ...faint, whiteSpace: "normal", flex: 1 }}>{`Post opens X in your browser with ${d.parts.length > 1 ? "the next post" : "it"} written, as @${d.account}${d.parts.some((p) => p.media.length) ? ", its picture on your clipboard to paste" : ""}. Sign in to X as @${d.account} first if you use more than one account.`}</ui.text>
+							<ui.text style={{ ...faint, whiteSpace: "normal", flex: 1 }}>{`Post opens X in your browser with ${d.parts.length > 1 ? "the next post" : "it"} written, as @${d.account}.${postNote(d)} Sign in to X as @${d.account} first if you use more than one account.`}</ui.text>
 						</ui.box>
 					)}
 				</ui.box>

@@ -311,11 +311,18 @@ export async function draftById(id: string): Promise<Draft | null> {
 	return r ? draft(r) : null;
 }
 
+/** A file to keep with a draft, read as it's kept: several videos at once would be past the plugin's memory. */
+export interface NewMedia {
+	name: string;
+	mime: string;
+	read(): Promise<Uint8Array>;
+}
+
 export interface NewDraft {
 	account: string;
 	title?: string;
 	kind: DraftKind;
-	parts: { text: string; media?: { name: string; mime: string; data: Uint8Array }[] }[];
+	parts: { text: string; media?: NewMedia[] }[];
 	replyTo?: string;
 	quoteOf?: string;
 	at?: string;
@@ -333,11 +340,16 @@ export async function addDraft(d: NewDraft): Promise<Draft> {
 	await open();
 	const id = newId("d");
 	const parts: Part[] = [];
-	for (let i = 0; i < d.parts.length; i++) {
-		const p = d.parts[i]!;
-		const media: MediaRef[] = [];
-		for (const m of p.media ?? []) media.push(await keepMedia(id, i, m));
-		parts.push({ text: p.text, media });
+	try {
+		for (let i = 0; i < d.parts.length; i++) {
+			const p = d.parts[i]!;
+			const media: MediaRef[] = [];
+			for (const m of p.media ?? []) media.push(await keepMedia(id, i, m));
+			parts.push({ text: p.text, media });
+		}
+	} catch (e) {
+		await db().exec(`DELETE FROM media WHERE draft = ?`, [id]);
+		throw e;
 	}
 	const title = d.title?.trim() || (d.kind === "reply" ? "Reply" : d.kind === "quote" ? "Quote" : titleOf(d.parts[0]?.text ?? ""));
 	const t = now();
@@ -361,10 +373,11 @@ export async function addDraft(d: NewDraft): Promise<Draft> {
 	return (await draftById(id))!;
 }
 
-async function keepMedia(draft: string, part: number, m: { name: string; mime: string; data: Uint8Array }): Promise<MediaRef> {
+async function keepMedia(draft: string, part: number, m: NewMedia): Promise<MediaRef> {
 	const id = newId("m");
-	await db().exec(`INSERT INTO media (id, draft, part, name, mime, size, data) VALUES (?, ?, ?, ?, ?, ?, ?)`, [id, draft, part, m.name, m.mime, m.data.length, m.data.toBase64()]);
-	return { id, name: m.name, mime: m.mime, size: m.data.length };
+	const data = await m.read();
+	await db().exec(`INSERT INTO media (id, draft, part, name, mime, size, data) VALUES (?, ?, ?, ?, ?, ?, ?)`, [id, draft, part, m.name, m.mime, data.length, data.toBase64()]);
+	return { id, name: m.name, mime: m.mime, size: data.length };
 }
 
 export async function mediaBytes(id: string): Promise<{ name: string; mime: string; data: Uint8Array } | null> {
@@ -373,7 +386,7 @@ export async function mediaBytes(id: string): Promise<{ name: string; mime: stri
 	return r ? { name: s(r.name), mime: s(r.mime), data: Uint8Array.fromBase64(s(r.data)) } : null;
 }
 
-export async function addMedia(d: Draft, part: number, m: { name: string; mime: string; data: Uint8Array }): Promise<Draft> {
+export async function addMedia(d: Draft, part: number, m: NewMedia): Promise<Draft> {
 	const ref = await keepMedia(d.id, part, m);
 	const parts = d.parts.map((p, i) => (i === part ? { ...p, media: [...p.media, ref] } : p));
 	return updateDraft(d.id, { parts });

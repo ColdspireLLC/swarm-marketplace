@@ -45,10 +45,11 @@ swarm x draft "…" --quote POST_ID_OR_LINK --image shot.png
 swarm x draft "…" --video clip.mp4 --at "tomorrow 15:00"
 swarm x thread launch.md --account @handle --at 15:00
 swarm x drafts | show D | edit D --part 2 "new text" | discard D
+swarm x edit D --remove-media old.mp4 --video new.mp4   # a better take, in its place
 ```
 
 A thread file's posts are split at lines of `---` (else at blank lines);
-`![…](shot.png)` in a post attaches that picture to it. Each post is 280
+`![…](shot.png)` in a post attaches that picture or video to it. Each post is 280
 characters at most (a link counts 23).
 
 `swarm x draft` and `swarm x thread` print a `::x{draft="d_…"}` line: put it
@@ -57,7 +58,9 @@ in your reply, and the user sees the draft as a card with Post on it.
 Show the thing: a screenshot or a short screen recording of the real
 product beats a description. Take one with the tools you have (a
 simulator's or browser's recording, a screenshot), then attach it with
---image or --video (pictures 5 MB, videos 32 MB).
+--image or --video (pictures 5 MB, videos 32 MB; 4 a post at most, together).
+Post puts the first picture on the user's clipboard; other files they add
+on X themselves, from the draft: attach what earns its place.
 
 ## Good replies
 
