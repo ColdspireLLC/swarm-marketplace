@@ -5032,7 +5032,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
       size < 120 && motion ? seed * 379 % 997 / 100 : 0
     );
   }
-  const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || motion && size >= 37);
+  const layers = picture(p, mode, motion && mode ? "activity" : !motion || size >= 37);
   const pose = layers[0][2];
   function animation(layer) {
     if (!motion) return {};
@@ -5073,7 +5073,7 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
     const arm = layer.endsWith("Flipper") ? layer === "leftFlipper" ? -1 : 1 : 0;
     const follow2 = motion && p.tracking && enhancedUI && ![4, 5, 7, 8, 9].includes(mode) ? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1) : 0;
     const asset = enhancedUI && source;
-    const shaded = textured(layer) && size >= 54 && enhancedUI;
+    const shaded = textured(layer) && (size >= 54 || !motion) && enhancedUI;
     const expanded = (collar || layer === "outfit") && accessorySize(p) > 310;
     const image = /* @__PURE__ */ jsx(
       ui5.image,
@@ -5519,7 +5519,6 @@ function moodOf(b) {
   if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
   return "resting";
 }
-var poseOf = (m) => m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0;
 var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
 var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
@@ -5562,11 +5561,63 @@ function statusLine(b, p, asked = true) {
   return { text: STATE_NAMES[state], tone: "muted" };
 }
 var line = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+var TONE_COLOR = { accent: "accent", amber: "amber", red: "red", green: "green", muted: "text3" };
 function Face(props) {
-  const mood = props.mood ?? "resting";
-  const pose = props.state ?? poseOf(mood);
-  const dim = mood === "resting" || mood === "new";
-  return /* @__PURE__ */ jsx2(ui7.box, { style: { width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }, children: avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, void 0, false, props.lightweight) });
+  const { p, b, size, still } = props;
+  const state = b ? stateOf(b) : STATE.idle;
+  const dot = b && props.ring ? TONE_COLOR[lookStatus(b).tone] : void 0;
+  const d = Math.max(7, Math.round(size / 3));
+  return /* @__PURE__ */ jsxs2(ui7.box, { style: { width: size, height: size, flexShrink: 0, position: "relative", opacity: !b && still ? 0.62 : 1 }, children: [
+    avatar(p, size, state, !still, 0, void 0, false, props.lightweight || still),
+    dot ? /* @__PURE__ */ jsx2(
+      ui7.box,
+      {
+        style: {
+          position: "absolute",
+          right: -1,
+          bottom: -1,
+          width: d,
+          height: d,
+          borderRadius: "full",
+          backgroundColor: dot,
+          borderWidth: size >= 40 ? 2.5 : 2,
+          borderColor: props.ring
+        }
+      }
+    ) : null
+  ] });
+}
+function lookStatus(b, mood = moodOf(b)) {
+  const state = stateOf(b);
+  const open = crewOpen(b).length;
+  const left = crewAtWork(b).length;
+  const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+  switch (state) {
+    case STATE.waiting: {
+      const n = needsOf(b);
+      return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
+    }
+    case STATE.error:
+      return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
+    case STATE.done:
+      return { text: "Done" + crewLeft, tone: "green" };
+    case STATE.relieved:
+      return { text: "Done, after a snag" + crewLeft, tone: "green" };
+    case STATE.excited:
+      return { text: "Its crew's work merged" + crewLeft, tone: "green" };
+    case STATE.confused:
+      return { text: "Hit a snag", tone: "amber" };
+    case STATE.surprised:
+      return { text: "Someone wrote to it", tone: "accent" };
+    case STATE.curious:
+      return { text: "Watching its crew" + crewLeft, tone: "accent" };
+    case STATE.idle:
+    case STATE.sleeping: {
+      const wake = nextWake(b.id);
+      return { text: STATE_NAMES[state] + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
+    }
+  }
+  return { text: STATE_NAMES[state] + crewLeft, tone: "accent" };
 }
 function pill(text2, tone, icon) {
   const bg = tone === "amber" ? "amberSoft" : tone === "green" ? "greenSoft" : tone === "red" ? "redSoft" : "hover";
@@ -7802,199 +7853,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
 }
 
 // ui/sidebar.ts
-import { ui as ui11 } from "swarm";
-
-// ui/look.tsx
 import { ui as ui10 } from "swarm";
-import { jsx as jsx4, jsxs as jsxs4 } from "swarm/jsx-runtime";
-var faces = /* @__PURE__ */ new Map();
-function faceOf(b, then) {
-  const p = profileOf(b);
-  if (!p) return void 0;
-  const key3 = lookKey(p);
-  const f = faces.get(b.id);
-  if (f && f.key === key3) return f.png;
-  const next = { key: key3, png: f?.png, drawing: true };
-  faces.set(b.id, next);
-  void portraitPng(p, 128).then((png) => {
-    if (faces.get(b.id) === next) {
-      next.png = png;
-      next.drawing = false;
-      then();
-    }
-  }).catch(() => next.drawing = false);
-  return next.png;
-}
-function lookStatus(b, mood = moodOf(b)) {
-  const state = stateOf(b);
-  const open = crewOpen(b).length;
-  const left = crewAtWork(b).length;
-  const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
-  switch (state) {
-    case STATE.waiting: {
-      const n = needsOf(b);
-      return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
-    }
-    case STATE.error:
-      return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
-    case STATE.done:
-      return { text: "Done" + crewLeft, tone: "green" };
-    case STATE.relieved:
-      return { text: "Done, after a snag" + crewLeft, tone: "green" };
-    case STATE.excited:
-      return { text: "Its crew's work merged" + crewLeft, tone: "green" };
-    case STATE.confused:
-      return { text: "Hit a snag", tone: "amber" };
-    case STATE.surprised:
-      return { text: "Someone wrote to it", tone: "accent" };
-    case STATE.curious:
-      return { text: "Watching its crew" + crewLeft, tone: "accent" };
-    case STATE.idle:
-    case STATE.sleeping: {
-      const wake = nextWake(b.id);
-      return { text: STATE_NAMES[state] + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
-    }
-  }
-  return { text: STATE_NAMES[state] + crewLeft, tone: "accent" };
-}
-function lookAbout(b) {
-  const where = projectName(b.project);
-  const role = b.role.trim();
-  return role && where ? `${role} in ${where}` : role || (where ? `In ${where}` : "");
-}
-var drawn = /* @__PURE__ */ new Set();
-function syncLooks(again) {
-  const now = /* @__PURE__ */ new Set();
-  for (const b of bots.values()) {
-    if (!b.thread) continue;
-    now.add(b.thread);
-    const s2 = lookStatus(b);
-    const color = profileOf(b)?.color;
-    ui10.look(b.thread, {
-      name: b.name,
-      mark: faceOf(b, again),
-      initial: b.name.slice(0, 1),
-      // Its character's colour, for its mark where its picture isn't drawn yet.
-      tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : void 0,
-      about: lookAbout(b),
-      status: s2.text,
-      tone: s2.tone,
-      crew: "crew",
-      panel: "bud",
-      panelIcon: "users",
-      // Its character, moving, in the state it's in (doing.ts): where the thread shows it.
-      face: ({ args }) => {
-        const now2 = bots.get(b.id);
-        const p = now2 && profileOf(now2);
-        return p ? /* @__PURE__ */ jsx4(Face, { p, size: Number(args?.size) || 30, state: stateOf(now2) }) : null;
-      }
-    });
-  }
-  for (const t of drawn) if (!now.has(t)) ui10.look(t, null);
-  drawn.clear();
-  for (const t of now) drawn.add(t);
-}
-var cards = /* @__PURE__ */ new Map();
-var asking = /* @__PURE__ */ new Map();
-function syncCards() {
-  const want = /* @__PURE__ */ new Map();
-  const open = /* @__PURE__ */ new Map();
-  for (const item of inbox.items) {
-    const b = item.kind === "question" ? bots.get(item.bud) : void 0;
-    if (!b?.thread) continue;
-    if (item.answer) want.set(item.id, { item, b });
-    else open.set(item.id, { item, b });
-  }
-  for (const [id, a] of asking) {
-    const o = open.get(id);
-    if (!o || o.b.thread !== a.thread) {
-      asking.delete(id);
-      a.close();
-    }
-  }
-  for (const [id, { item, b }] of [...open].reverse()) {
-    if (asking.has(id)) continue;
-    const q = ui10.ask(b.thread, {
-      id: "q-" + id,
-      title: `${b.name} asks`,
-      icon: "help",
-      render: ({ args, answer: pick }) => {
-        const now = inbox.items.find((i) => i.id === id);
-        return now && !now.answer ? questionCard(now, args?.compact === "1", (o) => pick?.(o)) : null;
-      }
-    });
-    asking.set(id, { thread: b.thread, close: q.close });
-    void q.then((o) => {
-      if (asking.get(id)?.close !== q.close) return;
-      asking.delete(id);
-      if (typeof o === "string") void run(() => answer(id, o));
-    });
-  }
-  for (const [id, c] of cards) {
-    const w = want.get(id);
-    if (!w || w.b.thread !== c.thread || (w.item.after ?? 0) !== c.after) {
-      c.remove();
-      cards.delete(id);
-    }
-  }
-  for (const [id, { item, b }] of want) {
-    const had = cards.get(id);
-    const said = JSON.stringify(item);
-    if (had) {
-      if (had.said !== said) {
-        had.said = said;
-        had.update();
-      }
-      continue;
-    }
-    const h = ui10.timelineCard(b.thread, {
-      id: "q-" + id,
-      after: item.after || void 0,
-      render: ({ args }) => {
-        const now = inbox.items.find((i) => i.id === id);
-        return now ? questionCard(now, args?.compact === "1") : null;
-      }
-    });
-    cards.set(id, { thread: b.thread, after: item.after ?? 0, said, ...h });
-  }
-}
-function questionCard(q, compact, pick) {
-  const choose = (o) => pick ? pick(o) : run(() => answer(q.id, o));
-  const opts = q.options ?? [];
-  if (q.answer) {
-    return /* @__PURE__ */ jsxs4(
-      ui10.row,
-      {
-        align: "center",
-        gap: "s3",
-        style: { borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 },
-        children: [
-          /* @__PURE__ */ jsx4(ui10.icon, { icon: "check", size: "sm", style: { color: "green", flexShrink: 0 } }),
-          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { flexGrow: 1, flexShrink: 1, minWidth: 0 }, maxLines: 2, children: q.title }),
-          /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }, children: q.answer })
-        ]
-      }
-    );
-  }
-  const frame = pick ? { padding: compact ? "2 4 4" : "0 2 2", gap: compact ? 8 : 6 } : { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 };
-  return /* @__PURE__ */ jsxs4(ui10.column, { style: frame, children: [
-    /* @__PURE__ */ jsx4(ui10.text, { weight: 600, style: { fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }, children: q.title }),
-    q.detail ? /* @__PURE__ */ jsx4(ui10.text, { size: compact ? "md" : "small", tone: "muted", style: { lineHeight: 1.5 }, children: q.detail }) : null,
-    opts.length ? compact ? (
-      // Two a row, as the design's, where they fit; one a row where one's long.
-      /* @__PURE__ */ jsx4(
-        ui10.box,
-        {
-          style: { display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 },
-          children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", style: { width: "100%" }, onClick: () => choose(o), children: o }, o))
-        }
-      )
-    ) : /* @__PURE__ */ jsx4(ui10.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx4(ui10.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : null,
-    pick ? /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", style: { marginTop: opts.length ? 2 : 0 }, children: opts.length ? "Or type your own answer below" : "Type your answer below" }) : !opts.length ? /* @__PURE__ */ jsx4(ui10.text, { size: "small", tone: "muted", children: "Answer it in the composer." }) : null
-  ] });
-}
-
-// ui/sidebar.ts
 var SECTION = {
   needs: "Needs you",
   working: "Working",
@@ -8043,16 +7902,16 @@ function syncNav() {
   const key3 = JSON.stringify(items);
   if (key3 !== last2) {
     last2 = key3;
-    ui11.navItems(NAV, items);
+    ui10.navItems(NAV, items);
   }
   const n = needsTotal();
-  ui11.navBadge(NAV, n ? { text: String(n) } : null);
+  ui10.navBadge(NAV, n ? { text: String(n) } : null);
 }
 
 // ui/team.tsx
-import { ui as ui12 } from "swarm";
-import { Fragment as Fragment2, jsx as jsx5, jsxs as jsxs5 } from "swarm/jsx-runtime";
-var typed = ui12.store({ answers: {}, own: {} }, { window: true, shallow: true });
+import { ui as ui11 } from "swarm";
+import { Fragment as Fragment2, jsx as jsx4, jsxs as jsxs4 } from "swarm/jsx-runtime";
+var typed = ui11.store({ answers: {}, own: {} }, { window: true, shallow: true });
 function greeting() {
   const h = (/* @__PURE__ */ new Date()).getHours();
   return h < 5 ? "Working late." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
@@ -8069,7 +7928,7 @@ function summaryLine(list2) {
   if (crew2) parts.push(threadsWorking(crew2));
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
-function questionCard2(q, b, p, compact, width, full = false) {
+function questionCard(q, b, p, compact, width, full = false) {
   const free = !q.options?.length;
   const own2 = free || !!typed.own[q.id];
   const draft2 = typed.answers[q.id] ?? "";
@@ -8079,11 +7938,11 @@ function questionCard2(q, b, p, compact, width, full = false) {
     const { [q.id]: _o, ...opened } = typed.own;
     typed.answers = answers;
     typed.own = opened;
-    ui12.toast(`Told ${b.name}`);
+    ui11.toast(`Told ${b.name}`);
   });
-  const field = /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", align: "center", children: [
-    /* @__PURE__ */ jsx5(
-      ui12.field,
+  const field = /* @__PURE__ */ jsxs4(ui11.row, { gap: "s2", align: "center", children: [
+    /* @__PURE__ */ jsx4(
+      ui11.field,
       {
         value: draft2,
         placeholder: free ? `Answer ${b.name}` : "Your own answer",
@@ -8095,22 +7954,22 @@ function questionCard2(q, b, p, compact, width, full = false) {
         style: { flex: 1, height: compact ? 44 : 36 }
       }
     ),
-    /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "up", label: "Send", disabled: !draft2.trim(), onClick: () => send(draft2) })
+    /* @__PURE__ */ jsx4(ui11.iconButton, { icon: "up", label: "Send", disabled: !draft2.trim(), onClick: () => send(draft2) })
   ] });
-  return /* @__PURE__ */ jsxs5(ui12.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
-    /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", children: [
-      /* @__PURE__ */ jsx5(Face, { p, size: compact ? 36 : 40, mood: "needs", still: true }),
-      /* @__PURE__ */ jsx5(ui12.text, { weight: 600, children: b.name }),
-      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", style: line, children: [b.role, age(q.at)].filter(Boolean).join(" · ") })
+  return /* @__PURE__ */ jsxs4(ui11.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
+    /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s3", children: [
+      /* @__PURE__ */ jsx4(Face, { p, b, size: compact ? 36 : 40, still: true }),
+      /* @__PURE__ */ jsx4(ui11.text, { weight: 600, children: b.name }),
+      /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", size: "small", style: line, children: [b.role, age(q.at)].filter(Boolean).join(" · ") })
     ] }),
-    /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: compact ? 17 : 15, lineHeight: 1.35 }, children: q.title }),
-    q.detail ? /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", style: { lineHeight: 1.45 }, maxLines: full ? void 0 : compact ? 3 : 4, children: q.detail }) : null,
-    free ? null : /* @__PURE__ */ jsxs5(ui12.box, { style: compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }, children: [
+    /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: compact ? 17 : 15, lineHeight: 1.35 }, children: q.title }),
+    q.detail ? /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", style: { lineHeight: 1.45 }, maxLines: full ? void 0 : compact ? 3 : 4, children: q.detail }) : null,
+    free ? null : /* @__PURE__ */ jsxs4(ui11.box, { style: compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }, children: [
       q.options.map(
-        (o, i) => i === 0 ? /* @__PURE__ */ jsx5(ui12.box, { children: accentAction(o, () => send(o), false, void 0, compact) }, o) : /* @__PURE__ */ jsx5(ui12.button, { kind: "secondary", onClick: () => send(o), style: compact ? { width: "100%" } : void 0, children: o }, o)
+        (o, i) => i === 0 ? /* @__PURE__ */ jsx4(ui11.box, { children: accentAction(o, () => send(o), false, void 0, compact) }, o) : /* @__PURE__ */ jsx4(ui11.button, { kind: "secondary", onClick: () => send(o), style: compact ? { width: "100%" } : void 0, children: o }, o)
       ),
-      own2 ? null : /* @__PURE__ */ jsx5(
-        ui12.button,
+      own2 ? null : /* @__PURE__ */ jsx4(
+        ui11.button,
         {
           kind: "ghost",
           onClick: () => typed.own = { ...typed.own, [q.id]: true },
@@ -8121,28 +7980,28 @@ function questionCard2(q, b, p, compact, width, full = false) {
       )
     ] }),
     own2 ? field : null,
-    /* @__PURE__ */ jsxs5(ui12.row, { gap: "s1", align: "center", children: [
-      /* @__PURE__ */ jsx5(ui12.button, { kind: "ghost", size: "sm", icon: "message", onClick: () => openBud(b), children: "Reply in its thread" }),
-      /* @__PURE__ */ jsx5(ui12.spacer, {}),
-      /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "x", label: "Leave it", tooltip: "Leave it: it goes from Needs you", onClick: () => dismiss(q.id) })
+    /* @__PURE__ */ jsxs4(ui11.row, { gap: "s1", align: "center", children: [
+      /* @__PURE__ */ jsx4(ui11.button, { kind: "ghost", size: "sm", icon: "message", onClick: () => openBud(b), children: "Reply in its thread" }),
+      /* @__PURE__ */ jsx4(ui11.spacer, {}),
+      /* @__PURE__ */ jsx4(ui11.iconButton, { icon: "x", label: "Leave it", tooltip: "Leave it: it goes from Needs you", onClick: () => dismiss(q.id) })
     ] })
   ] }, q.id);
 }
 function waitingCard(m, b, p, compact, width) {
   const s2 = standing(m);
   const own2 = m.id === b.thread;
-  return /* @__PURE__ */ jsxs5(ui12.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
-    /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", children: [
-      /* @__PURE__ */ jsx5(Face, { p, size: compact ? 36 : 40, mood: "needs", still: true }),
-      /* @__PURE__ */ jsx5(ui12.text, { weight: 600, children: b.name }),
-      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", style: line, children: own2 ? "its thread" : "its crew" })
+  return /* @__PURE__ */ jsxs4(ui11.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
+    /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s3", children: [
+      /* @__PURE__ */ jsx4(Face, { p, b, size: compact ? 36 : 40, still: true }),
+      /* @__PURE__ */ jsx4(ui11.text, { weight: 600, children: b.name }),
+      /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", size: "small", style: line, children: own2 ? "its thread" : "its crew" })
     ] }),
-    /* @__PURE__ */ jsxs5(ui12.text, { weight: 600, style: { fontSize: compact ? 17 : 15, lineHeight: 1.35 }, children: [
+    /* @__PURE__ */ jsxs4(ui11.text, { weight: 600, style: { fontSize: compact ? 17 : 15, lineHeight: 1.35 }, children: [
       s2.label,
       own2 ? "" : ` in “${m.title}”`
     ] }),
-    /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: m.error ? m.error : m.waiting === "permission" ? "Its agent wants to do something you haven't allowed yet." : m.waiting === "plan" ? "It has a plan for you to approve." : "It's waiting for you in the thread." }),
-    /* @__PURE__ */ jsx5(ui12.row, { gap: "s2", children: accentAction(m.status === "error" ? "Open the thread" : "Respond", () => ui12.openThread(m.id), false, "arrow-right", compact) })
+    /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", children: m.error ? m.error : m.waiting === "permission" ? "Its agent wants to do something you haven't allowed yet." : m.waiting === "plan" ? "It has a plan for you to approve." : "It's waiting for you in the thread." }),
+    /* @__PURE__ */ jsx4(ui11.row, { gap: "s2", children: accentAction(m.status === "error" ? "Open the thread" : "Respond", () => ui11.openThread(m.id), false, "arrow-right", compact) })
   ] }, m.id);
 }
 function needsCount() {
@@ -8155,7 +8014,7 @@ function needsCards(compact, width) {
   for (const { p, b } of roster()) {
     if (!b) continue;
     const n = needsOf(b);
-    for (const q of n.questions) cards2.push({ at: q.at + 1e13, child: questionCard2(q, b, p, compact, width) });
+    for (const q of n.questions) cards2.push({ at: q.at + 1e13, child: questionCard(q, b, p, compact, width) });
     for (const m of n.threads) cards2.push({ at: Date.parse(m.updated) || 0, child: waitingCard(m, b, p, compact, width) });
   }
   return cards2.sort((a, b) => b.at - a.at).map((c) => c.child);
@@ -8163,11 +8022,11 @@ function needsCards(compact, width) {
 function crewLines(b) {
   const list2 = crewOpen(b).slice(0, 3);
   if (!list2.length) return null;
-  return /* @__PURE__ */ jsx5(ui12.column, { gap: "s1", children: list2.map((m) => {
+  return /* @__PURE__ */ jsx4(ui11.column, { gap: "s1", children: list2.map((m) => {
     const s2 = standing(m);
-    return /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
+    return /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s2", children: [
       standingMark(s2.tone),
-      /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: { ...line, flex: 1 }, children: m.title })
+      /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", style: { ...line, flex: 1 }, children: m.title })
     ] }, m.id);
   }) });
 }
@@ -8175,15 +8034,15 @@ function metaLine(b) {
   const wake = nextWake(b.id);
   const text2 = wake ? wakeWords(wake) : b.hookKey ? "Webhook on" : b.outside ? `@${b.name} in Flux and Ember` : "";
   if (!text2) return null;
-  return /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", style: { borderTop: "1px solid divider", paddingTop: 10, marginTop: "auto" }, children: [
-    /* @__PURE__ */ jsx5(ui12.icon, { icon: wake ? "calendar" : b.hookKey ? "webhook" : "at", size: "sm", tone: "muted" }),
-    /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: text2 })
+  return /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s2", style: { borderTop: "1px solid divider", paddingTop: 10, marginTop: "auto" }, children: [
+    /* @__PURE__ */ jsx4(ui11.icon, { icon: wake ? "calendar" : b.hookKey ? "webhook" : "at", size: "sm", tone: "muted" }),
+    /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", style: line, children: text2 })
   ] });
 }
 function budCard(p, b, mood, lightweight) {
   const s2 = statusLine(b, p, false);
-  return /* @__PURE__ */ jsxs5(
-    ui12.pressable,
+  return /* @__PURE__ */ jsxs4(
+    ui11.pressable,
     {
       label: `${p.name}: ${s2.text}`,
       onClick: () => go("bud/" + p.id, p.name),
@@ -8199,16 +8058,16 @@ function budCard(p, b, mood, lightweight) {
         transition: { duration: 120, colors: true }
       },
       children: [
-        /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", style: { width: "100%" }, children: [
-          /* @__PURE__ */ jsx5(Face, { p, size: 52, mood, lightweight, state: b ? stateOf(b) : void 0 }),
-          /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-            /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 15, ...line }, children: p.name }),
-            /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: p.role ? String(p.role) : b ? "" : "Not started" })
+        /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s3", style: { width: "100%" }, children: [
+          /* @__PURE__ */ jsx4(Face, { p, b, size: 52, lightweight }),
+          /* @__PURE__ */ jsxs4(ui11.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+            /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: 15, ...line }, children: p.name }),
+            /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", style: line, children: p.role ? String(p.role) : b ? "" : "Not started" })
           ] }),
           moodPill(mood, b)
         ] }),
-        /* @__PURE__ */ jsx5(ui12.text, { maxLines: 2, style: { lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }, children: b ? s2.tone === "muted" && b.area ? b.area : s2.text : "Give it an area to own and it starts its own thread." }),
-        b ? crewOpen(b).length ? crewLines(b) : metaLine(b) : /* @__PURE__ */ jsx5(ui12.row, { style: { marginTop: "auto" }, children: accentAction("Start " + p.name, () => go("start/" + p.id, "Start " + p.name), false, "play") })
+        /* @__PURE__ */ jsx4(ui11.text, { maxLines: 2, style: { lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }, children: b ? s2.tone === "muted" && b.area ? b.area : s2.text : "Give it an area to own and it starts its own thread." }),
+        b ? crewOpen(b).length ? crewLines(b) : metaLine(b) : /* @__PURE__ */ jsx4(ui11.row, { style: { marginTop: "auto" }, children: accentAction("Start " + p.name, () => go("start/" + p.id, "Start " + p.name), false, "play") })
       ]
     },
     String(p.id)
@@ -8216,8 +8075,8 @@ function budCard(p, b, mood, lightweight) {
 }
 function budRow(p, b, mood, lightweight) {
   const s2 = statusLine(b, p, false);
-  return /* @__PURE__ */ jsxs5(
-    ui12.pressable,
+  return /* @__PURE__ */ jsxs4(
+    ui11.pressable,
     {
       label: `${p.name}: ${s2.text}`,
       onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name, true),
@@ -8231,38 +8090,28 @@ function budRow(p, b, mood, lightweight) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx5(ui12.box, { style: { position: "relative" }, children: /* @__PURE__ */ jsx5(
-          Face,
-          {
-            p,
-            size: 48,
-            mood,
-            lightweight,
-            state: b ? stateOf(b) : void 0,
-            still: mood === "resting" || mood === "new"
-          }
-        ) }),
-        /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-          /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
-            /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 17 }, children: p.name }),
-            p.role ? /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", style: line, children: String(p.role) }) : null
+        /* @__PURE__ */ jsx4(Face, { p, b, size: 48, lightweight, still: mood === "resting" || mood === "new", ring: "bg" }),
+        /* @__PURE__ */ jsxs4(ui11.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+          /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s2", children: [
+            /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: 17 }, children: p.name }),
+            p.role ? /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", size: "small", style: line, children: String(p.role) }) : null
           ] }),
-          /* @__PURE__ */ jsx5(ui12.text, { style: { ...line, color: s2.tone === "amber" ? "amber" : "text2" }, children: s2.text })
+          /* @__PURE__ */ jsx4(ui11.text, { style: { ...line, color: s2.tone === "amber" ? "amber" : "text2" }, children: s2.text })
         ] }),
-        /* @__PURE__ */ jsx5(ui12.icon, { icon: "chevron-right", tone: "muted" })
+        /* @__PURE__ */ jsx4(ui11.icon, { icon: "chevron-right", tone: "muted" })
       ]
     },
     String(p.id)
   );
 }
 function welcome(compact) {
-  return /* @__PURE__ */ jsxs5(ui12.column, { gap: "s5", style: { alignItems: compact ? "stretch" : "center", paddingTop: compact ? 8 : 40 }, children: [
-    /* @__PURE__ */ jsxs5(ui12.column, { gap: "s2", style: { alignItems: compact ? "flex-start" : "center", maxWidth: 560 }, children: [
-      /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: compact ? 24 : 28, letterSpacing: "-.02em", textAlign: compact ? "left" : "center" }, children: "Give an area to a Bud" }),
-      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", style: { textAlign: compact ? "left" : "center", lineHeight: 1.5 }, children: "A Bud keeps one area of your work from now on: it runs threads of its own for the work, remembers how you like things done, and asks only when it needs you." })
+  return /* @__PURE__ */ jsxs4(ui11.column, { gap: "s5", style: { alignItems: compact ? "stretch" : "center", paddingTop: compact ? 8 : 40 }, children: [
+    /* @__PURE__ */ jsxs4(ui11.column, { gap: "s2", style: { alignItems: compact ? "flex-start" : "center", maxWidth: 560 }, children: [
+      /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: compact ? 24 : 28, letterSpacing: "-.02em", textAlign: compact ? "left" : "center" }, children: "Give an area to a Bud" }),
+      /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", style: { textAlign: compact ? "left" : "center", lineHeight: 1.5 }, children: "A Bud keeps one area of your work from now on: it runs threads of its own for the work, remembers how you like things done, and asks only when it needs you." })
     ] }),
-    /* @__PURE__ */ jsx5(
-      ui12.box,
+    /* @__PURE__ */ jsx4(
+      ui11.box,
       {
         style: {
           display: "grid",
@@ -8271,8 +8120,8 @@ function welcome(compact) {
           width: "100%",
           maxWidth: 760
         },
-        children: TEMPLATES.map((t) => /* @__PURE__ */ jsxs5(
-          ui12.pressable,
+        children: TEMPLATES.map((t) => /* @__PURE__ */ jsxs4(
+          ui11.pressable,
           {
             label: `${t.name}, ${t.role}`,
             onClick: () => go("new/" + t.id, "New Bud"),
@@ -8286,24 +8135,24 @@ function welcome(compact) {
               transition: { duration: 120, colors: true }
             },
             children: [
-              /* @__PURE__ */ jsx5(ui12.box, { style: { width: 44, height: 44 }, children: avatar(lookOf(t), 44, 0, false) }),
-              /* @__PURE__ */ jsx5(ui12.text, { weight: 600, children: t.role }),
-              /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", children: t.blurb })
+              /* @__PURE__ */ jsx4(ui11.box, { style: { width: 44, height: 44 }, children: avatar(lookOf(t), 44, 0, false) }),
+              /* @__PURE__ */ jsx4(ui11.text, { weight: 600, children: t.role }),
+              /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", children: t.blurb })
             ]
           },
           t.id
         ))
       }
     ),
-    /* @__PURE__ */ jsx5(ui12.row, { style: { justifyContent: compact ? "stretch" : "center" }, children: accentAction("New Bud", () => go("new", "New Bud"), false, "plus", compact) })
+    /* @__PURE__ */ jsx4(ui11.row, { style: { justifyContent: compact ? "stretch" : "center" }, children: accentAction("New Bud", () => go("new", "New Bud"), false, "plus", compact) })
   ] });
 }
 function places() {
   const unread = inbox.items.filter((i) => !i.read).length;
   const asks = openQuestions().length;
   const n = asks || unread;
-  const link = (title, icon, view3, badge = 0) => /* @__PURE__ */ jsxs5(
-    ui12.pressable,
+  const link = (title, icon, view3, badge = 0) => /* @__PURE__ */ jsxs4(
+    ui11.pressable,
     {
       label: title,
       onClick: () => go(pathFor(view3, void 0, true), title),
@@ -8322,9 +8171,9 @@ function places() {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx5(ui12.text, { weight: 500, style: line, children: title }),
-        badge ? /* @__PURE__ */ jsx5(
-          ui12.box,
+        /* @__PURE__ */ jsx4(ui11.text, { weight: 500, style: line, children: title }),
+        badge ? /* @__PURE__ */ jsx4(
+          ui11.box,
           {
             style: {
               minWidth: 18,
@@ -8335,14 +8184,14 @@ function places() {
               justifyContent: "center",
               padding: "0 5"
             },
-            children: /* @__PURE__ */ jsx5(ui12.text, { size: "caption", weight: 600, style: { color: "bg" }, children: String(badge) })
+            children: /* @__PURE__ */ jsx4(ui11.text, { size: "caption", weight: 600, style: { color: "bg" }, children: String(badge) })
           }
         ) : null
       ]
     },
     view3
   );
-  return /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", children: [
+  return /* @__PURE__ */ jsxs4(ui11.row, { gap: "s2", children: [
     link("Inbox", "inbox", "inbox", n),
     link("Schedules", "calendar", "schedules"),
     link("Memory", "book", "memory")
@@ -8356,16 +8205,16 @@ function team(compact) {
   const needs2 = needsCards(compact, compact && many ? 300 : void 0);
   const title = needs2.length ? `${greeting()} ${needs2.length === 1 ? "One thing needs you." : `${count(needs2.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
   return page(
-    /* @__PURE__ */ jsxs5(Fragment2, { children: [
+    /* @__PURE__ */ jsxs4(Fragment2, { children: [
       compact ? places() : null,
-      compact ? null : /* @__PURE__ */ jsxs5(ui12.column, { gap: "s1", children: [
-        /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: title }),
-        /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: summaryLine(list2) })
+      compact ? null : /* @__PURE__ */ jsxs4(ui11.column, { gap: "s1", children: [
+        /* @__PURE__ */ jsx4(ui11.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: title }),
+        /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", children: summaryLine(list2) })
       ] }),
-      needs2.length ? /* @__PURE__ */ jsxs5(ui12.column, { gap: "s3", children: [
+      needs2.length ? /* @__PURE__ */ jsxs4(ui11.column, { gap: "s3", children: [
         sectionHead("Needs you", needs2.length),
-        compact && many ? /* @__PURE__ */ jsx5(ui12.row, { gap: "s3", style: { overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }, children: needs2 }) : /* @__PURE__ */ jsx5(
-          ui12.box,
+        compact && many ? /* @__PURE__ */ jsx4(ui11.row, { gap: "s3", style: { overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }, children: needs2 }) : /* @__PURE__ */ jsx4(
+          ui11.box,
           {
             style: {
               display: "grid",
@@ -8380,14 +8229,14 @@ function team(compact) {
       compact ? ["needs", "working", "gone", "resting", "new"].map((m) => {
         const rows2 = list2.filter((r) => r.mood === m);
         if (!rows2.length) return null;
-        return /* @__PURE__ */ jsxs5(ui12.column, { gap: "s1", children: [
-          /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", weight: 550, children: m === "needs" ? "Waiting on you" : m === "working" ? "Working" : m === "gone" ? "Thread gone" : m === "resting" ? "Resting" : "Not started" }),
+        return /* @__PURE__ */ jsxs4(ui11.column, { gap: "s1", children: [
+          /* @__PURE__ */ jsx4(ui11.text, { tone: "muted", size: "small", weight: 550, children: m === "needs" ? "Waiting on you" : m === "working" ? "Working" : m === "gone" ? "Thread gone" : m === "resting" ? "Resting" : "Not started" }),
           rows2.map((r) => budRow(r.p, r.b, r.mood, lightweight))
         ] }, m);
-      }) : /* @__PURE__ */ jsxs5(ui12.column, { gap: "s3", children: [
+      }) : /* @__PURE__ */ jsxs4(ui11.column, { gap: "s3", children: [
         sectionHead("Your Buds", list2.length),
-        /* @__PURE__ */ jsx5(
-          ui12.box,
+        /* @__PURE__ */ jsx4(
+          ui11.box,
           {
             style: {
               display: "grid",
@@ -8407,16 +8256,16 @@ function team(compact) {
   );
 }
 function teamHead(compact) {
-  return compact ? /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "plus", label: "New Bud", onClick: () => go("new", "New Bud") }) : /* @__PURE__ */ jsxs5(ui12.row, { gap: "s2", align: "center", children: [
-    /* @__PURE__ */ jsx5(ui12.button, { kind: "ghost", icon: "inbox", onClick: () => go("inbox", "Inbox"), children: "Inbox" }),
-    /* @__PURE__ */ jsx5(ui12.button, { kind: "primary", icon: "plus", onClick: () => go("new", "New Bud"), children: "New Bud" })
+  return compact ? /* @__PURE__ */ jsx4(ui11.iconButton, { icon: "plus", label: "New Bud", onClick: () => go("new", "New Bud") }) : /* @__PURE__ */ jsxs4(ui11.row, { gap: "s2", align: "center", children: [
+    /* @__PURE__ */ jsx4(ui11.button, { kind: "ghost", icon: "inbox", onClick: () => go("inbox", "Inbox"), children: "Inbox" }),
+    /* @__PURE__ */ jsx4(ui11.button, { kind: "primary", icon: "plus", onClick: () => go("new", "New Bud"), children: "New Bud" })
   ] });
 }
 
 // ui/inbox.tsx
-import { ui as ui13 } from "swarm";
-import { jsx as jsx6, jsxs as jsxs6 } from "swarm/jsx-runtime";
-var view = ui13.store({ filter: "All", selected: "" }, { window: true });
+import { ui as ui12 } from "swarm";
+import { jsx as jsx5, jsxs as jsxs5 } from "swarm/jsx-runtime";
+var view = ui12.store({ filter: "All", selected: "" }, { window: true });
 var KIND = {
   question: ["Question", "help"],
   reply: ["Reply", "message"],
@@ -8464,8 +8313,8 @@ function row(r, compact, selected) {
   const [kind, icon] = kindOf(r);
   const unread = r.needs || r.item && !r.item.read;
   const sub = r.item?.answer ? "You: " + r.item.answer : r.item?.source ? r.item.source : r.item?.detail ?? "";
-  return /* @__PURE__ */ jsxs6(
-    ui13.pressable,
+  return /* @__PURE__ */ jsxs5(
+    ui12.pressable,
     {
       label: `${r.bud.name}: ${titleOf(r)}`,
       checked: selected,
@@ -8485,8 +8334,8 @@ function row(r, compact, selected) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        unread ? /* @__PURE__ */ jsx6(
-          ui13.box,
+        unread ? /* @__PURE__ */ jsx5(
+          ui12.box,
           {
             style: {
               position: "absolute",
@@ -8499,17 +8348,17 @@ function row(r, compact, selected) {
             }
           }
         ) : null,
-        /* @__PURE__ */ jsx6(Face, { p: r.p, size: compact ? 40 : 32, mood: r.needs ? "needs" : "resting", still: true }),
-        /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-          /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", children: [
-            /* @__PURE__ */ jsx6(ui13.text, { weight: 600, style: compact ? { fontSize: 16 } : void 0, children: r.bud.name }),
-            /* @__PURE__ */ jsx6(ui13.icon, { icon, size: "sm", tone: "muted" }),
-            /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", style: line, children: kind }),
-            /* @__PURE__ */ jsx6(ui13.spacer, {}),
-            /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: age(r.at) })
+        /* @__PURE__ */ jsx5(Face, { p: r.p, b: r.bud, size: compact ? 40 : 32, still: true }),
+        /* @__PURE__ */ jsxs5(ui12.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+          /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", children: [
+            /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: compact ? { fontSize: 16 } : void 0, children: r.bud.name }),
+            /* @__PURE__ */ jsx5(ui12.icon, { icon, size: "sm", tone: "muted" }),
+            /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: kind }),
+            /* @__PURE__ */ jsx5(ui12.spacer, {}),
+            /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", children: age(r.at) })
           ] }),
-          /* @__PURE__ */ jsx6(
-            ui13.text,
+          /* @__PURE__ */ jsx5(
+            ui12.text,
             {
               weight: unread ? 550 : 400,
               maxLines: 2,
@@ -8517,7 +8366,7 @@ function row(r, compact, selected) {
               children: titleOf(r)
             }
           ),
-          sub ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", style: line, children: sub }) : null
+          sub ? /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", style: line, children: sub }) : null
         ] })
       ]
     },
@@ -8526,39 +8375,39 @@ function row(r, compact, selected) {
 }
 function detail2(r, compact) {
   if (!r)
-    return /* @__PURE__ */ jsxs6(ui13.column, { style: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 40 }, children: [
-      /* @__PURE__ */ jsx6(ui13.icon, { icon: "inbox", tone: "muted" }),
-      /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", children: "Choose something on the left." })
+    return /* @__PURE__ */ jsxs5(ui12.column, { style: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 40 }, children: [
+      /* @__PURE__ */ jsx5(ui12.icon, { icon: "inbox", tone: "muted" }),
+      /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: "Choose something on the left." })
     ] });
   if (r.thread)
-    return /* @__PURE__ */ jsx6(ui13.column, { style: { padding: compact ? 0 : 28, maxWidth: 640 }, children: waitingCard(r.thread, r.bud, r.p, compact) });
+    return /* @__PURE__ */ jsx5(ui12.column, { style: { padding: compact ? 0 : 28, maxWidth: 640 }, children: waitingCard(r.thread, r.bud, r.p, compact) });
   const i = r.item;
   if (i.kind === "question" && !i.answer)
-    return /* @__PURE__ */ jsx6(ui13.column, { style: { padding: compact ? 0 : 28, maxWidth: 640 }, children: questionCard2(i, r.bud, r.p, compact, void 0, true) });
-  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s4", style: { padding: compact ? 0 : 28, maxWidth: 680 }, children: [
-    /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s3", children: [
-      /* @__PURE__ */ jsx6(Face, { p: r.p, size: 44, mood: "resting", still: true }),
-      /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
-        /* @__PURE__ */ jsx6(ui13.text, { weight: 600, style: { fontSize: 15 }, children: r.bud.name }),
-        /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: [kindOf(r)[0], i.source, age(i.at)].filter(Boolean).join(" · ") })
+    return /* @__PURE__ */ jsx5(ui12.column, { style: { padding: compact ? 0 : 28, maxWidth: 640 }, children: questionCard(i, r.bud, r.p, compact, void 0, true) });
+  return /* @__PURE__ */ jsxs5(ui12.column, { gap: "s4", style: { padding: compact ? 0 : 28, maxWidth: 680 }, children: [
+    /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", children: [
+      /* @__PURE__ */ jsx5(Face, { p: r.p, b: r.bud, size: 44, still: true }),
+      /* @__PURE__ */ jsxs5(ui12.column, { gap: "s1", children: [
+        /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 15 }, children: r.bud.name }),
+        /* @__PURE__ */ jsx5(ui12.text, { size: "small", tone: "muted", children: [kindOf(r)[0], i.source, age(i.at)].filter(Boolean).join(" · ") })
       ] })
     ] }),
-    /* @__PURE__ */ jsx6(ui13.text, { weight: 600, selectable: true, style: { fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }, children: i.title }),
-    i.detail ? /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", selectable: true, style: { lineHeight: 1.5 }, children: i.detail }) : null,
-    i.answer ? /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", style: { padding: "10 12", borderRadius: "control", backgroundColor: "hover" }, children: [
-      /* @__PURE__ */ jsx6(ui13.icon, { icon: "check", tone: "green", size: "sm" }),
-      /* @__PURE__ */ jsxs6(ui13.text, { children: [
+    /* @__PURE__ */ jsx5(ui12.text, { weight: 600, selectable: true, style: { fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }, children: i.title }),
+    i.detail ? /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", selectable: true, style: { lineHeight: 1.5 }, children: i.detail }) : null,
+    i.answer ? /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s2", style: { padding: "10 12", borderRadius: "control", backgroundColor: "hover" }, children: [
+      /* @__PURE__ */ jsx5(ui12.icon, { icon: "check", tone: "green", size: "sm" }),
+      /* @__PURE__ */ jsxs5(ui12.text, { children: [
         "You answered: ",
         i.answer
       ] })
     ] }) : null,
-    /* @__PURE__ */ jsx6(ui13.row, { gap: "s2", children: accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact) })
+    /* @__PURE__ */ jsx5(ui12.row, { gap: "s2", children: accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact) })
   ] });
 }
 function filters(all, compact) {
   const n = all.filter((r) => r.needs).length;
-  return /* @__PURE__ */ jsx6(ui13.row, { style: { padding: compact ? "4 16 12" : "12 16", borderBottom: "1px solid divider" }, children: /* @__PURE__ */ jsx6(
-    ui13.segmented,
+  return /* @__PURE__ */ jsx5(ui12.row, { style: { padding: compact ? "4 16 12" : "12 16", borderBottom: "1px solid divider" }, children: /* @__PURE__ */ jsx5(
+    ui12.segmented,
     {
       label: "Show",
       grow: compact ? 1 : void 0,
@@ -8572,23 +8421,23 @@ function inboxPage(compact, sub) {
   const all = rows();
   if (compact && sub) {
     const r = all.find((x) => x.id === sub);
-    return page(r ? detail2(r, true) : /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", children: "That's gone from the inbox." }), true);
+    return page(r ? detail2(r, true) : /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: "That's gone from the inbox." }), true);
   }
   const list2 = filtered(all);
-  const empty = /* @__PURE__ */ jsxs6(ui13.column, { style: { alignItems: "center", gap: 8, padding: 40 }, children: [
-    /* @__PURE__ */ jsx6(ui13.icon, { icon: "inbox", tone: "muted" }),
-    /* @__PURE__ */ jsx6(ui13.text, { weight: 600, children: view.filter === "All" ? "Nothing yet" : `Nothing in ${view.filter}` }),
-    /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 300 }, children: "What your Buds ask and say lands here." })
+  const empty = /* @__PURE__ */ jsxs5(ui12.column, { style: { alignItems: "center", gap: 8, padding: 40 }, children: [
+    /* @__PURE__ */ jsx5(ui12.icon, { icon: "inbox", tone: "muted" }),
+    /* @__PURE__ */ jsx5(ui12.text, { weight: 600, children: view.filter === "All" ? "Nothing yet" : `Nothing in ${view.filter}` }),
+    /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 300 }, children: "What your Buds ask and say lands here." })
   ] });
   if (compact)
-    return /* @__PURE__ */ jsxs6(ui13.column, { style: { flex: 1, minHeight: 0 }, children: [
+    return /* @__PURE__ */ jsxs5(ui12.column, { style: { flex: 1, minHeight: 0 }, children: [
       filters(all, true),
-      /* @__PURE__ */ jsx6(ui13.column, { style: { flex: 1, minHeight: 0, overflowY: "auto" }, children: list2.length ? list2.map((r) => row(r, true, false)) : empty })
+      /* @__PURE__ */ jsx5(ui12.column, { style: { flex: 1, minHeight: 0, overflowY: "auto" }, children: list2.length ? list2.map((r) => row(r, true, false)) : empty })
     ] });
   const selected = list2.find((r) => r.id === view.selected) ?? list2[0];
-  return /* @__PURE__ */ jsxs6(ui13.row, { style: { flex: 1, minHeight: 0, alignItems: "stretch" }, children: [
-    /* @__PURE__ */ jsxs6(
-      ui13.column,
+  return /* @__PURE__ */ jsxs5(ui12.row, { style: { flex: 1, minHeight: 0, alignItems: "stretch" }, children: [
+    /* @__PURE__ */ jsxs5(
+      ui12.column,
       {
         style: {
           width: 420,
@@ -8599,21 +8448,21 @@ function inboxPage(compact, sub) {
         },
         children: [
           filters(all, false),
-          /* @__PURE__ */ jsx6(ui13.column, { style: { flex: 1, minHeight: 0, overflowY: "auto" }, children: list2.length ? list2.map((r) => row(r, false, r === selected)) : empty })
+          /* @__PURE__ */ jsx5(ui12.column, { style: { flex: 1, minHeight: 0, overflowY: "auto" }, children: list2.length ? list2.map((r) => row(r, false, r === selected)) : empty })
         ]
       }
     ),
-    /* @__PURE__ */ jsx6(ui13.column, { style: { flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }, children: detail2(selected, false) })
+    /* @__PURE__ */ jsx5(ui12.column, { style: { flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }, children: detail2(selected, false) })
   ] });
 }
 function inboxHead(compact) {
   const unread = inbox.items.some((i) => !i.read && i.kind !== "question");
-  return compact ? /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "check", label: "Mark all read", disabled: !unread, onClick: () => markRead("all") }) : /* @__PURE__ */ jsx6(ui13.button, { kind: "ghost", icon: "check", disabled: !unread, onClick: () => markRead("all"), children: "Mark all read" });
+  return compact ? /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "check", label: "Mark all read", disabled: !unread, onClick: () => markRead("all") }) : /* @__PURE__ */ jsx5(ui12.button, { kind: "ghost", icon: "check", disabled: !unread, onClick: () => markRead("all"), children: "Mark all read" });
 }
 
 // ui/bud.tsx
-import { ui as ui14 } from "swarm";
-import { Fragment as Fragment3, jsx as jsx7, jsxs as jsxs7 } from "swarm/jsx-runtime";
+import { ui as ui13 } from "swarm";
+import { Fragment as Fragment3, jsx as jsx6, jsxs as jsxs6 } from "swarm/jsx-runtime";
 var choices = JSON.parse(rules_default).choices;
 var TEMPERS = choices.temper ?? [];
 var TONES = choices.tone ?? [];
@@ -8623,7 +8472,7 @@ var SPEEDS = [
   [1.5, "Lively"],
   [2, "Fast"]
 ];
-var view2 = ui14.store(
+var view2 = ui13.store(
   {
     tab: "Drive",
     editing: "",
@@ -8656,9 +8505,9 @@ function stopEdit() {
   view2.editing = "";
 }
 function editor(key3, max, save2, compact) {
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-    /* @__PURE__ */ jsx7(
-      ui14.field,
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
+    /* @__PURE__ */ jsx6(
+      ui13.field,
       {
         multiline: true,
         autoFocus: true,
@@ -8671,10 +8520,10 @@ function editor(key3, max, save2, compact) {
       },
       "edit-" + key3
     ),
-    /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: view2.text.length > max ? "red" : "muted", children: `${view2.text.length} / ${max}` }),
-      /* @__PURE__ */ jsx7(ui14.spacer, {}),
-      /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
+    /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: view2.text.length > max ? "red" : "muted", children: `${view2.text.length} / ${max}` }),
+      /* @__PURE__ */ jsx6(ui13.spacer, {}),
+      /* @__PURE__ */ jsx6(ui13.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
       accentAction(
         "Save",
         () => run(async () => {
@@ -8688,19 +8537,19 @@ function editor(key3, max, save2, compact) {
 }
 function driveBody(text2, empty, compact) {
   if (!text2.trim())
-    return /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", style: { lineHeight: 1.5 }, children: empty });
-  return /* @__PURE__ */ jsx7(ui14.markdown, { text: text2, style: { fontSize: compact ? 16 : void 0 } });
+    return /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", style: { lineHeight: 1.5 }, children: empty });
+  return /* @__PURE__ */ jsx6(ui13.markdown, { text: text2, style: { fontSize: compact ? 16 : void 0 } });
 }
 function driveCard(b, f, compact) {
   const editing2 = view2.editing === b.id + ":" + f;
-  return /* @__PURE__ */ jsxs7(ui14.column, { style: { ...card, padding: 0, gap: 0 }, children: [
-    /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", style: { padding: "12 16", borderBottom: "1px solid divider" }, children: [
-      /* @__PURE__ */ jsx7(ui14.icon, { icon: ICON[f], tone: "muted" }),
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, children: FILE_NAMES[f].replace(/^./, (c) => c.toUpperCase()) }),
-      compact ? null : /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", style: { ...line, flex: 1 }, children: SAYS[f] }),
-      compact ? /* @__PURE__ */ jsx7(ui14.spacer, {}) : null,
-      editing2 ? null : /* @__PURE__ */ jsx7(
-        ui14.button,
+  return /* @__PURE__ */ jsxs6(ui13.column, { style: { ...card, padding: 0, gap: 0 }, children: [
+    /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", style: { padding: "12 16", borderBottom: "1px solid divider" }, children: [
+      /* @__PURE__ */ jsx6(ui13.icon, { icon: ICON[f], tone: "muted" }),
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 600, children: FILE_NAMES[f].replace(/^./, (c) => c.toUpperCase()) }),
+      compact ? null : /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", style: { ...line, flex: 1 }, children: SAYS[f] }),
+      compact ? /* @__PURE__ */ jsx6(ui13.spacer, {}) : null,
+      editing2 ? null : /* @__PURE__ */ jsx6(
+        ui13.button,
         {
           kind: "ghost",
           size: "sm",
@@ -8712,24 +8561,24 @@ function driveCard(b, f, compact) {
         }
       )
     ] }),
-    /* @__PURE__ */ jsx7(ui14.column, { style: { padding: "12 16 14" }, children: editing2 ? editor(f, DRIVE_MAX[f], (t) => writeDrive(bots.get(b.id), f, t, "set", USER), compact) : driveBody(b[f], EMPTY[f], compact) })
+    /* @__PURE__ */ jsx6(ui13.column, { style: { padding: "12 16 14" }, children: editing2 ? editor(f, DRIVE_MAX[f], (t) => writeDrive(bots.get(b.id), f, t, "set", USER), compact) : driveBody(b[f], EMPTY[f], compact) })
   ] }, f);
 }
 function stat(n, label) {
-  return /* @__PURE__ */ jsxs7(ui14.column, { style: { flex: 1, padding: "10 12", borderRadius: "control", backgroundColor: "hover", gap: 2 }, children: [
-    /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 20, letterSpacing: "-.01em" }, children: String(n) }),
-    /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: label })
+  return /* @__PURE__ */ jsxs6(ui13.column, { style: { flex: 1, padding: "10 12", borderRadius: "control", backgroundColor: "hover", gap: 2 }, children: [
+    /* @__PURE__ */ jsx6(ui13.text, { weight: 600, style: { fontSize: 20, letterSpacing: "-.01em" }, children: String(n) }),
+    /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: label })
   ] });
 }
 function wayRow(icon, title, detail3, toggle, onClick, note2) {
-  return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { minHeight: 44, padding: note2 ? "8 0" : void 0, borderBottom: "1px solid divider" }, children: [
-    /* @__PURE__ */ jsx7(ui14.icon, { icon, tone: "muted" }),
-    /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: [
-      /* @__PURE__ */ jsx7(ui14.text, { style: line, children: title }),
-      detail3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null,
-      note2 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: note2 }) : null
+  return /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s3", style: { minHeight: 44, padding: note2 ? "8 0" : void 0, borderBottom: "1px solid divider" }, children: [
+    /* @__PURE__ */ jsx6(ui13.icon, { icon, tone: "muted" }),
+    /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, style: { minWidth: 0 }, children: [
+      /* @__PURE__ */ jsx6(ui13.text, { style: line, children: title }),
+      detail3 ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null,
+      note2 ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: note2 }) : null
     ] }),
-    toggle ? /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked: toggle.checked, disabled: toggle.disabled, onChange: toggle.onChange }) : onClick ? /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "chevron-right", label: title, onClick }) : null
+    toggle ? /* @__PURE__ */ jsx6(ui13.toggle, { tooltip: title, checked: toggle.checked, disabled: toggle.disabled, onChange: toggle.onChange }) : onClick ? /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "chevron-right", label: title, onClick }) : null
   ] });
 }
 function waysIn(b) {
@@ -8738,7 +8587,7 @@ function waysIn(b) {
   const emberOn = configured("ember");
   const services = [fluxOn && "Flux", emberOn && "Ember"].filter(Boolean).join(" and ");
   const hook3 = granted.http && !!b.hookKey;
-  return /* @__PURE__ */ jsxs7(ui14.column, { children: [
+  return /* @__PURE__ */ jsxs6(ui13.column, { children: [
     wayRow(
       "at",
       "Mentions",
@@ -8769,9 +8618,9 @@ function waysIn(b) {
       void 0,
       granted.http ? void 0 : needs("http", "A webhook")
     ),
-    hook3 ? /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
-      /* @__PURE__ */ jsx7(ui14.text, { mono: true, size: "small", tone: "muted", style: { ...line, flex: 1 }, children: hookUrl(b) }),
-      /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "copy", label: "Copy the webhook's address", copy: hookUrl(b) })
+    hook3 ? /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
+      /* @__PURE__ */ jsx6(ui13.text, { mono: true, size: "small", tone: "muted", style: { ...line, flex: 1 }, children: hookUrl(b) }),
+      /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "copy", label: "Copy the webhook's address", copy: hookUrl(b) })
     ] }) : null
   ] });
 }
@@ -8779,20 +8628,20 @@ function aside(b, compact) {
   const list2 = crew.get(b.id) ?? [];
   const weekAgo = Date.now() - 7 * 864e5;
   const asked = inbox.items.filter((i) => i.bud === b.id && i.kind === "question" && i.at > weekAgo).length;
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s5", style: compact ? void 0 : { width: 300, flexShrink: 0 }, children: [
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", weight: 550, children: "Lately" }),
-      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", children: [
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s5", style: compact ? void 0 : { width: 300, flexShrink: 0 }, children: [
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Lately" }),
+      /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", children: [
         stat(list2.length, list2.length === 1 ? "crew thread" : "crew threads"),
         stat(asked, asked === 1 ? "question this week" : "questions this week")
       ] })
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s1", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", weight: 550, children: "Ways in" }),
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Ways in" }),
       waysIn(b)
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s1", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", weight: 550, children: "Works as" }),
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Works as" }),
       wayRow(
         "sparkle",
         [session.providers.find((p) => p.id === b.provider)?.name || "Default agent", b.model].filter(Boolean).join(" · "),
@@ -8809,11 +8658,11 @@ function aside(b, compact) {
 function crewRow(m, compact) {
   const s2 = standing(m);
   const icon = standingMark(s2.tone);
-  return /* @__PURE__ */ jsxs7(
-    ui14.pressable,
+  return /* @__PURE__ */ jsxs6(
+    ui13.pressable,
     {
       label: `${m.title}: ${s2.label}`,
-      onClick: () => ui14.openThread(m.id),
+      onClick: () => ui13.openThread(m.id),
       style: {
         flexDirection: "row",
         alignItems: "flex-start",
@@ -8825,17 +8674,17 @@ function crewRow(m, compact) {
         active: { backgroundColor: "hover" }
       },
       children: [
-        /* @__PURE__ */ jsx7(ui14.box, { style: { width: 20, height: compact ? 22 : 20, alignItems: "center", justifyContent: "center", flexShrink: 0 }, children: icon }),
-        /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-          /* @__PURE__ */ jsx7(ui14.text, { weight: 500, style: { ...line, fontSize: compact ? 16 : void 0 }, children: m.title }),
-          /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
-            /* @__PURE__ */ jsx7(ui14.text, { size: "small", style: { color: s2.tone === "muted" ? "text3" : s2.tone }, children: s2.label }),
-            m.branch ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", mono: true, style: line, children: m.branch }) : null,
-            requestOpen(m) ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "green", children: m.request ? "request open" : "" }) : null,
-            /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: age(Date.parse(m.updated) || Date.now()) })
+        /* @__PURE__ */ jsx6(ui13.box, { style: { width: 20, height: compact ? 22 : 20, alignItems: "center", justifyContent: "center", flexShrink: 0 }, children: icon }),
+        /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+          /* @__PURE__ */ jsx6(ui13.text, { weight: 500, style: { ...line, fontSize: compact ? 16 : void 0 }, children: m.title }),
+          /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", align: "center", children: [
+            /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { color: s2.tone === "muted" ? "text3" : s2.tone }, children: s2.label }),
+            m.branch ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", mono: true, style: line, children: m.branch }) : null,
+            requestOpen(m) ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "green", children: m.request ? "request open" : "" }) : null,
+            /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: age(Date.parse(m.updated) || Date.now()) })
           ] })
         ] }),
-        /* @__PURE__ */ jsx7(ui14.icon, { icon: "chevron-right", tone: "muted", style: { alignSelf: "center" } })
+        /* @__PURE__ */ jsx6(ui13.icon, { icon: "chevron-right", tone: "muted", style: { alignSelf: "center" } })
       ]
     },
     m.id
@@ -8846,51 +8695,51 @@ function crewTab(b, compact) {
   const open = list2.filter((m) => !m.archived);
   const done = list2.filter((m) => m.archived);
   if (!list2.length)
-    return /* @__PURE__ */ jsxs7(ui14.column, { style: { ...sunk, alignItems: "center", padding: 28 }, children: [
-      /* @__PURE__ */ jsx7(ui14.icon, { icon: "users", tone: "muted" }),
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, children: "No crew yet" }),
-      /* @__PURE__ */ jsxs7(ui14.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 360 }, children: [
+    return /* @__PURE__ */ jsxs6(ui13.column, { style: { ...sunk, alignItems: "center", padding: 28 }, children: [
+      /* @__PURE__ */ jsx6(ui13.icon, { icon: "users", tone: "muted" }),
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 600, children: "No crew yet" }),
+      /* @__PURE__ */ jsxs6(ui13.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 360 }, children: [
         "Ask ",
         b.name,
         " for something and it starts threads for it, each in a worktree of its own. You can give it a thread of yours from the thread's menu."
       ] })
     ] });
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s4", children: [
-    open.length ? /* @__PURE__ */ jsxs7(ui14.column, { gap: "s1", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", weight: 550, children: "Open" }),
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s4", children: [
+    open.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Open" }),
       open.map((m) => crewRow(m, compact))
     ] }) : null,
-    done.length ? /* @__PURE__ */ jsxs7(ui14.column, { gap: "s1", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", weight: 550, children: "Done lately" }),
+    done.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Done lately" }),
       done.map((m) => crewRow(m, compact))
     ] }) : null
   ] });
 }
 function scheduleTab(b, compact) {
   const ws = wakesOf(b.id);
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s4", children: [
-    ws.length ? /* @__PURE__ */ jsx7(ui14.column, { style: { ...card, padding: 0, gap: 0 }, children: ws.map((w, i) => /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { padding: "12 14", borderTop: i ? "1px solid divider" : void 0 }, children: [
-      /* @__PURE__ */ jsx7(ui14.icon, { icon: "calendar", tone: w.paused ? "faint" : "muted" }),
-      /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-        /* @__PURE__ */ jsxs7(ui14.text, { weight: 550, style: { color: w.paused ? "text3" : "text" }, children: [
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s4", children: [
+    ws.length ? /* @__PURE__ */ jsx6(ui13.column, { style: { ...card, padding: 0, gap: 0 }, children: ws.map((w, i) => /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s3", style: { padding: "12 14", borderTop: i ? "1px solid divider" : void 0 }, children: [
+      /* @__PURE__ */ jsx6(ui13.icon, { icon: "calendar", tone: w.paused ? "faint" : "muted" }),
+      /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+        /* @__PURE__ */ jsxs6(ui13.text, { weight: 550, style: { color: w.paused ? "text3" : "text" }, children: [
           when(w),
           w.paused ? " · paused" : ""
         ] }),
-        /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", maxLines: 2, children: w.task }),
-        w.paused ? null : /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: wakeWords(nextRun(w)).replace("Wakes", "Next") })
+        /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", maxLines: 2, children: w.task }),
+        w.paused ? null : /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", children: wakeWords(nextRun(w)).replace("Wakes", "Next") })
       ] }),
-      /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: `${when(w)}: on`, checked: !w.paused, onChange: (v) => pauseWake(w.id, !v) }),
-      /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "trash", label: "Remove", onClick: () => removeWake(w.id, USER) })
-    ] }, w.id)) }) : /* @__PURE__ */ jsxs7(ui14.text, { tone: "muted", children: [
+      /* @__PURE__ */ jsx6(ui13.toggle, { tooltip: `${when(w)}: on`, checked: !w.paused, onChange: (v) => pauseWake(w.id, !v) }),
+      /* @__PURE__ */ jsx6(ui13.iconButton, { icon: "trash", label: "Remove", onClick: () => removeWake(w.id, USER) })
+    ] }, w.id)) }) : /* @__PURE__ */ jsxs6(ui13.text, { tone: "muted", children: [
       "Nothing wakes ",
       b.name,
       " yet. It can set its own, or add one here."
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { style: { ...sunk, gap: 10 }, children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, children: "Wake it" }),
-      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", wrap: true, children: [
-        /* @__PURE__ */ jsx7(
-          ui14.select,
+    /* @__PURE__ */ jsxs6(ui13.column, { style: { ...sunk, gap: 10 }, children: [
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 600, children: "Wake it" }),
+      /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", wrap: true, children: [
+        /* @__PURE__ */ jsx6(
+          ui13.select,
           {
             label: "Days",
             kind: "field",
@@ -8900,8 +8749,8 @@ function scheduleTab(b, compact) {
             style: { minWidth: 150, flex: compact ? 1 : void 0 }
           }
         ),
-        /* @__PURE__ */ jsx7(
-          ui14.field,
+        /* @__PURE__ */ jsx6(
+          ui13.field,
           {
             value: view2.wakeAt,
             placeholder: "09:00",
@@ -8910,8 +8759,8 @@ function scheduleTab(b, compact) {
           }
         )
       ] }),
-      /* @__PURE__ */ jsx7(
-        ui14.field,
+      /* @__PURE__ */ jsx6(
+        ui13.field,
         {
           multiline: true,
           value: view2.wakeTask,
@@ -8920,7 +8769,7 @@ function scheduleTab(b, compact) {
           style: { height: 80 }
         }
       ),
-      /* @__PURE__ */ jsx7(ui14.row, { children: accentAction(
+      /* @__PURE__ */ jsx6(ui13.row, { children: accentAction(
         "Add",
         () => run(async () => {
           addWake(bots.get(b.id), { task: view2.wakeTask, days: view2.wakeDays, at: view2.wakeAt.trim() }, USER);
@@ -8939,15 +8788,15 @@ function textEditor(key3, max, save2, compact) {
     stopEdit();
   });
   if (key3 === "area" || key3 === "talk")
-    return /* @__PURE__ */ jsx7(ui14.column, { style: { padding: 16 }, children: editor(key3, max, save2, compact) }, key3);
+    return /* @__PURE__ */ jsx6(ui13.column, { style: { padding: 16 }, children: editor(key3, max, save2, compact) }, key3);
   const over = view2.text.trim().length > max;
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", style: { padding: "8 16" }, children: [
-    /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx7(ui14.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v, onSubmit: () => over ? void 0 : done(), style: { flex: 1 } }),
-      /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", style: { padding: "8 16" }, children: [
+    /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", align: "center", children: [
+      /* @__PURE__ */ jsx6(ui13.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v, onSubmit: () => over ? void 0 : done(), style: { flex: 1 } }),
+      /* @__PURE__ */ jsx6(ui13.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
       accentAction("Save", done, session.pending || over)
     ] }),
-    over ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "red", children: `${key3 === "name" ? "A name" : "A role"} of ${max} characters at most.` }) : null
+    over ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "red", children: `${key3 === "name" ? "A name" : "A role"} of ${max} characters at most.` }) : null
   ] }, key3);
 }
 function textRow(b, key3, label, value, max, save2, compact) {
@@ -8965,7 +8814,7 @@ function textRow(b, key3, label, value, max, save2, compact) {
 }
 function settingsTab(b, p, compact) {
   const now = () => bots.get(b.id);
-  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s6", children: [
+  return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s6", children: [
     group(
       "who",
       "",
@@ -8982,7 +8831,7 @@ function settingsTab(b, p, compact) {
       [
         settingRow({
           label: "Character and outfit",
-          lead: /* @__PURE__ */ jsx7(Face, { p, size: 28, mood: "resting", still: true }),
+          lead: /* @__PURE__ */ jsx6(Face, { p, b, size: 28, still: true }),
           compact,
           onClick: () => openStudio(read(), String(p.id))
         })
@@ -9038,7 +8887,7 @@ function settingsTab(b, p, compact) {
           chevron: false,
           compact,
           onClick: () => run(async () => {
-            const ok = await ui14.confirm({
+            const ok = await ui13.confirm({
               title: `Make ${b.name} a plain thread?`,
               text: "Its drive goes. Its conversation and its crew's threads stay, and you can start it again.",
               action: "Make it a thread"
@@ -9052,7 +8901,7 @@ function settingsTab(b, p, compact) {
           chevron: false,
           compact,
           onClick: () => run(async () => {
-            const ok = await ui14.confirm({
+            const ok = await ui13.confirm({
               title: `Delete ${b.name}?`,
               text: "Its character and drive go and its thread is archived. Its crew's threads stay, as threads of their own.",
               action: "Delete",
@@ -9074,25 +8923,25 @@ function header(b, p, compact) {
   const s2 = statusLine(b, p);
   const sub = b ? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ") : String(p.role || "Bud");
   if (compact)
-    return /* @__PURE__ */ jsxs7(ui14.column, { style: { alignItems: "center", gap: 6, paddingTop: 8 }, children: [
-      /* @__PURE__ */ jsx7(Face, { p, size: 96, mood, state: b ? stateOf(b) : void 0 }),
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }, children: p.name }),
-      /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: sub }),
-      b ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", style: { color: s2.tone === "amber" ? "amber" : "text2", textAlign: "center" }, maxLines: 2, children: s2.text }) : null,
-      b ? /* @__PURE__ */ jsx7(ui14.row, { style: { width: "100%", paddingTop: 8 }, children: accentAction("Open its thread", () => openBud(b), false, "message", true) }) : null
+    return /* @__PURE__ */ jsxs6(ui13.column, { style: { alignItems: "center", gap: 6, paddingTop: 8 }, children: [
+      /* @__PURE__ */ jsx6(Face, { p, b, size: 96 }),
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }, children: p.name }),
+      /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", children: sub }),
+      b ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { color: s2.tone === "amber" ? "amber" : "text2", textAlign: "center" }, maxLines: 2, children: s2.text }) : null,
+      b ? /* @__PURE__ */ jsx6(ui13.row, { style: { width: "100%", paddingTop: 8 }, children: accentAction("Open its thread", () => openBud(b), false, "message", true) }) : null
     ] });
-  return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s5", children: [
-    /* @__PURE__ */ jsx7(Face, { p, size: 88, mood, state: b ? stateOf(b) : void 0 }),
-    /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, gap: "s1", style: { minWidth: 0 }, children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: p.name }),
-      /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", children: [
-        /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: sub }),
+  return /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s5", children: [
+    /* @__PURE__ */ jsx6(Face, { p, b, size: 88 }),
+    /* @__PURE__ */ jsxs6(ui13.column, { grow: 1, gap: "s1", style: { minWidth: 0 }, children: [
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: p.name }),
+      /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", children: [
+        /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", children: sub }),
         moodPill(mood, b)
       ] }),
-      b && s2.tone !== "muted" ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", style: { ...line, color: s2.tone === "amber" ? "amber" : "text2" }, children: s2.text }) : null
+      b && s2.tone !== "muted" ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", style: { ...line, color: s2.tone === "amber" ? "amber" : "text2" }, children: s2.text }) : null
     ] }),
-    b ? /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.button, { kind: "secondary", icon: "color-palette", onClick: () => openStudio(read(), String(p.id)), children: "Change look" }),
+    b ? /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.button, { kind: "secondary", icon: "color-palette", onClick: () => openStudio(read(), String(p.id)), children: "Change look" }),
       accentAction("Open thread", () => openBud(b), false, "message")
     ] }) : null
   ] });
@@ -9100,8 +8949,8 @@ function header(b, p, compact) {
 function tabs2(b, compact) {
   const n = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
   const list2 = ["Drive", "Crew", "Schedule", "Settings"];
-  return /* @__PURE__ */ jsx7(
-    ui14.segmented,
+  return /* @__PURE__ */ jsx6(
+    ui13.segmented,
     {
       label: `${b.name}'s page`,
       ...tabStyle(compact),
@@ -9116,19 +8965,19 @@ function startForm(p, compact) {
   const mine = view2.startFor === String(p.id);
   const area = mine ? view2.startArea : "";
   const project = mine ? view2.startProject : "";
-  return /* @__PURE__ */ jsxs7(ui14.column, { style: { ...card, padding: 20, gap: 14, maxWidth: 640 }, children: [
-    /* @__PURE__ */ jsxs7(ui14.text, { weight: 600, style: { fontSize: 17 }, children: [
+  return /* @__PURE__ */ jsxs6(ui13.column, { style: { ...card, padding: 20, gap: 14, maxWidth: 640 }, children: [
+    /* @__PURE__ */ jsxs6(ui13.text, { weight: 600, style: { fontSize: 17 }, children: [
       "Start ",
       p.name
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.text, { tone: "muted", style: { lineHeight: 1.5 }, children: [
+    /* @__PURE__ */ jsxs6(ui13.text, { tone: "muted", style: { lineHeight: 1.5 }, children: [
       p.name,
       " starts a thread of its own, told what it owns. From then on it keeps that area: it runs crew threads for the work, in the project each is in, and asks you when it needs a call."
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Project" }),
-      /* @__PURE__ */ jsx7(
-        ui14.select,
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 550, children: "Project" }),
+      /* @__PURE__ */ jsx6(
+        ui13.select,
         {
           label: "Project",
           kind: "field",
@@ -9138,10 +8987,10 @@ function startForm(p, compact) {
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "What it owns" }),
-      /* @__PURE__ */ jsx7(
-        ui14.field,
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 550, children: "What it owns" }),
+      /* @__PURE__ */ jsx6(
+        ui13.field,
         {
           multiline: true,
           value: area,
@@ -9151,11 +9000,11 @@ function startForm(p, compact) {
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Works as" }),
-      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", wrap: true, children: [
-        /* @__PURE__ */ jsx7(
-          ui14.agentPicker,
+    /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx6(ui13.text, { weight: 550, children: "Works as" }),
+      /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", align: "center", wrap: true, children: [
+        /* @__PURE__ */ jsx6(
+          ui13.agentPicker,
           {
             provider: view2.startProvider,
             value: view2.startModel,
@@ -9163,10 +9012,10 @@ function startForm(p, compact) {
             onChange: (v) => Object.assign(view2, { startProvider: v.provider, startModel: v.model ?? "", startEffort: v.effort ?? "" })
           }
         ),
-        /* @__PURE__ */ jsx7(ui14.modePicker, { provider: view2.startProvider, value: view2.startApproval, onChange: (v) => view2.startApproval = v })
+        /* @__PURE__ */ jsx6(ui13.modePicker, { provider: view2.startProvider, value: view2.startApproval, onChange: (v) => view2.startApproval = v })
       ] })
     ] }),
-    /* @__PURE__ */ jsx7(ui14.row, { children: accentAction(
+    /* @__PURE__ */ jsx6(ui13.row, { children: accentAction(
       "Start " + p.name,
       () => run(async () => {
         const b = await start(
@@ -9183,7 +9032,7 @@ function startForm(p, compact) {
         );
         view2.startArea = "";
         view2.startFor = "";
-        ui14.toast(`${b.name} is starting`);
+        ui13.toast(`${b.name} is starting`);
       }),
       session.pending,
       "play",
@@ -9193,27 +9042,27 @@ function startForm(p, compact) {
 }
 function budPage(id, compact) {
   const p = profileOf(id);
-  if (!p) return page(/* @__PURE__ */ jsx7(ui14.text, { tone: "muted", children: "That Bud is gone." }), compact);
+  if (!p) return page(/* @__PURE__ */ jsx6(ui13.text, { tone: "muted", children: "That Bud is gone." }), compact);
   const b = bots.get(id);
   if (!b)
     return page(
-      /* @__PURE__ */ jsxs7(Fragment3, { children: [
+      /* @__PURE__ */ jsxs6(Fragment3, { children: [
         header(void 0, p, compact),
         startForm(p, compact)
       ] }),
       compact,
       900
     );
-  const body = view2.tab === "Drive" ? /* @__PURE__ */ jsx7(ui14.column, { gap: "s4", children: ["rules", "crewRules", "notes"].map((f) => driveCard(b, f, compact)) }) : view2.tab === "Crew" ? crewTab(b, compact) : view2.tab === "Schedule" ? scheduleTab(b, compact) : settingsTab(b, p, compact);
+  const body = view2.tab === "Drive" ? /* @__PURE__ */ jsx6(ui13.column, { gap: "s4", children: ["rules", "crewRules", "notes"].map((f) => driveCard(b, f, compact)) }) : view2.tab === "Crew" ? crewTab(b, compact) : view2.tab === "Schedule" ? scheduleTab(b, compact) : settingsTab(b, p, compact);
   return page(
-    /* @__PURE__ */ jsxs7(Fragment3, { children: [
+    /* @__PURE__ */ jsxs6(Fragment3, { children: [
       header(b, p, compact),
       tabs2(b, compact),
-      compact || view2.tab !== "Drive" ? /* @__PURE__ */ jsxs7(ui14.column, { gap: "s5", children: [
+      compact || view2.tab !== "Drive" ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s5", children: [
         body,
         compact && view2.tab === "Drive" ? aside(b, true) : null
-      ] }) : /* @__PURE__ */ jsxs7(ui14.row, { gap: "s6", style: { alignItems: "flex-start", media: [{ maxWidth: 760, style: { flexDirection: "column" } }] }, children: [
-        /* @__PURE__ */ jsx7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: body }),
+      ] }) : /* @__PURE__ */ jsxs6(ui13.row, { gap: "s6", style: { alignItems: "flex-start", media: [{ maxWidth: 760, style: { flexDirection: "column" } }] }, children: [
+        /* @__PURE__ */ jsx6(ui13.column, { grow: 1, style: { minWidth: 0 }, children: body }),
         aside(b, false)
       ] })
     ] }),
@@ -9226,10 +9075,10 @@ function budHead(_id, _compact) {
 }
 
 // ui/newbud.tsx
-import { ui as ui15 } from "swarm";
-import { Fragment as Fragment4, jsx as jsx8, jsxs as jsxs8 } from "swarm/jsx-runtime";
+import { ui as ui14 } from "swarm";
+import { Fragment as Fragment4, jsx as jsx7, jsxs as jsxs7 } from "swarm/jsx-runtime";
 var LOOKS = JSON.parse(presets_default);
-var draft = ui15.store(
+var draft = ui14.store(
   {
     key: "",
     template: "",
@@ -9292,8 +9141,8 @@ function stage(f, compact) {
   const p = profile(f);
   const size = compact ? 128 : 200;
   const pose = f.mood === "done" ? 3 : f.mood === "working" ? 5 : f.mood === "needs" ? 6 : 7;
-  return /* @__PURE__ */ jsxs8(
-    ui15.column,
+  return /* @__PURE__ */ jsxs7(
+    ui14.column,
     {
       style: {
         ...compact ? { height: 220 } : { width: 400, flexShrink: 0, alignSelf: "stretch" },
@@ -9306,12 +9155,12 @@ function stage(f, compact) {
         media: [{ maxWidth: 1e3, style: compact ? {} : { width: 320 } }]
       },
       children: [
-        /* @__PURE__ */ jsx8(ui15.box, { style: { width: size, height: size }, children: avatar(p, size, pose, true, 0, void 0, false) }),
-        compact ? null : /* @__PURE__ */ jsxs8(Fragment4, { children: [
-          /* @__PURE__ */ jsx8(ui15.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.01em", marginTop: 6 }, children: f.name || "Your Bud" }),
-          /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", style: line, children: f.role || "Give it a role" }),
-          /* @__PURE__ */ jsx8(
-            ui15.segmented,
+        /* @__PURE__ */ jsx7(ui14.box, { style: { width: size, height: size }, children: avatar(p, size, pose, true, 0, void 0, false) }),
+        compact ? null : /* @__PURE__ */ jsxs7(Fragment4, { children: [
+          /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.01em", marginTop: 6 }, children: f.name || "Your Bud" }),
+          /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", style: line, children: f.role || "Give it a role" }),
+          /* @__PURE__ */ jsx7(
+            ui14.segmented,
             {
               label: "Preview",
               value: f.mood,
@@ -9321,14 +9170,14 @@ function stage(f, compact) {
             }
           )
         ] }),
-        /* @__PURE__ */ jsxs8(
-          ui15.row,
+        /* @__PURE__ */ jsxs7(
+          ui14.row,
           {
             gap: "s2",
             style: compact ? { position: "absolute", bottom: 10, right: 10 } : { position: "absolute", bottom: 16, left: 0, right: 0, justifyContent: "center" },
             children: [
-              /* @__PURE__ */ jsx8(
-                ui15.button,
+              /* @__PURE__ */ jsx7(
+                ui14.button,
                 {
                   kind: "secondary",
                   icon: "refresh",
@@ -9346,8 +9195,8 @@ function stage(f, compact) {
                   children: compact ? "" : "Shuffle"
                 }
               ),
-              /* @__PURE__ */ jsx8(
-                ui15.button,
+              /* @__PURE__ */ jsx7(
+                ui14.button,
                 {
                   kind: "secondary",
                   icon: "color-palette",
@@ -9363,13 +9212,13 @@ function stage(f, compact) {
   );
 }
 function personas(f, compact) {
-  return /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
-    /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Start from" }),
-      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", children: "you can change everything" })
+  return /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
+    /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
+      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Start from" }),
+      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: "you can change everything" })
     ] }),
-    /* @__PURE__ */ jsx8(
-      ui15.box,
+    /* @__PURE__ */ jsx7(
+      ui14.box,
       {
         style: compact ? { display: "flex", flexDirection: "row", gap: 8, overflowX: "auto", margin: "0 -16", padding: "0 16 2" } : {
           display: "grid",
@@ -9385,8 +9234,8 @@ function personas(f, compact) {
           { id: "own", title: "Your own", sub: "Start blank", p: void 0 }
         ].map((x) => {
           const on4 = f.template === x.id;
-          return /* @__PURE__ */ jsxs8(
-            ui15.pressable,
+          return /* @__PURE__ */ jsxs7(
+            ui14.pressable,
             {
               label: x.title,
               role: "radio",
@@ -9408,8 +9257,8 @@ function personas(f, compact) {
                 transition: { duration: 120, colors: true }
               },
               children: [
-                x.p ? /* @__PURE__ */ jsx8(ui15.box, { style: { width: 36, height: 36 }, children: avatar(x.p, 36, 0, false) }) : /* @__PURE__ */ jsx8(ui15.icon, { icon: "plus", tone: "muted" }),
-                /* @__PURE__ */ jsx8(ui15.text, { weight: 600, size: "small", style: { ...line, maxWidth: "100%" }, tooltip: x.sub, children: x.title })
+                x.p ? /* @__PURE__ */ jsx7(ui14.box, { style: { width: 36, height: 36 }, children: avatar(x.p, 36, 0, false) }) : /* @__PURE__ */ jsx7(ui14.icon, { icon: "plus", tone: "muted" }),
+                /* @__PURE__ */ jsx7(ui14.text, { weight: 600, size: "small", style: { ...line, maxWidth: "100%" }, tooltip: x.sub, children: x.title })
               ]
             },
             x.id
@@ -9420,12 +9269,12 @@ function personas(f, compact) {
   ] });
 }
 function way(title, detail3, checked, onChange, compact, disabled = false) {
-  return /* @__PURE__ */ jsxs8(ui15.row, { align: "center", gap: "s3", style: { ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }, children: [
-    /* @__PURE__ */ jsxs8(ui15.column, { grow: 1, style: { minWidth: 0 }, children: [
-      /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: title }),
-      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 })
+  return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }, children: [
+    /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: [
+      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: title }),
+      /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 })
     ] }),
-    /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, disabled, onChange })
+    /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked, disabled, onChange })
   ] });
 }
 function problem(check, text2) {
@@ -9469,7 +9318,7 @@ function create(f, thread, compact) {
       );
     draft.key = "";
     goBud(b.id, b.name, compact, true);
-    ui15.toast(`${b.name} is starting`);
+    ui14.toast(`${b.name} is starting`);
   });
 }
 function startPromote(thread, title) {
@@ -9483,44 +9332,44 @@ function newBud(compact, start2, thread = "") {
   const roleErr = problem(checkRole, f.role);
   const areaErr = problem(checkArea, f.area);
   const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
-  const field = (label, value, set2, placeholder, extra) => /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", style: compact ? { width: "100%" } : { flex: 1, minWidth: 0 }, children: [
-    /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: label }),
-    /* @__PURE__ */ jsx8(ui15.field, { value, placeholder, onChange: set2, style: { width: "100%" } }),
+  const field = (label, value, set2, placeholder, extra) => /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", style: compact ? { width: "100%" } : { flex: 1, minWidth: 0 }, children: [
+    /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: label }),
+    /* @__PURE__ */ jsx7(ui14.field, { value, placeholder, onChange: set2, style: { width: "100%" } }),
     extra
   ] });
-  const footer = /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", wrap: true, style: { borderTop: compact ? void 0 : "1px solid divider", paddingTop: compact ? 0 : 16 }, children: [
-    /* @__PURE__ */ jsx8(ui15.spacer, {}),
-    compact ? null : /* @__PURE__ */ jsxs8(Fragment4, { children: [
-      /* @__PURE__ */ jsx8(ui15.button, { kind: "ghost", onClick: () => go("team", "Team", true), children: "Cancel" }),
+  const footer = /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", wrap: true, style: { borderTop: compact ? void 0 : "1px solid divider", paddingTop: compact ? 0 : 16 }, children: [
+    /* @__PURE__ */ jsx7(ui14.spacer, {}),
+    compact ? null : /* @__PURE__ */ jsxs7(Fragment4, { children: [
+      /* @__PURE__ */ jsx7(ui14.button, { kind: "ghost", onClick: () => go("team", "Team", true), children: "Cancel" }),
       accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, false), !ready)
     ] })
   ] });
-  const form = /* @__PURE__ */ jsxs8(ui15.column, { gap: compact ? "s5" : "s5", style: { flex: 1, minWidth: 0 }, children: [
-    compact ? null : /* @__PURE__ */ jsxs8(ui15.column, { gap: "s1", children: [
-      /* @__PURE__ */ jsx8(ui15.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.015em" }, children: thread ? "Make this thread a Bud" : "Give an area to a Bud" }),
-      /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", style: { lineHeight: 1.5 }, children: thread ? "Its conversation, folder and threads stay. From now on it keeps an area: it runs its own crew, remembers how you like things, and asks only when it needs you." : "It keeps that area from now on: runs its own crew, remembers how you like things, and asks only when it needs you." })
+  const form = /* @__PURE__ */ jsxs7(ui14.column, { gap: compact ? "s5" : "s5", style: { flex: 1, minWidth: 0 }, children: [
+    compact ? null : /* @__PURE__ */ jsxs7(ui14.column, { gap: "s1", children: [
+      /* @__PURE__ */ jsx7(ui14.text, { weight: 600, style: { fontSize: 22, letterSpacing: "-.015em" }, children: thread ? "Make this thread a Bud" : "Give an area to a Bud" }),
+      /* @__PURE__ */ jsx7(ui14.text, { tone: "muted", style: { lineHeight: 1.5 }, children: thread ? "Its conversation, folder and threads stay. From now on it keeps an area: it runs its own crew, remembers how you like things, and asks only when it needs you." : "It keeps that area from now on: runs its own crew, remembers how you like things, and asks only when it needs you." })
     ] }),
     personas(f, compact),
-    /* @__PURE__ */ jsxs8(ui15.row, { gap: "s4", wrap: compact, style: compact ? { flexDirection: "column", alignItems: "stretch" } : { alignItems: "flex-start" }, children: [
+    /* @__PURE__ */ jsxs7(ui14.row, { gap: "s4", wrap: compact, style: compact ? { flexDirection: "column", alignItems: "stretch" } : { alignItems: "flex-start" }, children: [
       field(
         "Name",
         f.name,
         (v) => set({ name: v }),
         "Juniper",
-        err ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: err }) : null
+        err ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "red", children: err }) : null
       ),
       field(
         "Role",
         f.role,
         (v) => set({ role: v }),
         "Onboarding",
-        roleErr ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: roleErr }) : null
+        roleErr ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "red", children: roleErr }) : null
       )
     ] }),
-    thread ? null : /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Project" }),
-      /* @__PURE__ */ jsx8(
-        ui15.select,
+    thread ? null : /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Project" }),
+      /* @__PURE__ */ jsx7(
+        ui14.select,
         {
           label: "Project",
           kind: "field",
@@ -9530,10 +9379,10 @@ function newBud(compact, start2, thread = "") {
         }
       )
     ] }),
-    /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "What it owns" }),
-      /* @__PURE__ */ jsx8(
-        ui15.field,
+    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "What it owns" }),
+      /* @__PURE__ */ jsx7(
+        ui14.field,
         {
           multiline: true,
           value: f.area,
@@ -9542,16 +9391,16 @@ function newBud(compact, start2, thread = "") {
           style: { height: compact ? 120 : 76 }
         }
       ),
-      areaErr ? /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "red", children: areaErr }) : null
+      areaErr ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "red", children: areaErr }) : null
     ] }),
-    thread ? null : /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [
-        /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Works as" }),
-        /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", children: "its agent, and what it may do without asking" })
+    thread ? null : /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
+        /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Works as" }),
+        /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: "its agent, and what it may do without asking" })
       ] }),
-      /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", wrap: true, children: [
-        /* @__PURE__ */ jsx8(
-          ui15.agentPicker,
+      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", wrap: true, children: [
+        /* @__PURE__ */ jsx7(
+          ui14.agentPicker,
           {
             provider: f.provider,
             value: f.model,
@@ -9559,16 +9408,16 @@ function newBud(compact, start2, thread = "") {
             onChange: (v) => set({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })
           }
         ),
-        /* @__PURE__ */ jsx8(ui15.modePicker, { provider: f.provider, value: f.approval, onChange: (v) => set({ approval: v }) })
+        /* @__PURE__ */ jsx7(ui14.modePicker, { provider: f.provider, value: f.approval, onChange: (v) => set({ approval: v }) })
       ] })
     ] }),
-    /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
-      /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [
-        /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Ways in" }),
-        /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", children: "how work reaches it" })
+    /* @__PURE__ */ jsxs7(ui14.column, { gap: "s2", children: [
+      /* @__PURE__ */ jsxs7(ui14.row, { gap: "s2", align: "center", children: [
+        /* @__PURE__ */ jsx7(ui14.text, { weight: 550, children: "Ways in" }),
+        /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: "how work reaches it" })
       ] }),
-      /* @__PURE__ */ jsxs8(
-        ui15.box,
+      /* @__PURE__ */ jsxs7(
+        ui14.box,
         {
           style: {
             display: "grid",
@@ -9600,70 +9449,70 @@ function newBud(compact, start2, thread = "") {
     ] })
   ] });
   if (compact)
-    return /* @__PURE__ */ jsxs8(ui15.column, { style: { flex: 1, minHeight: 0 }, children: [
-      /* @__PURE__ */ jsxs8(ui15.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: "8 16 20", gap: 20 }, children: [
+    return /* @__PURE__ */ jsxs7(ui14.column, { style: { flex: 1, minHeight: 0 }, children: [
+      /* @__PURE__ */ jsxs7(ui14.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: "8 16 20", gap: 20 }, children: [
         stage(f, true),
         form
       ] }),
-      /* @__PURE__ */ jsx8(ui15.column, { style: { padding: "12 16 16", borderTop: "1px solid divider" }, children: accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, true), !ready, void 0, true) })
+      /* @__PURE__ */ jsx7(ui14.column, { style: { padding: "12 16 16", borderTop: "1px solid divider" }, children: accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, true), !ready, void 0, true) })
     ] });
-  return /* @__PURE__ */ jsxs8(ui15.row, { style: { flex: 1, minHeight: 0, alignItems: "stretch", gap: 32, padding: "16 40 24 16" }, children: [
+  return /* @__PURE__ */ jsxs7(ui14.row, { style: { flex: 1, minHeight: 0, alignItems: "stretch", gap: 32, padding: "16 40 24 16" }, children: [
     stage(f, false),
-    /* @__PURE__ */ jsxs8(ui15.column, { style: { flex: 1, minWidth: 0, minHeight: 0 }, children: [
-      /* @__PURE__ */ jsx8(ui15.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 12, paddingBottom: 16 }, children: form }),
+    /* @__PURE__ */ jsxs7(ui14.column, { style: { flex: 1, minWidth: 0, minHeight: 0 }, children: [
+      /* @__PURE__ */ jsx7(ui14.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 12, paddingBottom: 16 }, children: form }),
       footer
     ] })
   ] });
 }
 
 // ui/places.tsx
-import { ui as ui16 } from "swarm";
-import { Fragment as Fragment5, jsx as jsx9, jsxs as jsxs9 } from "swarm/jsx-runtime";
+import { ui as ui15 } from "swarm";
+import { Fragment as Fragment5, jsx as jsx8, jsxs as jsxs8 } from "swarm/jsx-runtime";
 function schedulesPage(compact) {
   const list2 = [...wakes.list].sort((a, b) => nextRun(a).getTime() - nextRun(b).getTime());
   return page(
-    /* @__PURE__ */ jsxs9(Fragment5, { children: [
-      /* @__PURE__ */ jsxs9(ui16.column, { gap: "s1", children: [
-        compact ? null : /* @__PURE__ */ jsx9(ui16.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: "Schedules" }),
-        /* @__PURE__ */ jsx9(ui16.text, { tone: "muted", children: "What wakes your Buds on their own. A Bud can set its own; add one from its page." })
+    /* @__PURE__ */ jsxs8(Fragment5, { children: [
+      /* @__PURE__ */ jsxs8(ui15.column, { gap: "s1", children: [
+        compact ? null : /* @__PURE__ */ jsx8(ui15.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: "Schedules" }),
+        /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", children: "What wakes your Buds on their own. A Bud can set its own; add one from its page." })
       ] }),
-      list2.length ? /* @__PURE__ */ jsx9(ui16.column, { style: { ...card, padding: 0, gap: 0 }, children: list2.map((w, i) => {
+      list2.length ? /* @__PURE__ */ jsx8(ui15.column, { style: { ...card, padding: 0, gap: 0 }, children: list2.map((w, i) => {
         const b = bots.get(w.bud);
         const p = b && profileOf(b);
         if (!b || !p) return null;
-        return /* @__PURE__ */ jsxs9(
-          ui16.row,
+        return /* @__PURE__ */ jsxs8(
+          ui15.row,
           {
             align: "center",
             gap: "s3",
             style: { padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : void 0 },
             children: [
-              /* @__PURE__ */ jsx9(ui16.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name, compact), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx9(Face, { p, size: 36, mood: "resting", still: true }) }),
-              /* @__PURE__ */ jsxs9(ui16.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
-                /* @__PURE__ */ jsxs9(ui16.row, { gap: "s2", align: "center", children: [
-                  /* @__PURE__ */ jsx9(ui16.text, { weight: 600, children: b.name }),
-                  /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", children: when(w) })
+              /* @__PURE__ */ jsx8(ui15.pressable, { label: `${b.name}'s page`, onClick: () => goBud(b.id, b.name, compact), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx8(Face, { p, b, size: 36, still: true }) }),
+              /* @__PURE__ */ jsxs8(ui15.column, { grow: 1, style: { minWidth: 0 }, gap: "s1", children: [
+                /* @__PURE__ */ jsxs8(ui15.row, { gap: "s2", align: "center", children: [
+                  /* @__PURE__ */ jsx8(ui15.text, { weight: 600, children: b.name }),
+                  /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", children: when(w) })
                 ] }),
-                /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", maxLines: 2, children: w.task }),
-                /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: w.paused ? "faint" : "muted", children: w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next") })
+                /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 2, children: w.task }),
+                /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: w.paused ? "faint" : "muted", children: w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next") })
               ] }),
-              /* @__PURE__ */ jsx9(ui16.toggle, { tooltip: `${b.name}, ${when(w)}`, checked: !w.paused, onChange: (v) => pauseWake(w.id, !v) }),
-              compact ? null : /* @__PURE__ */ jsx9(ui16.iconButton, { icon: "trash", label: "Remove", onClick: () => removeWake(w.id, USER) })
+              /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: `${b.name}, ${when(w)}`, checked: !w.paused, onChange: (v) => pauseWake(w.id, !v) }),
+              compact ? null : /* @__PURE__ */ jsx8(ui15.iconButton, { icon: "trash", label: "Remove", onClick: () => removeWake(w.id, USER) })
             ]
           },
           w.id
         );
-      }) }) : /* @__PURE__ */ jsxs9(ui16.column, { style: { ...card, alignItems: "center", padding: 28 }, children: [
-        /* @__PURE__ */ jsx9(ui16.icon, { icon: "calendar", tone: "muted" }),
-        /* @__PURE__ */ jsx9(ui16.text, { weight: 600, children: "Nothing on a schedule" }),
-        /* @__PURE__ */ jsx9(ui16.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 360 }, children: "Ask a Bud to check something every morning and it sets its own, or add one on its page." })
+      }) }) : /* @__PURE__ */ jsxs8(ui15.column, { style: { ...card, alignItems: "center", padding: 28 }, children: [
+        /* @__PURE__ */ jsx8(ui15.icon, { icon: "calendar", tone: "muted" }),
+        /* @__PURE__ */ jsx8(ui15.text, { weight: 600, children: "Nothing on a schedule" }),
+        /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", size: "small", style: { textAlign: "center", maxWidth: 360 }, children: "Ask a Bud to check something every morning and it sets its own, or add one on its page." })
       ] })
     ] }),
     compact,
     820
   );
 }
-var notes = ui16.store({ project: "", text: "", ids: [], edited: false, of: "" }, { window: true });
+var notes = ui15.store({ project: "", text: "", ids: [], edited: false, of: "" }, { window: true });
 function memoryPage(compact) {
   const t = read();
   const project = notes.project;
@@ -9672,13 +9521,13 @@ function memoryPage(compact) {
   const cur = mine ? { text: notes.text, ids: notes.ids } : { text: kept2.text, ids: kept2.ids };
   const set = (patch) => Object.assign(notes, mine ? {} : { of: project, text: kept2.text, ids: kept2.ids, edited: true }, patch);
   return page(
-    /* @__PURE__ */ jsxs9(Fragment5, { children: [
-      /* @__PURE__ */ jsxs9(ui16.column, { gap: "s1", children: [
-        compact ? null : /* @__PURE__ */ jsx9(ui16.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: "Team memory" }),
-        /* @__PURE__ */ jsx9(ui16.text, { tone: "muted", children: "What every Bud you choose in a project, or in none, is told with its own rules." })
+    /* @__PURE__ */ jsxs8(Fragment5, { children: [
+      /* @__PURE__ */ jsxs8(ui15.column, { gap: "s1", children: [
+        compact ? null : /* @__PURE__ */ jsx8(ui15.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: "Team memory" }),
+        /* @__PURE__ */ jsx8(ui15.text, { tone: "muted", children: "What every Bud you choose in a project, or in none, is told with its own rules." })
       ] }),
-      /* @__PURE__ */ jsx9(
-        ui16.select,
+      /* @__PURE__ */ jsx8(
+        ui15.select,
         {
           label: "Project",
           kind: "field",
@@ -9690,14 +9539,14 @@ function memoryPage(compact) {
           }
         }
       ),
-      /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", children: [
-        /* @__PURE__ */ jsxs9(ui16.row, { align: "center", children: [
-          /* @__PURE__ */ jsx9(ui16.text, { weight: 550, children: "Notes" }),
-          /* @__PURE__ */ jsx9(ui16.spacer, {}),
-          /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: cur.text.length > 2e3 ? "red" : "muted", children: `${cur.text.length} / 2,000` })
+      /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
+        /* @__PURE__ */ jsxs8(ui15.row, { align: "center", children: [
+          /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Notes" }),
+          /* @__PURE__ */ jsx8(ui15.spacer, {}),
+          /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: cur.text.length > 2e3 ? "red" : "muted", children: `${cur.text.length} / 2,000` })
         ] }),
-        /* @__PURE__ */ jsx9(
-          ui16.field,
+        /* @__PURE__ */ jsx8(
+          ui15.field,
           {
             multiline: true,
             value: cur.text,
@@ -9708,12 +9557,12 @@ function memoryPage(compact) {
           project
         )
       ] }),
-      /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", children: [
-        /* @__PURE__ */ jsx9(ui16.text, { weight: 550, children: "Given to" }),
-        /* @__PURE__ */ jsx9(ui16.row, { gap: "s2", wrap: true, children: t.profiles.map((p) => {
+      /* @__PURE__ */ jsxs8(ui15.column, { gap: "s2", children: [
+        /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: "Given to" }),
+        /* @__PURE__ */ jsx8(ui15.row, { gap: "s2", wrap: true, children: t.profiles.map((p) => {
           const on4 = cur.ids.includes(sid(p));
-          return /* @__PURE__ */ jsxs9(
-            ui16.pressable,
+          return /* @__PURE__ */ jsxs8(
+            ui15.pressable,
             {
               label: p.name,
               role: "checkbox",
@@ -9731,21 +9580,21 @@ function memoryPage(compact) {
                 backgroundColor: on4 ? "accentSoft" : "transparent"
               },
               children: [
-                /* @__PURE__ */ jsx9(Face, { p, size: 30, mood: bots.has(sid(p)) ? "resting" : "new", still: true }),
-                /* @__PURE__ */ jsx9(ui16.text, { weight: 500, children: p.name }),
-                on4 ? /* @__PURE__ */ jsx9(ui16.icon, { icon: "check", tone: "accent", size: "sm" }) : null
+                /* @__PURE__ */ jsx8(Face, { p, b: bots.get(sid(p)), size: 30, still: true }),
+                /* @__PURE__ */ jsx8(ui15.text, { weight: 500, children: p.name }),
+                on4 ? /* @__PURE__ */ jsx8(ui15.icon, { icon: "check", tone: "accent", size: "sm" }) : null
               ]
             },
             sid(p)
           );
         }) })
       ] }),
-      /* @__PURE__ */ jsx9(ui16.row, { children: accentAction(
+      /* @__PURE__ */ jsx8(ui15.row, { children: accentAction(
         "Save",
         () => run(async () => {
           await updateNotes(read(), { project, text: cur.text, ids: cur.ids });
           notes.edited = false;
-          ui16.toast("Team memory saved");
+          ui15.toast("Team memory saved");
         }),
         session.pending || cur.text.length > 2e3,
         void 0,
@@ -9759,6 +9608,166 @@ function memoryPage(compact) {
 
 // ui/thread.tsx
 import { ui as ui17 } from "swarm";
+
+// ui/look.tsx
+import { ui as ui16 } from "swarm";
+import { jsx as jsx9, jsxs as jsxs9 } from "swarm/jsx-runtime";
+var faces = /* @__PURE__ */ new Map();
+function faceOf(b, then) {
+  const p = profileOf(b);
+  if (!p) return void 0;
+  const key3 = lookKey(p);
+  const f = faces.get(b.id);
+  if (f && f.key === key3) return f.png;
+  const next = { key: key3, png: f?.png, drawing: true };
+  faces.set(b.id, next);
+  void portraitPng(p, 128).then((png) => {
+    if (faces.get(b.id) === next) {
+      next.png = png;
+      next.drawing = false;
+      then();
+    }
+  }).catch(() => next.drawing = false);
+  return next.png;
+}
+function lookAbout(b) {
+  const where = projectName(b.project);
+  const role = b.role.trim();
+  return role && where ? `${role} in ${where}` : role || (where ? `In ${where}` : "");
+}
+var drawn = /* @__PURE__ */ new Set();
+function syncLooks(again) {
+  const now = /* @__PURE__ */ new Set();
+  for (const b of bots.values()) {
+    if (!b.thread) continue;
+    now.add(b.thread);
+    const s2 = lookStatus(b);
+    const color = profileOf(b)?.color;
+    ui16.look(b.thread, {
+      name: b.name,
+      mark: faceOf(b, again),
+      initial: b.name.slice(0, 1),
+      // Its character's colour, for its mark where its picture isn't drawn yet.
+      tint: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : void 0,
+      about: lookAbout(b),
+      status: s2.text,
+      tone: s2.tone,
+      crew: "crew",
+      panel: "bud",
+      panelIcon: "users",
+      // Its character, moving, in the state it's in (doing.ts): where the thread shows it.
+      face: ({ args }) => {
+        const now2 = bots.get(b.id);
+        const p = now2 && profileOf(now2);
+        return p ? /* @__PURE__ */ jsx9(Face, { p, b: now2, size: Number(args?.size) || 30 }) : null;
+      }
+    });
+  }
+  for (const t of drawn) if (!now.has(t)) ui16.look(t, null);
+  drawn.clear();
+  for (const t of now) drawn.add(t);
+}
+var cards = /* @__PURE__ */ new Map();
+var asking = /* @__PURE__ */ new Map();
+function syncCards() {
+  const want = /* @__PURE__ */ new Map();
+  const open = /* @__PURE__ */ new Map();
+  for (const item of inbox.items) {
+    const b = item.kind === "question" ? bots.get(item.bud) : void 0;
+    if (!b?.thread) continue;
+    if (item.answer) want.set(item.id, { item, b });
+    else open.set(item.id, { item, b });
+  }
+  for (const [id, a] of asking) {
+    const o = open.get(id);
+    if (!o || o.b.thread !== a.thread) {
+      asking.delete(id);
+      a.close();
+    }
+  }
+  for (const [id, { item, b }] of [...open].reverse()) {
+    if (asking.has(id)) continue;
+    const q = ui16.ask(b.thread, {
+      id: "q-" + id,
+      title: `${b.name} asks`,
+      icon: "help",
+      render: ({ args, answer: pick }) => {
+        const now = inbox.items.find((i) => i.id === id);
+        return now && !now.answer ? questionCard2(now, args?.compact === "1", (o) => pick?.(o)) : null;
+      }
+    });
+    asking.set(id, { thread: b.thread, close: q.close });
+    void q.then((o) => {
+      if (asking.get(id)?.close !== q.close) return;
+      asking.delete(id);
+      if (typeof o === "string") void run(() => answer(id, o));
+    });
+  }
+  for (const [id, c] of cards) {
+    const w = want.get(id);
+    if (!w || w.b.thread !== c.thread || (w.item.after ?? 0) !== c.after) {
+      c.remove();
+      cards.delete(id);
+    }
+  }
+  for (const [id, { item, b }] of want) {
+    const had = cards.get(id);
+    const said = JSON.stringify(item);
+    if (had) {
+      if (had.said !== said) {
+        had.said = said;
+        had.update();
+      }
+      continue;
+    }
+    const h = ui16.timelineCard(b.thread, {
+      id: "q-" + id,
+      after: item.after || void 0,
+      render: ({ args }) => {
+        const now = inbox.items.find((i) => i.id === id);
+        return now ? questionCard2(now, args?.compact === "1") : null;
+      }
+    });
+    cards.set(id, { thread: b.thread, after: item.after ?? 0, said, ...h });
+  }
+}
+function questionCard2(q, compact, pick) {
+  const choose = (o) => pick ? pick(o) : run(() => answer(q.id, o));
+  const opts = q.options ?? [];
+  if (q.answer) {
+    return /* @__PURE__ */ jsxs9(
+      ui16.row,
+      {
+        align: "center",
+        gap: "s3",
+        style: { borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 },
+        children: [
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: "check", size: "sm", style: { color: "green", flexShrink: 0 } }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: compact ? "md" : "small", tone: "muted", style: { flexGrow: 1, flexShrink: 1, minWidth: 0 }, maxLines: 2, children: q.title }),
+          /* @__PURE__ */ jsx9(ui16.text, { size: compact ? "md" : "small", weight: 500, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }, children: q.answer })
+        ]
+      }
+    );
+  }
+  const frame = pick ? { padding: compact ? "2 4 4" : "0 2 2", gap: compact ? 8 : 6 } : { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 };
+  return /* @__PURE__ */ jsxs9(ui16.column, { style: frame, children: [
+    /* @__PURE__ */ jsx9(ui16.text, { weight: 600, style: { fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }, children: q.title }),
+    q.detail ? /* @__PURE__ */ jsx9(ui16.text, { size: compact ? "md" : "small", tone: "muted", style: { lineHeight: 1.5 }, children: q.detail }) : null,
+    opts.length ? compact ? (
+      // Two a row, as the design's, where they fit; one a row where one's long.
+      /* @__PURE__ */ jsx9(
+        ui16.box,
+        {
+          style: { display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 },
+          children: opts.map((o) => /* @__PURE__ */ jsx9(ui16.button, { kind: "secondary", style: { width: "100%" }, onClick: () => choose(o), children: o }, o))
+        }
+      )
+    ) : /* @__PURE__ */ jsx9(ui16.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx9(ui16.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : null,
+    pick ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", style: { marginTop: opts.length ? 2 : 0 }, children: opts.length ? "Or type your own answer below" : "Type your answer below" }) : !opts.length ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", children: "Answer it in the composer." }) : null
+  ] });
+}
+
+// ui/thread.tsx
 import { Fragment as Fragment6, jsx as jsx10, jsxs as jsxs10 } from "swarm/jsx-runtime";
 function bossOf(thread) {
   const id = botIdOf(thread);
@@ -9875,7 +9884,7 @@ function budPanel(b, compact) {
     const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? threadsWorking(working) : ""].filter(Boolean).join(" · ");
     return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "4 16 24", gap: 0 }, children: [
       /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s4", style: { padding: "4 4 12" }, children: [
-        /* @__PURE__ */ jsx10(Face, { p, size: 56, mood: moodOf(b), state: stateOf(b) }),
+        /* @__PURE__ */ jsx10(Face, { p, b, size: 56 }),
         /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, gap: 2 }, children: [
           /* @__PURE__ */ jsx10(ui17.text, { weight: 600, style: { fontSize: 18, ...line }, children: `${b.name}'s crew` }),
           /* @__PURE__ */ jsx10(ui17.text, { size: "md", tone: "muted", style: line, children: counts })
@@ -9890,7 +9899,7 @@ function budPanel(b, compact) {
   }
   return /* @__PURE__ */ jsx10(ui17.scroll, { style: { flexGrow: 1 }, children: /* @__PURE__ */ jsxs10(ui17.column, { style: { paddingBottom: 16 }, children: [
     /* @__PURE__ */ jsxs10(ui17.column, { style: { alignItems: "center", gap: 6, padding: "22 20 18", borderBottom: "1px solid divider" }, children: [
-      /* @__PURE__ */ jsx10(Face, { p, size: 88, mood: moodOf(b), state: stateOf(b) }),
+      /* @__PURE__ */ jsx10(Face, { p, b, size: 88 }),
       /* @__PURE__ */ jsx10(ui17.text, { weight: 600, style: { fontSize: 17, marginTop: 4 }, children: b.name }),
       /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { textAlign: "center" }, maxLines: 2, children: owns })
     ] }),
@@ -9992,7 +10001,7 @@ function registerThread() {
       const p = profileOf(boss);
       return /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s2", style: { minWidth: 0 }, children: [
         /* @__PURE__ */ jsx10(ui17.text, { tone: "muted", style: { flexShrink: 0 }, children: "On the crew of" }),
-        p ? /* @__PURE__ */ jsx10(Face, { p, size: 18, mood: "resting", still: true }) : null,
+        p ? /* @__PURE__ */ jsx10(Face, { p, b: boss, size: 18, still: true }) : null,
         /* @__PURE__ */ jsx10(ui17.text, { weight: 500, style: line, children: boss.name })
       ] });
     },
