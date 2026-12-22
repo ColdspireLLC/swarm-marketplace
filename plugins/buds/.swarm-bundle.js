@@ -262,7 +262,8 @@ var slim = (t) => ({
   title: t.title || "Untitled",
   status: t.status,
   waiting: t.waiting ?? "",
-  waits: !!t.waits,
+  // Swarm 0.12's (SWARM-506), which older types don't name yet.
+  waits: t.waits || void 0,
   error: t.error || void 0,
   archived: !!t.archived,
   branch: t.branch || void 0,
@@ -281,7 +282,7 @@ async function read2() {
     return;
   }
   const byId = new Map(list2.map((t) => [t.id, t]));
-  const newer = (m, was) => was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting, waits: was.waits } : m;
+  const newer = (m, was) => was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waits: was.waits, waiting: was.waiting } : m;
   const kids = /* @__PURE__ */ new Map();
   for (const t of list2)
     if (t.parent) {
@@ -353,9 +354,9 @@ function heard(thread, live) {
   told.set(thread, ++tells);
   const fresh2 = (m2) => {
     const waiting2 = live.status === "waiting" ? m2.waiting : "";
-    const waits = !!live.waits;
-    if (m2.status === live.status && m2.waiting === waiting2 && m2.waits === waits) return void 0;
-    return { ...m2, status: live.status, waiting: waiting2, waits };
+    const waits = live.waits || void 0;
+    if (m2.status === live.status && m2.waits === waits && m2.waiting === waiting2) return void 0;
+    return { ...m2, status: live.status, waits, waiting: waiting2 };
   };
   const mine = own.get(id);
   if (mine?.id === thread) {
@@ -414,15 +415,13 @@ function standing(m) {
       tone: "amber"
     };
   if (m.status === "error") return { label: "Failed", tone: "red" };
-  if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+  if (atWork(m)) return { label: "Working", tone: "accent" };
   if (m.requestState === "merged") return { label: "Merged", tone: "green" };
   if (m.request) return { label: "Request open", tone: "green" };
   return { label: "Idle", tone: "muted" };
 }
-function watching(b) {
-  if (own.get(b.id)?.waits) return true;
-  return (crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"));
-}
+var atWork = (m) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
+var watching = (b) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
 var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
 var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
 
@@ -5562,7 +5561,7 @@ function moodOf(b) {
   if (watching(b)) return "working";
   return "resting";
 }
-var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+var crewAtWork = (b) => (crew.get(b.id) ?? []).filter(atWork);
 var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
 var watchWords = (b) => crewOpen(b).length ? "Watching its crew" : "Waiting on its tasks";
