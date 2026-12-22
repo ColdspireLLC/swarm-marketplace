@@ -2,7 +2,6 @@
 // and notes, which it writes and the user edits), its crew, what wakes it,
 // how work reaches it, and its settings. A Bud not started yet shows how
 // to start it. A phone stacks it, its tabs a segmented control.
-import { stateOf } from "../bot/doing";
 import { ui, type Child, type IconName } from "swarm";
 import {
 	APPROVAL_NAMES,
@@ -18,9 +17,10 @@ import {
 	writeDrive,
 	FILE_NAMES,
 } from "../bot/bots";
-import { crew, standing, requestOpen, type Member } from "../bot/crew";
+import { crew, standing, requestOpen, worksAs, type Member } from "../bot/crew";
 import { hookUrl } from "../bot/cli";
 import { configured, flux } from "../bot/connectors";
+import { grantHref, granted, needs, type Optional } from "../bot/grants";
 import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "../bot/store";
 import { addWake, DAYS, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
 import { inbox } from "../bot/inbox";
@@ -40,6 +40,7 @@ const SPEEDS: [number, string][] = [
 ];
 import {
 	standingMark,
+	tabStyle,
 	Face,
 	accentAction,
 	age,
@@ -202,9 +203,10 @@ function wayRow(
 	detail: string,
 	toggle?: { checked: boolean; onChange: (v: boolean) => unknown; disabled?: boolean },
 	onClick?: () => unknown,
+	note?: { text: string; grant: Optional },
 ): Child {
 	return (
-		<ui.row align="center" gap="s3" style={{ minHeight: 44, borderBottom: "1px solid divider" }}>
+		<ui.row align="center" gap="s3" style={{ minHeight: 44, padding: note ? "8 0" : undefined, borderBottom: "1px solid divider" }}>
 			<ui.icon icon={icon} tone="muted" />
 			<ui.column grow={1} style={{ minWidth: 0 }}>
 				<ui.text style={line}>{title}</ui.text>
@@ -213,6 +215,12 @@ function wayRow(
 						{detail}
 					</ui.text>
 				) : null}
+				{note ? (
+					<ui.text size="small" tone="muted">
+						{note.text}
+					</ui.text>
+				) : null}
+				{note ? <ui.link label="Grant…" size="sm" href={grantHref(note.grant)} style={{ alignSelf: "flex-start" }} /> : null}
 			</ui.column>
 			{toggle ? (
 				<ui.toggle tooltip={title} checked={toggle.checked} disabled={toggle.disabled} onChange={toggle.onChange} />
@@ -228,12 +236,21 @@ function waysIn(b: Bot): Child {
 	const fluxOn = flux.state === "on";
 	const emberOn = configured("ember");
 	const services = [fluxOn && "Flux", emberOn && "Ember"].filter(Boolean).join(" and ");
+	// Without HTTP its webhook is off, whatever it kept: its address would take nothing.
+	const hook = granted.http && !!b.hookKey;
 	return (
 		<ui.column>
-			{wayRow("at", "Mentions", `@${b.name} in any thread${services ? `, ${services}` : ""}`, {
-				checked: b.outside,
-				onChange: (v) => run(() => setOutside(bots.get(b.id)!, v, USER)),
-			})}
+			{wayRow(
+				"at",
+				"Mentions",
+				granted.mentions ? `@${b.name} in any thread${services ? `, ${services}` : ""}` : `@${b.name} in ${services || "Flux and Ember"}`,
+				{
+					checked: b.outside,
+					onChange: (v) => run(() => setOutside(bots.get(b.id)!, v, USER)),
+				},
+				undefined,
+				granted.mentions ? undefined : { text: needs("mentions", `@${b.name} in a thread`), grant: "mentions" },
+			)}
 			{wayRow(
 				"calendar",
 				ws.length ? when(ws[0]!) : "Schedule",
@@ -241,11 +258,19 @@ function waysIn(b: Bot): Child {
 				undefined,
 				() => (view.tab = "Schedule"),
 			)}
-			{wayRow("webhook", "Webhook", b.hookKey ? "POST to it from this computer" : "Off", {
-				checked: !!b.hookKey,
-				onChange: (v) => run(() => setWebhook(bots.get(b.id)!, v, USER)),
-			})}
-			{b.hookKey ? (
+			{wayRow(
+				"webhook",
+				"Webhook",
+				hook ? "POST to it from this computer" : "Off",
+				{
+					checked: hook,
+					disabled: !granted.http,
+					onChange: (v) => run(() => setWebhook(bots.get(b.id)!, v, USER)),
+				},
+				undefined,
+				granted.http ? undefined : { text: needs("http", "A webhook"), grant: "http" },
+			)}
+			{hook ? (
 				<ui.row align="center" gap="s2" style={{ marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }}>
 					<ui.text mono size="small" tone="muted" style={{ ...line, flex: 1 }}>
 						{hookUrl(b)}
@@ -261,6 +286,7 @@ function aside(b: Bot, compact: boolean): Child {
 	const list = crew.get(b.id) ?? [];
 	const weekAgo = Date.now() - 7 * 864e5;
 	const asked = inbox.items.filter((i) => i.bud === b.id && i.kind === "question" && i.at > weekAgo).length;
+	const w = worksAs(b);
 	return (
 		<ui.column gap="s5" style={compact ? undefined : { width: 300, flexShrink: 0 }}>
 			<ui.column gap="s2">
@@ -284,12 +310,14 @@ function aside(b: Bot, compact: boolean): Child {
 				</ui.text>
 				{wayRow(
 					"sparkle",
-					[session.providers.find((p) => p.id === b.provider)?.name || "Default agent", b.model].filter(Boolean).join(" · "),
-					"Set as it started",
+					[(w.provider && session.providers.find((p) => p.id === w.provider)?.name) || w.provider || "Default agent", w.model]
+						.filter(Boolean)
+						.join(" · "),
+					"Its thread's agent: switch it there",
 				)}
 				{wayRow(
 					"shield",
-					APPROVAL_NAMES[b.approval || "ask"] ?? "Ask before acting",
+					APPROVAL_NAMES[w.approval || "ask"] ?? "Ask before acting",
 					"What it may do without asking; its crew get no more",
 				)}
 			</ui.column>
@@ -469,14 +497,23 @@ function textEditor(key: "area" | "name" | "role" | "talk", max: number, save: (
 				{editor(key, max, save, compact)}
 			</ui.column>
 		);
+	// Past its most, what's typed stays and says so, as the editor's count does: not cut.
+	const over = view.text.trim().length > max;
 	return (
-		<ui.row key={key} gap="s2" align="center" style={{ padding: "8 16" }}>
-			<ui.field autoFocus value={view.text} onChange={(v) => (view.text = v.slice(0, max))} onSubmit={done} style={{ flex: 1 }} />
-			<ui.button kind="ghost" onClick={() => stopEdit()}>
-				Cancel
-			</ui.button>
-			{accentAction("Save", done)}
-		</ui.row>
+		<ui.column key={key} gap="s2" style={{ padding: "8 16" }}>
+			<ui.row gap="s2" align="center">
+				<ui.field autoFocus value={view.text} onChange={(v) => (view.text = v)} onSubmit={() => (over ? undefined : done())} style={{ flex: 1 }} />
+				<ui.button kind="ghost" onClick={() => stopEdit()}>
+					Cancel
+				</ui.button>
+				{accentAction("Save", done, session.pending || over)}
+			</ui.row>
+			{over ? (
+				<ui.text size="small" tone="red">
+					{`${key === "name" ? "A name" : "A role"} of ${max} characters at most.`}
+				</ui.text>
+			) : null}
+		</ui.column>
 	);
 }
 
@@ -524,7 +561,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 				[
 					settingRow({
 						label: "Character and outfit",
-						lead: <Face p={p} size={28} mood="resting" still />,
+						lead: <Face p={p} b={b} size={28} still />,
 						compact,
 						onClick: () => openStudio(read(), String(p.id)),
 					}),
@@ -624,7 +661,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	if (compact)
 		return (
 			<ui.column style={{ alignItems: "center", gap: 6, paddingTop: 8 }}>
-				<Face p={p} size={96} mood={mood} state={b ? stateOf(b) : undefined} />
+				<Face p={p} b={b} size={96} />
 				<ui.text weight={600} style={{ fontSize: 22, letterSpacing: "-.015em", marginTop: 4 }}>
 					{p.name}
 				</ui.text>
@@ -643,7 +680,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 		);
 	return (
 		<ui.row align="center" gap="s5">
-			<Face p={p} size={88} mood={mood} state={b ? stateOf(b) : undefined} />
+			<Face p={p} b={b} size={88} />
 			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
 				<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
 					{p.name}
@@ -680,8 +717,7 @@ function tabs(b: Bot, compact: boolean): Child {
 		<ui.segmented
 			key={compact ? "segmented" : "tabs"}
 			label={`${b.name}'s page`}
-			kind={compact ? undefined : "tabs"}
-			grow={compact ? 1 : undefined}
+			{...tabStyle(compact)}
 			value={view.tab}
 			options={list.map((t) => counted(t, t, t === "Crew" ? n : 0))}
 			onChange={(t) => (view.tab = t as Tab)}

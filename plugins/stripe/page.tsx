@@ -12,7 +12,7 @@ import { ui, type Child, type IconName, type RenderContext } from "swarm";
 import * as api from "./stripe";
 import * as m from "./metrics";
 import { renderDetail } from "./detail";
-import { fwd, isOurs, ok, signingSecret } from "./forward";
+import { fwd, isOurs, NEEDS_HTTP, ok, signingSecret } from "./forward";
 import { settingsHref, setupCard } from "./settings";
 import {
 	accountName,
@@ -115,10 +115,10 @@ function titleBar(view: View): Child {
 }
 
 /**
- * A phone's head, at the end of its bar: one button, as wide as Back across
- * from it, so the bar's centred title has the width between them. Test or
- * live, Refresh and the rest are in its menu; test mode says so in a band
- * over the page (testBand).
+ * A phone's head, at the end of its bar: one button, as wide as the drawer's
+ * button or Back across from it, so the bar's centred title has the width
+ * between them. Test or live, Refresh and the rest are in its menu; test
+ * mode says so in a band over the page (testBand).
  */
 function phoneHead(view: View): Child {
 	const c = conn();
@@ -605,11 +605,13 @@ function forwarding(): Child {
 			{sectionHead("Forwarding to dev servers")}
 			<ui.card padding="s5 s6" gap="s4">
 				<ui.text style={{ fontSize: "small", color: "text2", whiteSpace: "normal" }}>
-					{hasTest
+					{!fwd.routed
+						? NEEDS_HTTP
+						: hasTest
 						? "Test events reach a thread's dev server as they happen, signed with the secret below, as Stripe's CLI forwards them. A thread starts with swarm stripe listen localhost:PORT/path, or Forward webhooks above its composer; its forward stops as it's archived."
 						: "Forwarding sends test events to a thread's dev server. Give a test-mode key in Settings, Stripe, to start."}
 				</ui.text>
-				{hasTest ? (
+				{hasTest && fwd.routed ? (
 					<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
 						<ui.text style={faint}>Signing secret</ui.text>
 						{idChip(signingSecret())}

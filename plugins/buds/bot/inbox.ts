@@ -79,8 +79,9 @@ export function ask(b: Bot, question: string, context: string, options: string[]
 	};
 	// A Bud's newer question takes the place of one it asked of the same, still open.
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "question" && !i.answer && i.title === q))]);
-	ui.notify(`${b.name} asks: ${clip(q, 120)}`, {
-		title: "Buds",
+	// From the Bud, as a message from a person: its name, and in Swarm its face, lead it.
+	ui.notify(`Asks: ${clip(q, 120)}`, {
+		title: b.name,
 		href: b.thread ? `swarm://thread/${b.thread}` : "swarm://plugin/buds/inbox",
 	});
 	// Where it was asked in its thread: its card sits there as the thread goes on.
@@ -96,10 +97,26 @@ export function ask(b: Bot, question: string, context: string, options: string[]
 
 /** b's turn ended with a reply: one line of it, in place of its last one not yet read. */
 export function replied(b: Bot, markdown: string) {
+	// Only what answers the user: a turn of its crew's news, another
+	// thread's question or its schedule tells them nothing they asked.
+	if (!b.thread || !heard.delete(b.thread)) return;
 	const s = summary(markdown);
 	if (!s.title) return;
 	const item: Item = { id: newId(), bud: b.id, kind: "reply", title: s.title, detail: s.detail, at: Date.now(), read: false };
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+}
+
+/** The Buds' threads whose turn now answers the user: they wrote to it, answered its question or told it something. */
+const heard = new Set<string>();
+
+/** The user spoke to the Bud of thread: its reply as its turn ends is for them (replied). */
+export function heardUser(thread: string) {
+	heard.add(thread);
+}
+
+/** thread is gone: nothing it says is for the user any more. */
+export function forgetHeard(thread: string) {
+	heard.delete(thread);
 }
 
 /** Something reached b from outside Swarm. */
@@ -142,6 +159,7 @@ export async function answer(id: string, text: string) {
 	if (!said) throw new BotError("Say the answer.", "missing");
 	// Said as the user's reply; its agent is told which question it answers (answering).
 	answering.set(b.thread, { title: item.title, at: Date.now() });
+	heardUser(b.thread);
 	await call("Tell", { thread: b.thread, text: said });
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }
@@ -161,9 +179,9 @@ export function forgetBud(bud: string) {
 	if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
 }
 
-/** The user wrote to b's thread while it asked them something: its newest open question is answered by what they wrote. */
+/** The user wrote to b's thread while it asked them something: the open question docked over its composer, its oldest, is answered by what they wrote. */
 export function settle(b: Bot, text: string) {
-	const q = openQuestions(b.id)[0];
+	const q = openQuestions(b.id).at(-1);
 	const said = text.trim();
 	if (!q || !said) return;
 	put(inbox.items.map((i) => (i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i)));

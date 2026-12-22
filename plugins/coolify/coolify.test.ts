@@ -261,6 +261,17 @@ test("the agents' MCP requests need the plugin's key, and reach Coolify with its
 	expect(sent.headers["authorization"]).toBe(`Bearer ${TOKEN}`);
 	expect(sent.headers["mcp-session-id"]).toBe("s1");
 	expect(sent.json().method).toBe("initialize");
+
+	// HTTP is optional: without it Coolify runs, and where the agents are
+	// let in it says what they need. Granted, Swarm starts it again with the
+	// route (SWARM-501).
+	await t.revoke("http");
+	const w = await t.window();
+	await w.settings("Coolify");
+	await w.see("The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions");
+	await w.screenshot("coolify-without-http");
+	await t.grant("http");
+	expect((await t.http("POST", "/mcp", { headers: { "content-type": "application/json", authorization: "Bearer k1" }, body })).status).toBe(200);
 });
 
 test("env lists names, never values; env-set adds and changes; env-unset removes", async (t) => {

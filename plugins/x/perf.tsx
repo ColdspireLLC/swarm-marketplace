@@ -42,7 +42,7 @@ function followersChart(days: number, only?: string): Child {
 	const before = accounts.reduce((s, a) => s + (followersAt(a.handle, days) ?? a.followers ?? 0), 0);
 	const counted = new Set(data.days.filter((d) => accounts.some((a) => a.handle.toLowerCase() === d.handle.toLowerCase())).map((d) => d.day)).size;
 	if (counted < 2)
-		return kpis([{ label: "Followers", value: total ? commas(total) : "—", sub: total ? "Counted each day from the first sweep: the chart fills in from tomorrow." : "Read on the first sweep." }], { per: 1, plain: true });
+		return kpis([{ label: "Followers", value: total ? commas(total) : "—", sub: total ? "Counted daily from the first sweep; the chart starts tomorrow." : "Read on the first sweep." }], { per: 1, plain: true });
 	return chart(`followers-${only ?? "all"}`, {
 		title: "Followers",
 		value: commas(total),
@@ -62,9 +62,10 @@ function topPosts(posts: db.Stored[]): Child {
 			objRow({
 				key: p.id,
 				title: p.text.replace(/\s+/g, " "),
-				sub: `@${p.handle} · ${agoText(p.created)}`,
+				// A phone has no room beside the text: the counts go under it.
+				sub: phone.on ? `${compact(p.views)} views · ${p.likes} likes · ${p.replies} replies · ${agoText(p.created)}` : `@${p.handle} · ${agoText(p.created)}`,
 				label: p.text.slice(0, 60),
-				end: [<ui.box key="c" style={{ flexShrink: 0 }}>{counts(p)}</ui.box>, phone.on ? null : openOnX(p.id, p.handle)],
+				end: phone.on ? [] : [<ui.box key="c" style={{ flexShrink: 0 }}>{counts(p)}</ui.box>, openOnX(p.id, p.handle)],
 			}),
 		),
 	);

@@ -6,7 +6,7 @@
 // to reach Stripe and where the last forward went.
 import { agents, call, ui, type Child } from "swarm";
 import * as api from "./stripe";
-import { forwardsOf, fwd, listen, ok, remembered, signingSecret, stop, stripeProjects, type Delivery, type Forward } from "./forward";
+import { forwardsOf, fwd, listen, NEEDS_HTTP, ok, remembered, signingSecret, stop, stripeProjects, type Delivery, type Forward } from "./forward";
 import { connOf, message, PAGE } from "./store";
 import { trigger } from "./triggers";
 import { dot, faint, line } from "./view";
@@ -128,11 +128,12 @@ export function registerContext() {
 			if (!connOf("test")) return null;
 			const fs = forwardsOf(thread);
 			if (fs.length) return <ui.iconButton icon="stop" label="Stop forwarding webhooks" onClick={() => void stop(thread)} />;
-			const r = remembered(projectOf(thread));
+			const r = fwd.routed ? remembered(projectOf(thread)) : undefined;
 			return r ? <ui.iconButton icon="play" label={`Forward webhooks to ${shortUrl(r.url)}`} disabled={busy.has(thread)} onClick={() => void start(thread, r.url)} /> : null;
 		},
 		details: ({ thread }) => {
 			const fs = forwardsOf(thread);
+			if (!fs.length && !fwd.routed) return <ui.text style={{ fontSize: "small", color: "text2", whiteSpace: "normal" }}>{NEEDS_HTTP}</ui.text>;
 			if (!fs.length) {
 				const r = remembered(projectOf(thread));
 				const url = typed.get(thread) ?? r?.url ?? "";
@@ -182,6 +183,7 @@ export function registerContext() {
 		if (fs.length) return `This thread forwards Stripe's test webhooks to ${fs.map((f) => f.url).join(", ")}, signed with ${signingSecret()} (the server's STRIPE_WEBHOOK_SECRET). \`swarm stripe trigger EVENT --wait\` makes one and shows what the server answered; the stripe skill says more.`;
 		const r = remembered(project);
 		if (!r) return null;
+		if (!fwd.routed) return "This project uses Stripe. Forwarding its test webhooks to a dev server needs Stripe's Receive HTTP requests permission, granted in Plugins, Stripe, Permissions.";
 		return `This project uses Stripe. To test its webhooks, forward test events to its dev server with \`swarm stripe listen ${shortUrl(r.url).replace(/^:/, "localhost:")}\` (as last time), signed with ${signingSecret()}; the stripe skill says more.`;
 	});
 }

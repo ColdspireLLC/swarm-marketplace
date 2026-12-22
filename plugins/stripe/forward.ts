@@ -93,7 +93,17 @@ export const fwd = {
 	endpoint: { status: "" as "" | "on" | "off" | "error", err: "", url: "" },
 	/** Forwards being sent to right now, by id. */
 	sending: new Set<string>(),
+	/**
+	 * Whether Stripe takes Stripe's events: it may receive HTTP, which is
+	 * optional, as it started. Off, forwarding is, and says what it needs;
+	 * Swarm starts Stripe again as HTTP is granted or taken back, so it
+	 * holds while Stripe runs.
+	 */
+	routed: true,
 };
+
+/** What forwarding says without HTTP, where it would start. */
+export const NEEDS_HTTP = "Forwarding webhooks needs Stripe's Receive HTTP requests permission: grant it in Plugins, Stripe, Permissions.";
 
 /** The last a forward's deliveries keep. */
 const KEEP = 30;
@@ -235,6 +245,7 @@ async function disable() {
  * says why Stripe's own events won't yet.
  */
 export async function listen(thread: string, project: string, url: string, events: string[] = ["*"]): Promise<{ forward: Forward; warn: string }> {
+	if (!fwd.routed) throw new Error(NEEDS_HTTP);
 	const p = urlProblem(url);
 	if (p) throw new Error(p);
 	testConn();
@@ -339,6 +350,7 @@ async function onWebhook(req: { headers: { [k: string]: string }; body?: string 
 /** Sends an event Stripe has to a thread's forwards (or one url's), signed as a new one is. */
 export async function replay(thread: string, eventId: string, url?: string): Promise<{ forward: Forward; delivery: Delivery }[]> {
 	const targets = forwardsOf(thread).filter((f) => !url || f.url === normalUrl(url));
+	if (!fwd.routed) throw new Error(NEEDS_HTTP);
 	if (!targets.length) throw new Error(url ? `This thread doesn't forward to ${url}.` : "This thread forwards no webhooks: start with swarm stripe listen URL.");
 	const ev = await api.req<api.StripeEvent>(testConn(), "GET", `/v1/events/${encodeURIComponent(eventId)}`);
 	const body = JSON.stringify(ev, null, 2);
@@ -361,8 +373,15 @@ async function sweep() {
 }
 
 export async function startForwarding() {
+	try {
+		http.route("POST", "/webhook", onWebhook, { auth: "none" });
+	} catch (e) {
+		if (!/ may not .*: grant it in Plugins/.test(message(e))) throw e;
+		// The forwards kept wait for HTTP: none is shown as forwarding while nothing can reach it.
+		fwd.routed = false;
+		return;
+	}
 	fwd.list = (storage.get<Forward[]>("forwards") ?? []).filter((f) => f && f.id && f.thread && f.url);
-	http.route("POST", "/webhook", onWebhook, { auth: "none" });
 	on("event", (e) => {
 		if ((e.type === "thread.archived" || e.type === "thread.deleted") && e.thread && forwardsOf(e.thread).length) void stop(e.thread);
 	});

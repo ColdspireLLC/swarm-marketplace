@@ -28,15 +28,17 @@ import {
 	type Spec,
 	type Who,
 } from "./bots";
-import { botIdOf, crew, hook, own, standing, type Member } from "./crew";
+import { botIdOf, crew, hook, own, standing, worksAs, type Member } from "./crew";
 import { driveText } from "./context";
 import { emberAddress, introduce } from "./connectors";
+import { granted, needsHere } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { answer, ask, inbox, openQuestions } from "./inbox";
 import { addWake, DAYS, removeWake, when, wakesOf } from "./schedules";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
+import { lookCode } from "../validation";
 
 const who = (io: CommandIO): Who => (io.user ? { user: true } : { user: false, thread: io.thread });
 
@@ -83,6 +85,8 @@ function json(b: Bot, full: boolean) {
 	const o = own.get(b.id);
 	const base = {
 		...rest,
+		// What it works as now: its thread's, switched there or not.
+		...worksAs(b),
 		webhook: !!hookKey,
 		created: iso(b.created),
 		updated: iso(b.updated),
@@ -94,7 +98,7 @@ function json(b: Bot, full: boolean) {
 	};
 	if (full) return base;
 	const { rules, crewRules, notes, ...short } = base;
-	void rules, void crewRules, void notes;
+	(void rules, void crewRules, void notes);
 	return short;
 }
 
@@ -106,16 +110,17 @@ function memberLine(m: Member): string {
 
 function detail(b: Bot): string {
 	const o = own.get(b.id);
+	const w = worksAs(b);
 	const list = crew.get(b.id) ?? [];
 	const open = list.filter((m) => !m.archived);
 	const lines = [
 		`${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
 		`Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
 		`Doing:    ${STATE_NAMES[stateOf(b)]}`,
-		`Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`,
+		`Agent:    ${[w.provider || "the default agent", w.model, w.effort, w.approval && `approval ${w.approval}`].filter(Boolean).join(", ")}`,
 	];
 	if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-	lines.push(open.length ? `Crew:     ${open.length} open` : "Crew:     none open");
+	lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
 	for (const m of list) lines.push("  " + memberLine(m));
 	const ws = wakesOf(b.id);
 	if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
@@ -153,7 +158,7 @@ function driveCommand(file: DriveFile) {
 				const bytes = await io.readFile(options.file);
 				if (!bytes) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
 				text = new TextDecoder().decode(bytes);
-			} else if (typeof options.append === "string") (text = options.append), (mode = "append");
+			} else if (typeof options.append === "string") ((text = options.append), (mode = "append"));
 			else if (typeof options.set === "string") text = options.set;
 			const nb = text === undefined ? b : await writeDrive(b, file, text, mode, who(io)).catch(fail);
 			if (options.json) return { stdout: JSON.stringify({ bud: nb.id, file: FILE_NAMES[file], text: nb[file] }) + "\n" };
@@ -193,7 +198,7 @@ export function registerCli() {
 					const lines = list.map((b) => {
 						const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 						const o = own.get(b.id);
-						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew open` : "no crew open"}`;
+						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
 					});
 					for (const p of waiting) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
 					return { stdout: lines.join("\n") + "\n" };
@@ -231,7 +236,10 @@ export function registerCli() {
 					"Make a Bud: its thread starts at once, told what it owns. From a thread, it's that thread's project's and may do no more than its agent",
 				options: {
 					name: { type: "string", description: "What it's called, 28 characters at most (the persona's name when left out)" },
-					project: { type: "string", description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)" },
+					project: {
+						type: "string",
+						description: "Its project, by id or name (this thread's, else none: a Bud needs none, and starts its crew where the work is)",
+					},
 					persona: { type: "string", description: "Start from one: swarm buds personas lists them" },
 					owns: {
 						type: "string",
@@ -327,7 +335,9 @@ export function registerCli() {
 						if (!bytes) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
 						text = new TextDecoder().decode(bytes);
 					}
-					const told = await tell(b, text, who(io)).catch(fail);
+					// Swarm's that pass a message on as the thread that ran the command.
+					const relay = (io as { tell?: (thread: string, text: string) => Promise<{ item: number; queued: boolean }> }).tell?.bind(io);
+					const told = await tell(b, text, who(io), undefined, relay).catch(fail);
 					if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
 					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it when its turn ends" : ""}.\n` };
 				},
@@ -420,17 +430,32 @@ export function registerCli() {
 					};
 				},
 			}),
+			look: cliCommand({
+				summary: "Print the appearance code of a Bud, without its settings or history",
+				positionals: [BUD],
+				options: J,
+				run: async ({ positionals, options }, io) => {
+					const b = await which(positionals.bud, io);
+					const p = profileOf(b);
+					if (!p) throw new PluginCliError("This Bud has no profile.");
+					const code = lookCode(p);
+					return { stdout: (options.json ? JSON.stringify({ code }) : code) + "\n" };
+				},
+			}),
 			profile: cliCommand({
-				summary: "Change a Bud's name or role (the user's alone); its look is changed in its studio, on its page",
+				summary: "Change a Bud's name, role or appearance (the user's alone)",
 				positionals: [BUD],
 				options: {
 					name: { type: "string", description: "A new name" },
+					look: { type: "string", description: "An appearance code from Copy look or buds look" },
 					role: { type: "string", description: "What it does, in a few words ('' for none)" },
 					...J,
 				},
 				run: async ({ positionals, options }, io) => {
 					const b = await which(positionals.bud, io);
-					const nb = await setProfile(b, { name: s(options, "name"), role: s(options, "role") }, who(io)).catch(fail);
+					const nb = await setProfile(b, { look: s(options, "look"), name: s(options, "name"), role: s(options, "role") }, who(io)).catch(
+						fail,
+					);
 					return {
 						stdout: options.json ? JSON.stringify(json(nb, false), null, 2) + "\n" : `${nb.name}${nb.role ? `, ${nb.role}` : ""}.\n`,
 					};
@@ -576,6 +601,8 @@ export function registerCli() {
 				run: async ({ positionals, options }, io) => {
 					if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
 					let b = await which(positionals.bud, io);
+					// Off needs nothing; on, or its address, needs the route.
+					if (!options.off && !granted.http) throw new PluginCliError(needsHere("http", "A Bud's webhook"), { code: "missing" });
 					if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
 					else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
 					if (!b.hookKey)
@@ -619,7 +646,10 @@ export function registerCli() {
 				options: J,
 				run: async ({ options }, io) => {
 					if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-					const url = await emberAddress();
+					if (!granted.http) throw new PluginCliError(needsHere("http", "Ember"), { code: "missing" });
+					const url = await emberAddress().catch((e) => {
+						throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
+					});
 					if (!url)
 						throw new PluginCliError(
 							"No address yet: set Ember's webhook and signing secret in Buds' settings, and turn public addresses on in Swarm.",

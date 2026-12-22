@@ -6,8 +6,7 @@ import { ui } from "swarm";
 import { portraitMark } from "../avatar";
 import { inbox, openQuestions } from "../bot/inbox";
 import { wakes } from "../bot/schedules";
-import { NAV, needCount, roster, statusLine, type Mood } from "./parts";
-import { lookStatus } from "./look";
+import { NAV, lookStatus, needCount, roster, statusLine, type Mood } from "./parts";
 import { stateOf } from "../bot/doing";
 
 const SECTION: { [m in Mood]: string } = {

@@ -1,17 +1,16 @@
 import { ui, type Animation, type Style } from "swarm";
 import { buildRig, tempos, type Piece } from "./motion";
+import { withAppearance } from "./validation";
 import { material } from "./material";
 import { accessorySize, book, portrait, type Pose } from "./art";
 import { visualTeam } from "./activity";
 import type { Profile } from "./team";
 import index from "./artwork.txt";
 import presets from "./presets.txt";
-import rules from "./rules.txt";
 
 // Older hosts, including the one with movable shelves (37), only know
 // the vector fallback. Keep the renderer and the editor on the same gate.
 export const enhancedUI = ui.format >= 38;
-const appearance = JSON.parse(rules).appearance;
 // Pre-rendered transparent layers from the Design painter. Key by geometry,
 // not by profile, so changing glasses keeps the texture of the same muzzle.
 const images: Record<string, string> = JSON.parse(index);
@@ -22,7 +21,12 @@ function layerKey(part: string, svg: string) {
 	return (hash >>> 0).toString(36);
 }
 function textured(layer?: string) {
-	return layer === "material" || layer === "bib" || layer?.startsWith("paw") || (!!layer && /^(neck|collar)/.test(layer));
+	return (
+		!!layer &&
+		/^(material|bib|paw|drop|ear|cat|roundEar|neck|collar|pip|ribbon|flame|tuft|wake|wisp|wind|gust|starlight|binary|orbit|toadstool|spines|bandit|ruff|shoe)/.test(
+			layer,
+		)
+	);
 }
 const marks = new Map<string, string>();
 const cache = new Map<string, [string, string, Pose?, string?][]>();
@@ -33,7 +37,7 @@ function picture(p: Profile, mode: number, split: boolean | "motion" | "activity
 	const key = JSON.stringify([geometry, mode, split, part]);
 	let layers = cache.get(key);
 	if (!layers) {
-		layers = portrait({ ...appearance, ...look }, mode, split, part).map(([k, v, pose]) => [
+		layers = portrait(withAppearance({ ...look, name: p.name }), mode, split, part).map(([k, v, pose]) => [
 			k,
 			"data:image/svg+xml;base64," + btoa(v),
 			pose,
@@ -202,9 +206,19 @@ export function avatar(
 	// Keep thread-list badges on lightweight native keyframes. A full
 	// motion graph per working row would exhaust the window's node limit.
 	if (!lightweight && ui.format >= 40 && (studio || (size >= 37 && (motion || mode)))) {
-		return nativeAvatar(p, { width: size, height: size, media }, mode, motion, neighbor, studio);
+		return nativeAvatar(
+			p,
+			{ width: size, height: size, media },
+			mode,
+			motion,
+			neighbor,
+			studio,
+			size < 120 && motion ? ((seed * 379) % 997) / 100 : 0,
+		);
 	}
-	const layers = picture(p, mode, motion && mode ? "activity" : size >= 54 || (motion && size >= 37));
+	// Still, in any state, it's in layers as at rest: its body shaded as
+	// the tile's and its moving face's are, with no clock on any of them.
+	const layers = picture(p, mode, motion && mode ? "activity" : !motion || size >= 37);
 	const pose = layers[0][2];
 	function animation(layer: string): Style {
 		if (!motion) return {};
@@ -257,8 +271,8 @@ export function avatar(
 				? (eyes ? 0.041 : face ? 0.027 : 0) * size * (mode === 2 ? 0.42 : 1)
 				: 0;
 		const asset = enhancedUI && source;
-		const shaded = textured(layer) && size >= 54 && enhancedUI;
-		const expanded = collar && accessorySize(p) > 310;
+		const shaded = textured(layer) && (size >= 54 || !motion) && enhancedUI;
+		const expanded = (collar || layer === "outfit") && accessorySize(p) > 310;
 		const image = (
 			<ui.image
 				alt={layer === "body" || layer === "material" ? p.name : p.name + " " + layer}
@@ -491,17 +505,20 @@ function nativeAvatar(
 	mode: number,
 	playing: boolean,
 	neighbor: number,
-	studio?: { cycle: boolean; trigger: number },
+	studio: { cycle: boolean; trigger: number } | undefined,
+	phase: number,
 ) {
 	const [look] = visualTeam({ revision: 0, profiles: [p] });
 	const { speed, name, sound, ...geometry } = look;
 	const layers = picture(p, 0, "motion");
-	const activities = !!studio || mode > 0 || Number(frame.width) >= 120;
+	// Keep the same springs and prop layers when an activity returns
+	// to idle. The large team list and tiny badges already use keyframes.
+	const activities = playing || !!studio || mode > 0 || Number(frame.width) >= 120;
 	const key = JSON.stringify([geometry, !!studio, neighbor, activities]);
 	let rig = rigs.get(key);
 	if (!rig) {
 		rig = buildRig(
-			{ ...appearance, ...geometry },
+			withAppearance({ ...geometry, name: p.name }),
 			layers[0][2]!.bounds!,
 			layers.map((l) => l[0]),
 			!!studio,
@@ -514,6 +531,7 @@ function nativeAvatar(
 	const tempo = tempos[String(p.temper || "Curious")] || 1;
 	const duration = studio?.cycle || [4, 5, 8, 9].includes(mode) ? 780 : mode === 7 ? 1100 : mode === 2 ? 600 : 420;
 	const inputs = Array.from({ length: 15 }, (_, k) => +(k + 1 === mode));
+	if (!studio) inputs.push(phase);
 	const fill: Style = { position: "absolute", top: 0, left: 0, width: "100%", height: "100%" };
 	const expanded = accessorySize(p) > 310;
 	const byLayer = new Map(layers.map((l) => [l[0], l]));
@@ -537,7 +555,7 @@ function nativeAvatar(
 					)
 				: "");
 		const alt = layer === "material" ? p.name : key === "glass" && mode === 2 ? p.name + " cue" : "";
-		const oversize = expanded && layer && /^(neck|collar)/.test(layer);
+		const oversize = expanded && layer && /^(neck|collar|outfit)/.test(layer);
 		// Only moving images need a transform box. Keep the stationary
 		// layers directly in their parent, including the coat and face.
 		const picture =

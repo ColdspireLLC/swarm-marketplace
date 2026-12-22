@@ -19,8 +19,11 @@ which is where Swarm reads it:
   `"subdir": "plugins/ID"`, `"tagPrefix": "ID/"` and a range.
 - `ci/check.sh`: what CI runs on every merge request. It reads the
   catalog as Swarm does, checks that each entry kept here matches its
-  plugin, and runs each plugin's `swarm plugin check`, `pack` (which holds
-  its `PLUGIN_OVERVIEW.md` to the listing's rules) and `test`.
+  plugin, installs each plugin as users get it (from a clean clone of the
+  commit, through its tag on a release's pipeline), and runs each plugin's
+  `swarm plugin check`, `pack` (which holds its `PLUGIN_OVERVIEW.md` to
+  the listing's rules) and `test`, each plugin on the newest Swarm release
+  its `engines.swarm` takes (main for one made for a Swarm not out yet).
 
 | Plugin | What it does |
 | --- | --- |
@@ -76,9 +79,19 @@ five minutes: a change reaches Swarms within that, as they read it again.
 
 1. Bump `version` in `plugins/ID/plugin.json`. A plugin with packages
    (a `package.json`) runs from its kept bundle, as an install has no
-   `node_modules`: write it with `ci/bundle.sh ID` and commit it. Merge.
+   `node_modules`: write it with `ci/bundle.sh ID` and commit it.
+   Pack (`swarm plugin pack`) from a clean folder, with `git status` empty and no `plugin.schema.json` or `swarm.d.ts` left by `swarm plugin types`; The `plugin.sig` must sign exactly the files git keeps at the release commit; CI checks it while the version isn't tagged yet (between releases, once it is, edits don't need a new sig). Merge.
 2. Tag the merge `ID/vX.Y.Z` (`git tag flux/v1.1.0 && git push origin flux/v1.1.0`).
 3. The tag reaches GitHub with the mirror, and Swarms that installed it
    find the update (`swarm plugin outdated`, or the plugin's page).
 
 A tag is never moved: Swarm refuses a tag that points at a new commit.
+
+The range is what every Swarm is offered; `engines.swarm` in a release's
+`plugin.json` says which Swarms take it, and a Swarm takes the newest
+release in the range it fits. So when a Swarm changes what a plugin
+relies on, the release built for it says `"swarm": ">=0.12.0"`, and the
+range spans both it and the last release for the Swarm before, as
+Buds' `>=0.18.2 <0.20.0` does: 0.11 takes 0.18.2 (`<0.12.0`), 0.12 takes 0.19. Tag
+the new release before that Swarm goes out, or it's offered the old
+one. `ci/check.sh` holds each range to its plugin's version here.

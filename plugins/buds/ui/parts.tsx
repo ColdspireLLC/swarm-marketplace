@@ -2,14 +2,18 @@
 // choices (session), how a Bud stands (needs you, working, resting) read
 // from its thread, its crew and its questions, and the small pieces the
 // pages are drawn from.
-import { call, ui, type Child, type IconName, type Style } from "swarm";
+import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
-import { crew, needsYou, own, standing, type Member } from "../bot/crew";
+import { atWork, crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
 import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
 import { read, type Profile } from "../team";
+
+// Older 0.11 windows accept the same control and ignore the desktop
+// tab style. Their SDK only declares the segmented variant.
+export const tabStyle = (compact: boolean) => (compact ? { grow: 1 } : { kind: "tabs" as const });
 
 export const NAV = "buds";
 export const go = (path: string, title?: string, replace = false) => ui.navTo(NAV, path, { title, replace });
@@ -18,13 +22,15 @@ export const go = (path: string, title?: string, replace = false) => ui.navTo(NA
  * A page's path, the sidebar's row's own, which it highlights: a phone's
  * sidebar is its drawer's.
  */
-export function pathFor(view: string, id: string | undefined, compact: boolean): string {
-	// A Bud's row opens its thread (navItems): its page is under the row, which stays lit.
-	if (view === "bud" && id && !compact) return `bud/${id}/drive`;
+export function pathFor(view: string, id: string | undefined): string {
+	// A Bud's row opens its thread (navItems): its page is under the row,
+	// which stays lit. On a phone too, now its drawer is the sidebar:
+	// bud/ID there is the row's, its thread, and Drive went nowhere.
+	if (view === "bud" && id) return `bud/${id}/drive`;
 	return id ? `${view}/${id}` : view;
 }
 /** Opens a Bud's page. */
-export const goBud = (id: string, name: string, compact: boolean, replace = false) => go(pathFor("bud", id, compact), name, replace);
+export const goBud = (id: string, name: string, replace = false) => go(pathFor("bud", id), name, replace);
 export const sid = (p: Profile) => String(p.id);
 export const options = (profiles: Profile[]) => profiles.map((p) => ({ value: sid(p), label: p.name }));
 
@@ -96,16 +102,18 @@ export function moodOf(b: Bot | undefined): Mood {
 	const o = own.get(b.id);
 	if (o === null) return "gone";
 	if (o && (o.status === "running" || o.status === "starting")) return "working";
-	if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
+	if (watching(b)) return "working";
 	return "resting";
 }
 
-/** The character's pose for a mood: Buds' expressions (customize.tsx's states). */
-export const poseOf = (m: Mood) => (m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0);
 
 export const crewAtWork = (b: Bot) =>
-	(crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+	(crew.get(b.id) ?? []).filter(atWork);
+/** How many of a Bud's crew threads are working, in the one way every count says it: "1 thread working", "2 threads working". */
+export const threadsWorking = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
+/** What a Bud watching (watching) waits on, in words: its crew, or, with none, the tasks its agent awaits. */
+export const watchWords = (b: Bot) => (crewOpen(b).length ? "Watching its crew" : "Waiting on its tasks");
 
 export function age(t: number) {
 	const mins = Math.floor((Date.now() - t) / 60000);
@@ -136,10 +144,12 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	if (o === null) return { text: "Its thread is gone", tone: "red" };
 	const working = crewAtWork(b);
 	if (working.length)
-		return { text: working.length === 1 ? working[0]!.title : `${working.length} crew at work · ${working[0]!.title}`, tone: "accent" };
+		return { text: working.length === 1 ? working[0]!.title : `${threadsWorking(working.length)} · ${working[0]!.title}`, tone: "accent" };
 	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
 	const state = stateOf(b);
 	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
+	// Its crew's reports gathering for it, none of them at work now: it waits for them, not done.
+	if (state === STATE.curious) return { text: watchWords(b), tone: "accent" };
 	if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
 		return {
 			text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
@@ -155,17 +165,82 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 
 export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
-/** The Bud's character in its mood: animated where it's large, a still where it's small. */
-export function Face(props: { p: Profile; size: number; mood?: Mood; still?: boolean; lightweight?: boolean; state?: number }) {
-	const mood = props.mood ?? "resting";
-	// What it's doing, as its character shows it (doing.ts), where it's started; else its mood's.
-	const pose = props.state ?? poseOf(mood);
-	const dim = mood === "resting" || mood === "new";
+/** A Bud's status as a dot's colour, as its thread's header draws it: muted, the theme's faint text. */
+export const TONE_COLOR = { accent: "accent", amber: "amber", red: "red", green: "green", muted: "text3" } as const;
+
+/**
+ * A Bud's character as it is now, wherever it's drawn: in what it's doing
+ * (doing.ts), as its thread's header shows it; asleep with its eyes shut
+ * and its "zz", at work at its laptop, waiting with its "?". A Bud not
+ * started stands awake and faded.
+ *
+ * still draws that state as one picture with no clock (a resting row, a
+ * card, a chip): what it's doing, not how it moves. lightweight keeps a
+ * moving one on plain keyframes, for long lists. ring, the ground it sits
+ * on, puts what it's doing as a dot on its corner, ringed in it, as a
+ * phone's bar has it.
+ */
+export function Face(props: { p: Profile; b?: Bot; size: number; still?: boolean; lightweight?: boolean; ring?: Color }) {
+	const { p, b, size, still } = props;
+	const state = b ? stateOf(b) : STATE.idle;
+	const dot = b && props.ring ? TONE_COLOR[lookStatus(b).tone] : undefined;
+	// The dot as the phone's bar draws it on its 40: a third of the face, ringed.
+	const d = Math.max(7, Math.round(size / 3));
 	return (
-		<ui.box style={{ width: props.size, height: props.size, flexShrink: 0, opacity: dim && props.still ? 0.62 : 1 }}>
-			{avatar(props.p, props.size, props.still ? 0 : pose, !props.still, 0, undefined, false, props.lightweight)}
+		<ui.box style={{ width: size, height: size, flexShrink: 0, position: "relative", opacity: !b && still ? 0.62 : 1 }}>
+			{avatar(p, size, state, !still, 0, undefined, false, props.lightweight || still)}
+			{dot ? (
+				<ui.box
+					style={{
+						position: "absolute",
+						right: -1,
+						bottom: -1,
+						width: d,
+						height: d,
+						borderRadius: "full",
+						backgroundColor: dot,
+						borderWidth: size >= 40 ? 2.5 : 2,
+						borderColor: props.ring,
+					}}
+				/>
+			) : null}
 		</ui.box>
 	);
+}
+
+/** What a Bud's doing, as its thread's header says it, and its dot's tone. */
+export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
+	// In its state's words, as its face shows it (doing.ts).
+	const state = stateOf(b);
+	const open = crewOpen(b).length;
+	const left = crewAtWork(b).length;
+	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+	switch (state) {
+		case STATE.waiting: {
+			const n = needsOf(b);
+			return { text: n.questions.length ? "Needs you · a question" : "Needs you", tone: "amber" };
+		}
+		case STATE.error:
+			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
+		case STATE.done:
+			return { text: "Done" + crewLeft, tone: "green" };
+		case STATE.relieved:
+			return { text: "Done, after a snag" + crewLeft, tone: "green" };
+		case STATE.excited:
+			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
+		case STATE.confused:
+			return { text: "Hit a snag", tone: "amber" };
+		case STATE.surprised:
+			return { text: "Someone wrote to it", tone: "accent" };
+		case STATE.curious:
+			return { text: watchWords(b) + crewLeft, tone: "accent" };
+		case STATE.idle:
+		case STATE.sleeping: {
+			const wake = nextWake(b.id);
+			return { text: STATE_NAMES[state]! + (wake ? " · " + wakeWords(wake).toLowerCase() : ""), tone: "muted" };
+		}
+	}
+	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
 export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" | "red", icon?: IconName): Child {
@@ -194,7 +269,7 @@ export function moodPill(m: Mood, b?: Bot): Child {
 	if (b && m !== "needs" && m !== "gone") {
 		const s = stateOf(b);
 		if (s === STATE.done || s === STATE.relieved || s === STATE.excited) return pill("Done", "green", "check");
-		if (s === STATE.curious) return pill("Watching its crew", "accent");
+		if (s === STATE.curious) return pill(watchWords(b), "accent");
 		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
 		if (s === STATE.error) return pill("Error", "red", "alert");
 		if (s === STATE.waiting) return pill("Needs you", "amber");
@@ -409,8 +484,7 @@ export function choiceRow(o: { label: string; value: string; options: { value: s
 	);
 }
 
-/** A tab's choice with its count: after its label as a segmented choice's detail (UI format 43), or in its label on an older Swarm, which draws no detail. */
+/** A tab's choice with its count, quiet after its label (a segmented choice's detail). */
 export function counted(value: string, label: string, n: number) {
-	if (!n) return { value, label };
-	return ui.format >= 43 ? { value, label, detail: String(n) } : { value, label: `${label} ${n}` };
+	return n ? { value, label, detail: String(n) } : { value, label };
 }

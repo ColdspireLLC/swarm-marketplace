@@ -7,7 +7,7 @@
 // bot/store.ts (and the team's profiles, team.ts, its character); making
 // and changing Buds, bot/bots.ts; what they're told, bot/context.ts;
 // following their threads, bot/crew.ts; the pages, ui/.
-import { hook, http, mentions, on, storage, ui, type Child } from "swarm";
+import { hook, http, mentions, on, settings, storage, ui, type Child } from "swarm";
 import { migrateTeam, read } from "./team";
 import { registerStudio } from "./customize";
 import { BotError, tell } from "./bot/bots";
@@ -15,10 +15,10 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { answering, arrived, forgetBud, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
+import { answering, arrived, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
-import { botOfThread, bots, find, listeners, load, profileOf, syncProfiles, type Bot } from "./bot/store";
-import { portraitMark } from "./avatar";
+import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
+import { portraitPng } from "./portrait";
 import { NAV, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead } from "./ui/team";
@@ -29,6 +29,7 @@ import { memoryPage, schedulesPage } from "./ui/places";
 import { registerThread, syncBadges, syncMenus } from "./ui/thread";
 import { syncCards, syncLooks } from "./ui/look";
 import { doingListeners, followDoing, forgetDoing, turnEnded } from "./bot/doing";
+import { granted, optional } from "./bot/grants";
 
 /** What a webhook may send a Bud in an hour: more is refused, so a sender in a loop can't flood it. */
 export const HOOKS_PER_HOUR = 30;
@@ -96,8 +97,11 @@ const OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "
 function render(args: { [k: string]: string | undefined }): Child {
 	const path = args.path || "team",
 		compact = args.compact === "1";
-	const [raw, id = "", sub] = path.split("/");
-	const view = raw;
+	const [raw, ref = "", sub] = path.split("/");
+	// A Bud named by its mention (@pip's link, b/pip) is the Bud of that name.
+	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
+	// A Bud's link (a mention's, b/ID or b/NAME) is its page.
+	const view = raw === "b" ? "bud" : raw;
 	if (args.slot === "side")
 		return (
 			<ui.iconButton
@@ -133,11 +137,17 @@ function render(args: { [k: string]: string | undefined }): Child {
 	}
 }
 
-/** A Bud's mark for a mention's row: its still, where it's small enough to send. */
-function markOf(b: Bot): string | undefined {
+/** Its face for a mention of it: its portrait 64 pixels square, as Swarm takes one (16 KB at most). */
+async function markOf(b: Bot): Promise<string | undefined> {
 	const p = profileOf(b);
-	const m = p ? portraitMark(p) : "";
-	return m && m.startsWith("data:") && m.length < 8000 ? m : undefined;
+	if (!p) return undefined;
+	// Not drawn in a moment (others' portraits ahead of it), it goes without: the menu mustn't wait on it.
+	const png = await Promise.race([
+		portraitPng(p, 64).catch(() => undefined),
+		new Promise<undefined>((done) => setTimeout(() => done(undefined), 1000)),
+	]);
+	const m = png && "data:image/png;base64," + png.toBase64();
+	return m && m.length < 16000 ? m : undefined;
 }
 
 export function activate() {
@@ -152,13 +162,17 @@ export function activate() {
 		sync();
 	});
 	registerThread();
-	registerConnectors();
+	// Ember's callback and the characters it shows: off without HTTP.
+	optional("http", registerConnectors);
 
 	hook("message", async ({ thread, text, from, plugin, swarm }) => {
 		// The user's own words to a Bud while it asked something, other
 		// than an answer tapped (which says so itself): that answers it.
 		const b = botOfThread(thread);
-		if (b && !from && !plugin && !swarm && !answering.has(thread)) settle(b, text);
+		if (b && !from && !plugin && !swarm) {
+			heardUser(thread);
+			if (!answering.has(thread)) settle(b, text);
+		}
 		const context = await contextFor(thread);
 		return context ? { context } : undefined;
 	});
@@ -171,27 +185,39 @@ export function activate() {
 	});
 
 	// @Name in any thread's message: that thread's agent is told who the Bud is and how to ask it.
-	mentions.provide({
-		id: "bud",
-		label: "Buds",
-		href: `swarm://plugin/${NAV}/b/{id}`,
-		search: (query) => {
-			const q = query.trim().toLowerCase();
-			return [...bots.values()]
-				.filter((b) => !q || b.name.toLowerCase().includes(q))
-				.slice(0, 8)
-				.map((b) => ({ id: b.id, title: b.name, subtitle: b.role || "Bud", mark: markOf(b) }));
-		},
-		resolve: (id, ctx) => {
-			const b = bots.get(id) ?? find(id);
-			return b ? { context: mentionContext(b, ctx.thread) } : null;
-		},
-	});
+	optional("mentions", () =>
+		mentions.provide({
+			id: "bud",
+			label: "Buds",
+			href: `swarm://plugin/${NAV}/b/{id}`,
+			search: (query) => {
+				const q = query.trim().toLowerCase();
+				const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
+				// Its name, as the composer and the message show the item: @pip, not its store's id.
+				return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
+			},
+			// What a mention of it shows, in the composer and the message: its face and name.
+			describe: async (id: string) => {
+				const b = bots.get(id) ?? find(id);
+				return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
+			},
+			resolve: (id, ctx) => {
+				const b = bots.get(id) ?? find(id);
+				return b ? { context: mentionContext(b, ctx.thread) } : null;
+			},
+		} as Parameters<typeof mentions.provide>[0]),
+	);
 
-	http.route("POST", hookPath, webhook, { auth: "none" });
+	// Each Bud's webhook: off without HTTP.
+	optional("http", () => http.route("POST", hookPath, webhook, { auth: "none" }));
+	// Where Ember is set up, it says what it needs that Buds wasn't granted.
+	if (!granted.http) settings.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
 
 	on("event", (e) => {
-		if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
+		if (e.type === "thread.deleted" && e.thread) {
+			forgetThread(e.thread);
+			forgetHeard(e.thread);
+		}
 		// Its context compacted: its drive goes whole with its next message.
 		if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
 		if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();

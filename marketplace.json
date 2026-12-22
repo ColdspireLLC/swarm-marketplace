@@ -160,6 +160,8 @@
         }
       },
       "adds": [
+        "App page",
+        "Composer status",
         "Side panel",
         "Settings page",
         "Agent tools",
@@ -228,6 +230,9 @@
         "Command line"
       ],
       "permissions": {
+        "required": [
+          "storage"
+        ],
         "api": [
           "read",
           "media"
@@ -278,6 +283,7 @@
           "media"
         ],
         "storage": true,
+        "webview": true,
         "process": [
           "*"
         ],
@@ -290,6 +296,13 @@
             "path": "~/.cache/swarm-browser",
             "write": true
           }
+        ],
+        "required": [
+          "process:*",
+          "network:localhost",
+          "storage",
+          "webview",
+          "fs+write:~/.cache/swarm-browser"
         ],
         "machines": true
       },
@@ -336,12 +349,16 @@
           "media"
         ],
         "storage": true,
+        "webview": true,
         "process": [
           "*"
         ],
         "network": [
           "localhost",
-          "googlechromelabs.github.io"
+          "googlechromelabs.github.io",
+          "fonts.googleapis.com",
+          "fonts.gstatic.com",
+          "api.iconify.design"
         ],
         "fs": [
           {
@@ -364,6 +381,7 @@
           "process:*",
           "network:localhost",
           "storage",
+          "webview",
           "fs+write:~/.cache/swarm-design"
         ]
       },
@@ -413,7 +431,13 @@
           "python3"
         ],
         "storage": true,
-        "rpc": true
+        "rpc": true,
+        "required": [
+          "storage",
+          "api:read",
+          "api:threads",
+          "threads"
+        ]
       },
       "category": "Automation"
     },
@@ -448,7 +472,8 @@
       ],
       "permissions": {
         "required": [
-          "network:api.stripe.com"
+          "network:api.stripe.com",
+          "storage"
         ],
         "network": [
           "api.stripe.com",
@@ -483,7 +508,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/buds",
-          "range": "^0.18.0",
+          "range": ">=0.18.2 <0.21.0",
           "tagPrefix": "buds/"
         }
       },
@@ -520,7 +545,8 @@
           "threads"
         ]
       },
-      "category": "Automation"
+      "category": "Automation",
+      "preview": "listings/buds/preview.png"
     },
     {
       "id": "x",
@@ -557,14 +583,14 @@
         "process": [
           "grok"
         ],
+        "network": [
+          "pbs.twimg.com"
+        ],
         "api": [
           "read",
           "threads"
         ],
-        "threads": true,
-        "network": [
-          "pbs.twimg.com"
-        ]
+        "threads": true
       },
       "category": "Business",
       "preview": "plugins/x/preview.png"

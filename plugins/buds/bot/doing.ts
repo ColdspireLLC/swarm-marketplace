@@ -8,7 +8,7 @@
 // over that: surprised, written to by other than the user; confused, a
 // step failed.
 import { on } from "swarm";
-import { crew, mergeListeners, needsYou, own } from "./crew";
+import { crew, mergeListeners, needsYou, own, ownMovedAt, watching } from "./crew";
 import { openQuestions } from "./inbox";
 import { botOfThread, bots, type Bot } from "./store";
 import { STATE, stepState } from "./steps";
@@ -123,13 +123,17 @@ export function stateOf(b: Bot | undefined): number {
 	const now = Date.now();
 	const m = moment.get(b.id);
 	if (m && m.until > now) return m.state;
+	// Told something, its thread's status unmoved since: it listens. A
+	// message starts a turn, and Swarm adds the message before it marks the
+	// turn begun, so an idle status read in between is the one from before.
+	if (was?.state === STATE.listening && (ownMovedAt.get(b.id) ?? 0) <= was.at) return STATE.listening;
 	if (o && (o.status === "running" || o.status === "starting")) {
 		const after = [STATE.done, STATE.idle, STATE.error, STATE.relieved, STATE.excited] as number[];
 		return was && !after.includes(was.state) ? was.state : STATE.thinking;
 	}
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
 	if (list.some(needsYou)) return STATE.waiting;
-	if (list.some((m) => m.status === "running" || m.status === "starting")) return STATE.curious;
+	if (watching(b)) return STATE.curious;
 	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
 		return was.state;
 	if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;

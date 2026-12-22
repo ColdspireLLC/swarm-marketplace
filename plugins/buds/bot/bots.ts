@@ -13,11 +13,13 @@
 // for only reads.
 import { call, threads, type ThreadInfo } from "swarm";
 import { botIdOf, forget, readNow, refreshBot } from "./crew";
+import { heardUser } from "./inbox";
 import { openingPrompt, pending, reconsider } from "./context";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, find, MAX_BOTS, newKey, profileOf, remove, save, type Bot, type DriveFile } from "./store";
 import { profileFor, template } from "./templates";
 import { read, write, type Profile } from "../team";
 import rulesText from "../rules.txt";
+import { parseLook } from "../validation";
 
 export class BotError extends Error {
 	constructor(
@@ -148,13 +150,13 @@ export function checkName(name: string, except?: string): string {
 	return n;
 }
 
-function checkRole(role: string): string {
+export function checkRole(role: string): string {
 	const r = role.trim().replace(/\s+/g, " ");
 	if (r.length > ROLE_MAX) throw new BotError(`A role of ${ROLE_MAX} characters at most.`);
 	return r;
 }
 
-function checkArea(area: string): string {
+export function checkArea(area: string): string {
 	const a = area.trim();
 	if (a.length > AREA_MAX) throw new BotError(`Say what it owns in ${AREA_MAX} characters at most.`);
 	return a;
@@ -322,12 +324,13 @@ export async function promote(thread: string, spec: Spec, who: Who): Promise<Bot
 }
 
 /** Its name and role: the user's. A new name renames its thread. */
-export async function setProfile(b: Bot, p: { name?: string; role?: string }, who: Who): Promise<Bot> {
-	userOnly(who, `change ${b.name}'s name or role`);
+export async function setProfile(b: Bot, p: { name?: string; role?: string; look?: string }, who: Who): Promise<Bot> {
+	userOnly(who, `change ${b.name}'s profile`);
+	const look = p.look === undefined ? {} : parseLook(p.look);
 	const t = read();
 	const name = p.name !== undefined ? checkName(p.name, b.id) : b.name;
 	const role = p.role !== undefined ? checkRole(p.role) : b.role;
-	write({ revision: t.revision, profiles: t.profiles.map((q) => (q.id === b.id ? { ...q, name, role } : q)) });
+	write({ revision: t.revision, profiles: t.profiles.map((q) => (q.id === b.id ? { ...q, ...look, name, role } : q)) });
 	const next = { ...b, name, role, updated: Date.now() };
 	save(next);
 	if (name !== b.name && b.thread) await call("Rename", { thread: b.thread, text: name }).catch(() => {});
@@ -335,9 +338,21 @@ export async function setProfile(b: Bot, p: { name?: string; role?: string }, wh
 }
 
 /** How a Bud sounds and moves, as its Settings set it: its profile's, the user's alone. */
-export type Persona = { temper?: string; tone?: string; instructions?: string; speed?: number; celebrate?: boolean; sound?: boolean; tracking?: boolean };
+export type Persona = {
+	temper?: string;
+	tone?: string;
+	instructions?: string;
+	speed?: number;
+	celebrate?: boolean;
+	sound?: boolean;
+	tracking?: boolean;
+};
 
-const rulesSpec = JSON.parse(rulesText) as { choices: Record<string, string[]>; text: Record<string, number>; numbers: Record<string, number[]> };
+const rulesSpec = JSON.parse(rulesText) as {
+	choices: Record<string, string[]>;
+	text: Record<string, number>;
+	numbers: Record<string, number[]>;
+};
 
 /** Changes how the Bud of profile id sounds and moves, each value checked as the studio checks it. */
 export function setPersona(id: string, patch: Persona, who: Who) {
@@ -419,19 +434,38 @@ export async function release(b: Bot, thread: string, who: Who) {
 	refreshBot(b, 0);
 }
 
+/** What a command passes a thread's message on with, as the thread that ran it (Swarm's io.tell). */
+type Relay = (thread: string, text: string) => Promise<{ item: number; queued: boolean }>;
+
 /** Tells b something: from the user, a plugin's route, or another thread's agent, which it answers. */
-export async function tell(b: Bot, text: string, who: Who, via?: string) {
+export async function tell(b: Bot, text: string, who: Who, via?: string, relay?: Relay) {
 	vouched(who);
 	const body = text.trim();
 	if (!body) throw new BotError("Say what to tell it.", "missing");
 	const own = await threadInfo(b.thread);
 	if (!own) throw new BotError(`${b.name}'s thread is gone: start it again from its page.`, "gone");
 	if (own.archived) await call("Unarchive", { thread: b.thread });
+	if (!who.user && who.thread && who.thread !== b.thread && relay) {
+		// As the asking thread's own message: Swarm holds it to what that
+		// thread may message, and lets the Bud answer it even where the Bud
+		// may do less without asking.
+		return relay(b.thread, body).catch((e: unknown) => {
+			const why = e instanceof Error ? e.message : String(e);
+			if (/may do more without asking/.test(why))
+				throw new BotError(
+					`${b.name} may do more without asking than this thread, so only the user can ask it something. Once ${b.name} messages this thread, you may answer it.`,
+					"forbidden",
+				);
+			throw e;
+		});
+	}
 	if (!who.user && who.thread && who.thread !== b.thread) {
 		const from = await threadInfo(who.thread);
 		const note = `[Buds: thread ${who.thread} ("${from?.title ?? ""}") asks you this, its agent, not the user. Answer it with \`swarm thread tell ${who.thread} "…"\` once you have something; don't send acknowledgements.]\n\n`;
 		return call("Tell", { thread: b.thread, text: note + body });
 	}
+	// The user's own, from a terminal: what it answers is for them.
+	if (who.user && !via) heardUser(b.thread);
 	return call("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]\n\n${body}` : body });
 }
 

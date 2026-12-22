@@ -84,7 +84,9 @@ code reads) to the signing secret once: it's the same for every thread
 and every run. The forward lasts until the thread is archived or you
 run `swarm stripe listen --stop`. Events go to the URL on Swarm's own
 computer, so start the dev server first (`swarm terminal open` keeps it
-where the user sees it).
+where the user sees it). Without Stripe's Receive HTTP requests
+permission, forwarding is off and `listen` says so: ask the user to grant
+it, in Plugins, Stripe, Permissions.
 
 Then make events happen and see what the server answered:
 

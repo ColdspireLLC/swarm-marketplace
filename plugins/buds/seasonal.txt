@@ -128,5 +128,100 @@
       "audioGear": 2,
       "audioColor": "#138967"
     }
+  },
+  {
+    "name": "Spooky",
+    "look": {
+      "shape": 67,
+      "color": "#dcd9ff",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 30,
+      "accent": "#563582",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "movement": "Float",
+      "neck": 18,
+      "neckColor": "#fa8530"
+    }
+  },
+  {
+    "name": "Snow day",
+    "look": {
+      "shape": 60,
+      "color": "#939dbb",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 20,
+      "accent": "#ec4149",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 2,
+      "jacketColor": "#247e71",
+      "charm": 7
+    }
+  },
+  {
+    "name": "Valentine",
+    "look": {
+      "shape": 34,
+      "color": "#ff91b1",
+      "eyes": 5,
+      "frames": 0,
+      "extra": 32,
+      "accent": "#eb3151",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "neck": 35,
+      "neckColor": "#e73960",
+      "charm": 11
+    }
+  },
+  {
+    "name": "Garden",
+    "look": {
+      "shape": 64,
+      "color": "#ffcc36",
+      "eyes": 0,
+      "frames": 0,
+      "extra": 28,
+      "accent": "#ff9cbe",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 3,
+      "jacketColor": "#f59c21",
+      "charm": 2
+    }
+  },
+  {
+    "name": "Detective",
+    "look": {
+      "shape": 58,
+      "color": "#8089a2",
+      "eyes": 0,
+      "frames": 9,
+      "extra": 29,
+      "accent": "#ac6d45",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "jacket": 6,
+      "jacketColor": "#83432a"
+    }
+  },
+  {
+    "name": "Dreamer",
+    "look": {
+      "shape": 41,
+      "color": "#ffcc58",
+      "eyes": 4,
+      "frames": 0,
+      "extra": 15,
+      "accent": "#8180da",
+      "rim": "#211e2b",
+      "ink": "auto",
+      "movement": "Float",
+      "jacket": 4,
+      "jacketColor": "#8071cc"
+    }
   }
 ]

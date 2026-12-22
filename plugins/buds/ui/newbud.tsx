@@ -5,12 +5,13 @@
 // form, with Create at the bottom.
 import { ui, type Child } from "swarm";
 import presets from "../presets.txt";
-import { checkName, make, promote, USER } from "../bot/bots";
+import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
+import { grantHref, granted, type Optional } from "../bot/grants";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
-import { openLookDraft } from "../customize";
+import { allLocked, openLookDraft, shuffleChanges } from "../customize";
 import type { Profile } from "../team";
 import { accentAction, card, go, goBud, line, projectOptions, run, session, type Mood } from "./parts";
 
@@ -152,9 +153,15 @@ function stage(f: Form, compact: boolean): Child {
 				<ui.button
 					kind="secondary"
 					icon="refresh"
+					tooltip={compact ? "Shuffle" : undefined}
+					disabled={allLocked(p)}
 					onClick={() => {
+						if (f.custom) {
+							edit(f, { custom: { ...p, ...shuffleChanges(p) } });
+							return;
+						}
 						let next = Math.floor(Math.random() * LOOKS.length);
-						if (next === f.look) next = (next + 1) % LOOKS.length;
+						if (LOOKS[next]!.shape === p.shape) next = (next + 1) % LOOKS.length;
 						edit(f, { look: next, custom: null });
 					}}
 				>
@@ -238,28 +245,33 @@ function personas(f: Form, compact: boolean): Child {
 	);
 }
 
-function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean): Child {
+function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean, grant?: Optional): Child {
 	return (
 		<ui.row align="center" gap="s3" style={{ ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }}>
 			<ui.column grow={1} style={{ minWidth: 0 }}>
 				<ui.text weight={550}>{title}</ui.text>
-				<ui.text size="small" tone="muted" maxLines={2}>
+				<ui.text size="small" tone="muted" maxLines={3}>
 					{detail}
 				</ui.text>
+				{grant ? <ui.link label="Grant…" size="sm" href={grantHref(grant)} style={{ alignSelf: "flex-start" }} /> : null}
 			</ui.column>
-			<ui.toggle tooltip={title} checked={checked} onChange={onChange} />
+			<ui.toggle tooltip={title} checked={checked} disabled={grant === "http"} onChange={onChange} />
 		</ui.row>
 	);
 }
 
-function nameError(f: Form): string {
-	if (!f.name.trim()) return "";
+/** Why check refuses text, "" while it takes it: what's typed past a limit stays, and says so, rather than being cut. */
+function problem(check: (text: string) => unknown, text: string): string {
 	try {
-		checkName(f.name);
+		check(text);
 		return "";
 	} catch (e) {
 		return e instanceof Error ? e.message : "";
 	}
+}
+
+function nameError(f: Form): string {
+	return f.name.trim() ? problem(checkName, f.name) : "";
 }
 
 function create(f: Form, thread: string, compact: boolean) {
@@ -276,7 +288,7 @@ function create(f: Form, thread: string, compact: boolean) {
 			model: f.model || undefined,
 			effort: f.effort || undefined,
 			approval: f.approval,
-			webhook: f.webhook,
+			webhook: f.webhook && granted.http,
 			outside: f.outside,
 		};
 		const b = thread ? await promote(thread, spec, USER) : await make(spec, USER);
@@ -291,7 +303,7 @@ function create(f: Form, thread: string, compact: boolean) {
 				USER,
 			);
 		draft.key = "";
-		goBud(b.id, b.name, compact, true);
+		goBud(b.id, b.name, true);
 		ui.toast(`${b.name} is starting`);
 	});
 }
@@ -305,8 +317,11 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 	const f = formOf(thread + "|" + (start ?? ""), start || (thread ? "own" : TEMPLATES[0]!.id));
 	const set = (patch: Partial<Form>) => edit(f, patch);
 	const project = f.project;
-	const err = nameError(f);
-	const ready = !!f.name.trim() && !err && !session.pending;
+	// While Create runs, the Bud it's making is there before the page moves to it: not another of that name.
+	const err = session.pending ? "" : nameError(f);
+	const roleErr = problem(checkRole, f.role);
+	const areaErr = problem(checkArea, f.area);
+	const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
 	const field = (label: string, value: string, set: (v: string) => void, placeholder: string, extra?: Child) => (
 		<ui.column gap="s2" style={compact ? { width: "100%" } : { flex: 1, minWidth: 0 }}>
 			<ui.text weight={550}>{label}</ui.text>
@@ -342,11 +357,11 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 				</ui.column>
 			)}
 			{personas(f, compact)}
-			<ui.row gap="s4" wrap={compact} style={compact ? { flexDirection: "column", alignItems: "stretch" } : undefined}>
+			<ui.row gap="s4" wrap={compact} style={compact ? { flexDirection: "column", alignItems: "stretch" } : { alignItems: "flex-start" }}>
 				{field(
 					"Name",
 					f.name,
-					(v) => set({ name: v.slice(0, 28) }),
+					(v) => set({ name: v }),
 					"Juniper",
 					err ? (
 						<ui.text size="small" tone="red">
@@ -354,7 +369,17 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 						</ui.text>
 					) : null,
 				)}
-				{field("Role", f.role, (v) => set({ role: v.slice(0, 36) }), "Onboarding")}
+				{field(
+					"Role",
+					f.role,
+					(v) => set({ role: v }),
+					"Onboarding",
+					roleErr ? (
+						<ui.text size="small" tone="red">
+							{roleErr}
+						</ui.text>
+					) : null,
+				)}
 			</ui.row>
 			{thread ? null : (
 				<ui.column gap="s2">
@@ -374,9 +399,14 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					multiline
 					value={f.area}
 					placeholder="Everything about… Keep it… Tell me when…"
-					onChange={(v) => set({ area: v.slice(0, 2000) })}
+					onChange={(v) => set({ area: v })}
 					style={{ height: compact ? 120 : 76 }}
 				/>
+				{areaErr ? (
+					<ui.text size="small" tone="red">
+						{areaErr}
+					</ui.text>
+				) : null}
 			</ui.column>
 
 			{thread ? null : (
@@ -413,9 +443,23 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 						media: compact ? undefined : [{ maxWidth: 1100, style: { gridTemplateColumns: "1fr 1fr" } }],
 					}}
 				>
-					{way("Mentions", `@${f.name || "name"} in threads, Flux and Ember`, f.outside, (v) => set({ outside: v }), compact)}
+					{way(
+						"Mentions",
+						// In threads it needs mentions granted, which its page says once it's made.
+						granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
+						f.outside,
+						(v) => set({ outside: v }),
+						compact,
+					)}
 					{way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact)}
-					{way("Webhook", "POST to it from this computer", f.webhook, (v) => set({ webhook: v }), compact)}
+					{way(
+						"Webhook",
+						granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
+						f.webhook && granted.http,
+						(v) => set({ webhook: v }),
+						compact,
+						granted.http ? undefined : "http",
+					)}
 				</ui.box>
 			</ui.column>
 		</ui.column>

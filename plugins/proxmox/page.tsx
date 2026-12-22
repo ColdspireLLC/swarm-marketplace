@@ -327,6 +327,11 @@ function phoneHead(view: View, open: string, refreshList: Child): Child {
 	return row(refreshList);
 }
 
+/**
+ * A phone's way to the other views, which a desktop's sidebar lists: a row
+ * each, as a phone's settings are. Only on a Swarm before UI format 46,
+ * whose phone drawer lists the places alone: from 45 it has the sidebar.
+ */
 function browse(): Child {
 	const items = navItems().filter((it) => it.id !== "overview");
 	return (
@@ -416,7 +421,7 @@ function overview(base: string, open: string): Child {
 				{sectionHead("Recent tasks", <ui.link key="all" label="All tasks" onClick={() => go("tasks")} style={{ fontSize: "small" }} />)}
 				{recent.length ? list(recent.map((t) => taskRow(t, openTask.value === t.upid, toggleTask(t)))) : state.tasks === undefined ? rowBones([44, 52, 38], { badge: true, chevron: true }) : <ui.text style={{ color: "text3", padding: 12 }}>No tasks yet.</ui.text>}
 			</ui.box>
-			{phone.on ? browse() : null}
+			{phone.on && ui.format < 46 ? browse() : null}
 		</ui.box>
 	);
 }
@@ -1056,9 +1061,12 @@ function guestPane(g: Guest | undefined, id: string, base: string): Child {
 	if (!g || !c) {
 		return (
 			<ui.box style={{ flexGrow: 1, minHeight: 0 }}>
-				<ui.box dragWindow style={top}>
-					<ui.iconButton icon="x" label="Close" onClick={() => go(base)} />
-				</ui.box>
+				{/* A phone's bar has Back, which closes it. */}
+				{phone.on ? null : (
+					<ui.box dragWindow style={top}>
+						<ui.iconButton icon="x" label="Close" onClick={() => go(base)} />
+					</ui.box>
+				)}
 				{state.list ? empty("cube", "Not in the cluster", `Proxmox has no guest ${id}, or this token can't see it.`) : guestBones()}
 			</ui.box>
 		);

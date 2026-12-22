@@ -2,7 +2,6 @@
 // each Bud as itself (its character in its mood, what it owns, what it's
 // doing and its crew at work). A phone stacks it: the questions a row to
 // swipe, the Buds a list.
-import { stateOf } from "../bot/doing";
 import { ui, type Child } from "swarm";
 import {
 	standingMark,
@@ -23,6 +22,7 @@ import {
 	age,
 	card,
 	crewAtWork,
+	threadsWorking,
 	wakeWords,
 	type Mood,
 } from "./parts";
@@ -35,7 +35,8 @@ import { avatar } from "../avatar";
 import type { Profile } from "../team";
 
 // A free answer being typed, by question: each window's own.
-const typed = ui.store({ answers: {} as Record<string, string> }, { window: true, shallow: true });
+// What's typed to answer a question here, and the questions whose own answer's field is open (Other…), this window's.
+const typed = ui.store({ answers: {} as Record<string, string>, own: {} as Record<string, boolean> }, { window: true, shallow: true });
 
 function greeting(): string {
 	const h = new Date().getHours();
@@ -52,24 +53,43 @@ function summaryLine(list: ReturnType<typeof roster>): string {
 	const parts = [];
 	if (working) parts.push(`${count(working)} ${working === 1 ? "is" : "are"} on it`);
 	if (resting) parts.push(`${count(resting).toLowerCase()} ${resting === 1 ? "is" : "are"} resting`);
-	if (crew) parts.push(`${crew} crew ${crew === 1 ? "thread" : "threads"} at work`);
+	if (crew) parts.push(threadsWorking(crew));
 	return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 
-/** A question a Bud asked, answered here: its answers as buttons, or a line to type. */
+/** A question a Bud asked, answered here: its answers as buttons, and Other… for the user's own; or a line to type. */
 export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number, full = false): Child {
 	const free = !q.options?.length;
+	const own = free || !!typed.own[q.id];
 	const draft = typed.answers[q.id] ?? "";
 	const send = (text: string) =>
 		run(async () => {
 			await answer(q.id, text);
-			delete typed.answers[q.id];
+			const { [q.id]: _a, ...answers } = typed.answers;
+			const { [q.id]: _o, ...opened } = typed.own;
+			typed.answers = answers;
+			typed.own = opened;
 			ui.toast(`Told ${b.name}`);
 		});
+	const field = (
+		<ui.row gap="s2" align="center">
+			<ui.field
+				value={draft}
+				placeholder={free ? `Answer ${b.name}` : "Your own answer"}
+				autoFocus={!free}
+				onChange={(v) => {
+					typed.answers = { ...typed.answers, [q.id]: v };
+				}}
+				onSubmit={(v) => (v.trim() ? send(v) : undefined)}
+				style={{ flex: 1, height: compact ? 44 : 36 }}
+			/>
+			<ui.iconButton icon="up" label="Send" disabled={!draft.trim()} onClick={() => send(draft)} />
+		</ui.row>
+	);
 	return (
 		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
 			<ui.row align="center" gap="s3">
-				<Face p={p} size={compact ? 36 : 40} mood="needs" still />
+				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
 				<ui.text tone="muted" size="small" style={line}>
 					{[b.role, age(q.at)].filter(Boolean).join(" · ")}
@@ -83,20 +103,7 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 					{q.detail}
 				</ui.text>
 			) : null}
-			{free ? (
-				<ui.row gap="s2" align="center">
-					<ui.field
-						value={draft}
-						placeholder={`Answer ${b.name}`}
-						onChange={(v) => {
-							typed.answers = { ...typed.answers, [q.id]: v };
-						}}
-						onSubmit={(v) => (v.trim() ? send(v) : undefined)}
-						style={{ flex: 1, height: compact ? 44 : 36 }}
-					/>
-					<ui.iconButton icon="up" label="Send" disabled={!draft.trim()} onClick={() => send(draft)} />
-				</ui.row>
-			) : (
+			{free ? null : (
 				<ui.box style={compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
 					{q.options!.map((o, i) =>
 						i === 0 ? (
@@ -107,8 +114,20 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 							</ui.button>
 						),
 					)}
+					{/* The user's own answer, in a field it opens below. */}
+					{own ? null : (
+						<ui.button
+							key="own"
+							kind="ghost"
+							onClick={() => (typed.own = { ...typed.own, [q.id]: true })}
+							style={compact ? { width: "100%" } : undefined}
+						>
+							Other…
+						</ui.button>
+					)}
 				</ui.box>
 			)}
+			{own ? field : null}
 			<ui.row gap="s1" align="center">
 				<ui.button kind="ghost" size="sm" icon="message" onClick={() => openBud(b)}>
 					Reply in its thread
@@ -127,7 +146,7 @@ export function waitingCard(m: Member, b: Bot, p: Profile, compact: boolean, wid
 	return (
 		<ui.column key={m.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
 			<ui.row align="center" gap="s3">
-				<Face p={p} size={compact ? 36 : 40} mood="needs" still />
+				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
 				<ui.text tone="muted" size="small" style={line}>
 					{own ? "its thread" : "its crew"}
@@ -225,7 +244,7 @@ function budCard(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolea
 			}}
 		>
 			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} size={52} mood={mood} lightweight={lightweight} state={b ? stateOf(b) : undefined} />
+				<Face p={p} b={b} size={52} lightweight={lightweight} />
 				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
 						{p.name}
@@ -260,7 +279,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 		<ui.pressable
 			key={String(p.id)}
 			label={`${p.name}: ${s.text}`}
-			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name, true))}
+			onClick={() => (b?.thread ? openBud(b) : goBud(String(p.id), p.name))}
 			style={{
 				flexDirection: "row",
 				alignItems: "center",
@@ -271,16 +290,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 				active: { backgroundColor: "hover" },
 			}}
 		>
-			<ui.box style={{ position: "relative" }}>
-				<Face
-					p={p}
-					size={48}
-					mood={mood}
-					lightweight={lightweight}
-					state={b ? stateOf(b) : undefined}
-					still={mood === "resting" || mood === "new"}
-				/>
-			</ui.box>
+			<Face p={p} b={b} size={48} lightweight={lightweight} still={mood === "resting" || mood === "new"} ring="bg" />
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">
 					<ui.text weight={600} style={{ fontSize: 17 }}>

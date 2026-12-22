@@ -62,25 +62,49 @@ test("setup, a sweep, a reply posted and found again", async (t) => {
 	expect(d.posted).toEqual(["1003"]);
 	expect(d.replyTo).toBe("2001");
 
-	// On a phone: the same page, Home first.
+	// On a phone: the same page, Home first. Where the drawer has the
+	// page's sidebar beside the places (UI format 46), the views are its,
+	// and the bar's end has Sweep now and New draft; on an older Swarm, a
+	// More menu there lists them.
+	const drawer = (t.uiFormat ?? 0) >= 46;
+	const go = async (view: string) => {
+		await w.click(drawer ? "Menu" : "More");
+		await w.click(view);
+	};
 	await w.resize(402, 874);
-	// Back through the pages opened, to the threads and their Menu.
+	// Back through the pages opened: to X's own place, or the threads.
 	for (let i = 0; i < 6 && !(await w.has("Menu")); i++) await w.click("Back");
-	await w.click("Menu");
-	await w.click("Threads");
-	await w.click("Menu");
-	await w.click("X");
-	await w.click("More");
-	await w.click("Home");
+	if (!drawer) {
+		await w.click("Menu");
+		await w.click("Threads");
+		await w.click("Menu");
+		await w.click("X");
+	}
+	await go("Home");
 	await w.see("This week");
-	await w.see("More");
+	if (drawer) {
+		// The drawer went in as Home was chosen; nothing in the bar lists the views again.
+		await w.gone("Opportunities");
+		await w.see("Sweep now: read X through Grok");
+		await w.see("New draft");
+		expect(await w.has("More")).toBe(false);
+	} else await w.see("More");
 	await w.screenshot("x-phone-home", { delay: 300 });
+	// Each view, at a phone's width.
+	const views: [string, string][] = [["Opportunities", "Watch something"], ["Calendar", "Nothing planned"], ["Performance", "Top posts"], ["Crew", "Hand X work to an agent"], ["Playbook", "Who you're for"]];
+	for (const [view, shows] of views) {
+		await go(view);
+		await w.see(shows);
+		await w.screenshot(`x-phone-${view.toLowerCase()}`, { delay: 300 });
+	}
 	await w.dark(true);
-	await w.click("More");
-	await w.click("Drafts");
+	await go("Drafts");
 	await w.see("No drafts yet");
 	await w.click("Posted");
 	await w.see("Reply to @mayabuilds");
+	await w.click("Reply to @mayabuilds");
+	await w.see("Replying to");
+	await w.screenshot("x-phone-draft-dark", { delay: 300 });
 	await w.screenshot("x-drafts-dark");
 });
 
@@ -116,4 +140,30 @@ test("agents leave drafts with swarm x; a Playbook change asks the user", async 
 	await w.click("Allow");
 	expect((await asked).code).toBe(0);
 	expect((await t.run("playbook")).stdout).toContain("Show the thing: A clip beats a paragraph");
+});
+
+// A draft an agent shows in its reply, as the card its ::x line draws:
+// what it replies to, its account and text, and Post, stacked, on a phone
+// as on a desktop.
+test("a draft's card in a thread, on a phone and a desktop", async (t) => {
+	await grok(t);
+	await t.run("accounts", "add", "swarmdotdev");
+	expect((await t.run("sweep")).code).toBe(0);
+	const made = await t.run("draft", "thanks, appreciate you taking a look", "--reply-to", "2001");
+	const card = made.stdout.split("\n").find((l) => l.startsWith("::x{"))!;
+	const th = await t.thread(`say I drafted a reply for you to post:\n\n${card}`);
+	await th.idle();
+	const w = await t.window();
+	await w.resize(402, 874);
+	await w.show(th);
+	await w.see("thanks, appreciate you taking a look");
+	await w.see("Replying to @mayabuilds: what are people using to run 5+ coding agents at once? tmux is not it");
+	await w.see("Post");
+	await w.screenshot("x-card-phone", { delay: 300 });
+	await w.dark(true);
+	await w.screenshot("x-card-phone-dark", { delay: 300 });
+	await w.dark(false);
+	await w.resize(1280, 820);
+	await w.see("Edit");
+	await w.screenshot("x-card-desktop", { delay: 300 });
 });

@@ -12,12 +12,20 @@ export interface Member {
 	status: string;
 	/** What it waits for the user to do: "permission", "question" or "plan"; "" for nothing. */
 	waiting: string;
+	/** Its turn ended, but it waits on what it started (tasks it awaits, threads that report to it): still at work (SWARM-506). */
+	waits?: boolean;
+	/** Its agent, model and approval as its thread has them now: switched in its composer since it started, they're these. */
+	provider?: string;
+	model?: string;
+	approval?: string;
 	error?: string;
 	archived: boolean;
 	branch?: string;
 	request?: string;
 	requestState?: string;
 	updated: string;
+	/** When it was made: which of its Bud's answers started it (ui/look.tsx). */
+	created: string;
 }
 
 /** Each bot's crew, by its id: open ones first, newest first, and its last few archived. */
@@ -46,17 +54,30 @@ const KEEP_ARCHIVED = 8;
 /** Which bot each thread we follow is of: its own thread, or one of its crew. */
 const known = new Map<string, string>();
 
+/** When each bot's own thread's status last changed as heard here, by the bot's id. */
+export const ownMovedAt = new Map<string, number>();
+
+/** What Swarm told live last, by thread, numbered as it came (heard): a read begun before it doesn't undo it. */
+const told = new Map<string, number>();
+let tells = 0;
+
 const slim = (t: ThreadInfo): Member => ({
 	id: t.id,
 	title: t.title || "Untitled",
 	status: t.status,
 	waiting: t.waiting ?? "",
+	// Swarm 0.12's (SWARM-506), which older types don't name yet.
+	waits: (t as ThreadInfo & { waits?: boolean }).waits || undefined,
+	provider: t.provider || undefined,
+	model: t.model || undefined,
+	approval: t.approval || undefined,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
 	request: t.request || undefined,
 	requestState: t.requestState || undefined,
 	updated: t.updated,
+	created: t.created,
 });
 
 const same = (a: Member[] | undefined, b: Member[]) =>
@@ -68,6 +89,7 @@ const same = (a: Member[] | undefined, b: Member[]) =>
  * from one listing of the threads, the hidden ones with them.
  */
 async function read() {
+	const since = tells;
 	let list: ThreadInfo[];
 	try {
 		list = await call("Threads", {});
@@ -76,6 +98,9 @@ async function read() {
 		return;
 	}
 	const byId = new Map(list.map((t) => [t.id, t]));
+	// What live told while the listing was on its way is newer than it.
+	const newer = (m: Member, was: Member | null | undefined): Member =>
+		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waits: was.waits, waiting: was.waiting } : m;
 	const kids = new Map<string, ThreadInfo[]>();
 	for (const t of list)
 		if (t.parent) {
@@ -91,8 +116,11 @@ async function read() {
 			if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
 			else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)!) hook.missing = true;
 		}
-		const m = mine ? slim(mine) : null;
-		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) (moved = true), own.set(b.id, m);
+		const m = mine ? newer(slim(mine), own.get(b.id)) : null;
+		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
+			if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
+			(moved = true), own.set(b.id, m);
+		}
 		known.set(b.thread, b.id);
 		const members = kids.get(b.thread) ?? [];
 		const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
@@ -100,14 +128,16 @@ async function read() {
 			.filter((t) => t.archived)
 			.sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated))
 			.slice(0, KEEP_ARCHIVED);
-		const next = [...open, ...done].map(slim);
+		const had = crew.get(b.id);
+		const next = [...open, ...done].map((t) => newer(slim(t), had?.find((h) => h.id === t.id)));
 		for (const m of next) known.set(m.id, b.id);
 		// A request of its crew's merged since it was last read.
-		const had = crew.get(b.id);
 		if (had && next.some((m) => m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")))
 			mergeListeners.forEach((f) => f(b.id));
 		if (!same(crew.get(b.id), next)) (moved = true), crew.set(b.id, next);
 	}
+	// What live told before the listing began is in it now.
+	for (const [t, n] of told) if (n <= since) told.delete(t);
 	if (moved) crewListeners.forEach((f) => f());
 }
 
@@ -150,12 +180,48 @@ export function touched(thread: string | undefined) {
 export function forget(b: Bot) {
 	crew.delete(b.id);
 	own.delete(b.id);
+	ownMovedAt.delete(b.id);
 	for (const [t, id] of known) if (id === b.id) known.delete(t);
+}
+
+/**
+ * A thread of a bot's as Swarm tells it live: its status and whether it
+ * waits on what it started, kept at once. The read that follows a moment
+ * later has the rest; without this, a turn's first steps (heard as they
+ * come) would land while its thread still read as at rest, and its
+ * character show idle or done for a moment as the turn began.
+ */
+function heard(thread: string, live: { status: string; waits?: boolean }) {
+	const id = known.get(thread);
+	if (!id) return;
+	told.set(thread, ++tells);
+	const fresh = (m: Member): Member | undefined => {
+		const waits = live.waits || undefined;
+		const waiting = live.status === "waiting" ? m.waiting : "";
+		if (m.status === live.status && m.waits === waits && m.waiting === waiting) return undefined;
+		return { ...m, status: live.status, waits, waiting };
+	};
+	const mine = own.get(id);
+	if (mine?.id === thread) {
+		const m = fresh(mine);
+		if (m && m.status !== mine.status) ownMovedAt.set(id, Date.now());
+		if (m) own.set(id, m), crewListeners.forEach((f) => f());
+		return;
+	}
+	const list = crew.get(id);
+	const i = list?.findIndex((m) => m.id === thread) ?? -1;
+	const m = i >= 0 ? fresh(list![i]) : undefined;
+	if (!m) return;
+	crew.set(id, list!.map((x, j) => (j === i ? m : x)));
+	crewListeners.forEach((f) => f());
 }
 
 /** Follows the threads as they change: theirs as they go, and new ones whose parent is a bot's thread. */
 export function follow() {
-	on("live", ({ thread }) => touched(thread));
+	on("live", ({ thread, live }) => {
+		heard(thread, live);
+		touched(thread);
+	});
 	on("attention", ({ thread }) => touched(thread));
 	on("event", (e) => {
 		if (!e.thread) return;
@@ -183,6 +249,10 @@ export function follow() {
 			case "thread.request":
 			case "thread.requestRead":
 			case "thread.branch":
+			// What it works as, switched in its thread (worksAs).
+			case "thread.ran":
+			case "thread.model":
+			case "thread.approval":
 				touched(e.thread);
 		}
 	});
@@ -197,10 +267,32 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 			tone: "amber",
 		};
 	if (m.status === "error") return { label: "Failed", tone: "red" };
-	if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+	if (atWork(m)) return { label: "Working", tone: "accent" };
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
 	if (m.request) return { label: "Request open", tone: "green" };
 	return { label: "Idle", tone: "muted" };
+}
+
+/** Whether a member is at work: its turn under way, or waiting on what it started past its turn (SWARM-506). */
+export const atWork = (m: Member) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
+
+/**
+ * Whether a bot watches its crew: one of them at work, or its own thread
+ * waiting on what it started, as its crew's reports gather for it between
+ * the last of them done and it woken (SWARM-507). Not done until it ends.
+ */
+export const watching = (b: Bot) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
+
+/**
+ * What a bot works as: its thread's agent, model and approval as they are
+ * now, switched in its thread or not; what it was made with only until its
+ * thread is read. Its effort, which a thread doesn't tell, is what it was
+ * made with, while its agent is the one it was made with.
+ */
+export function worksAs(b: Bot): { provider?: string; model?: string; effort?: string; approval?: string } {
+	const o = own.get(b.id);
+	if (!o) return { provider: b.provider, model: b.model, effort: b.effort, approval: b.approval };
+	return { provider: o.provider, model: o.model, effort: o.provider === b.provider ? b.effort : undefined, approval: o.approval };
 }
 
 /** Whether a member needs the user: it waits on them, or failed. */
