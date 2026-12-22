@@ -31,6 +31,7 @@ import {
 import { botIdOf, crew, hook, own, standing, type Member } from "./crew";
 import { driveText } from "./context";
 import { emberAddress, introduce } from "./connectors";
+import { granted, needs } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
 import { answer, ask, inbox, openQuestions } from "./inbox";
@@ -115,7 +116,7 @@ function detail(b: Bot): string {
 		`Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`,
 	];
 	if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-	lines.push(open.length ? `Crew:     ${open.length} open` : "Crew:     none open");
+	lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
 	for (const m of list) lines.push("  " + memberLine(m));
 	const ws = wakesOf(b.id);
 	if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
@@ -193,7 +194,7 @@ export function registerCli() {
 					const lines = list.map((b) => {
 						const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 						const o = own.get(b.id);
-						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew open` : "no crew open"}`;
+						return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
 					});
 					for (const p of waiting) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
 					return { stdout: lines.join("\n") + "\n" };
@@ -578,6 +579,8 @@ export function registerCli() {
 				run: async ({ positionals, options }, io) => {
 					if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
 					let b = await which(positionals.bud, io);
+					// Off needs nothing; on, or its address, needs the route.
+					if (!options.off && !granted.http) throw new PluginCliError(needs("http", "A Bud's webhook"), { code: "missing" });
 					if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
 					else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
 					if (!b.hookKey)
@@ -621,7 +624,10 @@ export function registerCli() {
 				options: J,
 				run: async ({ options }, io) => {
 					if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-					const url = await emberAddress();
+					if (!granted.http) throw new PluginCliError(needs("http", "Ember"), { code: "missing" });
+					const url = await emberAddress().catch((e) => {
+						throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
+					});
 					if (!url)
 						throw new PluginCliError(
 							"No address yet: set Ember's webhook and signing secret in Buds' settings, and turn public addresses on in Swarm.",

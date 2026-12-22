@@ -10,9 +10,10 @@ import { startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
-import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud } from "./parts";
+import { standingMark, age, crewAtWork, Face, goBud, line, moodOf, NAV, needCount, needsOf, openBud, threadsWorking } from "./parts";
 import { lookAbout } from "./look";
 import { clip } from "../bot/text";
+import { granted } from "../bot/grants";
 
 /** The Bud whose crew a thread is on, as we follow it. */
 function bossOf(thread: string): Bot | undefined {
@@ -166,13 +167,15 @@ function budPanel(b: Bot, compact: boolean): Child {
 	);
 	const ways = (
 		<ui.column style={{ gap: 2 }}>
-			{way("at", `@${b.name.toLowerCase()} ${b.outside ? "in Flux and Ember" : "in threads"}`)}
+			{b.outside
+				? way("at", `@${b.name.toLowerCase()} in Flux and Ember`)
+				: way("at", `@${b.name.toLowerCase()} in threads`, granted.mentions ? undefined : "Needs mentions")}
 			{ws.map((w) => way("calendar", when(w), clip(w.task, 24), w.id))}
-			{b.hookKey && !compact ? way("webhook", "Webhook", "On") : null}
+			{b.hookKey && !compact ? way("webhook", "Webhook", granted.http ? "On" : "Needs HTTP") : null}
 		</ui.column>
 	);
 	if (compact) {
-		const counts = [list.length ? `${done} of ${list.length} done` : "No crew at work", working ? `${working} at work` : ""]
+		const counts = [list.length ? `${done} of ${list.length} done` : "No crew at work", working ? threadsWorking(working) : ""]
 			.filter(Boolean)
 			.join(" · ");
 		return (

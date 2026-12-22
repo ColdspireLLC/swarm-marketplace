@@ -1,5 +1,5 @@
 // main.tsx
-import { hook as hook2, http as http3, mentions, on as on3, storage as storage7, ui as ui18 } from "swarm";
+import { hook as hook2, http as http3, mentions, on as on3, settings as settings2, storage as storage7, ui as ui18 } from "swarm";
 
 // collaboration.ts
 import { call, storage } from "swarm";
@@ -4188,6 +4188,7 @@ function moodOf(b) {
 }
 var poseOf = (m) => m === "needs" ? 6 : m === "working" ? 5 : m === "gone" ? 10 : m === "resting" ? 7 : 0;
 var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
 function age(t) {
   const mins = Math.floor((Date.now() - t) / 6e4);
@@ -4214,7 +4215,7 @@ function statusLine(b, p, asked = true) {
   if (o === null) return { text: "Its thread is gone", tone: "red" };
   const working = crewAtWork(b);
   if (working.length)
-    return { text: working.length === 1 ? working[0].title : `${working.length} crew at work · ${working[0].title}`, tone: "accent" };
+    return { text: working.length === 1 ? working[0].title : `${threadsWorking(working.length)} · ${working[0].title}`, tone: "accent" };
   const state = stateOf(b);
   if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state], tone: "accent" };
   if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
@@ -5241,6 +5242,25 @@ function portraitPng(p, size = 256) {
   });
 }
 
+// bot/grants.ts
+var granted = { http: true, mentions: true };
+var GRANT_NAMES = {
+  http: "Receive HTTP requests",
+  mentions: "Suggest mentions"
+};
+var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
+var refusal = (e) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);
+function optional(k, register) {
+  try {
+    register();
+  } catch (e) {
+    if (!refusal(e)) throw e;
+    if (!granted[k]) return;
+    granted[k] = false;
+    console.log(`Buds runs without ${GRANT_NAMES[k]}: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
 // bot/connectors.ts
 var EMBER_PATH = "/ember";
 var AVATAR_PATH = "/avatar";
@@ -5485,7 +5505,10 @@ function answered(thread, reason, text2) {
     );
 }
 async function emberAddress() {
-  return configured("ember") ? http.publicUrl(EMBER_PATH).catch(() => null) : null;
+  return configured("ember") ? http.publicUrl(EMBER_PATH).catch((e) => {
+    if (refusal(e)) throw e;
+    return null;
+  }) : null;
 }
 function registerConnectors() {
   http.route("POST", EMBER_PATH, ember, { auth: "none" });
@@ -5557,7 +5580,7 @@ function detail(b) {
     `Agent:    ${[b.provider || "the default agent", b.model, b.effort, b.approval && `approval ${b.approval}`].filter(Boolean).join(", ")}`
   ];
   if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-  lines.push(open.length ? `Crew:     ${open.length} open` : "Crew:     none open");
+  lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
   for (const m of list2) lines.push("  " + memberLine(m));
   const ws = wakesOf(b.id);
   if (ws.length) lines.push("Schedule:", ...ws.map((w) => `  ${w.id}  ${when(w)}${w.paused ? " (paused)" : ""}: ${w.task.split("\n")[0]}`));
@@ -5631,7 +5654,7 @@ function registerCli() {
           const lines = list2.map((b) => {
             const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
             const o = own.get(b.id);
-            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew open` : "no crew open"}`;
+            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
           });
           for (const p of waiting2) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
           return { stdout: lines.join("\n") + "\n" };
@@ -6000,6 +6023,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         run: async ({ positionals, options }, io) => {
           if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
           let b = await which(positionals.bud, io);
+          if (!options.off && !granted.http) throw new PluginCliError(needs("http", "A Bud's webhook"), { code: "missing" });
           if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
           else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
           if (!b.hookKey)
@@ -6043,7 +6067,10 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         options: J,
         run: async ({ options }, io) => {
           if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-          const url = await emberAddress();
+          if (!granted.http) throw new PluginCliError(needs("http", "Ember"), { code: "missing" });
+          const url = await emberAddress().catch((e) => {
+            throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
+          });
           if (!url)
             throw new PluginCliError(
               "No address yet: set Ember's webhook and signing secret in Buds' settings, and turn public addresses on in Swarm.",
@@ -6345,7 +6372,7 @@ function summaryLine(list2) {
   const parts = [];
   if (working) parts.push(`${count(working)} ${working === 1 ? "is" : "are"} on it`);
   if (resting) parts.push(`${count(resting).toLowerCase()} ${resting === 1 ? "is" : "are"} resting`);
-  if (crew2) parts.push(`${crew2} crew ${crew2 === 1 ? "thread" : "threads"} at work`);
+  if (crew2) parts.push(threadsWorking(crew2));
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 function questionCard2(q, b, p, compact, width, full = false) {
@@ -6632,8 +6659,8 @@ function team(compact) {
   if (!list2.length) return page(welcome(compact), compact, 820);
   const lightweight = list2.length > 8;
   const many = needsCount() > 1;
-  const needs = needsCards(compact, compact && many ? 300 : void 0);
-  const title = needs.length ? `${greeting()} ${needs.length === 1 ? "One thing needs you." : `${count(needs.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
+  const needs2 = needsCards(compact, compact && many ? 300 : void 0);
+  const title = needs2.length ? `${greeting()} ${needs2.length === 1 ? "One thing needs you." : `${count(needs2.length)} things need you.`}` : `${greeting()} Nothing needs you.`;
   return page(
     /* @__PURE__ */ jsxs5(Fragment2, { children: [
       compact ? places() : null,
@@ -6641,9 +6668,9 @@ function team(compact) {
         /* @__PURE__ */ jsx5(ui12.text, { weight: 600, style: { fontSize: 26, letterSpacing: "-.02em" }, children: title }),
         /* @__PURE__ */ jsx5(ui12.text, { tone: "muted", children: summaryLine(list2) })
       ] }),
-      needs.length ? /* @__PURE__ */ jsxs5(ui12.column, { gap: "s3", children: [
-        sectionHead("Needs you", needs.length),
-        compact && many ? /* @__PURE__ */ jsx5(ui12.row, { gap: "s3", style: { overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }, children: needs }) : /* @__PURE__ */ jsx5(
+      needs2.length ? /* @__PURE__ */ jsxs5(ui12.column, { gap: "s3", children: [
+        sectionHead("Needs you", needs2.length),
+        compact && many ? /* @__PURE__ */ jsx5(ui12.row, { gap: "s3", style: { overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }, children: needs2 }) : /* @__PURE__ */ jsx5(
           ui12.box,
           {
             style: {
@@ -6652,7 +6679,7 @@ function team(compact) {
               gap: 12,
               media: [{ maxWidth: 760, style: { gridTemplateColumns: "1fr" } }]
             },
-            children: needs
+            children: needs2
           }
         )
       ] }) : null,
@@ -7000,12 +7027,13 @@ function stat(n, label) {
     /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: label })
   ] });
 }
-function wayRow(icon, title, detail3, toggle, onClick) {
-  return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { minHeight: 44, borderBottom: "1px solid divider" }, children: [
+function wayRow(icon, title, detail3, toggle, onClick, note2) {
+  return /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s3", style: { minHeight: 44, padding: note2 ? "8 0" : void 0, borderBottom: "1px solid divider" }, children: [
     /* @__PURE__ */ jsx7(ui14.icon, { icon, tone: "muted" }),
     /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { style: line, children: title }),
-      detail3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null
+      detail3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null,
+      note2 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: note2 }) : null
     ] }),
     toggle ? /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked: toggle.checked, disabled: toggle.disabled, onChange: toggle.onChange }) : onClick ? /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "chevron-right", label: title, onClick }) : null
   ] });
@@ -7015,11 +7043,19 @@ function waysIn(b) {
   const fluxOn = flux.state === "on";
   const emberOn = configured("ember");
   const services = [fluxOn && "Flux", emberOn && "Ember"].filter(Boolean).join(" and ");
+  const hook3 = granted.http && !!b.hookKey;
   return /* @__PURE__ */ jsxs7(ui14.column, { children: [
-    wayRow("at", "Mentions", `@${b.name} in any thread${services ? `, ${services}` : ""}`, {
-      checked: b.outside,
-      onChange: (v) => run(() => setOutside(bots.get(b.id), v, USER))
-    }),
+    wayRow(
+      "at",
+      "Mentions",
+      granted.mentions ? `@${b.name} in any thread${services ? `, ${services}` : ""}` : `@${b.name} in ${services || "Flux and Ember"}`,
+      {
+        checked: b.outside,
+        onChange: (v) => run(() => setOutside(bots.get(b.id), v, USER))
+      },
+      void 0,
+      granted.mentions ? void 0 : needs("mentions", `@${b.name} in a thread`)
+    ),
     wayRow(
       "calendar",
       ws.length ? when(ws[0]) : "Schedule",
@@ -7027,11 +7063,19 @@ function waysIn(b) {
       void 0,
       () => view2.tab = "Schedule"
     ),
-    wayRow("webhook", "Webhook", b.hookKey ? "POST to it from this computer" : "Off", {
-      checked: !!b.hookKey,
-      onChange: (v) => run(() => setWebhook(bots.get(b.id), v, USER))
-    }),
-    b.hookKey ? /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
+    wayRow(
+      "webhook",
+      "Webhook",
+      hook3 ? "POST to it from this computer" : "Off",
+      {
+        checked: hook3,
+        disabled: !granted.http,
+        onChange: (v) => run(() => setWebhook(bots.get(b.id), v, USER))
+      },
+      void 0,
+      granted.http ? void 0 : needs("http", "A webhook")
+    ),
+    hook3 ? /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { mono: true, size: "small", tone: "muted", style: { ...line, flex: 1 }, children: hookUrl(b) }),
       /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "copy", label: "Copy the webhook's address", copy: hookUrl(b) })
     ] }) : null
@@ -7676,13 +7720,13 @@ function personas(f, compact) {
     )
   ] });
 }
-function way(title, detail3, checked, onChange, compact) {
+function way(title, detail3, checked, onChange, compact, disabled = false) {
   return /* @__PURE__ */ jsxs8(ui15.row, { align: "center", gap: "s3", style: { ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }, children: [
     /* @__PURE__ */ jsxs8(ui15.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: title }),
-      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 2, children: detail3 })
+      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 })
     ] }),
-    /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, onChange })
+    /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, disabled, onChange })
   ] });
 }
 function problem(check, text2) {
@@ -7710,7 +7754,7 @@ function create(f, thread, compact) {
       model: f.model || void 0,
       effort: f.effort || void 0,
       approval: f.approval,
-      webhook: f.webhook,
+      webhook: f.webhook && granted.http,
       outside: f.outside
     };
     const b = thread ? await promote(thread, spec3, USER) : await make(spec3, USER);
@@ -7834,9 +7878,23 @@ function newBud(compact, start2, thread = "") {
             media: compact ? void 0 : [{ maxWidth: 1100, style: { gridTemplateColumns: "1fr 1fr" } }]
           },
           children: [
-            way("Mentions", `@${f.name || "name"} in threads, Flux and Ember`, f.outside, (v) => set({ outside: v }), compact),
+            way(
+              "Mentions",
+              // In threads it needs mentions granted, which its page says once it's made.
+              granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
+              f.outside,
+              (v) => set({ outside: v }),
+              compact
+            ),
             way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact),
-            way("Webhook", "POST to it from this computer", f.webhook, (v) => set({ webhook: v }), compact)
+            way(
+              "Webhook",
+              granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
+              f.webhook && granted.http,
+              (v) => set({ webhook: v }),
+              compact,
+              !granted.http
+            )
           ]
         }
       )
@@ -8110,12 +8168,12 @@ function budPanel(b, compact) {
     value ? /* @__PURE__ */ jsx10(ui17.text, { size: compact ? "md" : "small", tone: "muted", style: { flexShrink: 0 }, children: value }) : null
   ] }, key3 ?? text2);
   const ways = /* @__PURE__ */ jsxs10(ui17.column, { style: { gap: 2 }, children: [
-    way2("at", `@${b.name.toLowerCase()} ${b.outside ? "in Flux and Ember" : "in threads"}`),
+    b.outside ? way2("at", `@${b.name.toLowerCase()} in Flux and Ember`) : way2("at", `@${b.name.toLowerCase()} in threads`, granted.mentions ? void 0 : "Needs mentions"),
     ws.map((w) => way2("calendar", when(w), clip(w.task, 24), w.id)),
-    b.hookKey && !compact ? way2("webhook", "Webhook", "On") : null
+    b.hookKey && !compact ? way2("webhook", "Webhook", granted.http ? "On" : "Needs HTTP") : null
   ] });
   if (compact) {
-    const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? `${working} at work` : ""].filter(Boolean).join(" · ");
+    const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? threadsWorking(working) : ""].filter(Boolean).join(" · ");
     return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "4 16 24", gap: 0 }, children: [
       /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s4", style: { padding: "4 4 12" }, children: [
         /* @__PURE__ */ jsx10(Face, { p, size: 56, mood: moodOf(b), state: stateOf(b) }),
@@ -8403,7 +8461,7 @@ function activate() {
     sync();
   });
   registerThread();
-  registerConnectors();
+  optional("http", registerConnectors);
   hook2("message", async ({ thread, text: text2, from, plugin, swarm }) => {
     const b = botOfThread(thread);
     if (b && !from && !plugin && !swarm && !answering.has(thread)) settle(b, text2);
@@ -8417,26 +8475,30 @@ function activate() {
     if (b) turnEnded(b, reason);
     if (b && reason === "end_turn" && said?.trim()) replied(b, said);
   });
-  mentions.provide({
-    id: "bud",
-    label: "Buds",
-    href: `swarm://plugin/${NAV}/b/{id}`,
-    search: (query2) => {
-      const q = query2.trim().toLowerCase();
-      const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
-      return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
-    },
-    // What a mention of it shows, in the composer and the message: its face and name.
-    describe: async (id) => {
-      const b = bots.get(id) ?? find(id);
-      return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
-    },
-    resolve: (id, ctx) => {
-      const b = bots.get(id) ?? find(id);
-      return b ? { context: mentionContext(b, ctx.thread) } : null;
-    }
-  });
-  http3.route("POST", hookPath, webhook, { auth: "none" });
+  optional(
+    "mentions",
+    () => mentions.provide({
+      id: "bud",
+      label: "Buds",
+      href: `swarm://plugin/${NAV}/b/{id}`,
+      search: (query2) => {
+        const q = query2.trim().toLowerCase();
+        const found = [...bots.values()].filter((b) => !q || b.name.toLowerCase().includes(q)).slice(0, 8);
+        return Promise.all(found.map(async (b) => ({ id: mentionId(b.name), title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) })));
+      },
+      // What a mention of it shows, in the composer and the message: its face and name.
+      describe: async (id) => {
+        const b = bots.get(id) ?? find(id);
+        return b ? { title: b.name, subtitle: b.role || "Bud", mark: await markOf(b) } : null;
+      },
+      resolve: (id, ctx) => {
+        const b = bots.get(id) ?? find(id);
+        return b ? { context: mentionContext(b, ctx.thread) } : null;
+      }
+    })
+  );
+  optional("http", () => http3.route("POST", hookPath, webhook, { auth: "none" }));
+  if (!granted.http) settings2.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
   on3("event", (e) => {
     if (e.type === "thread.deleted" && e.thread) forgetThread(e.thread);
     if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);

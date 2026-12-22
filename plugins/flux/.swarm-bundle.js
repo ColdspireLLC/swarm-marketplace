@@ -83132,7 +83132,7 @@ function FluxPage({ path, slot, item, section, image }) {
   const switcher = !unset || hub.connected().length > 1;
   if (slot === "side") return switcher ? /* @__PURE__ */ jsx11(WorkspaceSwitcher, {}) : null;
   if (slot === "head") {
-    if (unset || cantLoad) return phone ? switcher ? /* @__PURE__ */ jsx11(PhoneBarEnd, {}) : null : /* @__PURE__ */ jsx11(HeadTitle, {});
+    if (unset || cantLoad) return phone ? switcher && !drawerSidebar() ? /* @__PURE__ */ jsx11(PhoneBarEnd, {}) : null : /* @__PURE__ */ jsx11(HeadTitle, {});
     if (route.kind === "issue") return /* @__PURE__ */ jsx11(IssueHead, { flux: flux2, issueKey: route.key });
     const project = projectAt(flux2, route.project);
     if (phone) return /* @__PURE__ */ jsx11(PhoneBarEnd, { onCreate: () => openCreate(flux2, project?.id) });
@@ -83292,9 +83292,10 @@ function ProjectPicker({ flux: flux2, project, style }) {
   ] });
 }
 var phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" };
+var drawerSidebar = () => ui16.format >= 46;
 function PhoneBarEnd({ onCreate }) {
   return /* @__PURE__ */ jsxs10(ui16.box, { style: { flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }, children: [
-    /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
+    drawerSidebar() ? null : /* @__PURE__ */ jsx11(PhoneWorkspace, {}),
     onCreate ? /* @__PURE__ */ jsx11(ui16.pressable, { label: "New issue", onClick: onCreate, style: { ...phoneIcon, color: "text" }, children: /* @__PURE__ */ jsx11(ui16.icon, { icon: "plus", style: { width: 20, height: 20, color: "currentColor" } }) }) : null
   ] });
 }
