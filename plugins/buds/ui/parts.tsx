@@ -11,6 +11,10 @@ import { nextWake } from "../bot/schedules";
 import { STATE, STATE_NAMES, stateOf } from "../bot/doing";
 import { read, type Profile } from "../team";
 
+// Older 0.11 windows accept the same control and ignore the desktop
+// tab style. Their SDK only declares the segmented variant.
+export const tabStyle = (compact: boolean) => (compact ? { grow: 1 } : { kind: "tabs" as const });
+
 export const NAV = "buds";
 export const go = (path: string, title?: string, replace = false) => ui.navTo(NAV, path, { title, replace });
 

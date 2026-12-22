@@ -89,7 +89,8 @@ swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
 swarm buds introduce BUD | ember
 swarm buds promote THREAD [--name N --role R --persona ID] | start BUD
-swarm buds profile [BUD] --name … --role … | demote BUD --yes | delete BUD --yes
+swarm buds look [BUD] --json
+swarm buds profile [BUD] --name … --role … --look CODE | demote BUD --yes | delete BUD --yes
 ```
 
 Every command takes `--json`.
@@ -118,22 +119,25 @@ a demo host (`args.compact` renders only there).
 
 On a Bud's page, choose **Change look**, or **Look** in its Settings. Choose any of the 16 activities from the menu under the character. **Play every mood** cycles through them. Click the character to step forward. The smaller previews show the still that appears in the sidebar and the moving face above a reply at their actual sizes.
 
-- **Character** offers 12 characters, 12 pets and eight seasonal outfits. Santa, Elf, Frost and Mint each replace the whole look. To keep your current character, choose individual pieces under **Extras**.
-- **Colour**: its body's colour, its second colour (face, belly and coat pattern) and its markings' colour, each with a custom hex colour.
-- **Face**: eyes, mouth, eyebrows, eye colour and markings.
-- **Extras** combines headwear, glasses, decorations, audio and neckwear. Each layer has its own colour. The fit controls and material apply to everything except glasses, which follow the face. Choose Plush, Knit, Felt, Metallic or Translucent.
+- **Character** offers 70 characters and 14 seasonal outfits. Browse the full collection or choose a group such as Abstract, Cosmic, Objects, Wildlife or Fantasy. A preset replaces the whole look. Pick individual pieces under **Extras** to keep your character.
+- **Body** changes the proportions, movement and surface. Choose Plush, Matte, Jelly or Glossy. Add arms, feet, ears, fur, tails, patterns and effects. Some characters have their own controls, like the number of points on Nova.
+- **Colour** includes coat choices for existing cats and dogs. Change the body, secondary colour or markings and tint individual features such as the ears and paws.
+- **Face** lets you adjust eye size and spacing, style each eye, choose a mouth, brows, nose, whiskers and teeth, or turn off the face.
+- **Extras** combines headwear, glasses, decorations, audio, clothes and neckwear. Adjust each layer's colour, size, position and tilt independently. The material applies to all accessories except glasses. Use the heart to save a piece in **Favorites**. **Recent** shows recently selected pieces in that category.
+
+Choose **Compare** to see the original appearance, then **Show current** to return to your edit. **Copy look** copies the appearance alone. In another Bud's editor, select **Import**, paste the code and choose **Apply code**. The same code is available from `swarm buds look NAME --json`. The user can apply it with `swarm buds profile NAME --look CODE`. Names, tasks, settings, favorites and saved outfits stay with the original Bud.
 
 **Save this look** keeps up to eight outfits per Bud, including its character, colours, face and fit. Choose one under **Character** or **Extras** to restore it. Select the heart under a look to pin it ahead of the other outfits. Select it again to unpin it. Right-click a saved look or press and hold it to remove it. Save the changes to the Bud to keep the outfits.
 
-**Shuffle** changes all unlocked categories. Use the arrow beside it to shuffle just one category. The lock menu keeps your choice of character, colour, eyes, glasses, outfit or accessory colour. Undo and redo keep up to 16 appearance edits.
+**Shuffle** changes all unlocked categories. On the New Bud page it keeps saved looks and honours the same locks after you apply a custom look. When a breed has coat choices, it picks from those colours. Use the arrow beside it to shuffle just one category. The lock menu keeps your choice of character, colour, eyes, glasses, outfit or accessory colour. Undo and redo keep up to 16 appearance edits.
 
 **Save look** writes the appearance, outfits and locks onto the Bud's profile. Cancel, Close or Escape discards the changes. In New Bud, **Use this look** returns the changes to the draft.
 
-The six personalities have different movement speeds and ranges. Idle teammates glance toward each other. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. With **Follow pointer**, the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
+The six personalities have different movement speeds and ranges. Dogs perk up and wag when you interact with them. Cats knead, slow-blink and flick their tails. Idle teammates glance toward each other. They can also pause for a drink, follow a butterfly or sneeze. Complex outfits may skip idle gestures to stay within the native animation limit. In a thread, writing, reading, research, tests, completion and waiting have distinct activity cues. With **Follow pointer**, the eyes and face follow movement within the page. Tracking pauses while the character sleeps. Pointer coordinates stay in the window.
 
 ## Building the artwork
 
-The 24 presets use the studio painter at its original sizes, 214 × 214 for gallery tiles and 620 × 620 for the body layers and 310 × 310 for shaded accessories. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
+The 70 presets use 214 × 214 gallery tiles. The original studio art uses 620 × 620 body layers. The native material renderer supplies the newer characters and their gallery tiles. On format 40 a shared native clock drives the layers and their clip paths. Changing expression blends from the visible pose. Offscreen characters suspend their clocks. The asset lookup uses the geometry of each part so a change of glasses can reuse existing artwork for the body. A single worker shades custom silhouettes with the bundled WebAssembly module. Each silhouette shows a vector preview until its texture arrives. The plugin retains up to 48 custom PNGs within 4 MiB, and animates the layers without running WebAssembly each frame.
 
 To regenerate the gallery and animated layers from an exported, trusted Buds customizer frame, run `node renderer/artwork.mjs path/to/customizer.html` in the plugin directory with Playwright Core and Chromium available. This is an offline art preparation step.
 

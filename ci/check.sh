@@ -67,6 +67,9 @@ go run ./ci/ranges/main.go
 # pack signs, as they're committed: one that signs a file git ignores
 # (plugin.schema.json, as Buds 0.18.1's did) fails every install of the
 # release. Before anything here packs, and from HEAD, not the checkout.
+# Only at a release: a plugin whose version isn't tagged yet, or whose tag
+# is this commit. One already tagged elsewhere is between releases, its
+# source edited and its sig left for the next release's pack: skipped.
 echo "== plugin.sig against git"
 go run ./ci/sigs/main.go
 
@@ -80,10 +83,29 @@ go run ./ci/sigs/main.go
 # from this checkout, which CI clones shallow and detached.
 echo "== installs as released"
 released=$work/released
+# Between releases (its version tagged at another commit, as ci/sigs
+# skips it) a plugin's source changes and its plugin.sig waits for the next
+# release's pack, so it installs here unsigned, its committed files alone,
+# as Swarm installs a plugin with no plugin.sig: a sig is held to its files
+# only at a release.
+unsign() {
+	local dir id version at
+	for dir in plugins/*/; do
+		id=$(basename "$dir")
+		[ -f "$released/$dir/plugin.sig" ] || continue
+		version=$("$JQ" -r .version "$dir/plugin.json")
+		at=$(git rev-parse -q --verify "refs/tags/$id/v$version^{commit}" || true)
+		if [ -n "$at" ] && [ "$at" != "$commit" ]; then
+			rm "$released/$dir/plugin.sig"
+			echo "$id $version: installed unsigned, $id/v$version is already tagged (between releases)" >>"$work/unsigned"
+		fi
+	done
+}
 setup() {
 	commit=$(git rev-parse HEAD) &&
 	mkdir "$released" &&
 	git -c core.autocrlf=false archive --format=tar HEAD | tar -x -C "$released" &&
+	unsign &&
 	git -C "$released" init -q &&
 	git -C "$released" -c core.autocrlf=false add -A -f &&
 	git -C "$released" -c user.name=check -c user.email=check@localhost commit -q -m "$commit" &&
@@ -94,6 +116,7 @@ setup >"$work/setup.log" 2>&1 || {
 	echo "ci/check.sh couldn't make a repository of this commit to install from (above): its own failure, not a plugin's."
 	exit 1
 }
+[ -f "$work/unsigned" ] && cat "$work/unsigned"
 for dir in plugins/*/; do
 	id=$(basename "$dir")
 	version=$("$JQ" -r .version "$dir/plugin.json")

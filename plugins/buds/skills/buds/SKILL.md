@@ -61,6 +61,10 @@ thread, making a Bud of one of the user's threads (`promote`), giving a Bud one 
 role (`profile`), its look, its webhook, and ending it (`demote`,
 `delete`) are the user's, on its page.
 
+Read a Bud's appearance code with `swarm buds look NAME --json`. The code
+only describes its current look. The user can paste it into **Import**
+in the look editor or run `swarm buds profile NAME --look CODE`.
+
 A Bud can be asked from Flux and Ember too (`@NAME …` in a comment or
 the channel; set up in Buds' settings). Such a message says where it
 came from; your reply as your turn ends is posted back there by itself,
