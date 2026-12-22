@@ -12,6 +12,8 @@ export interface Member {
 	status: string;
 	/** What it waits for the user to do: "permission", "question" or "plan"; "" for nothing. */
 	waiting: string;
+	/** Its turn ended, but it waits on what it started (tasks it awaits, threads that report to it): still at work (SWARM-506). */
+	waits?: boolean;
 	error?: string;
 	archived: boolean;
 	branch?: string;
@@ -58,6 +60,8 @@ const slim = (t: ThreadInfo): Member => ({
 	title: t.title || "Untitled",
 	status: t.status,
 	waiting: t.waiting ?? "",
+	// Swarm 0.12's (SWARM-506), which older types don't name yet.
+	waits: (t as ThreadInfo & { waits?: boolean }).waits || undefined,
 	error: t.error || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
@@ -86,7 +90,7 @@ async function read() {
 	const byId = new Map(list.map((t) => [t.id, t]));
 	// What live told while the listing was on its way is newer than it.
 	const newer = (m: Member, was: Member | null | undefined): Member =>
-		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting } : m;
+		was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waits: was.waits, waiting: was.waiting } : m;
 	const kids = new Map<string, ThreadInfo[]>();
 	for (const t of list)
 		if (t.parent) {
@@ -171,19 +175,21 @@ export function forget(b: Bot) {
 }
 
 /**
- * A thread of a bot's as Swarm tells it live: its status, kept at once. The read that follows a moment
+ * A thread of a bot's as Swarm tells it live: its status and whether it
+ * waits on what it started, kept at once. The read that follows a moment
  * later has the rest; without this, a turn's first steps (heard as they
  * come) would land while its thread still read as at rest, and its
  * character show idle or done for a moment as the turn began.
  */
-function heard(thread: string, live: { status: string }) {
+function heard(thread: string, live: { status: string; waits?: boolean }) {
 	const id = known.get(thread);
 	if (!id) return;
 	told.set(thread, ++tells);
 	const fresh = (m: Member): Member | undefined => {
+		const waits = live.waits || undefined;
 		const waiting = live.status === "waiting" ? m.waiting : "";
-		if (m.status === live.status && m.waiting === waiting) return undefined;
-		return { ...m, status: live.status, waiting };
+		if (m.status === live.status && m.waits === waits && m.waiting === waiting) return undefined;
+		return { ...m, status: live.status, waits, waiting };
 	};
 	const mine = own.get(id);
 	if (mine?.id === thread) {
@@ -247,11 +253,21 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 			tone: "amber",
 		};
 	if (m.status === "error") return { label: "Failed", tone: "red" };
-	if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+	if (atWork(m)) return { label: "Working", tone: "accent" };
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
 	if (m.request) return { label: "Request open", tone: "green" };
 	return { label: "Idle", tone: "muted" };
 }
+
+/** Whether a member is at work: its turn under way, or waiting on what it started past its turn (SWARM-506). */
+export const atWork = (m: Member) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
+
+/**
+ * Whether a bot watches its crew: one of them at work, or its own thread
+ * waiting on what it started, as its crew's reports gather for it between
+ * the last of them done and it woken (SWARM-507). Not done until it ends.
+ */
+export const watching = (b: Bot) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
 
 /** Whether a member needs the user: it waits on them, or failed. */
 export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");

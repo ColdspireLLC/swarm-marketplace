@@ -262,6 +262,8 @@ var slim = (t) => ({
   title: t.title || "Untitled",
   status: t.status,
   waiting: t.waiting ?? "",
+  // Swarm 0.12's (SWARM-506), which older types don't name yet.
+  waits: t.waits || void 0,
   error: t.error || void 0,
   archived: !!t.archived,
   branch: t.branch || void 0,
@@ -280,7 +282,7 @@ async function read2() {
     return;
   }
   const byId = new Map(list2.map((t) => [t.id, t]));
-  const newer = (m, was) => was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waiting: was.waiting } : m;
+  const newer = (m, was) => was && (told.get(m.id) ?? 0) > since ? { ...m, status: was.status, waits: was.waits, waiting: was.waiting } : m;
   const kids = /* @__PURE__ */ new Map();
   for (const t of list2)
     if (t.parent) {
@@ -351,9 +353,10 @@ function heard(thread, live) {
   if (!id) return;
   told.set(thread, ++tells);
   const fresh2 = (m2) => {
+    const waits = live.waits || void 0;
     const waiting2 = live.status === "waiting" ? m2.waiting : "";
-    if (m2.status === live.status && m2.waiting === waiting2) return void 0;
-    return { ...m2, status: live.status, waiting: waiting2 };
+    if (m2.status === live.status && m2.waits === waits && m2.waiting === waiting2) return void 0;
+    return { ...m2, status: live.status, waits, waiting: waiting2 };
   };
   const mine = own.get(id);
   if (mine?.id === thread) {
@@ -412,11 +415,13 @@ function standing(m) {
       tone: "amber"
     };
   if (m.status === "error") return { label: "Failed", tone: "red" };
-  if (m.status === "starting" || m.status === "running") return { label: "Working", tone: "accent" };
+  if (atWork(m)) return { label: "Working", tone: "accent" };
   if (m.requestState === "merged") return { label: "Merged", tone: "green" };
   if (m.request) return { label: "Request open", tone: "green" };
   return { label: "Idle", tone: "muted" };
 }
+var atWork = (m) => !m.archived && (m.status === "running" || m.status === "starting" || !!m.waits);
+var watching = (b) => !!own.get(b.id)?.waits || (crew.get(b.id) ?? []).some(atWork);
 var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
 var requestOpen = (m) => !!m.request && m.requestState !== "merged" && m.requestState !== "closed";
 
@@ -1369,7 +1374,7 @@ function stateOf(b) {
   }
   const list2 = (crew.get(b.id) ?? []).filter((m2) => !m2.archived);
   if (list2.some(needsYou)) return STATE.waiting;
-  if (list2.some((m2) => m2.status === "running" || m2.status === "starting")) return STATE.curious;
+  if (watching(b)) return STATE.curious;
   if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
     return was.state;
   if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;
@@ -5553,12 +5558,13 @@ function moodOf(b) {
   const o = own.get(b.id);
   if (o === null) return "gone";
   if (o && (o.status === "running" || o.status === "starting")) return "working";
-  if ((crew.get(b.id) ?? []).some((m) => !m.archived && (m.status === "running" || m.status === "starting"))) return "working";
+  if (watching(b)) return "working";
   return "resting";
 }
-var crewAtWork = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived && (m.status === "running" || m.status === "starting"));
+var crewAtWork = (b) => (crew.get(b.id) ?? []).filter(atWork);
 var threadsWorking = (n) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 var crewOpen = (b) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
+var watchWords = (b) => crewOpen(b).length ? "Watching its crew" : "Waiting on its tasks";
 function age(t) {
   const mins = Math.floor((Date.now() - t) / 6e4);
   return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
@@ -5587,6 +5593,7 @@ function statusLine(b, p, asked = true) {
     return { text: working.length === 1 ? working[0].title : `${threadsWorking(working.length)} · ${working[0].title}`, tone: "accent" };
   const state = stateOf(b);
   if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state], tone: "accent" };
+  if (state === STATE.curious) return { text: watchWords(b), tone: "accent" };
   if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
     return {
       text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
@@ -5647,7 +5654,7 @@ function lookStatus(b, mood = moodOf(b)) {
     case STATE.surprised:
       return { text: "Someone wrote to it", tone: "accent" };
     case STATE.curious:
-      return { text: "Watching its crew" + crewLeft, tone: "accent" };
+      return { text: watchWords(b) + crewLeft, tone: "accent" };
     case STATE.idle:
     case STATE.sleeping: {
       const wake = nextWake(b.id);
@@ -5676,7 +5683,7 @@ function moodPill(m, b) {
   if (b && m !== "needs" && m !== "gone") {
     const s2 = stateOf(b);
     if (s2 === STATE.done || s2 === STATE.relieved || s2 === STATE.excited) return pill("Done", "green", "check");
-    if (s2 === STATE.curious) return pill("Watching its crew", "accent");
+    if (s2 === STATE.curious) return pill(watchWords(b), "accent");
     if (s2 === STATE.sleeping || s2 === STATE.idle) return pill(STATE_NAMES[s2], "muted", "moon");
     if (s2 === STATE.error) return pill("Error", "red", "alert");
     if (s2 === STATE.waiting) return pill("Needs you", "amber");
