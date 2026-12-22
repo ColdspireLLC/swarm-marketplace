@@ -55,6 +55,20 @@ const AGENTS: { [id: string]: string } = { claude: "Claude Code", codex: "Codex"
 
 const mcp = { state: "" as string, checking: false, busy: false, err: "" };
 
+/** Whether Coolify was granted HTTP as it started: the agents reach Coolify's server through its route. Swarm starts it again as HTTP is granted or taken back. */
+let routed = true;
+const NEEDS_HTTP = "The agents reach it through Swarm, which needs Coolify's Receive HTTP requests permission: grant it in Plugins, Coolify, Permissions.";
+
+/** Registers the agents' route, as Coolify starts; refused, the rest of Coolify runs on. */
+export function routeMcp(register: () => void) {
+	try {
+		register();
+	} catch (e) {
+		if (!/ may not .*: grant it in Plugins/.test(message(e))) throw e;
+		routed = false;
+	}
+}
+
 const mcpKey = () => String(settings.get("mcpKey") ?? "");
 const hooked = () => String(settings.get("mcpAgents") ?? "").split(",").filter(Boolean);
 
@@ -148,10 +162,11 @@ async function turnOnMcp() {
 }
 
 function agentsCard(): Child {
-	if (!mcp.state && !mcp.checking) void checkMcp();
+	if (routed && !mcp.state && !mcp.checking) void checkMcp();
 	const on = hooked();
 	let detail: string;
-	if (mcp.checking || !mcp.state) detail = "Asking Coolify whether its MCP server is on…";
+	if (!routed) detail = NEEDS_HTTP;
+	else if (mcp.checking || !mcp.state) detail = "Asking Coolify whether its MCP server is on…";
 	else if (mcp.state === "off") detail = "Coolify's MCP server is off. Turn it on in Coolify, under Settings, Advanced, or here with a token of its root team.";
 	else if (mcp.state !== "on") detail = mcp.state;
 	else if (on.length) detail = `On for ${on.map((id) => AGENTS[id] ?? id).join(", ")}. They can create and change applications, databases and services, as far as the token may: read, deploy, write.`;
@@ -166,7 +181,7 @@ function agentsCard(): Child {
 				</ui.box>
 				{mcp.state === "off" && !phone.on ? <ui.button kind="secondary" disabled={mcp.busy} onClick={() => void turnOnMcp()}>{mcp.busy ? "Turning on…" : "Turn it on"}</ui.button> : null}
 				{mcp.state && mcp.state !== "on" && mcp.state !== "off" && !phone.on ? <ui.button kind="ghost" onClick={() => void checkMcp()}>Try again</ui.button> : null}
-				<ui.toggle tooltip="Let agents use Coolify's MCP server" checked={on.length > 0} disabled={mcp.busy || (mcp.state !== "on" && on.length === 0)} onChange={(v) => void toggleAgents(v)} />
+				<ui.toggle tooltip="Let agents use Coolify's MCP server" checked={on.length > 0} disabled={mcp.busy || ((!routed || mcp.state !== "on") && on.length === 0)} onChange={(v) => void toggleAgents(v)} />
 			</ui.box>
 			{/* On a phone what acts on it goes under what it says, the row's width: beside it, the text had a word a line. */}
 			{phone.on && mcp.state === "off" ? <ui.button kind="secondary" disabled={mcp.busy} onClick={() => void turnOnMcp()}>{mcp.busy ? "Turning on…" : "Turn it on"}</ui.button> : null}

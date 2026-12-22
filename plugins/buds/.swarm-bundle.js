@@ -5247,7 +5247,9 @@ var GRANT_NAMES = {
   http: "Receive HTTP requests",
   mentions: "Suggest mentions"
 };
-var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission: grant it in Plugins, Buds, Permissions.`;
+var needs = (k, what) => `${what} needs Buds' ${GRANT_NAMES[k]} permission.`;
+var needsHere = (k, what) => `${needs(k, what)} Grant it in Plugins, Buds, Permissions.`;
+var grantHref = (k) => `swarm://grants/buds?keys=${k}`;
 var refusal = (e) => e instanceof Error && / may not .*: grant it in Plugins/.test(e.message);
 function optional(k, register) {
   try {
@@ -6022,7 +6024,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         run: async ({ positionals, options }, io) => {
           if (!io.user) throw new PluginCliError("A Bud's webhook is the user's: its address is a key.", { code: "forbidden" });
           let b = await which(positionals.bud, io);
-          if (!options.off && !granted.http) throw new PluginCliError(needs("http", "A Bud's webhook"), { code: "missing" });
+          if (!options.off && !granted.http) throw new PluginCliError(needsHere("http", "A Bud's webhook"), { code: "missing" });
           if (options.off) b = await setWebhook(b, false, who(io)).catch(fail);
           else if (options.on || options.rotate) b = await setWebhook(b, true, who(io)).catch(fail);
           if (!b.hookKey)
@@ -6066,7 +6068,7 @@ For: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}
         options: J,
         run: async ({ options }, io) => {
           if (!io.user) throw new PluginCliError("Ember's address is the user's to give.", { code: "forbidden" });
-          if (!granted.http) throw new PluginCliError(needs("http", "Ember"), { code: "missing" });
+          if (!granted.http) throw new PluginCliError(needsHere("http", "Ember"), { code: "missing" });
           const url = await emberAddress().catch((e) => {
             throw new PluginCliError(e instanceof Error ? e.message : String(e), { code: "missing" });
           });
@@ -7414,7 +7416,8 @@ function wayRow(icon, title, detail3, toggle2, onClick, note3) {
     /* @__PURE__ */ jsxs7(ui14.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { style: line, children: title }),
       detail3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", style: line, children: detail3 }) : null,
-      note3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: note3 }) : null
+      note3 ? /* @__PURE__ */ jsx7(ui14.text, { size: "small", tone: "muted", children: note3.text }) : null,
+      note3 ? /* @__PURE__ */ jsx7(ui14.link, { label: "Grant…", size: "sm", href: grantHref(note3.grant), style: { alignSelf: "flex-start" } }) : null
     ] }),
     toggle2 ? /* @__PURE__ */ jsx7(ui14.toggle, { tooltip: title, checked: toggle2.checked, disabled: toggle2.disabled, onChange: toggle2.onChange }) : onClick ? /* @__PURE__ */ jsx7(ui14.iconButton, { icon: "chevron-right", label: title, onClick }) : null
   ] });
@@ -7435,7 +7438,7 @@ function waysIn(b) {
         onChange: (v) => run(() => setOutside(bots.get(b.id), v, USER))
       },
       void 0,
-      granted.mentions ? void 0 : needs("mentions", `@${b.name} in a thread`)
+      granted.mentions ? void 0 : { text: needs("mentions", `@${b.name} in a thread`), grant: "mentions" }
     ),
     wayRow(
       "calendar",
@@ -7454,7 +7457,7 @@ function waysIn(b) {
         onChange: (v) => run(() => setWebhook(bots.get(b.id), v, USER))
       },
       void 0,
-      granted.http ? void 0 : needs("http", "A webhook")
+      granted.http ? void 0 : { text: needs("http", "A webhook"), grant: "http" }
     ),
     hook3 ? /* @__PURE__ */ jsxs7(ui14.row, { align: "center", gap: "s2", style: { marginTop: 10, padding: "8 8 8 12", borderRadius: "control", backgroundColor: "hover" }, children: [
       /* @__PURE__ */ jsx7(ui14.text, { mono: true, size: "small", tone: "muted", style: { ...line, flex: 1 }, children: hookUrl(b) }),
@@ -8101,13 +8104,14 @@ function personas(f, compact) {
     )
   ] });
 }
-function way(title, detail3, checked, onChange, compact, disabled = false) {
+function way(title, detail3, checked, onChange, compact, grant) {
   return /* @__PURE__ */ jsxs8(ui15.row, { align: "center", gap: "s3", style: { ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }, children: [
     /* @__PURE__ */ jsxs8(ui15.column, { grow: 1, style: { minWidth: 0 }, children: [
       /* @__PURE__ */ jsx8(ui15.text, { weight: 550, children: title }),
-      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 })
+      /* @__PURE__ */ jsx8(ui15.text, { size: "small", tone: "muted", maxLines: 3, children: detail3 }),
+      grant ? /* @__PURE__ */ jsx8(ui15.link, { label: "Grant…", size: "sm", href: grantHref(grant), style: { alignSelf: "flex-start" } }) : null
     ] }),
-    /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, disabled, onChange })
+    /* @__PURE__ */ jsx8(ui15.toggle, { tooltip: title, checked, disabled: grant === "http", onChange })
   ] });
 }
 function problem(check, text2) {
@@ -8270,11 +8274,11 @@ function newBud(compact, start2, thread = "") {
             way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact),
             way(
               "Webhook",
-              granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
+              granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
               f.webhook && granted.http,
               (v) => set({ webhook: v }),
               compact,
-              !granted.http
+              granted.http ? void 0 : "http"
             )
           ]
         }

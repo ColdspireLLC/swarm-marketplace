@@ -8,7 +8,7 @@ import presets from "../presets.txt";
 import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
-import { granted } from "../bot/grants";
+import { grantHref, granted, type Optional } from "../bot/grants";
 import { TEMPLATES, lookOf, profileFor, template } from "../bot/templates";
 import { avatar } from "../avatar";
 import { openLookDraft } from "../customize";
@@ -239,7 +239,7 @@ function personas(f: Form, compact: boolean): Child {
 	);
 }
 
-function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean, disabled = false): Child {
+function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean, grant?: Optional): Child {
 	return (
 		<ui.row align="center" gap="s3" style={{ ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }}>
 			<ui.column grow={1} style={{ minWidth: 0 }}>
@@ -247,8 +247,9 @@ function way(title: string, detail: string, checked: boolean, onChange: (v: bool
 				<ui.text size="small" tone="muted" maxLines={3}>
 					{detail}
 				</ui.text>
+				{grant ? <ui.link label="Grant…" size="sm" href={grantHref(grant)} style={{ alignSelf: "flex-start" }} /> : null}
 			</ui.column>
-			<ui.toggle tooltip={title} checked={checked} disabled={disabled} onChange={onChange} />
+			<ui.toggle tooltip={title} checked={checked} disabled={grant === "http"} onChange={onChange} />
 		</ui.row>
 	);
 }
@@ -447,11 +448,11 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 					{way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact)}
 					{way(
 						"Webhook",
-						granted.http ? "POST to it from this computer" : "Needs HTTP: grant it in Plugins, Buds",
+						granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
 						f.webhook && granted.http,
 						(v) => set({ webhook: v }),
 						compact,
-						!granted.http,
+						granted.http ? undefined : "http",
 					)}
 				</ui.box>
 			</ui.column>
