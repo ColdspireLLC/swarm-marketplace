@@ -1962,7 +1962,7 @@ test("the title bar gives way as it narrows: the filter, New issue's name, the s
 	await w.dark(false);
 });
 
-test("a phone's drawer (or its bar, before UI format 46) has the workspace, a tap from another, and still while one won't take its token", async (t) => {
+test("a phone's drawer has the workspace, a tap from another, and still while one won't take its token", async (t) => {
 	await flux(t);
 	const second = await flux(t, { unset: true, workspace: "Syntad" });
 	for (const id of ["c1", "i1", "i2", "p1"]) second.put(id, null);
@@ -1974,16 +1974,11 @@ test("a phone's drawer (or its bar, before UI format 46) has the workspace, a ta
 	await w.resize(1280, 800);
 	await w.click("Flux");
 	await w.see("Fix the login redirect");
-	// A phone's sidebar is its drawer's, beside the places, which names
-	// the workspace; on an older Swarm, whose drawer lists the places
-	// alone, the bar's end names it, beside New issue.
-	const drawer = (t.uiFormat ?? 0) >= 46;
+	// A phone's sidebar is its drawer's, beside the places: it names the workspace.
 	await w.resize(390, 844);
-	if (drawer) {
-		await w.see("New issue");
-		await w.gone("Workspace: Coldspire");
-		await w.click("Menu");
-	}
+	await w.see("New issue");
+	await w.gone("Workspace: Coldspire");
+	await w.click("Menu");
 	await w.see("Workspace: Coldspire");
 	await w.screenshot("flux-phone-workspace");
 	await w.click("Workspace: Coldspire");
@@ -1997,7 +1992,7 @@ test("a phone's drawer (or its bar, before UI format 46) has the workspace, a ta
 	await w.screenshot("flux-phone-workspace-dark");
 	await w.dark(false);
 
-	// Syntad's token refused: its page is Connect Flux, and the drawer (the bar) still goes back to Coldspire.
+	// Syntad's token refused: its page is Connect Flux, and the drawer still goes back to Coldspire.
 	await t.set("connections", JSON.stringify([{ id: "syn", url: second.srv.url, token: "bad" }]));
 	await w.see("Connect Flux");
 	await w.see("Workspace: Syntad (offline)");
@@ -2007,12 +2002,10 @@ test("a phone's drawer (or its bar, before UI format 46) has the workspace, a ta
 	await w.see("Flux settings…");
 	await w.click("Coldspire");
 	await w.see("Fix the login redirect");
-	if (drawer) {
-		// Android's back puts the drawer away, once the menu's gone.
-		await w.gone("Flux settings…");
-		await w.key("Back");
-		await w.gone("Workspace: Coldspire");
-	}
+	// Android's back puts the drawer away, once the menu's gone.
+	await w.gone("Flux settings…");
+	await w.key("Back");
+	await w.gone("Workspace: Coldspire");
 
 	// Android's back closes the filter first, then leaves Flux: the page
 	// takes its Escape only while it has something to close.

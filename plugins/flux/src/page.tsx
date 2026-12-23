@@ -188,9 +188,9 @@ export function FluxPage({ path, slot, item, section, image }: { path: string; s
 	const switcher = !unset || hub.connected().length > 1;
 	if (slot === "side") return switcher ? <WorkspaceSwitcher /> : null;
 	if (slot === "head") {
-		// A phone's bar has Flux's name already: nothing to say again under
-		// it, but which workspace, where the drawer has no sidebar to show it.
-		if (unset || cantLoad) return phone ? (switcher && !drawerSidebar() ? <PhoneBarEnd /> : null) : <HeadTitle />;
+		// A phone's bar has Flux's name already, and its drawer the
+		// sidebar, which workspace with it: nothing to say again.
+		if (unset || cantLoad) return phone ? null : <HeadTitle />;
 		if (route.kind === "issue") return <IssueHead flux={flux} issueKey={route.key} />;
 		const project = projectAt(flux, route.project);
 		if (phone) return <PhoneBarEnd onCreate={() => openCreate(flux, project?.id)} />;
@@ -415,29 +415,15 @@ function ProjectPicker({ flux, project, style }: { flux: Flux; project: Project 
 const phoneIcon = { width: TAP, height: TAP, alignItems: "center", justifyContent: "center", flexShrink: 0, borderRadius: "button", color: "text2" } as const;
 
 /**
- * Whether a phone's drawer has the page's sidebar beside the places (UI
- * format 46), and with it which workspace (the side slot's switcher). An
- * older Swarm's lists the places alone, so the bar names the workspace.
+ * The end of a phone's bar, where Swarm draws the page's head: New issue,
+ * a + a finger's size, the bar's own, as its other actions. Which
+ * workspace is the sidebar's, in the phone's drawer.
  */
-const drawerSidebar = () => ui.format >= 46;
-
-/**
- * The end of a phone's bar, where Swarm draws the page's head: which
- * workspace, where the drawer doesn't have it, and New issue, a + a
- * finger's size, the bar's own, as its other actions. Without onCreate,
- * where there's no board to add to, the workspace alone, in the same
- * place: its menu stays open as the page under it changes.
- */
-function PhoneBarEnd({ onCreate }: { onCreate?: () => void }) {
+function PhoneBarEnd({ onCreate }: { onCreate: () => void }) {
 	return (
-		<ui.box style={{ flexDirection: "row", gap: 0, alignItems: "center", flexShrink: 0 }}>
-			{drawerSidebar() ? null : <PhoneWorkspace />}
-			{onCreate ? (
-				<ui.pressable label="New issue" onClick={onCreate} style={{ ...phoneIcon, color: "text" }}>
-					<ui.icon icon="plus" style={{ width: 20, height: 20, color: "currentColor" }} />
-				</ui.pressable>
-			) : null}
-		</ui.box>
+		<ui.pressable label="New issue" onClick={onCreate} style={{ ...phoneIcon, color: "text" }}>
+			<ui.icon icon="plus" style={{ width: 20, height: 20, color: "currentColor" }} />
+		</ui.pressable>
 	);
 }
 
@@ -2249,24 +2235,6 @@ function WorkspaceSwitcher() {
 			{/* Away, it says so; reachable, the mark is enough. */}
 			{ready ? null : <ui.box style={{ width: 6, height: 6, flexShrink: 0, borderRadius: "full", backgroundColor: "amber" }} />}
 			<ui.icon icon="chevron-down" style={{ width: 12, height: 12, flexShrink: 0, color: "text3" }} />
-			{workspaceItems(active)}
-		</ui.menu>
-	);
-}
-
-/**
- * Which Flux on a phone, at its bar's end beside New issue: the
- * workspace's mark alone, a finger's size, as a phone's apps show the
- * account they're on; its dot says it can't be reached. A tap lists the
- * workspaces to go to, as the sidebar's menu does.
- */
-function PhoneWorkspace() {
-	const active = hub.active;
-	const { ready, label } = workspaceNamed(active);
-	return (
-		<ui.menu label={label} style={{ ...phoneIcon, position: "relative", backgroundColor: "transparent", checked: { backgroundColor: "press" } }}>
-			<WorkspaceMark flux={active} size={24} />
-			{ready ? null : <ui.box style={{ position: "absolute", top: 4, right: 4, width: 8, height: 8, borderRadius: "full", backgroundColor: "amber" }} />}
 			{workspaceItems(active)}
 		</ui.menu>
 	);
