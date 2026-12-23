@@ -7,17 +7,16 @@ import type * as db from "./db";
 import { clock, compact, monthDay, weekday } from "./fmt";
 import { draftBadge, mark, openDraft } from "./parts";
 import { bestHours } from "./drafts";
+import { zoneNote } from "./playbook-view";
 import { data } from "./store";
 import { badge, faint, line, phone, sectionHead } from "./view";
+import { dayStart, local, mine } from "./zone";
 
-const DAY = 86400_000;
 const look = ui.store({ week: 0 }, { window: true });
-
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 function slot(key: string, time: string, handle: string, title: string, sub: string, end: Child, onClick?: () => unknown, done = false): Child {
 	const inner = [
-		<ui.text key="t" style={{ width: 44, flexShrink: 0, fontSize: "small", color: "text2", fontVariantNumeric: "tabular-nums" }}>{time}</ui.text>,
+		<ui.text key="t" style={{ width: mine.h24 ? 44 : 60, flexShrink: 0, whiteSpace: "nowrap", fontSize: "small", color: "text2", fontVariantNumeric: "tabular-nums" }}>{time}</ui.text>,
 		mark(handle, 20),
 		<ui.box key="b" style={{ flex: 1, minWidth: 0, gap: 1 }}>
 			<ui.text style={{ fontWeight: 500, ...line }}>{title}</ui.text>
@@ -38,9 +37,9 @@ function slot(key: string, time: string, handle: string, title: string, sub: str
 }
 
 export function renderCalendar(): Child {
-	const today = startOfDay(new Date());
-	const monday = new Date(today.getTime() - ((today.getDay() + 6) % 7) * DAY + look.week * 7 * DAY);
-	const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getTime() + i * DAY));
+	const today = dayStart(Date.now());
+	const monday = look.week * 7 - ((local(today).weekday + 6) % 7);
+	const days = Array.from({ length: 7 }, (_, i) => dayStart(today, monday + i));
 	const scheduled = data.drafts.filter((d) => d.at);
 	const unplanned = data.drafts.filter((d) => !d.at && d.status !== "posting");
 	const best = bestHours();
@@ -55,11 +54,12 @@ export function renderCalendar(): Child {
 				{look.week ? <ui.button kind="ghost" size="sm" onClick={() => void (look.week = 0)}>This week</ui.button> : null}
 				<ui.iconButton icon="chevron-right" label="Next week" onClick={() => void (look.week += 1)} />
 			</ui.box>
+			{zoneNote()}
 			<ui.box>
 				{days.map((day, i) => {
-					const from = day.getTime();
-					const to = from + DAY;
-					const isToday = from === today.getTime();
+					const from = day;
+					const to = dayStart(day, 1);
+					const isToday = from === today;
 					const items: { t: number; c: Child }[] = [];
 					for (const d of scheduled) {
 						const t = Date.parse(d.at);
@@ -74,7 +74,7 @@ export function renderCalendar(): Child {
 						<ui.box key={`day-${i}`} style={{ flexDirection: "row", gap: phone.on ? 12 : 18, padding: "12 0", borderTop: i ? "1px solid divider" : undefined }}>
 							<ui.box style={{ width: phone.on ? 44 : 64, flexShrink: 0 }}>
 								<ui.text style={{ fontSize: "small", fontWeight: 500, color: "text3" }}>{weekday(day)}</ui.text>
-								<ui.text style={{ fontSize: 20, fontWeight: 600, color: isToday ? "accent" : "text" }}>{String(day.getDate())}</ui.text>
+								<ui.text style={{ fontSize: 20, fontWeight: 600, color: isToday ? "accent" : "text" }}>{String(local(day).day)}</ui.text>
 							</ui.box>
 							<ui.box style={{ flex: 1, minWidth: 0, gap: 6, justifyContent: "center" }}>{items.length ? items.map((x) => x.c) : <ui.text style={{ ...faint, paddingTop: 8 }}>Nothing planned</ui.text>}</ui.box>
 						</ui.box>

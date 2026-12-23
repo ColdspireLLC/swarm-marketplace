@@ -4,6 +4,7 @@
 // pictures, and the threads it started.
 import { storage, type SQLValue } from "swarm";
 import type { Found, Kind, Post } from "./grok";
+import { dayKey } from "./zone";
 
 const MIGRATIONS = [
 	`CREATE TABLE accounts (handle TEXT PRIMARY KEY COLLATE NOCASE, name TEXT NOT NULL DEFAULT '', followers INTEGER, note TEXT NOT NULL DEFAULT '', added_at TEXT NOT NULL, checked_at TEXT)`,
@@ -29,7 +30,8 @@ const db = () => storage.database();
 export const open = () => (ready ??= db().migrate(MIGRATIONS));
 
 const now = () => new Date().toISOString();
-export const today = (d = new Date()) => d.toISOString().slice(0, 10);
+/** A day as X's search counts them, in UTC; the user's is dayKey (zone.ts). */
+export const utcDay = (d = new Date()) => d.toISOString().slice(0, 10);
 const num = (v: SQLValue) => (typeof v === "number" ? v : Number(v ?? 0) || 0);
 const s = (v: SQLValue) => (v == null ? "" : String(v));
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -78,7 +80,7 @@ export async function setNote(handle: string, note: string) {
 export async function sawAccount(handle: string, name: string, followers: number, avatar = "") {
 	await open();
 	await db().exec(`UPDATE accounts SET name = ?, followers = ?, avatar = CASE WHEN ? = '' THEN avatar ELSE ? END, checked_at = ? WHERE handle = ?`, [name, followers, avatar, avatar, now(), handle]);
-	await db().exec(`INSERT INTO follower_days (handle, day, followers) VALUES (?, ?, ?) ON CONFLICT (handle, day) DO UPDATE SET followers = excluded.followers`, [handle, today(), followers]);
+	await db().exec(`INSERT INTO follower_days (handle, day, followers) VALUES (?, ?, ?) ON CONFLICT (handle, day) DO UPDATE SET followers = excluded.followers`, [handle, dayKey(), followers]);
 }
 
 /** Each account's count of followers each day, since day. */

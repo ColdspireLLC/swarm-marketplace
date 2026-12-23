@@ -15,6 +15,7 @@
 //   Playbook in its storage.
 import { ui } from "swarm";
 import { registerCli } from "./cli";
+import { followClock } from "./clock";
 import { registerDirective } from "./directive";
 import { undismiss } from "./opps";
 import { renderPage } from "./page";
@@ -23,6 +24,7 @@ import { PAGE, reload, syncNav } from "./store";
 import { matchPosted, startSchedules } from "./sweep";
 
 export function activate() {
+	followClock();
 	registerCli();
 	ui.shareIcon({ id: "logo", path: "icons/x.svg" });
 	ui.shareIcon({ id: "grok", path: "icons/grok.svg" });

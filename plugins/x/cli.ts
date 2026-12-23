@@ -8,11 +8,12 @@
 import { call, defineCli, PluginCliError, ui, type CliInput, type CommandIO } from "swarm";
 import * as db from "./db";
 import * as grok from "./grok";
-import { ago, agoText, commas, compact, parseWhen, when } from "./fmt";
+import { ago, agoText, commas, compact, examples, parseWhen, when } from "./fmt";
 import { playbook, playbookText, ruleId, savePlaybook, type Playbook } from "./playbook";
 import { idOf, length, LIMIT, postUrl } from "./post";
 import { about, data, PAGE, reload, syncNav } from "./store";
 import { sweep, sweeping } from "./sweep";
+import { dayKey, zoneCity, zoneName, zoneOf } from "./zone";
 
 const json = { json: { type: "boolean", description: "Print JSON, for a script or another command to read." } } as const;
 
@@ -217,6 +218,17 @@ export function registerCli() {
 					io.print("Saved.");
 				}),
 			},
+			"playbook zone": {
+				summary: "Set the time zone the user's times are said and given in: a city or its zone, or auto for their window's",
+				positionals: [{ name: "ZONE", required: true, variadic: true, description: "New York, America/New_York, or auto" }],
+				run: guard(async (input, io) => {
+					const given = ([] as string[]).concat(input.positionals.ZONE as string[]).join(" ").trim();
+					const timeZone = given.toLowerCase() === "auto" ? "" : zoneOf(given);
+					if (!timeZone && given.toLowerCase() !== "auto") throw new PluginCliError(`"${given}" isn't a time zone.`, { code: "bad_zone", hint: "Give it as America/New_York, or a large city in it." });
+					await changePlaybook(io, timeZone ? `Set your time zone: ${timeZone}` : "Use your window's time zone", { timeZone });
+					io.print(`Times are in ${zoneName()}.`);
+				}),
+			},
 			accounts: {
 				summary: "The user's accounts, with their followers",
 				options: { ...json },
@@ -258,7 +270,7 @@ export function registerCli() {
 				run: guard(async (input, io) => {
 					await reload();
 					const queries = ([] as string[]).concat(input.positionals.QUERY as string[]).filter(Boolean);
-					const since = String(input.options.since ?? "") || db.today(new Date(Date.now() - 2 * 86400_000));
+					const since = String(input.options.since ?? "") || db.utcDay(new Date(Date.now() - 2 * 86400_000));
 					const r = await grok.search(queries, about(), since);
 					const posts = (r.posts ?? []).sort((a, b) => b.fit - a.fit);
 					out(io, input, r, () => [...(posts.length ? posts.map((p) => `${postLine(p)}\n  ${p.kind}, fit ${p.fit.toFixed(2)}: ${p.why}`) : ["Nothing found."]), ...(r.problems?.length ? ["", `Problems: ${r.problems.join("; ")}`] : [])]);
@@ -301,7 +313,7 @@ export function registerCli() {
 					quote: { type: "string", description: "A post's ID or link: the draft quotes it" },
 					image: { type: "string", repeatable: true, description: "A picture to attach (PNG, JPEG, GIF, WebP; 5 MB): give it once for each" },
 					video: { type: "string", repeatable: true, description: "A video to attach (MP4 or MOV; 32 MB); 4 pictures and videos at most" },
-					at: { type: "string", description: "When to post it: 15:00, tomorrow 9:00, 2026-12-22 15:00 (the user is reminded)" },
+					at: { type: "string", description: "When to post it, in the user's time zone: 3pm, tomorrow 9:30am, 2026-12-30 15:00 (the user is reminded)" },
 					title: { type: "string", description: "What the drafts list calls it; its first line when left out" },
 					...json,
 				},
@@ -322,13 +334,13 @@ export function registerCli() {
 					const d = await db.addDraft({ account: acct, kind: replyTo ? "reply" : quoteOf ? "quote" : "post", title: input.options.title ? String(input.options.title) : replyTo || quoteOf ? `${replyTo ? "Reply to" : "Quote"} @${opp?.post.handle ?? (await db.postById(replyTo || quoteOf))?.handle ?? "a post"}` : undefined, parts: [{ text, media: pics }], replyTo, quoteOf, at, opportunity: opp ? opp.post.id : undefined, ...(await byOf(io)) });
 					await reload();
 					syncNav();
-					out(io, input, d, () => [`Drafted ${d.id} for the user to post${d.at ? `, ${when(d.at)}` : ""}${at === "" && input.options.at ? " (the Playbook keeps agents from scheduling: it's unscheduled)" : ""}.`, "Show it in your reply with this line:", card(d)]);
+					out(io, input, d, () => [`Drafted ${d.id} for the user to post${d.at ? `, ${when(d.at)} (${zoneCity()} time)` : ""}${at === "" && input.options.at ? " (the Playbook keeps agents from scheduling: it's unscheduled)" : ""}.`, "Show it in your reply with this line:", card(d)]);
 				}),
 			},
 			thread: {
 				summary: "Leave a thread for the user to post: its posts from a file or the text, split at lines of --- (else at blank lines); ![…](path) in a post attaches that picture or video",
 				positionals: [{ name: "FILE", description: "A Markdown file of the thread; or give --text" }],
-				options: { text: { type: "string", stdin: true, description: "The thread's text instead of a file" }, account: { type: "string", description: "Which account, as @handle" }, at: { type: "string", description: "When to post it: 15:00, tomorrow 9:00, 2026-12-22 15:00" }, title: { type: "string", description: "What the drafts list calls it" }, ...json },
+				options: { text: { type: "string", stdin: true, description: "The thread's text instead of a file" }, account: { type: "string", description: "Which account, as @handle" }, at: { type: "string", description: "When to post it, in the user's time zone: 3pm, tomorrow 9:30am, 2026-12-30 15:00" }, title: { type: "string", description: "What the drafts list calls it" }, ...json },
 				run: guard(async (input, io) => {
 					if (!!input.positionals.FILE === !!input.options.text) throw new PluginCliError("Give the thread as a file, or with --text: one of them.", { code: "bad_args" });
 					let text = String(input.options.text ?? "");
@@ -346,7 +358,7 @@ export function registerCli() {
 					const d = await db.addDraft({ account: acct, kind: "thread", title: input.options.title ? String(input.options.title) : undefined, parts, at, ...(await byOf(io)) });
 					await reload();
 					syncNav();
-					out(io, input, d, () => [`Drafted ${d.id}, a thread of ${d.parts.length} posts, for the user to post${d.at ? `, ${when(d.at)}` : ""}.`, "Show it in your reply with this line:", card(d)]);
+					out(io, input, d, () => [`Drafted ${d.id}, a thread of ${d.parts.length} posts, for the user to post${d.at ? `, ${when(d.at)} (${zoneCity()} time)` : ""}.`, "Show it in your reply with this line:", card(d)]);
 				}),
 			},
 			drafts: {
@@ -427,7 +439,7 @@ export function registerCli() {
 					const list = input.positionals.ACCOUNT ? [await account(io, input.positionals.ACCOUNT)] : data.accounts.map((a) => a.handle);
 					const res = list.map((h) => {
 						const a = data.accounts.find((x) => x.handle === h)!;
-						const counts = data.days.filter((d) => d.handle.toLowerCase() === h.toLowerCase() && d.day >= db.today(since));
+						const counts = data.days.filter((d) => d.handle.toLowerCase() === h.toLowerCase() && d.day >= dayKey(since));
 						const posts = data.ours.filter((p) => p.handle.toLowerCase() === h.toLowerCase() && p.created >= since.toISOString());
 						const top = [...posts].sort((x, y) => y.views - x.views).slice(0, 5);
 						return { handle: h, followers: a.followers, gained: counts.length > 1 ? counts[counts.length - 1]!.followers - counts[0]!.followers : null, since: counts[0]?.day ?? null, posts: posts.length, views: posts.reduce((n, p) => n + p.views, 0), engagement: posts.reduce((n, p) => n + p.likes + p.reposts + p.replies + p.quotes, 0), top };
@@ -484,7 +496,7 @@ async function need(id: string): Promise<db.Draft> {
 async function scheduleOf(given: unknown, io: CommandIO): Promise<string> {
 	if (given === undefined || given === "") return "";
 	const at = parseWhen(String(given));
-	if (!at) throw new PluginCliError(`"${given}" isn't a time: 15:00, tomorrow 9:00, or 2026-12-22 15:00.`, { code: "bad_time" });
+	if (!at) throw new PluginCliError(`"${given}" isn't a time. Try ${examples()}, in the user's time zone (${zoneName()}).`, { code: "bad_time" });
 	return io.user || playbook().allow.schedule ? at : "";
 }
 

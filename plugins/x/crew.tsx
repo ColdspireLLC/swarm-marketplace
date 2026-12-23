@@ -31,7 +31,7 @@ const COMMANDS: [string, string][] = [
 	["swarm x opportunities", "What the last sweep found, best first"],
 	["swarm x search \"agent ui\"", "Search X now, through Grok"],
 	["swarm x draft \"…\" --image a.png", "A draft for the user to post"],
-	["swarm x thread launch.md --at 15:00", "A thread, a post a paragraph"],
+	["swarm x thread launch.md --at 3pm", "A thread, a post a paragraph"],
 	["swarm x stats", "Followers, and how posts did"],
 ];
 
