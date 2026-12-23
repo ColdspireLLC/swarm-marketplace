@@ -164,7 +164,6 @@ export function startSchedules() {
 	schedule("prune", "17 4 * * *", async () => {
 		await db.prune();
 		await db.pruneDrafts();
-		await db.prunePictures();
 	});
 }
 
