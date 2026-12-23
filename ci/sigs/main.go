@@ -6,7 +6,8 @@
 // types writes and .gitignore leaves out) makes every install of that
 // release fail, "its files aren't those signed", as Buds 0.18.1 did.
 //
-//	go run ./ci/sigs
+//	go run ./ci/sigs/main.go
+//	go run ./ci/sigs/main.go signed ID KEY
 //
 // It reads HEAD, not the working tree: a sig rewritten by a local pack,
 // or a file changed and not committed, is not what ships.
@@ -17,6 +18,20 @@
 // another commit is between releases: its source changes and its
 // plugin.sig waits for the next release's pack, so it's skipped, saying
 // so. It needs the repository's tags (CI fetches them).
+//
+// It also holds a plugin to its key. A Swarm that has a plugin installed
+// takes only updates signed by the key that signed the one it has, so a
+// release signed with another reaches its users as "author changed". So
+// where the release before (the newest tag ID/vX.Y.Z below this version)
+// was signed, this one is signed with the same key; and between releases
+// the committed plugin.sig keeps the key of the version's own tag. A move
+// to another key is allowed only by a line of ci/rekey, naming the plugin,
+// the version that moves and the key it moves to.
+//
+// With signed, it checks the plugin.sig in the working tree, the one the
+// sign job has just had packed and nobody has committed: against HEAD's
+// files the same way, always, and that KEY (a public key, base64) is what
+// signed it.
 //
 // Which files pack signs is Swarm's rule (internal/plugins/sign.go,
 // fileHashes and shipped): every file of the plugin's folder but
@@ -29,7 +44,10 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -43,7 +61,38 @@ import (
 	"strings"
 )
 
-const sigFile = "plugin.sig"
+const (
+	sigFile   = "plugin.sig"
+	rekeyFile = "ci/rekey"
+)
+
+// signature is a plugin.sig, as Swarm writes it (internal/plugins/sign.go).
+type signature struct {
+	Key     string            `json:"key"`
+	ID      string            `json:"id"`
+	Version string            `json:"version"`
+	Files   map[string]string `json:"files"`
+	Sig     string            `json:"sig"`
+}
+
+// holds is whether s is signed by the key it names: without it, the key
+// would be only what the file says.
+func (s signature) holds() bool {
+	key, err := base64.StdEncoding.DecodeString(s.Key)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return false
+	}
+	raw, err := base64.StdEncoding.DecodeString(s.Sig)
+	if err != nil {
+		return false
+	}
+	b, _ := json.Marshal(struct {
+		ID      string            `json:"id"`
+		Version string            `json:"version"`
+		Files   map[string]string `json:"files"`
+	}{s.ID, s.Version, s.Files})
+	return ed25519.Verify(key, append([]byte("swarm plugin signature v1\x00"), b...), raw)
+}
 
 // signed is whether pack signs the file at rel, a path in a plugin's
 // folder with / between folders.
@@ -72,13 +121,29 @@ func signed(rel string) bool {
 type object struct{ mode, blob string }
 
 func main() {
+	// signed ID KEY: the working tree's plugin.sig of ID, signed by KEY.
+	var only, wantKey string
+	switch args := os.Args[1:]; {
+	case len(args) == 0:
+	case len(args) == 3 && args[0] == "signed" && args[1] != "" && args[2] != "":
+		only, wantKey = args[1], args[2]
+	default:
+		fail("usage: go run ./ci/sigs/main.go [signed ID KEY]")
+	}
 	tree, err := lsTree()
 	if err != nil {
 		fail("ci/sigs: %v", err)
 	}
 	var plugins []string
+	if only != "" {
+		plugins = []string{"plugins/" + only}
+	}
 	for p := range tree {
-		if dir, ok := strings.CutSuffix(p, "/"+sigFile); ok && strings.HasPrefix(dir, "plugins/") && strings.Count(dir, "/") == 1 {
+		if only != "" {
+			break
+		}
+		// Each with a plugin.json: one with no plugin.sig may have had one.
+		if dir, ok := strings.CutSuffix(p, "/plugin.json"); ok && strings.HasPrefix(dir, "plugins/") && strings.Count(dir, "/") == 1 {
 			plugins = append(plugins, dir)
 		}
 	}
@@ -92,7 +157,11 @@ func main() {
 	if err != nil || head == "" {
 		fail("ci/sigs: git rev-parse HEAD: %v", err)
 	}
-	bad := 0
+	allowed, err := rekeys(tree, cat)
+	if err != nil {
+		fail("ci/sigs: %v", err)
+	}
+	bad, stale := 0, false
 	for _, dir := range plugins {
 		id := strings.TrimPrefix(dir, "plugins/")
 		var manifest struct {
@@ -103,29 +172,89 @@ func main() {
 				_ = json.Unmarshal(raw, &manifest)
 			}
 		}
+		tag, at := id+"/v"+manifest.Version, ""
 		if manifest.Version != "" {
-			tag := id + "/v" + manifest.Version
-			at, err := revParse("refs/tags/" + tag + "^{commit}")
-			if err != nil {
+			if at, err = revParse("refs/tags/" + tag + "^{commit}"); err != nil {
 				fail("ci/sigs: %v", err)
 			}
-			if at != "" && at != head {
-				fmt.Printf("%s %s: skipped, %s is already tagged, so this is work between releases; its %s is checked at the next release, when its version isn't tagged yet\n", id, manifest.Version, tag, sigFile)
-				continue
+		}
+		between := at != "" && at != head
+		if between && only != "" {
+			fail("%s %s: %s is already tagged, and a tag is never moved: bump its version to release it again", id, manifest.Version, tag)
+		}
+
+		var raw []byte
+		o, has := tree[dir+"/"+sigFile]
+		if only != "" {
+			raw, err = os.ReadFile(dir + "/" + sigFile)
+			has = true
+		} else if has {
+			raw, err = cat.read(o.blob)
+		}
+
+		// The release this one's users have: the one before it, or the
+		// version's own where that's out already.
+		prev := tag
+		if !between {
+			if prev, err = before(id, manifest.Version); err != nil {
+				fail("ci/sigs: %v", err)
 			}
 		}
-		var sig struct {
-			ID      string            `json:"id"`
-			Version string            `json:"version"`
-			Files   map[string]string `json:"files"`
+		var was *signature
+		if prev != "" {
+			if was, err = sigAt(prev, dir, cat); err != nil {
+				fail("ci/sigs: %s: %v", prev, err)
+			}
 		}
-		raw, err := cat.read(tree[dir+"/"+sigFile].blob)
+		if !has {
+			if was != nil && !between {
+				fmt.Printf("%s %s: it has no %s, and %s, the release before it, is signed: its users' Swarms won't take an unsigned update\n", id, manifest.Version, sigFile, prev)
+				bad++
+			}
+			continue
+		}
+
+		var sig signature
 		if err == nil {
 			err = json.Unmarshal(raw, &sig)
 		}
 		if err != nil {
-			fmt.Printf("%s: its committed %s doesn't read: %v\n", id, sigFile, err)
+			fmt.Printf("%s: its %s doesn't read: %v\n", id, sigFile, err)
 			bad++
+			continue
+		}
+		if !sig.holds() {
+			fmt.Printf("%s: its %s isn't signed by the key it names\n", id, sigFile)
+			bad++
+			continue
+		}
+		if wantKey != "" && sig.Key != wantKey {
+			fmt.Printf("%s %s: signed by %s, not by the release key, %s\n", id, manifest.Version, sig.Key, wantKey)
+			bad++
+			continue
+		}
+		switch {
+		case was == nil:
+			fmt.Printf("%s %s: key %s, the first to sign it\n", id, manifest.Version, sig.Key)
+		case was.Key == sig.Key:
+			fmt.Printf("%s %s: key %s, as %s\n", id, manifest.Version, sig.Key, prev)
+		case !between && allowed[rekey{id, manifest.Version, sig.Key}]:
+			fmt.Printf("%s %s: key %s, moved from %s's %s, as %s allows\n", id, manifest.Version, sig.Key, prev, was.Key, rekeyFile)
+		default:
+			fmt.Printf("%s %s: signed by another key than %s, so its users' Swarms would say its author changed:\n  %s: %s\n  now: %s\nSign it with the key it had. Only a planned move to a new key goes in %s, as the line: %s %s %s\n",
+				id, manifest.Version, prev, prev, was.Key, sig.Key, rekeyFile, id, manifest.Version, sig.Key)
+			bad++
+			continue
+		}
+
+		if between {
+			fmt.Printf("%s %s: its files skipped, %s is already tagged, so this is work between releases; its %s is checked at the next release, when its version isn't tagged yet\n", id, manifest.Version, tag, sigFile)
+			continue
+		}
+		if sig.ID != id || sig.Version != manifest.Version {
+			fmt.Printf("%s %s: its %s is of %s %s\n", id, manifest.Version, sigFile, sig.ID, sig.Version)
+			bad++
+			stale = true
 			continue
 		}
 
@@ -163,7 +292,8 @@ func main() {
 			continue
 		}
 		bad++
-		fmt.Printf("%s %s: its committed %s doesn't sign what git keeps under %s, so it won't install from its tag (\"its files aren't those signed\"):\n", id, sig.Version, sigFile, dir)
+		stale = true
+		fmt.Printf("%s %s: its %s doesn't sign what git keeps under %s, so it won't install from its tag (\"its files aren't those signed\"):\n", id, sig.Version, sigFile, dir)
 		list := func(what string, files []string) {
 			if len(files) > 0 {
 				fmt.Printf("  %s:\n", what)
@@ -177,10 +307,102 @@ func main() {
 		list("signed with another sha256 than the committed file's", changed)
 		list("committed as a link or submodule, not a file", notFiles)
 	}
+	if stale && only == "" {
+		fmt.Printf("\nA release is signed in CI: push its commit as sign/ID-vVERSION, start the sign job there, and commit the plugin.sig it makes (README, Releasing a plugin kept here).\n")
+	}
+	if stale && only != "" {
+		fmt.Printf("\nPack wrote what this commit doesn't have. If it's .swarm-bundle.js, write it with ci/bundle.sh %s and commit it, then sign that commit.\n", only)
+	}
 	if bad > 0 {
-		fmt.Printf("\nPack again from a clean checkout of the commit (git status empty, no plugin.schema.json or swarm.d.ts left from swarm plugin types), then commit the plugin.sig it writes.\n")
 		os.Exit(1)
 	}
+}
+
+// rekey is a line of ci/rekey: a plugin's version that moves to key.
+type rekey struct{ id, version, key string }
+
+// rekeys reads HEAD's ci/rekey: lines "ID VERSION KEY", # for a comment.
+func rekeys(tree map[string]object, c *cat) (map[rekey]bool, error) {
+	out := map[rekey]bool{}
+	o, ok := tree[rekeyFile]
+	if !ok {
+		return out, nil
+	}
+	b, err := c.read(o.blob)
+	if err != nil {
+		return nil, err
+	}
+	for i, line := range strings.Split(string(b), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) != 3 {
+			return nil, fmt.Errorf("%s:%d: %q isn't ID VERSION KEY", rekeyFile, i+1, strings.TrimSpace(line))
+		}
+		out[rekey{f[0], f[1], f[2]}] = true
+	}
+	return out, nil
+}
+
+// before is id's newest tag ID/vX.Y.Z below version, "" for none. Below
+// it, not the newest of all: a plugin kept for two Swarms (Buds 0.18 for
+// 0.11, 0.20 for 0.12) is released on both lines.
+func before(id, version string) (string, error) {
+	v, ok := parse(version)
+	if !ok {
+		return "", fmt.Errorf("%s: %q isn't a version", id, version)
+	}
+	out, err := exec.Command("git", "tag", "-l", id+"/v*").Output()
+	if err != nil {
+		return "", fmt.Errorf("git tag: %w", err)
+	}
+	best, tag := [3]int{-1}, ""
+	for _, t := range strings.Fields(string(out)) {
+		// A pre-release's tag isn't one updates follow.
+		if tv, ok := parse(strings.TrimPrefix(t, id+"/v")); ok && compare(tv, v) < 0 && compare(tv, best) > 0 {
+			best, tag = tv, t
+		}
+	}
+	return tag, nil
+}
+
+// parse is X.Y.Z, the only versions released here.
+func parse(s string) (v [3]int, ok bool) {
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return v, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return v, false
+		}
+		v[i] = n
+	}
+	return v, true
+}
+
+func compare(a, b [3]int) int {
+	return cmp.Or(cmp.Compare(a[0], b[0]), cmp.Compare(a[1], b[1]), cmp.Compare(a[2], b[2]))
+}
+
+// sigAt is the plugin.sig a tag has in dir, nil for none.
+func sigAt(tag, dir string, c *cat) (*signature, error) {
+	blob, err := revParse("refs/tags/" + tag + "^{commit}:" + dir + "/" + sigFile)
+	if err != nil || blob == "" {
+		return nil, err
+	}
+	b, err := c.read(blob)
+	if err != nil {
+		return nil, err
+	}
+	var s signature
+	if err := json.Unmarshal(b, &s); err != nil {
+		return nil, err
+	}
+	return &s, nil
 }
 
 // revParse is the object rev names, "" if there's none.
