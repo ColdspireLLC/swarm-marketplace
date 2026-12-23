@@ -68,7 +68,8 @@ chmod 600 "$data/plugin-signing.key"
 packed=0
 SWARM_DATA_DIR=$data "$swarm" plugin pack "$dir" -o "$data/$id.zip" >"$data/pack.log" 2>&1 || packed=$?
 rm -f "$data/plugin-signing.key"
-if grep -qF -- "$key" "$data/pack.log" || { [ -f "$dir/plugin.sig" ] && grep -qF -- "$key" "$dir/plugin.sig"; }; then
+# By the shell itself: a command's arguments can be read by others.
+if [[ "$(cat "$data/pack.log" "$dir/plugin.sig" 2>/dev/null || true)" == *"$key"* ]]; then
 	die "swarm plugin pack wrote the signing key out: nothing of it is shown or kept"
 fi
 cat "$data/pack.log"

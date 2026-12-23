@@ -120,7 +120,7 @@ declare -A because=(
 )
 
 runCase() {
-	mkdir -p "$t/$1/tmp" && cp -a "$t/base" "$t/$1/repo" && cd "$t/$1/repo"
+	mkdir -p "$t/$1/tmp" && git clone -q --shared "$t/base" "$t/$1/repo" 2>/dev/null && cd "$t/$1/repo"
 	rc=0
 	(set +e; "$1" "$1") >"$t/$1.log" 2>&1 || rc=$?
 	why=
@@ -133,7 +133,7 @@ runCase() {
 		;;
 	esac
 	! grep -qF -e "$KEY" -e "$OTHER" "$t/$1.log" || why="the key is in its log"
-	! grep -rqF -e "$KEY" -e "$OTHER" . ../tmp || why="the key is left in a file"
+	! grep -rqF --exclude-dir=.git -e "$KEY" -e "$OTHER" . ../tmp || why="the key is left in a file"
 	[ -z "$(ls -A ../tmp)" ] || why="its data folder is left"
 	echo "$why" >"$t/$1.result"
 }
@@ -147,7 +147,16 @@ wait
 bad=0
 for c in $cases; do
 	why=$(cat "$t/$c.result" 2>/dev/null || echo "it didn't run")
-	if [ -z "$why" ]; then echo "ok    $c"; else echo "WRONG $c: $why"; bad=1; fi
-	sed 's/^/        /' "$t/$c.log"
+	if [ -n "$why" ]; then
+		echo "WRONG $c: $why"
+		sed 's/^/        /' "$t/$c.log"
+		bad=1
+		continue
+	fi
+	echo "ok    $c"
+	case $c in
+	fails_*) grep -m1 -F -- "${because[$c]}" "$t/$c.log" ;;
+	*) grep -F "$id " "$t/$c.log" | grep -v '^==' | tail -2 ;;
+	esac | sed 's/^/        /'
 done
 exit "$bad"
