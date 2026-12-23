@@ -1075,7 +1075,8 @@ test("changes made offline wait, and go when Flux is back", async (t) => {
 	await w.screenshot("flux-dropped");
 	await w.click("Dismiss");
 	await w.gone("A change made offline wasn't sent");
-	expect(await w.has("waiting to send")).toBe(false);
+	// The count goes as the plugin hears its queue is empty, a render after the change was sent: waited for, not looked at once.
+	await w.gone("waiting to send");
 });
 
 test("status, list and show, as bb flux has them", async (t) => {
