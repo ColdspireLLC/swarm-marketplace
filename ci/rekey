@@ -1,0 +1,9 @@
+# The releases that move a plugin to another signing key, one a line:
+#
+#	ID VERSION KEY
+#
+# KEY is the public key it moves to (base64, SWARM_PLUGIN_RELEASE_PUBKEY).
+# ci/sigs fails a release signed by another key than the release before it
+# unless its line is here: every Swarm that has the plugin says its author
+# changed. So a line is a decision, made once for a plugin; the releases
+# after it are held to the new key with no line of their own.

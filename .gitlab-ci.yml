@@ -6,12 +6,17 @@
 # Set SWARM_REF (a branch: main, version/0.12.0) to check every plugin against that one. coldspire/swarm and
 # coldspire/mygo let this project's job token clone them (Settings, CI/CD,
 # Job token permissions). Swarm builds without cgo, so Go's own image does.
+#
+# And a release's signature (sign, below), made with a key only this
+# project's protected sign/* branches are given: README, Releasing a
+# plugin kept here.
 
 workflow:
     rules:
         - if: $CI_PIPELINE_SOURCE == "merge_request_event"
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
         - if: $CI_COMMIT_TAG
+        - if: $CI_COMMIT_BRANCH =~ /^sign\//
         - if: $CI_PIPELINE_SOURCE == "web"
 
 variables:
@@ -21,6 +26,11 @@ check:
     tags: ["docker"]
     image: golang:1.26-bookworm
     timeout: 20m
+    rules:
+        # Not where a release is signed: its plugin.sig is still to come.
+        - if: $CI_COMMIT_BRANCH =~ /^sign\//
+          when: never
+        - when: on_success
     variables:
         CGO_ENABLED: "0"
         GOTOOLCHAIN: auto
@@ -35,7 +45,7 @@ check:
             # (engines.swarm), main for one made for a Swarm not out yet;
             # SWARM_REF other than release checks them all on that branch.
             # Each Swarm is built once, the newest line's always (the catalog).
-            lines=$(git ls-remote --heads https://gitlab.coldspire.com/coldspire/swarm.git 'refs/heads/version/*' | sed 's|.*refs/heads/version/||' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
+            lines=$(ci/build-swarm.sh lines)
             newest=version/$(echo "$lines" | tail -1)
             if [ "$SWARM_REF" = release ]; then
                 go run ./ci/ranges/main.go swarm $lines | awk '{ print $1, ($2 == "main" ? "main" : "version/" $2) }' > /tmp/plugin-refs
@@ -43,20 +53,54 @@ check:
                 for d in plugins/*/; do echo "$(basename "$d") $SWARM_REF"; done > /tmp/plugin-refs
                 newest=$SWARM_REF
             fi
-            build() { # build REF: /usr/local/bin/swarm-<REF with / as ->
-                out=/usr/local/bin/swarm-$(echo "$1" | tr / -)
-                [ -x "$out" ] && return
-                echo "Swarm from $1"
-                git clone -q --depth 1 --branch "$1" --recurse-submodules --shallow-submodules https://gitlab.coldspire.com/coldspire/swarm.git "/tmp/src-$(basename "$out")"
-                (cd "/tmp/src-$(basename "$out")" && go build -o "$out" .)
-            }
-            build "$newest"
-            for ref in $(awk '{ print $2 }' /tmp/plugin-refs | sort -u); do build "$ref"; done
+            for ref in "$newest" $(awk '{ print $2 }' /tmp/plugin-refs | sort -u); do ci/build-swarm.sh build "$ref"; done
             awk '{ r = $2; gsub("/", "-", r); print $1, "/usr/local/bin/swarm-" r }' /tmp/plugin-refs > /tmp/plugin-swarms
             cat /tmp/plugin-swarms
+            ci/test-sign.sh "/usr/local/bin/swarm-$(echo "$newest" | tr / -)"
             SWARMS=/tmp/plugin-swarms ci/check.sh "/usr/local/bin/swarm-$(echo "$newest" | tr / -)"
     artifacts:
         when: always
         paths:
             - plugins/*/test-shots/
         expire_in: 2 weeks
+
+# Signs the release a branch sign/ID-vVERSION is at (ci/sign.sh), started
+# by hand. Its artifact is that plugin.sig, to commit on the release's
+# merge request. The key, SWARM_PLUGIN_SIGNING_KEY, is given to protected
+# branches and this environment only: on a branch that isn't protected
+# there's no job.
+sign:
+    tags: ["docker"]
+    image: golang:1.26-bookworm
+    timeout: 20m
+    rules:
+        - if: $CI_COMMIT_BRANCH =~ /^sign\// && $CI_COMMIT_REF_PROTECTED == "true"
+          when: manual
+          allow_failure: false
+    environment: plugin-signing
+    # Nothing another job left: a new clone, no cache, no artifacts.
+    cache: []
+    dependencies: []
+    variables:
+        CGO_ENABLED: "0"
+        GOTOOLCHAIN: auto
+        GIT_STRATEGY: clone
+    script:
+        - set +x
+        - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq >/dev/null)
+        - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
+        - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.coldspire.com/".insteadOf "https://gitlab.coldspire.com/"
+        - ci/sign.sh "$CI_COMMIT_BRANCH"
+        # The artifact's path can't name the plugin, so the other plugins'
+        # leave this checkout: it has the one just signed, alone.
+        - id=${CI_COMMIT_BRANCH#sign/}; id=${id%-v*}
+        - find plugins -mindepth 2 -maxdepth 2 -name plugin.sig ! -path "plugins/$id/plugin.sig" -delete
+    after_script:
+        # ci/sign.sh removes it itself, however it ends; this is for a job
+        # killed before it could.
+        - rm -rf /tmp/plugin-signing.*
+    artifacts:
+        when: on_success
+        paths:
+            - plugins/*/plugin.sig
+        expire_in: 1 day
