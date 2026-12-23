@@ -10,6 +10,8 @@
 // own database (store.ts).
 import { call, hook, on, settings, ui } from "swarm";
 import { registerCli } from "./cli";
+import { choiceLines, drawing as choices, keepAll, restoreChoices, forgetChoices, withMessage } from "./choose";
+import { choiceCard } from "./choosing";
 import { relook, retry, shutdown, sweep, timing } from "./engine";
 import * as ops from "./ops";
 import * as store from "./store";
@@ -23,8 +25,10 @@ export async function activate() {
 	registerTools();
 	registerCli();
 	ops.drawing.card = turnCard;
+	ops.choosing.lines = choiceLines;
+	choices.card = choiceCard;
 
-	ui.panel({ id: "design", title: "Design", icon: "brush", render: (ctx) => panel(ctx.thread) });
+	ui.panel({ id: "design", title: "Design", icon: "brush", render: (ctx) => panel(ctx.thread, ctx.args.compact === "1") });
 	ui.nav({ id: "design", title: "Design", icon: "brush", fill: true, bare: true, head: true, render: (ctx) => page(ctx.args.path ?? "", ctx.args.slot ?? "", ctx.args.compact === "1") });
 	ui.context({ id: "selection", title: "Design", icon: "brush", summary: (ctx) => contextSummary(ctx.thread), action: (ctx) => contextAction(ctx.thread) });
 	ui.command({
@@ -47,10 +51,12 @@ export async function activate() {
 
 	// What's selected on the thread's canvas goes with the user's message, for the agent alone.
 	try {
-		hook("message", ({ thread }) => {
+		hook("message", ({ thread, from, plugin, swarm }) => {
+			// Picks ready to send go with the user's own message, not with an agent's or a plugin's.
+			const picked = from || plugin || swarm ? "" : withMessage(thread);
 			const x = selected(thread);
-			if (!x) return undefined;
-			return { context: `On this thread's design canvas ("${x.work.title}", design ${x.work.id}), the user has selected ${ops.describeSelection(x.sel)}. Their message is likely about it: design_read and design_edit take those ids.` };
+			if (!x) return picked ? { context: picked } : undefined;
+			return { context: `${picked ? `${picked}\n\n` : ""}On this thread's design canvas ("${x.work.title}", design ${x.work.id}), the user has selected ${ops.describeSelection(x.sel)}. Their message is likely about it: design_read and design_edit take those ids.` };
 		});
 	} catch (e) {
 		// Not granted to see messages first: the agent reads the selection with design_status.
@@ -65,7 +71,11 @@ export async function activate() {
 		// Not granted to see the threads: every link stays.
 	}
 	await ops.restoreCards();
-	on("event", (e) => ops.onEvent(e));
+	restoreChoices();
+	on("event", (e) => {
+		ops.onEvent(e);
+		if (e.type === "thread.deleted") forgetChoices();
+	});
 
 	let chromium = `${settings.get("chromePath")}|${settings.get("sandbox")}`;
 	settings.onChange(() => {
@@ -80,7 +90,8 @@ export async function activate() {
 	sweeping = setInterval(() => sweep(), timing.probe);
 }
 
-export function deactivate() {
+export async function deactivate() {
 	if (sweeping) clearInterval(sweeping);
-	return shutdown(true);
+	await keepAll();
+	await shutdown(true);
 }

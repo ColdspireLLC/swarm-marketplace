@@ -6,6 +6,8 @@
 import { ui, type Child, type Style } from "swarm";
 import { download, isDownloading } from "./chromium";
 import { cantDraw, forget, look, needsChromium, peek, picture, redo, retry, shape, short, shutdown, stage, thumb, undo, useTool, watched, type Selection, type Session, type Tool } from "./engine";
+import { chooser, compactChooser, readyLine, waiting } from "./choosing";
+import { forgetChoices } from "./choose";
 import { inspector, outline, type Place } from "./inspector";
 import { act, ago, confirm, floating, forgetView, iconPress, line, notice, rule, said, small, tile as emptyTile, viewOf, type View } from "./kit";
 import * as ops from "./ops";
@@ -175,12 +177,15 @@ const TOOL_LABELS: Record<Tool, string> = {
 	image: "The canvas, placing a picture",
 };
 function canvasLabel(s: Session | null | undefined): string {
+	if (s?.compare) return s.compare.seated ? "The canvas, comparing: an arrow keeps the frame on its side" : "The canvas, about to compare";
 	return TOOL_LABELS[s?.tool ?? "select"];
 }
 
 export function canvas(w: Work, o: Place): Child {
 	const v = viewOf(w.id);
 	const s = peek(w.id);
+	const asked = store.openChoice(w.id);
+	const choosing = asked && !asked.aside ? asked : undefined;
 	let body: Child;
 	let live = false;
 	// What can't be drawn says so on the window's own colors: the canvas's ground follows the Canvas setting, or
@@ -238,10 +243,16 @@ export function canvas(w: Work, o: Place): Child {
 	const board = (
 		<ui.box key="board" style={{ flex: 1, minHeight: 120, minWidth: 0, position: "relative", ...(ground ? { backgroundColor: canvasColor() } : {}) }}>
 			{body}
-			{live && s && !short(s) ? floaters(s) : null}
-			{live && s && !short(s) ? heavy(w, s.pageId) : null}
+			{live && s && !choosing && !short(s) ? floaters(s) : null}
+			{live && s && !choosing && !short(s) ? heavy(w, s.pageId) : null}
 		</ui.box>
 	);
+	if (choosing) {
+		if (o.compact) return compactChooser(w, choosing, board);
+		// A comment being written or read, and the tweaks of a frame selected, still have their place.
+		const beside = s?.draft || s?.pin || (s?.sel?.kind === "frame" && s.sel.tweaks?.length);
+		return chooser(w, choosing, s, board, beside ? inspector(w, s, v, { ...o, wide: false }) : null);
+	}
 	const open = v.inspector || !!s?.sel || !!s?.draft || !!s?.pin || !!v.ready || !!v.exporting;
 	const under = open ? inspector(w, s, v, { ...o, wide: false }) : null;
 	const toggle = iconPress("sliders", v.inspector ? "Hide the inspector" : "Show the inspector", () => void (v.inspector = !v.inspector), { on: v.inspector && !s?.sel });
@@ -252,6 +263,7 @@ export function canvas(w: Work, o: Place): Child {
 				<ui.box key="bar" style={bar}>
 					{title(w, v, o)}
 					<ui.box style={{ flex: 1 }} />
+					{asked ? waiting(asked) : null}
 					{toggle}
 				</ui.box>
 				{board}
@@ -263,6 +275,12 @@ export function canvas(w: Work, o: Place): Child {
 	// a phone, the canvas with the inspector under it, as beside a thread.
 	return (
 		<ui.box style={{ flex: 1, minHeight: 0, minWidth: 0, alignSelf: "stretch" }}>
+			{asked ? (
+				<ui.box key="asked" style={{ ...bar, justifyContent: "space-between", padding: "0 10px 0 16px" }}>
+					<ui.text style={{ ...line, fontSize: "body", color: "text2" }}>The agent asks you to choose between frames.</ui.text>
+					{waiting(asked)}
+				</ui.box>
+			) : null}
 			{o.headed ? null : (
 				<ui.box key="bar" style={{ ...bar, media: [{ minWidth: LAYERS_FROM, style: { display: "none" } }] }}>
 					{title(w, v, o)}
@@ -287,9 +305,9 @@ export function canvas(w: Work, o: Place): Child {
 // ---- beside a thread ----
 
 /** The Design panel of a thread: its design's canvas, or how to start one. */
-export function panel(thread: string): Child {
+export function panel(thread: string, compact = false): Child {
 	const w = store.linked(thread);
-	if (w) return canvas(w, { thread, wide: false });
+	if (w) return canvas(w, { thread, wide: false, compact });
 	const recent = store.list().slice(0, 8);
 	return (
 		<ui.scroll style={{ flex: 1 }}>
@@ -335,6 +353,8 @@ function unwatched(thread: string): Work | null {
 }
 
 export function contextSummary(thread: string): Child {
+	const picked = readyLine(thread);
+	if (picked) return <ui.text style={line}>{picked}</ui.text>;
 	const x = selected(thread);
 	if (!x) {
 		const w = unwatched(thread);
@@ -345,6 +365,7 @@ export function contextSummary(thread: string): Child {
 }
 
 export function contextAction(thread: string): Child {
+	if (readyLine(thread)) return <ui.iconButton icon="eye" label="Show it in the Design panel" href="swarm://panel/design/design" />;
 	const x = selected(thread);
 	if (!x) return unwatched(thread) ? <ui.iconButton icon="eye" label="Watch it in the Design panel" href="swarm://panel/design/design" /> : null;
 	return <ui.iconButton icon="x" label="Clear the selection: don't send it with the message" onClick={() => act(() => stage(x.session, "select", "", []))} />;
@@ -443,6 +464,7 @@ async function removeWork(id: string) {
 	ops.forgetCards(id);
 	forgetView(id);
 	await store.remove(id);
+	forgetChoices();
 }
 
 /** A new design, gone to in the click that makes it: the window goes to a page only then. */
@@ -501,7 +523,7 @@ export function page(path: string, slot: string, compact = false): Child {
 	}
 	// A phone's bar's Back goes to the library.
 	if (m && !w) return notice("alert", "That design is gone", "It was deleted, or it's of another computer.", compact ? undefined : <ui.box style={{ marginTop: 10 }}><ui.button label="Library" kind="secondary" href="swarm://plugin/design/" /></ui.box>);
-	if (w) return canvas(w, { thread: "", wide: true, headed: !compact, barred: compact });
+	if (w) return canvas(w, { thread: "", wide: true, headed: !compact, barred: compact, compact });
 	const { query, archived } = library;
 	const list = store.list({ archived, query });
 	const any = store.list().length + store.list({ archived: true }).length > 0;

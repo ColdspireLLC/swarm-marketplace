@@ -143,6 +143,26 @@ the lists' small pictures) is always Chromium's.
   frame's ▶ (■ while played), the tools' Play and the inspector stop
   and start it; an agent's change to the frame plays it again from the
   start.
+- **Choosing** (`choices.ts`, `choose.ts`, `choosing.tsx`, `compare` in
+  `stage.txt`): an agent's `design_choose` keeps a deck of questions,
+  one open to a design (`choices` in the database), and doesn't wait.
+  `choices.ts` is the picks' rules alone: a deck in, a deck out, each
+  pick remembered to be taken back. While it's open the canvas shows
+  the two frames in place of its page, whichever pages they're on:
+  each is *seated* side by side, or stacked where that shows them
+  larger, and has its place on the canvas as its `home`, which is what
+  is kept, told and changed meanwhile. They're the frames themselves:
+  played (a link followed plays in the same seat), selected, edited and
+  commented on. An agent that draws on another page meanwhile doesn't
+  take the canvas away. The answers go to the thread as the user's
+  message (Send picks), or in the context of the message they write
+  (the `message` hook), and what lost goes to the page "Not chosen" as
+  one change. "Show the whole canvas" puts it aside, for as long as
+  they like. On a phone (`args.compact`) each frame is a picture of its
+  own (`still`), sharp at the phone's size: one shows at a time, by its name, and is
+  chosen outright (`pick`), since two by two is for where two are seen. A
+  frame deleted leaves its question (`without`); a question with one
+  frame left asks nothing and goes.
 - **Tweaks**: a frame's controls, kept in its document as `<script
   type="application/json" data-tweaks>` (data, which no engine runs):
   each sets a CSS variable `--id` in a `<style id="design-tweaks">` and,
