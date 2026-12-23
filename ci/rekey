@@ -7,3 +7,6 @@
 # unless its line is here: every Swarm that has the plugin says its author
 # changed. So a line is a decision, made once for a plugin; the releases
 # after it are held to the new key with no line of their own.
+flux 1.21.8 /XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=
+coolify 1.6.9 /XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=
+stripe 0.2.4 /XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=
