@@ -71,15 +71,37 @@ export function stack(f: Font): string {
 	return `"${f.family}", ${FALLBACK[f.kind]}`;
 }
 
+/** The families a stylesheet of Google's gives. */
+export const familiesOf = (url: string): string[] =>
+	[...url.matchAll(/[?&]family=([^:&]+)/g)].map((m) => {
+		try {
+			return decodeURIComponent(m[1]!.replace(/\+/g, " "));
+		} catch {
+			return m[1]!;
+		}
+	});
+
 /** The stylesheet that loads a font, all its weights and its italics: what a frame links to. */
-export function cssUrl(f: Font): string {
-	const family = f.family.replace(/ /g, "+");
+export const cssUrl = (f: Font): string => `https://fonts.googleapis.com/css2?family=${f.family.replace(/ /g, "+")}${axis(f)}&display=swap`;
+
+/** A font's weights and italics, as its stylesheet's address asks for them. */
+function axis(f: Font): string {
 	const w = f.variable ? `${f.weights[0]}..${f.weights[f.weights.length - 1]}` : f.weights.join(";");
 	if (f.italic) {
 		const both = f.variable ? `0,${w};1,${w}` : [...f.weights.map((n) => `0,${n}`), ...f.weights.map((n) => `1,${n}`)].join(";");
-		return `https://fonts.googleapis.com/css2?family=${family}:ital,wght@${both}&display=swap`;
+		return `:ital,wght@${both}`;
 	}
-	return `https://fonts.googleapis.com/css2?family=${family}:wght@${w}&display=swap`;
+	return `:wght@${w}`;
+}
+
+let catalog: Record<string, string> | null = null;
+
+/** Every font for the canvas, which links a frame to those its styles name: the names, by what their addresses end with. */
+export function catalogForStage(): Record<string, string> {
+	if (catalog) return catalog;
+	const by: Record<string, string[]> = {};
+	for (const f of fonts()) (by[axis(f)] ??= []).push(f.family);
+	return (catalog = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.join("|")])));
 }
 
 /** The stylesheet of just a font's name's letters at its usual weight: a few KB, to draw the name in its list. */

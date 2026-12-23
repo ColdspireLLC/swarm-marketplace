@@ -30,7 +30,7 @@ export function registerTools() {
 	designTool<ops.Play>("play", (a, ctx) => ops.play(ctx.thread, a));
 	designTool<Choose>("choose", (a, ctx) => choose(ctx.thread, a));
 	designTool<ops.Comments>("comments", (a, ctx) => ops.comments(ctx.thread, a));
-	designTool<{ design?: string; path: string; name?: string }>("asset", (a, ctx) => ops.asset(ctx.thread, a, ctx.dir));
+	designTool<ops.Asset>("asset", (a, ctx) => ops.asset(ctx.thread, a, ctx.dir));
 	designTool<ops.Export>("export", (a, ctx) => ops.exportFrame(ctx.thread, a, ctx.dir));
 	designTool<{ query?: string; set?: string; limit?: number }>("icons", (a) => ops.icons(a));
 }

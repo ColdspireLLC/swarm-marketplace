@@ -6,6 +6,7 @@
 import { call, fetch, fs, ui } from "swarm";
 import { ICON_NAME, ICON_SETS, iconSvg, iconUrl } from "./icons";
 import { ChromiumError } from "./chromium";
+import { FONT_MIME, fontKind, guessFace, readFace, weightFrom } from "./fontfile";
 import { asks, bump, cantDraw, capture, type Code, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Component, type PlayStep, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
@@ -241,10 +242,14 @@ export function describeSelection(sel: Selection): string {
 	return `in frame ${sel.frame} "${sel.title}": ${items.join(", ")}`;
 }
 
-function summary(w: Work, own: boolean): string[] {
-	const lines = [`Design ${w.id} "${w.title}"${own ? " (this thread's)" : ""}: ${w.frames.length ? `${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}, ${store.mb(store.weightOf(w))} of the ${store.mb(store.LIMITS.designBytes)} a design holds` : "no frame yet"}`];
+function summary(w: Work, mine: boolean): string[] {
+	const lines = [`Design ${w.id} "${w.title}"${mine ? " (this thread's)" : ""}: ${w.frames.length ? `${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}, ${store.mb(store.weightOf(w))} of the ${store.mb(store.LIMITS.designBytes)} a design holds` : "no frame yet"}`];
 	const heavy = store.weightNote(w);
 	if (heavy) lines.push(heavy);
+	const use = fontUse(w.frames);
+	const own = ownFonts(w);
+	if (use.length) lines.push(`Its fonts, by how many frames load each: ${use.slice(0, 8).map(([n, c]) => `${n} (${c})`).join(", ")}${use.length > 8 ? ", …" : ""}. A new frame takes the same.`);
+	if (own.length) lines.push(`Fonts it holds the files of, named in a font-family as any: ${own.join(", ")}.`);
 	if (w.pages.length === 1) {
 		for (const f of w.frames) lines.push(`- ${f.id} "${f.title}" ${size(f)}`);
 		return lines;
@@ -364,7 +369,49 @@ function sizeFrom(o: { device?: string; width?: number; height?: number | string
 	return { w, h };
 }
 
-type PutResult = { frame: FrameDoc; also?: FrameDoc[]; dropped: string[]; lively: boolean; tweaks: number; contentHeight: number; top: { id: string; tag: string; text: string }[] };
+type PutResult = { frame: FrameDoc; also?: FrameDoc[]; dropped: string[]; type: TypeReport; lively: boolean; tweaks: number; contentHeight: number; top: { id: string; tag: string; text: string }[] };
+
+/** What the canvas says of a frame's text: fonts it linked by itself, families there's no font of, stylesheets that didn't come. */
+type TypeReport = { linked: string[]; missing: { name: string; id: string; n: number; to: string }[]; failed: { name: string; google: boolean }[]; system: boolean };
+
+const and = (list: string[]) => (list.length < 2 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
+
+/** What an agent is told of a frame's fonts: what it asked for and isn't drawn in first of all, since a picture shows another font and doesn't say so. */
+function typeLines(t: TypeReport | undefined): string[] {
+	if (!t) return [];
+	const lines: string[] = [];
+	if (t.linked.length) lines.push(`Loaded ${and(t.linked)} from Google Fonts, as its styles name ${t.linked.length === 1 ? "it" : "them"}.`);
+	for (const m of t.missing) lines.push(`No font here is called "${m.name}": ${m.n === 1 ? `#${m.id} is` : `${m.n} elements (#${m.id} first) are`} drawn in ${m.to || "a system font"} instead, and may look different on the user's computer. Add its file with design_asset (the project may have it: .ttf, .otf, .woff2), or name a Google font.`);
+	const lost = t.failed.filter((f) => f.google).map((f) => f.name);
+	const none = t.failed.filter((f) => !f.google).map((f) => f.name);
+	if (none.length) lines.push(`Google Fonts has no ${and(none)}: add ${none.length === 1 ? "its file" : "their files"} with design_asset, or pick another font.`);
+	if (lost.length) lines.push(`${and(lost)} didn't come from Google Fonts (no network?): what's drawn now is a system font.`);
+	return lines;
+}
+
+/** How many of a design's frames load each font, the most used first. */
+function fontUse(frames: Work["frames"]): [string, number][] {
+	const use = new Map<string, number>();
+	for (const f of frames) for (const n of f.fonts) use.set(n, (use.get(n) ?? 0) + 1);
+	return [...use].sort((a, b) => b[1] - a[1]);
+}
+
+/** The fonts of a design's own, by family, with the weights it has of each. */
+function ownFonts(w: Work): string[] {
+	const by = new Map<string, string[]>();
+	for (const x of w.faces) by.set(x.family, [...(by.get(x.family) ?? []), `${x.weight.replace(" ", " to ")}${x.style === "italic" ? " italic" : ""}`]);
+	return [...by].map(([family, weights]) => `${family} (${weights.sort().join(", ")})`);
+}
+
+/** A frame set in none of the fonts the design's others are: said, since it's more often forgotten than meant. */
+function strangerLine(w: Work, id: string, t: TypeReport): string {
+	const others = w.frames.filter((f) => f.id !== id && f.fonts.length);
+	const mine = w.frames.find((f) => f.id === id)?.fonts ?? [];
+	if (!others.length || (!mine.length && !t.system)) return "";
+	const use = fontUse(others);
+	if (mine.some((n) => use.some(([o]) => o === n))) return "";
+	return `${mine.length ? `It's set in ${and(mine)}` : "Its text is in the system's font"}, and the design's other frames in ${and(use.slice(0, 4).map(([n, c]) => `${n} (${c})`))}: use those, unless this one is meant to differ.`;
+}
 
 const droppedLines = (dropped: string[]) => (dropped.length ? ["Left out (nothing else changed):", ...dropped.map((d) => `- ${d}`)] : []);
 
@@ -407,6 +454,8 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 				over ? `Its content is ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame, which clips it: design_layout with height "fit" (or a height), unless it's meant to scroll.` : "",
 				r.top.length ? `Its top elements: ${r.top.map((e) => `#${e.id} <${e.tag}>`).join(", ")}${r.top.length >= 30 ? ", …" : ""}. design_read gives the rest.` : "It's empty.",
 				...droppedLines(r.dropped),
+				...typeLines(r.type),
+				have ? "" : strangerLine(w, id, r.type),
 				r.tweaks ? `Its ${r.tweaks} tweak${r.tweaks === 1 ? "" : "s"} show in the inspector, for the user to try.` : "",
 				r.lively ? "It has scripts or links, which run only when it's played: the user plays it with ▶ on its corner. A picture shows it as it's drawn, before any script: try it with design_play." : "",
 				store.weightNote(w, page),
@@ -418,7 +467,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 	});
 }
 
-type Applied = { frame: FrameDoc; also?: FrameDoc[]; components?: { id: string; el: string }[]; created: string[]; changed: string[]; dropped: string[]; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
+type Applied = { frame: FrameDoc; also?: FrameDoc[]; components?: { id: string; el: string }[]; created: string[]; changed: string[]; dropped: string[]; type?: TypeReport; duplicates: { source: string; id: string; texts: { id: string; text: string }[] }[]; contentHeight: number };
 
 // ---- icons ----
 
@@ -512,7 +561,7 @@ export async function edit(thread: string, o: { design?: string; frame?: string;
 		if (also.length) lines.push(`Its instances followed, in ${also.map((d) => `frame ${d.id} "${d.title}"`).join(", ")}.`);
 		for (const d of r.duplicates) lines.push(`Copy of #${d.source}: #${d.id}${d.texts.length ? `, its texts ${d.texts.map((x) => `#${x.id} "${x.text}"`).join(", ")}` : ""}.`);
 		if (r.contentHeight > r.frame.h + 1) lines.push(`Its content is now ${r.contentHeight} tall, ${Math.round(r.contentHeight - r.frame.h)} past the frame: design_layout with height "fit".`);
-		lines.push(...droppedLines(r.dropped));
+		lines.push(...droppedLines(r.dropped), ...typeLines(r.type));
 		const heavy = store.weightNote(w);
 		if (heavy) lines.push(heavy);
 		return { text: lines.join("\n") };
@@ -662,6 +711,11 @@ export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" 
 	if (clash.length) throw new DesignError(`Both designs have a picture named ${clash.map((n) => `asset:${n}`).join(", ")}, not the same one: rename one of them first.`);
 	const fresh = Object.keys(theirs).filter((n) => ours[n] === undefined);
 	if (Object.keys(ours).length + fresh.length > store.LIMITS.assets) throw new DesignError(`A design holds ${store.LIMITS.assets} pictures at most: these would make ${Object.keys(ours).length + fresh.length}.`);
+	// Its fonts come too, but for those this design has: by what they're called, whatever their files are.
+	const called = (x: store.FaceMeta) => `${x.family.toLowerCase()} ${x.weight} ${x.style}`;
+	const has = new Set(w.faces.map(called));
+	const faces = src.faces.filter((x) => !has.has(called(x))).map((x) => ({ from: x.name, to: { ...x, name: freeName(w, x.name) } }));
+	store.checkFaces(w, faces.map((x) => x.to));
 	const s = await session(w.id);
 	return serial(s, async () => {
 		const agent = who === "agent";
@@ -682,6 +736,13 @@ export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" 
 		}
 		for (const n of fresh) await store.addAsset(w.id, n, theirs[n]!);
 		if (fresh.length) await stage(s, "assets", await store.assets(w.id));
+		for (const x of faces) {
+			const face = await store.face(src.id, x.from);
+			if (!face) continue;
+			const mine = { ...face, name: x.to.name };
+			await stage(s, "face", mine);
+			await store.addFace(w.id, mine);
+		}
 		const made: FrameDoc[] = [];
 		for (const d of docs) {
 			const to = onto.get(d.page)!;
@@ -800,27 +861,93 @@ const MIME: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg
 const isAbsolute = (p: string) => p.startsWith("/") || p.startsWith("~") || /^[A-Za-z]:[\\/]/.test(p);
 const join = (dir: string, p: string) => (isAbsolute(p) || !dir ? p : `${dir.replace(/[\\/]+$/, "")}/${p}`);
 
-/** Adds a picture file to a design, for its frames to name. */
-export async function asset(thread: string, o: { design?: string; path: string; name?: string }, dir: string): Promise<Out> {
+export type Asset = { design?: string; path?: string; name?: string; family?: string; weight?: string | number; style?: string; remove?: string };
+
+const nameFrom = (text: string, or: string) => text.toLowerCase().replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || or;
+
+/** A name no file of the design's has, from one. */
+function freeName(w: Work, name: string): string {
+	let out = name;
+	for (let i = 2; w.faces.some((x) => x.name === out); i++) out = name.replace(/(\.[^.]*)?$/, `-${i}$1`);
+	return out;
+}
+
+/** Adds a picture or a font file to a design, for its frames to name; or takes a font out. */
+export async function asset(thread: string, o: Asset, dir: string): Promise<Out> {
 	const w = workOf(thread, o.design);
-	const path = join(dir, String(o.path ?? "").trim());
-	if (!path) throw new DesignError("Give the picture's path.");
+	if (o.remove) return dropFont(w, o.remove);
+	const given = String(o.path ?? "").trim();
+	if (!given) throw new DesignError("Give the file's path: a picture, or a font.");
+	const path = join(dir, given);
 	const base = path.split(/[\\/]/).pop() ?? "";
 	const ext = (base.split(".").pop() ?? "").toLowerCase();
-	const mime = MIME[ext];
-	if (!mime) throw new DesignError(`${base} isn't a picture a design takes: PNG, JPEG, GIF, WebP, AVIF or SVG.`);
+	const font = FONT_MIME[ext];
+	const mime = font ?? MIME[ext];
+	if (!mime) throw new DesignError(`${base} isn't a picture a design takes (PNG, JPEG, GIF, WebP, AVIF or SVG), nor a font (TTF, OTF, WOFF or WOFF2).`);
+	const most = font ? store.LIMITS.faceBytes : store.LIMITS.assetBytes;
 	let bytes: Uint8Array;
 	try {
 		bytes = await fs.readBytes(path);
 	} catch (e) {
 		throw new DesignError(`Couldn't read ${path}: ${message(e)}`);
 	}
-	if (bytes.length > store.LIMITS.assetBytes) throw new DesignError(`${base} is ${(bytes.length / (1 << 20)).toFixed(1)} MB: a design's picture is ${store.LIMITS.assetBytes >> 20} MB at most. Scale it down first.`);
-	const name = (o.name ?? base).toLowerCase().replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "").slice(0, 60) || `picture.${ext}`;
-	const ref = await store.addAsset(w.id, name, `data:${mime};base64,${toBase64(bytes)}`);
+	if (bytes.length > most) throw new DesignError(`${base} is ${store.mb(bytes.length)}: a design's ${font ? "font file" : "picture"} is ${most >> 20} MB at most. ${font ? "A WOFF2 of it, or one of fewer letters, is smaller." : "Scale it down first."}`);
+	const data = `data:${mime};base64,${toBase64(bytes)}`;
+	if (font) return addFont(w, base, bytes, data, o);
+	const name = nameFrom(o.name ?? base, `picture.${ext}`);
+	if (w.faces.some((x) => x.name === name)) throw new DesignError(`A font of this design is called ${name}: give the picture another name.`);
+	const ref = await store.addAsset(w.id, name, data);
 	const s = peek(w.id);
 	if (s) await stage(s, "assets", await store.assets(w.id)).catch(() => {});
 	return { text: `Added ${base} to "${w.title}" as ${ref}: name it in a frame's <img src="${ref}">, or in its stylesheet as url(${ref}).` };
+}
+
+/** Keeps a font with a design: from then on, any frame whose styles name its family is drawn in it. */
+async function addFont(w: Work, base: string, bytes: Uint8Array, data: string, o: Asset): Promise<Out> {
+	if (!fontKind(bytes)) throw new DesignError(`${base} isn't a font: its first bytes are none of a TrueType, OpenType, WOFF or WOFF2 file's.`);
+	const read = readFace(bytes);
+	const face = read ?? guessFace(base);
+	const family = String(o.family ?? "").replace(/["\\\n\r,;{}<>]/g, "").trim().slice(0, 80);
+	if (family) face.family = family;
+	if (o.weight !== undefined && String(o.weight).trim()) {
+		const weight = weightFrom(String(o.weight));
+		if (!weight) throw new DesignError(`"${o.weight}" isn't a weight: 100 to 900, or a variable font's range, "100 900".`);
+		face.weight = weight;
+	}
+	if (o.style) {
+		if (!/^(normal|italic)$/.test(o.style)) throw new DesignError(`"${o.style}" isn't a font's style: normal or italic.`);
+		face.style = o.style;
+	}
+	// One of the same family, weight and style is replaced by this.
+	const same = w.faces.find((x) => x.family.toLowerCase() === face.family.toLowerCase() && x.weight === face.weight && x.style === face.style);
+	const name = same?.name ?? freeName(w, nameFrom(o.name ?? base, "font"));
+	const x = { ...face, name, bytes: bytes.length, data };
+	store.checkFaces(w, [x]);
+	const s = peek(w.id);
+	// Tried on the canvas first: a file no browser reads is refused, not kept.
+	if (s) {
+		try {
+			await stage(s, "face", x);
+		} catch (e) {
+			throw new DesignError(`The browser that draws designs couldn't read ${base}: ${message(e)}`);
+		}
+	}
+	await store.addFace(w.id, x);
+	bump();
+	return { text: `${same ? "Replaced" : "Added"} the font ${face.family}, weight ${face.weight.replace(" ", " to ")}${face.style === "italic" ? ", italic" : ""}, ${same ? "in" : "to"} "${w.title}"${read || (family && o.weight !== undefined) ? "" : ` (told from the file's name: give family, weight or style if that's not it)`}. Name it as any font, font-family: "${face.family}": every frame that does is drawn in it, with nothing to link. Each other weight is a file of its own to add.` };
+}
+
+async function dropFont(w: Work, ref: string): Promise<Out> {
+	const key = ref.replace(/^asset:/, "").trim().toLowerCase();
+	const gone = w.faces.filter((x) => x.name === key || x.family.toLowerCase() === key);
+	if (!gone.length) throw new DesignError(`"${w.title}" holds no font ${ref}${w.faces.length ? `: it has ${w.faces.map((x) => `${x.name} (${x.family} ${x.weight})`).join(", ")}` : ""}.`);
+	const s = peek(w.id);
+	for (const x of gone) {
+		await store.removeFace(w.id, x.name);
+		if (s) await stage(s, "noFace", x.name).catch(() => {});
+	}
+	bump();
+	return { text: `Took ${gone.map((x) => x.name).join(", ")} out of "${w.title}".` };
 }
 
 export type Export = { design?: string; frame?: string; element?: string; format?: string; path?: string };
@@ -862,7 +989,7 @@ export async function exportFrame(thread: string, o: Export, dir: string, shell 
 	const out = await exported(w, f.id, format, el);
 	const what = format === "prototype" ? `the design, from frame ${f.id} "${f.title}", as one page that plays (its links go from frame to frame)` : el ? `#${el} of frame ${f.id} "${f.title}"` : `frame ${f.id} "${f.title}"`;
 	const lines: string[] = [];
-	if (format === "svg") lines.push("Its texts are text, its boxes shapes with their fills, strokes and shadows, its pictures and drawings in it: it opens in Figma, Illustrator or a browser, and needs the frame's Google Fonts where it's opened.");
+	if (format === "svg") lines.push("Its texts are text, its boxes shapes with their fills, strokes and shadows, its pictures and drawings in it: it opens in Figma, Illustrator or a browser, and needs the frame's fonts where it's opened.");
 	if (out.notes?.length) lines.push(`What SVG can't draw as the frame does: ${out.notes.join("; ")}.`);
 	if (shell && o.path?.trim() === "-") {
 		if (typeof out.bytes !== "string") throw new DesignError(`A ${format} isn't text: give a path to write it to.`);

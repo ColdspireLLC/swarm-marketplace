@@ -320,10 +320,17 @@ export function registerCli() {
 				run: ({ positionals, options }, io) => act(() => ops.comments(io.thread, options.reopen ? { reopen: words(positionals.comment), design: text(options.design) } : { resolve: words(positionals.comment), design: text(options.design) })),
 			}),
 			asset: cliCommand({
-				summary: "Add a picture file to the design, for its frames to name as asset:NAME",
-				positionals: [{ name: "path", required: true }],
-				options: { name: { type: "string", description: "What the frames call it; the file's name when left out" }, ...design },
-				run: ({ positionals, options }, io) => act(() => ops.asset(io.thread, { path: words(positionals.path), name: text(options.name), design: text(options.design) }, io.cwd)),
+				summary: "Add a picture to the design, for its frames to name as asset:NAME, or a font file, for their styles to name by its family",
+				positionals: [{ name: "path" }],
+				options: {
+					name: { type: "string", description: "What the frames call a picture; the file's name when left out" },
+					family: { type: "string", description: "A font's family, as styles name it; the file's own when left out" },
+					weight: { type: "string", description: 'A font\'s weight, 100 to 900, or a variable font\'s range, "100 900"; the file\'s own when left out' },
+					style: { type: "string", description: "A font's style, normal or italic; the file's own when left out" },
+					remove: { type: "string", placeholder: "FONT", description: "Take a font out instead, by its family or its file's name" },
+					...design,
+				},
+				run: ({ positionals, options }, io) => act(() => ops.asset(io.thread, { path: words(positionals.path), name: text(options.name), family: text(options.family), weight: text(options.weight), style: text(options.style), remove: text(options.remove), design: text(options.design) }, io.cwd)),
 			}),
 			export: cliCommand({
 				summary: "Write a frame to a file: a PNG, a vector SVG, a one-page PDF, a self-contained HTML page, or the whole design as one page that plays",
@@ -400,7 +407,7 @@ export const OPERATIONS = `Operations, each {"op": NAME, …} on an element by i
   move        {id, parent | before | after}
   duplicate   {id, count}                copies after it, with new ids (the result lists each copy's texts)
   add_css     {css}                      rules added to the frame's stylesheet; set_css replaces it
-  add_font    {family}                   a Google Fonts family: "Inter:wght@400;600"
+  add_font    {family}                   a Google Fonts family: "Inter:wght@400;600"; one a style names is loaded by itself
   set_tweaks  {tweaks: [{id, type, label, value, min, max, step, unit, options}]}  the frame's tweaks, replaced: controls
                                          the user tries in the inspector, each setting the CSS variable --id
                                          (type color, number, choice, toggle or text)

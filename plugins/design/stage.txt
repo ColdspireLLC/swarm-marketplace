@@ -1266,9 +1266,15 @@
 	/** A function of this page's as the text another page runs: its lines' indents and whole-line comments left out. */
 	const source = (fn) => fn.toString().replace(/^[ \t]+/gm, "").replace(/^\/\/.*\n/gm, "");
 
-	/** A frame's document with its pictures in it and its tweaks set: to draw alone, or to play ("agent": for an agent's play, which reads it). */
-	function finished(f, play) {
+	/**
+	 * A frame's document with its pictures and the design's fonts in it, and its tweaks set: to draw alone, or
+	 * to play ("agent": for an agent's play, which reads it). apart: a mark where each font of the design's
+	 * goes, for a page of many frames to hold the font once.
+	 */
+	function finished(f, play, apart) {
 		kept(f);
+		const type = typeIn(f);
+		linkFonts(f, type);
 		const doc = new DOMParser().parseFromString(compose(f, true), "text/html");
 		// Read from the document as kept: a frame asleep has no other.
 		const list = tweaksIn(doc);
@@ -1280,8 +1286,15 @@
 			data ? img.setAttribute(name, data) : img.removeAttribute(name);
 		}
 		const css = doc.getElementById("design-css");
-		css.textContent = css.textContent.replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none")).replace(/<\/(style)/gi, "<\\/$1");
+		css.textContent = css.textContent.replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (fileOf(name) ? `url("${fileOf(name)}")` : "none")).replace(/<\/(style)/gi, "<\\/$1");
 		doc.getElementById("design-base").textContent = "body{margin:0}";
+		const faces = facesIn(type);
+		if (faces.length) {
+			const el = doc.createElement("style");
+			el.id = "design-faces";
+			el.textContent = faces.map((x) => (apart ? `/*face:${x.name}*/` : faceCss(x, x.data))).join("\n");
+			css.before(el);
+		}
 		showTweaksIn(doc, list);
 		if (play) {
 			doc.querySelector('meta[http-equiv="Content-Security-Policy"]').setAttribute("content", PLAY_CSP);
@@ -1314,6 +1327,10 @@
 		frames: new Map(),
 		order: [],
 		assets: {},
+		// The design's own fonts, by their files' names: {name, family, weight, style, bytes (its size), data, buffer (its bytes, once used)}.
+		faces: new Map(),
+		// Google's fonts, by their names in small letters: {name, url: the stylesheet of all its weights}.
+		catalog: new Map(),
 		// The page of the design that's shown. Its frames' documents are loaded; another page's frame is
 		// its data alone, loaded (woken) for the moment an agent reads, changes or measures it, and kept
 		// loaded after while it's among the latest used (AWAKE), so a page shown again is there at once.
@@ -1471,7 +1488,7 @@
 
 	function showCss(f) {
 		const el = docOf(f).getElementById("design-css");
-		if (el) el.textContent = (f.css || "").replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (state.assets[name] ? `url("${state.assets[name]}")` : "none"));
+		if (el) el.textContent = (f.css || "").replace(/url\(\s*(['"]?)asset:([\w.-]+)\1\s*\)/gi, (_m, _q, name) => (fileOf(name) ? `url("${fileOf(name)}")` : "none"));
 	}
 
 	/** A frame's content as it's kept: the editor's marks taken off. */
@@ -1523,6 +1540,232 @@
 			if (state.play.f !== f) return;
 			Object.assign(state.play.iframe.style, { width: `${f.w}px`, height: `${f.h}px` });
 		}
+	}
+
+	// ---- the fonts a frame's text is set in ----
+
+	/** Families every computer has, or has the like of: nothing to load, and nothing to say. */
+	const EVERYWHERE = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "math", "emoji", "fangsong", "system-ui", "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "-apple-system", "blinkmacsystemfont", "arial", "helvetica", "times", "times new roman", "courier", "courier new", "inherit", "initial", "unset", "revert", "revert-layer"]);
+	const FONT_LINKS = 12;
+
+	/** The families a font-family names, in its order, as they're written without quotes. */
+	const familiesIn = (stack) => (String(stack || "").match(/\s*(?:"[^"]*"|'[^']*'|[^,]+)/g) || []).map((n) => n.trim().replace(/^["']|["']$/g, "").trim()).filter(Boolean);
+	/** The families a stylesheet of Google's gives. */
+	const familiesOf = (url) =>
+		[...url.matchAll(/[?&]family=([^:&]+)/g)].map((m) => {
+			try {
+				return decodeURIComponent(m[1].replace(/\+/g, " "));
+			} catch {
+				return m[1];
+			}
+		});
+	const faceOf = (key) => [...state.faces.values()].some((x) => x.family.toLowerCase() === key);
+
+	/**
+	 * What a frame's styles ask for: each font-family its stylesheet, its style attributes and its SVG
+	 * name, variables (its tweaks' too) replaced by each value they're given, and the families its own
+	 * @font-face rules make. Read from its data, so a frame asleep says too.
+	 */
+	function typeIn(f) {
+		const stacks = new Set();
+		const own = new Set();
+		const doc = f.live && !f.loading ? docOf(f) : null;
+		const at = f.attrs || {};
+		const body = doc ? doc.body : /font/i.test(f.html || "") || /--/.test(f.html || "") ? parseBody(f.html) : null;
+		const vars = new Map();
+		const asked = [];
+		const take = (style) => {
+			if (!style) return;
+			for (let i = 0; i < style.length; i++) {
+				const name = style[i];
+				if (!name.startsWith("--")) continue;
+				if (!vars.has(name)) vars.set(name, new Set());
+				vars.get(name).add(style.getPropertyValue(name).trim());
+			}
+			const family = style.getPropertyValue("font-family");
+			// A shorthand with a variable in it has no family until the variable's known.
+			const font = family ? "" : style.getPropertyValue("font");
+			if (family || font) asked.push({ family, font });
+		};
+		const walk = (rules) => {
+			for (const r of rules) {
+				// A @font-face: the frame's own.
+				if (r.type === 5) for (const n of familiesIn(r.style.getPropertyValue("font-family"))) own.add(n.toLowerCase());
+				else take(r.style);
+				if (r.cssRules) walk(r.cssRules);
+			}
+		};
+		if (/font|--/i.test(f.css || "")) {
+			// Parsed as a stylesheet that applies to nothing.
+			const el = document.createElement("style");
+			el.media = "not all";
+			el.textContent = f.css;
+			document.head.appendChild(el);
+			try {
+				walk(el.sheet.cssRules);
+			} finally {
+				el.remove();
+			}
+		}
+		if (doc) for (const el of [doc.documentElement, doc.body]) take(el.style);
+		else
+			for (const css of [at.htmlStyle, at.bodyStyle]) {
+				if (!css) continue;
+				const el = document.createElement("i");
+				el.style.cssText = css;
+				take(el.style);
+			}
+		if (body) {
+			for (const el of body.querySelectorAll('[style*="font"], [style*="--"], [font-family]')) {
+				take(el.style);
+				if (el.hasAttribute("font-family")) asked.push({ family: el.getAttribute("font-family"), font: "" });
+			}
+			for (const t of tweaksIn({ body })) {
+				if (t.type !== "choice" && t.type !== "text") continue;
+				vars.set(`--${t.id}`, new Set([...(vars.get(`--${t.id}`) || []), String(t.value), ...(t.options || [])]));
+			}
+		}
+		const expand = (text, depth) => {
+			const m = /var\(\s*(--[^\s,)]+)\s*(?:,((?:[^()]|\([^()]*\))*))?\)/.exec(text);
+			if (!m) return [text];
+			if (depth > 5) return [];
+			const values = [...(vars.get(m[1]) || [])];
+			if (!values.length && m[2]) values.push(m[2]);
+			return values.flatMap((v) => expand(text.replace(m[0], () => v), depth + 1)).slice(0, 32);
+		};
+		const probe = document.createElement("i").style;
+		for (const a of asked) {
+			for (const text of expand(a.family || a.font, 0)) {
+				if (a.family) stacks.add(text);
+				else {
+					probe.font = "";
+					probe.font = text;
+					if (probe.fontFamily) stacks.add(probe.fontFamily);
+				}
+			}
+		}
+		return { stacks: [...stacks], own };
+	}
+
+	/**
+	 * Links a frame to the Google Fonts its styles name and it doesn't load: a font named and never
+	 * loaded is drawn as another, and nothing says so. Of a stack, the first family there is counts:
+	 * those after it are never drawn. Gives the names of those it linked.
+	 */
+	function linkFonts(f, type) {
+		const { stacks, own } = type || typeIn(f);
+		const have = new Set((f.fonts || []).flatMap(familiesOf).map((n) => n.toLowerCase()));
+		const linked = [];
+		for (const stack of stacks) {
+			for (const name of familiesIn(stack)) {
+				const key = name.toLowerCase();
+				if (EVERYWHERE.has(key) || have.has(key) || own.has(key) || faceOf(key)) break;
+				const g = state.catalog.get(key);
+				if (!g) continue;
+				if (f.fonts.length >= FONT_LINKS) break;
+				have.add(key);
+				linked.push(g.name);
+				if (f.live && !f.loading) addFont(f, g.url);
+				else f.fonts = [...f.fonts, g.url];
+				break;
+			}
+		}
+		return linked;
+	}
+
+	/** The design's own font files a frame's styles name. */
+	function facesIn(type) {
+		if (!state.faces.size) return [];
+		const named = new Set(type.stacks.flatMap(familiesIn).map((n) => n.toLowerCase()));
+		return [...state.faces.values()].filter((x) => named.has(x.family.toLowerCase()) && !type.own.has(x.family.toLowerCase()));
+	}
+
+	/** The design's fonts given to each document that uses them, by their files' names. */
+	const given = new WeakMap();
+
+	/** Gives a loaded frame the design's own fonts its styles name. */
+	function showFaces(f, type) {
+		const doc = docOf(f);
+		if (!doc || !state.faces.size) return;
+		if (!given.has(doc)) given.set(doc, new Map());
+		const has = given.get(doc);
+		for (const face of facesIn(type || typeIn(f))) {
+			const was = has.get(face.name);
+			if (was && was.face === face) continue;
+			if (was) doc.fonts.delete(was.font);
+			const font = fontFace(doc.defaultView, face);
+			doc.fonts.add(font);
+			has.set(face.name, { face, font });
+		}
+	}
+
+	function fontFace(view, face) {
+		if (!face.buffer) {
+			const bin = atob(face.data.slice(face.data.indexOf(",") + 1));
+			face.buffer = new Uint8Array(bin.length);
+			for (let i = 0; i < bin.length; i++) face.buffer[i] = bin.charCodeAt(i);
+		}
+		// A name that isn't words of letters is given in quotes, as a stylesheet would.
+		const family = /^[a-z_][\w-]*(?: [a-z_][\w-]*)*$/i.test(face.family) ? face.family : JSON.stringify(face.family);
+		return new view.FontFace(family, face.buffer, { weight: face.weight, style: face.style });
+	}
+
+	/** A design's own font as a stylesheet has it, its file in it. */
+	const faceCss = (x, src) => `@font-face{font-family:${JSON.stringify(x.family)};font-weight:${x.weight};font-style:${x.style};src:url("${src}")}`;
+
+	/** A file of the design's by its name, as a data: address: a picture, or a font. */
+	const fileOf = (name) => state.assets[name] || (state.faces.has(name) ? state.faces.get(name).data : "");
+
+	/** When each stylesheet linked to a loaded frame has come, or failed to. */
+	const come = new WeakMap();
+
+	/** Waits for the fonts just linked to a loaded frame: never long, for a computer without a network. */
+	function fontsIn(f) {
+		const doc = docOf(f);
+		const links = [...doc.head.querySelectorAll('link[rel="stylesheet"]')].map((l) => come.get(l));
+		const drawn = Promise.all(links).then(() => {
+			// Laying the text out is what asks for its fonts.
+			doc.body.offsetHeight;
+			return doc.fonts.ready;
+		});
+		return Promise.race([drawn, new Promise((r) => setTimeout(r, 4000))]);
+	}
+
+	/**
+	 * What of a loaded frame's text isn't drawn in the font it asks for, for the agent who drew it: the
+	 * families there's no font of (with an element set in each, and what's drawn instead), the
+	 * stylesheets that didn't come, and whether any text is in the system's own font.
+	 */
+	function typeReport(f, linked) {
+		const doc = docOf(f);
+		const { own } = typeIn(f);
+		const have = new Set((f.fonts || []).flatMap(familiesOf).map((n) => n.toLowerCase()));
+		const known = (key) => have.has(key) || own.has(key) || faceOf(key);
+		const seen = new Map();
+		let system = false;
+		for (const el of [doc.body, ...doc.body.querySelectorAll("*")]) {
+			if (el.localName === "script" || (!ownText(el) && !/^(input|textarea|select)$/.test(el.localName))) continue;
+			const stack = doc.defaultView.getComputedStyle(el).fontFamily;
+			if (seen.has(stack)) {
+				if (seen.get(stack)) seen.get(stack).n++;
+				continue;
+			}
+			const names = familiesIn(stack);
+			const first = names[0] || "";
+			if (!first || EVERYWHERE.has(first.toLowerCase())) system = true;
+			const lost = first && !EVERYWHERE.has(first.toLowerCase()) && !known(first.toLowerCase());
+			const to = names.find((n) => known(n.toLowerCase()) || EVERYWHERE.has(n.toLowerCase())) || "";
+			seen.set(stack, lost ? { name: first, id: idOf(el) || "body", n: 1, to: EVERYWHERE.has(to.toLowerCase()) ? "" : to } : null);
+		}
+		const missing = new Map();
+		for (const m of seen.values()) {
+			if (!m) continue;
+			const was = missing.get(m.name.toLowerCase());
+			if (was) was.n += m.n;
+			else missing.set(m.name.toLowerCase(), m);
+		}
+		const failed = [...doc.head.querySelectorAll('link[rel="stylesheet"]')].filter((l) => !l.sheet).flatMap((l) => familiesOf(l.href));
+		return { linked: linked || [], missing: [...missing.values()].slice(0, 8), failed: [...new Set(failed)].map((name) => ({ name, google: state.catalog.has(name.toLowerCase()) })), system };
 	}
 
 	// ---- frames loaded, and asleep ----
@@ -1620,6 +1863,9 @@
 			// A frame taken off the canvas while it loads never says it loaded, nor does one whose document Chromium gave up on.
 			f.loaded = end;
 			const late = setTimeout(end, 15000);
+			// A font its styles name and it doesn't load is linked first, so it's drawn in it from the start.
+			const type = typeIn(f);
+			f.linked = linkFonts(f, type);
 			const done = () => {
 				if (over) return;
 				try {
@@ -1628,6 +1874,7 @@
 					assignIds(f, doc.body);
 					showAssets(f, doc.body);
 					showCss(f);
+					showFaces(f, type);
 					showTweaksIn(doc, tweaksIn(doc));
 					f.lively = lively(f);
 					const fonts = doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve();
@@ -4621,16 +4868,17 @@
 	function addFont(f, url) {
 		if (!url.startsWith(FONT_CSS)) throw new Error("only Google Fonts load: https://fonts.googleapis.com/css2?family=…");
 		if (f.fonts.includes(url)) return;
-		if (f.fonts.length >= 12) throw new Error("a frame takes 12 font stylesheets at most");
+		if (f.fonts.length >= FONT_LINKS) throw new Error(`a frame takes ${FONT_LINKS} font stylesheets at most`);
 		f.fonts = [...f.fonts, url];
 		const link = docOf(f).createElement("link");
 		link.rel = "stylesheet";
 		link.href = url;
+		come.set(link, new Promise((done) => ["load", "error"].forEach((e) => link.addEventListener(e, done, { once: true }))));
 		docOf(f).head.appendChild(link);
 	}
 
-	/** A Google Fonts family as an agent names it ("Inter:wght@400;600"), as its stylesheet's address. */
-	const fontUrl = (family) => (family.startsWith("https://") ? family : `${FONT_CSS}css2?family=${encodeURIComponent(family.trim()).replace(/%20/g, "+").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%3B/gi, ";").replace(/%2C/gi, ",")}&display=swap`);
+	/** A Google Fonts family as an agent names it ("Inter:wght@400;600"), as its stylesheet's address: of all its weights, where it names none. */
+	const fontUrl = (family) => (family.startsWith("https://") ? family : state.catalog.has(family.trim().toLowerCase()) ? state.catalog.get(family.trim().toLowerCase()).url : `${FONT_CSS}css2?family=${encodeURIComponent(family.trim()).replace(/%20/g, "+").replace(/%3A/gi, ":").replace(/%40/g, "@").replace(/%3B/gi, ";").replace(/%2C/gi, ",")}&display=swap`);
 
 	function insertAt(f, nodes, op) {
 		const doc = docOf(f);
@@ -4653,6 +4901,9 @@
 	}
 
 	const LIMIT = { elements: 4000, bytes: 400_000 };
+
+	/** Whether an edit may change what a frame's text is set in. */
+	const setsType = (o) => !["set_text", "delete", "move", "duplicate", "set_icon", "insert_icon"].includes(o && o.op);
 
 	/** Applies an agent's (or the inspector's) edits to a frame, all or none. */
 	function apply(frameId, ops) {
@@ -4771,7 +5022,8 @@
 						f.css = cleanCss(op.css, out);
 						break;
 					case "add_font":
-						addFont(f, fontUrl(String(op.family || op.url || "")));
+						// One of the design's own needs no link: its styles name it.
+						if (!faceOf(String(op.family || "").split(":")[0].trim().toLowerCase())) addFont(f, fontUrl(String(op.family || op.url || "")));
 						break;
 					case "set_tweaks":
 						writeTweaks(f, cleanTweaks(op.tweaks, true));
@@ -4812,6 +5064,11 @@
 			}
 			for (const u of out.fonts) addFont(f, u);
 			showCss(f);
+			if (ops.some(setsType)) {
+				const type = typeIn(f);
+				out.linked = linkFonts(f, type);
+				showFaces(f, type);
+			}
 			const count = doc.body.querySelectorAll("*").length;
 			if (count > LIMIT.elements) throw new Error(`a frame holds ${LIMIT.elements} elements at most; this would make ${count}`);
 			const k = kept(f);
@@ -4957,7 +5214,7 @@
 				ifr.setAttribute("sandbox", "allow-scripts allow-forms");
 				ifr.title = f.title;
 				ifr.style.cssText = `width:${f.w}px;height:${f.h}px`;
-				ifr.srcdoc = doc;
+				ifr.srcdoc = doc.replace(/\/\*face:([\w.-]+)\*\//g, (_m, name) => d.faces[name] || "");
 				box.appendChild(ifr);
 				cur = { id, ifr };
 				document.title = f.title;
@@ -5045,9 +5302,10 @@
 		const frames = {};
 		for (const id of state.order) {
 			const f = state.frames.get(id);
-			frames[f.id] = { title: f.title, w: f.w, h: f.h, doc: agent ? null : finished(f, true) };
+			frames[f.id] = { title: f.title, w: f.w, h: f.h, doc: agent ? null : finished(f, true, true) };
 		}
-		const data = JSON.stringify({ start: start.id, frames, fit: !agent }).replace(/</g, "\\u003c");
+		const faces = agent ? {} : Object.fromEntries([...state.faces.values()].filter((x) => Object.values(frames).some((f) => f.doc.includes(`/*face:${x.name}*/`))).map((x) => [x.name, faceCss(x, x.data)]));
+		const data = JSON.stringify({ start: start.id, frames, faces, fit: !agent }).replace(/</g, "\\u003c");
 		const look = agent
 			? "html,body{margin:0;overflow:hidden;background:#fff}#deck{position:relative;overflow:hidden}"
 			: "html,body{margin:0;height:100%;overflow:hidden;background:#e9e8e4}body{display:flex;align-items:center;justify-content:center}#deck{position:relative;flex:none;overflow:hidden;background:#fff;box-shadow:0 2px 24px rgba(0,0,0,.12);transform-origin:center}";
@@ -5075,6 +5333,7 @@
 			setScale(d.k);
 			state.page = d.page || "";
 			state.assets = d.assets || {};
+			for (const [axis, names] of Object.entries(d.catalog || {})) for (const name of names.split("|")) state.catalog.set(name.toLowerCase(), { name, url: `${FONT_CSS}css2?family=${name.replace(/ /g, "+")}${axis}&display=swap` });
 			state.comments = d.comments || [];
 			setLook(d.look);
 			empty.textContent = d.empty || "Nothing drawn yet.";
@@ -5104,7 +5363,7 @@
 				moveTo(f, data.x, data.y);
 				place(f);
 			}
-			const fonts = [...new Set([...part.fonts, ...(data.fonts || []).map(fontUrl)])].slice(0, 12);
+			const fonts = [...new Set([...part.fonts, ...(data.fonts || []).filter((n) => !faceOf(String(n).split(":")[0].trim().toLowerCase())).map(fontUrl)])].slice(0, FONT_LINKS);
 			for (const u of fonts) if (!u.startsWith(FONT_CSS)) throw new Error("only Google Fonts load: https://fonts.googleapis.com/css2?family=…");
 			Object.assign(f, { html: part.html, css: part.css, fonts, attrs: part.attrs, next: 1 });
 			if (part.html.length + part.css.length > LIMIT.bytes) {
@@ -5137,7 +5396,7 @@
 			if ((state.compare || !state.touched) && onPage(f)) fit(null);
 			draw();
 			const also = syncComponents([f.id]).filter((id) => id !== f.id).map((id) => kept(frame(id)));
-			return { frame: kept(f), also, dropped: part.dropped, lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
+			return { frame: kept(f), also, dropped: part.dropped, type: typeReport(f, f.linked), lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
 		},
 		/** Puts a frame back as it was kept: an undo, a restore. */
 		async restore(data) {
@@ -5185,11 +5444,19 @@
 			draw();
 			return { frame: kept(f), contentHeight: contentHeight(f) };
 		}),
-		apply: awake((frameId, ops, who) => {
+		apply: awake(async (frameId, ops, who) => {
 			const out = apply(frameId, ops);
 			const also = syncComponents([frameId]);
 			if (also.includes(frameId)) out.frame = kept(frame(frameId));
-			out.also = also.filter((id) => id !== frameId).map((id) => kept(frame(id)));
+			out.also = also
+				.filter((id) => id !== frameId)
+				.map((id) => {
+					// A main's new font, on the frames its instances are on.
+					const type = typeIn(frame(id));
+					linkFonts(frame(id), type);
+					if (frame(id).live && !frame(id).loading) showFaces(frame(id), type);
+					return kept(frame(id));
+				});
 			out.lively = lively(frame(frameId));
 			if (who === "agent") {
 				const at = performance.now();
@@ -5199,6 +5466,15 @@
 			// A frame being played plays what was changed, but for its tweaks, which it takes as it plays.
 			if (state.play && state.play.f.id === frameId && ops.some((o) => o && o.op !== "set_tweaks" && o.op !== "set_tweak")) play(frameId, "again");
 			tell({ t: "sel", sel: selection() });
+			if (who === "agent" && ops.some(setsType)) {
+				// What the agent is told of the frame is of it as drawn: its new fonts in.
+				const f = frame(frameId);
+				await fontsIn(f);
+				if (docOf(f)) {
+					out.contentHeight = contentHeight(f);
+					out.type = typeReport(f, out.linked);
+				}
+			}
 			return out;
 		}),
 		outline: awake(outline),
@@ -5327,6 +5603,26 @@
 				if (!f.live || f.loading || !docOf(f)) continue;
 				showAssets(f, docOf(f).body);
 				showCss(f);
+			}
+			draw();
+			return true;
+		},
+		/** One of the design's own fonts, new or its file replaced: tried first, so a file that's no font is refused. */
+		async face(x) {
+			await fontFace(window, x).load();
+			state.faces.set(x.name, x);
+			for (const f of state.frames.values()) if (f.live && !f.loading && docOf(f)) showFaces(f);
+			draw();
+			return true;
+		},
+		/** A font taken out of the design: its frames are drawn without it. */
+		noFace(name) {
+			state.faces.delete(name);
+			for (const f of state.frames.values()) {
+				const has = f.live && docOf(f) && given.get(docOf(f));
+				if (!has || !has.has(name)) continue;
+				docOf(f).fonts.delete(has.get(name).font);
+				has.delete(name);
 			}
 			draw();
 			return true;
@@ -5571,7 +5867,7 @@
 			} finally {
 				probe.remove();
 			}
-			const fonts = (f.fonts || []).map((u) => [...u.matchAll(/family=([^:&]+)/g)].map((m) => decodeURIComponent(m[1].replace(/\+/g, " ")))).flat();
+			const fonts = (f.fonts || []).flatMap(familiesOf);
 			return { colors, vars, fonts: [...new Set(fonts)] };
 		}),
 		/** Styles the selected part of the text being edited: bold, italic, underline, strikeThrough, foreColor, removeFormat. */

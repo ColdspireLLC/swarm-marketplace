@@ -2,6 +2,7 @@ import { expect, test, type T } from "swarm/test";
 import { jpegSize } from "./bytes";
 import { answers, bring, current, done, keep, later, none, note, pick, rejected, start, told, undo, without } from "./choices";
 import { colorAt, contrast, fromHsv, gradientCss, parse, parseGradient, parseShadows, shadowsCss, toHex, toHsv } from "./color";
+import { guessFace, weightFrom } from "./fontfile";
 import { cssUrl, familyOf, find, search, stack } from "./fonts";
 import { iconSvg } from "./icons";
 import { hex, shown, typed } from "./values";
@@ -27,6 +28,13 @@ async function tool(thread: Thread, name: string, args: object = {}): Promise<st
 	await thread.send(`tool design_${name} ${JSON.stringify(args)}`);
 	await thread.idle();
 	return (await thread.text()).slice(before);
+}
+
+/** The path of a font whose every letter is a block as wide as its size, Block Mono SemiBold: its folder a project, for the plugin to read there. */
+async function blockMono(t: T): Promise<string> {
+	const dir = `${t.plugin.dir}/testdata`;
+	await t.call("AddProject", { dir });
+	return `${dir}/block-mono-semibold.ttf`;
 }
 
 /** A thread with a design and its first frame drawn; null where this computer has no Chromium to draw with. */
@@ -83,6 +91,17 @@ test("a font's stylesheet, its stack, and the picker's search", async () => {
 	expect(search("grotesk").map((f) => f.family)).toContain("Space Grotesk");
 	expect(search("", "mono").every((f) => f.kind === "mono")).toBe(true);
 	expect(search("play")[0]!.family.toLowerCase().startsWith("play")).toBe(true);
+});
+
+// A packed font's file tells its face by its name alone: a wrong guess and the frame's text falls back.
+test("a font's face as its file's name tells it", async () => {
+	const said = (file: string) => Object.values(guessFace(file)).join("|");
+	expect(said("Geist-SemiBoldItalic.woff2")).toBe("Geist|600|italic");
+	expect(said("inter-latin-700-normal.woff2")).toBe("Inter|700|normal");
+	expect(said("InterVariable.woff2")).toBe("Inter|100 900|normal");
+	expect(said("JetBrainsMono[wght].woff2")).toBe("Jet Brains Mono|100 900|normal");
+	expect(said("Black.woff")).toBe("Black|400|normal");
+	expect([weightFrom("600"), weightFrom("bold"), weightFrom("100..900"), weightFrom("heavyish"), weightFrom("900 100")]).toEqual(["600", "700", "100 900", null, null]);
 });
 
 test("an icon's SVG as a frame holds it", async () => {
@@ -165,6 +184,51 @@ test("designs are made, named, listed and taken by a thread, with no Chromium", 
 });
 
 // ---- with Chromium: each starts one, a second or two ----
+
+// The project's own typeface: kept across a restart, told to the next agent, and taken out again.
+test("a design holds the project's own font files", async (t) => {
+	const thread = await t.thread("say Hi.");
+	await thread.idle();
+	await tool(thread, "create", { title: "Terminal" });
+	const path = await blockMono(t);
+	expect(await tool(thread, "asset", { path })).toContain('Added the font Block Mono, weight 600, to "Terminal"');
+	expect(await tool(thread, "asset", { path, weight: "700", style: "italic" })).toContain("weight 700, italic");
+	// The same face again is the same font, its file replaced.
+	expect(await tool(thread, "asset", { path })).toContain("Replaced the font Block Mono, weight 600");
+	await t.reload();
+	expect(await tool(thread, "status")).toContain("Fonts it holds the files of, named in a font-family as any: Block Mono (600, 700 italic).");
+	expect(await tool(thread, "asset", { path: `${t.plugin.dir}/design.test.ts` })).toContain("nor a font");
+	expect(await tool(thread, "asset", { remove: "Block Mono" })).toContain("Took block-mono-semibold");
+	expect(await tool(thread, "status")).not.toContain("Block Mono");
+});
+
+// A font named and never loaded is drawn as another, and no picture says so: the frame loads it, or the agent hears.
+test("a frame's text is drawn in the fonts its styles name, or the agent is told", async (t) => {
+	const d = await drawn(t);
+	if (!d) return;
+	const { thread } = d;
+	const style = `<style>:root{--mono:"JetBrains Mono",monospace}body{font-family:Geist,system-ui}code{font:500 14px/1.4 var(--mono)}.brand{font-family:"Brand Sans",Inter,sans-serif}.k{font-family:"Block Mono",monospace;font-weight:600}</style>`;
+	const said = await tool(thread, "frame", { title: "Type", html: `${style}<p>Set in Geist</p><code>npm i</code><h2 class="brand">Brand</h2><p class="k" style="display:inline-block">aaaa</p>` });
+	for (const name of ["Geist", "JetBrains Mono", "Inter"]) expect(said).toMatch(new RegExp(`Loaded [^\\n]*${name}[^\\n]* from Google Fonts`));
+	expect(said).toMatch(/No font here is called "Brand Sans": #e\d+ is drawn in Inter instead/);
+	expect(said).toContain('No font here is called "Block Mono"');
+	const html = await tool(thread, "read", { frame: "f2", format: "html" });
+	for (const family of ["Geist", "JetBrains+Mono", "Inter"]) expect(html).toContain(`css2?family=${family}:`);
+	expect(await tool(thread, "status")).toContain("Its fonts, by how many frames load each: ");
+
+	// Its file added, the frame there is drawn in it: a letter of this one is as wide as it's tall.
+	expect(await tool(thread, "asset", { path: await blockMono(t) })).toContain("Added the font Block Mono");
+	await tool(thread, "edit", { frame: "f2", operations: [{ op: "set_style", id: "e4", style: { fontSize: "20px" } }] });
+	expect(await tool(thread, "read", { frame: "f2" })).toMatch(/#e4 p\.k 80×\d+ /);
+	const page = (await t.runIn(thread, "export", "f2", "--format", "html", "-o", "page.html")).stdout;
+	expect(page).toContain("one self-contained page");
+
+	// An edit that names a font loads it too; one refused links nothing. Another frame in a font of its own is said.
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "set_style", id: "e1", style: { fontFamily: "Lora, serif" } }] })).toContain("Loaded Lora from Google Fonts");
+	expect(await tool(thread, "edit", { frame: "f2", operations: [{ op: "set_style", id: "e1", style: { fontFamily: "Oswald" } }, { op: "delete", id: "e99" }] })).toContain("Nothing of this edit was applied");
+	expect(await tool(thread, "read", { frame: "f2", format: "html" })).not.toContain("Oswald");
+	expect(await tool(thread, "frame", { title: "Stray", html: "<p style='font-family:Poppins'>Hello</p>" })).toContain("It's set in Poppins, and the design's other frames in ");
+});
 
 test("an agent draws a frame, reads it, edits it and sees it", async (t) => {
 	await t.set("sandbox", false);

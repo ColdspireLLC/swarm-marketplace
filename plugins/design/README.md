@@ -72,6 +72,23 @@ the lists' small pictures) is always Chromium's.
   row in its own face: a stylesheet of just its name's letters, fetched
   and given to `ui.font`, eight at a time, the last 240 kept. A font
   picked is linked into the frame (`add_font`) unless it's there.
+- **The fonts a frame is set in** (`typeIn`, `linkFonts`, `typeReport`
+  in the stage): a font named in CSS and never loaded is drawn as
+  another, and neither the canvas nor a picture says so. So a frame's
+  styles are read as its document is composed (its stylesheet, style
+  attributes and variables, a tweak's options too), and each Google font
+  that comes first among those there are in a `font-family` is linked,
+  for a frame kept before this as well. Once it's drawn, its texts'
+  computed families are checked, and the agent is told what has no font
+  (`No font here is called …`), what didn't come, and when a new frame
+  shares no font with the design's others.
+- **A design's own fonts** (`fontfile.ts`, `asset`): a font file is kept
+  beside the pictures (`assets.face`: its family, weight and style, read
+  from its tables, or its name for WOFF and WOFF2), 24 files and 12 MB a
+  design. The stage gives each loaded frame that names one a `FontFace`
+  of its bytes (no address, so nothing for the frame's policy to let
+  through); a picture, an export or a frame played has it in a
+  `@font-face`, and a prototype holds each once for all its frames.
 - **Icons** (`icons.ts`, `ops.withIcons`): `insert_icon` and `set_icon`
   fetch the icon's SVG from Iconify's API (cached, 400) and become
   `insert_html` and `replace_html` before the edit runs, so the canvas
@@ -272,7 +289,8 @@ the lists' small pictures) is always Chromium's.
   look), so the canvas turns dark with Swarm and takes a theme's accent;
   the Canvas setting holds it light or dark instead.
 - **What's kept** (`store.ts`): the plugin's SQLite database: designs,
-  frames (their HTML, CSS, fonts and place), comments, pictures, which
+  frames (their HTML, CSS, fonts and place), comments, pictures and font
+  files, which
   design each thread works on, and what each turn changed: each frame it
   touched as it was before, a row a frame written once as the turn first
   touches it (`turn_frames`), for Restore previous version. A thread

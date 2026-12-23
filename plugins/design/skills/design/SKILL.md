@@ -20,7 +20,7 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 ## How to work
 
 1. **Look first.** `design_status`: this thread's design, its frames,
-   what the user has selected, its open comments. In a new turn on a
+   the fonts they use, what the user has selected, its open comments. In a new turn on a
    design that exists, read before you write: `design_read` the frame
    they mean, `design_comments` if any are open.
 2. **Find the project's own look.** Before choosing anything, look in
@@ -64,9 +64,19 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
 
 - HTML and CSS. `<style>` blocks and inline styles both work; flex and
   grid lay out as in any browser.
-- **Fonts**: any of Google Fonts' 1,600: `fonts: ["Inter:wght@400;500;600"]`
-  on `design_frame`, `add_font` with `design_edit`, or a `<link>` to
-  fonts.googleapis.com. Name a fallback stack too. Pick one with a
+- **Fonts**: name one in the CSS (`font-family: Geist, sans-serif`) and
+  it loads, if it's one of Google Fonts' 1,600, on every frame that names
+  it; `fonts: ["Inter:wght@400;500;600"]` picks its weights. **A design
+  that has frames already has its fonts** (`design_status` lists them):
+  a new frame takes the same. For the project's own typeface, use the
+  real one: if it isn't Google's (a brand's, a patched "Nerd Font"), find
+  its file in the project (.ttf, .otf, .woff2) and add it with
+  `design_asset`, a file for each weight; then its family works as any
+  other. When a result says **"No font here is called …"**, the text is
+  drawn in another font, and the picture doesn't show that it's wrong:
+  add the file or pick another before going on, and never leave a system
+  font (SF Pro, Segoe UI) as the first choice, as each computer draws
+  another. Name a fallback stack too. Starting afresh, pick one with a
   character that suits the brief (a grotesque, a humanist sans, a
   serif for editorial, a mono for technical), not Inter by habit. The
   user picks from the same list in the inspector, each drawn in its
@@ -305,7 +315,7 @@ keeps one until one is left; they can write a note, or say none will do.
 | `design_choose` | ask the user to pick between frames; `withdraw` takes it back |
 | `design_comments` | list, `reply`, `resolve`, add |
 | `design_icons` | find icons by a word, to place with `insert_icon` |
-| `design_asset` | add a picture file, named `asset:NAME` |
+| `design_asset` | add a picture file, named `asset:NAME`, or a font file, named by its family; `remove` takes a font out |
 | `design_export` | a frame as PNG, SVG, PDF or HTML in the thread's folder, or an `element` as PNG or SVG; `prototype`: every frame as one page that plays |
 
 `design_edit`'s operations: `set_text`, `set_style`, `set_attr`,
