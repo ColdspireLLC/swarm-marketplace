@@ -4,23 +4,25 @@
 // reply to the one before once its link is pasted back.
 import { ui, type Child } from "swarm";
 import * as db from "./db";
-import { fieldTime, parseWhen, when } from "./fmt";
+import { examples, fieldTime, hourText, parseWhen, when } from "./fmt";
 import { mediaTile, postNote, toAdd } from "./media";
 import { byLine, draftBadge, mark, openDraft, post as postView } from "./parts";
 import { canPost, intentUrl, length, LIMIT, nextPart, opened, pasted, postedAnyway, postUrl, tighten } from "./post";
+import { zoneNote } from "./playbook-view";
 import { data, PAGE, reload, syncNav } from "./store";
 import { badge, columnStyle, empty, faint, line, list, phone, problem, searchField, tabs, chips, top } from "./view";
+import { local } from "./zone";
 
 type Filter = "" | "scheduled" | "replies" | "posted";
 const look = ui.store<{ filter: Filter; search: string }>({ filter: "", search: "" }, { window: true });
 
-/** What's typed in a draft's parts and fields, by draft, until it's saved. */
-const edits = ui.store<{ [draft: string]: { parts: string[]; at: string; link: string; error: string; busy: boolean } }>({}, { window: true });
+/** What's typed in a draft's parts and fields, by draft, until it's saved; at null while its time is as kept, shown in the zone there is now. */
+const edits = ui.store<{ [draft: string]: { parts: string[]; at: string | null; link: string; error: string; busy: boolean } }>({}, { window: true });
 
 function editOf(d: db.Draft) {
 	let e = edits[d.id];
 	if (!e || e.parts.length !== d.parts.length) {
-		e = { parts: d.parts.map((p) => p.text), at: d.at ? fieldTime(d.at) : "", link: "", error: "", busy: false };
+		e = { parts: d.parts.map((p) => p.text), at: null, link: "", error: "", busy: false };
 		edits[d.id] = e;
 	}
 	return e;
@@ -46,13 +48,14 @@ async function save(d: db.Draft) {
 
 async function schedule(d: db.Draft) {
 	const e = editOf(d);
-	const at = e.at.trim() ? parseWhen(e.at) : "";
-	if (e.at.trim() && !at) {
-		e.error = `"${e.at}" isn't a time: 15:00, tomorrow 9:00, or 2026-12-22 15:00.`;
+	const at = e.at === null ? d.at : parseWhen(e.at);
+	if (e.at?.trim() && !at) {
+		e.error = `"${e.at}" isn't a time. Try ${examples()}.`;
 		return;
 	}
 	e.error = "";
 	await db.updateDraft(d.id, { at, status: d.status === "posting" ? "posting" : at ? "scheduled" : "draft" });
+	e.at = null;
 	await reload();
 	ui.toast(at ? `Scheduled for ${when(at)}: you'll be reminded.` : "Unscheduled.");
 }
@@ -174,6 +177,7 @@ export function draftDetail(id: string, base: string): Child {
 		);
 	}
 	const e = editOf(d);
+	const typedAt = e.at ?? (d.at ? fieldTime(d.at) : "");
 	const reply = d.replyTo || d.quoteOf;
 	const replied = reply ? (data.opportunities.find((o) => o.post.id === reply)?.post ?? keptPost(reply)) : undefined;
 	const posting = d.status === "posting";
@@ -265,10 +269,11 @@ export function draftDetail(id: string, base: string): Child {
 						<ui.box style={{ gap: 8 }}>
 							<ui.text style={{ ...faint, fontWeight: 500 }}>When</ui.text>
 							<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-								<ui.field key={`at-${d.id}`} value={e.at} placeholder="Not scheduled: 15:00, tomorrow 9:00, 2026-12-22 15:00" onChange={(v) => void (e.at = v)} onSubmit={() => void schedule(d)} style={{ flex: 1 }} />
-								<ui.button kind="secondary" onClick={() => void schedule(d)}>{e.at.trim() ? "Schedule" : d.at ? "Unschedule" : "Schedule"}</ui.button>
+								<ui.field key={`at-${d.id}`} value={typedAt} placeholder={`Not scheduled: ${examples()}`} onChange={(v) => void (e.at = v)} onSubmit={() => void schedule(d)} style={{ flex: 1 }} />
+								<ui.button kind="secondary" onClick={() => void schedule(d)}>{typedAt.trim() ? "Schedule" : d.at ? "Unschedule" : "Schedule"}</ui.button>
 							</ui.box>
 							<ui.text style={{ ...faint, whiteSpace: "normal" }}>{`You're reminded when it's due. ${bestHours()}`}</ui.text>
+							{zoneNote()}
 						</ui.box>
 					)}
 					{closed ? null : (
@@ -287,7 +292,7 @@ export function draftDetail(id: string, base: string): Child {
 export function bestHours(): string {
 	const by = new Array(24).fill(0).map(() => ({ views: 0, n: 0 }));
 	for (const p of data.ours) {
-		const h = new Date(p.created).getHours();
+		const h = local(Date.parse(p.created)).hour;
 		by[h]!.views += p.views;
 		by[h]!.n++;
 	}
@@ -304,5 +309,5 @@ export function bestHours(): string {
 			best = h;
 		}
 	}
-	return best < 0 ? "" : `Your posts do best ${best}:00 to ${(best + 2) % 24}:00.`;
+	return best < 0 ? "" : `Your posts do best ${hourText(best)} to ${hourText((best + 2) % 24)}.`;
 }

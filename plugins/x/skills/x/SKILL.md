@@ -42,11 +42,16 @@ is rate-limited: search for what you need, not in loops.
 swarm x draft "Text, 280 characters at most" --account @handle
 swarm x draft "…" --reply-to POST_ID_OR_LINK
 swarm x draft "…" --quote POST_ID_OR_LINK --image shot.png
-swarm x draft "…" --video clip.mp4 --at "tomorrow 15:00"
-swarm x thread launch.md --account @handle --at 15:00
+swarm x draft "…" --video clip.mp4 --at "tomorrow 3pm"
+swarm x thread launch.md --account @handle --at 3pm
 swarm x drafts | show D | edit D --part 2 "new text" | discard D
 swarm x edit D --remove-media old.mp4 --video new.mp4   # a better take, in its place
 ```
+
+`--at` is the user's own time, in their time zone, whatever this computer's
+clock says (it may be a server on UTC): `swarm x playbook` says which zone.
+Say times to the user as these commands print them. If the zone is wrong,
+`swarm x playbook zone "New York"`.
 
 A thread file's posts are split at lines of `---` (else at blank lines);
 `![…](shot.png)` in a post attaches that picture or video to it. Each post is 280

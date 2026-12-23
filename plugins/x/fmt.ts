@@ -1,5 +1,6 @@
-// Numbers and times as the page shows them. Plugins have no Intl, so these
-// are by hand.
+// Numbers and times as the page shows them, times on the user's clock and
+// in their zone (zone.ts).
+import { at, dayStart, local, mine } from "./zone";
 
 /** 2418 → "2,418". */
 export function commas(n: number): string {
@@ -23,7 +24,9 @@ export function compact(n: number): string {
 export const signed = (n: number) => (n > 0 ? `+${commas(n)}` : n < 0 ? commas(n) : "");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const LONG_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "41m", "2h", "3d", "Dec 4": how long ago, short. */
@@ -46,53 +49,93 @@ export function agoText(iso: string, now = Date.now()): string {
 	return /^\d/.test(a) ? `${a} ago` : `on ${a}`;
 }
 
-/** "Dec 4". */
+/** "Dec 4", the user's day; a day alone ("2026-12-04") is that day. */
 export const day = (iso: string) => {
-	const d = new Date(iso);
-	return isNaN(d.getTime()) ? "" : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+	const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+	if (d) return `${MONTHS[Number(d[2]) - 1]} ${Number(d[3])}`;
+	const t = Date.parse(iso);
+	return isNaN(t) ? "" : monthDay(t);
 };
 
-/** "15:00", local. */
-export const clock = (iso: string) => {
-	const d = new Date(iso);
-	return isNaN(d.getTime()) ? "" : `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+/** "3:00 PM", or "15:00" where Swarm's Time format is 24-hour. */
+export function clock(iso: string | number): string {
+	const t = typeof iso === "number" ? iso : Date.parse(iso);
+	if (isNaN(t)) return "";
+	const { hour, minute } = local(t);
+	return mine.h24 ? `${pad(hour)}:${pad(minute)}` : `${hour % 12 || 12}:${pad(minute)} ${hour < 12 ? "AM" : "PM"}`;
+}
 
-/** "Today 15:00", "Tomorrow 9:00", "Thu 10:00", "Dec 30 10:00": when something's planned. */
-export function when(iso: string, now = new Date()): string {
-	const d = new Date(iso);
-	if (isNaN(d.getTime())) return "";
-	const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-	const days = Math.round((start(d) - start(now)) / 86400_000);
-	const t = clock(iso);
+/** An hour of the day: 15 → "3 PM", or "15:00". */
+export const hourText = (h: number) => (mine.h24 ? `${pad(h)}:00` : `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`);
+
+/** "Today 3:00 PM", "Tomorrow 9:00 AM", "Thu 10:00 AM", "Dec 30, 10:00 AM": when something's planned. */
+export function when(iso: string, now = Date.now()): string {
+	const at = Date.parse(iso);
+	if (isNaN(at)) return "";
+	const days = Math.round((dayStart(at) - dayStart(now)) / 86400_000);
+	const t = clock(at);
 	if (days === 0) return `Today ${t}`;
 	if (days === 1) return `Tomorrow ${t}`;
 	if (days === -1) return `Yesterday ${t}`;
-	if (days > 1 && days < 7) return `${DAYS[d.getDay()]} ${t}`;
-	return `${day(iso)} ${t}`;
+	if (days > 1 && days < 7) return `${weekday(at)} ${t}`;
+	return `${monthDay(at)}, ${t}`;
 }
 
-export const weekday = (d: Date) => DAYS[d.getDay()]!;
-export const monthDay = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+export const weekday = (t: number) => DAYS[local(t).weekday]!;
+export const monthDay = (t: number) => {
+	const l = local(t);
+	return `${MONTHS[l.month - 1]} ${l.day}`;
+};
 
-/** A local date and time as the user typed it ("2026-12-22 15:00", "15:00", "tomorrow 9:00", an RFC 3339 time) → ISO, or "" when it isn't one. */
-export function parseWhen(text: string, now = new Date()): string {
+/** Times as they may be typed, for a hint. */
+export const examples = () => (mine.h24 ? "15:00, tomorrow 9:00, Dec 30 15:00" : "3 PM, tomorrow 9:30 AM, Dec 30 3 PM");
+
+/**
+ * A date and time as typed, in the user's zone ("3pm", "15:00", "tomorrow
+ * 9:30 AM", "thu 10am", "Dec 30, 3 PM", "2026-12-30 15:00"), or an RFC 3339
+ * time with its zone → ISO, or "" when it isn't one. A time alone that's
+ * gone today is tomorrow's.
+ */
+export function parseWhen(text: string, now = Date.now()): string {
 	const t = text.trim().toLowerCase();
-	if (!t) return "";
-	if (/^\d{4}-\d{2}-\d{2}t/.test(t) && !isNaN(Date.parse(text))) return new Date(text).toISOString();
-	const m = /^(?:(today|tomorrow)|(\d{4})-(\d{2})-(\d{2}))?[ t]*(\d{1,2}):(\d{2})$/.exec(t);
-	if (!m) return "";
-	const d = new Date(now);
-	if (m[2]) d.setFullYear(Number(m[2]), Number(m[3]) - 1, Number(m[4]));
-	else if (m[1] === "tomorrow") d.setDate(d.getDate() + 1);
-	d.setHours(Number(m[5]), Number(m[6]), 0, 0);
-	if (!m[1] && !m[2] && d.getTime() < now.getTime()) d.setDate(d.getDate() + 1);
-	return isNaN(d.getTime()) ? "" : d.toISOString();
+	if (/^\d{4}-\d{2}-\d{2}t.*(z|[+-]\d{2}:?\d{2})$/.test(t)) return isNaN(Date.parse(text.trim())) ? "" : new Date(text.trim()).toISOString();
+	const m = /^(?:(.*?)(?:,\s*|\s+|t|\s+at\s+))??(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm)?$/.exec(t);
+	// A number alone ("15", "dec 30") is no time of day.
+	if (!m || (m[3] === undefined && !m[4])) return "";
+	let hour = Number(m[2]);
+	const minute = Number(m[3] ?? 0);
+	if (minute > 59 || (m[4] ? hour < 1 || hour > 12 : hour > 23)) return "";
+	if (m[4]) hour = (hour % 12) + (m[4] === "pm" ? 12 : 0);
+	const today = local(now);
+	const on = (m[1] ?? "").trim().replace(/,$/, "");
+	const iso = (y: number, mo: number, d: number) => new Date(at(y, mo, d, hour, minute)).toISOString();
+	if (!on) {
+		const a = iso(today.year, today.month, today.day);
+		return Date.parse(a) < now ? iso(today.year, today.month, today.day + 1) : a;
+	}
+	if (on === "today") return iso(today.year, today.month, today.day);
+	if (on === "tomorrow") return iso(today.year, today.month, today.day + 1);
+	const wd = DAYS.findIndex((d) => on.slice(0, 3) === d.toLowerCase() && LONG_DAYS[DAYS.indexOf(d)]!.startsWith(on));
+	if (wd >= 0) {
+		const a = iso(today.year, today.month, today.day + ((wd - today.weekday + 7) % 7));
+		return Date.parse(a) < now ? iso(today.year, today.month, today.day + ((wd - today.weekday + 7) % 7 || 7)) : a;
+	}
+	const real = (y: number, mo: number, d: number) => mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
+	const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(on);
+	if (ymd) return real(+ymd[1]!, +ymd[2]!, +ymd[3]!) ? iso(+ymd[1]!, +ymd[2]!, +ymd[3]!) : "";
+	const md = /^([a-z]{3,9})\.? (\d{1,2})(?:,? (\d{4}))?$/.exec(on);
+	const month = md ? LONG_MONTHS.findIndex((x) => x.startsWith(md[1]!)) + 1 : 0;
+	if (!md || !month) return "";
+	// Without its year, the nearest: a day long gone is next year's.
+	let year = Number(md[3] ?? today.year);
+	if (!md[3] && at(year, month, Number(md[2])) < now - 180 * 86400_000) year++;
+	return real(year, month, Number(md[2])) ? iso(year, month, Number(md[2])) : "";
 }
 
-/** For a field: an ISO time as "2026-12-22 15:00", local. */
-export function fieldTime(iso: string): string {
-	const d = new Date(iso);
-	if (isNaN(d.getTime())) return "";
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+/** For a field: an ISO time as parseWhen reads it back, "Dec 30, 3:00 PM", its year where it isn't this one. */
+export function fieldTime(iso: string, now = Date.now()): string {
+	const t = Date.parse(iso);
+	if (isNaN(t)) return "";
+	const { year } = local(t);
+	return `${monthDay(t)}, ${year === local(now).year ? "" : `${year}, `}${clock(t)}`;
 }

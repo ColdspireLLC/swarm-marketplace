@@ -5,13 +5,14 @@
 import { ui, type Child } from "swarm";
 import * as db from "./db";
 import * as grok from "./grok";
-import { commas, compact, signed, when } from "./fmt";
+import { commas, compact, hourText, signed, when } from "./fmt";
 import { byLine, draftBadge, openDraft } from "./parts";
 import { savePlaybook } from "./playbook";
 import { crewStatus, intentUrl, opened, startHelper } from "./post";
 import { data, PAGE, reload, syncNav } from "./store";
 import { sweep } from "./sweep";
 import { badge, columnStyle, faint, kpis, line, list, meter, objRow, phone, problem, sectionHead } from "./view";
+import { dayKey, dayStart } from "./zone";
 
 const DAY = 86400_000;
 
@@ -121,7 +122,7 @@ export function setup(): Child {
 
 /** The followers of each account a number of days ago, as the counts kept say: the nearest day on or after it. */
 export function followersAt(handle: string, daysAgo: number): number | null {
-	const day = db.today(new Date(Date.now() - daysAgo * DAY));
+	const day = dayKey(dayStart(Date.now(), -daysAgo));
 	const d = data.days.find((x) => x.handle.toLowerCase() === handle.toLowerCase() && x.day >= day);
 	return d ? d.followers : null;
 }
@@ -130,7 +131,7 @@ export function followersAt(handle: string, daysAgo: number): number | null {
 export function followerSeries(days: number, handle?: string): number[] {
 	const out: number[] = [];
 	for (let i = days - 1; i >= 0; i--) {
-		const day = db.today(new Date(Date.now() - i * DAY));
+		const day = dayKey(dayStart(Date.now(), -i));
 		let sum = 0;
 		let any = false;
 		for (const a of data.accounts) {
@@ -287,7 +288,7 @@ export function home(): Child {
 			) : null}
 			<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
 				<ui.icon icon="x:grok" style={{ width: 13, height: 13, color: "text3" }} />
-				<ui.text style={{ ...faint, whiteSpace: "normal" }}>{s ? `Last sweep ${when(s.started)}${s.error ? `, failed: ${s.error}` : `: ${s.searches} searches`}. Sweeps run at ${p.sweepAt.map((h) => `${h}:00`).join(" and ")} through Grok's X search, on your plan; ${data.searchesToday} searches today.` : "No sweep yet."}</ui.text>
+				<ui.text style={{ ...faint, whiteSpace: "normal" }}>{s ? `Last sweep ${when(s.started)}${s.error ? `, failed: ${s.error}` : `: ${s.searches} searches`}. Sweeps run at ${p.sweepAt.map(hourText).join(" and ")} through Grok's X search, on your plan; ${data.searchesToday} searches today.` : "No sweep yet."}</ui.text>
 			</ui.box>
 		</ui.box>
 	);

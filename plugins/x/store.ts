@@ -7,6 +7,7 @@ import * as db from "./db";
 import type { GrokError } from "./grok";
 import { pictureOf } from "./pictures";
 import { playbook, type Playbook } from "./playbook";
+import { dayKey, dayStart } from "./zone";
 
 export const PAGE = "x";
 
@@ -69,10 +70,10 @@ export function reload(): Promise<void> {
 				db.drafts(["posted"], 50),
 				db.opportunities({ limit: 150 }),
 				db.ourPosts(since90().toISOString()),
-				db.followerDays(db.today(since90())),
+				db.followerDays(dayKey(since90())),
 				db.crew(),
 				db.lastSweep(),
-				db.searchesSince(new Date(new Date().setHours(0, 0, 0, 0)).toISOString()),
+				db.searchesSince(new Date(dayStart(Date.now())).toISOString()),
 			]);
 			Object.assign(data, { loaded: true, accounts, watches, drafts, posted, opportunities, ours, days, crew, sweep, searchesToday, playbook: playbook() });
 		} while (again);

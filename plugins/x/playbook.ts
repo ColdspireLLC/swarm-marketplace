@@ -3,6 +3,7 @@
 // offer, and what agents may do without asking. Kept in storage, as JSON.
 import { storage } from "swarm";
 import { commas } from "./fmt";
+import { mine, zoneName } from "./zone";
 
 export interface Rule {
 	id: string;
@@ -38,7 +39,9 @@ export interface Playbook {
 	rules: Rule[];
 	goal: Goal | null;
 	allow: Allow;
-	/** Hours of the day sweeps run at, local time: 7 and 13 to start. */
+	/** The user's time zone, as "America/New_York": "" for their window's. */
+	timeZone: string;
+	/** Hours of the day sweeps run at, in that zone: 7 and 13 to start. */
 	sweepAt: number[];
 	/** Whether the first run's setup is done. */
 	started: boolean;
@@ -55,6 +58,7 @@ const DEFAULT: Playbook = {
 	],
 	goal: null,
 	allow: { sweep: true, schedule: true, threads: true, playbook: false },
+	timeZone: "",
 	sweepAt: [7, 13],
 	started: false,
 };
@@ -67,6 +71,7 @@ export function playbook(): Playbook {
 export function savePlaybook(ch: Partial<Playbook>): Playbook {
 	const next = { ...playbook(), ...ch };
 	storage.set(KEY, next);
+	mine.picked = next.timeZone;
 	return next;
 }
 
@@ -82,6 +87,7 @@ export function playbookText(p = playbook(), accounts: { handle: string; note: s
 		lines.push("");
 	}
 	if (p.goal) lines.push(`Goal: ${commas(p.goal.followers)} followers on @${p.goal.account} by ${p.goal.by}`, "");
+	lines.push(`Times: the user's, in ${zoneName()}`, "");
 	const dos = p.rules.filter((r) => r.kind === "do");
 	const donts = p.rules.filter((r) => r.kind === "dont");
 	if (dos.length) lines.push("Do:", ...dos.map((r) => `- ${r.title}${r.detail ? `: ${r.detail}` : ""}`), "");

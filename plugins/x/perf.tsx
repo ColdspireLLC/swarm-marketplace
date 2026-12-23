@@ -4,12 +4,13 @@
 // account's page: its followers, its posts, what it's for.
 import { ui, type Child } from "swarm";
 import * as db from "./db";
-import { ago, agoText, commas, compact, day, signed } from "./fmt";
+import { ago, agoText, commas, compact, day, hourText, signed } from "./fmt";
 import { followerSeries, followersAt } from "./home";
 import { counts, openOnX } from "./parts";
 import { playbook, ruleId, savePlaybook } from "./playbook";
 import { data, PAGE, reload, syncNav, tintOf } from "./store";
 import { chart, faint, kpis, line, list, objRow, phone, sectionHead, tabs, type Series } from "./view";
+import { dayKey, dayStart, local } from "./zone";
 
 const DAY = 86400_000;
 const look = ui.store({ range: "30" }, { window: true });
@@ -29,10 +30,10 @@ const median = (xs: number[]) => {
 
 function followersChart(days: number, only?: string): Child {
 	const accounts = only ? data.accounts.filter((a) => a.handle.toLowerCase() === only.toLowerCase()) : data.accounts;
-	const first = data.days.length ? data.days.reduce((m, d) => (d.day < m ? d.day : m), data.days[0]!.day) : db.today();
+	const first = data.days.length ? data.days.reduce((m, d) => (d.day < m ? d.day : m), data.days[0]!.day) : dayKey();
 	const start = Math.max(Date.now() - (days - 1) * DAY, Date.parse(first));
 	const n = Math.max(2, Math.round((Date.now() - start) / DAY) + 1);
-	const labels = Array.from({ length: n }, (_, i) => day(new Date(Date.now() - (n - 1 - i) * DAY).toISOString()));
+	const labels = Array.from({ length: n }, (_, i) => day(dayKey(dayStart(Date.now(), i - n + 1))));
 	const series: Series[] = accounts.map((a) => {
 		const vals = followerSeries(n, a.handle);
 		const pad = n - vals.length;
@@ -84,7 +85,7 @@ export function insights(posts: db.Stored[]): Insight[] {
 	if (posts.length < 6) return out;
 	// The two hours that do best.
 	const by = new Array(24).fill(0).map(() => [] as number[]);
-	for (const p of posts) by[new Date(p.created).getHours()]!.push(p.views);
+	for (const p of posts) by[local(Date.parse(p.created)).hour]!.push(p.views);
 	let best = -1;
 	let bestMed = 0;
 	for (let h = 0; h < 24; h++) {
@@ -99,10 +100,10 @@ export function insights(posts: db.Stored[]): Insight[] {
 	const all = median(posts.map((p) => p.views));
 	if (best >= 0 && bestMed > all * 1.3) {
 		const n = posts.filter((p) => {
-			const h = new Date(p.created).getHours();
+			const h = local(Date.parse(p.created)).hour;
 			return h === best || h === (best + 1) % 24;
 		}).length;
-		out.push({ key: "hours", title: `Post ${best}:00 to ${(best + 2) % 24}:00`, sub: `${n} posts then had a median of ${compact(bestMed)} views; ${compact(all)} across all.`, rule: { title: `Post ${best}:00 to ${(best + 2) % 24}:00`, detail: `Posts then had ${compact(bestMed)} views at the median, against ${compact(all)}.` } });
+		out.push({ key: "hours", title: `Post ${hourText(best)} to ${hourText((best + 2) % 24)}`, sub: `${n} posts then had a median of ${compact(bestMed)} views; ${compact(all)} across all.`, rule: { title: `Post ${hourText(best)} to ${hourText((best + 2) % 24)}`, detail: `Posts then had ${compact(bestMed)} views at the median, against ${compact(all)}.` } });
 	}
 	// Links.
 	const linked = posts.filter((p) => /https?:\/\//.test(p.text));

@@ -29,6 +29,10 @@ compose page (its web intent).
   `swarm x …`; `::x{draft="…"}` and `::x{post="…"}` cards. A Playbook
   change from an agent asks the user in its thread (`ui.ask`) unless
   the Playbook allows it.
+- **Times** (`zone.ts`, `clock.ts`, `fmt.ts`): said and read in the
+  user's zone, never the computer's (often a server on UTC): the one
+  picked in the Playbook, else their window's (`Prefs.timeZone`), on
+  Swarm's 12- or 24-hour clock. Never Date's local getters.
 - **What's kept** (`db.ts`): accounts and a follower count a day, posts,
   opportunities, watches, drafts and their pictures (base64, pictures
   5 MB, videos 32 MB), sweeps, the threads it started; the Playbook in

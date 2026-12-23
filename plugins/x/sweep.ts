@@ -12,6 +12,7 @@ import * as grok from "./grok";
 import { compact } from "./fmt";
 import { alike } from "./intent";
 import { about, data, PAGE, reload, syncNav } from "./store";
+import { dayKey, local } from "./zone";
 
 export interface SweepResult {
 	searches: number;
@@ -70,7 +71,7 @@ async function run(): Promise<SweepResult> {
 		for (const w of data.watches) {
 			if (w.kind !== "search" || !w.queries.length) continue;
 			data.sweeping = `Searching ${w.name}`;
-			const since = db.today(new Date(Math.min(Date.now() - DAY, w.checkedAt ? Date.parse(w.checkedAt) - DAY : Date.now() - 2 * DAY)));
+			const since = db.utcDay(new Date(Math.min(Date.now() - DAY, w.checkedAt ? Date.parse(w.checkedAt) - DAY : Date.now() - 2 * DAY)));
 			const r = await grok.search(w.queries, judge, since);
 			res.searches += w.queries.length;
 			res.problems.push(...(r.problems ?? []));
@@ -152,9 +153,10 @@ let lastHour = "";
 export function startSchedules() {
 	schedule("sweep", "0 * * * *", async () => {
 		const p = data.playbook;
-		const now = new Date();
-		const hour = `${db.today(now)}T${now.getHours()}`;
-		if (!p.started || !p.allow.sweep || !data.accounts.length || !p.sweepAt.includes(now.getHours()) || lastHour === hour) return;
+		// The Playbook's hours are the user's, wherever this computer is.
+		const now = local(Date.now());
+		const hour = `${dayKey()}T${now.hour}`;
+		if (!p.started || !p.allow.sweep || !data.accounts.length || !p.sweepAt.includes(now.hour) || lastHour === hour) return;
 		lastHour = hour;
 		await sweep();
 	});

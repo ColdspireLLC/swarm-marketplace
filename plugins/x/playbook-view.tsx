@@ -2,10 +2,11 @@
 // each account, what agents may do without asking, and when sweeps run.
 import { ui, type Child } from "swarm";
 import * as db from "./db";
-import { commas } from "./fmt";
+import { clock, commas, hourText } from "./fmt";
 import { playbook, ruleId, savePlaybook, type Allow } from "./playbook";
 import { data, PAGE, reload, syncNav } from "./store";
 import { faint, list, objRow, phone, problem, sectionHead } from "./view";
+import { mine, zoneCity, zoneKnown, zonesLike } from "./zone";
 
 const form = ui.store<{ about: string | null; rule: string; ruleDetail: string; dont: boolean; goalAccount: string; goalFollowers: string; goalBy: string; handle: string; error: string; n: number }>(
 	{ about: null, rule: "", ruleDetail: "", dont: false, goalAccount: "", goalFollowers: "", goalBy: "", handle: "", error: "", n: 0 },
@@ -57,6 +58,8 @@ const ALLOW: { key: keyof Allow; title: string; sub: string }[] = [
 	{ key: "threads", title: "Start threads", sub: "Draft a reply and the Crew's tasks start threads that write" },
 	{ key: "playbook", title: "Change this Playbook", sub: "Off: each change an agent wants asks you in its thread" },
 ];
+
+const COMMON = ["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Sao_Paulo", "Europe/London", "Europe/Paris", "Europe/Istanbul", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Asia/Tokyo", "Australia/Sydney"];
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 
@@ -138,19 +141,51 @@ export function renderPlaybook(): Child {
 				])}
 			</ui.box>
 			<ui.box style={{ gap: 8 }}>
+				{sectionHead("Time zone")}
+				{zonePicker()}
+				<ui.text style={{ ...faint, whiteSpace: "normal" }}>{`It's ${clock(Date.now())} in ${zoneCity()}. Every time here, and sweeps' hours, are in this zone.`}</ui.text>
+			</ui.box>
+			<ui.box style={{ gap: 8 }}>
 				{sectionHead("Sweeps run at")}
 				<ui.box style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
 					{HOURS.map((h) => {
 						const on = p.sweepAt.includes(h);
 						return (
-							<ui.pressable key={h} label={`${h}:00`} role="checkbox" checked={on} onClick={() => void change({ sweepAt: on ? p.sweepAt.filter((x) => x !== h) : [...p.sweepAt, h].sort((a, b) => a - b) })} style={{ height: 28, padding: "0 10", borderRadius: "button", justifyContent: "center", backgroundColor: on ? "accentSoft" : "color-mix(in srgb, text 5%, transparent)", hover: { backgroundColor: on ? "accentSoft" : "hover" } }}>
-								<ui.text style={{ fontSize: "small", fontWeight: on ? 600 : 400, color: on ? "accent" : "text2" }}>{`${h}:00`}</ui.text>
+							<ui.pressable key={h} label={hourText(h)} role="checkbox" checked={on} onClick={() => void change({ sweepAt: on ? p.sweepAt.filter((x) => x !== h) : [...p.sweepAt, h].sort((a, b) => a - b) })} style={{ height: 28, padding: "0 10", borderRadius: "button", justifyContent: "center", backgroundColor: on ? "accentSoft" : "color-mix(in srgb, text 5%, transparent)", hover: { backgroundColor: on ? "accentSoft" : "hover" } }}>
+								<ui.text style={{ fontSize: "small", fontWeight: on ? 600 : 400, color: on ? "accent" : "text2" }}>{hourText(h)}</ui.text>
 							</ui.pressable>
 						);
 					})}
 				</ui.box>
 				<ui.text style={{ ...faint, whiteSpace: "normal" }}>{`Each sweep is about ${3 * Math.max(1, data.accounts.length) + data.watches.reduce((n, w) => n + w.queries.length, 0)} searches of Grok's, on your plan. Its limits aren't published: start with two a day.`}</ui.text>
 			</ui.box>
+		</ui.box>
+	);
+}
+
+const find = ui.store<{ zone: string }>({ zone: "" }, { window: true });
+
+/** Chooses the user's time zone: their window's, or one found by its city. */
+export function zonePicker(): Child {
+	const pick = (timeZone: string) => {
+		find.zone = "";
+		void change({ timeZone });
+	};
+	return (
+		<ui.menu label={mine.picked || !zoneKnown() ? zoneCity() : `Automatic: ${zoneCity()}`} icon="clock" kind="secondary" size={phone.on ? "md" : "sm"} search="Search cities" onChange={(q) => void (find.zone = q)} style={{ alignSelf: "flex-start" }}>
+			{find.zone.trim() ? null : <ui.item key="auto" label="Automatic" checked={!mine.picked} onClick={() => pick("")} />}
+			{(find.zone.trim() ? zonesLike(find.zone) : COMMON).map((z) => <ui.item key={z} label={zoneCity(z)} detail={z} checked={mine.picked === z} onClick={() => pick(z)} />)}
+		</ui.menu>
+	);
+}
+
+/** What to say by a time while the zone is only this computer's UTC, with the way to put it right; null once it's known. */
+export function zoneNote(): Child {
+	if (zoneKnown()) return null;
+	return (
+		<ui.box style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+			<ui.text style={faint}>Times are in UTC. Choose yours:</ui.text>
+			{zonePicker()}
 		</ui.box>
 	);
 }
