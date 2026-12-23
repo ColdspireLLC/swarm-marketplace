@@ -1,87 +1,22 @@
-// Profile pictures: the addresses Grok's X tools give (pbs.twimg.com),
-// downloaded once at 200×200 and kept in the database, and the last 64
-// shown kept in memory for the sidebar's marks and the page's.
-import { ui } from "swarm";
-import * as db from "./db";
+// Profile pictures: drawn by the addresses Grok's X tools give
+// (pbs.twimg.com), which Swarm reads as it shows them, and keeps. The
+// plugin never holds their bytes, so a picture outlives its restarts. A
+// handle's first letter shows until one comes, or where it can't.
 
-const KEEP = 64;
-const shown = new Map<string, Uint8Array | null>();
-const reading = new Set<string>();
-/** Downloads that failed (no network grant yet, X unreachable): when each may be tried again, and how long it waited last. */
-const failed = new Map<string, { at: number; wait: number }>();
-const FIRST_WAIT = 60_000;
-const MOST_WAIT = 3600_000;
-let listeners: (() => void)[] = [];
-
-/** Runs fn as each picture arrives (the sidebar, to show it). */
-export const onPicture = (fn: () => void) => void listeners.push(fn);
-
-/** X's 200×200 size of a profile picture, whatever size the address names. */
-export function sized(url: string): string {
+/** A profile picture's address, at X's 200×200 size whatever size it names; "" for one that isn't X's. */
+export function pictureUrl(url: string): string {
+	if (url.startsWith("data:image/")) return url;
+	if (!/^https:\/\/pbs\.twimg\.com\//.test(url)) return "";
 	if (!/^https:\/\/pbs\.twimg\.com\/profile_images\//.test(url)) return url;
 	return url.replace(/(_(normal|bigger|mini|200x200|400x400))?(\.\w+)$/, "_200x200$3");
 }
 
-async function load(url: string): Promise<Uint8Array | null> {
-	const kept = await db.picture(url);
-	if (kept) return kept.data;
-	const data = /^data:image\/[\w+.-]+;base64,/.exec(url);
-	if (data) return Uint8Array.fromBase64(url.slice(data[0].length));
-	if (!/^https:\/\/pbs\.twimg\.com\//.test(url)) return null;
-	const res = await fetch(sized(url));
-	if (!res.ok) return null;
-	const bytes = new Uint8Array(await res.arrayBuffer());
-	if (bytes.length > 512 * 1024) return null;
-	await db.keepPicture(url, res.headers.get("content-type") ?? "image/jpeg", bytes);
-	return bytes;
-}
+/** A handle's first letter, as in the pictures' places in the sidebar. */
+export const initialOf = (handle: string) => (handle.replace(/^@/, "")[0] ?? "?").toUpperCase();
 
-let retry: { at: number; timer: ReturnType<typeof setTimeout> } | null = null;
-
-/** Draws again at the earliest retry, once: what's drawn asks for its failed pictures again. */
-function retryAt(at: number) {
-	if (retry && retry.at <= at) return;
-	if (retry) clearTimeout(retry.timer);
-	retry = {
-		at,
-		timer: setTimeout(() => {
-			retry = null;
-			for (const fn of listeners) fn();
-			ui.update();
-		}, Math.max(0, at - Date.now())),
-	};
-}
-
-/** A picture's bytes when they're here; null while they're read, or for none. */
-export function pictureOf(url: string): Uint8Array | null {
-	if (!url) return null;
-	if (shown.has(url)) {
-		const b = shown.get(url)!;
-		shown.delete(url);
-		shown.set(url, b);
-		return b;
-	}
-	const f = failed.get(url);
-	if (!reading.has(url) && (!f || Date.now() >= f.at)) {
-		reading.add(url);
-		void load(url)
-			.catch(() => null)
-			.then((b) => {
-				reading.delete(url);
-				if (!b) {
-					// Tried again later, longer each time, so a grant given since (pbs.twimg.com) takes without a restart.
-					const wait = f ? Math.min(f.wait * 2, MOST_WAIT) : FIRST_WAIT;
-					failed.set(url, { at: Date.now() + wait, wait });
-					while (failed.size > 4 * KEEP) failed.delete(failed.keys().next().value!);
-					retryAt(Date.now() + wait);
-					return;
-				}
-				failed.delete(url);
-				shown.set(url, b);
-				while (shown.size > KEEP) shown.delete(shown.keys().next().value!);
-				for (const fn of listeners) fn();
-				ui.update();
-			});
-	}
-	return null;
+/** A handle's first letter as a picture, in white on tint, or on a grey of the text's colour. */
+export function letterPicture(handle: string, tint?: string): string {
+	const letter = initialOf(handle).replace(/[<>&]/g, "?");
+	const ground = tint ? `fill="${tint}"` : `fill="currentColor" fill-opacity="0.38"`;
+	return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" ${ground}/><text x="12" y="15.6" text-anchor="middle" font-family="Geist, sans-serif" font-size="10" font-weight="600" fill="#fff">${letter}</text></svg>`)}`;
 }
