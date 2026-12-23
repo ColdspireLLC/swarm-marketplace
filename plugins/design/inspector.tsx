@@ -919,6 +919,7 @@ function element(w: Work, s: Session, sel: Extract<Selection, { kind: "element" 
 										v,
 										current: family,
 										loaded: tok.fonts,
+										own: [...new Set((store.get(s.work)?.faces ?? []).map((x) => x.family))],
 										onPick: (f) => {
 											v.fonts.open = false;
 											v.fonts.query = "";

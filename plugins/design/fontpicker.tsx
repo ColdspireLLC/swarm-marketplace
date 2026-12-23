@@ -74,6 +74,8 @@ export type FontPickerOpts = {
 	current: string;
 	/** The families the frame already loads. */
 	loaded: string[];
+	/** The families the design holds the files of. */
+	own: string[];
 	onPick: (f: Font) => void;
 	onSystem: (css: string) => void;
 };
@@ -99,6 +101,17 @@ export function fontPicker(o: FontPickerOpts): Child {
 	if (inFrame.length) {
 		head.push(<ui.text key="h-frame" style={{ ...small, padding: "6px 10px 2px" }}>In this frame</ui.text>);
 		for (const f of inFrame) head.push(fontRow(f, f.family.toLowerCase() === cur, o.onPick));
+	}
+	const mine = o.own.filter((n) => !st.category && n.toLowerCase().includes(st.query.trim().toLowerCase()));
+	if (mine.length) {
+		head.push(<ui.text key="h-own" style={{ ...small, padding: "6px 10px 2px" }}>This design's own</ui.text>);
+		for (const n of mine)
+			head.push(
+				<ui.pressable key={`own-${n}`} label={n} role="option" checked={n.toLowerCase() === cur} onClick={() => o.onSystem(`"${n}", system-ui, sans-serif`)} style={row}>
+					<ui.text style={{ fontSize: 15, flex: 1, ...line }}>{n}</ui.text>
+					{n.toLowerCase() === cur ? <ui.icon icon="check" style={{ width: 14, height: 14, color: "accent", flexShrink: 0 }} /> : null}
+				</ui.pressable>,
+			);
 	}
 	if (!st.query && !st.category) {
 		head.push(<ui.text key="h-system" style={{ ...small, padding: "8px 10px 2px" }}>The system's</ui.text>);

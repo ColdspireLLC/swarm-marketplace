@@ -28,7 +28,7 @@ export function registerTools() {
 	designTool<{ design?: string; frame?: string; element?: string; scale?: number; show?: boolean }>("screenshot", (a, ctx) => ops.screenshot(ctx.thread, a));
 	designTool<ops.Play>("play", (a, ctx) => ops.play(ctx.thread, a));
 	designTool<ops.Comments>("comments", (a, ctx) => ops.comments(ctx.thread, a));
-	designTool<{ design?: string; path: string; name?: string }>("asset", (a, ctx) => ops.asset(ctx.thread, a, ctx.dir));
+	designTool<ops.Asset>("asset", (a, ctx) => ops.asset(ctx.thread, a, ctx.dir));
 	designTool<ops.Export>("export", (a, ctx) => ops.exportFrame(ctx.thread, a, ctx.dir));
 	designTool<{ query?: string; set?: string; limit?: number }>("icons", (a) => ops.icons(a));
 }

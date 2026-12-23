@@ -5,6 +5,8 @@
 // names and sizes) are mirrored in memory; a frame's document is read
 // when a canvas opens it, and held nowhere here.
 import { storage, type Database, type SQLValue } from "swarm";
+import type { Face } from "./fontfile";
+import { familiesOf } from "./fonts";
 
 /** A frame as it's kept: where it is on the canvas, and its document's parts. */
 export type FrameDoc = {
@@ -24,8 +26,8 @@ export type FrameDoc = {
 	page: string;
 };
 
-/** A frame as the lists show it; bytes is its document's weight, its HTML and CSS. */
-export type FrameMeta = { id: string; title: string; w: number; h: number; rev: number; page: string; bytes: number };
+/** A frame as the lists show it; bytes is its document's weight, its HTML and CSS, and fonts the Google Fonts it loads. */
+export type FrameMeta = { id: string; title: string; w: number; h: number; rev: number; page: string; bytes: number; fonts: string[] };
 
 /** A page of a design: frames kept apart, as a flow from another, a draft from what's settled. The first one's id is "". */
 export type Page = { id: string; title: string };
@@ -50,7 +52,12 @@ export type Work = {
 	frames: FrameMeta[];
 	/** How many comments are open. */
 	open: number;
+	/** The fonts it holds the files of. */
+	faces: FaceMeta[];
 };
+
+/** A font file a design holds, by its file's name, and what its styles call it by. */
+export type FaceMeta = { name: string; family: string; weight: string; style: string; bytes: number };
 
 export type Reply = { by: "user" | "agent"; text: string; at: number };
 
@@ -106,7 +113,7 @@ export type Turn = {
  * row: what a thread keeps of them all is snapshotBytes, the oldest
  * turns' going first.
  */
-export const LIMITS = { frames: 1000, designBytes: 40 << 20, designWarn: 24 << 20, pageWarn: 6 << 20, pages: 32, works: 500, comments: 500, assets: 64, assetBytes: 2 << 20, title: 80, turnsKept: 40, snapshotBytes: 96 << 20 };
+export const LIMITS = { frames: 1000, designBytes: 40 << 20, designWarn: 24 << 20, pageWarn: 6 << 20, pages: 32, works: 500, comments: 500, assets: 64, assetBytes: 2 << 20, faces: 24, faceBytes: 6 << 20, facesBytes: 12 << 20, title: 80, turnsKept: 40, snapshotBytes: 96 << 20 };
 
 /** How much a design weighs: its frames' HTML and CSS; a page's alone, given one. */
 export const weightOf = (w: Work, page?: string) => w.frames.reduce((n, f) => (page === undefined || f.page === page ? n + f.bytes : n), 0);
@@ -153,6 +160,14 @@ function pagesOf(v: SQLValue | undefined): Page[] {
 /** The page of a design a frame is on: the first, where the one it names is gone. */
 export const pageIn = (w: Work | undefined, page: string): string => (w?.pages.some((p) => p.id === page) ? page : "");
 
+const namesIn = (urls: string[]) => [...new Set(urls.flatMap(familiesOf))];
+
+const faceMeta = (r: Record<string, SQLValue>): FaceMeta => {
+	const f = json<Partial<Face>>(r.face, {});
+	// Its data: address is a third longer than its file.
+	return { name: str(r.name), family: f.family ?? "", weight: f.weight ?? "400", style: f.style ?? "normal", bytes: Math.round(num(r.bytes) * 0.75) };
+};
+
 /** Opens the database, and reads the lists. */
 export async function open() {
 	db = storage.database();
@@ -169,22 +184,29 @@ export async function open() {
 		`ALTER TABLE works ADD COLUMN shown TEXT NOT NULL DEFAULT ''`,
 		// A turn's frames as they were before it, a row each, written once as the turn first touches each.
 		`CREATE TABLE turn_frames (thread TEXT NOT NULL, turn INTEGER NOT NULL, frame TEXT NOT NULL, doc TEXT, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (thread, turn, frame))`,
+		// A font's file, beside the pictures: what its styles call it by, as JSON; NULL for a picture.
+		`ALTER TABLE assets ADD COLUMN face TEXT`,
 	]);
 	works.clear();
 	links.clear();
 	// 500 rows a read: the lists are read a page at a time.
 	for (let from = ""; ; ) {
 		const rows = await db.all(`SELECT id, title, project, thread, created, updated, archived, cam, pages, shown FROM works WHERE id > ? ORDER BY id LIMIT 500`, [from]);
-		for (const r of rows) works.set(str(r.id), { id: str(r.id), title: str(r.title), project: str(r.project), thread: str(r.thread), created: num(r.created), updated: num(r.updated), archived: num(r.archived) === 1, cams: camsOf(r.cam), pages: pagesOf(r.pages), shown: str(r.shown), frames: [], open: 0 });
+		for (const r of rows) works.set(str(r.id), { id: str(r.id), title: str(r.title), project: str(r.project), thread: str(r.thread), created: num(r.created), updated: num(r.updated), archived: num(r.archived) === 1, cams: camsOf(r.cam), pages: pagesOf(r.pages), shown: str(r.shown), frames: [], open: 0, faces: [] });
 		if (rows.length < 500) break;
 		from = str(rows[rows.length - 1]!.id);
 	}
 	for (let off = 0; ; off += 500) {
-		const rows = await db.all(`SELECT work, id, title, w, h, rev, page, length(html) + length(css) AS bytes FROM frames ORDER BY work, ord LIMIT 500 OFFSET ?`, [off]);
+		const rows = await db.all(`SELECT work, id, title, w, h, rev, page, length(html) + length(css) AS bytes, fonts FROM frames ORDER BY work, ord LIMIT 500 OFFSET ?`, [off]);
 		for (const r of rows) {
 			const w = works.get(str(r.work));
-			w?.frames.push({ id: str(r.id), title: str(r.title), w: num(r.w), h: num(r.h), rev: num(r.rev), page: pageIn(w, str(r.page)), bytes: num(r.bytes) });
+			w?.frames.push({ id: str(r.id), title: str(r.title), w: num(r.w), h: num(r.h), rev: num(r.rev), page: pageIn(w, str(r.page)), bytes: num(r.bytes), fonts: namesIn(json<string[]>(r.fonts, [])) });
 		}
+		if (rows.length < 500) break;
+	}
+	for (let off = 0; ; off += 500) {
+		const rows = await db.all(`SELECT work, name, face, length(data) AS bytes FROM assets WHERE face IS NOT NULL ORDER BY work, name LIMIT 500 OFFSET ?`, [off]);
+		for (const r of rows) works.get(str(r.work))?.faces.push(faceMeta(r));
 		if (rows.length < 500) break;
 	}
 	for (const r of await db.all(`SELECT work, COUNT(*) AS n FROM comments WHERE resolved = 0 GROUP BY work LIMIT 500`)) {
@@ -229,7 +251,7 @@ export const cleanTitle = (title: string, or: string) => title.replace(/\s+/g, "
 export function begin(o: { title: string; project?: string; thread?: string }): { work: Work; saved: Promise<void> } {
 	if ([...works.values()].filter((w) => !w.archived).length >= LIMITS.works) throw new DesignError(`Design keeps ${LIMITS.works} designs at most: archive or delete some.`);
 	const now = Date.now();
-	const w: Work = { id: newId("d"), title: cleanTitle(o.title, "Untitled design"), project: o.project ?? "", thread: o.thread ?? "", created: now, updated: now, archived: false, cams: {}, pages: [{ id: "", title: "Page 1" }], shown: "", frames: [], open: 0 };
+	const w: Work = { id: newId("d"), title: cleanTitle(o.title, "Untitled design"), project: o.project ?? "", thread: o.thread ?? "", created: now, updated: now, archived: false, cams: {}, pages: [{ id: "", title: "Page 1" }], shown: "", frames: [], open: 0, faces: [] };
 	works.set(w.id, w);
 	const saved = db.exec(`INSERT INTO works (id, title, project, thread, created, updated) VALUES (?, ?, ?, ?, ?, ?)`, [w.id, w.title, w.project, w.thread, now, now]).then(
 		() => {},
@@ -335,7 +357,8 @@ export async function duplicate(id: string): Promise<Work> {
 	await savePages(w);
 	for (const f of await frames(id)) await putFrame(w.id, f);
 	await db.exec(`UPDATE works SET fseq = (SELECT fseq FROM works WHERE id = ?) WHERE id = ?`, [id, w.id]);
-	await db.exec(`INSERT INTO assets (work, name, data) SELECT ?, name, data FROM assets WHERE work = ?`, [w.id, id]);
+	await db.exec(`INSERT INTO assets (work, name, data, face) SELECT ?, name, data, face FROM assets WHERE work = ?`, [w.id, id]);
+	w.faces = from.faces.map((x) => ({ ...x }));
 	return w;
 }
 
@@ -383,12 +406,12 @@ export async function putFrame(work: string, f: FrameDoc) {
 	if (total > LIMITS.designBytes && bytes > (have?.bytes ?? 0)) throw new DesignError(full(w, total));
 	if (have) {
 		await db.exec(`UPDATE frames SET title = ?, x = ?, y = ?, w = ?, h = ?, html = ?, css = ?, fonts = ?, attrs = ?, next = ?, page = ?, rev = rev + 1, thumb = NULL WHERE work = ? AND id = ?`, [f.title, f.x, f.y, f.w, f.h, f.html, f.css, JSON.stringify(f.fonts), JSON.stringify(f.attrs), f.next, on, work, f.id]);
-		Object.assign(have, { title: f.title, w: f.w, h: f.h, rev: have.rev + 1, page: on, bytes });
+		Object.assign(have, { title: f.title, w: f.w, h: f.h, rev: have.rev + 1, page: on, bytes, fonts: namesIn(f.fonts) });
 	} else {
 		if (w.frames.length >= LIMITS.frames) throw new DesignError(`A design holds ${LIMITS.frames} frames at most: delete some, or move pages of it to a design of their own.`);
 		const ord = num((await db.get(`SELECT COALESCE(MAX(ord), 0) + 1 AS o FROM frames WHERE work = ?`, [work]))?.o);
 		await db.exec(`INSERT INTO frames (work, id, ord, title, x, y, w, h, html, css, fonts, attrs, next, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [work, f.id, ord, f.title, f.x, f.y, f.w, f.h, f.html, f.css, JSON.stringify(f.fonts), JSON.stringify(f.attrs), f.next, on]);
-		w.frames.push({ id: f.id, title: f.title, w: f.w, h: f.h, rev: 1, page: on, bytes });
+		w.frames.push({ id: f.id, title: f.title, w: f.w, h: f.h, rev: 1, page: on, bytes, fonts: namesIn(f.fonts) });
 	}
 	await touch(w);
 }
@@ -532,17 +555,50 @@ export async function removeComment(work: string, ref: string) {
 /** A design's pictures, each as a data: address by its name. */
 export async function assets(work: string): Promise<Record<string, string>> {
 	const out: Record<string, string> = {};
-	for (const r of await db.all(`SELECT name, data FROM assets WHERE work = ? LIMIT ${LIMITS.assets}`, [work])) out[str(r.name)] = str(r.data);
+	for (const r of await db.all(`SELECT name, data FROM assets WHERE work = ? AND face IS NULL LIMIT ${LIMITS.assets}`, [work])) out[str(r.name)] = str(r.data);
 	return out;
 }
 
 /** Keeps a picture with a design, as a data: address: the name its frames call it by. */
 export async function addAsset(work: string, name: string, data: string): Promise<string> {
 	need(work);
-	const have = await db.get(`SELECT name FROM assets WHERE work = ? AND name = ?`, [work, name]);
-	if (!have && num((await db.get(`SELECT COUNT(*) AS n FROM assets WHERE work = ?`, [work]))?.n) >= LIMITS.assets) throw new DesignError(`A design holds ${LIMITS.assets} pictures at most.`);
+	const have = await db.get(`SELECT name FROM assets WHERE work = ? AND name = ? AND face IS NULL`, [work, name]);
+	if (!have && num((await db.get(`SELECT COUNT(*) AS n FROM assets WHERE work = ? AND face IS NULL`, [work]))?.n) >= LIMITS.assets) throw new DesignError(`A design holds ${LIMITS.assets} pictures at most.`);
 	await db.exec(`INSERT INTO assets (work, name, data) VALUES (?, ?, ?) ON CONFLICT (work, name) DO UPDATE SET data = excluded.data`, [work, name, data]);
 	return `asset:${name}`;
+}
+
+/** One of a design's fonts with its file, as a data: address. */
+export async function face(work: string, name: string): Promise<(FaceMeta & { data: string }) | null> {
+	const r = await db.get(`SELECT name, face, data, length(data) AS bytes FROM assets WHERE work = ? AND name = ? AND face IS NOT NULL`, [work, name]);
+	return r ? { ...faceMeta(r), data: str(r.data) } : null;
+}
+
+/** Takes a font's file out of a design. */
+export async function removeFace(work: string, name: string) {
+	const w = need(work);
+	await db.exec(`DELETE FROM assets WHERE work = ? AND name = ? AND face IS NOT NULL`, [work, name]);
+	w.faces = w.faces.filter((f) => f.name !== name);
+	await touch(w);
+}
+
+/** Refuses fonts past what a design holds: more of them, or heavier, than its canvas should carry. */
+export function checkFaces(w: Work, add: FaceMeta[]) {
+	const names = new Set(add.map((x) => x.name));
+	const all = [...w.faces.filter((x) => !names.has(x.name)), ...add];
+	if (all.length > LIMITS.faces) throw new DesignError(`A design holds ${LIMITS.faces} font files at most.`);
+	const bytes = all.reduce((n, x) => n + x.bytes, 0);
+	if (bytes > LIMITS.facesBytes) throw new DesignError(`Its font files would weigh ${mb(bytes)}: a design holds ${mb(LIMITS.facesBytes)} of them at most. Add only the weights the design uses.`);
+}
+
+/** Keeps a font with a design: in place of the one of the same family, weight and style, where there is one. */
+export async function addFace(work: string, x: FaceMeta & { data: string }) {
+	const w = need(work);
+	const { data, ...meta } = x;
+	checkFaces(w, [meta]);
+	await db.exec(`INSERT INTO assets (work, name, data, face) VALUES (?, ?, ?, ?) ON CONFLICT (work, name) DO UPDATE SET data = excluded.data, face = excluded.face`, [work, x.name, data, JSON.stringify({ family: x.family, weight: x.weight, style: x.style })]);
+	w.faces = [...w.faces.filter((f) => f.name !== x.name), meta];
+	await touch(w);
 }
 
 // ---- what a turn did ----

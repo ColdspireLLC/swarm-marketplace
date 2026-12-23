@@ -2,7 +2,7 @@
 	"$schema": "../../../internal/plugins/sdk/plugin.schema.json",
 	"id": "design",
 	"name": "Design",
-	"version": "0.6.1",
+	"version": "0.7.0",
 	"description": "Designs the agents draw on a canvas beside each thread: frames of HTML and CSS you pan, zoom, select, edit and comment on, and play: a frame's scripts, animations and links to other frames run when you press its ▶, sandboxed, and the agent's tweaks (colors, sizes, choices) show as controls to try. Export a frame or an element as PNG or SVG (vectors and text, for Figma), a frame as PDF or HTML, or the whole design as one page that plays; copy an element's CSS and HTML. The canvas is your window's own web view, live in the panel; with no window open, a headless Chromium on the machine the agents work on draws it, and draws each frame by itself for screenshots, plays and exports.",
 	"adds": [
 		"Side panel",
@@ -233,7 +233,7 @@
 						"items": {
 							"type": "string"
 						},
-						"description": "Google Fonts families, each with its weights: \"Inter:wght@400;500;600\". 12 at most."
+						"description": "Google Fonts families, each with its weights: \"Inter:wght@400;500;600\"; all its weights when none are named. 12 at most. One the styles name is loaded without being listed here; one that isn't Google's is a file to add with design_asset."
 					},
 					"frame": {
 						"type": "string",
@@ -697,12 +697,12 @@
 		},
 		{
 			"name": "asset",
-			"title": "Add a picture to the design",
-			"description": "Add a picture file (PNG, JPEG, GIF, WebP, AVIF or SVG, 2 MB at most) to the design, by its path in the thread's folder: a logo, a screenshot, a photo the user gave. The result is its name, asset:NAME, for a frame's <img src> or its stylesheet's url(). Frames reach no address outside the design, so this is how a picture gets in.",
+			"title": "Add a picture or a font to the design",
+			"description": "Add a picture file (PNG, JPEG, GIF, WebP, AVIF or SVG, 2 MB at most) to the design, by its path in the thread's folder: a logo, a screenshot, a photo the user gave. The result is its name, asset:NAME, for a frame's <img src> or its stylesheet's url(). Frames reach no address outside the design, so this is how a picture gets in. Or a font file (TTF, OTF, WOFF or WOFF2, 6 MB at most), such as the project's own: any frame whose styles name its family is then drawn in it, with nothing to link; each weight is a file of its own. remove takes a font out.",
 			"presentation": {
 				"label": {
-					"pending": "Adding a picture",
-					"completed": "Added a picture"
+					"pending": "Adding a file",
+					"completed": "Added a file"
 				},
 				"icon": "image",
 				"tint": "accent"
@@ -719,14 +719,29 @@
 						"type": "string",
 						"description": "What the frames call it; the file's name when left out."
 					},
+					"family": {
+						"type": "string",
+						"description": "A font's family, as styles name it. Left out: the file's own."
+					},
+					"weight": {
+						"type": "string",
+						"description": "A font's weight, 100 to 900, or a variable font's range, \"100 900\". Left out: the file's own."
+					},
+					"style": {
+						"type": "string",
+						"enum": ["normal", "italic"],
+						"description": "A font's style. Left out: the file's own."
+					},
+					"remove": {
+						"type": "string",
+						"description": "Take a font out instead, by its family or its file's name."
+					},
 					"design": {
 						"type": "string",
 						"description": "A design's id, from design_status. Left out: this thread's design."
 					}
 				},
-				"required": [
-					"path"
-				]
+				"required": []
 			}
 		},
 		{

@@ -20,6 +20,7 @@ import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
 import { keyEvent, parseKey } from "./keys";
 import EXPORT from "./export.txt";
 import STAGE from "./stage.txt";
+import { catalogForStage } from "./fonts";
 import * as store from "./store";
 import type { Comment, FrameDoc } from "./store";
 
@@ -621,7 +622,12 @@ async function load(s: Session) {
 	// A canvas opened anew shows the page it showed last.
 	s.pageId = store.pageIn(w, s.pageId || w.shown);
 	s.playing = null;
-	await stage(s, "load", { frames, assets, comments: pins(comments), page: s.pageId, cam: w.cams[s.pageId] ?? null, k: s.dims.k, look: look(), empty: "Nothing drawn yet. Ask the agent: /design a settings screen for…" });
+	// Its own fonts ahead of its frames, which are drawn in them: a file a time, as each is megabytes.
+	for (const x of w.faces) {
+		const face = await store.face(s.work, x.name);
+		if (face) await stage(s, "face", face).catch((e) => console.warn(`the font ${x.name}: ${message(e)}`));
+	}
+	await stage(s, "load", { frames, assets, catalog: catalogForStage(), comments: pins(comments), page: s.pageId, cam: w.cams[s.pageId] ?? null, k: s.dims.k, look: look(), empty: "Nothing drawn yet. Ask the agent: /design a settings screen for…" });
 	const cam = await stage<{ z: number }>(s, "camera");
 	s.zoom = cam.z;
 }
