@@ -23,6 +23,8 @@ const MIGRATIONS = [
 	`ALTER TABLE accounts ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE posts ADD COLUMN avatar TEXT NOT NULL DEFAULT ''`,
 	`CREATE TABLE pictures (url TEXT PRIMARY KEY, mime TEXT NOT NULL, data TEXT NOT NULL, used_at TEXT NOT NULL)`,
+	// Swarm keeps the profile pictures it shows, by their addresses (pictures.ts).
+	`DROP TABLE pictures`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -505,25 +507,4 @@ export async function crew(limit = 30): Promise<Crew[]> {
 export async function forgetCrew(thread: string) {
 	await open();
 	await db().exec(`DELETE FROM crew WHERE thread = ?`, [thread]);
-}
-
-// ---- Pictures: profile pictures, as downloaded ----
-
-export async function picture(url: string): Promise<{ mime: string; data: Uint8Array } | null> {
-	await open();
-	const r = await db().get(`SELECT mime, data FROM pictures WHERE url = ?`, [url]);
-	if (!r) return null;
-	await db().exec(`UPDATE pictures SET used_at = ? WHERE url = ?`, [now(), url]);
-	return { mime: s(r.mime), data: Uint8Array.fromBase64(s(r.data)) };
-}
-
-export async function keepPicture(url: string, mime: string, data: Uint8Array) {
-	await open();
-	await db().exec(`INSERT INTO pictures (url, mime, data, used_at) VALUES (?, ?, ?, ?) ON CONFLICT (url) DO UPDATE SET mime = excluded.mime, data = excluded.data, used_at = excluded.used_at`, [url, mime, data.toBase64(), now()]);
-}
-
-/** Forgets pictures nothing has shown for a month. */
-export async function prunePictures() {
-	await open();
-	await db().exec(`DELETE FROM pictures WHERE used_at < ?`, [new Date(Date.now() - 30 * 86400_000).toISOString()]);
 }
