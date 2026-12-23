@@ -1975,7 +1975,7 @@ test("a phone's drawer has the workspace, a tap from another, and still while on
 	await w.resize(1280, 800);
 	await w.click("Flux");
 	await w.see("Fix the login redirect");
-	// A phone's sidebar is its drawer's, beside the places: it names the workspace.
+	// A phone's sidebar is its drawer's: it names the workspace.
 	await w.resize(390, 844);
 	await w.see("New issue");
 	await w.gone("Workspace: Coldspire");
@@ -2003,10 +2003,14 @@ test("a phone's drawer has the workspace, a tap from another, and still while on
 	await w.see("Flux settings…");
 	await w.click("Coldspire");
 	await w.see("Fix the login redirect");
-	// Android's back puts the drawer away, once the menu's gone.
+	// Android's back goes up to all the places, once the menu's gone, then
+	// puts the drawer away.
 	await w.gone("Flux settings…");
 	await w.key("Back");
+	await w.see("Add a project");
 	await w.gone("Workspace: Coldspire");
+	await w.key("Back");
+	await w.gone("Add a project");
 
 	// Android's back closes the filter first, then leaves Flux: the page
 	// takes its Escape only while it has something to close.
