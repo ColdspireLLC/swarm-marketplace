@@ -2,6 +2,7 @@
 // thread's design.
 import { tool, type ToolContent, type ToolContext } from "swarm";
 import { toBase64 } from "./engine";
+import { choose, type Choose } from "./choose";
 import * as ops from "./ops";
 
 function designTool<A>(name: string, fn: (a: A, ctx: ToolContext) => Promise<ops.Out> | ops.Out) {
@@ -27,6 +28,7 @@ export function registerTools() {
 	designTool<ops.Layout>("layout", (a, ctx) => ops.layout(ctx.thread, a));
 	designTool<{ design?: string; frame?: string; element?: string; scale?: number; show?: boolean }>("screenshot", (a, ctx) => ops.screenshot(ctx.thread, a));
 	designTool<ops.Play>("play", (a, ctx) => ops.play(ctx.thread, a));
+	designTool<Choose>("choose", (a, ctx) => choose(ctx.thread, a));
 	designTool<ops.Comments>("comments", (a, ctx) => ops.comments(ctx.thread, a));
 	designTool<ops.Asset>("asset", (a, ctx) => ops.asset(ctx.thread, a, ctx.dir));
 	designTool<ops.Export>("export", (a, ctx) => ops.exportFrame(ctx.thread, a, ctx.dir));

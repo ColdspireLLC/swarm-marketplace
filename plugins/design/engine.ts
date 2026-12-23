@@ -149,7 +149,7 @@ export type Tool = "select" | "hand" | "comment" | "frame" | "rect" | "ellipse" 
 export const eyedropper: { done: ((color: string) => void) | null } = { done: null };
 
 /** What the canvas asks of the design that it can't do itself: a frame drawn, a picture placed. ops.ts sets these. */
-export const asks: { frame: ((s: Session, r: { x: number; y: number; w: number; h: number; page: string }) => Promise<unknown>) | null; picture: ((s: Session, p: { name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }) => Promise<unknown>) | null } = { frame: null, picture: null };
+export const asks: { frame: ((s: Session, r: { x: number; y: number; w: number; h: number; page: string }) => Promise<unknown>) | null; picture: ((s: Session, p: { name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }) => Promise<unknown>) | null; /** The frames a design's canvas shows side by side in place of its page, for the user to choose between; null, its page. */ compared: ((work: string) => string[] | null) | null; choose: ((s: Session, frame: string) => unknown) | null; choosing: ((s: Session, act: "undo" | "later") => unknown) | null } = { frame: null, picture: null, compared: null, choose: null, choosing: null };
 
 export type Session = {
 	work: string;
@@ -200,6 +200,8 @@ export type Session = {
 	playTold: number;
 	playN: number;
 	zoom: number;
+	/** The frames its canvas compares, as last asked, whether they're side by side (cols more than one) or stacked, and whether they're there yet (seated). */
+	compare: { ids: string; cols: number; seated: boolean } | null;
 	draft: CommentAt | null;
 	pin: string;
 	undo: Step[];
@@ -427,7 +429,7 @@ export function retry() {
 // ---- a design's page ----
 
 function fresh(work: string): Session {
-	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, comps: null, compsBusy: false, parts: {}, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, scaling: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
+	return { work, native: null, unlisten: null, inView: false, laid: null, capturing: false, target: "", sid: "", opened: false, fb: null, fbW: 0, fbH: 0, place: null, wide: false, wideAt: 0, dims: { width: 0, height: 0, k: 1 }, pageId: "", casting: false, shown: null, seenAt: Date.now(), usedAt: Date.now(), sel: null, editing: false, rev: 0, layers: null, layersBusy: false, comps: null, compsBusy: false, parts: {}, colors: null, colorsBusy: false, tool: "select", playing: null, playLog: [], playTold: 0, playN: 0, zoom: 1, compare: null, draft: null, pin: "", undo: [], redo: [], buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, paste: null, sizing: null, resizing: null, scaling: null, inputs: Promise.resolve(), settling: null, chain: Promise.resolve(), closed: false };
 }
 
 /** The open canvas of a design, if it has one that's ready. */
@@ -630,6 +632,24 @@ async function load(s: Session) {
 	await stage(s, "load", { frames, assets, catalog: catalogForStage(), comments: pins(comments), page: s.pageId, cam: w.cams[s.pageId] ?? null, k: s.dims.k, look: look(), empty: "Nothing drawn yet. Ask the agent: /design a settings screen for…" });
 	const cam = await stage<{ z: number }>(s, "camera");
 	s.zoom = cam.z;
+	s.compare = null;
+	await compare(s);
+}
+
+/**
+ * Has the canvas show what the user chooses between, side by side, or its
+ * page again once there's nothing to choose. kept is the frame they just
+ * kept, which it marks for a moment before the next comes.
+ */
+export async function compare(s: Session, kept = ""): Promise<void> {
+	const ids = asks.compared?.(s.work) ?? null;
+	const key = ids?.join(" ") ?? "";
+	if ((s.compare?.ids ?? "") === key) return;
+	s.compare = ids ? { ids: key, cols: s.compare?.cols || 2, seated: false } : null;
+	const r = await stage<{ cols: number } | null>(s, "compare", ids ?? [], kept, ids ? null : (store.get(s.work)?.cams[s.pageId] ?? null));
+	// Another pair was asked for meanwhile: that one says when it's there.
+	if (r?.cols && s.compare?.ids === key) s.compare = { ...s.compare, cols: r.cols, seated: true };
+	bump();
 }
 
 const pins = (comments: Comment[]) => comments.map((c) => ({ id: c.id, n: c.n, frame: c.frame, el: c.el, x: c.x, y: c.y, ex: c.ex, ey: c.ey, resolved: c.resolved }));
@@ -714,6 +734,7 @@ export function forget(work: string) {
 	if (s) drop(s);
 	carried.delete(work);
 	for (const k of [...thumbs.keys()]) if (k.startsWith(work + "/")) thumbs.delete(k);
+	for (const k of [...stills.keys()]) if (k.startsWith(work + "/")) stills.delete(k);
 }
 
 type Evaluated = { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string; value?: unknown } } };
@@ -939,7 +960,10 @@ type Told =
 	| { t: "drawframe"; x: number; y: number; w: number; h: number; page: string }
 	| { t: "picture"; name: string; data: string; w: number; h: number; frame: string; x: number; y: number; page: string }
 	| { t: "hint"; text: string }
-	| { t: "main"; component: string };
+	| { t: "main"; component: string }
+	| { t: "compare"; cols: number }
+	| { t: "choose"; frame: string }
+	| { t: "choosing"; act: "undo" | "later" };
 
 function told(s: Session, m: Told) {
 	s.usedAt = Date.now();
@@ -1007,6 +1031,16 @@ function told(s: Session, m: Told) {
 			break;
 		case "main":
 			void serial(s, () => goToMain(s, String(m.component))).catch((e) => ui.toast(message(e)));
+			break;
+		case "compare":
+			if (!s.compare || s.compare.cols === m.cols) return;
+			s.compare = { ...s.compare, cols: Number(m.cols) || 1 };
+			break;
+		case "choose":
+			asks.choose?.(s, String(m.frame));
+			break;
+		case "choosing":
+			asks.choosing?.(s, m.act === "undo" ? "undo" : "later");
 			break;
 		case "scheme":
 			// Chromium's page has a scheme of its own, not the window's.
@@ -1844,6 +1878,46 @@ export function thumb(work: string, frame: string): Uint8Array | null {
 		if (thumbs.get(key)) bump();
 	})().catch(() => {});
 	return null;
+}
+
+// ---- pictures of what's chosen between, on a phone ----
+
+/** The latest few, sharp at a phone's size, each as its frame was at a change of it: one at a time shows, and the next is ready. */
+const stills = new Map<string, { rev: number; bytes: Uint8Array | null }>();
+const STILLS = 6;
+const STILL_WIDTH = 1080;
+
+/** Whether a frame can be drawn by itself: a Chromium is there to. */
+export const canStill = () => running !== null || !(state.missing || absent);
+
+/** How large a frame's still is: a long page's top, as tall as it's read at. */
+export const stillSize = (f: { w: number; h: number }) => ({ w: f.w, h: Math.min(f.h, f.w * 2.2) });
+
+/** A frame drawn by itself for a phone, which shows one at a time: at hand, or made for the next render. */
+export function still(work: string, frame: string): Uint8Array | null {
+	const f = store.get(work)?.frames.find((m) => m.id === frame);
+	if (!f) return null;
+	const key = thumbKey(work, frame);
+	const have = stills.get(key);
+	if (have?.rev === f.rev) {
+		stills.delete(key);
+		stills.set(key, have);
+		return have.bytes;
+	}
+	// Until it's drawn again, as it was.
+	const entry = { rev: f.rev, bytes: have?.bytes ?? null };
+	stills.set(key, entry);
+	while (stills.size > STILLS) stills.delete(stills.keys().next().value!);
+	void (async () => {
+		const doc = await stage<{ html: string; w: number; h: number }>(await session(work), "document", frame);
+		const z = stillSize(doc);
+		entry.bytes = await capture({ html: doc.html, ...z }, { scale: Math.min(2.5, STILL_WIDTH / z.w), format: "jpeg", quality: 90 });
+		bump();
+	})().catch((e) => {
+		console.warn(`a picture of ${frame} to choose by: ${message(e)}`);
+		bump();
+	});
+	return entry.bytes;
 }
 
 // ---- what runs by itself ----

@@ -36,6 +36,8 @@ export type View = {
 	stop: number;
 	/** The font picker: open, what it's searched for, the kind shown. */
 	fonts: { open: boolean; query: string; category: string };
+	/** Choosing on a phone: the frame that shows. */
+	side: string;
 };
 
 /** What the window keeps of each design it shows: each window's own (window), so what's open, typed or picked on a desktop isn't on the phone. Shallow: a View is changed in place, as the plain object it is. */
@@ -47,7 +49,7 @@ export function viewOf(work: string): View {
 		// A design deleted in another window, or by an agent, took its view only there: this window's goes as it next opens one, and its comments with it.
 		for (const id of views.keys()) if (!store.get(id)) views.delete(id);
 		for (const id of commentsRead.keys()) if (!store.get(id)) commentsRead.delete(id);
-		views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" } }));
+		views.set(work, (v = { inspector: false, comment: "", reply: "", prop: "", value: "", renaming: false, renamingPage: null, exporting: "", ready: null, folded: new Set(), color: "", swatches: "", pick: null, grad: null, stop: 0, fonts: { open: false, query: "", category: "" }, side: "" }));
 	}
 	return v;
 }
@@ -167,7 +169,7 @@ export function section(title: string, rows: Child, action?: Child): Child {
 }
 
 /** The one chosen of a choice: raised over its track, as Swarm's thumb (in the dark theme, the selected fill). Set by what's chosen, not the checked state, which takes no dark variant. */
-const thumb = { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", hover: { color: "text" }, dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } as const;
+export const thumb = { backgroundColor: "raised", color: "text", boxShadow: "0 0 0 1px edge, 0 1px 2px rgba(0,0,0,0.12)", hover: { color: "text" }, dark: { backgroundColor: "selected", boxShadow: "0 0 0 1px edge" } } as const;
 
 /** A choice of a few, each an icon: the one chosen raised, as Swarm's segmented control, its track and thumb capsules. */
 export function choice(name: string, value: string, options: readonly (readonly [value: string, icon: string, name: string])[], onChange: (value: string) => void): Child {

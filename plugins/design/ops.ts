@@ -25,7 +25,7 @@ export function workOf(thread: string, id?: string): Work {
 	return w;
 }
 
-function frameOf(w: Work, id: string | undefined) {
+export function frameOf(w: Work, id: string | undefined) {
 	const key = String(id ?? "").trim();
 	if (!key) {
 		if (w.frames.length === 1) return w.frames[0]!;
@@ -110,7 +110,7 @@ async function before(thread: string, w: Work, frames: string[]): Promise<store.
  * whose items came before it was linked; the plugin just started). A card after no item would show at the
  * timeline's end, below everything after it, for good.
  */
-async function lastItemOf(thread: string): Promise<number> {
+export async function lastItemOf(thread: string): Promise<number> {
 	const heard = lastItem.get(thread);
 	if (heard) return heard;
 	try {
@@ -224,6 +224,9 @@ export function forgetCards(work: string) {
 
 // ---- reading ----
 
+/** What design_status says of what the user chooses between: choose.ts's, set as the plugin starts. */
+export const choosing: { lines: (w: Work, thread: string) => string[] } = { lines: () => [] };
+
 const size = (f: { w: number; h: number }) => `${Math.round(f.w)}×${Math.round(f.h)}`;
 
 /** What the user has selected on a design's canvas, in words; "" for nothing. */
@@ -285,6 +288,7 @@ export async function status(thread: string, all = false, design?: string): Prom
 		const playing = s?.playing ? own.frames.find((f) => f.id === s.playing) : undefined;
 		if (playing) lines.push(`The user is playing frame ${playing.id} "${playing.title}" on the canvas.`);
 		else if (sel) lines.push(`The user has selected ${sel}.`);
+		lines.push(...choosing.lines(own, thread));
 		if (own.open) lines.push(`${own.open} open comment${own.open === 1 ? "" : "s"} (design_comments reads them).`);
 		const fresh = s ? s.playLog.filter((l) => l.n > s.playTold) : [];
 		if (s && fresh.length) {
@@ -844,7 +848,7 @@ export async function play(thread: string, o: Play): Promise<Out> {
 	lines.push(`${r.shots.length} picture${r.shots.length === 1 ? "" : "s"}, in order: ${r.shots.map((x) => x.label).join("; ")}.`);
 	if (o.keep && r.kept) {
 		const at = w.frames.find((m) => m.id === r.at.id) ?? f;
-		const kept = await putFrame(thread, { design: w.id, title: o.keep, html: `<style>${r.kept.css}</style>${r.kept.html}`, width: at.w, height: at.h, page: w.pages.find((p) => p.id === at.page)?.title });
+		const kept = await putFrame(thread, { design: w.id, title: o.keep, html: `<style>${r.kept.css}</style>${r.kept.html}`, width: at.w, height: at.h, page: w.pages.find((p) => p.id === at.page)?.title, fonts: (await store.frame(w.id, at.id))?.fonts });
 		lines.push(`Kept how it ended as a frame of its own: ${kept.text.split("\n")[0]}`);
 	}
 	const last = r.shots[r.shots.length - 1];

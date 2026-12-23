@@ -53,11 +53,12 @@ The tools are `design_*` (the same from a shell: `swarm design --help`).
    whole frame again: it keeps the ids the user's comments and
    selection point at, and the user sees each change land. Repeat a row
    or card with `duplicate`, then `set_text` on the copy's texts.
-7. **Finish**: fit each frame's height (`design_layout`, `height:
+7. **Finish**: ask with `design_choose` if you drew alternatives; fit each frame's height (`design_layout`, `height:
    "fit"`) unless it's a fixed screen; reply to and resolve the
    comments you acted on; show the user the result with
-   `design_screenshot` and `show: true`, one picture per frame, and say
-   what you chose and what you'd try next.
+   `design_screenshot` and `show: true`, one picture per frame (none
+   where you ended with `design_choose`), and say what you chose and
+   what you'd try next.
 
 ## What a frame may hold
 
@@ -246,9 +247,36 @@ stroke and `stroke-width` with `set_style` on the svg.
   inside safe margins; draw the status bar only if the screen needs it.
 - **Several directions** when asked for options: frames that differ in
   idea (layout, tone, emphasis), not in the shade of one color. Name
-  each frame for its idea.
+  each frame for its idea. Then have the user pick with
+  `design_choose`, never by asking in words (see "Let the user choose").
 - **One good frame** beats five thin ones. On a vague request, draw the
   one screen that matters most, well, and offer the rest.
+
+## Let the user choose
+
+Whenever you've drawn alternatives (directions for a screen, two ways a
+part could work), end with `design_choose`, not with "which do you
+prefer?". The user sees each question's frames two at a time, live, and
+keeps one until one is left; they can write a note, or say none will do.
+
+- `design_choose {questions: [{question: "What should the home screen
+  lead with?", context: "Same data in all three.", frames: ["Big
+  number", "Day curve", "Timeline"]}]}`. Two to four frames a question,
+  of the same size and with the same content, so only the idea differs.
+- Several questions go in one call, the ones the rest depends on first.
+  Don't ask what you can decide yourself, and don't draw variants to
+  have something to ask.
+- **Keep your message short**: the user is looking at the frames
+  themselves. Don't show their pictures or describe each again; that
+  only pushes the question out of sight. Say in a line or two what you
+  drew, which you'd pick and why, and what isn't real yet.
+- It doesn't wait. Go on with what the answers don't change (another
+  page: the user's canvas stays on the choice), or end your turn. The
+  picks come as the user's next message, and `design_status` has them.
+- Then build on what they picked, their note first. What they didn't
+  pick is on the page "Not chosen": take parts from it if a note says
+  so, and leave it there. "None of these" asks for a new idea, not a
+  variation of the ones they saw.
 
 ## The user's part
 
@@ -284,6 +312,7 @@ stroke and `stroke-width` with `set_style` on the svg.
 | `swarm design copy` | another design's pages (`--page`) or frames into this one, onto pages of the same titles |
 | `design_screenshot` | see a frame or an element as drawn; `show` for the user |
 | `design_play` | play a frame with its scripts running: steps, pictures, errors; `keep` a state |
+| `design_choose` | ask the user to pick between frames; `withdraw` takes it back |
 | `design_comments` | list, `reply`, `resolve`, add |
 | `design_icons` | find icons by a word, to place with `insert_icon` |
 | `design_asset` | add a picture file, named `asset:NAME`, or a font file, named by its family; `remove` takes a font out |

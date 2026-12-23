@@ -1,5 +1,6 @@
 import { expect, test, type T } from "swarm/test";
 import { jpegSize } from "./bytes";
+import { answers, bring, current, done, keep, later, none, note, pick, rejected, start, told, undo, without } from "./choices";
 import { colorAt, contrast, fromHsv, gradientCss, parse, parseGradient, parseShadows, shadowsCss, toHex, toHsv } from "./color";
 import { guessFace, weightFrom } from "./fontfile";
 import { cssUrl, familyOf, find, search, stack } from "./fonts";
@@ -323,7 +324,7 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 	await thread.idle();
 	await tool(thread, "create", { title: "Counter" });
 	const tweaks = [{ id: "accent", type: "color", value: "#e2572c" }, { id: "size", type: "choice", options: ["small", "large"], value: "small" }];
-	const said = await tool(thread, "frame", { title: "Count", width: 400, height: 300, html: COUNTER, tweaks });
+	const said = await tool(thread, "frame", { title: "Count", width: 400, height: 300, html: COUNTER, tweaks, fonts: ["Geist:wght@400"] });
 	if (said.includes("Design needs a Chromium")) {
 		console.log("skipped: no Chromium on this computer");
 		return;
@@ -341,7 +342,9 @@ test("a frame plays: its scripts run apart from the canvas, its links go to the 
 	expect(counted).toContain("Its scripts said nothing wrong.");
 	expect(counted).toContain("1 picture, in order: after step 2");
 	expect(counted).toContain('Kept how it ended as a frame of its own: Drew frame f3 "Count / two"');
-	expect(await tool(thread, "read", { frame: "f3", format: "html" })).toContain(">2</output>");
+	const two = await tool(thread, "read", { frame: "f3", format: "html" });
+	expect(two).toContain(">2</output>");
+	expect(two).toContain("family=Geist");
 	// A link goes to the frame it names, and what that frame's script said wrong is told.
 	const went = await tool(thread, "play", { frame: "f1", steps: [{ click: "Finish" }] });
 	expect(went).toContain('→ went to frame f2 "Done" by push left, 200 ms ease-out, state plan=pro');
@@ -727,3 +730,106 @@ test(
 	},
 	{ timeout: 600_000 },
 );
+
+// The picks' own rules, which what's sent to the agent rests on: a pick lost or a loser named as the winner builds the wrong thing.
+test("choosing: the one kept stays, picks are taken back, and a frame deleted leaves the question whole", async () => {
+	const names = { f1: "Number", f2: "Curve", f3: "List", f4: "Tap", f5: "Form" };
+	const ask = start([{ text: "What leads?", context: "", frames: ["f1", "f2", "f3"] }, { text: "How is it logged?", context: "", frames: ["f4", "f5"] }], names);
+	let d = keep(ask, "f2");
+	expect(current(d)!.run.pair).toEqual(["f3", "f2"]);
+	// One that's out comes back against the one kept, and the other waits.
+	expect(current(bring(d, "f1"))!.run).toMatchObject({ pair: ["f1", "f2"], wait: ["f3"], out: [] });
+	d = keep(note(d, 0, "But keep the yellow"), "f2");
+	expect(current(d)!.q.text).toBe("How is it logged?");
+	// Taken back, the question is as it was, with what they wrote.
+	expect(current(undo(d))!.run).toMatchObject({ pair: ["f3", "f2"], pick: "", note: "But keep the yellow" });
+	const end = none(d);
+	expect(done(end)).toBe(true);
+	expect(answers(end)).toEqual(["- What leads? Curve (f2), not Number (f1), List (f3). Their note: But keep the yellow", "- How is it logged? none of Tap (f4), Form (f5)."]);
+	expect(told(end)).toBe("What leads?\nCurve\n“But keep the yellow”\n\nHow is it logged?\nNone of these");
+	expect(rejected(end)).toEqual(["f1", "f3"]);
+	expect(current(later(ask))!.i).toBe(1);
+	// On a phone, where each is looked at in turn, one is chosen outright.
+	expect(answers(pick(ask, "f3"))[0]).toBe("- What leads? List (f3), not Number (f1), Curve (f2).");
+	expect(current(undo(pick(ask, "f3")))!.run).toMatchObject({ pair: ["f1", "f2"], wait: ["f3"], pick: "" });
+
+	expect(current(without(ask, "f1")!)!.run).toMatchObject({ pair: ["f3", "f2"], wait: [] });
+	// A question left with one frame goes; one whose pick was deleted is asked again.
+	expect(without(ask, "f4")!.questions.map((q) => q.text)).toEqual(["What leads?"]);
+	expect(current(without(end, "f2")!)!.run.pair).toEqual(["f1", "f3"]);
+	expect(without(without(ask, "f4")!, "f1")!.questions[0]!.frames).toEqual(["f2", "f3"]);
+	expect(without(without(without(ask, "f4")!, "f1")!, "f2")).toBe(null);
+});
+
+test("the user chooses between frames on the canvas, and the agent gets their picks", async (t) => {
+	await t.set("sandbox", false);
+	const w = await t.window();
+	await w.resize(1400, 900);
+	const o = await drawn(t);
+	if (!o) return;
+	const { thread } = o;
+	const id = /^(\S+)/.exec((await t.run("list")).stdout)![1]!;
+	const status = async () => (await t.run("status", "--design", id)).stdout;
+	// Drawn where they are, one on another page: what's compared needn't be together.
+	await tool(thread, "frame", { title: "Curve", device: "phone", html: "<h1>Curve</h1>" });
+	await tool(thread, "frame", { title: "List", device: "phone", page: "Drafts", html: "<h1>List</h1>" });
+	await tool(thread, "frame", { title: "Number", device: "phone", html: "<h1>Number</h1>" });
+	expect(await tool(thread, "choose", { questions: [{ question: "What leads?", frames: ["Curve"] }] })).toContain("has 1 frame: give 2 to 8");
+	const place = async (f: string) => /is \d+×\d+ at (\S+)\./.exec(await tool(thread, "layout", { frame: f, title: f }))![1]!;
+	const at = await place("Curve");
+	expect(await tool(thread, "choose", { questions: [{ question: "What leads?", context: "Same tide in each.", frames: ["Curve", "List", "Number"] }] })).toContain("This doesn't wait");
+
+	await w.click("say Hi.");
+	await w.see("What leads?");
+	await w.see("Waiting for your picks");
+	await w.see("Keep Curve");
+	// Seated to be compared, a frame is where it was: what an agent changes meanwhile keeps its place.
+	expect(await place("Curve")).toBe(at);
+	expect(await tool(thread, "frame", { title: "Empty", device: "phone", page: "States", html: "<h1>Empty</h1>" })).toContain('on its page "States"');
+	await w.see("Keep Curve");
+
+	// An arrow on the canvas keeps the frame on its side; the next takes the other's.
+	await w.click("The canvas, comparing: an arrow keeps the frame on its side");
+	await w.key("Right");
+	await w.see("Choose Number");
+	expect(await status()).toContain("The user is choosing (design_choose), 0 of 1 answered:");
+	// It waits through a restart.
+	await t.reload();
+	await w.see("Choose Number");
+	await w.click("Add a note on this one");
+	await w.type("But larger");
+	await w.click("Choose List");
+	await w.see("Your picks");
+	// What's sent is all there to see first, the note too.
+	await w.see("“But larger”");
+	await w.see("Design: 1 answer goes with your message");
+	expect(await status()).toContain("The user has picked (design_choose), and hasn't sent it yet:");
+	await w.click("Send picks");
+	await thread.idle();
+	await t.until(async () => (await thread.text()).includes(`My picks on "Launch page":\n\nWhat leads?\nList\n“But larger”\n\nThe others are on the page "Not chosen".`), { what: "the picks sent" });
+	const after = await status();
+	expect(after).toContain("What the user last chose:");
+	expect(after.slice(after.indexOf('Page "Not chosen"'))).toMatch(/f2 "Curve"[^]*f4 "Number"/);
+	// What lost was put away as one change.
+	expect((await t.run("undo", "--design", id)).stdout).toContain("Put away what wasn't chosen");
+	expect((await status()).slice((await status()).indexOf('Page "Not chosen"'))).toContain("no frame yet");
+
+	// Asked again, the picks go with the message the user writes, once.
+	await tool(thread, "choose", { questions: [{ question: "And now?", frames: ["f2", "f4"] }] });
+	await w.see("And now?");
+	// On a phone one shows at a time, and the other is flipped to in its place.
+	await w.resize(393, 852);
+	await w.click("say Hi.");
+	await w.click("Number");
+	await w.see("Choose Number");
+	await w.click("None of these");
+	await w.see("Send picks");
+	await w.resize(1400, 900);
+	await w.see("Design: 1 answer goes with your message");
+	await thread.send("say Try a map.");
+	await thread.idle();
+	expect(await thread.text()).toContain("- And now? none of Curve (f2), Number (f4).");
+	await thread.send("say Next.");
+	await thread.idle();
+	expect((await thread.text()).split("- And now?").length).toBe(2);
+});

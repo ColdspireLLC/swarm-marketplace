@@ -649,8 +649,13 @@
 				state[k] = String(v).slice(0, 200);
 				document.documentElement.setAttribute("data-state-" + k.toLowerCase(), state[k]);
 			}
-			dispatchEvent(new CustomEvent("state", { detail: Object.assign({}, state) }));
+			// The state comes as the frame starts, before its scripts are parsed: what listens for it hears of it once they are.
+			if (document.readyState !== "loading") return tellState();
+			if (!telling) document.addEventListener("DOMContentLoaded", () => setTimeout(tellState), { once: true });
+			telling = true;
 		};
+		let telling = false;
+		const tellState = () => dispatchEvent(new CustomEvent("state", { detail: Object.assign({}, state) }));
 		const setState = (changes) => {
 			const next = Object.assign({}, state);
 			for (const [k, v] of Object.entries(changes || {})) v == null || v === "" ? delete next[k] : (next[k] = v);
@@ -1353,6 +1358,10 @@
 		// The frame being played: {f, iframe, box: what holds it over the frame, the frame before it going as its
 		// transition plays (run), back: the frames gone to before it, each with the transition it went by, log}.
 		play: null,
+		// Frames the user chooses between, side by side in place of the page (compare): {ids, cols, kept: the one
+		// just kept, marked a moment before the next takes the other's place}. Each is seated where it's compared,
+		// wherever it is on the canvas (its home), which is what's kept of it.
+		compare: null,
 	};
 
 	// A phone's engine lays out a page without a viewport as wide as what it shows, the frames out on the world too, and
@@ -1398,6 +1407,7 @@
 		.pin{pointer-events:auto;min-width:22px;height:22px;padding:0 6px;border-radius:11px 11px 11px 3px;background:#d98a16;color:#fff;font-size:11px;font-weight:600;line-height:22px;text-align:center;transform:translateY(-100%);box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff}
 		.pin.done{background:#a3a29c}
 		.pin.on{box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 1.5px #fff,0 0 0 3.5px var(--accent)}
+		.box.chosen{border:0;outline:2.5px solid var(--accent);outline-offset:1px}
 		.h.n,.h.s{cursor:ns-resize}.h.e,.h.w{cursor:ew-resize}.h.ne,.h.sw{cursor:nesw-resize}.h.nw,.h.se{cursor:nwse-resize}
 		.guide{background:#f24e1e;min-width:1px;min-height:1px}
 		.mline{background:#f24e1e;min-width:1px;min-height:1px}
@@ -1495,7 +1505,8 @@
 	/** What the plugin keeps of a frame. */
 	function kept(f) {
 		// Asleep, or still loading: its data is what it is.
-		if (!f.live || f.loading) return { id: f.id, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs: f.attrs, next: f.next, page: f.page || "" };
+		const { x, y } = homeOf(f);
+		if (!f.live || f.loading) return { id: f.id, title: f.title, x, y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs: f.attrs, next: f.next, page: f.page || "" };
 		const b = docOf(f).body;
 		const h = docOf(f).documentElement;
 		const attrs = {};
@@ -1506,18 +1517,27 @@
 		f.attrs = attrs;
 		f.html = bodyHtml(f);
 		f.lively = lively(f);
-		return { id: f.id, title: f.title, x: f.x, y: f.y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs, next: f.next, page: f.page || "" };
+		return { id: f.id, title: f.title, x, y, w: f.w, h: f.h, html: f.html, css: f.css, fonts: f.fonts, attrs, next: f.next, page: f.page || "" };
 	}
 
-	const onPage = (f) => (f.page || "") === state.page;
+	/** Whether a frame is on what's shown: the page, or what's compared in its place. */
+	const onPage = (f) => (state.compare ? state.compare.ids.includes(f.id) : (f.page || "") === state.page);
+	/** Where a frame is on the canvas: its home, while it's seated elsewhere to be compared. */
+	const homeOf = (f) => f.home || { x: f.x, y: f.y };
+	function moveTo(f, x, y) {
+		const at = f.home || f;
+		if (Number.isFinite(x)) at.x = x;
+		if (Number.isFinite(y)) at.y = y;
+	}
 	/** The frames of the page shown, in their order. */
 	const shown = () => state.order.map((id) => state.frames.get(id)).filter((f) => f && onPage(f));
 
 	function place(f) {
 		// Of another page: laid out unseen while it's loaded (what reads it measures it as drawn), and not at all asleep.
 		f.el.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px${onPage(f) ? "" : f.live ? ";visibility:hidden" : ";display:none"}`;
-		if (state.play && state.play.f === f) {
-			placeBox(state.play.box, f);
+		if (state.play && (state.play.at || state.play.f) === f) {
+			placeBox(state.play.box, state.play.f, state.play.at);
+			if (state.play.f !== f) return;
 			Object.assign(state.play.iframe.style, { width: `${f.w}px`, height: `${f.h}px` });
 		}
 	}
@@ -1894,6 +1914,10 @@
 		state.order = state.order.filter((x) => x !== id);
 		if (state.sel && state.sel.frame === id) select(null);
 		if (state.hover && state.hover.frame === id) state.hover = null;
+		if (state.compare && state.compare.ids.includes(id)) {
+			state.compare.ids = state.compare.ids.filter((x) => x !== id);
+			seat();
+		}
 	}
 
 	// ---- the camera ----
@@ -1921,7 +1945,8 @@
 			world.style.willChange = "";
 		}, 200);
 		draw();
-		if (quiet) return;
+		// Where the camera is on the page is kept, not where it is on what's compared.
+		if (quiet || state.compare) return;
 		clearTimeout(camTimer);
 		const page = state.page;
 		camTimer = setTimeout(() => tell({ t: "cam", cam: camera(), page }), 300);
@@ -1931,7 +1956,7 @@
 	function keepInView() {
 		const sel = state.sel;
 		const f = sel && frame(sel.frame);
-		if (!f || !onPage(f)) return;
+		if (!f || !onPage(f) || state.compare) return;
 		const r = sel.kind === "frame" ? frameRect(f) : rectOf(f, sel.ids[0]);
 		if (!r) return;
 		// Clear of the zoom over the top and the tools along the foot, as well as the edges.
@@ -1959,6 +1984,7 @@
 
 	/** Shows all of the design, or some of its frames, as large as fits (never past its own size). */
 	function fit(ids, quiet) {
+		if (state.compare) return seat();
 		const b = bounds(ids);
 		if (!b) return setCam(80 * state.k, 80 * state.k, state.k, quiet);
 		const pad = 56 * state.k;
@@ -1966,6 +1992,107 @@
 		const vh = Math.max(120, innerHeight);
 		const z = Math.min(state.k, (vw - pad * 2) / b.w, (vh - pad * 2) / b.h);
 		setCam((vw - b.w * z) / 2 - b.x * z, Math.max(pad, (vh - b.h * z) / 2) - b.y * z, z, quiet);
+	}
+
+	// ---- frames compared ----
+
+	let comparing = 0;
+
+	/**
+	 * Seats what's compared side by side, or one over the other where that shows them larger (wide frames in a
+	 * narrow panel): all at one scale, their tops level, each under its title. A long page is as tall as it can
+	 * be read at, the rest reached by scrolling, which moves them together.
+	 */
+	function seat() {
+		const c = state.compare;
+		if (!c) return;
+		for (const f of state.frames.values()) {
+			if (!f.home || c.ids.includes(f.id)) continue;
+			Object.assign(f, f.home, { home: null });
+			place(f);
+		}
+		const fs = c.ids.map((id) => state.frames.get(id)).filter(Boolean);
+		if (!fs.length) return;
+		const k = state.k;
+		const [vw, vh] = [Math.max(120, innerWidth), Math.max(120, innerHeight)];
+		const [side, head, foot, gap] = [14 * k, 34 * k, 14 * k, 56 * k];
+		const w = Math.max(...fs.map((f) => f.w));
+		const h = Math.max(...fs.map((f) => Math.min(f.h, f.w * 2.2)));
+		let best = null;
+		for (let cols = fs.length; cols > 0; cols--) {
+			const rows = Math.ceil(fs.length / cols);
+			const z = Math.max(0.05 * k, Math.min(k, (vw / cols - side * 2) / w, (vh / rows - head - foot) / h));
+			if (!best || z > best.z * 1.02) best = { cols, rows, z };
+		}
+		const { cols, rows, z } = best;
+		const cw = Math.min(vw / cols, w * z + gap);
+		const ch = vh / rows;
+		const left = (vw - cw * cols) / 2;
+		fs.forEach((f, i) => {
+			if (!f.home) f.home = { x: f.x, y: f.y };
+			f.x = (left + cw * ((i % cols) + 0.5)) / z - f.w / 2;
+			f.y = (ch * Math.floor(i / cols) + head + Math.max(0, (ch - head - foot - h * z) / 2)) / z;
+			place(f);
+		});
+		setCam(0, 0, z, true);
+		if (c.cols !== cols) tell({ t: "compare", cols });
+		c.cols = cols;
+	}
+
+	/** Has these frames loaded before they're shown, never waiting longer than a moment: shown whole at once. */
+	async function wakeAll(fs) {
+		for (const f of fs) f.busy++;
+		try {
+			await Promise.race([Promise.all(fs.map(wake)), new Promise((r) => setTimeout(r, 1500))]);
+		} finally {
+			for (const f of fs) f.busy--;
+		}
+	}
+
+	/**
+	 * Shows frames to choose between in place of the page, whichever pages they're on; none, the page again, its
+	 * camera at cam. kept is the one the user just kept: marked for a moment, before what's next comes.
+	 */
+	async function compare(ids, kept, cam) {
+		const mine = ++comparing;
+		const said = () => (state.compare ? { ids: state.compare.ids, cols: state.compare.cols } : null);
+		const was = state.compare;
+		const fs = (ids || []).map((id) => state.frames.get(id)).filter(Boolean);
+		if (!fs.length && !was) return null;
+		const marked = kept && was && was.ids.includes(kept);
+		if (marked) {
+			was.kept = kept;
+			draw();
+		}
+		await Promise.all([wakeAll(fs.length ? fs : [...state.frames.values()].filter((f) => (f.page || "") === state.page)), marked ? new Promise((r) => setTimeout(r, 200)) : null]);
+		// Something else was asked for meanwhile: that's what shows.
+		if (mine !== comparing) return said();
+		if (state.editing) endText(true);
+		// What plays goes on where it's still shown.
+		if (state.play && !fs.includes(state.play.at || state.play.f)) stop();
+		if (state.tool !== "select" && state.tool !== "comment") setTool("select");
+		closeMenu();
+		drag = null;
+		state.hover = null;
+		if (fs.length) {
+			state.compare = { ids: fs.map((f) => f.id), cols: was ? was.cols : 0, kept: "" };
+			for (const f of state.frames.values()) place(f);
+			seat();
+		} else {
+			state.compare = null;
+			for (const f of state.frames.values()) {
+				if (f.home) Object.assign(f, f.home, { home: null });
+				place(f);
+			}
+			if (cam && Number.isFinite(cam.z)) setCam(cam.x * state.k, cam.y * state.k, cam.z * state.k, true);
+			else fit(null, true);
+		}
+		// What was selected before is no part of choosing: the arrows would nudge it.
+		// Nor is what was played or picked at while choosing part of what comes after.
+		if (state.sel && (!was || !fs.length || !onPage(frame(state.sel.frame)))) select(null);
+		draw();
+		rest();
+		return said();
 	}
 
 	function zoom(how) {
@@ -2050,7 +2177,7 @@
 			t.dataset.frame = f.id;
 			t.textContent = f.title;
 			// Its play button, at its other corner, where it has something to play: its scripts running, its links going.
-			const playing = !!(state.play && state.play.f === f);
+			const playing = !!(state.play && (state.play.at || state.play.f) === f);
 			t.style.cssText = `left:${pt(r.x)}px;top:${pt(r.y)}px;max-width:${Math.max(40, pt(r.w) - (playing || f.lively ? 24 : 0))}px`;
 			ov.appendChild(t);
 			if (!playing && !f.lively) continue;
@@ -2063,6 +2190,7 @@
 			ov.appendChild(b);
 			if (playing) box("box playing", r);
 		}
+		if (state.compare && state.compare.kept && state.frames.has(state.compare.kept)) box("box chosen", frameRect(frame(state.compare.kept)));
 		const h = state.hover;
 		if (h && state.frames.has(h.frame) && !(state.sel && state.sel.frame === h.frame && state.sel.ids.includes(h.id))) {
 			const r = rectOf(frame(h.frame), h.id);
@@ -2076,7 +2204,8 @@
 			} else if (s.kind === "frame") {
 				const r = frameRect(f);
 				box("box frame-sel" + (lifted() ? " lifted" : ""), r);
-				handles(r);
+				// Compared, it's seated: neither moved nor sized there.
+				if (!state.compare) handles(r);
 				badge(r, `${Math.round(f.w)} × ${Math.round(f.h)}`);
 			} else {
 				let last = null;
@@ -2345,7 +2474,7 @@
 		const s = state.sel;
 		if (!s || !state.frames.has(s.frame)) return null;
 		const f = frame(s.frame);
-		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, x: f.x, y: f.y, contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor, backgroundImage: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundImage, tweaks: tweaksIn(docOf(f)), lively: lively(f), playing: !!(state.play && state.play.f === f) };
+		if (s.kind === "frame") return { frame: f.id, title: f.title, kind: "frame", ids: [], w: f.w, h: f.h, ...homeOf(f), contentHeight: contentHeight(f), background: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundColor, backgroundImage: docOf(f).defaultView.getComputedStyle(docOf(f).body).backgroundImage, tweaks: tweaksIn(docOf(f)), lively: lively(f), playing: !!(state.play && state.play.f === f) };
 		const items = [];
 		for (const id of s.ids) {
 			try {
@@ -2610,6 +2739,8 @@
 		if (drag !== d || d.kind !== "hold") return;
 		if (d.f) {
 			select({ frame: d.f.id, ids: [], kind: "frame" });
+			drag = null;
+			if (state.compare) return;
 			drag = { kind: "move", f: d.f, sx: d.sx, sy: d.sy, x: d.f.x, y: d.f.y, moved: false };
 		} else {
 			press({ clientX: d.sx, clientY: d.sy, shiftKey: false }, d.h);
@@ -3005,6 +3136,10 @@
 			return;
 		}
 		const h = hit(sx, sy) || (state.sel && state.frames.has(state.sel.frame) ? { frame: state.sel.frame, lx: frame(state.sel.frame).w / 2, ly: frame(state.sel.frame).h / 2, center: true } : null);
+		if (!h && state.compare) {
+			tell({ t: "hint", text: "Drop it on one of the frames: the canvas itself is behind what you're choosing between." });
+			return;
+		}
 		const name = (file.name || "picture").toLowerCase().replace(/\.[^.]*$/, "").replace(/[^\w-]+/g, "-").replace(/^-+/, "").slice(0, 40) || "picture";
 		const ext = /^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)/.exec(pic.url);
 		const w0 = toWorld(sx, sy);
@@ -3969,6 +4104,7 @@
 		if (t && t.dataset.frame) {
 			const f = frame(t.dataset.frame);
 			select({ frame: f.id, ids: [], kind: "frame" });
+			if (state.compare) return;
 			drag = { kind: "move", f, sx: e.clientX, sy: e.clientY, x: f.x, y: f.y, moved: false, lines: frameLines(f) };
 			return;
 		}
@@ -4325,6 +4461,24 @@
 			e.preventDefault();
 			return;
 		}
+		// Choosing: an arrow keeps the frame on its side, U takes the last pick back, S leaves the question for later.
+		// What's selected in a frame is still nudged, edited and commented on; the keys that draw or go elsewhere rest.
+		if (state.compare && !mod) {
+			const inside = state.sel && state.sel.kind === "element";
+			if (k.startsWith("Arrow") && !inside) {
+				e.preventDefault();
+				const c = state.compare;
+				const i = c.cols > 1 ? ["ArrowLeft", "ArrowRight"].indexOf(k) : ["ArrowUp", "ArrowDown"].indexOf(k);
+				if (!e.repeat && c.ids.length === 2 && !c.kept && i >= 0) tell({ t: "choose", frame: c.ids[i] });
+				return;
+			}
+			if (!inside && (k === "Delete" || k === "Backspace")) return;
+			if (/^[us]$/i.test(k)) {
+				if (!e.repeat) tell({ t: "choosing", act: k.toLowerCase() === "u" ? "undo" : "later" });
+				return;
+			}
+			if (/^[^cv]$/i.test(k) && !/[0-9+=-]/.test(k)) return;
+		}
 		if (mod && k.toLowerCase() === "z") {
 			e.preventDefault();
 			tell({ t: e.shiftKey ? "redo" : "undo" });
@@ -4444,7 +4598,7 @@
 	});
 	addEventListener("resize", () => {
 		// Until the user has moved the camera, the design stays fitted to the place it's shown in.
-		if (!state.touched && shown().length) fit(null);
+		if ((state.compare || !state.touched) && shown().length) fit(null);
 		else draw();
 	});
 	addEventListener("contextmenu", (e) => {
@@ -4510,7 +4664,9 @@
 			box.className = "player";
 			world.appendChild(box);
 		}
-		placeBox(box, f);
+		// A link followed from a frame that's compared plays in its seat, wherever the one it goes to is.
+		const at = state.compare ? (was && how && (was.at || was.f)) || f : null;
+		placeBox(box, f, at);
 		const ifr = document.createElement("iframe");
 		ifr.setAttribute("sandbox", "allow-scripts allow-forms");
 		ifr.title = `${f.title}, playing`;
@@ -4533,21 +4689,21 @@
 			},
 			snap,
 		);
-		state.play = { f, iframe: ifr, box, run, back, log, held };
+		state.play = { f, at, iframe: ifr, box, run, back, log, held };
 		void run.done.then(() => {
 			if (state.play && state.play.run === run) state.play.run = null;
 		});
 		state.hover = null;
-		select({ frame: f.id, ids: [], kind: "frame" }, true);
+		select({ frame: (at || f).id, ids: [], kind: "frame" }, true);
 		const r = frameRect(f);
-		if (how !== "again" && (r.x < 0 || r.y < 0 || r.x + r.w > innerWidth || r.y + r.h > innerHeight)) fit([f.id]);
+		if (how !== "again" && !at && (r.x < 0 || r.y < 0 || r.x + r.w > innerWidth || r.y + r.h > innerHeight)) fit([f.id]);
 		draw();
 		tell({ t: "play", frame: f.id });
 		tell({ t: "sel", sel: selection() });
 	}
 
 	/** The played frame's box, over the frame where it is on the world. */
-	const placeBox = (box, f) => (box.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px`);
+	const placeBox = (box, f, at) => (box.style.cssText = `left:${(at || f).x}px;top:${(at || f).y}px;width:${f.w}px;height:${f.h}px`);
 
 	function stop(quiet) {
 		const p = state.play;
@@ -4620,7 +4776,7 @@
 	 * same transition, from the frame played until then, which stays meanwhile.
 	 */
 	function follow(f, how, sp, snap) {
-		if (onPage(f)) return play(f.id, how, sp, snap);
+		if (state.compare || onPage(f)) return play(f.id, how, sp, snap);
 		state.play.crossing = { id: f.id, how, sp, snap };
 		tell({ t: "goto", frame: f.id, page: f.page || "" });
 	}
@@ -5171,6 +5327,8 @@
 		/** Shows a design: its frames, the pictures they name, its comments, where the camera was. */
 		async load(d) {
 			stop(true);
+			comparing++;
+			state.compare = null;
 			for (const id of [...state.frames.keys()]) dropFrame(id);
 			setScale(d.k);
 			state.page = d.page || "";
@@ -5202,8 +5360,7 @@
 				if (data.title) f.title = data.title;
 				if (data.w) f.w = data.w;
 				if (data.h && data.h !== "fit") f.h = data.h;
-				if (Number.isFinite(data.x)) f.x = data.x;
-				if (Number.isFinite(data.y)) f.y = data.y;
+				moveTo(f, data.x, data.y);
 				place(f);
 			}
 			const fonts = [...new Set([...part.fonts, ...(data.fonts || []).filter((n) => !faceOf(String(n).split(":")[0].trim().toLowerCase())).map(fontUrl)])].slice(0, FONT_LINKS);
@@ -5236,7 +5393,7 @@
 				place(f);
 			}
 			state.flashes.push({ frame: f.id, id: "", at: performance.now() });
-			if (!state.touched && onPage(f)) fit(null);
+			if ((state.compare || !state.touched) && onPage(f)) fit(null);
 			draw();
 			const also = syncComponents([f.id]).filter((id) => id !== f.id).map((id) => kept(frame(id)));
 			return { frame: kept(f), also, dropped: part.dropped, type: typeReport(f, f.linked), lively: lively(f), tweaks: tweaksIn(docOf(f)).length, contentHeight: content, top: [...docOf(f).body.children].slice(0, 30).map((el) => ({ id: idOf(el), tag: el.localName, text: short((el.textContent || "").replace(/\s+/g, " ").trim()) })) };
@@ -5245,11 +5402,13 @@
 		async restore(data) {
 			let f = state.frames.get(data.id);
 			if (!f) f = addFrame(data);
-			Object.assign(f, { title: data.title, x: data.x, y: data.y, w: data.w, h: data.h, html: data.html, css: data.css, fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" });
+			moveTo(f, data.x, data.y);
+			Object.assign(f, { title: data.title, w: data.w, h: data.h, html: data.html, css: data.css, fonts: data.fonts || [], attrs: data.attrs || {}, next: data.next || 1, page: data.page || "" });
 			place(f);
 			// One asleep takes its data and stays asleep; one loaded, or of the page shown, loads it.
 			if (f.live) await loadFrame(f);
 			else if (onPage(f)) await wake(f);
+			if (onPage(f)) seat();
 			mainsChanged([f.id]);
 			if (state.play && state.play.f === f) play(f.id, "again");
 			draw();
@@ -5272,7 +5431,7 @@
 		layout: awake((id, l) => {
 			const f = frame(id);
 			if (typeof l.title === "string" && l.title.trim()) f.title = l.title.trim().slice(0, 80);
-			for (const k of ["x", "y"]) if (Number.isFinite(l[k])) f[k] = Math.round(l[k]);
+			moveTo(f, Math.round(l.x), Math.round(l.y));
 			if (typeof l.page === "string" && l.page !== (f.page || "")) {
 				f.page = l.page;
 				if (state.sel && state.sel.frame === f.id && !onPage(f)) select(null);
@@ -5281,6 +5440,7 @@
 			if (l.h === "fit") f.h = fitHeight(f);
 			else if (Number.isFinite(l.h)) f.h = Math.max(16, Math.min(16384, Math.round(l.h)));
 			place(f);
+			if (onPage(f)) seat();
 			draw();
 			return { frame: kept(f), contentHeight: contentHeight(f) };
 		}),
@@ -5362,6 +5522,7 @@
 			select(list.length ? { frame: f.id, ids: list, kind: "element" } : { frame: f.id, ids: [], kind: "frame" });
 			return selection();
 		}),
+		compare,
 		zoom,
 		fit: (ids) => (fit(ids), camera()),
 		/** The page was sized to the picture's place: how many of its pixels make a point of the window's now. */
@@ -5371,14 +5532,14 @@
 			if (state.k !== was) setCam((state.cam.x / was) * state.k, (state.cam.y / was) * state.k, (state.cam.z / was) * state.k, true);
 			// Fitted to the new size now, not as the page's resize event comes: a design drawn before any window
 			// showed it was fitted to a size of the plugin's, and the first click must land on what's drawn.
-			if (!state.touched && shown().length) fit(null);
+			if ((state.compare || !state.touched) && shown().length) fit(null);
 			else keepInView();
 			return camera();
 		},
 		/** Brings a frame into view where it isn't, without changing the zoom more than it must. */
 		reveal(id) {
 			const f = frame(id);
-			if (!onPage(f)) return camera();
+			if (!onPage(f) || state.compare) return camera();
 			const r = frameRect(f);
 			if (r.x >= 0 && r.y >= 0 && r.x + r.w <= innerWidth && r.y + r.h <= innerHeight) return camera();
 			fit([id]);
@@ -5389,6 +5550,11 @@
 		async page(id, cam) {
 			const to = id || "";
 			const mine = ++paging;
+			// What's compared stays in front of it: an agent drawing elsewhere meanwhile takes nothing from the user.
+			if (state.compare) {
+				state.page = to;
+				return camera();
+			}
 			// Its frames are loaded first, unseen, while the page it leaves is still shown: then it's shown
 			// whole at once, never as blank frames filling in. A page left lately is loaded still (AWAKE).
 			const coming = [...state.frames.values()].filter((f) => (f.page || "") === to);

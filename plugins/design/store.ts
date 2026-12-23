@@ -5,8 +5,27 @@
 // names and sizes) are mirrored in memory; a frame's document is read
 // when a canvas opens it, and held nowhere here.
 import { storage, type Database, type SQLValue } from "swarm";
+import { without, type Deck } from "./choices";
 import type { Face } from "./fontfile";
 import { familiesOf } from "./fonts";
+
+/** What an agent asked the user to choose between on a design (design_choose), and how far they are. */
+export type Choice = {
+	id: string;
+	work: string;
+	/** The thread that asked, whose agent gets the answers. */
+	thread: string;
+	/** The timeline's item its card comes after. */
+	item: number;
+	/** open until its answers are sent; dropped where the agent asked something else, or took it back. */
+	status: "open" | "sent" | "dropped";
+	/** The user went back to the whole canvas: it waits there until they come back to it. */
+	aside: boolean;
+	deck: Deck;
+	/** What the user adds to the answers as a whole. */
+	extra: string;
+	at: number;
+};
 
 /** A frame as it's kept: where it is on the canvas, and its document's parts. */
 export type FrameDoc = {
@@ -113,7 +132,7 @@ export type Turn = {
  * row: what a thread keeps of them all is snapshotBytes, the oldest
  * turns' going first.
  */
-export const LIMITS = { frames: 1000, designBytes: 40 << 20, designWarn: 24 << 20, pageWarn: 6 << 20, pages: 32, works: 500, comments: 500, assets: 64, assetBytes: 2 << 20, faces: 24, faceBytes: 6 << 20, facesBytes: 12 << 20, title: 80, turnsKept: 40, snapshotBytes: 96 << 20 };
+export const LIMITS = { frames: 1000, designBytes: 40 << 20, designWarn: 24 << 20, pageWarn: 6 << 20, pages: 32, works: 500, comments: 500, assets: 64, choicesKept: 40, assetBytes: 2 << 20, faces: 24, faceBytes: 6 << 20, facesBytes: 12 << 20, title: 80, turnsKept: 40, snapshotBytes: 96 << 20 };
 
 /** How much a design weighs: its frames' HTML and CSS; a page's alone, given one. */
 export const weightOf = (w: Work, page?: string) => w.frames.reduce((n, f) => (page === undefined || f.page === page ? n + f.bytes : n), 0);
@@ -132,6 +151,9 @@ export class DesignError extends Error {
 let db: Database;
 const works = new Map<string, Work>();
 const links = new Map<string, string>();
+const choices = new Map<string, Choice>();
+/** The choice open on each design: one at most. */
+const asked = new Map<string, Choice>();
 
 const num = (v: SQLValue | undefined) => Number(v ?? 0);
 const str = (v: SQLValue | undefined) => String(v ?? "");
@@ -184,11 +206,14 @@ export async function open() {
 		`ALTER TABLE works ADD COLUMN shown TEXT NOT NULL DEFAULT ''`,
 		// A turn's frames as they were before it, a row each, written once as the turn first touches each.
 		`CREATE TABLE turn_frames (thread TEXT NOT NULL, turn INTEGER NOT NULL, frame TEXT NOT NULL, doc TEXT, bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (thread, turn, frame))`,
+		`CREATE TABLE choices (id TEXT PRIMARY KEY, work TEXT NOT NULL, thread TEXT NOT NULL, item INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, aside INTEGER NOT NULL DEFAULT 0, deck TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
 		// A font's file, beside the pictures: what its styles call it by, as JSON; NULL for a picture.
 		`ALTER TABLE assets ADD COLUMN face TEXT`,
 	]);
 	works.clear();
 	links.clear();
+	choices.clear();
+	asked.clear();
 	// 500 rows a read: the lists are read a page at a time.
 	for (let from = ""; ; ) {
 		const rows = await db.all(`SELECT id, title, project, thread, created, updated, archived, cam, pages, shown FROM works WHERE id > ? ORDER BY id LIMIT 500`, [from]);
@@ -217,6 +242,14 @@ export async function open() {
 		const rows = await db.all(`SELECT thread, work FROM links LIMIT 500 OFFSET ?`, [off]);
 		for (const r of rows) if (works.has(str(r.work))) links.set(str(r.thread), str(r.work));
 		if (rows.length < 500) break;
+	}
+	for (const r of await db.all(`SELECT * FROM choices ORDER BY at DESC LIMIT 500`)) {
+		const deck = json<Deck | null>(r.deck, null);
+		if (!deck || !works.has(str(r.work))) continue;
+		const status = str(r.status);
+		const c: Choice = { id: str(r.id), work: str(r.work), thread: str(r.thread), item: num(r.item), status: status === "open" || status === "sent" ? status : "dropped", aside: num(r.aside) === 1, deck, extra: str(r.extra), at: num(r.at) };
+		choices.set(c.id, c);
+		if (c.status === "open") asked.set(c.work, c);
 	}
 }
 
@@ -345,7 +378,9 @@ export async function remove(id: string) {
 	works.delete(id);
 	for (const [t, w] of links) if (w === id) links.delete(t);
 	await db.exec(`DELETE FROM turn_frames WHERE EXISTS (SELECT 1 FROM turns t WHERE t.thread = turn_frames.thread AND t.turn = turn_frames.turn AND t.work = ?)`, [id]);
-	for (const table of ["frames", "comments", "assets", "turns", "links"]) await db.exec(`DELETE FROM ${table} WHERE work = ?`, [id]);
+	asked.delete(id);
+	for (const c of choices.values()) if (c.work === id) choices.delete(c.id);
+	for (const table of ["frames", "comments", "assets", "turns", "links", "choices"]) await db.exec(`DELETE FROM ${table} WHERE work = ?`, [id]);
 	await db.exec(`DELETE FROM works WHERE id = ?`, [id]);
 }
 
@@ -437,6 +472,10 @@ export async function removeFrame(work: string, id: string) {
 	await db.exec(`DELETE FROM frames WHERE work = ? AND id = ?`, [work, id]);
 	const gone = await db.exec(`DELETE FROM comments WHERE work = ? AND frame = ?`, [work, id]);
 	if (gone.changes) await recount(w);
+	// What's chosen between is chosen between the frames there are.
+	const c = asked.get(work);
+	const deck = c && without(c.deck, id);
+	if (c && deck !== c.deck) await setChoice(c, deck ? { deck } : { status: "dropped" });
 	await touch(w);
 }
 
@@ -482,7 +521,63 @@ export async function forgetThread(thread: string) {
 	await db.exec(`DELETE FROM links WHERE thread = ?`, [thread]);
 	await db.exec(`DELETE FROM turns WHERE thread = ?`, [thread]);
 	await db.exec(`DELETE FROM turn_frames WHERE thread = ?`, [thread]);
+	for (const c of [...choices.values()].filter((c) => c.thread === thread)) {
+		choices.delete(c.id);
+		if (c.status === "open") await setChoice(c, { status: "dropped" });
+	}
+	await db.exec(`DELETE FROM choices WHERE thread = ?`, [thread]);
 }
+
+// ---- what the user chooses between ----
+
+/** Told of each change to a choice: its card, and what the canvas shows, follow. ops.ts sets it. */
+export const onChoice: { changed: (c: Choice) => void } = { changed: () => {} };
+
+/** The choice a design's canvas asks, if one is open. */
+export const openChoice = (work: string): Choice | undefined => asked.get(work);
+
+/** The choices kept, the newest first. */
+export const choiceList = (): Choice[] => [...choices.values()].sort((a, b) => b.at - a.at);
+
+/** The last choice on a design that was answered: the thread's own, given one. */
+export const lastAnswered = (work: string, thread = ""): Choice | undefined => choiceList().find((c) => c.work === work && (!thread || c.thread === thread) && c.status === "sent");
+
+/** Asks a new choice on a design: the one open there gives way. */
+export async function addChoice(work: string, thread: string, item: number, deck: Deck): Promise<Choice> {
+	need(work);
+	const was = asked.get(work);
+	if (was) await setChoice(was, { status: "dropped" });
+	const c: Choice = { id: newId("q"), work, thread, item, status: "open", aside: false, deck, extra: "", at: Date.now() };
+	await db.exec(`INSERT INTO choices (id, work, thread, item, status, deck, at) VALUES (?, ?, ?, ?, ?, ?, ?)`, [c.id, work, thread, item, c.status, JSON.stringify(deck), c.at]);
+	choices.set(c.id, c);
+	asked.set(work, c);
+	// A thread keeps its last forty, as its turns.
+	for (const old of choiceList().filter((x) => x.thread === thread && x.status !== "open").slice(LIMITS.choicesKept)) {
+		choices.delete(old.id);
+		await db.exec(`DELETE FROM choices WHERE id = ?`, [old.id]);
+	}
+	onChoice.changed(c);
+	return c;
+}
+
+/** Changes a choice: at once for what shows it, kept a moment after. */
+export async function setChoice(c: Choice, change: Partial<Pick<Choice, "status" | "aside" | "deck" | "extra">>) {
+	Object.assign(c, change);
+	if (c.status !== "open") {
+		if (asked.get(c.work) === c) asked.delete(c.work);
+		// Nothing of it is taken back once it's sent.
+		c.deck = { ...c.deck, past: [] };
+	} else if (choices.has(c.id)) asked.set(c.work, c);
+	onChoice.changed(c);
+	const written = db.exec(`UPDATE choices SET status = ?, aside = ?, deck = ?, extra = ? WHERE id = ?`, [c.status, c.aside ? 1 : 0, JSON.stringify(c.deck), c.extra, c.id]);
+	keeping.add(written);
+	await written.finally(() => keeping.delete(written));
+}
+
+/** The changes to choices on their way to the database. */
+const keeping = new Set<Promise<unknown>>();
+/** Done once each change to a choice is kept: what the plugin waits for as it stops. */
+export const choicesKept = () => Promise.allSettled([...keeping]);
 
 // ---- comments ----
 
