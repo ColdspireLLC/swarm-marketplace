@@ -140,6 +140,18 @@ test("what an agent may make", async (t) => {
 // The page: an empty one offers ideas; the list by how they stand, one
 // opened beside it with its runs; an idea fills the form, which makes it;
 // a thread an automation started says so above its composer.
+// The user's automation runs as the user's, however an agent's changes have
+// the clock look again: not held to what that agent may tell.
+test("an agent's automation due first holds up none of the user's", async (t) => {
+	const [high, low] = [await t.thread("say Ready.", { approval: "all" }), await t.thread("say Ready.", { approval: "auto" })];
+	await t.run("create", "--name", "Theirs", "--in", "4s", "--target-thread", high.id, "--prompt", "say For the user.");
+	const mine = await t.runIn(low.id, "create", "--name", "Mine", "--in", "1s", "--prompt", "say For the agent.");
+	expect(mine.code).toBe(0);
+	await t.until(async () => (await runsOf(t, "Theirs")).length > 0 && (await runsOf(t, "Mine")).length > 0, { timeout: 20_000 });
+	await t.until(async () => (await runsOf(t, "Theirs"))[0]!.status !== "running", { timeout: 20_000 });
+	expect((await runsOf(t, "Theirs"))[0]).toMatchObject({ status: "ok", thread: high.id });
+});
+
 test("the page", async (t) => {
 	const w = await t.window();
 	await w.click("Automations");

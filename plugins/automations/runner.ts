@@ -163,15 +163,31 @@ export function tick() {
 	arm();
 }
 
-let timer: number | undefined;
-/** Between the minute's ticks, a timer for the soonest due within the minute: an automation "in 30s" runs then. */
+let look = () => {};
+/** The automations changed: what's due soonest is looked at again (clock). */
 export function arm() {
-	if (timer !== undefined) clearTimeout(timer);
-	timer = undefined;
-	const at = soonest(automations.values());
-	if (at === null) return;
-	const wait = at - Date.now();
-	if (wait < 65_000) timer = setTimeout(() => tick(), Math.max(0, wait) + 50);
+	look();
+}
+
+/**
+ * Between the minute's ticks, starts what's due within the minute as it
+ * comes due: an automation "in 30s" runs then. One loop of the plugin's
+ * own, from its start: whoever changes an automation (an agent's command,
+ * its turn's end) only wakes it. A timer they set would be theirs, and
+ * the others' automations it starts held to what that agent may do.
+ */
+export async function clock() {
+	for (;;) {
+		let timer: number | undefined;
+		const due = await new Promise<boolean>((done) => {
+			look = () => done(false);
+			const at = soonest(automations.values());
+			const wait = at === null ? Infinity : at - Date.now();
+			if (wait < 65_000) timer = setTimeout(() => done(true), Math.max(0, wait) + 50);
+		});
+		if (timer !== undefined) clearTimeout(timer);
+		if (due) tick();
+	}
 }
 
 /** A thread's turn ended: the run it was for is over. */
