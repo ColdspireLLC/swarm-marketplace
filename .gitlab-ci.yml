@@ -66,9 +66,9 @@ check:
 
 # Signs the release a branch sign/ID-vVERSION is at (ci/sign.sh), started
 # by hand. Its artifact is that plugin.sig, to commit on the release's
-# merge request. The key, SWARM_PLUGIN_SIGNING_KEY, is given to protected
-# branches and this environment only: on a branch that isn't protected
-# there's no job.
+# merge request. The key, SWARM_PLUGIN_SIGNING_KEY, a variable of type File,
+# is given to protected branches and this environment only: on a branch
+# that isn't protected there's no job.
 sign:
     tags: ["docker"]
     image: golang:1.26-bookworm
@@ -96,8 +96,9 @@ sign:
         - id=${CI_COMMIT_BRANCH#sign/}; id=${id%-v*}
         - find plugins -mindepth 2 -maxdepth 2 -name plugin.sig ! -path "plugins/$id/plugin.sig" -delete
     after_script:
-        # ci/sign.sh removes it itself, however it ends; this is for a job
-        # killed before it could.
+        # ci/sign.sh's own folder, which it removes however it ends, for a job
+        # killed before it could. The key's file is the runner's, which
+        # removes it.
         - rm -rf /tmp/plugin-signing.*
     artifacts:
         when: on_success

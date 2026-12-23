@@ -20,6 +20,9 @@ pubOf() { # pubOf SEED: its ed25519 public key, base64
 }
 KEY=$(openssl rand -base64 32) OTHER=$(openssl rand -base64 32)
 PUB=$(pubOf "$KEY") OTHERPUB=$(pubOf "$OTHER")
+mkdir "$t/keys"
+KEYFILE=$t/keys/key OTHERFILE=$t/keys/other
+(umask 077; echo "$KEY" >"$KEYFILE"; echo "$OTHER" >"$OTHERFILE"; echo "not a key" >"$t/keys/bad"; : >"$t/keys/empty")
 
 # base: this commit, with the plugin at that version and allowed to move
 # to the throwaway key.
@@ -35,17 +38,17 @@ git clone -q "$PWD" "$t/base" 2>/dev/null
 )
 
 # Swarms that misbehave: each is the real one, with something going wrong.
-fake() { printf '#!/usr/bin/env bash\nset -e\nreal=%q\ndir=$3\n%s\n' "$SWARM" "$2" >"$t/$1"; chmod +x "$t/$1"; }
+fake() { printf '#!/usr/bin/env bash\nset -e\nreal=%q\ndir=$3 zip=$5 key=$7 expect=$9\n%s\n' "$SWARM" "$2" >"$t/$1"; chmod +x "$t/$1"; }
 fake writes-a-file 'echo x >"$dir/left-behind.js"; exec "$real" "$@"'
 fake signs-a-stray 'cp -r "$dir" "$SWARM_DATA_DIR/copy"; echo x >"$SWARM_DATA_DIR/copy/left-behind.js"
-"$real" plugin pack "$SWARM_DATA_DIR/copy" -o "$5"; cp "$SWARM_DATA_DIR/copy/plugin.sig" "$dir/"'
-fake loses-the-key 'rm "$SWARM_DATA_DIR/plugin-signing.key"; exec "$real" "$@"'
-fake prints-the-key 'cat "$SWARM_DATA_DIR/plugin-signing.key"; exec "$real" "$@"'
+"$real" plugin pack "$SWARM_DATA_DIR/copy" -o "$zip" --key "$key" --expect "$expect"; cp "$SWARM_DATA_DIR/copy/plugin.sig" "$dir/"'
+fake ignores-the-key 'exec "$real" plugin pack "$dir" -o "$zip"'
+fake prints-the-key 'cat "$key"; exec "$real" "$@"'
 fake is-slow 'touch "$SWARM_DATA_DIR/../started"; sleep 3; exec "$real" "$@"'
 
-# sign [KEY] [PUB] [BRANCH] [SWARM]: ci/sign.sh in this case's clone.
+# sign [KEYFILE] [PUB] [BRANCH] [SWARM]: ci/sign.sh in this case's clone.
 sign() {
-	SWARM_PLUGIN_SIGNING_KEY=${1-$KEY} SWARM_PLUGIN_RELEASE_PUBKEY=${2-$PUB} TMPDIR=$PWD/../tmp \
+	SWARM_PLUGIN_SIGNING_KEY=${1-$KEYFILE} SWARM_PLUGIN_RELEASE_PUBKEY=${2-$PUB} TMPDIR=$PWD/../tmp \
 		ci/sign.sh "${3:-$branch}" "${4:-$SWARM}"
 }
 sigs() { go run ./ci/sigs/main.go; }
@@ -63,23 +66,30 @@ passes_the_release_after_the_move_with_no_line() {
 	sed -i 's/"999.0.0"/"999.0.1"/' "plugins/$id/plugin.json"
 	sed -i "/^$id /d" ci/rekey
 	commit next
-	sign "$KEY" "$PUB" sign/$id-v999.0.1 && commit sig && sigs
+	sign "$KEYFILE" "$PUB" sign/$id-v999.0.1 && commit sig && sigs
 }
 fails_with_no_key() { sign ""; }
-fails_with_a_key_that_isnt_one() { sign "not a key"; }
-fails_with_no_pubkey() { sign "$KEY" ""; }
-fails_with_another_pubkey() { sign "$KEY" "$OTHERPUB"; }
-fails_with_another_key() { sign "$OTHER" "$PUB"; }
-fails_when_pack_makes_its_own_key() { sign "$KEY" "$PUB" "$branch" "$t/loses-the-key"; }
-fails_with_a_file_left_as_it_packs() { sign "$KEY" "$PUB" "$branch" "$t/writes-a-file"; }
-fails_with_a_file_signed_that_git_hasnt() { sign "$KEY" "$PUB" "$branch" "$t/signs-a-stray"; }
-fails_when_pack_prints_the_key() { sign "$KEY" "$PUB" "$branch" "$t/prints-the-key"; }
+fails_with_a_key_that_isnt_one() { sign "$t/keys/bad"; }
+fails_with_an_empty_key_file() { sign "$t/keys/empty"; }
+fails_with_the_key_itself_not_its_file() { sign "$KEY"; }
+fails_with_the_key_in_the_checkout() {
+	cp "$KEYFILE" "plugins/$id/key"
+	sign "$PWD/plugins/$id/key"
+	rc=$?; rm "plugins/$id/key"; return "$rc"
+}
+fails_with_no_pubkey() { sign "$KEYFILE" ""; }
+fails_with_another_pubkey() { sign "$KEYFILE" "$OTHERPUB"; }
+fails_with_another_key() { sign "$OTHERFILE" "$PUB"; }
+fails_when_pack_signs_with_its_own_key() { sign "$KEYFILE" "$PUB" "$branch" "$t/ignores-the-key"; }
+fails_with_a_file_left_as_it_packs() { sign "$KEYFILE" "$PUB" "$branch" "$t/writes-a-file"; }
+fails_with_a_file_signed_that_git_hasnt() { sign "$KEYFILE" "$PUB" "$branch" "$t/signs-a-stray"; }
+fails_when_pack_prints_the_key() { sign "$KEYFILE" "$PUB" "$branch" "$t/prints-the-key"; }
 fails_with_debug_trace() { CI_DEBUG_TRACE=true sign; }
-fails_for_another_version() { sign "$KEY" "$PUB" sign/$id-v999.0.1; }
-fails_for_another_branch() { sign "$KEY" "$PUB" "$id-v$version"; }
+fails_for_another_version() { sign "$KEYFILE" "$PUB" sign/$id-v999.0.1; }
+fails_for_another_branch() { sign "$KEYFILE" "$PUB" "$id-v$version"; }
 fails_for_a_version_already_tagged() { git tag "$id/v$version" HEAD~1; sign; }
 fails_when_stopped() {
-	(export SWARM_PLUGIN_SIGNING_KEY=$KEY SWARM_PLUGIN_RELEASE_PUBKEY=$PUB TMPDIR=$PWD/../tmp
+	(export SWARM_PLUGIN_SIGNING_KEY=$KEYFILE SWARM_PLUGIN_RELEASE_PUBKEY=$PUB TMPDIR=$PWD/../tmp
 	exec ci/sign.sh "$branch" "$t/is-slow") &
 	until [ -e ../tmp/started ]; do sleep 0.1; done
 	kill -TERM $!
@@ -101,10 +111,13 @@ fails_a_key_only_named() {
 declare -A because=(
 	[fails_with_no_key]="SWARM_PLUGIN_SIGNING_KEY is empty"
 	[fails_with_a_key_that_isnt_one]="isn't a signing key"
+	[fails_with_an_empty_key_file]="'s file is empty"
+	[fails_with_the_key_itself_not_its_file]="isn't the path of a file"
+	[fails_with_the_key_in_the_checkout]="the signing key is in the checkout"
 	[fails_with_no_pubkey]="SWARM_PLUGIN_RELEASE_PUBKEY is empty"
-	[fails_with_another_pubkey]="signed by $PUB, not by the release key, $OTHERPUB"
-	[fails_with_another_key]="signed by $OTHERPUB, not by the release key, $PUB"
-	[fails_when_pack_makes_its_own_key]="not by the release key, $PUB"
+	[fails_with_another_pubkey]="--expect isn't the signing key's public key, which is $PUB"
+	[fails_with_another_key]="--expect isn't the signing key's public key, which is $OTHERPUB"
+	[fails_when_pack_signs_with_its_own_key]="not by the release key, $PUB"
 	[fails_with_a_file_left_as_it_packs]="git doesn't track left-behind.js"
 	[fails_with_a_file_signed_that_git_hasnt]="signed but not committed"
 	[fails_when_pack_prints_the_key]="wrote the signing key out"

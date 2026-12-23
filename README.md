@@ -135,8 +135,8 @@ before it's signed. `ci/test-sign.sh` tests all of this with throwaway keys.
 - **Protected branch** `sign/*` (Settings, Repository): who may push and
   merge is who may start the job. No force push.
 - **Variables** (Settings, CI/CD), both protected, for the environment
-  `plugin-signing` alone, not expanded: `SWARM_PLUGIN_SIGNING_KEY`, an
-  ed25519 seed in base64, masked and hidden; `SWARM_PLUGIN_RELEASE_PUBKEY`,
+  `plugin-signing` alone, not expanded: `SWARM_PLUGIN_SIGNING_KEY`, of
+  type **File**, an ed25519 seed in base64, masked and hidden; `SWARM_PLUGIN_RELEASE_PUBKEY`,
   its public key in base64, as a `plugin.sig` has it.
 - **Protected environment** `plugin-signing`, with an approval, where
   GitLab has them (Premium): Community Edition doesn't, and there only the
