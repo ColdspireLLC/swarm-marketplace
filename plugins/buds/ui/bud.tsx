@@ -9,6 +9,7 @@ import {
 	demote,
 	setArea,
 	setOutside,
+	setThreads,
 	setPersona,
 	setProfile,
 	setWebhook,
@@ -251,6 +252,10 @@ function waysIn(b: Bot): Child {
 				undefined,
 				granted.mentions ? undefined : { text: needs("mentions", `@${b.name} in a thread`), grant: "mentions" },
 			)}
+			{wayRow("message", "Threads", b.threads ? "Any thread may ask it" : "Only those that may do as much unasked", {
+				checked: b.threads,
+				onChange: (v) => run(() => setThreads(bots.get(b.id)!, v, USER)),
+			})}
 			{wayRow(
 				"calendar",
 				ws.length ? when(ws[0]!) : "Schedule",

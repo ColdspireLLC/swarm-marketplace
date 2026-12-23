@@ -569,6 +569,36 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	expect(again!.thread).not.toBe(b.thread);
 });
 
+// Any thread may ask a Bud, as often as it likes, though the Bud may do
+// more without asking: until the user has it take only those that may do
+// as much.
+test("a thread asks a Bud that may do more", async (t) => {
+	await t.run("create", "--name", "Miso", "--persona", "release", "--approval", "auto");
+	const b = await bud(t, "Miso");
+	await idle(t, b.thread);
+	const asker = await t.thread("say Here.", { approval: "ask" });
+	await asker.idle();
+	const ask = (text: string) => t.runIn(asker.id, "tell", "Miso", text);
+	for (const text of ["say First.", "say Second."]) {
+		const told = await ask(text);
+		expect([told.code, told.stderr]).toEqual([0, ""]);
+	}
+	expect(await textOf(t, b.thread)).toContain("say Second.");
+
+	const refused = await t.runIn(asker.id, "threads", "Miso", "--on");
+	expect([refused.code, refused.stderr.includes("Only the user")]).toEqual([1, true]);
+	expect((await t.run("threads", "Miso", "--off")).stdout).toContain("Only threads that may do as much");
+	const off = await ask("say Third.");
+	expect([off.code, off.stderr.includes("the user doesn't let any thread ask it")]).toEqual([1, true]);
+	expect((await t.run("threads", "Miso", "--on")).stdout).toBe("Any thread may ask Miso.\n");
+
+	expect((await ask("say Fourth.")).code).toBe(0);
+
+	// A Bud no more: its thread takes them as any other does.
+	await t.run("demote", "Miso", "--yes");
+	await t.until(async () => ((await t.call("ThreadInfo", { thread: b.thread })).reachable ? null : true), { what: "Miso's thread closed again" });
+});
+
 // What wakes a Bud: a task told its thread at a time, on its days.
 test("a Bud wakes on its schedule", async (t) => {
 	await t.run("create", "--name", "Maple", "--persona", "planner", "--approval", "auto");

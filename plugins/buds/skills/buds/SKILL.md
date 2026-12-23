@@ -44,7 +44,8 @@ When a message mentions a Bud (`@bud:…`, its name), hand it what's asked
 with `swarm buds tell BUD "…"`: write it as for a colleague who has seen
 nothing of your conversation. It answers your thread with `swarm thread
 tell` once it has something, which starts your next turn: end your turn
-after telling it, don't wait or poll.
+after telling it, don't wait or poll. Any thread may ask a Bud, whatever
+either may do without asking, unless the user turned that off for it.
 
 ## Making one
 

@@ -32,6 +32,8 @@ export interface Bot {
 	hookKey: string;
 	/** Whether a mention of it in Flux or Ember asks it. */
 	outside: boolean;
+	/** Whether any thread may ask it, though it may do more without asking than that thread. */
+	threads: boolean;
 	/** Who made it: the user, or the agent of creator. */
 	origin: "user" | "agent";
 	creator?: string;
@@ -61,7 +63,7 @@ export function load() {
 		const p = profiles.get(b.id);
 		// A record whose profile went goes with it.
 		if (!p) continue;
-		bots.set(b.id, { ...b, outside: b.outside ?? true, area: b.area ?? "", name: p.name, role: String(p.role ?? "") });
+		bots.set(b.id, { ...b, outside: b.outside ?? true, threads: b.threads ?? true, area: b.area ?? "", name: p.name, role: String(p.role ?? "") });
 	}
 	changed();
 }

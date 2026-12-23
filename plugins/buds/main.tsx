@@ -10,7 +10,7 @@
 import { hook, http, mentions, on, settings, storage, ui, type Child } from "swarm";
 import { migrateTeam, read } from "./team";
 import { registerStudio } from "./customize";
-import { BotError, tell } from "./bot/bots";
+import { BotError, reachAll, tell } from "./bot/bots";
 import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
@@ -259,6 +259,7 @@ export function activate() {
 		render: ({ args }) => render(args),
 	});
 	sync();
+	reachAll();
 	refreshAll();
 	refreshFlux();
 	void refreshDirectory();

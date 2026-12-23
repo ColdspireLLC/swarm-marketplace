@@ -87,6 +87,7 @@ swarm buds crew [BUD] | adopt BUD THREAD | release THREAD
 swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
 swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
+swarm buds threads [BUD] [--on | --off]
 swarm buds introduce BUD | ember
 swarm buds promote THREAD [--name N --role R --persona ID] | start BUD
 swarm buds look [BUD] --json

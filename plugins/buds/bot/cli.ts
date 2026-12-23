@@ -19,6 +19,7 @@ import {
 	release,
 	setArea,
 	setOutside,
+	setThreads,
 	setProfile,
 	setWebhook,
 	start,
@@ -623,6 +624,22 @@ export function registerCli() {
 						stdout: options.json
 							? JSON.stringify({ bud: b.id, outside: b.outside }) + "\n"
 							: `${b.name} ${b.outside ? "is" : "isn't"} asked from Flux and Ember.\n`,
+					};
+				},
+			}),
+			threads: cliCommand({
+				summary: "Whether any thread may ask a Bud, though it may do more without asking than that thread (the user's alone)",
+				positionals: [BUD],
+				options: { on: { type: "boolean" }, off: { type: "boolean" }, ...J },
+				run: async ({ positionals, options }, io) => {
+					let b = await which(positionals.bud, io);
+					if (options.on || options.off) b = await setThreads(b, !!options.on, who(io)).catch(fail);
+					return {
+						stdout: options.json
+							? JSON.stringify({ bud: b.id, threads: b.threads }) + "\n"
+							: b.threads
+								? `Any thread may ask ${b.name}.\n`
+								: `Only threads that may do as much without asking may ask ${b.name}.\n`,
 					};
 				},
 			}),

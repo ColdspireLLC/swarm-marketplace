@@ -205,6 +205,7 @@ async function begin(b: Bot, from?: { id: string; title: string }): Promise<Bot>
 	}
 	const started = { ...b, thread: th.id };
 	save(started);
+	await reach(started);
 	refreshBot(started, 0);
 	return started;
 }
@@ -248,6 +249,7 @@ function record(
 		notes: "",
 		hookKey: spec.webhook ? newKey() : "",
 		outside: spec.outside ?? true,
+		threads: true,
 		origin: who.user ? "user" : "agent",
 		creator: creator?.id,
 		created: now,
@@ -453,8 +455,9 @@ export async function tell(b: Bot, text: string, who: Who, via?: string, relay?:
 			const why = e instanceof Error ? e.message : String(e);
 			if (/may do more without asking/.test(why))
 				throw new BotError(
-					`${b.name} may do more without asking than this thread, so only the user can ask it something. Once ${b.name} messages this thread, you may answer it.`,
+					`${b.name} may do more without asking than this thread, and the user doesn't let any thread ask it. Once ${b.name} messages this thread, you may answer it.`,
 					"forbidden",
+					`The user can let any thread ask it: Threads, on ${b.name}'s page.`,
 				);
 			throw e;
 		});
@@ -485,12 +488,31 @@ export async function setOutside(b: Bot, on: boolean, who: Who): Promise<Bot> {
 	return nb;
 }
 
+/** Has Swarm let any thread's agent message b's thread, or not, as b is set (threads). */
+const reach = (b: Bot) => call("SetReachable", { thread: b.thread, on: b.threads }).catch(() => {});
+
+/** Every Bud's thread as it's set: those from before Buds had the choice, and any Swarm didn't hear of. */
+export function reachAll() {
+	for (const b of bots.values()) if (b.thread) void reach(b);
+}
+
+/** Whether any thread may ask it. The user's. */
+export async function setThreads(b: Bot, on: boolean, who: Who): Promise<Bot> {
+	userOnly(who, `change which threads may ask ${b.name}`);
+	const nb = { ...b, threads: on, updated: Date.now() };
+	if (b.thread) await call("SetReachable", { thread: b.thread, on });
+	save(nb);
+	return nb;
+}
+
 /** It's a thread again: its drive goes, its conversation and crew stay, and its profile waits to be started again. */
 export async function demote(b: Bot, who: Who) {
 	userOnly(who, `turn ${b.name} back into a thread`);
 	remove(b.id);
 	forget(b);
-	if (b.thread) await threads.setMetadata(b.thread, { remove: [META] }).catch(() => {});
+	if (!b.thread) return;
+	await threads.setMetadata(b.thread, { remove: [META] }).catch(() => {});
+	await reach({ ...b, threads: false });
 }
 
 /** It goes: its profile and drive, and its thread archived. Its crew's threads stay, as threads of their own. */
