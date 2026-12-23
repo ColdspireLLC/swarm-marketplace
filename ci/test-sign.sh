@@ -27,8 +27,9 @@ git clone -q "$PWD" "$t/base" 2>/dev/null
 (
 	cd "$t/base"
 	jq --arg v "$version" '.version = $v' "plugins/$id/plugin.json" >"$t/json" && cat "$t/json" >"plugins/$id/plugin.json"
-	"$SWARM" plugin pack "plugins/$id" --unsigned -o "$t/p.zip" >/dev/null
-	unzip -q -o "$t/p.zip" .swarm-bundle.js -d "plugins/$id"
+	# Its bundle, as this Swarm builds it, and not the signature with it.
+	SWARM_DATA_DIR=$t/basekey "$SWARM" plugin pack "plugins/$id" -o "$t/p.zip" >/dev/null
+	git checkout -q -- "plugins/$id/plugin.sig"
 	echo "$id $version $PUB" >>ci/rekey
 	git commit -qam "release $id $version"
 )
@@ -78,9 +79,10 @@ fails_for_another_version() { sign "$KEY" "$PUB" sign/$id-v999.0.1; }
 fails_for_another_branch() { sign "$KEY" "$PUB" "$id-v$version"; }
 fails_for_a_version_already_tagged() { git tag "$id/v$version" HEAD~1; sign; }
 fails_when_stopped() {
-	sign "$KEY" "$PUB" "$branch" "$t/is-slow" &
+	(export SWARM_PLUGIN_SIGNING_KEY=$KEY SWARM_PLUGIN_RELEASE_PUBKEY=$PUB TMPDIR=$PWD/../tmp
+	exec ci/sign.sh "$branch" "$t/is-slow") &
 	until [ -e ../tmp/started ]; do sleep 0.1; done
-	pkill -TERM -P $! -f ci/sign.sh || kill -TERM $!
+	kill -TERM $!
 	rm ../tmp/started
 	wait $!
 	rc=$?; echo "stopped: $rc"; return "$rc"
