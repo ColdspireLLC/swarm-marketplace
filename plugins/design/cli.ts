@@ -5,6 +5,7 @@ import { cliCommand, defineCli, fs, PluginCliError, type CliResult, type Command
 import { CdpError } from "./cdp";
 import { candidates, ChromiumError, clearKept, download, kept } from "./chromium";
 import { canvases, inWindow, isRunning, message, retry, shutdown, StageError, state } from "./engine";
+import { choose, type Choose } from "./choose";
 import * as ops from "./ops";
 import * as store from "./store";
 import { DesignError } from "./store";
@@ -278,6 +279,21 @@ export function registerCli() {
 						for (let i = 0; i < pics.length; i++) await fs.writeBytes(paths[i]!, pics[i]!);
 						return { text: `${o.text}\nWritten to ${paths.join(", ")}.` };
 					});
+				},
+			}),
+			choose: cliCommand({
+				summary: "Ask the user to choose between frames, two at a time: their picks come as their next message",
+				options: {
+					question: { type: "string", description: "What they choose, as a question: with --frame for each option" },
+					frame: { type: "string", repeatable: true, description: "A frame to choose between, by its id or title" },
+					context: { type: "string", description: "A line under the question" },
+					file: { type: "string", description: 'Several questions, as a JSON file: [{"question": "…", "context": "…", "frames": ["f1", "f2"]}, …]' },
+					withdraw: { type: "boolean", description: "Take back what's asked now" },
+					...design,
+				},
+				run: async ({ options }, io) => {
+					const questions = options.file ? ((await readJson(io, String(options.file), "the questions")) as Choose["questions"]) : options.question ? [{ question: String(options.question), context: text(options.context), frames: (options.frame as string[] | undefined) ?? [] }] : [];
+					return act(() => choose(io.thread, { questions, withdraw: !!options.withdraw, design: text(options.design) }));
 				},
 			}),
 			comments: cliCommand({

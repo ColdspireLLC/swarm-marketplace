@@ -646,6 +646,64 @@
 			}
 		},
 		{
+			"name": "choose",
+			"title": "Ask the user to choose",
+			"description": "Ask the user to choose between frames you've drawn: directions for a screen, two ways a part could work. They see each question's frames two at a time in the Design panel, live (they can play them and try their tweaks), and keep one until one is left; they can add a note, or say none will do. Use it whenever you've drawn alternatives, instead of asking in words which they prefer. Several questions go in one call, the ones the rest depends on first. It doesn't wait: their picks come as their next message, so go on with what doesn't depend on them or end your turn. What they didn't choose moves to a page \"Not chosen\". A new call replaces one not answered yet; withdraw takes it back.",
+			"presentation": {
+				"label": {
+					"pending": "Asking you to choose",
+					"completed": "Asked you to choose"
+				},
+				"icon": "columns",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"questions": {
+						"type": "array",
+						"minItems": 1,
+						"maxItems": 8,
+						"items": {
+							"type": "object",
+							"properties": {
+								"question": {
+									"type": "string",
+									"description": "What they choose, as a plain question: \"What should the home screen lead with?\""
+								},
+								"context": {
+									"type": "string",
+									"description": "A line under it, where the frames alone don't say what differs."
+								},
+								"frames": {
+									"type": "array",
+									"minItems": 2,
+									"maxItems": 8,
+									"items": {
+										"type": "string"
+									},
+									"description": "The frames to choose between, by id (f1) or title: 2 to 4 is best. Their titles are the options' names, so name each for its idea."
+								}
+							},
+							"required": [
+								"question",
+								"frames"
+							]
+						}
+					},
+					"withdraw": {
+						"type": "boolean",
+						"description": "Take back what's asked now, with no questions."
+					},
+					"design": {
+						"type": "string",
+						"description": "A design's id, from design_status. Left out: this thread's design."
+					}
+				},
+				"required": []
+			}
+		},
+		{
 			"name": "comments",
 			"title": "The design's comments",
 			"description": "The design's open comments, each with its number, the frame and element it's on, and its replies: what the user asks to change. reply with text answers one by its number; resolve closes one once what it asks is done; frame with text (and element) adds a comment of your own, a question for the user where it applies. all lists the resolved ones too.",
