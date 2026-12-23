@@ -16,7 +16,7 @@ workflow:
         - if: $CI_PIPELINE_SOURCE == "merge_request_event"
         - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
         - if: $CI_COMMIT_TAG
-        - if: $CI_COMMIT_BRANCH =~ /^sign\//
+        - if: $CI_COMMIT_BRANCH == "scratch-sign-job"
         - if: $CI_PIPELINE_SOURCE == "web"
 
 variables:
@@ -28,7 +28,7 @@ check:
     timeout: 20m
     rules:
         # Not where a release is signed: its plugin.sig is still to come.
-        - if: $CI_COMMIT_BRANCH =~ /^sign\//
+        - if: $CI_COMMIT_BRANCH == "scratch-sign-job"
           when: never
         - when: on_success
     variables:
@@ -74,10 +74,20 @@ sign:
     image: golang:1.26-bookworm
     timeout: 20m
     rules:
-        - if: $CI_COMMIT_BRANCH =~ /^sign\// && $CI_COMMIT_REF_PROTECTED == "true"
+        - if: $CI_COMMIT_BRANCH == "scratch-sign-job"
           when: manual
           allow_failure: false
-    environment: plugin-signing
+    environment: plugin-signing-scratch
+    before_script:
+        - set +x
+        - export SWARM_PLUGIN_SIGNING_KEY=$CI_PROJECT_DIR.tmp/throwaway
+        - mkdir -p "$CI_PROJECT_DIR.tmp"; (umask 077; openssl rand -base64 32 > "$SWARM_PLUGIN_SIGNING_KEY")
+        - pubOf() { { printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'; base64 -d; } | openssl pkey -inform DER -pubout -outform DER | tail -c 32 | base64; }
+        - export SWARM_PLUGIN_RELEASE_PUBKEY=$(pubOf < "$SWARM_PLUGIN_SIGNING_KEY")
+        - printf 'stripe 999.0.0 %s\n' "$SWARM_PLUGIN_RELEASE_PUBKEY" >> ci/rekey
+        - git -c user.name=t -c user.email=t@localhost commit -qam rekey
+        - if [ "$CASE" = nokey ]; then unset SWARM_PLUGIN_SIGNING_KEY; fi
+        - if [ "$CASE" = pubkey ]; then export SWARM_PLUGIN_RELEASE_PUBKEY=$(openssl rand -base64 32 | pubOf); fi
     # Nothing another job left: a new clone, no cache, no artifacts.
     cache: []
     dependencies: []
@@ -85,23 +95,28 @@ sign:
         CGO_ENABLED: "0"
         GOTOOLCHAIN: auto
         GIT_STRATEGY: clone
+        B: sign/stripe-v999.0.0
     script:
         - set +x
         - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq >/dev/null)
         - git fetch --quiet --depth=1 origin '+refs/tags/*:refs/tags/*'
         - git config --global url."https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.coldspire.com/".insteadOf "https://gitlab.coldspire.com/"
-        - ci/sign.sh "$CI_COMMIT_BRANCH"
+        - ci/sign.sh "$B"
         # The artifact's path can't name the plugin, so the other plugins'
         # leave this checkout: it has the one just signed, alone.
-        - id=${CI_COMMIT_BRANCH#sign/}; id=${id%-v*}
+        - id=${B#sign/}; id=${id%-v*}
         - find plugins -mindepth 2 -maxdepth 2 -name plugin.sig ! -path "plugins/$id/plugin.sig" -delete
     after_script:
         # ci/sign.sh's own folder, which it removes however it ends, for a job
         # killed before it could. The key's file is the runner's, which
         # removes it.
-        - rm -rf /tmp/plugin-signing.*
+        - rm -rf /tmp/plugin-signing.* "$CI_PROJECT_DIR.tmp/throwaway"
+        - ls -d /tmp/plugin-signing.* 2>/dev/null || echo "no data folder left"
     artifacts:
         when: on_success
         paths:
             - plugins/*/plugin.sig
         expire_in: 1 day
+
+sign-nokey: {extends: sign, variables: {CASE: nokey}}
+sign-pubkey: {extends: sign, variables: {CASE: pubkey}}
