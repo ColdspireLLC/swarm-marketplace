@@ -35,6 +35,8 @@ export interface Automation {
 	/** Who made it: the user, or the agent of creator. */
 	origin: "user" | "agent";
 	creator?: string;
+	/** Who last set what it does: "user", or an agent's thread, whose reach its runs are held to (runner's held). None on one from before this was kept: its maker. */
+	setBy?: string;
 	/** The next time it comes due, and when a failed run is tried again. */
 	nextAt: number | null;
 	retryAt: number | null;

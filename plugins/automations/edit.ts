@@ -5,11 +5,12 @@
 // runs here, asking nobody) needs an agent at Full access, and it re-
 // prompts only the agent's own thread or one the agent started. A thread
 // an automation started, or one running an automation's turn, makes none,
-// so automations can't breed. A command line Swarm can't vouch for counts
-// as an agent's, of the least access.
+// so automations can't breed. It changes only those it made: what it puts
+// in another agent's would run with that one's reach. A command line Swarm
+// can't vouch for makes and changes none.
 import { call, threads, type ThreadInfo } from "swarm";
 import { CronError, nextCron, parseCron, parseDuration } from "./cron";
-import { APPROVALS, capApproval, nextTime } from "./plan";
+import { APPROVALS, cantTell, capApproval, nextTime } from "./plan";
 import { META, projects, SCRIPT_TIMEOUT_MAX, threadInfo as readThreadInfo } from "./runner";
 import { automations, newId, runOnThread, save, type Automation, type Interpreter, type Mode } from "./store";
 
@@ -26,7 +27,7 @@ export class EditError extends Error {
 	}
 }
 
-/** Who makes or changes one: the user, or an agent (thread "" for a command line Swarm can't vouch for). */
+/** Who makes or changes one: the user, or an agent (thread "" for a command line Swarm can't vouch for, refused). */
 export type Who = { user: true } | { user: false; thread: string };
 
 /** What's asked: any field left out stays as it was (or its default, new). "" clears a text one. */
@@ -64,7 +65,7 @@ async function threadInfo(id: string): Promise<ThreadInfo | null> {
 /** The agent's thread, as far as it may make automations: refused where it may not. */
 async function agentThread(who: Who): Promise<ThreadInfo | null> {
 	if (who.user) return null;
-	if (!who.thread) return { id: "", project: "", title: "", provider: "", approval: "ask", status: "", dir: "", machine: "", turns: 0, created: "", updated: "" };
+	if (!who.thread) throw new EditError("Swarm can't tell who runs this command line, so it makes and changes no automations.", "forbidden", "An agent runs it with its thread's token (SWARM_THREAD_TOKEN), the user from a terminal of Swarm's.");
 	const meta = await threads.metadata(who.thread).catch(() => ({}) as { [k: string]: unknown });
 	if (meta[META]) throw new EditError("A thread an automation started can't make or change automations.", "forbidden", "Ask the user to, in Automations.");
 	if (runOnThread(who.thread)) throw new EditError("This thread is running an automation's turn: it can make or change automations once that turn ends.", "forbidden");
@@ -157,8 +158,12 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 			const t = await threadInfo(a.target);
 			if (!t || t.archived) throw new EditError(`No thread ${a.target} to tell.`, "not_found");
 			a.target = t.id;
-			if (creator && t.id !== creator.id && t.parent !== creator.id) throw new EditError("An agent's automation re-prompts its own thread, or one it started.", "forbidden", "Leave --target-thread out to start a thread each run.");
 		}
+	}
+	// Whatever it changes: the thread it had been given may be one it can't tell.
+	if (creator && a.target) {
+		const no = cantTell(creator, await threadInfo(a.target));
+		if (no) throw new EditError(no, "forbidden", "Leave --target-thread out to start a thread each run.");
 	}
 	a.script = spec.script !== undefined ? spec.script || undefined : a.script;
 	if (spec.interpreter !== undefined) {
@@ -182,7 +187,7 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 		if (a.mode === "script" && creator.approval !== "all")
 			throw new EditError("A script runs on this computer without asking anyone, so only an agent at Full access may make one.", "forbidden", "Use agent mode, or ask the user to make it in Automations.");
 		if (a.mode === "agent" || a.prompt) a.approval = capApproval(a.approval, creator, a.provider || creator.provider);
-		if (!was) a.creator = creator.id || undefined;
+		if (!was) a.creator = creator.id;
 	} else if (!a.approval && !was) a.approval = "auto";
 
 	if (spec.enabled !== undefined) a.enabled = spec.enabled;
@@ -191,6 +196,7 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 		a.retryAt = null;
 		if (a.at !== undefined && spec.enabled === undefined) a.enabled = true;
 	}
+	a.setBy = who.user ? "user" : who.thread;
 	a.updated = now;
 	await save(a);
 	return a;
@@ -211,9 +217,11 @@ export async function setEnabled(a: Automation, on: boolean, who: Who): Promise<
 	return next;
 }
 
-/** The user's automations are theirs: an agent reads them, and changes, runs, pauses or deletes only an agent's. */
+/** The user's automations are theirs, and another agent's that one's: an agent reads them, and changes, runs, pauses or deletes only those it made. */
 function touchable(a: Automation, who: Who) {
-	if (!who.user && a.origin === "user") throw new EditError(`${a.name} is the user's: an agent may read it but not change, run or delete it.`, "forbidden", "Ask the user to, in Automations.");
+	if (who.user) return;
+	if (a.origin === "agent" && a.creator !== who.thread) throw new EditError(`${a.name} is another thread's: an agent may read it but not change, run or delete it.`, "forbidden", "Make one of your own, or ask the user to change it, in Automations.");
+	if (a.origin === "user") throw new EditError(`${a.name} is the user's: an agent may read it but not change, run or delete it.`, "forbidden", "Ask the user to, in Automations.");
 }
 
 /** That who may act on a: run, pause, resume or delete it. */

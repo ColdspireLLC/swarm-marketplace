@@ -59,6 +59,15 @@ export function soonest(list: Iterable<Automation>): number | null {
 
 export const APPROVALS = ["ask", "edits", "auto", "all"];
 
+/** Why an automation of agent's may not re-prompt thread, "" if it may: its own, or one it started that may do no more without asking than it. */
+export function cantTell(agent: { id: string; approval: string }, thread: { id: string; parent?: string; approval: string } | null): string {
+	if (!thread) return "The thread it re-prompts is gone.";
+	if (thread.id === agent.id) return "";
+	if (thread.parent !== agent.id) return "An agent's automation re-prompts its own thread, or one it started.";
+	if (APPROVALS.indexOf(thread.approval) > APPROVALS.indexOf(agent.approval)) return "The thread it re-prompts may do more without asking than the agent that set it.";
+	return "";
+}
+
 /**
  * The most an agent's automation may let its runs' agents do: no more
  * than the agent that made it may do unasked. Another agent's Auto may let
