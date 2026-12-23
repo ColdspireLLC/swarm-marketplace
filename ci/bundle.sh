@@ -16,8 +16,9 @@ dir=plugins/$id
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if [ -f "$dir/package.json" ]; then
-	(cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && rm -f .swarm-bundle.js)
+	(cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
 fi
+rm -f "$dir/.swarm-bundle.js" # pack keeps the old one when it can't build
 "$SWARM" plugin pack "$dir" --unsigned -o "$work/p.zip" >/dev/null
 unzip -q -o "$work/p.zip" .swarm-bundle.js -d "$dir"
 echo "wrote $dir/.swarm-bundle.js ($(wc -c <"$dir/.swarm-bundle.js") bytes)"
