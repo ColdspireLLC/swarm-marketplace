@@ -184,6 +184,11 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 
 	// An agent's: no more than it may do itself.
 	if (creator) {
+		if (creator.machine) {
+			if (a.mode === "script") throw new EditError("A script runs on the computer Swarm runs on, which this thread is not: only a thread there may make one.", "forbidden");
+			const proj = (await projects()).find((x) => x.id === a.project);
+			if ((proj?.machine ?? "") !== creator.machine) throw new EditError("An agent's automation works on its own computer: pick a project there.", "forbidden", "A thread on a worker reaches its own machine alone.");
+		}
 		if (a.mode === "script" && creator.approval !== "all")
 			throw new EditError("A script runs on this computer without asking anyone, so only an agent at Full access may make one.", "forbidden", "Use agent mode, or ask the user to make it in Automations.");
 		if (a.mode === "agent" || a.prompt) a.approval = capApproval(a.approval, creator, a.provider || creator.provider);

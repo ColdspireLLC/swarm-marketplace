@@ -91,6 +91,12 @@ async function held(a: Automation): Promise<Automation> {
 		return a;
 	}
 	if (a.mode === "script" && agent.approval !== "all") throw new Error("The thread that set it no longer runs at Full access, which its script takes.");
+	// A worker's thread reaches its own machine alone: a script runs on the server, which it can't, and its project is on its own machine.
+	if (agent.machine) {
+		if (a.mode === "script") throw new Error("The thread that set it is on another computer: a script runs on this one, which it can't reach.");
+		const proj = (await projects()).find((x) => x.id === a.project);
+		if ((proj?.machine ?? "") !== agent.machine) throw new Error("The thread that set it is on another computer than this automation's project: a thread on a worker reaches its own machine alone.");
+	}
 	if (a.target) {
 		const no = cantTell(agent, await threadInfo(a.target).catch(() => null));
 		if (no) throw new Error(no);
