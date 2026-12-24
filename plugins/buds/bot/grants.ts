@@ -23,7 +23,7 @@ export const needs = (k: Optional, what: string) => `${what} needs Buds' ${GRANT
 /** needs, for where there's no link to click: the command line. */
 export const needsHere = (k: Optional, what: string) => `${needs(k, what)} Grant it in Plugins, Buds, Permissions.`;
 
-/** Opens Buds' Permissions, for the user to grant k: Swarm 0.12 opens it ticked, from 0.13 the user ticks it (SWARM-540). */
+/** Opens Buds' Permissions with k ticked, for the user to save. */
 export const grantHref = (k: Optional) => `swarm://grants/buds?keys=${k}`;
 
 /** Whether e is Swarm refusing what Buds wasn't granted ("Buds may not receive HTTP: grant it in Plugins…"). */
