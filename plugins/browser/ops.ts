@@ -58,6 +58,11 @@ function acting(t: Tab) {
 
 const HELD = "The user took control of this thread's browser: don't act on it until they hand it back (browser_status says when). Reading it still works: browser_snapshot, browser_console, browser_wait_for.";
 
+/** A page here is given this computer's files: not for the agent of a thread on another, whose they aren't. */
+function ownFiles(thread: string) {
+	if (threadView(thread).machine) throw new PageError("A page is given files of the computer Swarm runs on, and this thread works on another: ask the user to attach the file, in their Browser panel.");
+}
+
 /** The tab, with nothing in the way of acting on its page. */
 async function ready(thread: string, id?: string): Promise<Tab> {
 	if (userHolds(threadView(thread))) throw new PageError(HELD);
@@ -251,6 +256,7 @@ async function perform(t: Tab, a: Act, target: page.Target, has: boolean): Promi
 			break;
 		case "upload":
 			if (!a.paths?.length) throw new PageError("upload takes paths: the files' absolute paths.");
+			ownFiles(t.thread);
 			await page.upload(t, target, a.paths);
 			did = `Gave it ${a.paths.length} ${a.paths.length === 1 ? "file" : "files"}.`;
 			break;
@@ -297,6 +303,7 @@ export async function dialog(thread: string, accept: boolean, text?: string, id?
 	if (!t.dialog) return { text: "No dialog is open on this tab." };
 	const kind = t.dialog.kind;
 	if (kind === "auth" && accept) throw new PageError("A server's sign-in is the user's alone to give, in their Browser panel: ask them, or dismiss it with accept false.");
+	if (kind === "file" && accept) ownFiles(thread);
 	await answer(t, accept, text);
 	await settle(t);
 	return { text: join(kind === "auth" ? "Dismissed the sign-in." : kind === "file" ? (accept ? "Gave the page the files." : "Cancelled the file chooser.") : `${accept ? "Accepted" : "Dismissed"} the ${kind} dialog.`, trouble(t)) };

@@ -6,8 +6,10 @@
 // The agents read and drive the same tabs through tools (tools.ts) and
 // the command line (cli.ts), both the same actions (ops.ts, page.ts).
 import { call, on, ui } from "swarm";
-import { forget, restore, shutdown, sweep } from "./browser";
+import { forget, forgetMachines, restore, shutdown, sweep } from "./browser";
+import { sweepMachines } from "./chromium";
 import { registerCli } from "./cli";
+import { startOwn } from "./own";
 import { unreach } from "./reach";
 import { registerPanel } from "./panel";
 import { settingsPage } from "./settingsPage";
@@ -18,6 +20,7 @@ import { registerTools } from "./tools";
 let sweeping: ReturnType<typeof setInterval> | undefined;
 
 export async function activate() {
+	startOwn();
 	registerTools();
 	registerCli();
 	registerPanel();
@@ -30,6 +33,13 @@ export async function activate() {
 		// Not granted to see the threads: every tab kept stays.
 	}
 	restore(alive);
+	void call("Machines", {})
+		.then(async (all) => {
+			const joined = new Set(all.map((m) => m.id));
+			await sweepMachines(joined);
+			await forgetMachines(joined);
+		})
+		.catch(() => {}); // not granted to see them: what theirs kept stays
 	void sweepRecordings();
 	void sweepImport();
 	on("event", (e) => {

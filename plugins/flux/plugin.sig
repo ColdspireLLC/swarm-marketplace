@@ -1,17 +1,17 @@
 {
-  "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
+  "key": "/XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=",
   "id": "flux",
-  "version": "1.21.7",
+  "version": "1.21.9",
   "files": {
     ".gitignore": "a33b503504ad26631eb871af9741d652c3c880b440d8e3f5a05534378fe5bf1b",
-    ".swarm-bundle.js": "d61cc83bb1ab13fa9027f36213070305815ad2c6b7b92c8ad3fe0da081bc4c72",
+    ".swarm-bundle.js": "3e3c3790560495e3ab277c03532e78ee216eb5276696b12ed43a683ff4a3614c",
     "PLUGIN_OVERVIEW.md": "f62c7b34fef2859463a3ca429b54514b9cb202742cd55f3aef01413f77738bd6",
     "README.md": "2b61c7dbf80aee9550847fd1c9e5ca12180b010cafe28db1123ccf0f507310a3",
     "icon.svg": "9fcb50e2c3b960491e5aa71c06c0e0aabebd589186ef48783331e0aa6589d5ce",
     "main.tsx": "c8e006116bb2bb4c9256d3995b2b4d8cc632ef2f873305947446496e8b2193fa",
     "package-lock.json": "3645b1b07cfe0153f696041c1b505f622107ef171dd6e0f5a06eaeaf54ad66c0",
     "package.json": "cbb2108ef1b74e89e5ed4bdf410514b65bd3cd7ba1d75ae910f01dbb9fe9356f",
-    "plugin.json": "aca61753104d8fd143c02f2b2857aa9fc5814f111471cdebafcd5516267218a0",
+    "plugin.json": "6d5132dfd1b8a6345b831e296f937b96332b2b484c8d67b15ca4fe70cc3dac05",
     "skills/flux/SKILL.md": "c051a5b8bf3859840257750282348d56bf1ce673257fc3e11730fd65cf0fcd7c",
     "src/agent.ts": "2c3c8c6abcfec2d1ee73dd3623010bbcd215d2e578f8c470e11c5c08e7e3e467",
     "src/agentlogos.ts": "c2655e8f5a33a670192a474622d067d52d4b41eb7c8210f0484ac0d9acfbdc4f",
@@ -48,7 +48,7 @@
     "src/prompt.ts": "1d044db7b380170ed88e34cd39e9611abe8a901d637969c4d36527d93ca80cb5",
     "src/requeststatus.ts": "457ca212dc740f906855796e982d111674e3bb2a6402cfc808b35df33bd0c8bd",
     "src/rpc.ts": "c8212f5bbec9cc4c95a4992bf32910dd855c5beee23f3c5f5b10d5072acf7305",
-    "src/service.ts": "f0dec76d00ecbd5697e98ee901761806e11a73f56fc1bdba3a4e9a7973afb536",
+    "src/service.ts": "48e69ec04be96565cf97672fee4b17c70a7134e629a8775f2e7b474d9e59c526",
     "src/settings.tsx": "4ff6c9081622869faf6b891e5869dca37c7be51222dbae53e5a864c2ac8f0e3d",
     "src/skeleton.tsx": "a4dd9294b27ef842fac41ba7715f07738ee707e1e379bcf40122d839f3202bc5",
     "src/spawn.tsx": "374e42e55a7e0974d849b072d06c9b64ca8de6e55cd05c46dcde12bdc304babd",
@@ -57,5 +57,5 @@
     "src/view.tsx": "af349a49c9047b5871a5f3724e3b742da287762e4db3d489f8fc81e0a8cb7413",
     "tsconfig.json": "3cd7289850f5d5756cd915a07a2b58fe568f88ad8880c6c5955ca6b6c516b6af"
   },
-  "sig": "v6bOXfK8qFzpKW0yIJ0RX3a+tDL6VEyGbRUEkRmVD18i1ERNEZgpmRNIfJlruodu8YHFa5TBcniGGXmrDG1sAw=="
+  "sig": "uGosxmZmIv3MDzfRgJAjbxBqyW5YSkXt344eljVfbZao8lCpr62mftrJ5uHxUmM49ZlWV6/n8yFZFG3GxBFwAQ=="
 }
