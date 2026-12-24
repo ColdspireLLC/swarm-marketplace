@@ -90,9 +90,14 @@ function stamp(now: number) {
 async function needsUserOK(a: Automation): Promise<boolean> {
 	if (a.origin !== "agent" || a.setBy !== undefined) return false;
 	if (a.target || a.mode === "script") return true;
-	if (!a.creator) return false;
+	// A plain prompt is held only for the off-machine case. Its creator says
+	// whose machine it's on, so when that can't be looked up — no creator, or
+	// its thread gone — hold it until the user's OK rather than run it where
+	// it may not belong (it would fail open on the server otherwise).
+	if (!a.creator) return true;
 	const agent = await threadInfo(a.creator).catch(() => null);
-	if (!agent?.machine) return false;
+	if (!agent) return true;
+	if (!agent.machine) return false;
 	const proj = (await projects()).find((x) => x.id === a.project);
 	return (proj?.machine ?? "") !== agent.machine;
 }
