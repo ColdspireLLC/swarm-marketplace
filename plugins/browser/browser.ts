@@ -1128,13 +1128,27 @@ async function wakeNative(t: Tab, tv: ThreadView): Promise<boolean> {
 		}
 	}
 	let page: OpenWebview;
+	const opts = { url, session: profileOf(tv).id, reach: true, preload: `${CONSOLE_PRELOAD};\n${CHOOSER_PRELOAD}` };
 	try {
-		page = await webview.open({ url, session: profileOf(tv).id, reach: true, preload: `${CONSOLE_PRELOAD};\n${CHOOSER_PRELOAD}` });
+		page = await webview.open(opts);
 	} catch (e) {
 		const m = message(e);
-		if (/permission/.test(m)) refused = true;
-		if (/permission|no window/.test(m)) return false;
-		throw e;
+		// A worker thread may not reach the server's localhost through the
+		// window there (it runs on the server); open the page without that
+		// reach so it still browses, unless the page itself is that localhost
+		// (which stays refused) (SWARM-540).
+		if (/reaches its own machine alone/.test(m)) {
+			try {
+				page = await webview.open({ ...opts, reach: false });
+			} catch (e2) {
+				t.failed = message(e2);
+				return true;
+			}
+		} else {
+			if (/permission/.test(m)) refused = true;
+			if (/permission|no window/.test(m)) return false;
+			throw e;
+		}
 	}
 	if (t.native || t.target) {
 		// Woken meanwhile, another way.
