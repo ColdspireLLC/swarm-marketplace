@@ -22,7 +22,7 @@ const USER = { user: true } as const;
 const view = ui.store({ search: "", folded: {} as { [group: string]: boolean }, open: {} as { [run: number]: boolean }, deleting: "" }, { window: true });
 
 const GROUPS: { name: string; states: State[] }[] = [
-	{ name: "Needs a look", states: ["failing"] },
+	{ name: "Needs a look", states: ["needs-look", "failing"] },
 	{ name: "Active", states: ["running", "on"] },
 	{ name: "Paused", states: ["paused"] },
 	{ name: "Done", states: ["done"] },
