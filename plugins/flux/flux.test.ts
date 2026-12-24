@@ -104,8 +104,8 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 	let conflict = !!opts.conflictOnce;
 	const uploads: { id: string; video: boolean; entity: string; name: string }[] = [];
 	const docs = new Set<string>();
-	// down: Flux's proxy answering 503, as when Flux is away.
-	const away = { down: false };
+	// down: Flux's proxy answering 503, as when Flux is away; path, for that path alone.
+	const away = { down: false, path: "" };
 	// hold: the first pull waits for release(), as a first sync of a big workspace does.
 	const held = { release: () => {} };
 	const pulled = opts.hold ? new Promise<void>((done) => { held.release = done; }) : Promise.resolve();
@@ -113,7 +113,7 @@ async function flux(t: T, opts: { conflictOnce?: boolean; subIssue?: boolean; de
 	// changed elsewhere; then it ends, as a stream that drops does.
 	const stream = { tell: () => {} };
 	const srv = await t.server((req: Request) => {
-		if (away.down) return { status: 503, json: { message: "Service Unavailable" } };
+		if (away.down && req.path.startsWith(away.path)) return { status: 503, json: { message: "Service Unavailable" } };
 		if (req.headers["authorization"] !== "Bearer tok") return { status: 401, json: { message: "no" } };
 		const path = req.path;
 		if (path === "/user") return { json: ME };
@@ -1068,8 +1068,9 @@ test("changes made offline wait, and go when Flux is back", async (t) => {
 	await w.dark(false);
 	await w.key("Escape");
 	put("i1", null);
-	away.down = false;
+	// Clicked while it's away still: back, it's tried again by itself.
 	await w.click("Retry now");
+	away.down = false;
 	await t.until(() => items.get("i2")!.body!.priority === "urgent", { what: "the change sent" });
 	await w.see("A change made offline wasn't sent");
 	await w.screenshot("flux-dropped");
@@ -1077,6 +1078,44 @@ test("changes made offline wait, and go when Flux is back", async (t) => {
 	await w.gone("A change made offline wasn't sent");
 	// The count goes as the plugin hears its queue is empty, a render after the change was sent: waited for, not looked at once.
 	await w.gone("waiting to send");
+});
+
+// What failed first says what there is to do again: each left it offline
+// for good once, its event stream up or none (SWARM-563).
+test("ready again after any one failure, with an event stream or none", async (t) => {
+	for (const events of [false, true]) {
+		const { srv, items, away } = await flux(t, { unset: true, stream: events, workspace: events ? "Streams" : "Polls" });
+		const status = async () => (await t.run("status")).stdout;
+		const ready = () => t.until(async () => (await status()).includes("Flux: ready"), { what: "Flux ready again" });
+		const offline = () => t.until(async () => (await status()).includes("Flux: offline"), { what: "Flux offline" });
+		// Its first sync: the members didn't come, then the items.
+		away.down = true;
+		away.path = "/workspace/members";
+		await t.set("url", srv.url);
+		await t.set("token", "tok");
+		await offline();
+		away.path = "/sync/pull/";
+		await t.until(() => srv.requests.some((r) => r.path.startsWith("/sync/pull/")), { what: "a pull refused" });
+		expect(await status()).toContain("Flux: offline");
+		away.down = false;
+		await ready();
+		expect(await status()).toContain("Issues synced: 2");
+		expect((await t.run("members")).stdout).toContain("@bob");
+		// A change it couldn't send, once it follows Flux: sent as it's back.
+		await t.until(() => srv.requests.some((r) => r.path === "/sync/events"), { what: "the stream asked for" });
+		away.path = "/sync/push";
+		away.down = true;
+		await t.run("update", "ABC-2", "--priority", "urgent");
+		await offline();
+		expect(items.get("i2")!.body!.priority).toBe("none");
+		away.down = false;
+		await t.until(() => items.get("i2")!.body!.priority === "urgent", { what: "the change sent" });
+		// Off the list once Flux's answer to it is in.
+		await t.until(async () => {
+			const said = await status();
+			return said.includes("Flux: ready") && !said.includes("Waiting to send");
+		}, { what: "ready, with nothing waiting" });
+	}
 });
 
 test("status, list and show, as bb flux has them", async (t) => {
@@ -1927,8 +1966,9 @@ test("a project made offline waits, and goes when Flux is back", async (t) => {
 	await w.see("Project “Offline”");
 	await w.key("Escape");
 	expect([...items.values()].some((it) => it.body?.name === "Offline")).toBe(false);
-	away.down = false;
+	// Clicked while it's away still: back, it's tried again by itself.
 	await w.click("Retry now");
+	away.down = false;
 	await t.until(() => [...items.values()].some((it) => it.body?.type === "project" && it.body.name === "Offline" && it.body.key === "OFFLI"), { what: "the project sent" });
 	await w.gone("waiting to send");
 });

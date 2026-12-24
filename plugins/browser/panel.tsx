@@ -4,7 +4,7 @@
 // a page nobody watches, and a page of Settings for what the browser
 // keeps on this computer.
 import { settings, ui, type Child, type IconName, type Style } from "swarm";
-import { films, finds, openFind, inWindow, sizeOf, wake, activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
+import { films, finds, openFind, inWindowOf, sizeOf, wake, activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
 import { ChromiumError, download, isDownloading } from "./chromium";
 import { address } from "./address";
 import { lookForServers } from "./ops";
@@ -325,11 +325,11 @@ const LIVE = (ui.format ?? 0) >= 27;
 function body(tv: ThreadView, t: Tab | null): Child {
 	if (!LIVE) return notice("globe", "Update Swarm to see pages here", "This Swarm can't yet fit a plugin's picture to its panel. The agents' browser tools work meanwhile, and their screenshots show in the thread.");
 	// No Chromium matters only where pages can't be in the window.
-	if (state.missing && !t?.native && !inWindow()) {
+	if (state.missing && !t?.native && !inWindowOf(tv)) {
 		return notice(
 			"globe",
 			"Browser needs a Chromium",
-			downloadError.value || "Pages run in a headless Chromium on this computer, and it has none. Download one, or install Chrome, Chromium or Edge; Settings takes the path of another.",
+			downloadError.value || `${tv.machine ? "This thread works on another computer, and this window can't hold its pages to it: they run in a Chromium on Swarm's computer, which has none." : "Pages run in a headless Chromium on this computer, and it has none."} Download one, or install Chrome, Chromium or Edge; Settings takes the path of another.`,
 			<ui.box style={{ marginTop: 8 }}>
 				<ui.button label={isDownloading() ? "Downloading Chromium…" : "Download Chromium (about 120 MB)"} icon="download" kind="primary" disabled={isDownloading()} onClick={() => void getChromium()} />
 			</ui.box>,
@@ -358,7 +358,7 @@ function body(tv: ThreadView, t: Tab | null): Child {
 	}
 	const style = { flex: 1, minHeight: 0, width: "100%", alignSelf: "stretch", borderRadius: 0 } as const;
 	// A page asleep wakes as a window shows it: in that window, where it can.
-	if (!t.target && !t.waking && inWindow()) queueMicrotask(() => void wake(t).catch((e) => fail(tv, e)));
+	if (!t.target && !t.waking && inWindowOf(tv)) queueMicrotask(() => void wake(t).catch((e) => fail(tv, e)));
 	if (t.native) return livePage(tv, t, "The page", style);
 	const fb = picture(tv);
 	if (!fb) return notice("globe", "Four pages are on screen", "Browser draws four pages at once: close the Browser panel of another thread's window to see this one.");

@@ -92,4 +92,6 @@ acts for the user, unless they asked.
 
 Where the thread works on another computer, `localhost` in the browser
 is that computer's; a port that's taken here is reached at another,
-which `browser_open` and `browser_status` say.
+which `browser_open` and `browser_status` say. The internet is there
+too, but nothing else of Swarm's computer or its network, and no file:
+the page says so where you ask for one.

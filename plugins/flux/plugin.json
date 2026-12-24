@@ -2,7 +2,7 @@
   "$schema": "./plugin.schema.json",
   "id": "flux",
   "name": "Flux",
-  "version": "1.21.7",
+  "version": "1.21.9",
   "engines": {
     "swarm": ">=0.12.0"
   },

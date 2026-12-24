@@ -229,9 +229,19 @@ export async function importFrom(src: From, replace = false, profile?: string): 
 	try {
 		cdp = await devtools(profile);
 	} catch (e) {
-		if (window) return { ...window, locked, appBound };
+		if (window) {
+			await intoMachines(cookies, replace, profile ?? chosenProfile().id);
+			return { ...window, locked, appBound };
+		}
 		throw e;
 	}
+	const { imported, refused } = await intoChromium(cdp, cookies, replace);
+	await intoMachines(cookies, replace, profile ?? chosenProfile().id);
+	return window ? { ...window, locked, appBound } : { imported, refused, locked, appBound };
+}
+
+/** Sets cookies in a Chromium's profile. */
+async function intoChromium(cdp: Awaited<ReturnType<typeof devtools>>, cookies: Cookie[], replace: boolean): Promise<{ imported: number; refused: number }> {
 	// In place of the ones Browser had, where asked: only once there are others to have.
 	if (replace) await cdp.send("Storage.clearCookies", {});
 	let imported = 0;
@@ -253,7 +263,25 @@ export async function importFrom(src: From, replace = false, profile?: string): 
 			}
 		}
 	}
-	return window ? { ...window, locked, appBound } : { imported, refused, locked, appBound };
+	return { imported, refused };
+}
+
+/**
+ * The same cookies for the pages of the threads on other machines, which
+ * keep their data apart: in the window's session of each machine's where a
+ * window holds such pages, else in the Chromium those are in.
+ */
+async function intoMachines(cookies: Cookie[], replace: boolean, profile: string) {
+	const by = new Map<string, string>();
+	for (const t of await call("Threads", {}).catch(() => [])) if (t.machine && !by.has(t.machine)) by.set(t.machine, t.id);
+	for (const [machine, thread] of by) {
+		try {
+			if (inWindow() && (await webview.availableFor(thread))) await intoWindow(cookies, replace, profile, thread);
+			else await intoChromium(await devtools(profile, thread), cookies, replace);
+		} catch (e) {
+			console.warn(`the cookies for the pages of machine ${machine}'s threads: ${message(e)}`);
+		}
+	}
 }
 
 /** Why a profile gave no cookies to import, in words. */
@@ -279,8 +307,8 @@ export function importSaid(r: { imported: number; refused: number; locked: numbe
 }
 
 /** Sets cookies in a profile's session of the window's pages: a page of it opened a moment to do it. */
-async function intoWindow(cookies: Cookie[], replace: boolean, profile: string): Promise<{ imported: number; refused: number }> {
-	const page = await webview.open({ session: profile });
+async function intoWindow(cookies: Cookie[], replace: boolean, profile: string, thread?: string): Promise<{ imported: number; refused: number }> {
+	const page = await webview.open({ session: profile, thread });
 	try {
 		let imported = 0;
 		let refused = 0;
