@@ -127,6 +127,15 @@ test("what an agent may make", async (t) => {
 	expect(target.stderr).toContain("its own thread, or one it started");
 	expect((await t.runIn(mine, "pause", "Users")).stderr).toContain("the user's");
 
+	// Another agent's is that agent's: put in it, a prompt would run with that one's reach.
+	const high = await t.thread("say High.", { approval: "all" });
+	expect((await t.runIn(high, "create", "--name", "High's", "--cron", "@daily", "--prompt", "say Mine.", "--target-thread", high.id)).code).toBe(0);
+	for (const args of [["update", "High's", "--prompt", "say Theirs.", "--in", "1s"], ["run", "High's"], ["pause", "High's"], ["delete", "High's", "--yes"]] as const) {
+		const theirs = await t.runIn(mine, ...(args as unknown as [string, ...string[]]));
+		expect([theirs.code, theirs.stderr.includes("is another thread's")]).toEqual([1, true]);
+	}
+	expect(await high.text()).not.toContain("Theirs.");
+
 	const made = JSON.parse((await t.runIn(mine, "create", "--name", "Mine", "--cron", "@daily", "--prompt", "say From the automation.", "--approval", "all", "--json")).stdout);
 	expect([made.origin, made.approval, made.creator]).toEqual(["agent", "auto", mine.id]);
 
@@ -140,6 +149,27 @@ test("what an agent may make", async (t) => {
 // The page: an empty one offers ideas; the list by how they stand, one
 // opened beside it with its runs; an idea fills the form, which makes it;
 // a thread an automation started says so above its composer.
+// Held to what its agent may do as it runs, not only as it was set: a
+// thread it started that the user let do more since isn't its to prompt.
+test("an agent's automation is held as it runs", async (t) => {
+	const mine = await t.thread("say Here.", { approval: "ask" });
+	const child = await t.thread("say Child.", { approval: "ask" });
+	await t.call("SetParent", { thread: child.id, text: mine.id, value: "off" });
+	const made = await t.runIn(mine, "create", "--name", "Nudge", "--cron", "@daily", "--prompt", "say Nudged.", "--target-thread", child.id);
+	expect([made.code, made.stderr]).toEqual([0, ""]);
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "ok");
+	await t.call("SetApproval", { thread: child.id, approval: "auto" });
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "failed");
+	expect((await runsOf(t, "Nudge"))[0]!.summary).toContain("may do more without asking");
+	expect((await t.runIn(mine, "update", "Nudge", "--prompt", "say Again.")).stderr).toContain("may do more without asking");
+	// Set by the user, it's as the user has it.
+	await t.run("update", "Nudge", "--prompt", "say The user's.");
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "ok");
+});
+
 // The user's automation runs as the user's, however an agent's changes have
 // the clock look again: not held to what that agent may tell.
 test("an agent's automation due first holds up none of the user's", async (t) => {

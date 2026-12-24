@@ -4,7 +4,7 @@
 // the script here and ends with it, handing what it printed to an agent
 // where the automation has a prompt. One run of an automation at a time.
 import { call, process, threads, type Project, type ThreadInfo } from "swarm";
-import { afterRun, afterStart, dueNow, silent, soonest } from "./plan";
+import { afterRun, afterStart, cantTell, capApproval, dueNow, silent, soonest } from "./plan";
 import { activeRun, addRun, automations, runOnThread, save, updateRun, type Automation, type Run, type RunStatus, type Trigger } from "./store";
 
 /** The most a script may run: process.run's own limit. */
@@ -77,6 +77,33 @@ function stamp(now: number) {
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/**
+ * An automation as it may run now: an agent's does no more than the agent that last set it may do as it runs, not only
+ * as it was set. Nobody asks as it comes due, and Swarm takes what a schedule does for the plugin's own. Throws why not.
+ */
+async function held(a: Automation): Promise<Automation> {
+	const by = a.setBy ?? (a.origin === "user" ? "user" : (a.creator ?? ""));
+	if (by === "user") return a;
+	const agent = await threadInfo(by).catch(() => null);
+	if (!agent) {
+		// Its thread was deleted: what it was held to as it was set still is. The threads it started have no parent now.
+		if (a.target || a.mode === "script") throw new Error("The thread that set it is gone: set it again.");
+		return a;
+	}
+	if (a.mode === "script" && agent.approval !== "all") throw new Error("The thread that set it no longer runs at Full access, which its script takes.");
+	// A worker's thread reaches its own machine alone: a script runs on the server, which it can't, and its project is on its own machine.
+	if (agent.machine) {
+		if (a.mode === "script") throw new Error("The thread that set it is on another computer: a script runs on this one, which it can't reach.");
+		const proj = (await projects()).find((x) => x.id === a.project);
+		if ((proj?.machine ?? "") !== agent.machine) throw new Error("The thread that set it is on another computer than this automation's project: a thread on a worker reaches its own machine alone.");
+	}
+	if (a.target) {
+		const no = cantTell(agent, await threadInfo(a.target).catch(() => null));
+		if (no) throw new Error(no);
+	}
+	return { ...a, approval: a.mode === "agent" || a.prompt ? capApproval(a.approval, agent, a.provider || agent.provider) : a.approval };
+}
+
 /** Hands prompt to an agent: the target thread, else a thread of its own. The run goes on until that turn ends. */
 async function wake(a: Automation, run: Run, prompt: string): Promise<Run> {
 	if (a.target) {
@@ -140,8 +167,10 @@ export async function start(a: Automation, trigger: Trigger): Promise<Run> {
 	}
 	let run = await addRun({ automation: a.id, trigger, status: "running", started: now });
 	try {
-		if (a.mode === "script") await runScript(a, run);
-		else run = await wake(a, run, a.prompt ?? "");
+		// A target that's gone wake says, and pauses it.
+		const now = a.target && !(await threadThere(a.target)) ? a : await held(a);
+		if (a.mode === "script") await runScript(now, run);
+		else run = await wake(now, run, a.prompt ?? "");
 	} catch (e) {
 		await finish(run, "failed", e instanceof Error ? e.message : String(e));
 	}
