@@ -201,7 +201,18 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 		a.retryAt = null;
 		if (a.at !== undefined && spec.enabled === undefined) a.enabled = true;
 	}
-	a.setBy = who.user ? "user" : who.thread;
+	if (who.user) {
+		// The user's Save is the one OK that releases a held automation (SWARM-540).
+		a.setBy = "user";
+		a.needsOK = false;
+	} else if (was?.needsOK) {
+		// An agent's edit of a held automation isn't that OK: it stays held,
+		// and keeps reading as from before setBy was recorded.
+		a.setBy = was.setBy;
+		a.needsOK = true;
+	} else {
+		a.setBy = who.thread;
+	}
 	a.updated = now;
 	await save(a);
 	return a;
