@@ -1,7 +1,7 @@
 {
-  "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
+  "key": "/XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=",
   "id": "coolify",
-  "version": "1.6.8",
+  "version": "1.6.9",
   "files": {
     ".swarm-bundle.js": "e856bbe7b1af78055a8ba97e6ad61b9e7233f0b55fa9a59e167dc824e351d07f",
     "AGENTS.md": "88c6b138b4ac5b17f40e6490f03b4fbd5e15a0a0088dc82f3eb2445069c148f3",
@@ -15,12 +15,12 @@
     "env.tsx": "7a5e2d40301f521e3d259503770f710dfa64bbd67d1b1922de915bc40b255f3a",
     "main.tsx": "0342406a4e02a037134e340cfd0530bb1452c3e93f4917598df91d83bbe87d61",
     "page.tsx": "3ae96f6380378f4fb2900ede9e0afeec2eff236f6529c8d895fe31d66df4ee9e",
-    "plugin.json": "7210da83bc09a430b10453d0a746f91614a8581e8ab1b0aacd61a0a3051f214e",
+    "plugin.json": "0732d6a37be3cf2f887f434dd6d00dc6d329a646ecc671582eb2119c05446d9d",
     "settings.tsx": "459139d921b6561b3f2f73997ebcf41fbf90cc4a04e53c633fc57cf6b0ffc3a8",
     "skills/coolify/SKILL.md": "89f35c24610a09327704b1e746cb1d8060ab7aa2987234d07e2937c882420453",
     "store.ts": "8cf1db6a37a1d139cd8484a8b914750686e5faf58150380827de762b46fb92f8",
     "tsconfig.json": "3cd7289850f5d5756cd915a07a2b58fe568f88ad8880c6c5955ca6b6c516b6af",
     "view.tsx": "267d883030a53b8c5f8fd69b222fdb3f00d37788498c3152cfac7f20b50f7deb"
   },
-  "sig": "cPMh/kWTw+A41e+Ujq/+JmFgfsabhU+8clgXB+mP7IolP/5eH/lYJt1/Rsn+TGrRXanD2qrGb7+fta8KS20pBQ=="
+  "sig": "ps8np20CGTbAhpFvrKf4xWJiD6Lg8ljwnVqc0DohxxxWGVoT1a8dRc1zb5zlFctxiDb4h9HqW5dIYASI21JqDg=="
 }
