@@ -9,6 +9,8 @@ import { cftPlatformOf } from "./platform";
 
 /** Where the plugin keeps its files: the downloaded Chromium, and its profile. */
 export const BASE = "~/.cache/swarm-browser";
+/** Where in it the profiles of the threads on other machines are, by machine. */
+export const WORKERS = "workers";
 
 /** What the user is told when something of Chromium's fails. */
 export class ChromiumError extends Error {
@@ -101,9 +103,22 @@ const FLAGS = [
 	"--window-size=1280,800",
 ];
 
+/**
+ * What has a Chromium make every connection through the proxy at port:
+ * this computer's own addresses too, which it otherwise reaches past its
+ * proxy, and WebRTC's, by the name Chrome has for that and the one its
+ * headless shell does.
+ */
+const held = (port: number) => [
+	`--proxy-server=http://127.0.0.1:${port}`,
+	"--proxy-bypass-list=<-loopback>",
+	"--webrtc-ip-handling-policy=disable_non_proxied_udp",
+	"--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+];
+
 /** Starts one Chromium, and connects to it: null where the program isn't there at all. */
-async function start(c: Candidate, dir: string, profile: string): Promise<Running | null> {
-	const args = [...FLAGS, `--user-data-dir=${dir}${sep()}${profile.replaceAll("/", sep())}`];
+async function start(c: Candidate, dir: string, profile: string, guard: number): Promise<Running | null> {
+	const args = [...FLAGS, ...(guard ? held(guard) : []), `--user-data-dir=${dir}${sep()}${profile.replaceAll("/", sep())}`];
 	if (settings.get("sandbox") === false) args.push("--no-sandbox");
 	args.push("about:blank");
 	let stderr = "";
@@ -159,12 +174,12 @@ function hint(stderr: string): string {
 	return last ? ` It said: ${last.slice(0, 300)}` : "";
 }
 
-/** Starts the first Chromium that's there, on a profile's folder of BASE. */
-export async function launch(profile: string): Promise<Running> {
+/** Starts the first Chromium that's there, on a profile's folder of BASE, held to the proxy at guard's port where there is one. */
+export async function launch(profile: string, guard = 0): Promise<Running> {
 	const dir = await baseDir();
 	const named = String(settings.get("chromePath") ?? "").trim();
 	for (const c of await candidates()) {
-		const r = await start(c, dir, profile);
+		const r = await start(c, dir, profile, guard);
 		if (r) return r;
 	}
 	if (named) throw new ChromiumError(`There's no Chromium at ${named}: set Chromium's path in Settings > Browser, or clear it to use the one Browser finds or downloads.`, true);
@@ -283,17 +298,32 @@ export async function removeDownloaded(): Promise<void> {
 	await fs.remove(`${BASE}/chromium`).catch(() => {});
 }
 
+/** The folders of BASE a profile's data is in: this computer's threads', and those of each other machine's. */
+async function foldersOf(folder: string): Promise<string[]> {
+	const machines = await fs.list(`${BASE}/${WORKERS}`).catch(() => []);
+	return [folder, ...machines.map((m) => `${WORKERS}/${m.name}/${folder}`)];
+}
+
 /** What's kept in BASE: the profiles' and the downloaded Chromium's bytes. */
 export async function kept(): Promise<{ profile: number; chromium: number; version: string }> {
 	const size = async (p: string) => (await fs.size(p).catch(() => null))?.bytes ?? 0;
-	return { profile: (await size(`${BASE}/profile`)) + (await size(`${BASE}/profiles`)), chromium: await size(`${BASE}/chromium`), version: (storage.get("chromium") as Downloaded | undefined)?.version ?? "" };
+	return { profile: (await size(`${BASE}/profile`)) + (await size(`${BASE}/profiles`)) + (await size(`${BASE}/${WORKERS}`)), chromium: await size(`${BASE}/chromium`), version: (storage.get("chromium") as Downloaded | undefined)?.version ?? "" };
 }
 
-/** Removes a profile's folder of BASE: cookies, logins, history, site data. Its browser must be stopped. */
+/** Removes a profile's folders of BASE: cookies, logins, history, site data. Its browsers must be stopped. */
 export async function clearProfile(folder: string): Promise<void> {
 	if (folder !== "profile" && !/^profiles\/p\d+$/.test(folder)) return;
-	await fs.remove(`${BASE}/${folder}`).catch(() => {});
+	for (const f of await foldersOf(folder)) await fs.remove(`${BASE}/${f}`).catch(() => {});
 }
 
-/** How much a profile's folder holds. */
-export const profileSize = async (folder: string) => (await fs.size(`${BASE}/${folder}`).catch(() => null))?.bytes ?? 0;
+/** How much a profile's folders hold. */
+export async function profileSize(folder: string): Promise<number> {
+	let bytes = 0;
+	for (const f of await foldersOf(folder)) bytes += (await fs.size(`${BASE}/${f}`).catch(() => null))?.bytes ?? 0;
+	return bytes;
+}
+
+/** Removes the profiles of the machines no longer joined, but those in alive. */
+export async function sweepMachines(alive: Set<string>): Promise<void> {
+	for (const m of await fs.list(`${BASE}/${WORKERS}`).catch(() => [])) if (!alive.has(m.name)) await fs.remove(`${BASE}/${WORKERS}/${m.name}`).catch(() => {});
+}

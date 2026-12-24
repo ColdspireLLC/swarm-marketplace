@@ -105,7 +105,16 @@ A page lives in one of two engines:
   for there (`process.run`'s `machine`), and each port of localhost a
   page is opened at is forwarded here (`swarm.machines.forward`), at
   the same number where it's free; the port it got instead is kept, to
-  be asked for again after a restart.
+  be asked for again after a restart. Its pages reach that and the
+  internet, nothing else of this computer or its network, whatever a
+  page does by itself: Swarm's guard, a proxy, makes every connection of
+  theirs. The window's web view holds them to it on Windows and Linux
+  (`swarm.webview.open`'s `thread`); elsewhere, a Mac's window among
+  them, they run in a Chromium of that machine's threads, started to go
+  through it (`swarm.machines.proxy`), and with no Chromium here they
+  don't open. What they keep (cookies, logins) is apart from this
+  computer's threads'; an import of sign-ins goes to both. Only the
+  user gives such a page a file, which is this computer's.
 - **Importing sign-ins** (`import.ts`, `cookies.ts`, `windows.ts`):
   browsers are looked for on Swarm's computer and on each machine
   joined to it that's on (`process.run`'s `machine`), so the browser
@@ -150,6 +159,3 @@ PATH="$PATH:$HOME/.cache/ms-playwright/chromium_headless_shell-NNNN/chrome-headl
   another process's, and `browser_evaluate` doesn't reach into it either.
 - A page's request for the camera, microphone or location is refused.
 - Recording takes `ffmpeg`, and importing `sqlite3`, on the computer.
-- A thread on another machine hasn't been tried against a real one: the
-  forward is tested in Swarm (`TestRunOnMachine`), its use here by its
-  parts.
