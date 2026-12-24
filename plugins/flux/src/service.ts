@@ -220,7 +220,10 @@ export class Flux {
 	/** The synced items the queue's changes show over, by id; undefined where the item is new. */
 	private shadow = new Map<string, Item | undefined>();
 	private sending = false;
-	private stopFollow: AbortController | null = null;
+	/** Ends what follow() waits on: the stream, or the time to the next try. */
+	private turn: AbortController | null = null;
+	/** The generation whose account, workspace and members are loaded. */
+	private loadedFor = 0;
 	private pullSoon: number | null = null;
 	private ready: Promise<void> = Promise.resolve();
 	private generation = 0;
@@ -289,8 +292,7 @@ export class Flux {
 		if (next === this.configured && (this.client || this.state === "unconfigured")) return;
 		this.configured = next;
 		this.generation++;
-		this.stopFollow?.abort();
-		this.stopFollow = new AbortController();
+		this.turn?.abort();
 		if (this.pullSoon !== null) clearTimeout(this.pullSoon);
 		this.pullSoon = null;
 		if (!url || !token) {
@@ -362,64 +364,93 @@ export class Flux {
 	stop() {
 		this.generation++;
 		this.configured = "";
-		this.stopFollow?.abort();
-		this.stopFollow = null;
+		this.turn?.abort();
+		this.turn = null;
 		if (this.pullSoon !== null) clearTimeout(this.pullSoon);
 		this.pullSoon = null;
 	}
 
 	private async connect(gen: number): Promise<void> {
-		const client = this.client!;
 		try {
 			await this.loaded;
-			const pinned = this.pinned;
-			// One kept from before workspaces were kept stays on its copy's,
-			// where it still reaches it, not the one its account joined last.
-			const copied = this.replica.scope.startsWith(client.baseUrl + "#") ? this.replica.scope.slice(client.baseUrl.length + 1) : "";
-			client.workspaceId = pinned || copied || null;
-			this.me = await client.me();
-			let ws: Workspace;
-			try {
-				ws = await client.workspace();
-			} catch (e) {
-				if (pinned || !copied || !(e instanceof FluxHttpError) || (e.status !== 403 && e.status !== 404)) throw e;
-				client.workspaceId = null;
-				ws = await client.workspace();
-			}
-			if (!ws.id) throw new Error("Finish setting up your Flux workspace in Flux first.");
+			await this.catchUp(gen);
 			if (gen !== this.generation) return;
-			client.workspaceId = ws.id;
-			this.workspace = ws;
-			if (!pinned) {
-				// Kept, so that it stays on it as the account joins others.
-				const [url = "", token = ""] = this.configured.split("\n");
-				this.configured = `${url}\n${token}\n${ws.id}`;
-				this.onPin(ws.id);
-			}
-			const scope = `${client.baseUrl}#${ws.id}`;
-			if (this.replica.scope !== scope) {
-				this.reset(scope);
-				if (!this.storePrefix) storage.set("links", {});
-			}
-			this.members = (await client.members()).members.map(member);
-			storage.set(this.storeKey("members"), this.members);
-			storage.set(this.storeKey("me"), this.me);
-			await this.pull();
-			if (gen !== this.generation) return;
-			this.state = "ready";
-			this.message = "";
 			void this.flush();
 		} catch (e) {
 			if (gen !== this.generation) return;
 			this.fail(e);
+			this.onChange();
 		}
+		if (this.client && this.state !== "unauthorized") void this.follow(gen);
+	}
+
+	/**
+	 * Loads what isn't yet, pulls what changed, and is ready: how it
+	 * connects, and how it's back after anything failed, wherever that was.
+	 */
+	private async catchUp(gen: number): Promise<void> {
+		if (this.loadedFor !== gen) {
+			await this.load(gen);
+			if (gen !== this.generation) return;
+			this.loadedFor = gen;
+		}
+		await this.pull();
+		if (gen !== this.generation) return;
+		this.state = "ready";
+		this.message = "";
 		this.onChange();
-		if (gen === this.generation && this.client && this.state !== "unauthorized") void this.follow(gen);
+	}
+
+	/** Loads the account, the workspace and its members. */
+	private async load(gen: number): Promise<void> {
+		const client = this.client!;
+		const pinned = this.pinned;
+		// One kept from before workspaces were kept stays on its copy's,
+		// where it still reaches it, not the one its account joined last.
+		const copied = this.replica.scope.startsWith(client.baseUrl + "#") ? this.replica.scope.slice(client.baseUrl.length + 1) : "";
+		client.workspaceId = pinned || copied || null;
+		this.me = await client.me();
+		let ws: Workspace;
+		try {
+			ws = await client.workspace();
+		} catch (e) {
+			if (pinned || !copied || !(e instanceof FluxHttpError) || (e.status !== 403 && e.status !== 404)) throw e;
+			client.workspaceId = null;
+			ws = await client.workspace();
+		}
+		if (!ws.id) throw new Error("Finish setting up your Flux workspace in Flux first.");
+		if (gen !== this.generation) return;
+		client.workspaceId = ws.id;
+		this.workspace = ws;
+		if (!pinned) {
+			// Kept, so that it stays on it as the account joins others.
+			const [url = "", token = ""] = this.configured.split("\n");
+			this.configured = `${url}\n${token}\n${ws.id}`;
+			this.onPin(ws.id);
+		}
+		const scope = `${client.baseUrl}#${ws.id}`;
+		if (this.replica.scope !== scope) {
+			this.reset(scope);
+			if (!this.storePrefix) storage.set("links", {});
+		}
+		this.members = (await client.members()).members.map(member);
+		storage.set(this.storeKey("members"), this.members);
+		storage.set(this.storeKey("me"), this.me);
+	}
+
+	/** Flux went out of reach: it's offline, and follow() tries it again soon, whatever it was waiting on. */
+	private lost(e: unknown) {
+		if (this.state !== "ready") return;
+		this.state = "offline";
+		this.message = describe(e);
+		this.onChange();
+		this.turn?.abort();
 	}
 
 	private fail(e: unknown) {
-		// In the plugin's log too, with the URL, as the page says it in a line.
-		console.warn(`Flux at ${this.baseUrl || this.url || "(no URL)"}: ${describe(e)}`);
+		// In the plugin's log too, with the URL, as the page says it in a
+		// line: once, not each time it's tried again.
+		if (this.message !== describe(e)) console.warn(`Flux at ${this.baseUrl || this.url || "(no URL)"}: ${describe(e)}`);
 		if (isUnauthorized(e)) {
 			this.state = "unauthorized";
 			this.message = (e as Error).message;
@@ -432,74 +463,64 @@ export class Flux {
 		}
 	}
 
-	/** Follows Flux's event stream, pulling when something changed. A server without one is polled. */
+	/**
+	 * Keeps it current while it's connected: catches up whenever it isn't
+	 * ready, waiting longer after each try, then follows Flux's event
+	 * stream, pulling when something changed. A server without one is polled.
+	 */
 	private async follow(gen: number): Promise<void> {
-		const signal = this.stopFollow?.signal;
 		let delay = 1000;
-		while (gen === this.generation && !signal?.aborted) {
-			const client = this.client;
-			if (!client || !signal) return;
-			try {
-				const body = await client.events(signal);
-				if (gen !== this.generation || signal.aborted) return;
-				if (!body) {
-					await wait(FALLBACK_MS, signal);
-					if (gen !== this.generation || signal.aborted) return;
-					try {
-						await this.pull();
-					} catch (e) {
-						if (isUnauthorized(e)) {
-							this.fail(e);
-							this.onChange();
-							return;
-						}
-					}
+		while (gen === this.generation && this.client) {
+			const { signal } = (this.turn = new AbortController());
+			if (this.state !== "ready") {
+				await wait(delay, signal);
+				if (gen !== this.generation) return;
+				delay = Math.min(delay * 2, FALLBACK_MS);
+				try {
+					await this.catchUp(gen);
+				} catch (e) {
+					if (gen !== this.generation) return;
+					this.fail(e);
+					this.onChange();
+					if (isUnauthorized(e)) return;
 					continue;
 				}
+				await this.flush();
+				// Out of reach again as it sent what waited: the next try waits longer.
+				if (gen !== this.generation || this.state !== "ready") continue;
 				delay = 1000;
-				await this.consumeEvents(body, gen, signal);
-				// The server closed the stream. Catch up, then wait before
-				// opening it again: a stream that ends at once must not
-				// reconnect in a loop.
-				delay = FALLBACK_MS;
-			} catch (e) {
-				if (gen !== this.generation || signal.aborted) return;
-				if (isUnauthorized(e)) {
-					this.fail(e);
-					this.onChange();
-					return;
-				}
-				if (this.state === "ready") {
-					this.state = "offline";
-					this.message = describe(e);
-					this.onChange();
-				}
-			}
-			await wait(delay, signal);
-			delay = Math.min(delay * 2, FALLBACK_MS);
-			if (gen !== this.generation || signal.aborted) return;
-			if (!this.workspace || !this.me) {
-				// Flux was out of reach from the start: the account, the
-				// workspace and its members are still to load, then the
-				// stream is followed afresh.
-				await this.connect(gen);
-				return;
 			}
 			try {
-				await this.pull();
-				if (gen === this.generation && this.state !== "unauthorized") {
-					this.state = "ready";
-					this.message = "";
-					this.onChange();
-					void this.flush();
-				}
+				const body = await this.client.events(signal);
+				if (gen !== this.generation) return;
+				if (body) await this.consumeEvents(body, gen, signal);
+				// No stream, or the server closed it. Wait before asking
+				// again: a stream that ends at once must not reconnect in a loop.
+				await wait(FALLBACK_MS, signal);
+				if (gen !== this.generation) return;
+				if (this.state === "ready") await this.pull();
 			} catch (e) {
+				if (gen !== this.generation) return;
 				if (isUnauthorized(e)) {
 					this.fail(e);
 					this.onChange();
 					return;
 				}
+				this.lost(e);
 			}
+		}
+	}
+
+	/** Pulls while it's followed: one that fails is tried again as any failure is, not at the next change. */
+	private async pullNow(gen: number): Promise<void> {
+		try {
+			await this.pull();
+		} catch (e) {
+			if (gen !== this.generation) return;
+			if (isUnauthorized(e)) {
+				this.fail(e);
+				this.onChange();
+			} else this.lost(e);
 		}
 	}
 
@@ -507,9 +528,7 @@ export class Flux {
 		const reader = body.getReader();
 		const dec = new TextDecoder();
 		let buf = "";
-		const safety = setInterval(() => {
-			void this.pull().catch(() => {});
-		}, SAFETY_MS);
+		const safety = setInterval(() => void this.pullNow(gen), SAFETY_MS);
 		try {
 			for (;;) {
 				const { value, done } = await reader.read();
@@ -556,12 +575,7 @@ export class Flux {
 		this.pullSoon = setTimeout(() => {
 			this.pullSoon = null;
 			if (gen !== this.generation) return;
-			void this.pull().catch((e) => {
-				if (isUnauthorized(e)) {
-					this.fail(e);
-					this.onChange();
-				}
-			});
+			void this.pullNow(gen);
 		}, PULL_DEBOUNCE_MS);
 	}
 
@@ -677,8 +691,7 @@ export class Flux {
 				return;
 			} catch (e) {
 				if (!isUnreachable(e)) throw e;
-				this.state = "offline";
-				this.message = describe(e);
+				this.lost(e);
 			}
 		} else if (this.state === "unconfigured" || this.state === "unauthorized" || this.replica.version < 0) {
 			throw new FluxNotReadyError(this.message || "Flux isn't connected.");
@@ -797,6 +810,7 @@ export class Flux {
 					if (isUnreachable(e) || isUnauthorized(e)) {
 						this.replayQueue();
 						this.onChange();
+						if (isUnreachable(e)) this.lost(e);
 						return;
 					}
 					this.drop(q, e);
