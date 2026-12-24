@@ -6,7 +6,7 @@
 // user starts it (Settings, or swarm browser import from their
 // terminal): never an agent.
 import { call, fs, process } from "swarm";
-import { chosenProfile, devtools, inWindow, message, webview } from "./browser";
+import { chosenProfile, devtools, guards, inWindow, message, webview } from "./browser";
 import { BASE } from "./chromium";
 import { CHROMIUM_QUERY, CHROMIUM_VERSION, chromiumCookies, COLUMN, deriveKey, FIREFOX_QUERY, firefoxCookies, gcmKey, type Cookie, type Keys } from "./cookies";
 import { gunzip, unbase64, WINDOWS_BROWSERS, windowsAnswer, windowsScript, type WindowsAnswer } from "./windows";
@@ -272,6 +272,7 @@ async function intoChromium(cdp: Awaited<ReturnType<typeof devtools>>, cookies: 
  * window holds such pages, else in the Chromium those are in.
  */
 async function intoMachines(cookies: Cookie[], replace: boolean, profile: string) {
+	if (!guards) return; // they have the profile's own
 	const by = new Map<string, string>();
 	for (const t of await call("Threads", {}).catch(() => [])) if (t.machine && !by.has(t.machine)) by.set(t.machine, t.id);
 	for (const [machine, thread] of by) {

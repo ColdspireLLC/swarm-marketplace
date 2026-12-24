@@ -115,6 +115,9 @@ A page lives in one of two engines:
   don't open. What they keep (cookies, logins) is apart from this
   computer's threads'; an import of sign-ins goes to both. Only the
   user gives such a page a file, which is this computer's.
+  A Swarm without the guard (`guards`, by whether it has those two) opens
+  such a page in its window as it ever did, and Browser runs none in
+  Chromium.
 - **Importing sign-ins** (`import.ts`, `cookies.ts`, `windows.ts`):
   browsers are looked for on Swarm's computer and on each machine
   joined to it that's on (`process.run`'s `machine`), so the browser
