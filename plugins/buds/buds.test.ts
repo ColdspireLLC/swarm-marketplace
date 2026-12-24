@@ -453,26 +453,110 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.dark(false);
 	await w.click("Ship");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
-	// What the user writes to it while it asks answers it too; what another thread tells it doesn't.
-	// Of two waiting, the one docked, the older, is the one it answers.
+	// What the user writes to it while it asks answers all it asks, in one reply; what another thread tells it doesn't.
 	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it", "--option", "Not yet");
-	await w.see("Tag it as 0.11.1?");
+	await w.see("Or type your own answer below");
 	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Skip");
 	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
 	await idle(t, b.thread);
-	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
+	const two = (await bud(t, "Pip")).questions;
+	expect(two.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
 	await w.see("Tag it as 0.11.1?");
-	await w.see("Or type your own answer below");
+	await w.see("Or type below: one reply answers both questions");
+	await w.screenshot("buds-thread-two", { delay: 300 });
 	await w.click("Message");
-	await w.type("Yes, 0.11.1.");
+	await w.type("say Yes, 0.11.1.");
 	await w.key("Enter");
-	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "the typed reply answered one" });
-	expect((await bud(t, "Pip")).questions.map((q) => q.question)).toEqual(["Write its notes?"]);
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the typed reply answered both" });
+	await idle(t, b.thread);
+	const told = (await t.call("ThreadInfo", { thread: b.thread })).lastReply ?? "";
+	expect([told.includes("2 questions of yours open"), ...two.map((q) => told.includes(`"${q.question}" (${q.id})`))]).toEqual([true, true, true]);
+	// Its agent says which it didn't answer: that one waits again, to answer on its card.
+	const other2 = await t.runIn(other, "reopen", two[0]!.id);
+	expect([other2.code, other2.stderr.includes("Only a Bud")]).toEqual([1, true]);
+	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stdout).toBe("Open again: Write its notes?\n");
 	await w.see("Write its notes?");
 	await w.click("Write them");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the other answered" });
+	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stderr).toContain("The user answered that one itself");
 	await w.resize(390, 844);
 	await w.screenshot("buds-thread-phone", { delay: 600 });
+});
+
+// The agent is told what an answer answers with that answer's message,
+// once, whatever comes before it; and one it read with swarm buds
+// meanwhile doesn't come again as new (SWARM-544, SWARM-542).
+test("an answer goes with its own message, once", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--owns", "The merge requests.", "--approval", "ask");
+	const { thread } = await bud(t, "Pip");
+	const ask = async (question: string) => JSON.parse((await t.runIn(thread, "ask", "--question", question, "--json")).stdout).id as string;
+	const items = async () => (await t.call("Thread", { thread })).thread!.items;
+	const sent = async (text: string) => (await items()).filter((i) => i?.kind === "user" && i.text === text);
+	/** What its agent said to each message with text: the message as it got it. */
+	const got = async (text: string) => (await items()).filter((i) => i?.kind === "assistant" && i.text?.startsWith(text)).map((i) => i!.text!);
+	/** A turn that waits for the user to allow an edit, so what's sent meanwhile waits for it to end; and its end. */
+	const busy = async (start = true) => {
+		if (start) await t.call("Tell", { thread, text: "Look at the project." });
+		await t.until(async () => (await t.call("ThreadInfo", { thread })).waiting === "permission", { what: "its turn waits" });
+		return async () => {
+			const p = (await items()).findLast((i) => i?.permission)!;
+			await t.call("Answer", { thread, item: p.id, option: p.permission!.request!.Options!.find((o) => o!.Kind === "reject_once") });
+			await idle(t, thread);
+		};
+	};
+
+	// Answered as it works, with another message sent first and one after: only the answer's own says so.
+	let end = await busy(false); // its first turn, on what it owns
+	const merge = await ask("Merge !708?");
+	await t.call("Tell", { thread, text: "say first", keep: true });
+	await t.run("answer", merge, "say when green");
+	await t.call("Tell", { thread, text: "say last", keep: true });
+	await end();
+	await t.until(async () => ((await got("last")).length ? true : null), { what: "all of them read" });
+	await idle(t, thread);
+	const about = `the user's answer to your question "Merge !708?" (${merge})`;
+	expect((await Promise.all(["first", "when green", "last"].map(got))).map((r) => r.map((x) => x.includes(about)))).toEqual([[false], [true], [false]]);
+	// Its message shows the user's words alone.
+	expect((await sent("say when green")).length).toBe(1);
+
+	// Read with swarm buds first: it's the agent's then, and its message is taken back.
+	end = await busy();
+	const tag = await ask("Tag it?");
+	await t.run("answer", tag, "say go ahead");
+	expect((await sent("say go ahead")).length).toBe(1);
+	expect((await t.runIn(thread, "questions")).stdout).toBe(`${tag}  The user answered "Tag it?": say go ahead\n`);
+	// Its turn goes on, as it does past the command it read it with.
+	await t.call("Tell", { thread, text: "say meanwhile", keep: true });
+	await t.until(async () => ((await sent("say go ahead")).length === 0 ? true : null), { what: "its message taken back" });
+	expect((await t.runIn(thread, "questions")).stdout).toBe("No questions wait.\n");
+	await end();
+	expect(await got("go ahead")).toEqual([]);
+	expect((JSON.parse((await t.run("inbox", "--json")).stdout) as { id: string; answer?: string }[]).find((i) => i.id === tag)?.answer).toBe("say go ahead");
+
+	// The user's own message isn't Buds' to take back: it says the agent has it already.
+	end = await busy();
+	const notes = await ask("Write its notes?");
+	const w = await t.window();
+	await w.show(thread);
+	await w.click("Message");
+	await w.type("say keep them short");
+	await w.key("Enter");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered as it's sent, the turn still under way" });
+	// Asked since: not what the user wrote about.
+	const since = await ask("Ship it?");
+	expect((await t.runIn(thread, "questions")).stdout.split("\n")[0]).toBe(`${notes}  The user answered "Write its notes?": say keep them short`);
+	await end();
+	await t.until(async () => ((await got("keep them short")).length ? true : null), { what: "the user's message read" });
+	const kept = await got("keep them short");
+	expect([kept.length, kept[0]!.includes("you have this answer already"), kept[0]!.includes("Ship it?")]).toEqual([1, true, false]);
+	expect((await bud(t, "Pip")).questions.map((q) => q.id)).toEqual([since]);
+
+	// Sent and taken back by the user before the agent had it: the question waits again.
+	end = await busy();
+	await t.run("answer", since, "say ship it");
+	await t.call("Unqueue", { thread, item: (await sent("say ship it"))[0]!.id });
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "it waits again" });
+	await end();
 });
 
 // Made on the page: a persona to start from, Create, and its page shows

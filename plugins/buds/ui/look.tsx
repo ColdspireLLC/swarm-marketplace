@@ -6,7 +6,7 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { answer, inbox, type Item } from "../bot/inbox";
+import { answer, inbox, openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
 import { crew } from "../bot/crew";
@@ -574,7 +574,7 @@ export function syncCards() {
 			a.close();
 		}
 	}
-	// Oldest first, as Swarm docks them: the one shown is the one the composer answers (settle).
+	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (wrote).
 	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
 		const q = ui.ask<string>(b.thread, {
@@ -629,6 +629,7 @@ export function syncCards() {
 function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Child {
 	const choose = (o: string) => (pick ? pick(o) : run(() => answer(q.id, o)));
 	const opts = q.options ?? [];
+	const waiting = pick ? openQuestions(q.bud).length : 0;
 	if (q.answer) {
 		return (
 			<ui.row
@@ -686,7 +687,11 @@ function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Ch
 			{/* Docked, the composer below answers it too, as an agent's question's does; elsewhere it isn't below. */}
 			{pick ? (
 				<ui.text size="small" tone="muted" style={{ marginTop: opts.length ? 2 : 0 }}>
-					{opts.length ? "Or type your own answer below" : "Type your answer below"}
+					{waiting > 1
+						? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting === 2 ? "both" : `all ${waiting}`} questions`
+						: opts.length
+							? "Or type your own answer below"
+							: "Type your answer below"}
 				</ui.text>
 			) : !opts.length ? (
 				<ui.text size="small" tone="muted">

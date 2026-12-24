@@ -80,7 +80,7 @@ swarm buds list | show [BUD] | personas
 swarm buds create --name N --persona ID --owns "…" [--project P] [--approval ask|edits|auto]
 swarm buds tell BUD "…"
 swarm buds ask --question "…" [--context "…"] --option A --option B   # from a Bud's own thread
-swarm buds questions | answer ID "…" | inbox
+swarm buds questions | answer ID "…" | reopen ID | inbox
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
 swarm buds owns [BUD] [--set "…"]
 swarm buds crew [BUD] | adopt BUD THREAD | release THREAD

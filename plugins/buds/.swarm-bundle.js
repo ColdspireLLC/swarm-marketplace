@@ -297,22 +297,22 @@ async function read2() {
   let moved = false;
   for (const b of bots.values()) {
     if (!b.thread) continue;
-    const mine = byId.get(b.thread);
-    if (mine) {
-      if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
-      else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)) hook.missing = true;
+    const mine2 = byId.get(b.thread);
+    if (mine2) {
+      if (!turnsAtStart.has(mine2.id)) turnsAtStart.set(mine2.id, mine2.turns);
+      else if (!hook.heard && !hook.missing && mine2.turns > turnsAtStart.get(mine2.id)) hook.missing = true;
     }
-    const m = mine ? newer(slim(mine), own.get(b.id)) : null;
+    const m = mine2 ? newer(slim(mine2), own.get(b.id)) : null;
     if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
       if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
       moved = true, own.set(b.id, m);
     }
     known.set(b.thread, b.id);
     const members = kids.get(b.thread) ?? [];
-    const open = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
-    const done = members.filter((t) => t.archived).sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated)).slice(0, KEEP_ARCHIVED);
+    const open2 = members.filter((t) => !t.archived).sort((x, y) => y.created.localeCompare(x.created));
+    const done2 = members.filter((t) => t.archived).sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated)).slice(0, KEEP_ARCHIVED);
     const had = crew.get(b.id);
-    const next = [...open, ...done].map((t) => newer(slim(t), had?.find((h) => h.id === t.id)));
+    const next = [...open2, ...done2].map((t) => newer(slim(t), had?.find((h) => h.id === t.id)));
     for (const m2 of next) known.set(m2.id, b.id);
     if (had && next.some((m2) => m2.requestState === "merged" && had.some((h) => h.id === m2.id && h.requestState !== "merged")))
       mergeListeners.forEach((f) => f(b.id));
@@ -362,10 +362,10 @@ function heard(thread, live) {
     if (m2.status === live.status && m2.waits === waits && m2.waiting === waiting2) return void 0;
     return { ...m2, status: live.status, waits, waiting: waiting2 };
   };
-  const mine = own.get(id);
-  if (mine?.id === thread) {
-    const m2 = fresh2(mine);
-    if (m2 && m2.status !== mine.status) ownMovedAt.set(id, Date.now());
+  const mine2 = own.get(id);
+  if (mine2?.id === thread) {
+    const m2 = fresh2(mine2);
+    if (m2 && m2.status !== mine2.status) ownMovedAt.set(id, Date.now());
     if (m2) own.set(id, m2), crewListeners.forEach((f) => f());
     return;
   }
@@ -486,7 +486,7 @@ ${me}` : ""}
 - Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
 - You hear from each as it finishes or needs the user, by yourself: after starting crew, end your turn rather than wait or poll. At most 8 at work at once: archive the ones that are done (\`swarm thread archive ID\`).
 - Review what a crew thread did (\`swarm thread show ID\`, \`swarm thread log ID\`, its diff in its folder) before you tell the user it's ready; send it back with \`swarm thread tell ID "…"\`.
-- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message.
+- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "…" --option "…"\` (two to four short options), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message, which says what it answers. What they write in your thread instead answers every question you have open: open again any it doesn't speak to (\`swarm buds reopen ID\`).
 - Keep what you must remember in your drive, not the chat or your agent's own memory (which other Buds in this project share), short and current: \`swarm buds rules\` (how you work), \`swarm buds crew-rules\` (what every crew thread is told), \`swarm buds notes\` (your plan, what's open, what's done). Change one with \`--set "…"\` or \`--append "…"\` as soon as the user tells you how to work or the plan moves. You're given them again as they change.
 - To be woken on a schedule: \`swarm buds schedule --days Weekdays --at 09:00 --task "…"\`.
 - Never merge a pull request unless the user asked for that merge in this thread. Ask before anything that can't be undone or that publishes.
@@ -566,11 +566,6 @@ async function pendingOf(thread) {
 async function contextFor(thread) {
   if (!hook.heard) Object.assign(hook, { heard: true, missing: false });
   const b = botOfThread(thread) ?? (pending.size ? await pendingOf(thread) : void 0);
-  const answers = takeAnswering(thread);
-  const lead = answers ? `[Buds: this message is the user's answer to your question "${answers}".]
-
-` : "";
-  if (b && lead) return lead + (await contextFor(thread) ?? "");
   if (b) {
     const full = identity({ ...b, thread }, await whereOf(b)) + "\n\n" + driveText(b);
     if (whole(thread, full)) return `${full}
@@ -1185,6 +1180,8 @@ function heardUser(thread) {
 }
 function forgetHeard(thread) {
   heard2.delete(thread);
+  plain.delete(thread);
+  toTakeBack.delete(thread);
 }
 function arrived(b, kind, source, text2) {
   put([
@@ -1201,13 +1198,28 @@ function arrived(b, kind, source, text2) {
     ...inbox.items
   ]);
 }
-var answering = /* @__PURE__ */ new Map();
-function takeAnswering(thread) {
-  const a = answering.get(thread);
-  answering.delete(thread);
-  return a && Date.now() - a.at < 6e4 ? a.title : "";
-}
 var openQuestions = (bud) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
+function change(reply3, f) {
+  if (inbox.items.some((i) => i.by?.id === reply3)) put(inbox.items.map((i) => i.by?.id === reply3 ? f(i) : i));
+}
+function open(i) {
+  const { answer: _a, by: _b, typed: _t, ...q } = i;
+  return q;
+}
+function done({ by: _b, ...i }) {
+  return i;
+}
+function onTheirWay(thread) {
+  const out = /* @__PURE__ */ new Map();
+  for (const i of inbox.items) {
+    if (!i.by || bots.get(i.bud)?.thread !== thread) continue;
+    const had = out.get(i.by.id);
+    if (had) had.items.unshift(i);
+    else out.set(i.by.id, { reply: i.by, items: [i] });
+  }
+  return [...out.values()].sort((a, b) => a.reply.at - b.reply.at || (a.reply.item ?? 0) - (b.reply.item ?? 0));
+}
+var handed = /* @__PURE__ */ new Set();
 async function answer(id, text2) {
   const item = inbox.items.find((i) => i.id === id);
   const b = item ? bots.get(item.bud) : void 0;
@@ -1215,10 +1227,132 @@ async function answer(id, text2) {
   if (item.answer) throw new BotError("That's answered already.", "exists");
   const said = text2.trim();
   if (!said) throw new BotError("Say the answer.", "missing");
-  answering.set(b.thread, { title: item.title, at: Date.now() });
+  const by = { id: newId(), text: said, at: Date.now() };
+  put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(said, 200), read: true, by } : i));
   heardUser(b.thread);
-  await call6("Tell", { thread: b.thread, text: said });
-  put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(said, 200), read: true } : i));
+  try {
+    await call6("Tell", { thread: b.thread, text: said });
+  } catch (e) {
+    change(by.id, open);
+    throw e;
+  }
+}
+var plain = /* @__PURE__ */ new Map();
+var isPlain = (thread, text2) => !!plain.get(thread)?.some((m) => m.text === text2.trim());
+function wrote(b, text2) {
+  const said = text2.trim();
+  if (!said) return;
+  const qs = new Set(openQuestions(b.id).map((q) => q.id));
+  if (!qs.size) return void plain.set(b.thread, [...plain.get(b.thread) ?? [], { text: said }]);
+  const by = { id: newId(), text: said, typed: true, at: Date.now() };
+  put(inbox.items.map((i) => qs.has(i.id) ? { ...i, answer: clip(said, 200), read: true, typed: true, by } : i));
+}
+function added(b, item, text2, mine2) {
+  const said = text2.trim();
+  const known2 = () => {
+    const r = onTheirWay(b.thread).find(({ reply: reply3 }) => !!reply3.typed !== mine2 && !reply3.item && reply3.text === said);
+    if (r) change(r.reply.id, (i) => ({ ...i, by: { ...i.by, item } }));
+    const m = mine2 ? void 0 : plain.get(b.thread)?.find((x) => !x.item && x.text === said);
+    if (m) m.item = item;
+    return !!(r || m);
+  };
+  if (known2() || mine2) return;
+  wrote(b, said);
+  known2();
+}
+function answersOf(b, text2, mine2) {
+  const same4 = onTheirWay(b.thread).filter(({ reply: reply4 }) => !!reply4.typed !== mine2 && reply4.text === text2.trim());
+  const got = same4.find(({ reply: reply4 }) => !handed.has(reply4.id)) ?? (mine2 || !isPlain(b.thread, text2) ? same4[0] : void 0);
+  if (!got) return "";
+  handed.add(got.reply.id);
+  const { reply: reply3, items } = got;
+  const names2 = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
+  const many = items.length > 1;
+  const since = Math.floor((Date.now() - reply3.at) / 6e4);
+  const when2 = since > 0 ? `, sent ${since} min ago` : "";
+  if (reply3.read)
+    return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one${when2}, to your question${many ? "s" : ""} ${names2}; nothing new to do.]`;
+  if (!reply3.typed) return `[Buds: this message is the user's answer to your question ${names2}${when2}.]`;
+  return many ? `[Buds: the user wrote this${when2} with ${items.length} questions of yours open, and it answers them: ${names2}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]` : `[Buds: the user wrote this${when2} with your question open, and it answers it: ${names2}. If it doesn't speak to it, open it again with \`swarm buds reopen ID\`.]`;
+}
+function followReply(thread, type, item, text2) {
+  const m = plain.get(thread);
+  if (m?.some((x) => x.item === item)) {
+    if (type === "item.edited") return void plain.set(thread, m.map((x) => x.item === item ? { text: (text2 ?? x.text).trim(), item } : x));
+    const rest = m.filter((x) => x.item !== item);
+    return void (rest.length ? plain.set(thread, rest) : plain.delete(thread));
+  }
+  const r = onTheirWay(thread).find(({ reply: reply3 }) => reply3.item === item)?.reply;
+  if (!r) return;
+  switch (type) {
+    case "prompt.delivered":
+    case "item.steered":
+      handed.delete(r.id);
+      change(r.id, done);
+      break;
+    case "item.edited":
+      if (text2) change(r.id, (i) => ({ ...i, answer: clip(text2, 200), by: { ...i.by, text: text2.trim() } }));
+      break;
+    case "item.unsent":
+    case "item.removed":
+      handed.delete(r.id);
+      change(r.id, r.read ? done : open);
+  }
+}
+async function take(b) {
+  const out = [];
+  for (const { reply: reply3, items } of onTheirWay(b.thread)) {
+    const coming = handed.has(reply3.id);
+    for (const item of items) out.push({ item, coming });
+    if (coming) continue;
+    change(reply3.id, (i) => ({ ...i, by: { ...i.by, read: true } }));
+    if (!reply3.typed && reply3.item) await takeBack(b.thread, reply3.item);
+  }
+  return out;
+}
+var toTakeBack = /* @__PURE__ */ new Map();
+async function takeBack(thread, item) {
+  try {
+    await call6("Unqueue", { thread, item });
+  } catch {
+    toTakeBack.set(thread, [...toTakeBack.get(thread) ?? [], item]);
+  }
+}
+function wentOn(thread) {
+  const items = toTakeBack.get(thread);
+  if (!items) return;
+  toTakeBack.delete(thread);
+  for (const item of items) void call6("Unqueue", { thread, item }).catch(() => {
+  });
+}
+function reopen(b, id) {
+  const q = inbox.items.find((i) => i.id === id && i.bud === b.id && i.kind === "question");
+  if (!q) throw new BotError(`${b.name} has no question ${id}.`, "not_found");
+  if (!q.answer) return q;
+  if (!q.typed) throw new BotError("The user answered that one itself: ask another if you need to.", "forbidden");
+  put(inbox.items.map((i) => i.id === id ? open(i) : i));
+  return q;
+}
+async function settleReplies() {
+  const started = Date.now();
+  const asked = new Set(inbox.items.filter((i) => i.kind === "question" && (i.by || !i.answer)).map((i) => i.bud));
+  await Promise.all(
+    [...asked].map(async (id) => {
+      const thread = bots.get(id)?.thread;
+      const t = thread ? (await call6("Thread", { thread }).catch(() => void 0))?.thread : void 0;
+      if (!thread || !t) return;
+      const queued = (t.items ?? []).filter((it) => it && t.queue?.includes(it.id));
+      for (const { reply: reply3 } of onTheirWay(thread)) {
+        if (reply3.at >= started) continue;
+        const it = t.items?.findLast((x) => x && (reply3.item ? x.id === reply3.item : x.kind === "user" && x.text === reply3.text && Date.parse(x.time) >= reply3.at - 1e3));
+        if (it && queued.includes(it)) change(reply3.id, (i) => ({ ...i, by: { ...i.by, item: it.id } }));
+        else change(reply3.id, it && !it.unsent ? done : open);
+      }
+      const known2 = new Set(onTheirWay(thread).map(({ reply: reply3 }) => reply3.item));
+      const rest = queued.filter((it) => !known2.has(it.id) && it.kind === "user" && !it.from && !it.plugin && !it.own);
+      if (rest.length && !plain.has(thread)) plain.set(thread, rest.map((it) => ({ text: (it.text ?? "").trim(), item: it.id })));
+    })
+  );
 }
 function markRead(ids) {
   if (!inbox.items.some((i) => !i.read && (ids === "all" || ids.includes(i.id)))) return;
@@ -1228,13 +1362,8 @@ function dismiss(id) {
   put(inbox.items.filter((i) => i.id !== id));
 }
 function forgetBud(bud) {
+  for (const i of inbox.items) if (i.bud === bud && i.by) handed.delete(i.by.id);
   if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
-}
-function settle(b, text2) {
-  const q = openQuestions(b.id).at(-1);
-  const said = text2.trim();
-  if (!q || !said) return;
-  put(inbox.items.map((i) => i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i));
 }
 
 // bot/steps.ts
@@ -2378,10 +2507,10 @@ function painter() {
   }
   function paws(p) {
     const i = p.shape;
-    const plain = i < 12 || i >= 34 && i <= 55 || i >= 67;
+    const plain2 = i < 12 || i >= 34 && i <= 55 || i >= 67;
     if (p.arms === "Off") return;
-    const mitts = plain && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
-    if (!mitts && p.arms !== "On" && (plain || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
+    const mitts = plain2 && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
+    if (!mitts && p.arms !== "On" && (plain2 || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
     const typing = !c.rig && !!pose[4];
     for (const side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
@@ -3653,7 +3782,7 @@ function painter() {
     play = p.temper === "Playful";
     wink = p.temper === "Mischievous" ? max(reaction, ease((0.3 - abs(t % 5 - 4.7)) / 0.18)) : 0;
     pose = states;
-    const [listen, think, done, research = 0, code = 0, wait = 0, nap = 0] = pose;
+    const [listen, think, done2, research = 0, code = 0, wait = 0, nap = 0] = pose;
     const reading = pose[7] || 0, testing = pose[8] || 0;
     trouble = pose[9] || 0;
     excited = pose[10] || 0;
@@ -3682,9 +3811,9 @@ function painter() {
     tilt += glanceAt * (p.temper === "Curious" ? -0.23 : p.temper === "Sleepy" ? 0.3 : 0.11);
     const s2 = size / (still && part !== "extra" ? 278 : 310);
     c.setTransform([s2, 0, 0, s2, size / 2, size / 2]);
-    const bounce = 1 + 0.09 * stretch + 0.045 * excited * sin(10 * t) + 0.04 * surprise - 0.06 * relieved + 0.022 * bob + 0.055 * listen + 0.044 * done - 0.08 * sleep + 0.06 * kick * sin(t * 13);
-    const rot = (p.temper === "Curious" ? 0.15 : 0.055) * z + 0.14 * listen - 0.12 * done + think * (-0.04 - 0.13 * lean - 0.07 * z) + wait * 0.18 + confused * 0.29 * sin(t * 2) + curious * 0.21 + 0.06 * trouble * sin(6 * t) + kick * 0.13 * sin(10 * t);
-    const lift = -(play ? 10 : 4) * bob - 4 * listen - 7 * done - 9 * kick + 8 * sleep - 13 * excited * max(0, sin(7 * t)) ** 2 - 9 * surprise + 6 * relieved - 4 * stretch;
+    const bounce = 1 + 0.09 * stretch + 0.045 * excited * sin(10 * t) + 0.04 * surprise - 0.06 * relieved + 0.022 * bob + 0.055 * listen + 0.044 * done2 - 0.08 * sleep + 0.06 * kick * sin(t * 13);
+    const rot = (p.temper === "Curious" ? 0.15 : 0.055) * z + 0.14 * listen - 0.12 * done2 + think * (-0.04 - 0.13 * lean - 0.07 * z) + wait * 0.18 + confused * 0.29 * sin(t * 2) + curious * 0.21 + 0.06 * trouble * sin(6 * t) + kick * 0.13 * sin(10 * t);
+    const lift = -(play ? 10 : 4) * bob - 4 * listen - 7 * done2 - 9 * kick + 8 * sleep - 13 * excited * max(0, sin(7 * t)) ** 2 - 9 * surprise + 6 * relieved - 4 * stretch;
     c.save();
     if (!c.rig) {
       const [sx, sy] = proportions(p);
@@ -3775,17 +3904,17 @@ function painter() {
           oval2(0, 12, 2.5, 2.5, "white");
         } else path2("M-14 -10 H0 L-14 9 H0 M5 -3 H14 L5 9 H14", "white", 3);
       });
-    if (p.celebrate && max(done, excited) > 0.05)
+    if (p.celebrate && max(done2, excited) > 0.05)
       for (let j = 0; j < 4; j++) {
         const a = j * PI * 0.5 + 0.87;
         c.cue("Spark" + j, 115 * cos(a), 115 * sin(a));
-        star(115 * cos(a), 115 * sin(a), c.animated ? 13 : max(done, excited) * (13 + 4 * sin(6 * t + j)), j % 2 ? "#ffae00" : p.color);
+        star(115 * cos(a), 115 * sin(a), c.animated ? 13 : max(done2, excited) * (13 + 4 * sin(6 * t + j)), j % 2 ? "#ffae00" : p.color);
       }
     c.restore();
     c.layer("cue");
     if (think > 0)
       idea(
-        think * (1 - ease(max(wait, sleep, done, trouble, confused) * 2.2)),
+        think * (1 - ease(max(wait, sleep, done2, trouble, confused) * 2.2)),
         light,
         p.shape === 18 || p.crest === "Antlers",
         p.shape === 41 || p.shape === 43
@@ -3883,8 +4012,8 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
   }
   const rest = sub(1, sat(add(...states, kick)));
   for (const j of [3, 4, 7, 8]) states[j] = activities ? pow(max(0, sub(mul(2, states[j]), 1)), 1.5) : 0;
-  const [listen, think, done, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states;
-  const reaction = max(done, wait, trouble);
+  const [listen, think, done2, research, code, wait, sleep, reading, testing, trouble, excited, curious, surprise, relieved, confused] = states;
+  const reaction = max(done2, wait, trouble);
   const notice = op("follow", mul(reaction, max(0, sub(1, mul(1.15, op("idle"))))), 0, 18);
   const playful = temper === "Playful";
   const focused = temper === "Focused";
@@ -3965,14 +4094,14 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
   );
   turn = add(turn, mul(0.23 * sideLook, glanceAt));
   tilt = add(tilt, mul(0.45, doze), mul(inquisitive ? -0.23 : sleepy ? 0.3 : 0.11, glanceAt));
-  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(i >= 24 ? 0.21 : 0.32, done), mul(0.6, notice));
+  const target = add(turn, mul(0.35, bob), mul(kick, wave2(10)), mul(i >= 24 ? 0.21 : 0.32, done2), mul(0.6, notice));
   const lag = min(0.65, max(-0.65, sub(op("follow", target, 0, 13), target)));
   const phase = sub(op("mod", t, 3.78), 1.65);
   const pulse = ease(min(mul(10, add(phase, 0.12)), mul(6.25, sub(0.18, phase))));
   const settled = op("follow", ease(mul(4, sub(op("idle"), 1.15 * tempo))), 0, 18);
   const slow = cat ? mul(rest, ease(mul(9, sub(wave2(0.87, -1.7), 0.89)))) : 0;
   const blink = max(doze, sneeze, groom, slow, mul(pulse, settled), mul(0.83, stretch), sleepy ? mul(0.46, pow(max(0, wave2(2)), 5)) : 0);
-  const cheer = max(done, excited, kick);
+  const cheer = max(done2, excited, kick);
   const hop = i === 14 ? mul(sub(1, sleep), pow(max(0, wave2(3.25)), 6)) : 0;
   const elastic = Number(p.softness ?? 100) / 100;
   const squash = i === 34 ? add(mul(-0.22, think), mul(0.14, cheer, wave2(8))) : i === 67 ? mul(0.06, wave2(2)) : i === 47 ? mul(0.025, wave2(3)) : 0;
@@ -3990,7 +4119,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
     mul(-0.06, relieved),
     mul(0.022, bob),
     mul(0.055, listen),
-    mul(0.044, done),
+    mul(0.044, done2),
     mul(-0.08, sleep),
     mul(0.06, kick, wave2(13))
   );
@@ -4004,7 +4133,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
     mul(inquisitive ? i >= 24 ? 0.105 : 0.15 : 0.055, z, sub(1, mul(0.74, code))),
     mul(0.14, listen),
     dog ? mul(0.13, wagMore, sub(1, sleep)) : 0,
-    mul(-0.12, done),
+    mul(-0.12, done2),
     mul(-0.23, notice),
     mul(think, add(-0.04, mul(-0.13, lean), mul(-0.07, z))),
     mul(wait, add(0.16, mul(0.055, wave2(2)))),
@@ -4020,7 +4149,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
     dog ? mul(-9, romp, pow(max(0, wave2(9)), 2)) : 0,
     mul(p.movement === "Grounded" ? 0 : temper === "Playful" ? -10 : -4, bob, sub(1, mul(0.62, code))),
     mul(-4, listen),
-    mul(-7, done),
+    mul(-7, done2),
     mul(-11, notice),
     i === 13 ? mul(-10, cheer, pow(max(0, wave2(9)), 2)) : 0,
     mul(-9, kick),
@@ -4054,7 +4183,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
       mul(0.13, wagMore),
       i === 19 ? 0.37 : i === 22 ? 0.46 : 0.26,
       mul(0.22, excited),
-      mul(0.25, done),
+      mul(0.25, done2),
       mul(0.28, kick),
       mul(0.095, glanceAt)
     );
@@ -4226,11 +4355,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
         })
       );
     } else if (key3.startsWith("fin") && p.arms !== "Off") {
-      const flap = mul(add(0.075, mul(0.16, done)), wave2(3.3, s2 * 0.46));
-      const lift2 = add(mul(-0.96, done), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
+      const flap = mul(add(0.075, mul(0.16, done2)), wave2(3.3, s2 * 0.46));
+      const lift2 = add(mul(-0.96, done2), mul(-0.65, excited), mul(-0.36, kick), mul(-0.22, listen), mul(0.14 * s2, turn));
       hold(key3, { ...pivot(s2 * 72, 6), r: mul(s2, mix(add(flap, lift2), 0.18, sleep)) }, s2, 84, 33, 1.06);
     } else if (key3.startsWith("foot") && p.feet !== "Off") {
-      const step2 = mul(max(listen, done, excited, kick), wave2(6), s2);
+      const step2 = mul(max(listen, done2, excited, kick), wave2(6), s2);
       behind.push(image(key3, { ...pivot(s2 * 37, 85), x: mul(-11 * s2 * unit, code), y: mul(-4, unit, step2), r: mul(-0.17 * s2, step2) }));
     } else if (key3.startsWith("antler")) behind.push(image(key3, { ...pivot(s2 * 39, -52), r: mul(-0.1, turn) }));
     else if (key3.startsWith("roundEar")) {
@@ -4292,7 +4421,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
       if (key3.startsWith("wing")) hold(key3, tr, s2, 83, 37, 0.76 - initial2);
       else behind.push(image(key3, tr));
     } else if (key3.endsWith("Flipper") && p.arms !== "Off") {
-      const reach = mix(mul(done, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
+      const reach = mix(mul(done2, add(0.82, mul(0.18, cos(mul(t, 8.5))))), 1, kick);
       const a = mul(s2, mix(add(-0.3, mul(0.13, wave2(3, s2))), 1.17, reach));
       const tr = {
         ...pivot(s2 * 80, 32),
@@ -4312,22 +4441,22 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
     if (layers.includes("tongue")) {
       face.push(image("tongue", { ...pivot(0, rise + 39), r: mul(0.12, wave2(5)), sy: add(1, mul(0.17, wave2(7)), mul(0.19, cheer)) }));
     } else if (naturalMouth(p)) {
-      const open = ease(max(stretch, sin(mul(sleep, Math.PI)), surprise));
+      const open2 = ease(max(stretch, sin(mul(sleep, Math.PI)), surprise));
       const frog = i === 14, winter = i >= 18 && i < 34, pet = i >= 12;
       const fresh2 = i >= 34;
       const y = fresh2 ? i === 66 ? 38 : i >= 56 && i <= 63 ? 33 : 18 : frog ? 16 : winter ? 34 : pet ? 24 : 21;
       const resting = fresh2 ? "M-9 0Q0 9 9 0" : frog ? "M-15 -3Q0 9 15 -3" : winter ? "M-12 2Q-5 7 0 0Q5 7 12 2" : pet ? "M-10 3Q-6 7 0 0Q6 7 10 3" : "M-9 4Q0 -6 9 4";
-      const extent = mix(pet ? 1 : trouble, 0.025, open);
-      const width = mix(frog ? 4 : winter ? 2.8 : pet ? 2.5 : 3, 11, open);
+      const extent = mix(pet ? 1 : trouble, 0.025, open2);
+      const width = mix(frog ? 4 : winter ? 2.8 : pet ? 2.5 : 3, 11, open2);
       const origin = pivot(0, rise + y);
       face.push({
         key: "mouth",
         bind: bind({
           x: origin.ox,
-          y: add(origin.oy, mul(unit * (frog ? 1 : pet ? 8 : 2), open)),
+          y: add(origin.oy, mul(unit * (frog ? 1 : pet ? 8 : 2), open2)),
           sx: unit,
-          sy: mul(unit, add(1, mul(0.45, open))),
-          alpha: pet ? 1 : ease(mul(3, max(open, trouble)))
+          sy: mul(unit, add(1, mul(0.45, open2))),
+          alpha: pet ? 1 : ease(mul(3, max(open2, trouble)))
         }),
         stroke: {
           d: resting,
@@ -4356,17 +4485,17 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
         })
       );
       const e = s2 === 1 && Number(p.rightEye) >= 0 ? p.rightEye : p.eyes;
-      const joy = e === 7 ? sub(1, sleep) : max(mul(done, sub(1, notice)), s2 === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
+      const joy = e === 7 ? sub(1, sleep) : max(mul(done2, sub(1, notice)), s2 === 1 ? mul(wink, sub(1, sleep)) : 0, excited, relieved);
       const closed = max(blink, ease(add(joy, sleep)));
       const ey = rise + eyeY;
       const origin = pivot(s2 * distance, ey);
       const fit2 = add(1, mul(0.17, max(surprise, notice)), mul(-0.13, stretch), mul(s2 === 1 ? 0.23 : 0, research));
       const lens = ([2, 4, 6, 7, 8, 10].includes(Number(p.frames)) ? 0.72 : 1) * Number(p.eyeSize || 100) / 100;
-      const open = [];
-      if (layers.includes("eye" + s2) && e !== 7) open.push(image("eye" + s2));
-      if (layers.includes("pupil" + s2)) open.push(image("pupil" + s2, { x: mul(unit * lens * (i === 16 && e === 0 ? 2 : 4), turn) }));
+      const open2 = [];
+      if (layers.includes("eye" + s2) && e !== 7) open2.push(image("eye" + s2));
+      if (layers.includes("pupil" + s2)) open2.push(image("pupil" + s2, { x: mul(unit * lens * (i === 16 && e === 0 ? 2 : 4), turn) }));
       if (layers.includes("shine" + s2))
-        open.push(image("shine" + s2, { ...pivot(s2 * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
+        open2.push(image("shine" + s2, { ...pivot(s2 * distance - 2 * lens, ey - 5 * lens), scale: add(1, mul(0.17, wave2(4))) }));
       const lids = [];
       const halfHeight = [16, 16, 26, 20, 9, 19, 16, 0, 13, 17][Number(e)] ?? 18;
       const aperture = {
@@ -4376,11 +4505,11 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
         x: slot(origin.ox),
         scaleY: slot(mul(unit * lens, sub(1, mul(0.96, closed))))
       };
-      for (const piece of open) {
+      for (const piece of open2) {
         if (piece.layer?.startsWith("shine")) piece.bind.opacity = slot(sub(1, ease(mul(2, closed))));
         else piece.clip = aperture;
       }
-      if (open.length) lids.push(group2("open" + s2, { alpha: sub(1, ease(mul(sub(closed, 0.62), 1 / 0.3))) }, open));
+      if (open2.length) lids.push(group2("open" + s2, { alpha: sub(1, ease(mul(sub(closed, 0.62), 1 / 0.3))) }, open2));
       const lidWidth = e === 4 ? 0.72 : 1;
       const edge = slot(mul(2, joy));
       const curve = slot(mul(closed, closed, add(mul(sleep, 8), mul(joy, -13))));
@@ -4522,7 +4651,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
     }
   }
   if (i === 40 || i === 38 || i === 39 || i === 53 || i === 55 || i === 49 || i === 37) {
-    special.r = i === 53 ? mul(t, 1.6) : i === 55 ? mul(Math.PI / 2, done) : mul(i === 40 ? 0.26 : 0.12, wave2(1.6));
+    special.r = i === 53 ? mul(t, 1.6) : i === 55 ? mul(Math.PI / 2, done2) : mul(i === 40 ? 0.26 : 0.12, wave2(1.6));
     if (i === 40 || i === 38) special.scale = add(1, mul(-0.21, think), mul(0.14, spring));
     if (i === 49 || i === 39) special.sx = add(1, mul(-0.15, pow(beat, 2)));
   }
@@ -4635,7 +4764,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
   const body = group2("bodyPose", bodyPose, [...behind, head]);
   const props = [body], overlay = [];
   if (activities) {
-    const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done, trouble, confused))))), 0.06), 1 / 0.84));
+    const rise2 = ease(mul(sub(mul(think, sub(1, ease(mul(2.2, max(wait, sleep, done2, trouble, confused))))), 0.06), 1 / 0.84));
     const nod = wave2(2.25, -0.4), yaw = mul(0.2, wave2(2.25)), rays = ease(mul(sub(light, 0.35), 1 / 0.65));
     const bulb = [];
     for (let j = -2; j <= 2; j++) {
@@ -4721,7 +4850,7 @@ function buildRig(p, bounds, layers, studio2, neighbor, activities, leanRig = fa
           115 * Math.cos(a),
           115 * Math.sin(a),
           0,
-          max(done, excited),
+          max(done2, excited),
           [
             vector(
               "spark",
@@ -5054,17 +5183,17 @@ function avatar(p, size, mode = 0, motion = true, neighbor = 0, studio2, fit = t
   const pace = Number(p.speed || 1) * speed;
   const reach = temper === "Playful" ? 10 : 4;
   const delay = size >= 245 ? 0 : seed % 470;
-  const open = { transform: "scaleY(1)" }, closed = { transform: "scaleY(.19)" };
+  const open2 = { transform: "scaleY(1)" }, closed = { transform: "scaleY(.19)" };
   const blink = {
     keyframes: {
-      from: open,
-      "20%": open,
+      from: open2,
+      "20%": open2,
       "21.83%": closed,
-      "23.5%": open,
-      "70%": open,
+      "23.5%": open2,
+      "70%": open2,
       "71.83%": closed,
-      "73.5%": open,
-      to: open
+      "73.5%": open2,
+      to: open2
     },
     duration: Math.round(7560 / pace),
     delay,
@@ -5643,9 +5772,9 @@ function Face(props) {
 }
 function lookStatus(b, mood = moodOf(b)) {
   const state = stateOf(b);
-  const open = crewOpen(b).length;
+  const open2 = crewOpen(b).length;
   const left = crewAtWork(b).length;
-  const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+  const crewLeft = open2 > 1 && left ? ` · ${left} of ${open2} left` : "";
   switch (state) {
     case STATE.waiting: {
       const n = needsOf(b);
@@ -6071,11 +6200,11 @@ function shuffleChanges(p, only) {
     Array.from({ length: spec2.numbers[key3][1] + 1 }, (_, i) => i),
     p[key3]
   );
-  const change = {};
+  const change2 = {};
   const pick = {
     shape: () => ({ shape: index("shape") }),
     color: () => {
-      const options = coats[Number(change.shape ?? p.shape)];
+      const options = coats[Number(change2.shape ?? p.shape)];
       return { color: different(options ? Object.values(options) : paints, p.color) };
     },
     eyes: () => ({ eyes: index("eyes"), rightEye: -1 }),
@@ -6096,9 +6225,9 @@ function shuffleChanges(p, only) {
     })
   };
   lockKeys.forEach(([k], i) => {
-    if (!isLocked(p, i) && (!only || only === k)) Object.assign(change, pick[k]());
+    if (!isLocked(p, i) && (!only || only === k)) Object.assign(change2, pick[k]());
   });
-  return change;
+  return change2;
 }
 function studio(compact, changed4) {
   const e = editing.editor;
@@ -6128,9 +6257,9 @@ function studio(compact, changed4) {
   }
   const locked = (i) => isLocked(p, i);
   function shuffle(only) {
-    const change = shuffleChanges(p, only);
-    if (change.shape !== void 0 && e.category !== "All") e.category = category(Number(change.shape));
-    set(change);
+    const change2 = shuffleChanges(p, only);
+    if (change2.shape !== void 0 && e.category !== "All") e.category = category(Number(change2.shape));
+    set(change2);
   }
   function cancel() {
     closeStudio();
@@ -6722,18 +6851,18 @@ function studio(compact, changed4) {
     const shown = e.shelf === "All" ? options : (e.shelf === "Recent" ? recents : stars).filter((id) => id.startsWith(slot + ".")).map((id) => Number(id.split(".")[1])).filter((i) => options.includes(i));
     const items = shown.map((i) => {
       const tint = itemColours[slot]?.[i];
-      const change = { [slot]: i, ...tint && p[slot] !== i ? { [colour2]: tint } : {} };
+      const change2 = { [slot]: i, ...tint && p[slot] !== i ? { [colour2]: tint } : {} };
       const q = {
         ...p,
         ...reset,
-        ...change,
+        ...change2,
         ...Object.fromEntries(fitFields.map(([k]) => [fitField(slot, k), spec2.appearance[k]]))
       };
       return tile(
         i ? names2[i] : "No " + title.toLowerCase(),
         p[slot] === i,
         () => {
-          set(change);
+          set(change2);
           if (i) {
             const id = slot + "." + i;
             p.itemHistory = [id, ...recents.filter((t) => t !== id)].slice(0, 12).join(",");
@@ -7184,12 +7313,12 @@ var FLUX_RETRY = 6e4;
 var FLUX_STALE = 36e5;
 var ASKED_MAX = 3;
 function mentioned(markdown) {
-  const plain = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+  const plain2 = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
   const named = [...bots.values()].sort((a, b) => b.name.length - a.name.length);
   const out = [];
-  for (const m of plain.matchAll(/(^|[^\w@])@/g)) {
+  for (const m of plain2.matchAll(/(^|[^\w@])@/g)) {
     const at = m.index + m[0].length;
-    const rest = plain.slice(at).toLowerCase();
+    const rest = plain2.slice(at).toLowerCase();
     const b = named.find((x) => rest.startsWith(x.name.toLowerCase()) && !/[\w]/.test(rest.charAt(x.name.length)));
     if (b && !out.includes(b)) out.push(b);
     if (out.length >= ASKED_MAX) break;
@@ -7304,6 +7433,11 @@ function fail(e) {
   if (e instanceof Error) throw new PluginCliError(e.message, { code: "invalid" });
   throw e;
 }
+async function mine(io) {
+  const b = !io.user && io.thread ? botOfThread(io.thread) : void 0;
+  return b ? take(b) : [];
+}
+var answerFor = (a) => a.coming ? "(answered: it's in the user's message that reaches you next)" : a.item.answer ?? "";
 async function which(ref, io) {
   if (typeof ref === "string" && ref) {
     try {
@@ -7313,8 +7447,8 @@ async function which(ref, io) {
     }
   }
   if (io.thread) {
-    const mine = botOfThread(io.thread) ?? bots.get(botIdOf(io.thread) ?? "");
-    if (mine) return mine;
+    const mine2 = botOfThread(io.thread) ?? bots.get(botIdOf(io.thread) ?? "");
+    if (mine2) return mine2;
     const t = await threadInfo(io.thread);
     const boss = t?.parent ? botOfThread(t.parent) : void 0;
     if (boss) return boss;
@@ -7357,7 +7491,7 @@ function detail(b) {
   const o = own.get(b.id);
   const w = worksAs(b);
   const list2 = crew.get(b.id) ?? [];
-  const open = list2.filter((m) => !m.archived);
+  const open2 = list2.filter((m) => !m.archived);
   const lines = [
     `${b.name}${b.role ? `, ${b.role}` : ""}  (${b.id})`,
     `Thread:   ${b.thread}${o ? `, ${standing(o).label.toLowerCase()}` : o === null ? ", gone" : ""}`,
@@ -7365,7 +7499,7 @@ function detail(b) {
     `Agent:    ${[w.provider || "the default agent", w.model, w.effort, w.approval && `approval ${w.approval}`].filter(Boolean).join(", ")}`
   ];
   if (b.area.trim()) lines.push(`Owns:     ${b.area.trim().split("\n").join("\n          ")}`);
-  lines.push(open.length ? `Crew:     ${open.length} ${open.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
+  lines.push(open2.length ? `Crew:     ${open2.length} ${open2.length === 1 ? "thread" : "threads"} open` : "Crew:     no threads open");
   for (const m of list2) lines.push("  " + memberLine(m));
   const ws = wakesOf(b.id);
   if (ws.length) lines.push("Schedule:", ...ws.map((w2) => `  ${w2.id}  ${when(w2)}${w2.paused ? " (paused)" : ""}: ${w2.task.split("\n")[0]}`));
@@ -7437,9 +7571,9 @@ function registerCli() {
             };
           if (!list2.length && !waiting2.length) return { stdout: "No Buds.\n" };
           const lines = list2.map((b) => {
-            const open = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
+            const open2 = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
             const o = own.get(b.id);
-            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open ? `${open} crew ${open === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
+            return `${b.id}  ${b.name}  thread ${b.thread}${o ? `  [${standing(o).label.toLowerCase()}]` : ""}  ${open2 ? `${open2} crew ${open2 === 1 ? "thread" : "threads"} open` : "no crew threads open"}`;
           });
           for (const p of waiting2) lines.push(`${p.id}  ${p.name}  (not started: the user starts it on its page)`);
           return { stdout: lines.join("\n") + "\n" };
@@ -7615,22 +7749,41 @@ function registerCli() {
         }
       }),
       questions: cliCommand({
-        summary: "The questions the Buds asked the user that wait for an answer",
+        summary: "The questions the Buds asked the user that wait for an answer; first, for a Bud, the answers it hasn't had yet",
         options: J,
-        run: ({ options }) => {
+        run: async ({ options }, io) => {
+          const got = await mine(io);
           const qs = openQuestions();
-          if (options.json)
-            return {
-              stdout: JSON.stringify(
-                qs.map((q) => ({ id: q.id, bud: bots.get(q.bud)?.name, question: q.title, context: q.detail, options: q.options ?? [] })),
-                null,
-                2
-              ) + "\n"
-            };
-          if (!qs.length) return { stdout: "No questions wait.\n" };
-          return {
-            stdout: qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.join(" | ")}]` : ""}`).join("\n") + "\n"
-          };
+          if (options.json) {
+            const q = (i) => ({ id: i.id, bud: bots.get(i.bud)?.name, question: i.title, context: i.detail, options: i.options ?? [] });
+            return { stdout: JSON.stringify([...got.map((a) => ({ ...q(a.item), answer: answerFor(a) })), ...qs.map(q)], null, 2) + "\n" };
+          }
+          const lines = [
+            // First: an agent often reads the first lines alone.
+            ...got.map(
+              (a) => a.coming ? `${a.item.id}  ${a.item.title}  ${answerFor(a)}` : `${a.item.id}  The user answered "${a.item.title}": ${answerFor(a)}`
+            ),
+            ...qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.join(" | ")}]` : ""}`)
+          ];
+          return { stdout: (lines.length ? lines.join("\n") : "No questions wait.") + "\n" };
+        }
+      }),
+      reopen: cliCommand({
+        summary: "Open a question of yours again, as a Bud, that what the user wrote in your thread didn't answer",
+        positionals: [{ name: "id", required: true, description: "The question's id, as you were told with the user's message" }],
+        options: J,
+        run: ({ positionals, options }, io) => {
+          const b = io.thread ? botOfThread(io.thread) : void 0;
+          if (!b) throw new PluginCliError("Only a Bud opens its question again, from its own thread.", { code: "forbidden" });
+          const q = (() => {
+            try {
+              return reopen(b, String(positionals.id));
+            } catch (e) {
+              fail(e);
+            }
+          })();
+          return { stdout: options.json ? JSON.stringify({ id: q.id }) + "\n" : `Open again: ${q.title}
+` };
         }
       }),
       answer: cliCommand({
@@ -7650,8 +7803,12 @@ function registerCli() {
       inbox: cliCommand({
         summary: "What the Buds told the user lately: questions, replies, and what reached them from outside",
         options: J,
-        run: ({ options }) => {
-          const items = inbox.items.map((i) => ({ ...i, bud: bots.get(i.bud)?.name ?? i.bud, at: iso(i.at) }));
+        run: async ({ options }, io) => {
+          const got = new Map((await mine(io)).map((a) => [a.item.id, a]));
+          const items = inbox.items.map(({ by: _b, typed: _t, ...i }) => {
+            const a = got.get(i.id);
+            return { ...i, answer: a ? answerFor(a) : i.answer, bud: bots.get(i.bud)?.name ?? i.bud, at: iso(i.at) };
+          });
           if (options.json) return { stdout: JSON.stringify(items, null, 2) + "\n" };
           if (!items.length) return { stdout: "Nothing yet.\n" };
           return {
@@ -8701,8 +8858,8 @@ function crewRow(m, compact) {
 }
 function crewTab(b, compact) {
   const list2 = crew.get(b.id) ?? [];
-  const open = list2.filter((m) => !m.archived);
-  const done = list2.filter((m) => m.archived);
+  const open2 = list2.filter((m) => !m.archived);
+  const done2 = list2.filter((m) => m.archived);
   if (!list2.length)
     return /* @__PURE__ */ jsxs6(ui13.column, { style: { ...sunk, alignItems: "center", padding: 28 }, children: [
       /* @__PURE__ */ jsx6(ui13.icon, { icon: "users", tone: "muted" }),
@@ -8714,13 +8871,13 @@ function crewTab(b, compact) {
       ] })
     ] });
   return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s4", children: [
-    open.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+    open2.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
       /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Open" }),
-      open.map((m) => crewRow(m, compact))
+      open2.map((m) => crewRow(m, compact))
     ] }) : null,
-    done.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
+    done2.length ? /* @__PURE__ */ jsxs6(ui13.column, { gap: "s1", children: [
       /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "muted", weight: 550, children: "Done lately" }),
-      done.map((m) => crewRow(m, compact))
+      done2.map((m) => crewRow(m, compact))
     ] }) : null
   ] });
 }
@@ -8792,7 +8949,7 @@ function scheduleTab(b, compact) {
   ] });
 }
 function textEditor(key3, max, save2, compact) {
-  const done = () => run(async () => {
+  const done2 = () => run(async () => {
     await save2(view2.text);
     stopEdit();
   });
@@ -8801,9 +8958,9 @@ function textEditor(key3, max, save2, compact) {
   const over = view2.text.trim().length > max;
   return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s2", style: { padding: "8 16" }, children: [
     /* @__PURE__ */ jsxs6(ui13.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx6(ui13.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v, onSubmit: () => over ? void 0 : done(), style: { flex: 1 } }),
+      /* @__PURE__ */ jsx6(ui13.field, { autoFocus: true, value: view2.text, onChange: (v) => view2.text = v, onSubmit: () => over ? void 0 : done2(), style: { flex: 1 } }),
       /* @__PURE__ */ jsx6(ui13.button, { kind: "ghost", onClick: () => stopEdit(), children: "Cancel" }),
-      accentAction("Save", done, session.pending || over)
+      accentAction("Save", done2, session.pending || over)
     ] }),
     over ? /* @__PURE__ */ jsx6(ui13.text, { size: "small", tone: "red", children: `${key3 === "name" ? "A name" : "A role"} of ${max} characters at most.` }) : null
   ] }, key3);
@@ -8971,9 +9128,9 @@ function tabs2(b, compact) {
   );
 }
 function startForm(p, compact) {
-  const mine = view2.startFor === String(p.id);
-  const area = mine ? view2.startArea : "";
-  const project = mine ? view2.startProject : "";
+  const mine2 = view2.startFor === String(p.id);
+  const area = mine2 ? view2.startArea : "";
+  const project = mine2 ? view2.startProject : "";
   return /* @__PURE__ */ jsxs6(ui13.column, { style: { ...card, padding: 20, gap: 14, maxWidth: 640 }, children: [
     /* @__PURE__ */ jsxs6(ui13.text, { weight: 600, style: { fontSize: 17 }, children: [
       "Start ",
@@ -9527,9 +9684,9 @@ function memoryPage(compact) {
   const t = read();
   const project = notes.project;
   const kept2 = shared(project);
-  const mine = notes.edited && notes.of === project;
-  const cur = mine ? { text: notes.text, ids: notes.ids } : { text: kept2.text, ids: kept2.ids };
-  const set = (patch) => Object.assign(notes, mine ? {} : { of: project, text: kept2.text, ids: kept2.ids, edited: true }, patch);
+  const mine2 = notes.edited && notes.of === project;
+  const cur = mine2 ? { text: notes.text, ids: notes.ids } : { text: kept2.text, ids: kept2.ids };
+  const set = (patch) => Object.assign(notes, mine2 ? {} : { of: project, text: kept2.text, ids: kept2.ids, edited: true }, patch);
   return page(
     /* @__PURE__ */ jsxs8(Fragment5, { children: [
       /* @__PURE__ */ jsxs8(ui15.column, { gap: "s1", children: [
@@ -9823,12 +9980,12 @@ function story(s2) {
   if ((s2.kind === "search" || s2.kind === "fetch") && (s2.count ?? 0) > 1) st.detail = `${s2.count} times`;
   return st;
 }
-function line2(key3, label, open, kids) {
+function line2(key3, label, open2, kids) {
   return /* @__PURE__ */ jsx9(
     ui16.pressable,
     {
       role: "disclosure",
-      checked: open,
+      checked: open2,
       label,
       onClick: () => toggle(key3),
       style: {
@@ -9848,14 +10005,14 @@ function line2(key3, label, open, kids) {
     }
   );
 }
-var chevron = (open) => /* @__PURE__ */ jsx9(ui16.icon, { icon: open ? "up" : "chevron-down", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } });
+var chevron = (open2) => /* @__PURE__ */ jsx9(ui16.icon, { icon: open2 ? "up" : "chevron-down", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } });
 function work(w, phone) {
   const steps = w.steps.map(story);
-  const open = isOpen(w.key);
+  const open2 = isOpen(w.key);
   const size = phone ? "body" : "small";
   if (w.live) {
-    let verb = "Thinking", obj = "", mono = false, done = 0;
-    for (const s2 of steps) if (!s2.thought && !s2.running) done++;
+    let verb = "Thinking", obj = "", mono = false, done2 = 0;
+    for (const s2 of steps) if (!s2.thought && !s2.running) done2++;
     for (let i = steps.length - 1; i >= 0; i--) {
       const s2 = steps[i];
       if (s2.running && !s2.thought) {
@@ -9866,15 +10023,15 @@ function work(w, phone) {
       }
     }
     return /* @__PURE__ */ jsxs9(ui16.column, { style: { minWidth: 0 }, children: [
-      line2(w.key, (verb + " " + obj).trim(), open, [
+      line2(w.key, (verb + " " + obj).trim(), open2, [
         /* @__PURE__ */ jsx9(ui16.spinner, { tone: "accent" }, "spin"),
         verb ? /* @__PURE__ */ jsx9(ui16.text, { size, weight: 500, style: { whiteSpace: "nowrap", flexShrink: 0 }, children: verb }, "verb") : null,
         obj && !verb ? /* @__PURE__ */ jsx9(ui16.text, { size, weight: 500, maxLines: 1, style: { flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "label") : null,
         obj && verb ? /* @__PURE__ */ jsx9(ui16.text, { size: mono ? "caption" : size, mono, maxLines: 1, style: { color: "text2", flexShrink: 1, minWidth: 0, animation: { name: "shimmer" } }, children: obj }, "obj") : null,
-        done > 0 ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text3", whiteSpace: "nowrap", flexShrink: 0 }, children: `· ${done} ${done === 1 ? "step" : "steps"}` }, "done") : null,
-        /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open) }, "chev")
+        done2 > 0 ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text3", whiteSpace: "nowrap", flexShrink: 0 }, children: `· ${done2} ${done2 === 1 ? "step" : "steps"}` }, "done") : null,
+        /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open2) }, "chev")
       ]),
-      open ? storySteps(steps, true, phone) : null
+      open2 ? storySteps(steps, true, phone) : null
     ] });
   }
   let title = (w.title ?? "").replace("Thought for ", "Worked ");
@@ -9882,11 +10039,11 @@ function work(w, phone) {
   const failed2 = steps.filter((s2) => s2.failed).length;
   if (failed2 > 0) title += `, ${failed2} failed`;
   return /* @__PURE__ */ jsxs9(ui16.column, { style: { minWidth: 0 }, children: [
-    line2(w.key, title, open, [
-      /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open) }, "chev"),
+    line2(w.key, title, open2, [
+      /* @__PURE__ */ jsx9(ui16.box, { children: chevron(open2) }, "chev"),
       /* @__PURE__ */ jsx9(ui16.text, { size: "small", maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: title }, "title")
     ]),
-    open ? storySteps(steps, false, phone) : null
+    open2 ? storySteps(steps, false, phone) : null
   ] });
 }
 function storySteps(steps, live, phone) {
@@ -9975,23 +10132,23 @@ function stamp(ms) {
 var childIcon = (what) => what === "finished" ? "check-circle" : what === "failed" || what === "hit a usage limit" ? "alert-circle" : "alert";
 function crewNote(b, r) {
   const key3 = "report/" + b.thread + "/" + (r.time ?? 0);
-  const open = isOpen(key3);
+  const open2 = isOpen(key3);
   const odd = r.children.filter((n) => n.what !== "finished").map((n) => n.title + " " + n.what);
   let say = odd.join(", ");
   if (!odd.length) {
     const all = crew.get(b.id) ?? [];
-    const done = all.filter((m) => m.status !== "running" && m.status !== "starting").length;
-    say = "Crew finished" + (all.length > 1 ? ` ${Math.min(done, all.length)} of ${all.length}` : "");
+    const done2 = all.filter((m) => m.status !== "running" && m.status !== "starting").length;
+    say = "Crew finished" + (all.length > 1 ? ` ${Math.min(done2, all.length)} of ${all.length}` : "");
   }
   say += " · " + stamp(r.time);
   const hair = /* @__PURE__ */ jsx9(ui16.box, { style: { height: 1, flexGrow: 1, backgroundColor: "divider" } });
   return /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", children: [
-    /* @__PURE__ */ jsxs9(ui16.pressable, { role: "disclosure", checked: open, label: say, onClick: () => toggle(key3), style: { height: 24, gap: 6, alignItems: "center", width: "100%" }, children: [
+    /* @__PURE__ */ jsxs9(ui16.pressable, { role: "disclosure", checked: open2, label: say, onClick: () => toggle(key3), style: { height: 24, gap: 6, alignItems: "center", width: "100%" }, children: [
       hair,
       /* @__PURE__ */ jsx9(ui16.text, { size: "caption", maxLines: 1, style: { color: "text3", flexShrink: 1, minWidth: 0 }, children: say }),
       hair
     ] }),
-    open ? /* @__PURE__ */ jsx9(ui16.column, { gap: "s1", style: { alignSelf: "center" }, children: r.children.map((n) => /* @__PURE__ */ jsxs9(
+    open2 ? /* @__PURE__ */ jsx9(ui16.column, { gap: "s1", style: { alignSelf: "center" }, children: r.children.map((n) => /* @__PURE__ */ jsxs9(
       ui16.pressable,
       {
         label: n.title + " " + n.what,
@@ -10009,14 +10166,14 @@ function crewNote(b, r) {
 }
 function note2(n) {
   const key3 = "note/" + n.id;
-  const open = isOpen(key3);
+  const open2 = isOpen(key3);
   const first = (n.text.trim().split("\n")[0] ?? "").trim().replace(/:$/, "");
   return /* @__PURE__ */ jsxs9(ui16.column, { gap: "s2", style: { minWidth: 0 }, children: [
     /* @__PURE__ */ jsxs9(
       ui16.pressable,
       {
         role: "disclosure",
-        checked: open,
+        checked: open2,
         label: `From ${n.name}: ${first}`,
         onClick: () => toggle(key3),
         style: {
@@ -10036,32 +10193,32 @@ function note2(n) {
           /* @__PURE__ */ jsx9(ui16.icon, { icon: "puzzle", style: { width: 12, height: 12, color: "text3", flexShrink: 0 } }),
           /* @__PURE__ */ jsx9(ui16.text, { size: "small", style: { color: "text2", whiteSpace: "nowrap", flexShrink: 0 }, children: "From " + n.name }),
           /* @__PURE__ */ jsx9(ui16.text, { size: "small", maxLines: 1, style: { color: "text3", minWidth: 0, flexShrink: 1 }, children: "· " + first }),
-          /* @__PURE__ */ jsx9(ui16.icon, { icon: open ? "up" : "down", style: { width: 11, height: 11, color: "text3", flexShrink: 0 } })
+          /* @__PURE__ */ jsx9(ui16.icon, { icon: open2 ? "up" : "down", style: { width: 11, height: 11, color: "text3", flexShrink: 0 } })
         ]
       }
     ),
-    open ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", selectable: true, style: { lineHeight: 1.5, color: "text2", paddingTop: 4, paddingLeft: 16 }, children: n.text }) : null
+    open2 ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", selectable: true, style: { lineHeight: 1.5, color: "text2", paddingTop: 4, paddingLeft: 16 }, children: n.text }) : null
   ] });
 }
 var cards = /* @__PURE__ */ new Map();
 var asking = /* @__PURE__ */ new Map();
 function syncCards() {
   const want = /* @__PURE__ */ new Map();
-  const open = /* @__PURE__ */ new Map();
+  const open2 = /* @__PURE__ */ new Map();
   for (const item of inbox.items) {
     const b = item.kind === "question" ? bots.get(item.bud) : void 0;
     if (!b?.thread) continue;
     if (item.answer) want.set(item.id, { item, b });
-    else open.set(item.id, { item, b });
+    else open2.set(item.id, { item, b });
   }
   for (const [id, a] of asking) {
-    const o = open.get(id);
+    const o = open2.get(id);
     if (!o || o.b.thread !== a.thread) {
       asking.delete(id);
       a.close();
     }
   }
-  for (const [id, { item, b }] of [...open].reverse()) {
+  for (const [id, { item, b }] of [...open2].reverse()) {
     if (asking.has(id)) continue;
     const q = ui16.ask(b.thread, {
       id: "q-" + id,
@@ -10112,6 +10269,7 @@ function syncCards() {
 function questionCard2(q, compact, pick) {
   const choose = (o) => pick ? pick(o) : run(() => answer(q.id, o));
   const opts = q.options ?? [];
+  const waiting2 = pick ? openQuestions(q.bud).length : 0;
   if (q.answer) {
     return /* @__PURE__ */ jsxs9(
       ui16.row,
@@ -10141,7 +10299,7 @@ function questionCard2(q, compact, pick) {
         }
       )
     ) : /* @__PURE__ */ jsx9(ui16.row, { gap: "s2", wrap: true, style: { marginTop: 6 }, children: opts.map((o) => /* @__PURE__ */ jsx9(ui16.button, { kind: "secondary", size: "sm", onClick: () => choose(o), children: o }, o)) }) : null,
-    pick ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", style: { marginTop: opts.length ? 2 : 0 }, children: opts.length ? "Or type your own answer below" : "Type your answer below" }) : !opts.length ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", children: "Answer it in the composer." }) : null
+    pick ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", style: { marginTop: opts.length ? 2 : 0 }, children: waiting2 > 1 ? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting2 === 2 ? "both" : `all ${waiting2}`} questions` : opts.length ? "Or type your own answer below" : "Type your answer below" }) : !opts.length ? /* @__PURE__ */ jsx9(ui16.text, { size: "small", tone: "muted", children: "Answer it in the composer." }) : null
   ] });
 }
 
@@ -10227,7 +10385,7 @@ function budPanel(b, compact) {
   if (!p) return null;
   const list2 = (crew.get(b.id) ?? []).filter((m) => !m.archived);
   const working = list2.filter((m) => standing(m).tone === "accent").length;
-  const done = list2.filter((m) => !needsYou(m) && standing(m).tone !== "accent").length;
+  const done2 = list2.filter((m) => !needsYou(m) && standing(m).tone !== "accent").length;
   const ws = wakesOf(b.id).filter((w) => !w.paused);
   const made = new Date(b.created);
   const about = lookAbout(b);
@@ -10259,7 +10417,7 @@ function budPanel(b, compact) {
     b.hookKey && !compact ? way2("webhook", "Webhook", granted.http ? "On" : "Needs HTTP") : null
   ] });
   if (compact) {
-    const counts = [list2.length ? `${done} of ${list2.length} done` : "No crew at work", working ? threadsWorking(working) : ""].filter(Boolean).join(" · ");
+    const counts = [list2.length ? `${done2} of ${list2.length} done` : "No crew at work", working ? threadsWorking(working) : ""].filter(Boolean).join(" · ");
     return /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "4 16 24", gap: 0 }, children: [
       /* @__PURE__ */ jsxs10(ui17.row, { align: "center", gap: "s4", style: { padding: "4 4 12" }, children: [
         /* @__PURE__ */ jsx10(Face, { p, b, size: 56 }),
@@ -10282,7 +10440,7 @@ function budPanel(b, compact) {
       /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { textAlign: "center" }, maxLines: 2, children: owns })
     ] }),
     /* @__PURE__ */ jsxs10(ui17.column, { style: { padding: "0 6" }, children: [
-      heading("Crew", list2.length ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", children: `${done} of ${list2.length} done` }) : null),
+      heading("Crew", list2.length ? /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", children: `${done2} of ${list2.length} done` }) : null),
       list2.length ? list2.map((m) => memberRow(m)) : /* @__PURE__ */ jsx10(ui17.text, { size: "small", tone: "muted", style: { padding: "0 10" }, children: "No crew at work. It starts threads as it takes things on." }),
       heading("Drive", /* @__PURE__ */ jsx10(ui17.link, { label: "Edit", onClick: () => goBud(b.id, b.name), size: "small" })),
       rulesBox,
@@ -10529,11 +10687,12 @@ async function markOf(b) {
   if (!p) return void 0;
   const png = await Promise.race([
     portraitPng(p, 64).catch(() => void 0),
-    new Promise((done) => setTimeout(() => done(void 0), 1e3))
+    new Promise((done2) => setTimeout(() => done2(void 0), 1e3))
   ]);
   const m = png && "data:image/png;base64," + png.toBase64();
   return m && m.length < 16e3 ? m : void 0;
 }
+var FOLLOWED = /* @__PURE__ */ new Set(["prompt.delivered", "item.steered", "item.edited", "item.unsent", "item.removed"]);
 function activate() {
   migrateTeam();
   for (const k of OLD_KEYS) if (storage7.keys().includes(k)) storage7.delete(k);
@@ -10548,11 +10707,14 @@ function activate() {
   optional("http", registerConnectors);
   hook2("message", async ({ thread, text: text2, from, plugin, swarm }) => {
     const b = botOfThread(thread);
-    if (b && !from && !plugin && !swarm) {
-      heardUser(thread);
-      if (!answering.has(thread)) settle(b, text2);
+    const user = !from && !plugin && !swarm;
+    if (b && user) heardUser(thread);
+    let answers = b && (user || plugin === "buds") ? answersOf(b, text2, !user) : "";
+    if (b && user && !answers && !isPlain(thread, text2)) {
+      wrote(b, text2);
+      answers = answersOf(b, text2, false);
     }
-    const context = await contextFor(thread);
+    const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
     return context ? { context } : void 0;
   });
   hook2("turnEnd", ({ thread, reason, reply: said }) => {
@@ -10592,6 +10754,14 @@ function activate() {
       forgetHeard(e.thread);
     }
     if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
+    const it = e.type === "item.added" ? e.data?.Item : void 0;
+    const b = it?.kind === "user" && e.thread ? botOfThread(e.thread) : void 0;
+    if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) added(b, it.id, it.text ?? "", !!it.plugin);
+    if (e.thread && FOLLOWED.has(e.type)) {
+      const d = e.data;
+      followReply(e.thread, e.type, d.ID ?? d.Item ?? 0, d.Text);
+    }
+    if (e.thread) wentOn(e.thread);
     if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
   });
   const sync = () => {
@@ -10631,6 +10801,7 @@ function activate() {
   refreshAll();
   refreshFlux();
   void refreshDirectory();
+  void settleReplies();
 }
 export {
   HOOKS_PER_HOUR,
