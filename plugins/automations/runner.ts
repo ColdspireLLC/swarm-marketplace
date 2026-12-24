@@ -81,6 +81,22 @@ function stamp(now: number) {
  * An automation as it may run now: an agent's does no more than the agent that last set it may do as it runs, not only
  * as it was set. Nobody asks as it comes due, and Swarm takes what a schedule does for the plugin's own. Throws why not.
  */
+/**
+ * Whether a is held for the user's OK (SWARM-540): an agent's automation
+ * from before setBy was kept (no setBy) that tells a thread, runs a script,
+ * or whose project isn't on its creator's machine. heldForOK covers the
+ * first two from a alone; this resolves the creator for the machine case.
+ */
+async function needsUserOK(a: Automation): Promise<boolean> {
+	if (a.origin !== "agent" || a.setBy !== undefined) return false;
+	if (a.target || a.mode === "script") return true;
+	if (!a.creator) return false;
+	const agent = await threadInfo(a.creator).catch(() => null);
+	if (!agent?.machine) return false;
+	const proj = (await projects()).find((x) => x.id === a.project);
+	return (proj?.machine ?? "") !== agent.machine;
+}
+
 async function held(a: Automation): Promise<Automation> {
 	const by = a.setBy ?? (a.origin === "user" ? "user" : (a.creator ?? ""));
 	if (by === "user") return a;
@@ -164,6 +180,14 @@ export async function start(a: Automation, trigger: Trigger): Promise<Run> {
 	if (active) {
 		if (trigger === "manual") return active;
 		return addRun({ automation: a.id, trigger, status: "skipped", started: now, ended: now, summary: `Its run from ${stamp(active.started)} was still going` });
+	}
+	// Held for the user's OK (SWARM-540): an agent's automation from before
+	// setBy was kept, that tells a thread, runs a script, or whose project
+	// isn't on its creator's machine, doesn't run — on any trigger — until
+	// the user Edits and Saves it. Flagged so the clock skips it from now on.
+	if (await needsUserOK(a)) {
+		if (!a.needsOK) await change(a, { needsOK: true });
+		return addRun({ automation: a.id, trigger, status: "skipped", started: now, ended: now, summary: "Held for your OK — Edit and Save it to allow it to run" });
 	}
 	let run = await addRun({ automation: a.id, trigger, status: "running", started: now });
 	try {

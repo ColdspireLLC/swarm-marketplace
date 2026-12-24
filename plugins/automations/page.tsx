@@ -63,7 +63,7 @@ function row(a: Automation, chosen: boolean, divided: boolean): Child {
 				<ui.text style={{ fontWeight: 500, ...line }}>{a.name}</ui.text>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }}>
 					{many ? project(a.project) : null}
-					<ui.text style={{ ...faint, ...line, color: s === "failing" ? "red" : "text3" }}>{[scheduleText(a), s === "failing" ? a.lastError : nextText(a)].filter(Boolean).join(" · ")}</ui.text>
+					<ui.text style={{ ...faint, ...line, color: s === "failing" ? "red" : s === "needs-look" ? "amber" : "text3" }}>{[scheduleText(a), s === "failing" ? a.lastError : s === "needs-look" ? "Needs your OK — Edit and Save it" : nextText(a)].filter(Boolean).join(" · ")}</ui.text>
 				</ui.box>
 			</ui.box>
 			{strip(runs.get(a.id) ?? [])}
@@ -85,7 +85,7 @@ function phoneRow(a: Automation, chosen: boolean, divided: boolean, s: State, ma
 				{mark(a, 18, 22)}
 				<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 4 }}>
 					<ui.text style={{ fontWeight: 500, ...line }}>{a.name}</ui.text>
-					<ui.text style={{ ...faint, ...line, color: s === "failing" ? "red" : "text3" }}>{[many ? projectNames.get(a.project) : "", scheduleText(a), s === "failing" ? a.lastError : nextText(a)].filter(Boolean).join(" · ")}</ui.text>
+					<ui.text style={{ ...faint, ...line, color: s === "failing" ? "red" : s === "needs-look" ? "amber" : "text3" }}>{[many ? projectNames.get(a.project) : "", scheduleText(a), s === "failing" ? a.lastError : s === "needs-look" ? "Needs your OK — Edit and Save it" : nextText(a)].filter(Boolean).join(" · ")}</ui.text>
 				</ui.box>
 				{strip(runs.get(a.id) ?? [], 6)}
 				{s === "done" ? null : <ui.toggle checked={a.enabled} tooltip={a.enabled ? `On: pause ${a.name}` : `Paused: resume ${a.name}`} onChange={(v) => toggle(a, v)} />}
@@ -469,7 +469,17 @@ function detail(a: Automation | undefined): Child {
 							</ui.box>
 						</ui.card>
 					) : null}
-					{a.lastError ? (
+					{a.needsOK ? (
+						// Held for the user's OK: an agent's automation from before this was kept, that tells or scripts (SWARM-540). Edit and Save is the one OK.
+						<ui.box style={{ flexDirection: "row", gap: "s4", alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "amberSoft" }}>
+							<ui.icon icon="alert-circle" style={{ width: 15, height: 15, color: "amber", flexShrink: 0, marginTop: 2 }} />
+							<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
+								<ui.text style={{ fontWeight: 500 }}>Needs a look before it runs</ui.text>
+								<ui.text>An agent set this up before Swarm kept track of who did. It {a.mode === "script" ? "runs a script" : a.target ? "messages another thread" : "runs on a computer that isn't its agent's"}, so it won't run until you've seen it. Edit and Save it to allow it.</ui.text>
+							</ui.box>
+						</ui.box>
+					) : null}
+					{a.lastError && !a.needsOK ? (
 						// Swarm's own error row: the red's soft fill, its icon at the top beside what it says.
 						<ui.box style={{ flexDirection: "row", gap: "s4", alignItems: "flex-start", padding: "s4 s5", borderRadius: "card", backgroundColor: "redSoft" }}>
 							<ui.icon icon="alert-circle" style={{ width: 15, height: 15, color: "red", flexShrink: 0, marginTop: 2 }} />
@@ -530,10 +540,10 @@ function beside(): Child {
 	);
 }
 
-/** The count of failing ones, on the page's row. */
+/** The count of ones that want the user — failing, or held for an OK — on the page's row. */
 export function syncNav() {
-	const failing = [...automations.values()].filter((a) => state(a) === "failing").length;
-	ui.navBadge(NAV, failing ? { text: String(failing) } : null);
+	const want = [...automations.values()].filter((a) => state(a) === "failing" || state(a) === "needs-look").length;
+	ui.navBadge(NAV, want ? { text: String(want) } : null);
 }
 
 /** A bone of the page's shape while it comes: a line or a mark still to come. */

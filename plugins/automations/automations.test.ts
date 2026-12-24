@@ -1,6 +1,6 @@
 import { expect, test } from "swarm/test";
 import { describeCron, nextCron, parseCron, parseDuration } from "./cron";
-import { afterRun, afterStart, capApproval, dueNow, silent } from "./plan";
+import { afterRun, afterStart, capApproval, dueNow, heldForOK, silent } from "./plan";
 import type { Automation } from "./store";
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
@@ -30,6 +30,27 @@ test("crons, durations, and what a schedule says", () => {
 	expect(describeCron("1,2 3 * * *")).toBe("1,2 3 * * *");
 
 	expect([parseDuration("90s"), parseDuration("2h30m"), parseDuration("1d"), parseDuration("5", "m"), parseDuration("soon")]).toEqual([90_000, 9_000_000, 86_400_000, 300_000, null]);
+});
+
+// Held for the user's OK (SWARM-540): an agent's automation from before
+// setBy was kept, that tells a thread or runs a script, is held; the user's
+// own and agent ones set since (with setBy) are not, and a plain prompt is
+// not. A held one never comes due.
+test("what's held for the user's OK", () => {
+	const base = { id: "a", name: "A", project: "p", enabled: true, nextAt: 0, retryAt: null, failures: 0, created: 0, updated: 0 } as const;
+	const agentTarget = { ...base, mode: "agent", origin: "agent", creator: "t1", target: "t2", prompt: "hi" } as unknown as Automation;
+	const agentScript = { ...base, mode: "script", origin: "agent", creator: "t1", script: "echo hi" } as unknown as Automation;
+	const agentPlain = { ...base, mode: "agent", origin: "agent", creator: "t1", prompt: "hi" } as unknown as Automation;
+	const userTarget = { ...base, mode: "agent", origin: "user", target: "t2", prompt: "hi" } as unknown as Automation;
+	const agentTargetSet = { ...agentTarget, setBy: "t1" } as Automation;
+	expect(heldForOK(agentTarget)).toBe(true);
+	expect(heldForOK(agentScript)).toBe(true);
+	expect(heldForOK(agentPlain)).toBe(false); // a plain prompt starts its own thread: no escalation
+	expect(heldForOK(userTarget)).toBe(false); // the user's own
+	expect(heldForOK(agentTargetSet)).toBe(false); // set since the update
+	// A held one is never due, however its schedule reads.
+	expect(dueNow({ ...agentTarget, needsOK: true, nextAt: 0 } as Automation, 1000)).toBe(null);
+	expect(dueNow({ ...agentTarget, nextAt: 0 } as Automation, 1000)).toBe("schedule");
 });
 
 // A failed scheduled run of a repeat is tried twice more, never past its

@@ -45,16 +45,18 @@ export async function learnProjects() {
 	for (const p of await projects().catch(() => [])) projectNames.set(p.id, p.name);
 }
 
-export type State = "running" | "on" | "failing" | "paused" | "done";
+export type State = "running" | "needs-look" | "on" | "failing" | "paused" | "done";
 
 export function state(a: Automation): State {
 	if (activeRun(a.id)) return "running";
+	if (a.needsOK) return "needs-look";
 	if (!a.enabled) return a.cron || a.nextAt ? "paused" : "done";
 	return a.lastError ? "failing" : "on";
 }
 
 export const STATE: { [s in State]: { label: string; tone: Tone } } = {
 	running: { label: "Running", tone: "accent" },
+	"needs-look": { label: "Needs a look", tone: "amber" },
 	on: { label: "Active", tone: "green" },
 	failing: { label: "Failing", tone: "red" },
 	paused: { label: "Paused", tone: "muted" },
@@ -103,7 +105,7 @@ export function mark(a: Automation, size = 16, lineHeight = 20): Child {
 			{s === "running" ? (
 				<ui.spinner tone="accent" />
 			) : (
-				<ui.icon icon={s === "failing" ? "alert-circle" : a.mode === "script" ? "terminal" : "bot"} style={{ width: size, height: size, color: s === "failing" ? "red" : s === "paused" || s === "done" ? "text3" : "text2" }} />
+				<ui.icon icon={s === "failing" ? "alert-circle" : s === "needs-look" ? "alert-circle" : a.mode === "script" ? "terminal" : "bot"} style={{ width: size, height: size, color: s === "failing" ? "red" : s === "needs-look" ? "amber" : s === "paused" || s === "done" ? "text3" : "text2" }} />
 			)}
 		</ui.box>
 	);

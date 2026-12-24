@@ -15,10 +15,21 @@ export function nextTime(a: Pick<Automation, "cron" | "at">, now: number): numbe
 
 /** Why a is due at now, or null: its schedule's time, or its retry's. Paused ones never are. */
 export function dueNow(a: Automation, now: number): Trigger | null {
-	if (!a.enabled) return null;
+	if (!a.enabled || a.needsOK) return null;
 	if (a.nextAt !== null && a.nextAt <= now) return "schedule";
 	if (a.retryAt !== null && a.retryAt <= now) return "retry";
 	return null;
+}
+
+/**
+ * Whether an automation is held for the user's OK on the strength of what
+ * it is alone (SWARM-540): one an agent made before setBy was kept (no
+ * setBy), that tells a thread or runs a script. The user's own, and agent
+ * ones set since, carry setBy and are never held this way. The runner adds
+ * the off-machine case, which needs the creator's machine to tell.
+ */
+export function heldForOK(a: Automation): boolean {
+	return a.origin === "agent" && a.setBy === undefined && (!!a.target || a.mode === "script");
 }
 
 /** What starting a run of trigger does to a's schedule: a cron moves on to its next time, a one-shot is done (and paused). */
