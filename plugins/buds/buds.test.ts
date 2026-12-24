@@ -304,13 +304,21 @@ test("who may do what, and the webhook", async (t) => {
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
-	// The webhook's Grant… opens Buds' Permissions, HTTP ticked: saved, Buds starts again with it.
+	// The webhook's Grant… opens Buds' Permissions, for the user to tick HTTP
+	// and save: Buds starts again with it. Swarm 0.12 opens it ticked; from
+	// 0.13 the user ticks it (SWARM-540). All else is granted, so once it's
+	// ticked the sheet offers Select none.
 	await t.grant("mentions");
 	await w.panel(b.thread, "bud");
 	await w.click("Edit");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.click("Grant…");
 	await w.see("What Buds may do");
+	if (!(await w.has("Select none"))) {
+		await w.scroll("Keep its own data", 0, 2000); // it's the last of a long list
+		await w.click("Receive HTTP requests");
+	}
+	await w.see("Select none");
 	await w.click("Save");
 	await t.until(async () => ((await t.run("webhook", "Helper")).stdout.includes("webhook is off") ? true : null), { what: "HTTP granted" });
 	const url = (await t.run("webhook", "Helper", "--on")).stdout.trim();
