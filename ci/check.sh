@@ -169,7 +169,10 @@ for dir in plugins/*/; do
 	mkdir -p "$work/plugins"
 	cp -a "${dir%/}" "$copy"
 	rm -rf "$copy/test-shots"
-	(cd "$copy" && "$S" plugin types . >/dev/null && "$S" plugin check . && "$S" plugin pack . -o "$work/$id.zip" && "$S" plugin test .) || failed=$?
+	# With a data folder of its own: pack signs with the key in Swarm's, and
+	# makes one there where there's none, which in the user's own
+	# (~/.config/Swarm) would sign what they pack next as a stranger's.
+	(export SWARM_DATA_DIR=$work/pack && cd "$copy" && "$S" plugin types . >/dev/null && "$S" plugin check . && "$S" plugin pack . -o "$work/$id.zip" && "$S" plugin test .) || failed=$?
 	if [ -d "$copy/test-shots" ]; then
 		rm -rf "$dir/test-shots"
 		cp -a "$copy/test-shots" "$dir/test-shots"
