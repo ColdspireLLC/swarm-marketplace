@@ -370,23 +370,30 @@ function serial(tv: ThreadView, fn: () => Promise<void>): Promise<void> {
 // ---- Chromium ----
 
 /**
+ * Whether this Swarm holds the pages of a thread on another machine to
+ * that one: it has what does (swarm.machines.proxy, swarm.webview's
+ * availableFor), which its version doesn't say, a hotpatch's being the
+ * release's. One that doesn't opens them in its window as it ever did, and
+ * Browser runs none in Chromium.
+ */
+export const guards =
+	typeof (swarm.machines as Partial<typeof swarm.machines> | undefined)?.proxy === "function" && typeof (swarm.webview as Partial<typeof swarm.webview> | undefined)?.availableFor === "function";
+
+/**
  * Where a thread's agent works, as Swarm says it, before a page of its
  * goes anywhere: on another machine, its pages here go through guard
  * alone. It throws where Swarm can't say, rather than have a page reach
  * what the agent may not.
  */
 async function stand(tv: ThreadView): Promise<void> {
+	if (!guards) {
+		tv.machine = (await placing.of(tv.thread)).machine;
+		return;
+	}
 	if (tv.machine === null) {
-		const machines = swarm.machines as Partial<typeof swarm.machines> | undefined;
-		if (typeof machines?.proxy === "function") {
-			const p = await machines.proxy(tv.thread);
-			tv.guard = p?.port ?? 0;
-			tv.machine = p?.machine ?? "";
-		} else {
-			const { dir, machine } = await placing.of(tv.thread);
-			if (machine || !dir) throw new PageError("This thread works on another computer, whose pages this Swarm can't yet hold to it: update Swarm.");
-			tv.machine = "";
-		}
+		const p = await swarm.machines.proxy(tv.thread);
+		tv.guard = p?.port ?? 0;
+		tv.machine = p?.machine ?? "";
 	}
 	if (tv.machine) tv.windowed = inWindow() && (await webview.availableFor(tv.thread));
 }
@@ -435,6 +442,7 @@ async function browser(profile: string, machine: string, guard: number): Promise
 const browserOf = async (t: Tab) => browserFor(threadView(t.thread));
 async function browserFor(tv: ThreadView): Promise<Running> {
 	await stand(tv);
+	if (tv.machine && !guards) throw new PageError("This thread works on another computer, and this Swarm can't keep a page here to it: its pages open while a window of Swarm's is open on a computer, or once Swarm is updated.");
 	return browser(profileOf(tv).id, tv.machine ?? "", tv.guard);
 }
 /** A thread's Chromium, started or not. */
@@ -1204,7 +1212,7 @@ async function wakeNative(t: Tab, tv: ThreadView): Promise<boolean> {
 		if (/permission|no window|none of its windows/.test(m)) return false;
 		throw e;
 	}
-	if (tv.machine) keepsData(tv.machine);
+	if (tv.machine && guards) keepsData(tv.machine);
 	if (t.native || t.target) {
 		// Woken meanwhile, another way.
 		void page.close().catch(() => {});
@@ -1442,7 +1450,7 @@ if (!refused)
 	});
 
 async function rehome(tv: ThreadView, on: boolean) {
-	if (tv.machine) {
+	if (tv.machine && guards) {
 		tv.windowed = on && (await webview.availableFor(tv.thread));
 		bump();
 	}

@@ -4,7 +4,7 @@
 // a page nobody watches, and a page of Settings for what the browser
 // keeps on this computer.
 import { settings, ui, type Child, type IconName, type Style } from "swarm";
-import { films, finds, openFind, inWindowOf, sizeOf, wake, activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
+import { films, finds, guards, openFind, inWindowOf, sizeOf, wake, activate, activeTab, addProfile, answer, bump, chooseProfile, chosenProfile, closeTab, DEFAULT, driving, emulate, PageError, PREVIEW, profileFolder, profileOf, profiles, removeProfile, setControl, useProfile, userHolds, ZOOMS, isRunning, message, navigate, openTab, picture, PRESETS, retry, state, stopBrowser, threadView, travel, view, viewportLabel, type Scheme, type Tab, type ThreadView } from "./browser";
 import { ChromiumError, download, isDownloading } from "./chromium";
 import { address } from "./address";
 import { lookForServers } from "./ops";
@@ -337,7 +337,7 @@ function body(tv: ThreadView, t: Tab | null): Child {
 	}
 	const wrong = tv.error || (!isRunning(profileOf(tv).id) && !state.starting ? state.error : "");
 	if (wrong && !t?.target) {
-		return notice("alert", "The browser couldn't start", wrong, <ui.box style={{ marginTop: 8 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={() => retry()} /></ui.box>);
+		return notice("alert", tv.machine && !guards ? "This thread's pages need a window" : "The browser couldn't start", wrong, <ui.box style={{ marginTop: 8 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={() => retry()} /></ui.box>);
 	}
 	if (!t) {
 		return notice(
