@@ -1,7 +1,7 @@
 {
-  "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
+  "key": "/XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=",
   "id": "flux",
-  "version": "1.21.7",
+  "version": "1.21.8",
   "files": {
     ".gitignore": "a33b503504ad26631eb871af9741d652c3c880b440d8e3f5a05534378fe5bf1b",
     ".swarm-bundle.js": "d61cc83bb1ab13fa9027f36213070305815ad2c6b7b92c8ad3fe0da081bc4c72",
@@ -11,7 +11,7 @@
     "main.tsx": "c8e006116bb2bb4c9256d3995b2b4d8cc632ef2f873305947446496e8b2193fa",
     "package-lock.json": "3645b1b07cfe0153f696041c1b505f622107ef171dd6e0f5a06eaeaf54ad66c0",
     "package.json": "cbb2108ef1b74e89e5ed4bdf410514b65bd3cd7ba1d75ae910f01dbb9fe9356f",
-    "plugin.json": "aca61753104d8fd143c02f2b2857aa9fc5814f111471cdebafcd5516267218a0",
+    "plugin.json": "9e65c02e979e48866a7727c1069b0df38ed39d79c2c950caa9c92222d3b17687",
     "skills/flux/SKILL.md": "c051a5b8bf3859840257750282348d56bf1ce673257fc3e11730fd65cf0fcd7c",
     "src/agent.ts": "2c3c8c6abcfec2d1ee73dd3623010bbcd215d2e578f8c470e11c5c08e7e3e467",
     "src/agentlogos.ts": "c2655e8f5a33a670192a474622d067d52d4b41eb7c8210f0484ac0d9acfbdc4f",
@@ -57,5 +57,5 @@
     "src/view.tsx": "af349a49c9047b5871a5f3724e3b742da287762e4db3d489f8fc81e0a8cb7413",
     "tsconfig.json": "3cd7289850f5d5756cd915a07a2b58fe568f88ad8880c6c5955ca6b6c516b6af"
   },
-  "sig": "v6bOXfK8qFzpKW0yIJ0RX3a+tDL6VEyGbRUEkRmVD18i1ERNEZgpmRNIfJlruodu8YHFa5TBcniGGXmrDG1sAw=="
+  "sig": "X3njt8irX4qa7Uq2KzbdNa43MW4WXbZrSVq/+DrrlOwcBB81XL2po3uZC8V8xGUkac0gmUlPzCGAfrkZNnXbCw=="
 }
