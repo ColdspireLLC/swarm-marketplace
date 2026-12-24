@@ -1,6 +1,6 @@
 import { expect, test } from "swarm/test";
 import { describeCron, nextCron, parseCron, parseDuration } from "./cron";
-import { afterRun, afterStart, capApproval, dueNow, silent } from "./plan";
+import { afterRun, afterStart, capApproval, dueNow, heldForOK, silent } from "./plan";
 import type { Automation } from "./store";
 
 const at = (y: number, mo: number, d: number, h = 0, mi = 0) => new Date(y, mo - 1, d, h, mi).getTime();
@@ -30,6 +30,27 @@ test("crons, durations, and what a schedule says", () => {
 	expect(describeCron("1,2 3 * * *")).toBe("1,2 3 * * *");
 
 	expect([parseDuration("90s"), parseDuration("2h30m"), parseDuration("1d"), parseDuration("5", "m"), parseDuration("soon")]).toEqual([90_000, 9_000_000, 86_400_000, 300_000, null]);
+});
+
+// Held for the user's OK (SWARM-540): an agent's automation from before
+// setBy was kept, that tells a thread or runs a script, is held; the user's
+// own and agent ones set since (with setBy) are not, and a plain prompt is
+// not. A held one never comes due.
+test("what's held for the user's OK", () => {
+	const base = { id: "a", name: "A", project: "p", enabled: true, nextAt: 0, retryAt: null, failures: 0, created: 0, updated: 0 } as const;
+	const agentTarget = { ...base, mode: "agent", origin: "agent", creator: "t1", target: "t2", prompt: "hi" } as unknown as Automation;
+	const agentScript = { ...base, mode: "script", origin: "agent", creator: "t1", script: "echo hi" } as unknown as Automation;
+	const agentPlain = { ...base, mode: "agent", origin: "agent", creator: "t1", prompt: "hi" } as unknown as Automation;
+	const userTarget = { ...base, mode: "agent", origin: "user", target: "t2", prompt: "hi" } as unknown as Automation;
+	const agentTargetSet = { ...agentTarget, setBy: "t1" } as Automation;
+	expect(heldForOK(agentTarget)).toBe(true);
+	expect(heldForOK(agentScript)).toBe(true);
+	expect(heldForOK(agentPlain)).toBe(false); // a plain prompt starts its own thread: no escalation
+	expect(heldForOK(userTarget)).toBe(false); // the user's own
+	expect(heldForOK(agentTargetSet)).toBe(false); // set since the update
+	// A held one is never due, however its schedule reads.
+	expect(dueNow({ ...agentTarget, needsOK: true, nextAt: 0 } as Automation, 1000)).toBe(null);
+	expect(dueNow({ ...agentTarget, nextAt: 0 } as Automation, 1000)).toBe("schedule");
 });
 
 // A failed scheduled run of a repeat is tried twice more, never past its
@@ -127,6 +148,15 @@ test("what an agent may make", async (t) => {
 	expect(target.stderr).toContain("its own thread, or one it started");
 	expect((await t.runIn(mine, "pause", "Users")).stderr).toContain("the user's");
 
+	// Another agent's is that agent's: put in it, a prompt would run with that one's reach.
+	const high = await t.thread("say High.", { approval: "all" });
+	expect((await t.runIn(high, "create", "--name", "High's", "--cron", "@daily", "--prompt", "say Mine.", "--target-thread", high.id)).code).toBe(0);
+	for (const args of [["update", "High's", "--prompt", "say Theirs.", "--in", "1s"], ["run", "High's"], ["pause", "High's"], ["delete", "High's", "--yes"]] as const) {
+		const theirs = await t.runIn(mine, ...(args as unknown as [string, ...string[]]));
+		expect([theirs.code, theirs.stderr.includes("is another thread's")]).toEqual([1, true]);
+	}
+	expect(await high.text()).not.toContain("Theirs.");
+
 	const made = JSON.parse((await t.runIn(mine, "create", "--name", "Mine", "--cron", "@daily", "--prompt", "say From the automation.", "--approval", "all", "--json")).stdout);
 	expect([made.origin, made.approval, made.creator]).toEqual(["agent", "auto", mine.id]);
 
@@ -140,6 +170,39 @@ test("what an agent may make", async (t) => {
 // The page: an empty one offers ideas; the list by how they stand, one
 // opened beside it with its runs; an idea fills the form, which makes it;
 // a thread an automation started says so above its composer.
+// Held to what its agent may do as it runs, not only as it was set: a
+// thread it started that the user let do more since isn't its to prompt.
+test("an agent's automation is held as it runs", async (t) => {
+	const mine = await t.thread("say Here.", { approval: "ask" });
+	const child = await t.thread("say Child.", { approval: "ask" });
+	await t.call("SetParent", { thread: child.id, text: mine.id, value: "off" });
+	const made = await t.runIn(mine, "create", "--name", "Nudge", "--cron", "@daily", "--prompt", "say Nudged.", "--target-thread", child.id);
+	expect([made.code, made.stderr]).toEqual([0, ""]);
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "ok");
+	await t.call("SetApproval", { thread: child.id, approval: "auto" });
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "failed");
+	expect((await runsOf(t, "Nudge"))[0]!.summary).toContain("may do more without asking");
+	expect((await t.runIn(mine, "update", "Nudge", "--prompt", "say Again.")).stderr).toContain("may do more without asking");
+	// Set by the user, it's as the user has it.
+	await t.run("update", "Nudge", "--prompt", "say The user's.");
+	await t.run("run", "Nudge");
+	await t.until(async () => (await runsOf(t, "Nudge"))[0]?.status === "ok");
+});
+
+// The user's automation runs as the user's, however an agent's changes have
+// the clock look again: not held to what that agent may tell.
+test("an agent's automation due first holds up none of the user's", async (t) => {
+	const [high, low] = [await t.thread("say Ready.", { approval: "all" }), await t.thread("say Ready.", { approval: "auto" })];
+	await t.run("create", "--name", "Theirs", "--in", "4s", "--target-thread", high.id, "--prompt", "say For the user.");
+	const mine = await t.runIn(low.id, "create", "--name", "Mine", "--in", "1s", "--prompt", "say For the agent.");
+	expect(mine.code).toBe(0);
+	await t.until(async () => (await runsOf(t, "Theirs")).length > 0 && (await runsOf(t, "Mine")).length > 0, { timeout: 20_000 });
+	await t.until(async () => (await runsOf(t, "Theirs"))[0]!.status !== "running", { timeout: 20_000 });
+	expect((await runsOf(t, "Theirs"))[0]).toMatchObject({ status: "ok", thread: high.id });
+});
+
 test("the page", async (t) => {
 	const w = await t.window();
 	await w.click("Automations");

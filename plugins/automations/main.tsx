@@ -11,7 +11,7 @@ import { registerCli } from "./cli";
 import { registerPage, syncNav } from "./page";
 import { learnProjects, state } from "./parts";
 import { registerThread, syncBadges } from "./thread";
-import { arm, settle, tick, turnEnded } from "./runner";
+import { arm, clock, settle, tick, turnEnded } from "./runner";
 import { automations, listeners, load } from "./store";
 
 export async function activate() {
@@ -41,5 +41,6 @@ export async function activate() {
 	syncBadges();
 	await learnProjects();
 	await settle();
+	void clock();
 	tick();
 }
