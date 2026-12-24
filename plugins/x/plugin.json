@@ -2,7 +2,7 @@
 	"$schema": "./plugin.schema.json",
 	"id": "x",
 	"name": "X",
-	"version": "0.1.6",
+	"version": "0.1.7",
 	"engines": { "swarm": ">=0.11.0" },
 	"description": "Grow on X with your agents: they find conversations worth joining, draft posts, replies and threads for each of your accounts, and track how posts and followers do, read through Grok's X search on your plan. You post every one yourself, with a click, so nothing needs X's paid API.",
 	"adds": ["App page", "Agent skill", "Agent instructions"],

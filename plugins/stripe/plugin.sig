@@ -1,7 +1,7 @@
 {
-  "key": "aznRyY7+L9sjAH3gKxl8ve+ehPBLJ2M7MOOeS9KssX8=",
+  "key": "/XI8UcnMwPT0pGwexcTWELmSZWydxlaXZKLIgYhytMA=",
   "id": "stripe",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "files": {
     ".gitignore": "a33b503504ad26631eb871af9741d652c3c880b440d8e3f5a05534378fe5bf1b",
     ".swarm-bundle.js": "7b6b15a3da46b81ec35daee545aecf834f57d1acb3d9c154e19838308e414268",
@@ -18,7 +18,7 @@
     "main.tsx": "c101ac100189216a587d3b303378368117d40b2802199a8146fbcf6db4e79f36",
     "metrics.ts": "ba7b0bf1cdeb02f4fbbd2190aea3d7fb8c408121e5cd5360b440558538d17a4a",
     "page.tsx": "0c858d3240b9818384397cac164220959d797d24be72cb10b75c9452f10a69fa",
-    "plugin.json": "95c7d5ca8a24f033f8b2c2bddcfbbca433cd2fd2c9ebf73de32300fc46e57541",
+    "plugin.json": "402c555e7b52557c0dc2db05a8bbaffccb6598a5c981ff71b77cbccac70b200f",
     "settings.tsx": "5af93eeab93c82280c98b49e950469b03c6737547f6423f15c2e9cd2612c5edc",
     "sign.ts": "91ffc6ffd82e20baf5bd88d10c2f2ecc2100cfaf36fd25d901b9e1ee1272e44e",
     "skills/stripe/SKILL.md": "45499abc94ef4ab5a273fc6bf9c3f94d89c7cc5af9f3bff7fbe20039abd123a0",
@@ -30,5 +30,5 @@
     "view.tsx": "eaf5468bcdbf01d452ba8b3de3963620aa8c29c1b3f84b82248ddc2be391d2ec",
     "watch.ts": "29ea00d7126b63bdeacb29ec430ee76719fb483dd106ed1fe738057747b6853e"
   },
-  "sig": "0Dv44Ra0ziM1R/Tl3Cgc1reL/AT/fPtbw4jqTvGKmHCnSo0esHnDl1rLCZbFveqmZsRdlWIKqgf/deu3i1ceCg=="
+  "sig": "NfjgyNPBDNg2/hn8wEeb/iTkcB+z6Me7q9AXQNsWZZyWlsTb8scqJqF8jWrKM+kes4cSUzZitC6ewABEb5zrAA=="
 }

@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { answering, arrived, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, settle } from "./bot/inbox";
+import { added, answersOf, arrived, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, isPlain, loadInbox, replied, settleReplies, wentOn, wrote } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
@@ -150,6 +150,9 @@ async function markOf(b: Bot): Promise<string | undefined> {
 	return m && m.length < 16000 ? m : undefined;
 }
 
+/** What Swarm says of a message on its way to its agent (followReply). */
+const FOLLOWED = new Set(["prompt.delivered", "item.steered", "item.edited", "item.unsent", "item.removed"]);
+
 export function activate() {
 	// Profiles older builds only named in their assignments become the team's first, then what those builds kept goes.
 	migrateTeam();
@@ -166,14 +169,17 @@ export function activate() {
 	optional("http", registerConnectors);
 
 	hook("message", async ({ thread, text, from, plugin, swarm }) => {
-		// The user's own words to a Bud while it asked something, other
-		// than an answer tapped (which says so itself): that answers it.
 		const b = botOfThread(thread);
-		if (b && !from && !plugin && !swarm) {
-			heardUser(thread);
-			if (!answering.has(thread)) settle(b, text);
+		const user = !from && !plugin && !swarm;
+		if (b && user) heardUser(thread);
+		// What this message answers: told with it, whichever message comes before it.
+		let answers = b && (user || plugin === "buds") ? answersOf(b, text, !user) : "";
+		if (b && user && !answers && !isPlain(thread, text)) {
+			// Its event (below) comes after: it's sent now.
+			wrote(b, text);
+			answers = answersOf(b, text, false);
 		}
-		const context = await contextFor(thread);
+		const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
 		return context ? { context } : undefined;
 	});
 	hook("turnEnd", ({ thread, reason, reply: said }) => {
@@ -220,6 +226,15 @@ export function activate() {
 		}
 		// Its context compacted: its drive goes whole with its next message.
 		if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
+		// The user wrote to a Bud: what it asked is answered as they send it, not once a turn under way lets the message in.
+		const it = e.type === "item.added" ? e.data?.Item : undefined;
+		const b = it?.kind === "user" && e.thread ? botOfThread(e.thread) : undefined;
+		if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) added(b, it.id, it.text ?? "", !!it.plugin);
+		if (e.thread && FOLLOWED.has(e.type)) {
+			const d = e.data as { ID?: number; Item?: number; Text?: string };
+			followReply(e.thread, e.type, d.ID ?? d.Item ?? 0, d.Text);
+		}
+		if (e.thread) wentOn(e.thread);
 		if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
 	});
 
@@ -262,4 +277,5 @@ export function activate() {
 	refreshAll();
 	refreshFlux();
 	void refreshDirectory();
+	void settleReplies();
 }

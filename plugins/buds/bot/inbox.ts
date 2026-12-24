@@ -26,12 +26,35 @@ export interface Item {
 	options?: string[];
 	/** The answer the user gave, once they did. */
 	answer?: string;
+	/** Whether the answer is what they wrote in the composer with it open, which its agent may say didn't answer it. */
+	typed?: boolean;
+	/** The message that takes the answer to its Bud's agent, until the agent has it. */
+	by?: Reply;
 	/** A question's place in its Bud's thread: the item it came after, once read (0 before). */
 	after?: number;
 	/** Where it came from, for a mention or a webhook: "Flux SWARM-451", "Ember". */
 	source?: string;
 	at: number;
 	read: boolean;
+}
+
+/**
+ * The message that answers a question: Buds' own, for an answer tapped or
+ * typed on a card, or the user's from the composer, which answers every
+ * question open as they sent it. It's kept with the questions it answers,
+ * so what the agent is told of them goes with that message and no other.
+ */
+export interface Reply {
+	id: string;
+	/** Its text, as sent: with whose it is, what the message hook knows it by. */
+	text: string;
+	/** Whether the user wrote it in the composer, rather than Buds sending it. */
+	typed?: boolean;
+	/** Its item in the thread's timeline, once known. */
+	item?: number;
+	at: number;
+	/** Whether the agent read the answer with swarm buds before the message reached it. */
+	read?: boolean;
 }
 
 const KEY = "inbox.v1";
@@ -117,6 +140,8 @@ export function heardUser(thread: string) {
 /** thread is gone: nothing it says is for the user any more. */
 export function forgetHeard(thread: string) {
 	heard.delete(thread);
+	plain.delete(thread);
+	toTakeBack.delete(thread);
 }
 
 /** Something reached b from outside Swarm. */
@@ -136,20 +161,41 @@ export function arrived(b: Bot, kind: "mention" | "webhook", source: string, tex
 	]);
 }
 
-/** The question each Bud's thread's next message answers, by its thread: its agent is told so with it. A minute at most: without the message hook it's never asked for. */
-export const answering = new Map<string, { title: string; at: number }>();
-
-/** The question thread's message answers, taken: "" for none. */
-export function takeAnswering(thread: string): string {
-	const a = answering.get(thread);
-	answering.delete(thread);
-	return a && Date.now() - a.at < 60_000 ? a.title : "";
-}
-
 /** Open questions: asked, not answered. */
 export const openQuestions = (bud?: string) => inbox.items.filter((i) => i.kind === "question" && !i.answer && (!bud || i.bud === bud));
 
-/** The user answers a question: its Bud is told, and the question is done. */
+/** Changes the questions a reply answers. */
+function change(reply: string, f: (i: Item) => Item) {
+	if (inbox.items.some((i) => i.by?.id === reply)) put(inbox.items.map((i) => (i.by?.id === reply ? f(i) : i)));
+}
+
+/** A question open again: what was to answer it never reached its Bud, or didn't answer it. */
+function open(i: Item): Item {
+	const { answer: _a, by: _b, typed: _t, ...q } = i;
+	return q;
+}
+
+/** A question whose answer its agent has. */
+function done({ by: _b, ...i }: Item): Item {
+	return i;
+}
+
+/** The replies on their way to thread's agent, the first sent first, each with the questions it answers. */
+function onTheirWay(thread: string): { reply: Reply; items: Item[] }[] {
+	const out = new Map<string, { reply: Reply; items: Item[] }>();
+	for (const i of inbox.items) {
+		if (!i.by || bots.get(i.bud)?.thread !== thread) continue;
+		const had = out.get(i.by.id);
+		if (had) had.items.unshift(i);
+		else out.set(i.by.id, { reply: i.by, items: [i] });
+	}
+	return [...out.values()].sort((a, b) => a.reply.at - b.reply.at || (a.reply.item ?? 0) - (b.reply.item ?? 0));
+}
+
+/** The replies whose message is being given to the agent now (the message hook has run for it), by id: too late to take back. */
+const handed = new Set<string>();
+
+/** The user answers a question: its Bud is told, in their words, and the question is done. */
 export async function answer(id: string, text: string) {
 	const item = inbox.items.find((i) => i.id === id);
 	const b = item ? bots.get(item.bud) : undefined;
@@ -157,11 +203,190 @@ export async function answer(id: string, text: string) {
 	if (item.answer) throw new BotError("That's answered already.", "exists");
 	const said = text.trim();
 	if (!said) throw new BotError("Say the answer.", "missing");
-	// Said as the user's reply; its agent is told which question it answers (answering).
-	answering.set(b.thread, { title: item.title, at: Date.now() });
+	// Kept before it's sent: the message may be on its way to the agent before Tell says it went.
+	const by: Reply = { id: newId(), text: said, at: Date.now() };
+	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true, by } : i)));
 	heardUser(b.thread);
-	await call("Tell", { thread: b.thread, text: said });
-	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true } : i)));
+	try {
+		await call("Tell", { thread: b.thread, text: said });
+	} catch (e) {
+		change(by.id, open);
+		throw e;
+	}
+}
+
+/** What the user wrote to a Bud with none of its questions open, by its thread, until its agent has it: a question asked since isn't answered by it. */
+const plain = new Map<string, { text: string; item?: number }[]>();
+
+/** Whether what the user wrote to thread, on its way to its agent, was sent with no question open. */
+export const isPlain = (thread: string, text: string) => !!plain.get(thread)?.some((m) => m.text === text.trim());
+
+/**
+ * The user wrote to b's thread: their message answers the questions open as
+ * they sent it, all of them, so one reply is all they write. Which of them
+ * it speaks to its agent can tell, and opens the others again (reopen).
+ */
+export function wrote(b: Bot, text: string) {
+	const said = text.trim();
+	if (!said) return;
+	const qs = new Set(openQuestions(b.id).map((q) => q.id));
+	if (!qs.size) return void plain.set(b.thread, [...(plain.get(b.thread) ?? []), { text: said }]);
+	const by: Reply = { id: newId(), text: said, typed: true, at: Date.now() };
+	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(said, 200), read: true, typed: true, by } : i)));
+}
+
+/**
+ * A message of the user's (or, mine, one Buds sent) is in b's thread, as
+ * item, on its way to its agent. The message hook may have run for it
+ * already: it's known by its words then, else it was sent now.
+ */
+export function added(b: Bot, item: number, text: string, mine: boolean) {
+	const said = text.trim();
+	const known = () => {
+		const r = onTheirWay(b.thread).find(({ reply }) => !!reply.typed !== mine && !reply.item && reply.text === said);
+		if (r) change(r.reply.id, (i) => ({ ...i, by: { ...i.by!, item } }));
+		const m = mine ? undefined : plain.get(b.thread)?.find((x) => !x.item && x.text === said);
+		if (m) m.item = item;
+		return !!(r || m);
+	};
+	if (known() || mine) return;
+	wrote(b, said);
+	known();
+}
+
+/**
+ * What the agent is told with a message of thread's: the questions it
+ * answers, "" for none. mine is whether Buds sent it. Two of the same words
+ * take their questions in the order they were sent; one handed over again,
+ * as a turn ended before it took it, is told them again.
+ */
+export function answersOf(b: Bot, text: string, mine: boolean): string {
+	const same = onTheirWay(b.thread).filter(({ reply }) => !!reply.typed !== mine && reply.text === text.trim());
+	const got = same.find(({ reply }) => !handed.has(reply.id)) ?? (mine || !isPlain(b.thread, text) ? same[0] : undefined);
+	if (!got) return "";
+	handed.add(got.reply.id);
+	const { reply, items } = got;
+	const names = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
+	const many = items.length > 1;
+	const since = Math.floor((Date.now() - reply.at) / 60_000);
+	const when = since > 0 ? `, sent ${since} min ago` : "";
+	if (reply.read)
+		return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one${when}, to your question${many ? "s" : ""} ${names}; nothing new to do.]`;
+	if (!reply.typed) return `[Buds: this message is the user's answer to your question ${names}${when}.]`;
+	return many
+		? `[Buds: the user wrote this${when} with ${items.length} questions of yours open, and it answers them: ${names}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]`
+		: `[Buds: the user wrote this${when} with your question open, and it answers it: ${names}. If it doesn't speak to it, open it again with \`swarm buds reopen ID\`.]`;
+}
+
+/** What Swarm says of thread's messages: a reply the agent has is done with; one that never reached it leaves its questions open. */
+export function followReply(thread: string, type: string, item: number, text?: string) {
+	const m = plain.get(thread);
+	if (m?.some((x) => x.item === item)) {
+		if (type === "item.edited") return void plain.set(thread, m.map((x) => (x.item === item ? { text: (text ?? x.text).trim(), item } : x)));
+		const rest = m.filter((x) => x.item !== item);
+		return void (rest.length ? plain.set(thread, rest) : plain.delete(thread));
+	}
+	const r = onTheirWay(thread).find(({ reply }) => reply.item === item)?.reply;
+	if (!r) return;
+	switch (type) {
+		case "prompt.delivered":
+		case "item.steered":
+			handed.delete(r.id);
+			change(r.id, done);
+			break;
+		case "item.edited":
+			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, 200), by: { ...i.by!, text: text.trim() } }));
+			break;
+		case "item.unsent":
+		case "item.removed":
+			handed.delete(r.id);
+			change(r.id, r.read ? done : open);
+	}
+}
+
+/** What b's agent reads of an answer on its way to it, as it asks. */
+export interface Answered {
+	item: Item;
+	/** Whether the answer is in the message the agent gets next, told as its answer: it isn't said here too. */
+	coming: boolean;
+}
+
+/**
+ * b's agent reads its answers (swarm buds questions, inbox): those not yet
+ * with it are its now. The message Buds sent for one is taken back; one
+ * that can't be, as the user's own, says as it arrives that the agent has it.
+ */
+export async function take(b: Bot): Promise<Answered[]> {
+	const out: Answered[] = [];
+	for (const { reply, items } of onTheirWay(b.thread)) {
+		const coming = handed.has(reply.id);
+		for (const item of items) out.push({ item, coming });
+		if (coming) continue;
+		change(reply.id, (i) => ({ ...i, by: { ...i.by!, read: true } }));
+		if (!reply.typed && reply.item) await takeBack(b.thread, reply.item);
+	}
+	return out;
+}
+
+/** The messages of Buds' own to take back once their thread goes on: Swarm refused the agent that read them. */
+const toTakeBack = new Map<string, number[]>();
+
+/** Takes back a message Buds sent, still waiting: one that isn't any more says itself that the agent has its answer (answersOf). */
+async function takeBack(thread: string, item: number) {
+	try {
+		await call("Unqueue", { thread, item });
+	} catch {
+		// From 0.13 a plugin takes nothing back for an agent: Buds does it itself, as the step that read it ends (wentOn).
+		toTakeBack.set(thread, [...(toTakeBack.get(thread) ?? []), item]);
+	}
+}
+
+/** Something happened in thread: the answers its agent read are taken back. */
+export function wentOn(thread: string) {
+	const items = toTakeBack.get(thread);
+	if (!items) return;
+	toTakeBack.delete(thread);
+	for (const item of items) void call("Unqueue", { thread, item }).catch(() => {});
+}
+
+/** b's agent says the user's message didn't answer a question of its: it's open again. Not one they answered on its card. */
+export function reopen(b: Bot, id: string): Item {
+	const q = inbox.items.find((i) => i.id === id && i.bud === b.id && i.kind === "question");
+	if (!q) throw new BotError(`${b.name} has no question ${id}.`, "not_found");
+	if (!q.answer) return q;
+	if (!q.typed) throw new BotError("The user answered that one itself: ask another if you need to.", "forbidden");
+	put(inbox.items.map((i) => (i.id === id ? open(i) : i)));
+	return q;
+}
+
+/**
+ * As Buds starts: the messages still on their way to a Bud with questions,
+ * read from its thread, as what became of them meanwhile wasn't heard. A
+ * reply the agent has is done with; one that never reached it leaves its
+ * questions open.
+ */
+export async function settleReplies() {
+	const started = Date.now();
+	const asked = new Set(inbox.items.filter((i) => i.kind === "question" && (i.by || !i.answer)).map((i) => i.bud));
+	await Promise.all(
+		[...asked].map(async (id) => {
+			const thread = bots.get(id)?.thread;
+			const t = thread ? (await call("Thread", { thread }).catch(() => undefined))?.thread : undefined;
+			if (!thread || !t) return;
+			const queued = (t.items ?? []).filter((it) => it && t.queue?.includes(it.id));
+			for (const { reply } of onTheirWay(thread)) {
+				// One sent since is followed as it goes.
+				if (reply.at >= started) continue;
+				// Stopped before its item was known: its latest message of these words.
+				const it = t.items?.findLast((x) => x && (reply.item ? x.id === reply.item : x.kind === "user" && x.text === reply.text && Date.parse(x.time) >= reply.at - 1000));
+				if (it && queued.includes(it)) change(reply.id, (i) => ({ ...i, by: { ...i.by!, item: it.id } }));
+				else change(reply.id, it && !it.unsent ? done : open);
+			}
+			const known = new Set(onTheirWay(thread).map(({ reply }) => reply.item));
+			const rest = queued.filter((it) => !known.has(it!.id) && it!.kind === "user" && !it!.from && !it!.plugin && !it!.own);
+			if (rest.length && !plain.has(thread)) plain.set(thread, rest.map((it) => ({ text: (it!.text ?? "").trim(), item: it!.id })));
+		}),
+	);
 }
 
 export function markRead(ids: string[] | "all") {
@@ -176,13 +401,6 @@ export function dismiss(id: string) {
 
 /** Forgets a Bud's items as it goes. */
 export function forgetBud(bud: string) {
+	for (const i of inbox.items) if (i.bud === bud && i.by) handed.delete(i.by.id);
 	if (inbox.items.some((i) => i.bud === bud)) put(inbox.items.filter((i) => i.bud !== bud));
-}
-
-/** The user wrote to b's thread while it asked them something: the open question docked over its composer, its oldest, is answered by what they wrote. */
-export function settle(b: Bot, text: string) {
-	const q = openQuestions(b.id).at(-1);
-	const said = text.trim();
-	if (!q || !said) return;
-	put(inbox.items.map((i) => (i.id === q.id ? { ...i, answer: clip(said, 200), read: true } : i)));
 }

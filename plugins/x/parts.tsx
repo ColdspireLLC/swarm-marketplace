@@ -5,20 +5,15 @@ import * as db from "./db";
 import { ago, commas, compact, when } from "./fmt";
 import { readAgain } from "./media";
 import { postUrl } from "./post";
-import { pictureOf } from "./pictures";
+import { letterPicture, pictureUrl } from "./pictures";
 import { data, PAGE, tintOf } from "./store";
 import { badge, faint, line, phone } from "./view";
 
-/** A round mark: the handle's profile picture once it's here, else its first letter, an account's in its colour and anyone else's in grey. */
+/** A round mark: the handle's profile picture, and its first letter until it's here, an account's in its colour and anyone else's in grey. */
 export function mark(handle: string, size = 24, avatar?: string): Child {
 	const acct = data.accounts.find((a) => a.handle.toLowerCase() === handle.toLowerCase());
-	const pic = pictureOf(avatar || acct?.avatar || "");
-	if (pic) return <ui.image key={`mark-${handle}`} src={pic} alt="" decorative style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, objectFit: "cover" }} />;
-	return (
-		<ui.box key={`mark-${handle}`} label="" style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: acct ? tintOf(handle) : "color-mix(in srgb, text 38%, transparent)" }}>
-			<ui.text style={{ color: "white", fontWeight: 600, fontSize: Math.round(size * 0.42), lineHeight: 1 }}>{(handle.replace(/^@/, "")[0] ?? "?").toUpperCase()}</ui.text>
-		</ui.box>
-	);
+	const letter = letterPicture(handle, acct && tintOf(handle));
+	return <ui.image key={`mark-${handle}`} src={pictureUrl(avatar || acct?.avatar || "") || letter} preview={letter} alt="" decorative style={{ width: size, height: size, borderRadius: "full", flexShrink: 0, objectFit: "cover", color: "text" }} />;
 }
 
 const stat = (icon: "message" | "share" | "heart" | "eye", n: number, label: string): Child => (

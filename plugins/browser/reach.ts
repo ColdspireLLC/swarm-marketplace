@@ -4,10 +4,11 @@
 // of the thread's is opened at is forwarded here (swarm.machines.forward),
 // at the same number where it's free, so the address stays the one the
 // agent knows; where it isn't, the page is at the port it got, which is
-// kept, to be the same after a restart.
+// kept, to be the same after a restart. The page reaches it through
+// Swarm's guard, which knows the forwards, and nothing else here.
 import swarm, { call, storage } from "swarm";
 import { loopbackPort, withPort } from "./address";
-import { PageError, reaching } from "./browser";
+import { PageError, placing, reaching } from "./browser";
 
 /** Where a thread's agent works: its folder, and the machine it's on ("" this one). */
 export type Place = { dir: string; machine: string };
@@ -25,6 +26,8 @@ export async function placeOf(thread: string): Promise<Place> {
 		return { dir: "", machine: "" };
 	}
 }
+
+placing.of = placeOf;
 
 type Forward = { port: number; close(): void };
 /** Each thread's forwards, by the machine's port. */
@@ -68,11 +71,12 @@ function remoteOf(thread: string, local: number): number {
  * localhost is the thread's machine's, forwarded here, and has the
  * port it got.
  */
-reaching.url = async (thread: string, url: string): Promise<string> => {
+reaching.url = async (thread: string, url: string, machine: string): Promise<string> => {
+	if (!machine) return url;
+	// A file, or a page of the browser's own, is this computer's: its agent's is another.
+	if (url && url !== "about:blank" && !/^https?:\/\/[^/]/i.test(url)) throw new PageError(`This thread works on another computer: its pages are at http and https addresses, not ${url}.`);
 	const port = loopbackPort(url);
 	if (port === null) return url;
-	const { machine } = await placeOf(thread);
-	if (!machine) return url;
 	// An address of a page already here names the port here.
 	const remote = remoteOf(thread, port);
 	let here: number;

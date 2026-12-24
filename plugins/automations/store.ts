@@ -3,6 +3,7 @@
 // automation's settings are one JSON column, so a field added later needs
 // no migration; what the scheduler queries has columns of its own.
 import { storage, ui } from "swarm";
+import { heldForOK } from "./plan";
 
 export type Mode = "agent" | "script";
 export type Interpreter = "sh" | "bash" | "node" | "python3";
@@ -35,6 +36,10 @@ export interface Automation {
 	/** Who made it: the user, or the agent of creator. */
 	origin: "user" | "agent";
 	creator?: string;
+	/** Who last set what it does: "user", or an agent's thread, whose reach its runs are held to (runner's held). None on one from before this was kept: its maker. */
+	setBy?: string;
+	/** Held for the user's OK: an agent's automation from before setBy was kept, that tells a thread, runs a script, or whose project isn't on its creator's machine. It doesn't run until the user Edits and Saves it; an agent's edit doesn't release it (SWARM-540). */
+	needsOK?: boolean;
 	/** The next time it comes due, and when a failed run is tried again. */
 	nextAt: number | null;
 	retryAt: number | null;
@@ -86,6 +91,9 @@ export async function load() {
 	runs.clear();
 	for (const row of await db().all(`SELECT data FROM automations`)) {
 		const a = JSON.parse(String(row.data)) as Automation;
+		// A pre-setBy agent automation that tells or scripts is held for the
+		// user's OK; the off-machine case is caught when it next comes due.
+		if (heldForOK(a)) a.needsOK = true;
 		automations.set(a.id, a);
 	}
 	for (const a of automations.values()) {

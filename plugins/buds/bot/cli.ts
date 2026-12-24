@@ -34,7 +34,7 @@ import { emberAddress, introduce } from "./connectors";
 import { granted, needsHere } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
-import { answer, ask, inbox, openQuestions } from "./inbox";
+import { answer, ask, inbox, openQuestions, reopen, take, type Answered, type Item } from "./inbox";
 import { addWake, DAYS, removeWake, when, wakesOf } from "./schedules";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
@@ -47,6 +47,15 @@ function fail(e: unknown): never {
 	if (e instanceof Error) throw new PluginCliError(e.message, { code: "invalid" });
 	throw e;
 }
+
+/** The answers on their way to the Bud whose own agent asks, its now (take); none for anyone else. */
+async function mine(io: CommandIO): Promise<Answered[]> {
+	const b = !io.user && io.thread ? botOfThread(io.thread) : undefined;
+	return b ? take(b) : [];
+}
+
+/** An answer as its own Bud's agent reads it: said here, or in the message on its way to it, never both. */
+const answerFor = (a: Answered) => (a.coming ? "(answered: it's in the user's message that reaches you next)" : (a.item.answer ?? ""));
 
 /** The Bud a command means: the one named, else this thread's (its own, or the one whose crew it's on), else the only one. */
 async function which(ref: unknown, io: CommandIO): Promise<Bot> {
@@ -377,25 +386,40 @@ export function registerCli() {
 				},
 			}),
 			questions: cliCommand({
-				summary: "The questions the Buds asked the user that wait for an answer",
+				summary: "The questions the Buds asked the user that wait for an answer; first, for a Bud, the answers it hasn't had yet",
 				options: J,
-				run: ({ options }) => {
+				run: async ({ options }, io) => {
+					const got = await mine(io);
 					const qs = openQuestions();
-					if (options.json)
-						return {
-							stdout:
-								JSON.stringify(
-									qs.map((q) => ({ id: q.id, bud: bots.get(q.bud)?.name, question: q.title, context: q.detail, options: q.options ?? [] })),
-									null,
-									2,
-								) + "\n",
-						};
-					if (!qs.length) return { stdout: "No questions wait.\n" };
-					return {
-						stdout:
-							qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.join(" | ")}]` : ""}`).join("\n") +
-							"\n",
-					};
+					if (options.json) {
+						const q = (i: Item) => ({ id: i.id, bud: bots.get(i.bud)?.name, question: i.title, context: i.detail, options: i.options ?? [] });
+						return { stdout: JSON.stringify([...got.map((a) => ({ ...q(a.item), answer: answerFor(a) })), ...qs.map(q)], null, 2) + "\n" };
+					}
+					const lines = [
+						// First: an agent often reads the first lines alone.
+						...got.map((a) =>
+							a.coming ? `${a.item.id}  ${a.item.title}  ${answerFor(a)}` : `${a.item.id}  The user answered "${a.item.title}": ${answerFor(a)}`,
+						),
+						...qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.join(" | ")}]` : ""}`),
+					];
+					return { stdout: (lines.length ? lines.join("\n") : "No questions wait.") + "\n" };
+				},
+			}),
+			reopen: cliCommand({
+				summary: "Open a question of yours again, as a Bud, that what the user wrote in your thread didn't answer",
+				positionals: [{ name: "id", required: true, description: "The question's id, as you were told with the user's message" }],
+				options: J,
+				run: ({ positionals, options }, io) => {
+					const b = io.thread ? botOfThread(io.thread) : undefined;
+					if (!b) throw new PluginCliError("Only a Bud opens its question again, from its own thread.", { code: "forbidden" });
+					const q = (() => {
+						try {
+							return reopen(b, String(positionals.id));
+						} catch (e) {
+							fail(e);
+						}
+					})();
+					return { stdout: options.json ? JSON.stringify({ id: q.id }) + "\n" : `Open again: ${q.title}\n` };
 				},
 			}),
 			answer: cliCommand({
@@ -415,8 +439,12 @@ export function registerCli() {
 			inbox: cliCommand({
 				summary: "What the Buds told the user lately: questions, replies, and what reached them from outside",
 				options: J,
-				run: ({ options }) => {
-					const items = inbox.items.map((i) => ({ ...i, bud: bots.get(i.bud)?.name ?? i.bud, at: iso(i.at) }));
+				run: async ({ options }, io) => {
+					const got = new Map((await mine(io)).map((a) => [a.item.id, a]));
+					const items = inbox.items.map(({ by: _b, typed: _t, ...i }) => {
+						const a = got.get(i.id);
+						return { ...i, answer: a ? answerFor(a) : i.answer, bud: bots.get(i.bud)?.name ?? i.bud, at: iso(i.at) };
+					});
 					if (options.json) return { stdout: JSON.stringify(items, null, 2) + "\n" };
 					if (!items.length) return { stdout: "Nothing yet.\n" };
 					return {

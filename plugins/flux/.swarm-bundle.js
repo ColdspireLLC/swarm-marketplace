@@ -77865,7 +77865,10 @@ var Flux = class {
   /** The synced items the queue's changes show over, by id; undefined where the item is new. */
   shadow = /* @__PURE__ */ new Map();
   sending = false;
-  stopFollow = null;
+  /** Ends what follow() waits on: the stream, or the time to the next try. */
+  turn = null;
+  /** The generation whose account, workspace and members are loaded. */
+  loadedFor = 0;
   pullSoon = null;
   ready = Promise.resolve();
   generation = 0;
@@ -77907,8 +77910,7 @@ ${workspace}`;
     if (next2 === this.configured && (this.client || this.state === "unconfigured")) return;
     this.configured = next2;
     this.generation++;
-    this.stopFollow?.abort();
-    this.stopFollow = new AbortController();
+    this.turn?.abort();
     if (this.pullSoon !== null) clearTimeout(this.pullSoon);
     this.pullSoon = null;
     if (!url2 || !token) {
@@ -77975,60 +77977,85 @@ ${workspace}`;
   stop() {
     this.generation++;
     this.configured = "";
-    this.stopFollow?.abort();
-    this.stopFollow = null;
+    this.turn?.abort();
+    this.turn = null;
     if (this.pullSoon !== null) clearTimeout(this.pullSoon);
     this.pullSoon = null;
   }
   async connect(gen) {
-    const client = this.client;
     try {
       await this.loaded;
-      const pinned = this.pinned;
-      const copied = this.replica.scope.startsWith(client.baseUrl + "#") ? this.replica.scope.slice(client.baseUrl.length + 1) : "";
-      client.workspaceId = pinned || copied || null;
-      this.me = await client.me();
-      let ws;
-      try {
-        ws = await client.workspace();
-      } catch (e) {
-        if (pinned || !copied || !(e instanceof FluxHttpError) || e.status !== 403 && e.status !== 404) throw e;
-        client.workspaceId = null;
-        ws = await client.workspace();
-      }
-      if (!ws.id) throw new Error("Finish setting up your Flux workspace in Flux first.");
+      await this.catchUp(gen);
       if (gen !== this.generation) return;
-      client.workspaceId = ws.id;
-      this.workspace = ws;
-      if (!pinned) {
-        const [url2 = "", token = ""] = this.configured.split("\n");
-        this.configured = `${url2}
-${token}
-${ws.id}`;
-        this.onPin(ws.id);
-      }
-      const scope = `${client.baseUrl}#${ws.id}`;
-      if (this.replica.scope !== scope) {
-        this.reset(scope);
-        if (!this.storePrefix) storage2.set("links", {});
-      }
-      this.members = (await client.members()).members.map(member);
-      storage2.set(this.storeKey("members"), this.members);
-      storage2.set(this.storeKey("me"), this.me);
-      await this.pull();
-      if (gen !== this.generation) return;
-      this.state = "ready";
-      this.message = "";
       void this.flush();
     } catch (e) {
       if (gen !== this.generation) return;
       this.fail(e);
+      this.onChange();
     }
+    if (this.client && this.state !== "unauthorized") void this.follow(gen);
+  }
+  /**
+   * Loads what isn't yet, pulls what changed, and is ready: how it
+   * connects, and how it's back after anything failed, wherever that was.
+   */
+  async catchUp(gen) {
+    if (this.loadedFor !== gen) {
+      await this.load(gen);
+      if (gen !== this.generation) return;
+      this.loadedFor = gen;
+    }
+    await this.pull();
+    if (gen !== this.generation) return;
+    this.state = "ready";
+    this.message = "";
     this.onChange();
-    if (gen === this.generation && this.client && this.state !== "unauthorized") void this.follow(gen);
+  }
+  /** Loads the account, the workspace and its members. */
+  async load(gen) {
+    const client = this.client;
+    const pinned = this.pinned;
+    const copied = this.replica.scope.startsWith(client.baseUrl + "#") ? this.replica.scope.slice(client.baseUrl.length + 1) : "";
+    client.workspaceId = pinned || copied || null;
+    this.me = await client.me();
+    let ws;
+    try {
+      ws = await client.workspace();
+    } catch (e) {
+      if (pinned || !copied || !(e instanceof FluxHttpError) || e.status !== 403 && e.status !== 404) throw e;
+      client.workspaceId = null;
+      ws = await client.workspace();
+    }
+    if (!ws.id) throw new Error("Finish setting up your Flux workspace in Flux first.");
+    if (gen !== this.generation) return;
+    client.workspaceId = ws.id;
+    this.workspace = ws;
+    if (!pinned) {
+      const [url2 = "", token = ""] = this.configured.split("\n");
+      this.configured = `${url2}
+${token}
+${ws.id}`;
+      this.onPin(ws.id);
+    }
+    const scope = `${client.baseUrl}#${ws.id}`;
+    if (this.replica.scope !== scope) {
+      this.reset(scope);
+      if (!this.storePrefix) storage2.set("links", {});
+    }
+    this.members = (await client.members()).members.map(member);
+    storage2.set(this.storeKey("members"), this.members);
+    storage2.set(this.storeKey("me"), this.me);
+  }
+  /** Flux went out of reach: it's offline, and follow() tries it again soon, whatever it was waiting on. */
+  lost(e) {
+    if (this.state !== "ready") return;
+    this.state = "offline";
+    this.message = describe3(e);
+    this.onChange();
+    this.turn?.abort();
   }
   fail(e) {
-    console.warn(`Flux at ${this.baseUrl || this.url || "(no URL)"}: ${describe3(e)}`);
+    if (this.message !== describe3(e)) console.warn(`Flux at ${this.baseUrl || this.url || "(no URL)"}: ${describe3(e)}`);
     if (isUnauthorized(e)) {
       this.state = "unauthorized";
       this.message = e.message;
@@ -78040,78 +78067,67 @@ ${ws.id}`;
       this.message = describe3(e);
     }
   }
-  /** Follows Flux's event stream, pulling when something changed. A server without one is polled. */
+  /**
+   * Keeps it current while it's connected: catches up whenever it isn't
+   * ready, waiting longer after each try, then follows Flux's event
+   * stream, pulling when something changed. A server without one is polled.
+   */
   async follow(gen) {
-    const signal = this.stopFollow?.signal;
     let delay = 1e3;
-    while (gen === this.generation && !signal?.aborted) {
-      const client = this.client;
-      if (!client || !signal) return;
-      try {
-        const body = await client.events(signal);
-        if (gen !== this.generation || signal.aborted) return;
-        if (!body) {
-          await wait(FALLBACK_MS, signal);
-          if (gen !== this.generation || signal.aborted) return;
-          try {
-            await this.pull();
-          } catch (e) {
-            if (isUnauthorized(e)) {
-              this.fail(e);
-              this.onChange();
-              return;
-            }
-          }
+    while (gen === this.generation && this.client) {
+      const { signal } = this.turn = new AbortController();
+      if (this.state !== "ready") {
+        await wait(delay, signal);
+        if (gen !== this.generation) return;
+        delay = Math.min(delay * 2, FALLBACK_MS);
+        try {
+          await this.catchUp(gen);
+        } catch (e) {
+          if (gen !== this.generation) return;
+          this.fail(e);
+          this.onChange();
+          if (isUnauthorized(e)) return;
           continue;
         }
+        await this.flush();
+        if (gen !== this.generation || this.state !== "ready") continue;
         delay = 1e3;
-        await this.consumeEvents(body, gen, signal);
-        delay = FALLBACK_MS;
-      } catch (e) {
-        if (gen !== this.generation || signal.aborted) return;
-        if (isUnauthorized(e)) {
-          this.fail(e);
-          this.onChange();
-          return;
-        }
-        if (this.state === "ready") {
-          this.state = "offline";
-          this.message = describe3(e);
-          this.onChange();
-        }
-      }
-      await wait(delay, signal);
-      delay = Math.min(delay * 2, FALLBACK_MS);
-      if (gen !== this.generation || signal.aborted) return;
-      if (!this.workspace || !this.me) {
-        await this.connect(gen);
-        return;
       }
       try {
-        await this.pull();
-        if (gen === this.generation && this.state !== "unauthorized") {
-          this.state = "ready";
-          this.message = "";
-          this.onChange();
-          void this.flush();
-        }
+        const body = await this.client.events(signal);
+        if (gen !== this.generation) return;
+        if (body) await this.consumeEvents(body, gen, signal);
+        await wait(FALLBACK_MS, signal);
+        if (gen !== this.generation) return;
+        if (this.state === "ready") await this.pull();
       } catch (e) {
+        if (gen !== this.generation) return;
         if (isUnauthorized(e)) {
           this.fail(e);
           this.onChange();
           return;
         }
+        this.lost(e);
       }
+    }
+  }
+  /** Pulls while it's followed: one that fails is tried again as any failure is, not at the next change. */
+  async pullNow(gen) {
+    try {
+      await this.pull();
+    } catch (e) {
+      if (gen !== this.generation) return;
+      if (isUnauthorized(e)) {
+        this.fail(e);
+        this.onChange();
+      } else this.lost(e);
     }
   }
   async consumeEvents(body, gen, signal) {
     const reader = body.getReader();
     const dec = new TextDecoder();
     let buf = "";
-    const safety = setInterval(() => {
-      void this.pull().catch(() => {
-      });
-    }, SAFETY_MS);
+    const safety = setInterval(() => void this.pullNow(gen), SAFETY_MS);
     try {
       for (; ; ) {
         const { value, done } = await reader.read();
@@ -78157,12 +78173,7 @@ ${ws.id}`;
     this.pullSoon = setTimeout(() => {
       this.pullSoon = null;
       if (gen !== this.generation) return;
-      void this.pull().catch((e) => {
-        if (isUnauthorized(e)) {
-          this.fail(e);
-          this.onChange();
-        }
-      });
+      void this.pullNow(gen);
     }, PULL_DEBOUNCE_MS);
   }
   async refreshMembers() {
@@ -78265,8 +78276,7 @@ ${ws.id}`;
         return;
       } catch (e) {
         if (!isUnreachable(e)) throw e;
-        this.state = "offline";
-        this.message = describe3(e);
+        this.lost(e);
       }
     } else if (this.state === "unconfigured" || this.state === "unauthorized" || this.replica.version < 0) {
       throw new FluxNotReadyError(this.message || "Flux isn't connected.");
@@ -78373,6 +78383,7 @@ ${ws.id}`;
           if (isUnreachable(e) || isUnauthorized(e)) {
             this.replayQueue();
             this.onChange();
+            if (isUnreachable(e)) this.lost(e);
             return;
           }
           this.drop(q2, e);

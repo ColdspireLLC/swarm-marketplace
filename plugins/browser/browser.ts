@@ -12,11 +12,19 @@
 // sleeps, whose screencast the panel draws in a framebuffer, the
 // window's pointer and keys there going to the page. A window that
 // doesn't hold a native page (a phone's) draws its pictures the same way.
+//
+// A thread whose agent works on another machine has pages that reach what
+// that agent may and no more: the internet, and its machine's own
+// localhost, never this computer's. Swarm holds a page in the window to
+// that (its webview's thread), in a window whose engine keeps to it; where
+// none does (a Mac's), the page is in a Chromium of that machine's own,
+// started to connect through Swarm's guard alone (guard).
 import swarm, { framebuffer, process, settings, storage, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput, type WebviewState } from "swarm";
 import { Cdp } from "./cdp";
 import { CONSOLE_PRELOAD } from "./dom";
-import { baseDir, ChromiumError, launch, type Running } from "./chromium";
+import { baseDir, ChromiumError, launch, WORKERS, type Running } from "./chromium";
 import { keyEvent } from "./keys";
+import { own } from "./own";
 import type { Server } from "./servers";
 
 /** What the panel reads: bumped as anything it shows changes. */
@@ -122,6 +130,12 @@ export type ThreadView = {
 	unseen: boolean;
 	/** The frame last drawn, as the JPEG it came as: the screenshot a click attaches at once. */
 	lastFrame: Uint8Array | null;
+	/** The machine its agent works on, "" for this computer; null until its first page asks (stand). */
+	machine: string | null;
+	/** The proxy its pages in Chromium go through, for a thread on another machine: its port here. */
+	guard: number;
+	/** Whether a window there is now holds its pages: every window does a thread's of this computer. */
+	windowed: boolean;
 	/** The profile the user gave the thread, "" for the chosen one. */
 	profile: string;
 	/** How much larger than life a page that fits the panel is drawn: 1.25 is 125%. */
@@ -152,7 +166,7 @@ export type Picked = { title: string; detail: string; name: string; markdown: st
 export const taking: { input: ((tv: ThreadView, t: Tab, e: FramebufferInput, at: { x: number; y: number }) => boolean) | null } = { input: null };
 
 /** An address as Chromium here reaches it, for a thread: a thread on another computer has that one's localhost (reach.ts). */
-export const reaching: { url: (thread: string, url: string) => Promise<string> } = { url: async (_thread, url) => url };
+export const reaching: { url: (thread: string, url: string, machine: string) => Promise<string> } = { url: async (_thread, url) => url };
 
 /** What's told of a thread's page as it's cast and pressed, while it's recorded (rec.ts): whether it is, each frame, each press. */
 export const filming: { on: (tv: ThreadView) => boolean; frame: (tv: ThreadView, t: Tab | null, bytes: Uint8Array) => void; press: (tv: ThreadView, t: Tab, x: number, y: number) => void; drop: (tv: ThreadView) => void } = { on: () => false, frame: () => {}, press: () => {}, drop: () => {} };
@@ -174,13 +188,16 @@ const NOTCH = 40;
 export const timing = { idle: 15 * 60_000, linger: 60_000, hidden: 30_000 };
 
 const threads = new Map<string, ThreadView>();
-/** A profile's Chromium: running, on its way up or out, and when it last had a tab awake. */
-type Engine = { profile: string; running: Running | null; starting: Promise<Running> | null; stopping: Promise<void> | null; lastAwake: number };
+/** A profile's Chromium, for the threads of a machine ("" this computer): running, on its way up or out, and when it last had a tab awake. */
+type Engine = { profile: string; machine: string; running: Running | null; starting: Promise<Running> | null; stopping: Promise<void> | null; lastAwake: number };
 const engines = new Map<string, Engine>();
 
-function engine(profile: string): Engine {
-	let e = engines.get(profile);
-	if (!e) engines.set(profile, (e = { profile, running: null, starting: null, stopping: null, lastAwake: 0 }));
+const engineKey = (profile: string, machine: string) => (machine ? `${profile}@${machine}` : profile);
+
+function engine(profile: string, machine: string): Engine {
+	const key = engineKey(profile, machine);
+	let e = engines.get(key);
+	if (!e) engines.set(key, (e = { profile, machine, running: null, starting: null, stopping: null, lastAwake: 0 }));
 	return e;
 }
 
@@ -201,6 +218,8 @@ export const chosenProfile = (): Profile => profiles().find((p) => p.id === shel
 export const profileOf = (tv: ThreadView): Profile => profiles().find((p) => p.id === tv.profile) ?? chosenProfile();
 /** A profile's folder of the plugin's. */
 export const profileFolder = (id: string) => (id === DEFAULT.id ? "profile" : `profiles/${id}`);
+/** The folder of what a machine's threads' pages keep in a profile: apart from this computer's, whose localhost keeps its own there. */
+const folderOf = (id: string, machine: string) => (machine ? `${WORKERS}/${machine}/${profileFolder(id)}` : profileFolder(id));
 
 function saveProfiles() {
 	storage.set("profiles", shelf);
@@ -236,7 +255,7 @@ export async function removeProfile(id: string): Promise<void> {
 	saveProfiles();
 	persist();
 	await stopBrowser(id);
-	engines.delete(id);
+	for (const [key, e] of engines) if (e.profile === id) engines.delete(key);
 }
 
 /** Gives a thread a profile of its own ("" for the chosen one): its tabs sleep, and wake in that profile's Chromium. */
@@ -252,7 +271,7 @@ export async function useProfile(tv: ThreadView, id: string) {
 /** A thread's profile changed from before: its pages, which were the other Chromium's, sleep, and the one shown wakes in its own. */
 async function moved(tv: ThreadView, before: string) {
 	if (profileOf(tv).id === before) return;
-	const old = engines.get(before)?.running;
+	const old = engines.get(engineKey(before, tv.machine ?? ""))?.running;
 	for (const t of tv.tabs) {
 		const target = t.target;
 		if (!target) continue;
@@ -299,7 +318,7 @@ function newTab(thread: string, id: string, url: string, title: string): Tab {
 }
 
 function newView(thread: string): ThreadView {
-	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, profile: "", zoom: 1, rotated: false, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, paste: null, clipping: null, picking: false, picked: null };
+	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, machine: null, guard: 0, windowed: true, profile: "", zoom: 1, rotated: false, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, paste: null, clipping: null, picking: false, picked: null };
 }
 
 /** Brings back the tabs kept, asleep, but those of threads that are no more. */
@@ -350,9 +369,45 @@ function serial(tv: ThreadView, fn: () => Promise<void>): Promise<void> {
 
 // ---- Chromium ----
 
-/** A profile's Chromium, started if it isn't running. */
-async function browser(profile: string): Promise<Running> {
-	const e = engine(profile);
+/**
+ * Whether this Swarm holds the pages of a thread on another machine to
+ * that one: it has what does (swarm.machines.proxy, swarm.webview's
+ * availableFor), which its version doesn't say, a hotpatch's being the
+ * release's. One that doesn't opens them in its window as it ever did, and
+ * Browser runs none in Chromium.
+ */
+export const guards =
+	typeof (swarm.machines as Partial<typeof swarm.machines> | undefined)?.proxy === "function" && typeof (swarm.webview as Partial<typeof swarm.webview> | undefined)?.availableFor === "function";
+
+/**
+ * Where a thread's agent works, as Swarm says it, before a page of its
+ * goes anywhere: on another machine, its pages here go through guard
+ * alone. It throws where Swarm can't say, rather than have a page reach
+ * what the agent may not.
+ */
+async function stand(tv: ThreadView): Promise<void> {
+	if (!guards) {
+		tv.machine = (await placing.of(tv.thread)).machine;
+		return;
+	}
+	if (tv.machine === null) {
+		const p = await swarm.machines.proxy(tv.thread);
+		tv.guard = p?.port ?? 0;
+		tv.machine = p?.machine ?? "";
+	}
+	if (tv.machine) tv.windowed = inWindow() && (await webview.availableFor(tv.thread));
+}
+
+/** Whether a page of a thread's wakes in a window now. */
+export const inWindowOf = (tv: ThreadView) => inWindow() && (!tv.machine || tv.windowed);
+
+/** Where a thread works, as its Swarm's list of threads has it (reach.ts). */
+export const placing: { of: (thread: string) => Promise<{ dir: string; machine: string }> } = { of: async () => ({ dir: "", machine: "" }) };
+
+/** A profile's Chromium for the threads of a machine, started if it isn't running: guard is the proxy those go through, 0 on this computer alone. */
+async function browser(profile: string, machine: string, guard: number): Promise<Running> {
+	if (machine && !guard) throw new PageError("This thread's pages have no guard: open them again.");
+	const e = engine(profile, machine);
 	if (e.running) return e.running;
 	e.starting ??= (async () => {
 		state.starting = true;
@@ -361,8 +416,11 @@ async function browser(profile: string): Promise<Running> {
 		bump();
 		try {
 			if (e.stopping) await e.stopping;
-			const r = await launch(profileFolder(profile));
-			await setup(e, r);
+			const r = await own(async () => {
+				const r = await launch(folderOf(profile, machine), guard);
+				await setup(e, r);
+				return r;
+			});
 			e.running = r;
 			state.label = r.label;
 			e.lastAwake = Date.now();
@@ -381,12 +439,19 @@ async function browser(profile: string): Promise<Running> {
 }
 
 /** The Chromium a tab's page is in, or would be: its thread's profile's. */
-const browserOf = (t: Tab) => browser(profileOf(threadView(t.thread)).id);
-/** The DevTools of a thread's profile's Chromium, while it runs. */
-const live = (tv: ThreadView) => engines.get(profileOf(tv).id)?.running?.cdp;
+const browserOf = async (t: Tab) => browserFor(threadView(t.thread));
+async function browserFor(tv: ThreadView): Promise<Running> {
+	await stand(tv);
+	if (tv.machine && !guards) throw new PageError("This thread works on another computer, and this Swarm can't keep a page here to it: its pages open while a window of Swarm's is open on a computer, or once Swarm is updated.");
+	return browser(profileOf(tv).id, tv.machine ?? "", tv.guard);
+}
+/** A thread's Chromium, started or not. */
+const engineOf = (tv: ThreadView) => engine(profileOf(tv).id, tv.machine ?? "");
+/** The DevTools of a thread's Chromium, while it runs. */
+const live = (tv: ThreadView) => engineOf(tv).running?.cdp;
 
 /** Whether a Chromium runs now: a profile's, or any. */
-export const isRunning = (profile?: string) => (profile ? !!engines.get(profile)?.running : [...engines.values()].some((e) => e.running));
+export const isRunning = (profile?: string) => [...engines.values()].some((e) => e.running && (!profile || e.profile === profile));
 
 /**
  * Stops a profile's Chromium, or every one: its tabs sleep where they
@@ -396,12 +461,14 @@ export const isRunning = (profile?: string) => (profile ? !!engines.get(profile)
  * a profile.
  */
 export function stopBrowser(profile?: string): Promise<void> {
-	if (!profile) return Promise.all([...engines.keys()].map((id) => stopBrowser(id))).then(() => {});
-	const e = engine(profile);
+	return Promise.all([...engines.values()].filter((e) => !profile || e.profile === profile).map(stopEngine)).then(() => {});
+}
+
+function stopEngine(e: Engine): Promise<void> {
 	const r = e.running;
 	if (!r) return e.stopping ?? Promise.resolve();
 	e.running = null;
-	asleep(profile);
+	asleep(e);
 	r.cdp.onClose = null;
 	bump();
 	const done = r.cdp
@@ -416,13 +483,18 @@ export function stopBrowser(profile?: string): Promise<void> {
 	return (e.stopping = done);
 }
 
-/** A profile's Chromium's own DevTools, started if it isn't running: for what's the browser's, not a tab's (its cookies). */
-export const devtools = async (profile = chosenProfile().id) => (await browser(profile)).cdp;
+/** A profile's Chromium's own DevTools, started if it isn't running: for what's the browser's, not a tab's (its cookies). A thread's is that of its machine's threads. */
+export async function devtools(profile = chosenProfile().id, thread?: string) {
+	if (!thread) return (await browser(profile, "", 0)).cdp;
+	const tv = threadView(thread);
+	await stand(tv);
+	return (await browser(profile, tv.machine ?? "", tv.guard)).cdp;
+}
 
-/** Every tab of a profile's threads asleep, as its Chromium goes. */
-function asleep(profile: string) {
+/** Every tab in a Chromium asleep, as it goes. */
+function asleep(e: Engine) {
 	for (const tv of threads.values()) {
-		if (profileOf(tv).id !== profile) continue;
+		if (engineOf(tv) !== e) continue;
 		tv.cast = "";
 		for (const t of tv.tabs) if (!t.native) slept(t);
 	}
@@ -447,7 +519,7 @@ async function setup(e: Engine, r: Running) {
 		// It went by itself: crashed, or killed.
 		if (e.running !== r) return;
 		e.running = null;
-		asleep(e.profile);
+		asleep(e);
 		r.stop();
 		state.error = "Chromium stopped. Reload a tab to start it again.";
 		bump();
@@ -806,9 +878,9 @@ export function wake(t: Tab): Promise<void> {
 	return (t.waking ??= everyWindow(async () => {
 		const tv = threadView(t.thread);
 		try {
-			if (inWindow() && (await wakeNative(t, tv))) return;
-			const profile = profileOf(tv).id;
-			const { cdp } = await browser(profile);
+			await stand(tv);
+			if (inWindowOf(tv) && (await wakeNative(t, tv))) return;
+			const { cdp } = await browserFor(tv);
 			tv.error = "";
 			tv.size = sizeOf(tv);
 			const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
@@ -817,7 +889,7 @@ export function wake(t: Tab): Promise<void> {
 				t.loading = true;
 				let to = t.url;
 				try {
-					to = await reaching.url(t.thread, t.url);
+					to = await reaching.url(t.thread, t.url, tv.machine ?? "");
 				} catch (e) {
 					t.failed = message(e);
 					t.loading = false;
@@ -828,7 +900,7 @@ export function wake(t: Tab): Promise<void> {
 				else if (r.errorText) t.failed = failure(t.url, r.errorText);
 				if (r.errorText) t.loading = false;
 			}
-			engine(profile).lastAwake = Date.now();
+			engineOf(tv).lastAwake = Date.now();
 		} finally {
 			t.waking = null;
 			bump();
@@ -850,7 +922,7 @@ export async function sleep(t: Tab) {
 	}
 	if (tv.cast === t.session) tv.cast = "";
 	slept(t);
-	engine(profileOf(tv).id).lastAwake = Date.now();
+	engineOf(tv).lastAwake = Date.now();
 	await live(tv)?.send("Target.closeTarget", { targetId: target }).catch(() => {});
 	bump();
 }
@@ -934,7 +1006,9 @@ export async function navigate(t: Tab, url: string): Promise<string> {
 		return t.failed;
 	}
 	try {
-		url = await reaching.url(t.thread, url);
+		const tv = threadView(t.thread);
+		await stand(tv);
+		url = await reaching.url(t.thread, url, tv.machine ?? "");
 	} catch (e) {
 		t.failed = message(e);
 		bump();
@@ -1121,21 +1195,24 @@ async function wakeNative(t: Tab, tv: ThreadView): Promise<boolean> {
 	let url = "about:blank";
 	if (t.url && t.url !== "about:blank") {
 		try {
-			url = await reaching.url(t.thread, t.url);
+			url = await reaching.url(t.thread, t.url, tv.machine ?? "");
 		} catch (e) {
 			t.failed = message(e);
 			return true;
 		}
 	}
 	let page: OpenWebview;
+	// Its thread: Swarm holds a page of one on another machine to what its agent may reach.
+	const opts = { url, session: profileOf(tv).id, reach: true, thread: t.thread, preload: `${CONSOLE_PRELOAD};\n${CHOOSER_PRELOAD}` };
 	try {
-		page = await webview.open({ url, session: profileOf(tv).id, reach: true, preload: `${CONSOLE_PRELOAD};\n${CHOOSER_PRELOAD}` });
+		page = await webview.open(opts);
 	} catch (e) {
 		const m = message(e);
 		if (/permission/.test(m)) refused = true;
-		if (/permission|no window/.test(m)) return false;
+		if (/permission|no window|none of its windows/.test(m)) return false;
 		throw e;
 	}
+	if (tv.machine && guards) keepsData(tv.machine);
 	if (t.native || t.target) {
 		// Woken meanwhile, another way.
 		void page.close().catch(() => {});
@@ -1312,47 +1389,79 @@ export function pngSize(b: Uint8Array): { width: number; height: number } | null
 	return { width: at(16), height: at(20) };
 }
 
+/** The machines whose threads' pages kept data in a window's sessions of their own: what there is to clear with a profile. */
+const machinesKept = () => (storage.get("machines") as string[] | undefined) ?? [];
+function keepsData(machine: string) {
+	const all = machinesKept();
+	if (!all.includes(machine)) storage.set("machines", [...all, machine]);
+}
+
 /**
  * Deletes what a profile's pages in the window kept (cookies, storage,
- * caches), as its folder of Chromium's is: now while a window holds
- * pages, else as the next does, the profiles still to clear kept.
+ * caches), as its folder of Chromium's is, those of the threads on other
+ * machines too: now while a window holds such pages, else as the next
+ * does, what's still to clear kept.
  */
 export async function clearWindowData(profile: string) {
 	if (refused) return;
-	const due = new Set((storage.get("clearWindow") as string[] | undefined) ?? []);
-	due.add(profile);
-	storage.set("clearWindow", [...due]);
+	due([engineKey(profile, ""), ...machinesKept().map((m) => engineKey(profile, m))]);
 	if (inWindow()) await clearDue();
 }
 
+const dueNow = () => (storage.get("clearWindow") as string[] | undefined) ?? [];
+const due = (keys: string[]) => storage.set("clearWindow", [...new Set([...dueNow(), ...keys])]);
+
 async function clearDue() {
-	for (const profile of (storage.get("clearWindow") as string[] | undefined) ?? []) {
-		// A page of the profile's session, a moment, which clears it.
-		const page = await webview.open({ session: profile });
+	for (const key of dueNow()) {
+		const [profile = "", machine = ""] = key.split("@");
+		let page: OpenWebview;
+		try {
+			// A page of the profile's session, a moment, which clears it.
+			page = await webview.open({ session: profile, ...(machine ? { machine } : {}) });
+		} catch (e) {
+			// No window that holds a machine's pages now: as one comes.
+			if (machine && /no window|none of its windows/.test(message(e))) continue;
+			throw e;
+		}
 		try {
 			await page.clearData();
 		} finally {
 			await page.close().catch(() => {});
 		}
-		const left = ((storage.get("clearWindow") as string[] | undefined) ?? []).filter((p) => p !== profile);
-		storage.set("clearWindow", left);
+		storage.set("clearWindow", dueNow().filter((k) => k !== key));
 	}
+}
+
+/** Lets go of what the pages of machines no longer joined kept, but those in alive. */
+export async function forgetMachines(alive: Set<string>) {
+	const gone = machinesKept().filter((m) => !alive.has(m));
+	if (!gone.length || refused) return;
+	due(gone.flatMap((m) => profiles().map((p) => engineKey(p.id, m))));
+	storage.set("machines", machinesKept().filter((m) => alive.has(m)));
+	if (inWindow()) await clearDue();
 }
 
 /** The window held the pages, and holds them no more, or the other way: each tab awake wakes again where it now goes. */
 if (!refused)
 	webview.onAvailable((on) => {
 		if (on) void clearDue().catch((e) => console.warn(`clearing a profile's pages' data: ${message(e)}`));
-		for (const tv of allViews()) {
-			for (const t of tv.tabs) {
-				// A window gone took its pages already ("gone"); a window come takes Chromium's.
-				if (!on || !t.target || t.native) continue;
-				const shown = tv.active === t.id && (inSight(tv) || driving(t));
-				void sleep(t).then(() => (shown ? wake(t) : undefined)).catch(() => {});
-			}
-		}
+		for (const tv of allViews()) void rehome(tv, on).catch(() => {});
 		bump();
 	});
+
+async function rehome(tv: ThreadView, on: boolean) {
+	if (tv.machine && guards) {
+		tv.windowed = on && (await webview.availableFor(tv.thread));
+		bump();
+	}
+	if (!inWindowOf(tv)) return;
+	for (const t of tv.tabs) {
+		// A window gone took its pages already ("gone"); a window come takes Chromium's.
+		if (!on || !t.target || t.native) continue;
+		const shown = tv.active === t.id && (inSight(tv) || driving(t));
+		void sleep(t).then(() => (shown ? wake(t) : undefined)).catch(() => {});
+	}
+}
 
 /**
  * Draws a thread's native page in its picture while a window draws that
@@ -1804,10 +1913,10 @@ export async function sweep(now = Date.now()) {
 			if (t.target && !watched && now - t.used > timing.idle) await sleep(t);
 		}
 	}
-	for (const e of engines.values()) {
-		const awake = allViews().some((tv) => profileOf(tv).id === e.profile && tv.tabs.some((t) => (t.target && !t.native) || t.waking));
+	for (const e of [...engines.values()]) {
+		const awake = allViews().some((tv) => engineOf(tv) === e && tv.tabs.some((t) => (t.target && !t.native) || t.waking));
 		if (awake) e.lastAwake = now;
-		else if (e.running && !e.starting && now - e.lastAwake > timing.linger) void stopBrowser(e.profile);
+		else if (e.running && !e.starting && now - e.lastAwake > timing.linger) void stopEngine(e);
 	}
 }
 
