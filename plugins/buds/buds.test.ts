@@ -517,9 +517,7 @@ test("an answer goes with its own message, once", async (t) => {
 	await t.run("answer", tag, "say go ahead");
 	expect((await sent("say go ahead")).length).toBe(1);
 	expect((await t.runIn(thread, "questions")).stdout).toBe(`${tag}  The user answered "Tag it?": say go ahead\n`);
-	// Its turn goes on, as it does past the command it read it with.
-	await t.call("Tell", { thread, text: "say meanwhile", keep: true });
-	await t.until(async () => ((await sent("say go ahead")).length === 0 ? true : null), { what: "its message taken back" });
+	expect(await sent("say go ahead")).toEqual([]);
 	expect((await t.runIn(thread, "questions")).stdout).toBe("No questions wait.\n");
 	await end();
 	expect(await got("go ahead")).toEqual([]);

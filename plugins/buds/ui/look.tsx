@@ -6,7 +6,7 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue, type Style } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { answer, inbox, openQuestions, type Item } from "../bot/inbox";
+import { answer, askId, inbox, openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
 import { crew } from "../bot/crew";
@@ -574,11 +574,11 @@ export function syncCards() {
 			a.close();
 		}
 	}
-	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (wrote).
+	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (replying).
 	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
 		const q = ui.ask<string>(b.thread, {
-			id: "q-" + id,
+			id: askId(id),
 			title: `${b.name} asks`,
 			icon: "help",
 			// Folded, what it asks.
