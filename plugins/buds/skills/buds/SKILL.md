@@ -88,7 +88,11 @@ messages come. Beyond that:
 - When you need the user to decide, `swarm buds ask` with two to four
   short options, then end your turn: the question shows in your thread,
   where you asked it, and on Buds' Team page and Inbox, on any of their
-  devices; the answer comes as a message, told as the answer.
+  devices; the answer comes as a message, told as the answer. What the
+  user writes in your thread instead answers every question you have
+  open: open again any it doesn't speak to with `swarm buds reopen ID`.
+  `swarm buds questions` gives you an answer still on its way to you,
+  which then doesn't come again.
 - When the user tells you how to work, put it in your rules at once
   (`swarm buds rules --append "…"`), and keep your notes current as the
   plan moves. Keep both short: what to do, not a log of what was done.
