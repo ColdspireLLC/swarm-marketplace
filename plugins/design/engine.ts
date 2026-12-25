@@ -267,8 +267,8 @@ export const state = {
 	missing: false,
 };
 
-/** Why no canvas can be drawn in the window, "" when one can. */
-let windowError = "";
+/** Why a design's canvas can't be drawn in the window, by the design: one the window refuses (a worker's, in a Mac's) says nothing of the others. */
+const windowErrors = new Map<string, string>();
 
 // ---- pages in the window ----
 
@@ -284,8 +284,8 @@ export const inWindow = () => !refused && webview.available;
 /** Whether the canvas can't draw for want of a Chromium: none is there, and no window could have it instead. */
 export const needsChromium = () => state.missing && !inWindow();
 
-/** Why the canvas can't draw, "" when it can: the window's reason where a window has the canvas, Chromium's where none does. */
-export const cantDraw = () => (inWindow() ? windowError : state.error);
+/** Why a design's canvas can't draw, "" when it can: the window's reason where a window has the canvas, Chromium's where none does. */
+export const cantDraw = (work: string) => (inWindow() ? (windowErrors.get(work) ?? "") : state.error);
 
 /** Tests shorten these. */
 export const timing = { idle: 10 * 60_000, hidden: 75_000, stop: 60_000, probe: 30_000, thumb: 1200 };
@@ -421,7 +421,7 @@ export function shape(work: string): number | null {
 export function retry() {
 	state.error = "";
 	state.missing = false;
-	windowError = "";
+	windowErrors.clear();
 	absent = false;
 	bump();
 }
@@ -541,7 +541,7 @@ async function openNative(work: string, by: string): Promise<Session | null> {
 		const m = message(e);
 		if (/permission/.test(m)) refused = true;
 		if (/permission|no window/.test(m)) return null;
-		windowError = `The canvas didn't open in the window: ${m}`;
+		windowErrors.set(work, `The canvas didn't open in the window: ${m}`);
 		bump();
 		throw e;
 	}
@@ -566,11 +566,11 @@ async function openNative(work: string, by: string): Promise<Session | null> {
 		const gone = s.closed;
 		moved(s);
 		if (gone) throw new StageError("The canvas closed as it opened. Try again.");
-		windowError = `The canvas didn't start: ${message(e)}`;
+		windowErrors.set(work, `The canvas didn't start: ${message(e)}`);
 		bump();
 		throw e;
 	}
-	windowError = "";
+	windowErrors.delete(work);
 	idleSince = 0;
 	return s;
 }
@@ -772,6 +772,7 @@ export function forget(work: string) {
 	const s = sessions.get(work);
 	if (s) drop(s);
 	carried.delete(work);
+	windowErrors.delete(work);
 	for (const k of [...thumbs.keys()]) if (k.startsWith(work + "/")) thumbs.delete(k);
 	for (const k of [...stills.keys()]) if (k.startsWith(work + "/")) stills.delete(k);
 }

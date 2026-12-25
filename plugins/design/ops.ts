@@ -305,7 +305,8 @@ export async function status(thread: string, all = false, design?: string): Prom
 		lines.push("", all ? "The library:" : "Lately in the library (design_open takes one):");
 		for (const w of others.slice(0, all ? 100 : 6)) lines.push(`- ${w.id} "${w.title}", ${w.frames.length} frame${w.frames.length === 1 ? "" : "s"}`);
 	}
-	if (cantDraw()) lines.push("", `The canvas can't draw now: ${cantDraw()}`);
+	const cant = cantDraw(own?.id ?? "");
+	if (cant) lines.push("", `The canvas can't draw now: ${cant}`);
 	return { text: lines.join("\n") };
 }
 

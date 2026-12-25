@@ -212,9 +212,9 @@ export function canvas(w: Work, o: Place): Child {
 				<ui.button label={isDownloading() ? "Downloading…" : "Download Chromium"} kind="primary" disabled={isDownloading()} onClick={getChromium} />
 			</ui.box>,
 		);
-	} else if (cantDraw()) {
+	} else if (cantDraw(w.id)) {
 		ground = false;
-		body = notice("alert", "The canvas can't draw", cantDraw(), <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
+		body = notice("alert", "The canvas can't draw", cantDraw(w.id), <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
 	} else {
 		const fb = picture(w.id, o.wide, o.thread);
 		// A Swarm that says where it draws the picture gets one that fills the place; an older one, the picture's own shape.
