@@ -13,7 +13,7 @@
 // can be undone. A page of Chromium's apart, with scripts off, draws one
 // frame alone for a screenshot, a small picture for the lists, or an
 // export.
-import swarm, { framebuffer, process, settings, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput } from "swarm";
+import swarm, { call, framebuffer, process, settings, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput } from "swarm";
 import { Cdp, CdpError } from "./cdp";
 import { ChromiumError, launch, type Running } from "./chromium";
 import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
@@ -267,8 +267,8 @@ export const state = {
 	missing: false,
 };
 
-/** Why no canvas can be drawn in the window, "" when one can. */
-let windowError = "";
+/** Why a design's canvas can't be drawn in the window, by the design: one the window refuses (a worker's, in a Mac's) says nothing of the others. */
+const windowErrors = new Map<string, string>();
 
 // ---- pages in the window ----
 
@@ -284,8 +284,8 @@ export const inWindow = () => !refused && webview.available;
 /** Whether the canvas can't draw for want of a Chromium: none is there, and no window could have it instead. */
 export const needsChromium = () => state.missing && !inWindow();
 
-/** Why the canvas can't draw, "" when it can: the window's reason where a window has the canvas, Chromium's where none does. */
-export const cantDraw = () => (inWindow() ? windowError : state.error);
+/** Why a design's canvas can't draw, "" when it can: the window's reason where a window has the canvas, Chromium's where none does. */
+export const cantDraw = (work: string) => (inWindow() ? (windowErrors.get(work) ?? "") : state.error);
 
 /** Tests shorten these. */
 export const timing = { idle: 10 * 60_000, hidden: 75_000, stop: 60_000, probe: 30_000, thumb: 1200 };
@@ -421,7 +421,7 @@ export function shape(work: string): number | null {
 export function retry() {
 	state.error = "";
 	state.missing = false;
-	windowError = "";
+	windowErrors.clear();
 	absent = false;
 	bump();
 }
@@ -438,8 +438,47 @@ export const peek = (work: string) => {
 	return s?.opened ? s : undefined;
 };
 
-/** A design's canvas, opened if it isn't: its page made in Chromium, its frames loaded. */
-export function session(work: string): Promise<Session> {
+/** The machine each thread works on, HERE this computer's; null where Design isn't let see the threads. */
+async function machines(): Promise<Map<string, string> | null> {
+	try {
+		return new Map((await call("Threads", {})).map((t) => [t.id, t.machine || store.HERE]));
+	} catch (e) {
+		console.warn(`where the threads work: ${message(e)}`);
+		return null;
+	}
+}
+
+/**
+ * Whose a design's canvas is, as its page in a window says it: what an agent drew runs there as it's played,
+ * and a worker's reaches what that worker may, however it's shown (beside another thread, on Design's own page,
+ * in a window as it comes). by is the thread asking. A worker's thread that drew in the design, where there is
+ * one; its machine, once no such thread is left; else a thread of this computer's, or this computer. Nobody's
+ * known, from before that was kept: nothing's said, and Swarm holds it as it does what it can't tell of.
+ */
+async function whose(work: string, by: string): Promise<{ thread?: string; machine?: string }> {
+	const w = store.need(work);
+	// The latest it was linked to first.
+	const ids = [...new Set([by, ...store.threadsOf(work).reverse(), w.thread])].filter(Boolean);
+	const on = await machines();
+	if (!on) return {};
+	const far = ids.find((id) => (on.get(id) ?? store.HERE) !== store.HERE);
+	if (far) {
+		await store.drewOn(w, on.get(far)!);
+		return { thread: far };
+	}
+	if (w.machine && w.machine !== store.HERE) return { machine: w.machine };
+	const here = ids.find((id) => on.has(id));
+	if (here) return { thread: here };
+	return w.machine || !w.thread ? { machine: store.HERE } : {};
+}
+
+/** Keeps where a thread that draws in a design works. */
+export async function drawnBy(w: store.Work, thread: string) {
+	await store.drewOn(w, (await machines())?.get(thread) ?? "");
+}
+
+/** A design's canvas, opened if it isn't, for the thread that asks where one does: its page made in the window or Chromium, its frames loaded. */
+export function session(work: string, by = ""): Promise<Session> {
 	const have = peek(work);
 	if (have) {
 		have.usedAt = Date.now();
@@ -447,16 +486,16 @@ export function session(work: string): Promise<Session> {
 	}
 	let p = opening.get(work);
 	if (!p) {
-		p = everyWindow(() => open(work).finally(() => opening.delete(work)));
+		p = everyWindow(() => open(work, by).finally(() => opening.delete(work)));
 		opening.set(work, p);
 	}
 	return p;
 }
 
-async function open(work: string): Promise<Session> {
+async function open(work: string, by: string): Promise<Session> {
 	store.need(work);
 	if (inWindow()) {
-		const s = await openNative(work);
+		const s = await openNative(work, by);
 		if (s) return s;
 	}
 	const { cdp } = await browser();
@@ -494,15 +533,15 @@ function room() {
  * the window gone meanwhile or the user not granting the plugin pages
  * of its own there, and Chromium has it then.
  */
-async function openNative(work: string): Promise<Session | null> {
+async function openNative(work: string, by: string): Promise<Session | null> {
 	let page: OpenWebview;
 	try {
-		page = await webview.open({ url: "about:blank", session: "design", background: look().ground });
+		page = await webview.open({ url: "about:blank", session: "design", background: look().ground, ...(await whose(work, by)) });
 	} catch (e) {
 		const m = message(e);
 		if (/permission/.test(m)) refused = true;
 		if (/permission|no window/.test(m)) return null;
-		windowError = `The canvas didn't open in the window: ${m}`;
+		windowErrors.set(work, `The canvas didn't open in the window: ${m}`);
 		bump();
 		throw e;
 	}
@@ -527,11 +566,11 @@ async function openNative(work: string): Promise<Session | null> {
 		const gone = s.closed;
 		moved(s);
 		if (gone) throw new StageError("The canvas closed as it opened. Try again.");
-		windowError = `The canvas didn't start: ${message(e)}`;
+		windowErrors.set(work, `The canvas didn't start: ${message(e)}`);
 		bump();
 		throw e;
 	}
-	windowError = "";
+	windowErrors.delete(work);
 	idleSince = 0;
 	return s;
 }
@@ -733,6 +772,7 @@ export function forget(work: string) {
 	const s = sessions.get(work);
 	if (s) drop(s);
 	carried.delete(work);
+	windowErrors.delete(work);
 	for (const k of [...thumbs.keys()]) if (k.startsWith(work + "/")) thumbs.delete(k);
 	for (const k of [...stills.keys()]) if (k.startsWith(work + "/")) stills.delete(k);
 }
@@ -1187,10 +1227,10 @@ async function applySize(cdp: Cdp, s: Session) {
 }
 
 /** A design's picture for a window to draw, opened as it's first drawn: 0 while its canvas isn't open yet, or four others are on screen. */
-export function picture(work: string, wide: boolean): number {
+export function picture(work: string, wide: boolean, thread = ""): number {
 	const s = peek(work);
 	if (!s) {
-		void session(work)
+		void session(work, thread)
 			.then(bump)
 			.catch(() => bump());
 		return 0;

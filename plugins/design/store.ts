@@ -9,6 +9,9 @@ import { without, type Deck } from "./choices";
 import type { Face } from "./fontfile";
 import { familiesOf } from "./fonts";
 
+/** This computer, as Work.machine: Swarm's own name for it. */
+export const HERE = "server";
+
 /** What an agent asked the user to choose between on a design (design_choose), and how far they are. */
 export type Choice = {
 	id: string;
@@ -59,6 +62,8 @@ export type Work = {
 	project: string;
 	/** The thread it was made in, "" for one the user made. */
 	thread: string;
+	/** The machine whose thread drew in it, HERE where only this computer's (or the user) did, "" for one from before this was kept: what its canvas reaches (engine.ts's whose). */
+	machine: string;
 	created: number;
 	updated: number;
 	archived: boolean;
@@ -209,6 +214,7 @@ export async function open() {
 		`CREATE TABLE choices (id TEXT PRIMARY KEY, work TEXT NOT NULL, thread TEXT NOT NULL, item INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, aside INTEGER NOT NULL DEFAULT 0, deck TEXT NOT NULL, extra TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL)`,
 		// A font's file, beside the pictures: what its styles call it by, as JSON; NULL for a picture.
 		`ALTER TABLE assets ADD COLUMN face TEXT`,
+		`ALTER TABLE works ADD COLUMN machine TEXT NOT NULL DEFAULT ''`,
 	]);
 	works.clear();
 	links.clear();
@@ -216,8 +222,8 @@ export async function open() {
 	asked.clear();
 	// 500 rows a read: the lists are read a page at a time.
 	for (let from = ""; ; ) {
-		const rows = await db.all(`SELECT id, title, project, thread, created, updated, archived, cam, pages, shown FROM works WHERE id > ? ORDER BY id LIMIT 500`, [from]);
-		for (const r of rows) works.set(str(r.id), { id: str(r.id), title: str(r.title), project: str(r.project), thread: str(r.thread), created: num(r.created), updated: num(r.updated), archived: num(r.archived) === 1, cams: camsOf(r.cam), pages: pagesOf(r.pages), shown: str(r.shown), frames: [], open: 0, faces: [] });
+		const rows = await db.all(`SELECT id, title, project, thread, machine, created, updated, archived, cam, pages, shown FROM works WHERE id > ? ORDER BY id LIMIT 500`, [from]);
+		for (const r of rows) works.set(str(r.id), { id: str(r.id), title: str(r.title), project: str(r.project), thread: str(r.thread), machine: str(r.machine), created: num(r.created), updated: num(r.updated), archived: num(r.archived) === 1, cams: camsOf(r.cam), pages: pagesOf(r.pages), shown: str(r.shown), frames: [], open: 0, faces: [] });
 		if (rows.length < 500) break;
 		from = str(rows[rows.length - 1]!.id);
 	}
@@ -284,9 +290,9 @@ export const cleanTitle = (title: string, or: string) => title.replace(/\s+/g, "
 export function begin(o: { title: string; project?: string; thread?: string }): { work: Work; saved: Promise<void> } {
 	if ([...works.values()].filter((w) => !w.archived).length >= LIMITS.works) throw new DesignError(`Design keeps ${LIMITS.works} designs at most: archive or delete some.`);
 	const now = Date.now();
-	const w: Work = { id: newId("d"), title: cleanTitle(o.title, "Untitled design"), project: o.project ?? "", thread: o.thread ?? "", created: now, updated: now, archived: false, cams: {}, pages: [{ id: "", title: "Page 1" }], shown: "", frames: [], open: 0, faces: [] };
+	const w: Work = { id: newId("d"), title: cleanTitle(o.title, "Untitled design"), project: o.project ?? "", thread: o.thread ?? "", machine: HERE, created: now, updated: now, archived: false, cams: {}, pages: [{ id: "", title: "Page 1" }], shown: "", frames: [], open: 0, faces: [] };
 	works.set(w.id, w);
-	const saved = db.exec(`INSERT INTO works (id, title, project, thread, created, updated) VALUES (?, ?, ?, ?, ?, ?)`, [w.id, w.title, w.project, w.thread, now, now]).then(
+	const saved = db.exec(`INSERT INTO works (id, title, project, thread, machine, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)`, [w.id, w.title, w.project, w.thread, w.machine, now, now]).then(
 		() => {},
 		(e) => {
 			works.delete(w.id);
@@ -300,6 +306,13 @@ export async function create(o: { title: string; project?: string; thread?: stri
 	const { work, saved } = begin(o);
 	await saved;
 	return work;
+}
+
+/** Keeps the machine whose thread drew in a design, "" where that isn't known: a worker's stays, whoever draws in it after. */
+export async function drewOn(w: Work, machine: string) {
+	if (w.machine === machine || machine === HERE || (!machine && w.machine !== HERE)) return;
+	w.machine = machine;
+	await db.exec(`UPDATE works SET machine = ? WHERE id = ?`, [machine, w.id]);
 }
 
 export async function rename(id: string, title: string) {
@@ -388,6 +401,9 @@ export async function remove(id: string) {
 export async function duplicate(id: string): Promise<Work> {
 	const from = need(id);
 	const w = await create({ title: cleanTitle(`${from.title} copy`, "Untitled design"), project: from.project });
+	// What a worker drew is a worker's in the copy too; what nobody knows of, neither.
+	w.machine = from.machine;
+	await db.exec(`UPDATE works SET machine = ? WHERE id = ?`, [w.machine, w.id]);
 	w.pages = from.pages.map((p) => ({ ...p }));
 	await savePages(w);
 	for (const f of await frames(id)) await putFrame(w.id, f);
