@@ -37,7 +37,7 @@ export class LoanBook {
 	lentTo(thread: string, p: Platform): Slot | null {
 		const l = this.now;
 		if (!l || l.thread !== thread || l.device.platform !== p) return null;
-		this.slot ??= { platform: p, n: 0, holder: { thread, since: l.since, note: "lent" }, last: thread, used: l.since, running: 0, over: false };
+		this.slot ??= { platform: p, n: 0, host: l.device.host, holder: { thread, since: l.since, note: "lent" }, last: thread, used: l.since, running: 0, over: false };
 		return this.slot;
 	}
 

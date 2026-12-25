@@ -17,7 +17,12 @@ minutes, default 4).
 
 1. `sim_take` (platform `ios` or `android`, with a `note` of what you
    test). It answers with the device's name, its UDID or adb serial, and
-   the machine it runs on (a Mac for iOS). A cold boot can take a few
+   the computer it runs on (a Mac for iOS). There may be several: it's
+   on your own where that can take one, else where there's the most room.
+   Name one with `computer` (your build is there), or an iOS version with
+   `os` (a bug of 26.5), only when it matters: you may wait longer.
+   `sim_status` lists the computers, their iOS versions and Xcode, and why
+   one takes none now. A cold boot can take a few
    minutes on a busy Mac: each call answers within a minute, saying it's
    still booting (or that you're #N in line, your place kept), and goes
    on meanwhile. Call again; don't end your turn, which gives it back.
@@ -27,8 +32,8 @@ minutes, default 4).
      `sim_app install` takes an .app path on that Mac.
    - Android: `adb -s SERIAL install -r app.apk`, or
      `npx expo run:android --device SERIAL`.
-   Your shell may be on another computer than the simulators: then build
-   where they are, or copy the build there first.
+   Build for the computer it says, each turn: next turn's may be another,
+   with another Xcode, where your app isn't installed yet.
    Your shell may be elsewhere than the simulators: `sim_app install`
    takes the build where you made it and copies it over.
    For a dev server (Metro, say), `sim_forward` with its port makes the
@@ -93,7 +98,7 @@ it.
 
 ## The command line
 
-`swarm simulators status | take | release | describe | drive | app |
+`swarm simulators status | computers | take (--on, --os) | release | describe | drive | app |
 device | shell | files | forward | slimming` does the same from your
 shell, on your thread's simulator; `--help` at each level.
 
@@ -102,4 +107,5 @@ emulators, as their Simulator page does (`--json` too). They're the
 user's: look, don't touch. Booting, erasing, deleting or making one
 (`open`, `boot`, `shutdown`, `erase`, `delete`, `create`, `twin`,
 `appearance`) is theirs to run, from their terminal or the page; an
-agent is refused.
+agent is refused. So are changes to the computers (`computers add`,
+`set`, `remove`).

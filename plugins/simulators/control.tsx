@@ -13,8 +13,13 @@ import { key, quoted, setInfo, view } from "./state";
 export type { Loan } from "./loan";
 
 const SAVE = "loan";
+/** The loan kept across a restart; one from before a device said its computer isn't known where to reach, and ends. */
+const kept = (): Loan | null => {
+	const l = storage.get<Loan>(SAVE);
+	return l?.device?.host ? l : null;
+};
 /** What the panels draw from: the loan and what the user took over, as the book has them. */
-export const loans = ui.store({ now: (storage.get<Loan>(SAVE) ?? null) as Loan | null, told: false });
+export const loans = ui.store({ now: kept(), told: false });
 export const takenOver = ui.store(new Set<string>(), { shallow: true });
 
 const book = new LoanBook(() => {

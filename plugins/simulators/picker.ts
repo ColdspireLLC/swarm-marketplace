@@ -8,8 +8,10 @@
 
 /** A device of the user's on the page: an iOS (or iPadOS, tvOS…) simulator, or an Android AVD. */
 export interface Device {
-	/** iOS: the UDID. Android: "avd:" and the AVD's name. */
+	/** iOS: the UDID. Android: avdId, its computer and the AVD's name (two computers may each have a Pixel_9). */
 	id: string;
+	/** The computer it's on, by its id in the list (hosts.ts). */
+	host: string;
 	platform: "ios" | "android";
 	name: string;
 	/** "Booted", "Booting", "Shutdown", "Shutting Down". */
@@ -25,6 +27,10 @@ export interface Device {
 	agent?: boolean;
 }
 
+export const avdId = (host: string, avd: string) => `avd:${host}/${avd}`;
+/** An Android device's AVD, by name. */
+export const avdOf = (d: Pick<Device, "id">) => d.id.slice(d.id.lastIndexOf("/") + 1).replace(/^avd:/, "");
+
 /** The OS a simctl runtime identifier names: com.apple.CoreSimulator.SimRuntime.iOS-26-5 → iOS 26.5. */
 export function osOf(runtime: string): string {
 	const m = /SimRuntime\.([A-Za-z]+)-(\d+(?:-\d+)*)$/.exec(runtime);
@@ -36,13 +42,13 @@ export function osOf(runtime: string): string {
 export const isAgentName = (name: string) => /^(Swarm|bb) agent \d+ · /.test(name) || /^(swarm|bb)_agent(_android)?_\d+$/.test(name);
 
 /** simctl list devices -j, as devices: the available ones. */
-export function iosDevices(listJSON: string): Device[] {
+export function iosDevices(listJSON: string, host: string): Device[] {
 	const j = JSON.parse(listJSON) as { devices?: Record<string, { udid: string; name: string; state: string; isAvailable?: boolean; deviceTypeIdentifier?: string }[]> };
 	const out: Device[] = [];
 	for (const [runtime, ds] of Object.entries(j.devices ?? {})) {
 		for (const d of ds) {
 			if (d.isAvailable === false) continue;
-			out.push({ id: d.udid, platform: "ios", name: d.name, state: d.state, os: osOf(runtime), type: d.deviceTypeIdentifier, runtime, agent: isAgentName(d.name) || undefined });
+			out.push({ id: d.udid, host, platform: "ios", name: d.name, state: d.state, os: osOf(runtime), type: d.deviceTypeIdentifier, runtime, agent: isAgentName(d.name) || undefined });
 		}
 	}
 	return out;
@@ -53,6 +59,9 @@ export type Used = Record<string, number>;
 
 export interface Shelf {
 	title: string;
+	/** What all its devices run, and where, as its title says: a row needn't. */
+	os?: string;
+	host?: string;
 	devices: Device[];
 }
 
@@ -65,10 +74,16 @@ const PLATFORMS = ["iOS", "iPadOS", "watchOS", "tvOS", "visionOS", "Android"];
 /** Newest hardware first: "iPhone 17 Pro" over "iPhone 16 Pro", by number. */
 const byName = (a: Device, b: Device) => b.name.localeCompare(a.name, undefined, { numeric: true, sensitivity: "base" });
 
-export function matches(d: Device, query: string): boolean {
+/** A computer of the devices', by id and name. */
+export interface Place {
+	id: string;
+	name: string;
+}
+
+export function matches(d: Device, query: string, place = ""): boolean {
 	const q = query.trim().toLowerCase();
 	if (!q) return true;
-	const hay = `${d.name} ${d.os}`.toLowerCase();
+	const hay = `${d.name} ${d.os} ${place}`.toLowerCase();
 	return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -76,11 +91,15 @@ const running = (d: Device) => d.state === "Booted" || d.state === "Booting";
 
 /**
  * The picker's shelves: running, used lately, then by OS, newest first
- * (iOS, then the other Apple platforms, Android last). Agents' simulators
- * aren't the user's: a shelf of their own, last.
+ * (iOS, then the other Apple platforms, Android last); with several
+ * computers (places), each one's OSes together, in their order. Agents'
+ * simulators aren't the user's: a shelf of their own, last.
  */
-export function shelves(devices: Device[], used: Used, query: string, now: number): Shelf[] {
-	const all = devices.filter((d) => matches(d, query));
+export function shelves(devices: Device[], used: Used, query: string, now: number, places: Place[] = []): Shelf[] {
+	const many = places.length > 1;
+	const nth = (host: string) => (many ? places.findIndex((p) => p.id === host) : 0);
+	const nameOf = (host: string) => (many ? (places.find((p) => p.id === host)?.name ?? "") : "");
+	const all = devices.filter((d) => matches(d, query, nameOf(d.host)));
 	const mine = all.filter((d) => !d.agent);
 	const booted = mine.filter(running).sort(byName);
 	const recent = mine
@@ -88,12 +107,15 @@ export function shelves(devices: Device[], used: Used, query: string, now: numbe
 		.sort((a, b) => used[b.id]! - used[a.id]!)
 		.slice(0, RECENT_MAX);
 	const shown = new Set([...booted, ...recent].map((d) => d.id));
-	const byOS = new Map<string, Device[]>();
+	const byOS = new Map<string, { os: string; host: string; devices: Device[] }>();
 	for (const d of mine) {
 		if (shown.has(d.id)) continue;
-		byOS.set(d.os, [...(byOS.get(d.os) ?? []), d]);
+		const k = many ? `${d.host}\n${d.os}` : d.os;
+		if (!byOS.has(k)) byOS.set(k, { os: d.os, host: d.host, devices: [] });
+		byOS.get(k)!.devices.push(d);
 	}
-	const groups = [...byOS.entries()].sort(([a], [b]) => {
+	const groups = [...byOS.values()].sort(({ os: a, host: ha }, { os: b, host: hb }) => {
+		if (nth(ha) !== nth(hb)) return nth(ha) - nth(hb);
 		const [pa = "", va = ""] = a.split(" ");
 		const [pb = "", vb = ""] = b.split(" ");
 		const ia = PLATFORMS.indexOf(pa);
@@ -104,7 +126,7 @@ export function shelves(devices: Device[], used: Used, query: string, now: numbe
 	const out: Shelf[] = [];
 	if (booted.length) out.push({ title: "Running", devices: booted });
 	if (recent.length) out.push({ title: "Recent", devices: recent });
-	for (const [os, ds] of groups) out.push({ title: os, devices: ds.sort(byName) });
+	for (const g of groups) out.push({ title: many ? `${nameOf(g.host)} · ${g.os}` : g.os, os: g.os, host: g.host, devices: g.devices.sort(byName) });
 	const agents = all.filter((d) => d.agent).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 	if (agents.length) out.push({ title: "Agents'", devices: agents });
 	return out;
@@ -164,7 +186,7 @@ export function proMotion(type: string | undefined): boolean {
 /** A 120 Hz twin of d, on its runtime, if one's there already. */
 export function twinOf(d: Device, all: Device[]): Device | undefined {
 	const tail = d.type?.split(".").pop();
-	return all.find((x) => x.runtime === d.runtime && isTwinType(x.type) && x.type!.split(".").pop() === tail && !x.agent);
+	return all.find((x) => x.host === d.host && x.runtime === d.runtime && isTwinType(x.type) && x.type!.split(".").pop() === tail && !x.agent);
 }
 
 /** Whether d can have a 120 Hz twin made: a ProMotion model on an iOS runtime, with none yet. */

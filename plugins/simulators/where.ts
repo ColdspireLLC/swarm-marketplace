@@ -23,26 +23,34 @@ interface Joined {
 	pairing?: string;
 }
 
-let joined: { at: number; list: Joined[] } = { at: 0, list: [] };
+let joined: { at: number; list: Joined[]; server: string; known: boolean } = { at: 0, list: [], server: "", known: false };
 
-/** The computers joined to Swarm, asked again each 30 s at most. */
+/** The computers joined to Swarm, asked again each 30 s at most; as last said where Swarm doesn't say. */
 export async function joinedMachines(): Promise<Joined[]> {
 	if (Date.now() - joined.at > 30_000) {
 		try {
-			joined = { at: Date.now(), list: ((await call("Machines", {})) as Joined[]).filter((m) => m.id && !m.server && !m.pairing) };
+			const all = (await call("Machines", {})) as Joined[];
+			joined = { at: Date.now(), list: all.filter((m) => m.id && !m.server && !m.pairing), server: all.find((m) => m.server)?.name ?? "", known: true };
 		} catch {
-			joined = { at: Date.now(), list: [] };
+			joined = { ...joined, at: Date.now() };
 		}
 	}
 	return joined.list;
 }
+
+/** The computers joined, as last asked. */
+export const joinedNow = () => joined.list;
+/** Whether Swarm has said which are joined: one missing from the list has left only then. */
+export const joinedKnown = () => joined.known;
+/** What Swarm's own computer is called. */
+export const serverName = () => joined.server || "this computer";
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /** Where a setting says: "" for this computer, a joined machine, else an ssh target. */
 export async function whereOf(target: string): Promise<Where> {
 	const t = target.trim();
-	if (!t) return { label: "this computer" };
+	if (!t) return { label: serverName() };
 	const m = (await joinedMachines()).find((x) => x.id === t || x.name.toLowerCase() === t.toLowerCase() || slug(x.name) === slug(t));
 	if (m) return { machine: m.id, label: m.name, offline: !m.connected };
 	return { ssh: t, label: t };

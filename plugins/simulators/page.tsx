@@ -10,9 +10,9 @@
 // simulators are in the picker too, to watch.
 import { settings, ui, type Child, type IconName } from "swarm";
 import { caps, recording, screenshot, startRecording, stopRecording, RECORD_MAX_MS } from "./captures";
-import { catalog, cleanBars, create, current, deviceSetting, dims, erase, loadCatalog, looks, makeTwin, markWatched, measureScreen, openURL, own, page, pick, readLook, refresh, refreshIfStale, remove, saved, shutdown, toggleLook } from "./mine";
+import { catalogs, cleanBars, create, current, deviceSetting, dims, erase, loadCatalog, looks, macs, makeTwin, markWatched, measureScreen, openURL, own, page, pick, placeName, placesSaid, problem, readLook, refresh, refreshIfStale, remove, saved, shutdown, stray, toggleLook } from "./mine";
 import { canTwin, isTwinName, shelves, TWIN_SUFFIX, type Device } from "./picker";
-import { message, title } from "./state";
+import { machineOf, message, title } from "./state";
 import * as hw from "./hw";
 import { screenId } from "./where";
 import { ago, clock, holderOf, iconOf, line, note, say, shortName } from "./pagekit";
@@ -32,7 +32,7 @@ function stateSaid(d: Device): string {
 	if (busy) return busy + "…";
 	if (d.agent) {
 		const h = holderOf(d);
-		return h ? title(h) : d.state === "Booted" ? "Free" : "Shut down";
+		return h ? title(h) : stray(d) ? (d.state === "Booted" ? "Left over, running" : "Left over") : d.state === "Booted" ? "Free" : "Shut down";
 	}
 	return d.state === "Booted" ? "Running" : d.state === "Booting" ? "Booting…" : d.state === "Shutdown" ? "Shut down" : d.state;
 }
@@ -43,17 +43,20 @@ function pickerItems(cur: Device | undefined): Child[] {
 	const now = Date.now();
 	const used = saved().used;
 	const out: Child[] = [];
-	const list = shelves(page.devices, used, own.query, now);
+	const many = page.places.length > 1;
+	const list = shelves(page.devices, used, own.query, now, page.places);
 	for (const s of list) {
 		out.push(<ui.heading key={"h" + s.title} text={s.title} />);
 		for (const d of s.devices) {
 			const said = page.busy[d.id] || d.state !== "Shutdown" || d.agent ? stateSaid(d) : used[d.id] ? `used ${ago(used[d.id]!, now)}` : "";
-			out.push(<ui.item key={d.id} label={shortName(d)} icon={iconOf(d)} detail={[s.title === d.os ? "" : d.os, said].filter(Boolean).join(" · ")} badge={isTwinName(d.name) ? "120 Hz" : undefined} checked={cur?.id === d.id} onClick={() => void pick(d)} />);
+			out.push(<ui.item key={d.id} label={shortName(d)} icon={iconOf(d)} detail={[s.os ? "" : d.os, many && !s.host ? placeName(d) : "", said].filter(Boolean).join(" · ")} badge={isTwinName(d.name) ? "120 Hz" : undefined} checked={cur?.id === d.id} onClick={() => void pick(d)} />);
 		}
 	}
 	if (!list.length) out.push(<ui.item key="none" label={own.query ? "No simulator has that name" : page.loading ? "Looking…" : "No simulators yet"} disabled />);
+	// A computer whose simulators can't be listed says why, among those that can.
+	if (list.length && !own.query) for (const p of page.places) if (page.problems[p.id]) out.push(<ui.item key={"p" + p.id} label={p.name} icon="alert" detail={page.problems[p.id]} disabled />);
 	out.push(<ui.separator key="sep" />);
-	out.push(<ui.item key="new" label="New simulator…" icon="plus" disabled={!!page.problem && !page.devices.some((d) => d.platform === "ios")} onClick={openNew} />);
+	out.push(<ui.item key="new" label="New simulator…" icon="plus" disabled={!macs().length} onClick={openNew} />);
 	return out;
 }
 
@@ -62,7 +65,7 @@ function pickerItems(cur: Device | undefined): Child[] {
  * before UI format 21's bare screen draws one, which a phone's page then
  * has in place of its own row (the name and how it is, twice otherwise).
  */
-const swarmBar = (cur: Device | undefined) => !!cur && cur.state === "Booted" && !page.busy[cur.id] && !!page.machine[cur.platform] && !hw.canBare() && (ui.format ?? 0) >= 24;
+const swarmBar = (cur: Device | undefined) => !!cur && cur.state === "Booted" && !page.busy[cur.id] && !!machineOf(cur.host) && !hw.canBare() && (ui.format ?? 0) >= 24;
 
 function picker(cur: Device | undefined, compact: boolean, iconOnly = false): Child {
 	if (iconOnly)
@@ -98,7 +101,7 @@ function confirmBody(): Child {
 	const erasing = a.kind === "erase";
 	return (
 		<ui.box style={{ padding: "s2 s6 s6", gap: 16 }}>
-			<ui.text style={{ color: "text2" }}>{erasing ? `${a.d.name} is shut down, and its apps, data and settings are gone for good: it starts as new.` : `${a.d.name} is deleted from ${page.place}, with its apps and data. Erasing only clears it.`}</ui.text>
+			<ui.text style={{ color: "text2" }}>{erasing ? `${a.d.name} is shut down, and its apps, data and settings are gone for good: it starts as new.` : `${a.d.name} is deleted from ${placeName(a.d)}, with its apps and data. Erasing only clears it.`}</ui.text>
 			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
 				<ui.button label="Cancel" kind="ghost" onClick={close} />
 				<ui.button
@@ -117,11 +120,14 @@ function confirmBody(): Child {
 // ---- New simulator ----
 
 /** The form as it's filled: each window's own (window), so one open on a desktop isn't on the phone. */
-const draft = ui.store({ runtime: "", type: "", name: "", busy: false, error: "" }, { window: true });
+const draft = ui.store({ host: "", runtime: "", type: "", name: "", busy: false, error: "" }, { window: true });
 
 function openNew() {
-	Object.assign(draft, { runtime: "", type: "", name: "", busy: false, error: "" });
-	void loadCatalog();
+	// On the computer of the one shown, else the first Mac.
+	const on = macs();
+	const host = (on.find((p) => p.id === current()?.host) ?? on[0])?.id ?? "";
+	Object.assign(draft, { host, runtime: "", type: "", name: "", busy: false, error: "" });
+	void loadCatalog(host);
 	ui.showOverlay(NEW);
 }
 
@@ -135,9 +141,28 @@ function labelled(label: string, control: Child): Child {
 }
 
 function newBody(): Child {
-	const c = catalog.value;
-	if (!c) return <ui.box style={{ padding: "s6", alignItems: "center" }}>{catalog.problem ? <ui.text style={{ color: "red" }}>{catalog.problem}</ui.text> : <ui.spinner />}</ui.box>;
-	if (!c.runtimes.length) return <ui.text style={{ padding: "s6", color: "text2" }}>{`${page.place} has no simulator runtime: install one in Xcode (Settings, Components).`}</ui.text>;
+	const on = macs();
+	const its = catalogs.get(draft.host);
+	const c = its?.value;
+	const where =
+		on.length > 1
+			? labelled(
+					"Computer",
+					<ui.select
+						label="Computer"
+						style={{ alignSelf: "flex-start" }}
+						value={draft.host}
+						options={on.map((p) => ({ value: p.id, label: p.name }))}
+						onChange={(v) => {
+							Object.assign(draft, { host: v, runtime: "", type: "", name: "", error: "" });
+							void loadCatalog(v);
+						}}
+					/>,
+				)
+			: null;
+	const alone = (said: Child) => <ui.box style={{ padding: "s4 s6 s6", gap: 14 }}>{where}{said}</ui.box>;
+	if (!c) return alone(its?.problem ? <ui.text style={{ color: "red" }}>{its.problem}</ui.text> : <ui.box style={{ alignItems: "center", padding: "s4" }}><ui.spinner /></ui.box>);
+	if (!c.runtimes.length) return alone(<ui.text style={{ color: "text2" }}>{`${placeName({ host: draft.host })} has no simulator runtime: install one in Xcode (Settings, Components).`}</ui.text>);
 	const rt = c.runtimes.find((r) => r.id === draft.runtime) ?? c.runtimes[0]!;
 	const types = rt.types;
 	const type = types.find((t) => t.id === draft.type) ?? types.find((t) => t.family === "iPhone") ?? types[0];
@@ -145,12 +170,13 @@ function newBody(): Child {
 	const go = async () => {
 		if (!type || !name.trim()) return;
 		draft.busy = true;
-		draft.error = (await create(name.trim(), type.id, rt.id)) ?? "";
+		draft.error = (await create(draft.host, name.trim(), type.id, rt.id)) ?? "";
 		draft.busy = false;
 		if (!draft.error) ui.hideOverlay(NEW);
 	};
 	return (
 		<ui.box style={{ padding: "s4 s6 s6", gap: 14 }}>
+			{where}
 			{labelled("System", <ui.select label="System" style={{ alignSelf: "flex-start" }} value={rt.id} options={c.runtimes.map((r) => ({ value: r.id, label: r.name }))} onChange={(v) => Object.assign(draft, { runtime: v, type: "", name: "" })} />)}
 			{labelled("Model", <ui.select label="Model" style={{ alignSelf: "flex-start" }} value={type?.id ?? ""} options={types.map((t) => ({ value: t.id, label: t.name }))} onChange={(v) => Object.assign(draft, { type: v, name: "" })} />)}
 			{labelled("Name", <ui.field value={name} placeholder={type?.name} onChange={(v) => (draft.name = v)} onSubmit={() => void go()} />)}
@@ -251,6 +277,7 @@ function deviceMenu(d: Device, busy: boolean): Child {
 function moreMenu(d: Device | undefined, compact = false): Child {
 	const busy = !!(d && page.busy[d.id]);
 	const mine = d && !d.agent;
+	const left = !!d && stray(d);
 	const on = mine && d.state === "Booted";
 	// On a phone, what the row under the device leaves out.
 	const rest = compact && on && hw.keysFor(d).length ? hw.keysFor(d).slice(3) : [];
@@ -276,11 +303,11 @@ function moreMenu(d: Device | undefined, compact = false): Child {
 					/>
 				) : null,
 				d && mine && canTwin(d, page.devices) ? <ui.item key="twin" label="Make a 120 Hz copy" icon="speedometer" detail="A twin of this model whose display runs at 120 Hz" disabled={busy} onClick={() => void makeTwin(d)} /> : null,
-				mine ? <ui.heading key="ends" text="Ends this session" /> : null,
-				mine ? <ui.item key="off" label="Shut down" icon="stop" disabled={busy || d.state !== "Booted"} onClick={() => void shutdown(d)} /> : null,
+				left ? <ui.heading key="left" text="No thread of this Swarm has it" /> : mine ? <ui.heading key="ends" text="Ends this session" /> : null,
+				mine || left ? <ui.item key="off" label="Shut down" icon="stop" disabled={busy || d.state !== "Booted"} onClick={() => void shutdown(d!)} /> : null,
 				mine ? <ui.item key="erase" label="Erase content and settings…" icon="eraser" danger disabled={busy} onClick={() => confirm("erase", d)} /> : null,
-				mine ? <ui.item key="del" label="Delete simulator…" icon="trash" danger disabled={busy} onClick={() => confirm("delete", d)} /> : null,
-				mine ? <ui.separator key="s2" /> : null,
+				mine || left ? <ui.item key="del" label="Delete simulator…" icon="trash" danger disabled={busy} onClick={() => confirm("delete", d!)} /> : null,
+				mine || left ? <ui.separator key="s2" /> : null,
 				<ui.item key="refresh" label="Look again" icon="refresh" onClick={() => void refresh()} />,
 				<ui.item
 					key="doctor"
@@ -319,11 +346,14 @@ function head(compact: boolean): Child {
 	// so); what the page does itself is looked at again as it's done.
 	ui.now(30_000);
 	refreshIfStale(30_000);
+	// Read here, not first in the picker's items: a surface that comes to read a window's own state only
+	// as its menu opens is drawn anew for the window, and the menu then waits for its items for good.
+	void own.query;
 	const cur = current();
 	return (
 		<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0 }}>
 			{compact ? (swarmBar(cur) ? picker(cur, compact, true) : null) : picker(cur, compact)}
-			{!compact && cur ? <ui.text style={{ fontSize: "small", color: "text3", ...line }}>{[cur.os, isTwinName(cur.name) ? "120 Hz" : "", page.place].filter(Boolean).join(" · ")}</ui.text> : null}
+			{!compact && cur ? <ui.text style={{ fontSize: "small", color: "text3", ...line }}>{[cur.os, isTwinName(cur.name) ? "120 Hz" : "", placeName(cur)].filter(Boolean).join(" · ")}</ui.text> : null}
 			{compact ? null : <ui.spacer />}
 			{compact && !swarmBar(cur) ? null : recordingPill()}
 			{moreMenu(cur, compact)}
@@ -437,11 +467,11 @@ function quickStart(): Child {
 
 /** Its screen, live, as tall as the page leaves and in its own shape; Swarm's own view, which takes touches, keys and dropped files. */
 function live(d: Device, compact: boolean): Child {
-	const machine = page.machine[d.platform];
-	if (!machine) return stateCard("mobile", `${d.name} is running`, `Swarm reaches ${page.place} over ssh, and can't show its screen live: join it to Swarm.`);
+	const machine = machineOf(d.host);
+	if (!machine) return stateCard("mobile", `${d.name} is running`, `Swarm reaches ${placeName(d)} over ssh, and can't show its screen live: join it to Swarm.`);
 	if ((ui.format ?? 0) < 24) return stateCard("mobile", `${d.name} is running`, "This window is too old to show it live: update Swarm.");
 	const shown = screenId(machine, d.platform === "ios" ? d.id : (d.serial ?? ""));
-	if (!shown) return stateCard("mobile", `${d.name} is running`, `Waiting for ${page.place} to show its screen…`);
+	if (!shown) return stateCard("mobile", `${d.name} is running`, `Waiting for ${placeName(d)} to show its screen…`);
 	if (looks.get(d.id) === undefined) void readLook(d);
 	markWatched(d.id);
 	const size = hw.sizeOf(d) ?? dims.get(d.id);
@@ -482,14 +512,14 @@ function body(compact: boolean): Child {
 		</ui.box>
 	) : null;
 	let main: Child;
-	if (!page.at && !page.devices.length) main = stateCard("mobile", "Looking for simulators…", `On ${page.place || "the Mac"}.`, undefined, true);
-	else if (page.problem && !page.devices.length) main = stateCard("alert", "No simulators here", page.problem, <ui.button label="Check again" icon="refresh" kind="soft" onClick={() => void refresh()} />);
-	else if (!cur) main = stateCard("mobile", "No simulators yet", `Make one of any model ${page.place} has a runtime for.`, <ui.button label="New simulator" icon="plus" kind="primary" onClick={openNew} />);
+	if (!page.at && !page.devices.length) main = stateCard("mobile", "Looking for simulators…", `On ${placesSaid()}.`, undefined, true);
+	else if (problem() && !page.devices.length) main = stateCard("alert", "No simulators here", problem(), <ui.button label="Check again" icon="refresh" kind="soft" onClick={() => void refresh()} />);
+	else if (!cur) main = stateCard("mobile", "No simulators yet", `Make one of any model ${page.places.length > 1 ? "your Macs have" : `${placesSaid()} has`} a runtime for.`, <ui.button label="New simulator" icon="plus" kind="primary" onClick={openNew} />);
 	else if (page.busy[cur.id] === "Booting" || cur.state === "Booting") main = stateCard(iconOf(cur), `Starting ${cur.name}…`, cur.platform === "android" ? "An emulator boots cold: a minute or two." : "About 20 seconds; a first boot takes longer.", undefined, true);
 	else if (page.busy[cur.id] && cur.state !== "Booted") main = stateCard(iconOf(cur), `${page.busy[cur.id]} ${cur.name}…`, "", undefined, true);
 	else if (cur.state !== "Booted") {
 		main = cur.agent
-			? stateCard(iconOf(cur), `${cur.name} is shut down`, "An agent's simulator starts as its thread needs it.")
+			? stateCard(iconOf(cur), `${cur.name} is shut down`, stray(cur) ? "An agent's once, and no thread of this Swarm has it now: More deletes it." : "An agent's simulator starts as its thread needs it.")
 			: stateCard(iconOf(cur), `${cur.name} is shut down`, page.devices.some((d) => !d.agent && d.state === "Booted") ? "Start it, or pick a running one above." : "Start it to use it here, live.", <>{quickStart()}</>);
 	} else main = live(cur, compact);
 	const busyLine = cur && page.busy[cur.id] && cur.state === "Booted" ? `${page.busy[cur.id]}…` : said;
@@ -503,7 +533,7 @@ function body(compact: boolean): Child {
 					{cur ? (
 						<ui.box style={{ flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1, minWidth: 0 }}>
 							<ui.box style={{ width: 6, height: 6, borderRadius: 3, flexShrink: 0, backgroundColor: page.busy[cur.id] ? "accent" : cur.state === "Booted" ? "green" : "text3" }} />
-							<ui.text style={{ fontSize: "small", color: "text3", ...line }}>{[cur.os, isTwinName(cur.name) ? "120 Hz" : ""].filter(Boolean).join(" · ")}</ui.text>
+							<ui.text style={{ fontSize: "small", color: "text3", ...line }}>{[cur.os, isTwinName(cur.name) ? "120 Hz" : "", page.places.length > 1 ? placeName(cur) : ""].filter(Boolean).join(" · ")}</ui.text>
 						</ui.box>
 					) : null}
 					<ui.spacer />
@@ -536,7 +566,9 @@ export function doctorBody(again = true): Child {
 					<ui.spinner />
 				</ui.box>
 			) : null}
-			{list.map((c, i) => (
+			{list.map((c, i) => [
+				// With several computers, each one's checks under its name.
+				c.on && c.on !== list[i - 1]?.on ? <ui.text key={"on" + i} style={{ fontSize: "small", fontWeight: 600, color: "text2", marginTop: i ? 8 : 0 }}>{c.on}</ui.text> : null,
 				<ui.box key={i} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
 					<ui.box style={{ width: 18, height: 18, borderRadius: 9, marginTop: 1, flexShrink: 0, alignItems: "center", justifyContent: "center", backgroundColor: c.ok === true ? "color-mix(in srgb, green 16%, transparent)" : c.ok === "warn" ? "color-mix(in srgb, amber 18%, transparent)" : "color-mix(in srgb, red 16%, transparent)" }}>
 						<ui.icon icon={c.ok === true ? "check" : c.ok === "warn" ? "alert" : "x"} style={{ width: 11, height: 11, color: c.ok === true ? "green" : c.ok === "warn" ? "amber" : "red" }} />
@@ -548,8 +580,8 @@ export function doctorBody(again = true): Child {
 						</ui.box>
 						{c.fix && c.ok !== true ? <ui.text style={{ fontSize: "small", color: "text2" }} selectable>{c.fix}</ui.text> : null}
 					</ui.box>
-				</ui.box>
-			))}
+				</ui.box>,
+			])}
 			{again ? <ui.box style={{ flexDirection: "row", justifyContent: "flex-end", paddingTop: 4 }}>
 				<ui.button label={doctor.busy ? "Checking…" : "Check again"} icon="refresh" kind="soft" disabled={doctor.busy} onClick={() => void examine()} />
 			</ui.box> : null}

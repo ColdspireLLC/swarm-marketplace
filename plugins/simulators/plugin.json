@@ -2,11 +2,11 @@
 	"$schema": "./plugin.schema.json",
 	"id": "simulators",
 	"name": "Simulators",
-	"version": "0.5.1",
+	"version": "0.6.0",
 	"engines": {
 		"swarm": ">=0.11.0"
 	},
-	"description": "Your own iOS simulators and Android emulators on a page, live, with a picker, new ones and 120 Hz copies; and the agents' own, one thread's each, slim: about a third of the memory, so more of them run at once. Screenshots, touches, apps and device settings through tools.",
+	"description": "Your own iOS simulators and Android emulators on a page, live, with a picker, new ones and 120 Hz copies; and the agents' own, one thread's each, on as many computers as you add, slim: about a third of the memory, so more of them run at once. Screenshots, touches, apps and device settings through tools.",
 	"adds": [
 		"Page",
 		"Side panel",
@@ -81,13 +81,21 @@
 			"hidden": true
 		},
 		{
+			"key": "computers",
+			"title": "Computers",
+			"type": "text",
+			"default": "",
+			"description": "The computers the simulators run on, and how many the agents may run on each, as the plugin's page of Settings and swarm simulators computers write it (JSON). Empty: as the settings from before it say (Mac, Android emulators' computer, and how many of each).",
+			"hidden": true
+		},
+		{
 			"key": "iosAgents",
 			"title": "iOS simulators for agents",
 			"type": "number",
 			"default": 2,
 			"min": 0,
 			"max": 8,
-			"description": "How many the agents may run at once, a thread's each (about 1 GB each slim, 3 GB stock). 0: none.",
+			"description": "Used while Computers is empty: how many the agents may run at once, a thread's each. 0: none.",
 			"hidden": true
 		},
 		{
@@ -97,7 +105,7 @@
 			"default": 1,
 			"min": 0,
 			"max": 6,
-			"description": "How many the agents may run at once, a thread's each (about 2.5 GB each slim, 8 GB stock). 0: none.",
+			"description": "Used while Computers is empty: how many the agents may run at once, a thread's each. 0: none.",
 			"hidden": true
 		},
 		{
@@ -151,7 +159,7 @@
 			"type": "text",
 			"default": "",
 			"placeholder": "Anthonys-Mac-mini",
-			"description": "The Mac the iOS simulators run on: one joined to Swarm (its name), or an ssh target. Empty: this computer where it's a Mac, else the first Mac joined to Swarm.",
+			"description": "Used while Computers is empty: the Mac the iOS simulators run on, one joined to Swarm (its name), or an ssh target. Empty: this computer where it's a Mac, else the first Mac joined to Swarm, which stays the one.",
 			"hidden": true
 		},
 		{
@@ -159,7 +167,7 @@
 			"title": "Android emulators' computer",
 			"type": "text",
 			"default": "",
-			"description": "Where the Android emulators run: a computer joined to Swarm, or an ssh target. Empty: where the iOS simulators run.",
+			"description": "Used while Computers is empty: where the Android emulators run, a computer joined to Swarm, or an ssh target. Empty: where the iOS simulators run.",
 			"hidden": true
 		},
 		{
@@ -177,7 +185,7 @@
 			"type": "text",
 			"default": "",
 			"placeholder": "system-images;android-36;google_apis;arm64-v8a",
-			"description": "What agents' emulators are made of. Empty: the newest Google APIs image installed.",
+			"description": "What agents' emulators are made of, on a computer that has it. Empty: the newest Google APIs image installed.",
 			"hidden": true
 		}
 	],
@@ -185,7 +193,7 @@
 		{
 			"name": "sim_status",
 			"title": "Simulators' status",
-			"description": "The agents' iOS simulators and Android emulators: each one, who has it, how it is, who waits. Never waits.",
+			"description": "The agents' iOS simulators and Android emulators: the computers they run on (their iOS versions and Xcode, and why one takes none just now), each simulator, who has it, how it is, who waits. Never waits in line.",
 			"input": {
 				"type": "object",
 				"properties": {},
@@ -196,7 +204,7 @@
 		{
 			"name": "sim_take",
 			"title": "Take a simulator",
-			"description": "Take an iOS simulator or Android emulator of your own, a fresh one of the plugin's (none of the user's apps or data), made, slimmed and booted as needed: its name and UDID or adb serial, to build and install for. Yours alone until your turn of the conversation ends. Every other sim_* tool takes one by itself; take first to build for it.",
+			"description": "Take an iOS simulator or Android emulator of your own, a fresh one of the plugin's (none of the user's apps or data), made, slimmed and booted as needed: its name, its UDID or adb serial, and the computer it runs on, to build and install for. Yours alone until your turn of the conversation ends. Every other sim_* tool takes one by itself; take first to build for it.",
 			"input": {
 				"type": "object",
 				"properties": {
@@ -212,6 +220,14 @@
 						"type": "string",
 						"maxLength": 200,
 						"description": "What you're testing, shown to the user."
+					},
+					"computer": {
+						"type": "string",
+						"description": "The computer it must be on, by name as sim_status lists them: only when it matters (your build is there). Left out: your own computer where it can, else the one with the most room."
+					},
+					"os": {
+						"type": "string",
+						"description": "iOS: the version it must run, 26.5 or 26: only when it matters (a bug of that version, or a build its Xcode can't make for another)."
 					},
 					"wait": {
 						"type": "number",

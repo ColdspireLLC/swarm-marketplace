@@ -1,6 +1,7 @@
 // The simulators' pure parts: which model and image agents' simulators are
 // made of, an AVD's files, input steps as Android's commands. No Swarm
 // here, for the tests.
+import { osFits } from "./computers";
 import { ini, slimConfig } from "./slimandroid";
 
 export class SimError extends Error {
@@ -22,10 +23,11 @@ const vnum = (v: string) => v.split(".").reduce((n, p, i) => n + Number(p || 0) 
 /**
  * The model and runtime agent simulators are made of: the one named (a
  * device type's name, as "iPhone 17 Pro"), on the newest iOS that has it;
- * else the newest iOS's newest iPhone Pro, else its newest iPhone.
+ * else the newest iOS's newest iPhone Pro, else its newest iPhone. os: of
+ * that iOS version alone.
  */
-export function pickModel(rts: Runtime[], wanted: string): { runtime: Runtime; type: Runtime["types"][number] } | null {
-	const sorted = [...rts].sort((a, b) => vnum(b.version) - vnum(a.version));
+export function pickModel(rts: Runtime[], wanted: string, os = ""): { runtime: Runtime; type: Runtime["types"][number] } | null {
+	const sorted = rts.filter((r) => !os || osFits(r.version, os)).sort((a, b) => vnum(b.version) - vnum(a.version));
 	const w = wanted.trim().toLowerCase();
 	if (w) {
 		for (const r of sorted) {
