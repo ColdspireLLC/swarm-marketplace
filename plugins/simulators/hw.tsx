@@ -9,6 +9,7 @@ import type { Device } from "./picker";
 import { pngSize } from "./devices";
 import { screenIdNow, screenKeys } from "./where";
 import type { Element } from "./elements";
+import { machineOf } from "./state";
 
 /** Swarm's API, as its default export has it (machines is there, not a named export). */
 const api = ((swarm as any).default ?? swarm) as any;
@@ -55,13 +56,13 @@ export interface DeviceScreen {
 
 /**
  * The device's screen, through Swarm, or null on a Swarm that can't.
- * machine: the id ui.screen takes ("server" for its own). By the id Swarm
+ * machine: the id ui.screen takes ("server" for its own; "" over ssh: none). By the id Swarm
  * lists it by, asked for afresh when it isn't known yet: a thread's first
  * step mustn't find none and be told to update Swarm.
  */
 export async function screenOf(machine: string, serial: string | undefined): Promise<DeviceScreen | null> {
 	const m = api.machines as undefined | { screen?: (machine: string, screen: { screen: string }) => DeviceScreen };
-	if (typeof m?.screen !== "function" || !serial) return null;
+	if (typeof m?.screen !== "function" || !serial || !machine) return null;
 	const id = await screenIdNow(machine, serial);
 	if (!id) throw new Error(`Swarm lists no screen for ${serial} on ${machine === "server" ? "its own computer" : machine} yet: is it booted?`);
 	return m.screen(machine === "server" ? "" : machine, { screen: id });
@@ -107,24 +108,18 @@ export async function describe(scr: DeviceScreen, shot: () => Promise<Uint8Array
 
 const canDrive = () => typeof (api.machines as any)?.screen === "function";
 
-/** The page's state (./mine imports this file: read once loaded). */
-let mine: typeof import("./mine") | undefined;
-void import("./mine").then((m) => (mine = m));
-/** The machine a device of the page's runs on, as Swarm names it ("server" for its own). */
-const machineOf = async (d: Device) => (mine ?? (await import("./mine"))).page.machine[d.platform] || "server";
-
 /** The keys the pill shows for a device: those of ours its screen has, as Swarm lists them, where Swarm can press them from here. */
 export function keysFor(d: Device): Key[] {
 	const serial = d.platform === "ios" ? d.id : d.serial;
 	if (!canDrive() || !serial) return [];
-	const listed = screenKeys(mine?.page.machine[d.platform] || "server", serial);
+	const listed = screenKeys(machineOf(d.host), serial);
 	return (d.platform === "ios" ? IOS_KEYS : ANDROID_KEYS).filter((k) => listed.includes(k.name));
 }
 
 /** Presses one of its keys; why not, or null. */
 export async function press(d: Device, name: string): Promise<string | null> {
 	try {
-		const s = await screenOf(await machineOf(d), d.platform === "ios" ? d.id : d.serial);
+		const s = await screenOf(machineOf(d.host), d.platform === "ios" ? d.id : d.serial);
 		if (!s) return "This Swarm can't press a simulator's keys from here: update it.";
 		await s.key(name);
 		return null;

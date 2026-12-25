@@ -1,9 +1,13 @@
 import { expect, test } from "swarm/test";
 import { avdFiles, pickImage, pickModel, stepsScript, type Runtime } from "./devices";
-import { canTwin, chooseDevice, iosDevices, osOf, shelves, type Device } from "./picker";
+import { avdId, avdOf, canTwin, chooseDevice, iosDevices, osOf, shelves, type Device } from "./picker";
 import { LoanBook } from "./loan";
 import { IDLE_MS } from "./pool";
-import { Pool, PoolError } from "./pool";
+import { Pool, PoolError, type Room } from "./pool";
+import { findComputer, olderComputers, osFits, parseComputers, parseProbe, roomsOf, whyNot, type Standing } from "./computers";
+
+/** One computer with n of each platform. */
+const one = (n: number) => ({ rooms: (): Room[] => (n ? [{ host: "mini", cap: n, free: 8000 }] : []), cap: () => n });
 import { androidPackagesOff, androidSettingsSet, parseIni, slimmedPackages, slimScript, unslimScript } from "./slimandroid";
 import { IOS_CATEGORIES, iosLabelsOff, parseDisabled, parseKeep, slimmedLabels, slimmedPlist } from "./slimios";
 
@@ -13,7 +17,7 @@ import { IOS_CATEGORIES, iosLabelsOff, parseDisabled, parseKeep, slimmedLabels, 
 // of an earlier turn doesn't.
 test("the pool: one thread's each, back to who had it, a line", async () => {
 	let now = 1000;
-	const p = new Pool(() => 2, undefined, () => now);
+	const p = new Pool(one(2), undefined, () => now);
 	const a = await p.take("A", "ios", { waitMs: 0, turn: 3 });
 	expect([a.slot.n, a.fresh, a.created]).toEqual([1, true, true]);
 	expect((await p.take("A", "ios", { waitMs: 0 })).slot).toBe(a.slot);
@@ -55,7 +59,7 @@ test("the pool: one thread's each, back to who had it, a line", async () => {
 	expect((await e).slot.holder?.thread).toBe("E");
 
 	// Two calls of a thread in line: the slot is the thread's, and neither stays in line.
-	const q = new Pool(() => 1, undefined, () => now);
+	const q = new Pool(one(1), undefined, () => now);
 	await q.take("A", "ios", { waitMs: 0 });
 	const b1 = q.take("B", "ios", { waitMs: 60_000 });
 	const b2 = q.take("B", "ios", { waitMs: 60_000 });
@@ -65,7 +69,7 @@ test("the pool: one thread's each, back to who had it, a line", async () => {
 
 	// A call that stops waiting keeps its thread's place: the slot that comes up is held for it,
 	// and its next call gets it.
-	const r = new Pool(() => 1, undefined, () => now);
+	const r = new Pool(one(1), undefined, () => now);
 	await r.take("A", "android", { waitMs: 0 });
 	await expect(r.take("B", "android", { waitMs: 1 })).rejects.toThrow("#1 in line");
 	await expect(r.take("C", "android", { waitMs: 1 })).rejects.toThrow("#2 in line");
@@ -75,8 +79,157 @@ test("the pool: one thread's each, back to who had it, a line", async () => {
 	expect([back.slot.holder?.thread, r.waiting.map((w) => w.thread)]).toEqual(["B", ["C"]]);
 
 	// None for agents.
-	await expect(new Pool(() => 0).take("A", "ios", { waitMs: 0 })).rejects.toThrow("0");
+	await expect(new Pool(one(0)).take("A", "ios", { waitMs: 0 })).rejects.toThrow("no computer");
 	expect(new PoolError("busy", "x").code).toBe("busy");
+});
+
+// Several computers: a thread's own first, then the one with the most
+// memory to spare; one line waits for them all, passing over a slot its
+// first can't use; a computer that comes back serves it without anyone
+// giving a slot back.
+test("the pool over several computers", async () => {
+	let now = 1000;
+	let rooms: Room[] = [
+		{ host: "mini", cap: 1, free: 3000 },
+		{ host: "book", cap: 2, free: 30_000 },
+	];
+	let caps: Record<string, number> = { mini: 1, book: 2 };
+	const up = new Set<unknown>();
+	const p = new Pool({ rooms: () => rooms, cap: (_p, h) => caps[h] ?? 0, up: (s) => up.has(s), fits: osFits }, undefined, () => now);
+	const a = (await p.take("A", "ios", { waitMs: 0 })).slot;
+	const b = (await p.take("B", "ios", { waitMs: 0, want: { near: "mini" } })).slot;
+	const c = (await p.take("C", "ios", { waitMs: 0, want: { near: "mini" } })).slot;
+	// No two have the same number, on any computer: it's how one is named.
+	expect([a, b, c].map((s) => `${s.host} ${s.n}`)).toEqual(["book 1", "mini 2", "book 3"]);
+
+	// D wants the mini; E anything: B's end serves D, A's E, though D was first in line for longer.
+	const d = p.take("D", "ios", { waitMs: 60_000, want: { hosts: ["mini"] } });
+	const e = p.take("E", "ios", { waitMs: 60_000 });
+	p.releaseAll("A");
+	expect((await e).slot).toBe(a);
+	expect(p.waiting.map((w) => w.thread)).toEqual(["D"]);
+	p.releaseAll("B");
+	expect((await d).slot).toBe(b);
+
+	// Holding one, a thread asking for another computer's is told so, not given a second.
+	await expect(p.take("D", "ios", { waitMs: 0, want: { hosts: ["book"] } })).rejects.toThrow("sim_release");
+
+	// The mini away: its free slot isn't given; F waits, and is served as it comes back.
+	p.releaseAll("D");
+	rooms = [rooms[1]!];
+	const f = p.take("F", "ios", { waitMs: 60_000 });
+	p.serve();
+	expect(p.waiting.length).toBe(1);
+	rooms = [{ host: "mini", cap: 1, free: 3000 }, rooms[0]!];
+	p.serve();
+	expect([(await f).slot, (await f).fresh]).toEqual([b, true]);
+
+	// Short of disk, the book gives only what runs there, while the mini could take one.
+	p.releaseAll("C");
+	rooms = [rooms[0]!, { ...rooms[1]!, tight: true }];
+	await expect(p.take("G", "ios", { waitMs: 0 })).rejects.toThrow("other threads'");
+	up.add(c);
+	expect((await p.take("G", "ios", { waitMs: 0 })).slot).toBe(c);
+	up.clear();
+	p.releaseAll("G");
+	// The only one, or the one asked for: used as it is.
+	expect((await p.take("G", "ios", { waitMs: 0, want: { hosts: ["book"] } })).slot).toBe(c);
+
+	// A lowered limit: the free ones past it go once unused a while, those held stay.
+	p.releaseAll("G");
+	caps = { mini: 1, book: 1 };
+	expect(p.extra()).toEqual([]);
+	now += IDLE_MS;
+	expect(p.extra()).toEqual([c]);
+	let deleted!: () => void;
+	const gone = p.remove(c, () => new Promise<void>((r) => (deleted = r)));
+	expect(p.extra()).toEqual([]);
+	await expect(p.take("H", "ios", { waitMs: 0, want: { hosts: ["book"] } })).rejects.toThrow("other threads'");
+	deleted();
+	await gone;
+	expect(p.slots).not.toContain(c);
+	// One that couldn't be deleted (its computer away) is kept, for the next try.
+	p.releaseAll("E");
+	caps = {};
+	now += IDLE_MS;
+	await expect(p.remove(a, () => Promise.reject(new Error("away")))).rejects.toThrow("away");
+	expect(p.extra()).toContain(a);
+});
+
+// What another thread left on a slot is cleared before anyone uses it: a
+// slot held for a kept place says so to the call that comes for it, and one
+// whose clearing failed says so again, to the same thread too.
+test("a slot not cleared yet is never passed off as clean", async () => {
+	const p = new Pool(one(1));
+	await p.take("A", "ios", { waitMs: 0 });
+	await expect(p.take("B", "ios", { waitMs: 1 })).rejects.toThrow("#1 in line");
+	p.releaseAll("A");
+	const b = await p.take("B", "ios", { waitMs: 0 });
+	expect([b.slot.holder?.thread, b.fresh]).toEqual(["B", true]);
+	expect((await p.take("B", "ios", { waitMs: 0 })).fresh).toBe(false);
+	p.uncleared(b.slot);
+	expect(p.save()[0]!.last).toBe("");
+	p.releaseAll("B");
+	expect((await p.take("B", "ios", { waitMs: 0 })).fresh).toBe(true);
+});
+
+// An iOS version asked for: a simulator of it before another's made anew;
+// the thread's own, of another version, isn't it.
+test("an iOS version asked for", async () => {
+	const p = new Pool({ rooms: () => [{ host: "book", cap: 2, free: 1 }], cap: () => 2, fits: osFits });
+	const a = (await p.take("A", "ios", { waitMs: 0 })).slot;
+	const b = (await p.take("B", "ios", { waitMs: 0 })).slot;
+	a.os = "27.0";
+	b.os = "26.5";
+	p.releaseAll("A");
+	p.releaseAll("B");
+	expect((await p.take("A", "ios", { waitMs: 0, want: { os: "26" } })).slot).toBe(b);
+	// Only a 27.0 is left: it's given to be made anew, its version not known until it is.
+	expect((await p.take("B", "ios", { waitMs: 0, want: { os: "26.5" } })).slot).toBe(a);
+	expect(a.os).toBe(undefined);
+	expect([osFits("26.5.1", "26.5"), osFits("26.5", "iOS 26"), osFits("26.5", "26.50"), osFits("26.5", "2"), osFits(undefined, "26")]).toEqual([true, true, false, false, false]);
+});
+
+// What was kept before there were several computers: the older settings make
+// a list of one or two, and the pool's slots are where they ran then.
+test("from the settings of one computer to a list", async () => {
+	const mini = { id: "m1", name: "Mac mini" };
+	expect(olderComputers(mini, mini, { ios: 2, android: 1 })).toEqual([{ ...mini, ios: 2, android: 1, onPower: false }]);
+	expect(olderComputers(null, { id: "server", name: "devbox" }, { ios: 2, android: 1 })).toEqual([{ id: "server", name: "devbox", ios: 0, android: 1, onPower: false }]);
+	const p = new Pool({ rooms: () => [{ host: "m1", cap: 2, free: -1 }], cap: () => 2 });
+	p.restore([{ platform: "ios", n: 1, last: "A" }]);
+	// Until it's known where they are, none is given nor deleted.
+	expect(p.extra()).toEqual([]);
+	p.adopt(() => "m1");
+	const a = await p.take("A", "ios", { waitMs: 0 });
+	expect([a.slot.n, a.slot.host, a.fresh]).toEqual([1, "m1", false]);
+	expect(p.save()).toEqual([{ platform: "ios", n: 1, host: "m1", os: undefined, last: "A" }]);
+
+	// The list as it's kept: none written isn't an empty one, and what can't be read isn't either.
+	expect([parseComputers(""), parseComputers("{"), parseComputers("[]")]).toEqual([null, null, []]);
+	expect(parseComputers('[{"id":"m1","name":"Mac mini","ios":99,"android":-1},{"id":"m1"},{"name":"x"},{"id":"ssh:me@mac"}]')).toEqual([
+		{ id: "m1", name: "Mac mini", ios: 8, android: 0, onPower: true },
+		{ id: "ssh:me@mac", name: "me@mac", ios: 0, android: 0, onPower: true },
+	]);
+	const list = [{ id: "m1", name: "Anthonys-Mac-mini" }, { id: "m2", name: "Anthonys-MacBook-Pro" }];
+	expect([findComputer(list, "anthonys mac mini"), findComputer(list, "macbook"), findComputer(list, "anthonys"), findComputer(list, "")].map((c) => c?.id)).toEqual(["m1", "m2", undefined, undefined]);
+});
+
+// Which computers simulators start on: not one that's away, on its battery
+// (where the user says so) or without what they need; one short of disk or
+// memory only where no other could (tight).
+test("why a computer takes none", () => {
+	const probe = parseProbe("os Darwin\ndisk 8026\nmemory 34406\nlaptop 1\nbattery 1\nxcode 26.6\n", 5);
+	expect(probe).toEqual({ at: 5, os: "darwin", memory: 34_406, disk: 8026, laptop: true, battery: true, xcode: "26.6" });
+	const c: Standing = { id: "b", name: "book", ios: 1, android: 1, onPower: true, offline: false, probe };
+	expect(whyNot(c, "ios", 1024)).toEqual({ why: "is on its battery" });
+	expect(whyNot({ ...c, onPower: false }, "ios", 1024)).toEqual({ why: "has only 7.8 GB of disk free", tight: true });
+	const fine = { ...c, probe: { ...probe, battery: false, disk: 50_000 } };
+	expect([whyNot(fine, "ios", 1024).why, whyNot(fine, "ios", 40_000).tight, whyNot({ ...fine, offline: true }, "ios", 1).why]).toEqual(["", true, "isn't connected to Swarm"]);
+	// It didn't say, or wasn't looked at yet: used.
+	expect([whyNot({ ...fine, probe: undefined }, "ios", 1024).why, whyNot({ ...fine, probe: parseProbe("", 1) }, "ios", 1024).why]).toEqual(["", ""]);
+	expect(roomsOf([c, { ...fine, id: "f", android: 0, androidProblem: "x" }, { ...fine, id: "g", ios: 0, androidProblem: "has no image" }], "ios", 1024)).toEqual([{ host: "f", cap: 1, free: 34_406, tight: false }]);
+	expect(roomsOf([{ ...fine, id: "g", androidProblem: "has no image" }], "android", 1024)).toEqual([]);
 });
 
 // The overrides launchd_sim reads: slimming's labels set, the device's
@@ -159,6 +312,7 @@ test("the iOS model agents' simulators are made of", () => {
 	expect(pickModel(rts, "")?.type.name).toBe("iPhone 17 Pro");
 	expect(pickModel(rts, "iphone 16")?.runtime.version).toBe("18.6");
 	expect(pickModel(rts, "Pixel")).toBe(null);
+	expect([pickModel(rts, "", "18")?.type.name, pickModel(rts, "", "17")]).toEqual(["iPhone 16 Pro", null]);
 });
 
 // The Simulator page's devices: simctl's list read (agents' apart), the
@@ -184,6 +338,7 @@ test("the page's devices: shelves, the default, 120 Hz copies", () => {
 				[rt("xrOS-26-0")]: [{ udid: "I", name: "Apple Vision Pro", state: "Shutdown" }],
 			},
 		}),
+		"mini",
 	);
 	expect(osOf(rt("iOS-26-5"))).toBe("iOS 26.5");
 	expect(list.map((d) => d.id)).not.toContain("F");
@@ -200,6 +355,13 @@ test("the page's devices: shelves, the default, 120 Hz copies", () => {
 	expect(chooseDevice(list, undefined, "")!.id).toBe("D");
 	expect(chooseDevice(list.filter((d) => d.id !== "D"), undefined, "")!.id).toBe("C");
 
+	// Two computers: what runs and what was used lately first, whichever has it, then each one's in turn.
+	const both = [...list, { id: "Z", host: "book", platform: "ios" as const, name: "iPhone 17 Pro", state: "Shutdown", os: "iOS 27.0", type: dt("iPhone-17-Pro"), runtime: rt("iOS-26-5") }];
+	const places = [{ id: "book", name: "MacBook" }, { id: "mini", name: "Mac mini" }];
+	expect(shelves(both, {}, "", now, places).map((s) => s.title)).toEqual(["Running", "MacBook · iOS 27.0", "Mac mini · iOS 26.5", "Mac mini · iOS 18.6", "Mac mini · watchOS 26.0", "Mac mini · visionOS 26.0", "Agents'"]);
+	expect(shelves(both, {}, "macbook 17", now, places).flatMap((s) => s.devices.map((d) => d.id))).toEqual(["Z"]);
+	expect([avdOf({ id: avdId("mini", "Pixel_9") }), avdId("mini", "Pixel_9") === avdId("book", "Pixel_9")]).toEqual(["Pixel_9", false]);
+
 	const can = (id: string) => canTwin(list.find((d) => d.id === id)!, list);
 	// iPhone 17 has bb's twin already; a 16e isn't ProMotion; an agent's isn't the user's.
 	expect(["A", "B", "C", "D", "E", "G"].filter(can)).toEqual(["A", "G"]);
@@ -210,7 +372,7 @@ test("the page's devices: shelves, the default, 120 Hz copies", () => {
 // back, after IDLE_MS unused, or with its thread. Taking over refuses the
 // agent's calls on that simulator until it's handed back.
 test("lending, and taking over", () => {
-	const d: Device = { id: "U1", platform: "ios", name: "iPhone 17 Pro", state: "Booted", os: "iOS 26.5" };
+	const d: Device = { id: "U1", host: "mini", platform: "ios", name: "iPhone 17 Pro", state: "Booted", os: "iOS 26.5" };
 	const b = new LoanBook();
 	b.lend("T1", d, 1000);
 	const s = b.lentTo("T1", "ios")!;

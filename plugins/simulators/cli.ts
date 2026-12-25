@@ -12,21 +12,50 @@ import * as mine from "./mine";
 import * as caps from "./captures";
 import * as control from "./control";
 import { examine, said as doctorSaid } from "./doctor";
-import { canTwin, isTwinName, shelves } from "./picker";
+import { avdOf, canTwin, isTwinName, shelves } from "./picker";
+import { findComputer } from "./computers";
+import { addable, changeList, fleet, labelOf, refreshHosts, startWith, whyNotOn } from "./hosts";
 import { info, key, pool, quoted } from "./state";
 
 /** Only the user, from their own terminal, acts on their own simulators: an agent has its own (take). */
-function userOnly(io: CommandIO) {
+function userOnly(io: CommandIO, why = "") {
 	if (io.user && !io.thread) return;
-	throw new PluginCliError("Your own simulators are yours alone: an agent uses one of its own (swarm simulators take).", { code: "user_only", hint: "Run it from your terminal." });
+	throw new PluginCliError(why || "Your own simulators are yours alone: an agent uses one of its own (swarm simulators take).", { code: "user_only", hint: "Run it from your terminal." });
 }
 
 /** One of the user's devices, named; listed again first. */
 async function device(q: unknown): Promise<mine.Device> {
 	await mine.refresh();
-	const d = mine.find(String(q ?? ""));
+	const [d, ...more] = mine.find(String(q ?? ""));
+	if (d && more.length) throw new PluginCliError(`${d.name} is on ${[d, ...more].map(mine.placeName).join(" and ")}: say which, as "${d.name}@${mine.placeName(d)}".`, { code: "ambiguous" });
 	if (!d) throw new PluginCliError(`No simulator ${String(q ?? "")}: swarm simulators devices lists them.`, { code: "not_found" });
 	return d;
+}
+
+/** Adds a computer to the list, changes how it's used, or takes it off. */
+async function changeComputers(action: string, name: string, o: Record<string, unknown>): Promise<CliResult> {
+	const list = await refreshHosts();
+	const set = { ...(typeof o.ios === "number" ? { ios: o.ios } : {}), ...(typeof o.android === "number" ? { android: o.android } : {}), ...(o.battery ? { onPower: o.battery === "avoid" } : {}) };
+	if (action === "add") {
+		const all = await addable();
+		const m = name.startsWith("ssh:") && name.length > 4 ? { id: name, name: name.slice(4), os: undefined } : findComputer(all, name);
+		if (!m) throw new PluginCliError(`No computer ${name} to add: ${all.map((x) => x.name).join(", ") || "every Mac and Linux computer joined to Swarm is in the list"}.`, { code: "not_found" });
+		if (list.some((h) => h.id === m.id)) throw new PluginCliError(`${m.name} is in the list already.`, { code: "exists" });
+		const c = { ...startWith(m), ...set };
+		await changeList((l) => [...l, c]);
+		return { stdout: `Added ${m.name}: ${c.ios} iOS and ${c.android} Android for agents at once.\n` };
+	}
+	const h = findComputer(list, name);
+	if (action !== "set" && action !== "remove") throw new PluginCliError("add, set or remove.", { code: "usage" });
+	if (!h) throw new PluginCliError(`No computer ${name} in the list: ${list.map((x) => x.name).join(", ") || "it's empty"}.`, { code: "not_found" });
+	if (action === "remove") {
+		await changeList((l) => l.filter((c) => c.id !== h.id));
+		return { stdout: `Took ${h.name} off the list. The agents' simulators there are deleted once unused; yours stay.\n` };
+	}
+	if (!Object.keys(set).length) throw new PluginCliError("Say what to set: --ios, --android or --battery.", { code: "usage" });
+	await changeList((l) => l.map((c) => (c.id === h.id ? { ...c, ...set } : c)));
+	const now = fleet.list.find((x) => x.id === h.id)!;
+	return { stdout: `${h.name}: ${now.ios} iOS and ${now.android} Android for agents at once.\n` };
 }
 
 async function done(err: Promise<string | null>, said: string): Promise<CliResult> {
@@ -35,7 +64,7 @@ async function done(err: Promise<string | null>, said: string): Promise<CliResul
 	return { stdout: said + "\n" };
 }
 
-const which = { name: "device", required: true, description: "A name, a UDID, or an AVD's name" };
+const which = { name: "device", required: true, description: "A name, a UDID, or an AVD's name; NAME@COMPUTER where several computers have one" };
 
 function threadOf(io: CommandIO): string {
 	if (io.thread) return io.thread;
@@ -67,7 +96,7 @@ export function registerCli() {
 				options: { json: { type: "boolean", description: "Print JSON" } },
 				run: async ({ options }) => {
 					if (options.json) {
-						const slots = pool.slots.map((s) => ({ id: key(s), ...info(s), holder: s.holder ? { thread: s.holder.thread, note: s.holder.note || undefined, since: new Date(s.holder.since).toISOString() } : null }));
+						const slots = pool.slots.map((s) => ({ id: key(s), ...info(s), os: s.os, computer: s.host ? labelOf(s.host) : undefined, holder: s.holder ? { thread: s.holder.thread, note: s.holder.note || undefined, since: new Date(s.holder.since).toISOString() } : null }));
 						return { stdout: JSON.stringify({ slots, waiting: pool.waiting.map((w) => ({ thread: w.thread, platform: w.platform })) }, null, 2) + "\n" };
 					}
 					return { stdout: (await ops.status()).text + "\n" };
@@ -76,8 +105,30 @@ export function registerCli() {
 			take: cliCommand({
 				summary: "Take a simulator of your own (made, slimmed and booted as needed): its name and UDID or serial, to build for",
 				positionals: [platform],
-				options: { note: { type: "string", description: "What it's for, shown to the user" }, ...wait },
-				run: ({ positionals, options }, io) => act(io, (t) => ops.take(t, positionals.platform as string | undefined, { note: options.note as string | undefined, wait: minutes(options.wait) })),
+				options: { note: { type: "string", description: "What it's for, shown to the user" }, on: { type: "string", description: "The computer to take it on, by name, as computers lists them (any when left out)" }, os: { type: "string", description: "iOS: the version it must run (26.5, or 26)" }, ...wait },
+				run: ({ positionals, options }, io) => act(io, (t) => ops.take(t, positionals.platform as string | undefined, { note: options.note as string | undefined, computer: options.on as string | undefined, os: options.os as string | undefined, wait: minutes(options.wait) })),
+			}),
+			computers: cliCommand({
+				summary: "The computers the simulators run on: how many agents may run on each, its Xcode and iOS versions, and why one takes none; from your terminal, add NAME, set NAME or remove NAME changes them",
+				positionals: [{ name: "action", description: "add, set or remove (they're listed when left out)" }, { name: "computer", description: "A computer joined to Swarm, by name, or ssh:TARGET" }],
+				options: {
+					ios: { type: "number", description: "iOS simulators for agents there at once (0 to 8)" },
+					android: { type: "number", description: "Android emulators for agents there at once (0 to 6)" },
+					battery: { type: "enum", values: ["use", "avoid"], description: "Whether agents start simulators there while it's on its battery" },
+					json: { type: "boolean", description: "Print JSON" },
+				},
+				run: async ({ positionals, options }, io) => {
+					const action = positionals.action as string | undefined;
+					if (action) {
+						userOnly(io, "Which computers simulators run on is the user's to say: ask them.");
+						return changeComputers(action, String(positionals.computer ?? ""), options);
+					}
+					const list = await refreshHosts({ probe: 0, runtimes: true });
+					const rows = list.map((h) => ({ id: h.id, name: h.name, ios: h.ios, android: h.android, onPower: h.onPower, connected: !h.offline, xcode: h.probe?.xcode || undefined, iosVersions: h.runtimes, memoryMB: h.probe?.memory, diskMB: h.probe?.disk, onBattery: h.probe?.battery, notIOS: h.ios ? whyNotOn(h, "ios") || undefined : undefined, notAndroid: h.android ? whyNotOn(h, "android") || undefined : undefined }));
+					if (options.json) return { stdout: JSON.stringify(rows, null, 2) + "\n" };
+					const lines = rows.map((r) => [`${r.name}: ${r.ios} iOS, ${r.android} Android for agents`, r.connected ? "" : "not connected", r.xcode ? `Xcode ${r.xcode}` : "", r.iosVersions?.length ? `iOS ${r.iosVersions.join(", ")}` : "", r.memoryMB !== undefined && r.memoryMB >= 0 ? `${(r.memoryMB / 1024).toFixed(1)} GB of memory free` : "", r.diskMB !== undefined && r.diskMB >= 0 ? `${(r.diskMB / 1024).toFixed(1)} GB of disk free` : "", r.connected && r.notIOS ? `no iOS now: it ${r.notIOS}` : "", r.connected && r.notAndroid ? `no Android now: it ${r.notAndroid}` : ""].filter(Boolean).join(" · "));
+					return { stdout: (lines.join("\n") || "None: swarm simulators computers add NAME adds one joined to Swarm.") + "\n" };
+				},
 			}),
 			release: cliCommand({
 				summary: "Give your simulators back now (your turn ending does too); from your terminal, end an agent's hold on one: ios:1, android:2",
@@ -171,13 +222,15 @@ export function registerCli() {
 				options: { json: { type: "boolean", description: "Print JSON" } },
 				run: async ({ options }) => {
 					await mine.refresh();
-					if (options.json) return { stdout: JSON.stringify({ place: mine.page.place, problem: mine.page.problem || undefined, shown: mine.current()?.id, devices: mine.page.devices }, null, 2) + "\n" };
+					if (options.json) return { stdout: JSON.stringify({ computers: mine.page.places.map((p) => ({ id: p.id, name: p.name, problem: mine.page.problems[p.id] })), problem: mine.problem() || undefined, shown: mine.current()?.id, devices: mine.page.devices.map((d) => ({ ...d, computer: mine.placeName(d) })) }, null, 2) + "\n" };
 					const lines: string[] = [];
-					if (mine.page.problem) lines.push(mine.page.problem);
+					const many = mine.page.places.length > 1;
+					if (!mine.page.places.length && mine.problem()) lines.push(mine.problem());
+					for (const p of mine.page.places) if (mine.page.problems[p.id]) lines.push(mine.page.problems[p.id]!);
 					const cur = mine.current();
-					for (const sh of shelves(mine.page.devices, mine.saved().used, "", Date.now())) {
+					for (const sh of shelves(mine.page.devices, mine.saved().used, "", Date.now(), mine.page.places)) {
 						lines.push(`${sh.title}:`);
-						for (const d of sh.devices) lines.push(`  ${d.id === cur?.id ? "*" : " "} ${d.name}  ${[sh.title === d.os ? "" : d.os, d.state, canTwin(d, mine.page.devices) ? "can have a 120 Hz copy" : ""].filter(Boolean).join(" · ")}  ${d.platform === "ios" ? d.id : d.id.slice(4)}`);
+						for (const d of sh.devices) lines.push(`  ${d.id === cur?.id ? "*" : " "} ${d.name}  ${[sh.os ? "" : d.os, many && !sh.host ? mine.placeName(d) : "", d.state, canTwin(d, mine.page.devices) ? "can have a 120 Hz copy" : ""].filter(Boolean).join(" · ")}  ${d.platform === "ios" ? d.id : avdOf(d)}`);
 					}
 					if (!lines.length) lines.push("No simulators.");
 					return { stdout: lines.join("\n") + "\n" };
@@ -228,7 +281,7 @@ export function registerCli() {
 				run: async ({ positionals, options }, io) => {
 					userOnly(io);
 					const d = await device(positionals.device);
-					if (d.agent) throw new PluginCliError(`${d.name} is an agent's: the pool makes and keeps those.`, { code: "agent" });
+					if (d.agent && !mine.stray(d)) throw new PluginCliError(`${d.name} is an agent's: the pool makes and keeps those.`, { code: "agent" });
 					if (!options.yes) throw new PluginCliError(`Deleting ${d.name} can't be undone: add --yes.`, { code: "confirm" });
 					return done(mine.remove(d), `${d.name} is deleted.`);
 				},
@@ -236,13 +289,16 @@ export function registerCli() {
 			create: cliCommand({
 				summary: "Make an iOS simulator of a model on a runtime, and show it on the Simulator page",
 				positionals: [{ name: "model", required: true, description: "The model: iPhone 17 Pro" }],
-				options: { os: { type: "string", description: "The runtime: iOS 26.5 (the newest iOS when left out)" }, name: { type: "string", description: "Its name (the model's when left out)" } },
+				options: { os: { type: "string", description: "The runtime: iOS 26.5 (the newest iOS when left out)" }, name: { type: "string", description: "Its name (the model's when left out)" }, on: { type: "string", description: "The Mac to make it on, by name (the one shown's when left out)" } },
 				run: async ({ positionals, options }, io) => {
 					userOnly(io);
-					mine.catalog.at = 0;
-					await mine.loadCatalog();
-					const c = mine.catalog.value;
-					if (!c) throw new PluginCliError(mine.catalog.problem || "No runtimes.", { code: "simulator" });
+					await mine.refresh();
+					const macs = mine.macs();
+					const mac = options.on ? findComputer(macs, String(options.on)) : (macs.find((p) => p.id === mine.current()?.host) ?? macs[0]);
+					if (!mac) throw new PluginCliError(options.on ? `No Mac ${options.on}: ${macs.map((p) => p.name).join(", ") || "none can make one now"}.` : mine.problem() || "No Mac can make one now.", { code: "not_found" });
+					await mine.loadCatalog(mac.id, 0);
+					const c = mine.catalogs.get(mac.id)?.value;
+					if (!c) throw new PluginCliError(mine.catalogs.get(mac.id)?.problem || "No runtimes.", { code: "simulator" });
 					const os = String(options.os ?? "").toLowerCase();
 					const rt = os ? c.runtimes.find((r) => r.name.toLowerCase() === os || r.name.toLowerCase().startsWith(os)) : c.runtimes[0];
 					if (!rt) throw new PluginCliError(`No runtime ${os}: ${c.runtimes.map((r) => r.name).join(", ")}.`, { code: "not_found" });
@@ -250,9 +306,9 @@ export function registerCli() {
 					const t = rt.types.find((x) => x.name.toLowerCase() === m) ?? rt.types.find((x) => x.name.toLowerCase().startsWith(m));
 					if (!t) throw new PluginCliError(`${rt.name} has no ${positionals.model}: ${rt.types.map((x) => x.name).join(", ")}.`, { code: "not_found" });
 					const name = String(options.name ?? t.name);
-					const err = await mine.create(name, t.id, rt.id);
+					const err = await mine.create(mac.id, name, t.id, rt.id);
 					if (err) throw new PluginCliError(err, { code: "simulator" });
-					return { stdout: `Made ${name} (${t.name}, ${rt.name}), booting on the Simulator page.\n` };
+					return { stdout: `Made ${name} (${t.name}, ${rt.name})${macs.length > 1 ? ` on ${mac.name}` : ""}, booting on the Simulator page.\n` };
 				},
 			}),
 			twin: cliCommand({
@@ -351,7 +407,7 @@ export function registerCli() {
 				},
 			}),
 			doctor: cliCommand({
-				summary: "Everything the simulators need, checked where they run: the Mac, Xcode, runtimes, disk, the live view, Android's SDK; with the fix of each",
+				summary: "Everything the simulators need, checked on each computer they run on: the Mac, Xcode, runtimes, disk, the live view, Android's SDK; with the fix of each",
 				options: { json: { type: "boolean", description: "Print JSON" } },
 				run: async ({ options }) => {
 					const checks = await examine();

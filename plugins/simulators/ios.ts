@@ -6,6 +6,7 @@ import { iosKeepsOverrides, disabledPath, slimmedLabels, slimmedPlist } from "./
 import { pickModel, pngSize, SimError, unbase64, type Runtime } from "./devices";
 export { SimError, unbase64 } from "./devices";
 export type { Runtime } from "./devices";
+import { osFits } from "./computers";
 import { runAt, sh, type Where } from "./where";
 
 const out = (r: { stdout: string; stderr: string }) => (r.stderr.trim() || r.stdout.trim()).split("\n").slice(-6).join("\n");
@@ -53,16 +54,28 @@ export async function runtimes(w: Where): Promise<Runtime[]> {
 export const agentName = (n: number, model: string) => `Swarm agent ${n} · ${model}`;
 export const agentPrefix = (n: number) => `Swarm agent ${n} · `;
 
-/** The agent simulator of slot n, made of the model if there's none. */
-export async function ensureAgent(w: Where, n: number, wanted: string): Promise<{ device: SimDevice; created: boolean }> {
+/** The agent simulator of slot n, made of the model if there's none, or where os asks for another iOS version than its own. */
+export async function ensureAgent(w: Where, n: number, wanted: string, os = ""): Promise<{ device: SimDevice; created: boolean }> {
 	const have = (await devices(w)).find((d) => d.name.startsWith(agentPrefix(n)));
-	if (have) return { device: have, created: false };
-	const pick = pickModel(await runtimes(w), wanted);
+	if (have && (!os || osFits(have.version, os))) return { device: have, created: false };
+	const rts = await runtimes(w);
+	// A model the version asked for hasn't got: that version's own newest, rather than none.
+	const pick = pickModel(rts, wanted, os) ?? (os ? pickModel(rts, "", os) : null);
+	if (!pick && os) throw new SimError(`${w.label} has no iOS ${os} runtime with an iPhone: ${rts.map((r) => r.version).join(", ") || "none"}.`);
+	if (pick && have) await removeAgent(w, n);
 	if (!pick) throw new SimError(wanted ? `No iOS runtime on ${w.label} has a ${wanted}: xcrun simctl list devicetypes lists the models.` : `${w.label} has no iOS simulator runtime: install one in Xcode (Settings, Components).`);
 	const udid = (await simctl(w, ["create", agentName(n, pick.type.name), pick.type.identifier, pick.runtime.identifier])).trim();
 	const device = (await devices(w)).find((d) => d.udid === udid);
 	if (!device) throw new SimError(`simctl made ${udid} but doesn't list it.`);
 	return { device, created: true };
+}
+
+/** Deletes the agent simulator of slot n, if there's one: only ever one of the agents', by its name. */
+export async function removeAgent(w: Where, n: number) {
+	for (const d of (await devices(w)).filter((d) => d.name.startsWith(agentPrefix(n)))) {
+		await shutdown(w, d.udid);
+		await simctl(w, ["delete", d.udid], { timeout: 120_000 });
+	}
 }
 
 /** Boots it and waits until it's ready (about 20 s from cold). */

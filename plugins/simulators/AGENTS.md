@@ -4,7 +4,10 @@ The sim_* tools, and `swarm simulators …` in your shell, give you an iOS
 simulator or Android emulator of your own: a fresh one of the plugin's,
 none of the user's apps or data, yours alone until your turn of the
 conversation ends. `sim_take` first when you build for it: it says the
-UDID (iOS) or adb serial (Android) and the machine it runs on. Build with
+UDID (iOS) or adb serial (Android) and the computer it runs on, which may
+be one of several and another next turn: go by what it says. Only when it
+matters, name a `computer` (as sim_status lists them) or an iOS version
+(`os`). Build with
 a derived-data or build folder of your thread's own, and install the app
 you test: it isn't there. A call that says the simulator is still booting,
 or that you're in line, answers within a minute while it goes on: call again

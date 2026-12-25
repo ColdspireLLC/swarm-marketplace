@@ -56,7 +56,9 @@ ls -d "$root"/system-images/*/*/* 2>/dev/null | sed "s|^$root/||" | sed 's/^/ima
 	const os = val("os") === "Darwin" ? "darwin" : "linux";
 	const arch = /arm|aarch/.test(val("arch")) ? "arm64-v8a" : "x86_64";
 	const images = lines.filter((l) => l.startsWith("image ")).map((l) => l.slice(6).replace(/\/$/, "").split("/").join(";"));
-	const chosen = image.trim() || pickImage(images, arch);
+	// The image set, where this computer has it; "-": none is needed.
+	const set = image.trim();
+	const chosen = set === "-" || images.includes(set) ? set : pickImage(images, arch);
 	if (!chosen) throw new SimError(`The Android SDK at ${val("root")} on ${w.label} has no system image for ${arch}: sdkmanager "system-images;android-36;google_apis;${arch}".`);
 	const s: Sdk = { root: val("root"), adb: val("adb"), image: chosen, os, headless: lines.includes("headless") };
 	sdkCache.set(key, s);

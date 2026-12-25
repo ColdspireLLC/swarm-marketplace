@@ -8,8 +8,23 @@ leases and simslim's and avdslim's slimming.
   thread's from its first call until its turn ends (the `turnEnd` hook),
   it releases, or it sits unused 10 minutes while another waits. An action
   running holds it past the turn. Free, a slot is kept for the thread that
-  had it; another thread gets it cleared. Sizes: `iosAgents`,
-  `androidAgents`.
+  had it; another thread gets it cleared.
+- **The computers** (`computers.ts`, pure and tested; `hosts.ts`): the
+  list the user keeps (the `computers` setting, JSON, which the settings
+  page and `swarm simulators computers` write), each with how many iOS
+  simulators and Android emulators the agents may run there. While it's
+  empty the settings from before it say (`iosHost`, `androidHost`,
+  `iosAgents`, `androidAgents`): one Mac, the first joined, which stays
+  the one. A thread gets back the slot it had; else one on its own
+  computer, else where there's the most memory free. A computer that's
+  away, or on its battery where the user says so, starts none; one short
+  of disk (10 GB) or memory only what runs there already, unless no other
+  could. Each is looked at (`PROBE`) as a thread takes one, at most every
+  30 s, never on a timer. One line waits for them all; a waiter that named
+  a computer or an iOS version is passed over for a slot it can't use.
+  Slots past a lowered limit, or on a computer taken off the list, are
+  deleted once unused 10 minutes. No two slots have the same number, on
+  any computer, so `ios:3` is one simulator.
 - **iOS** (`ios.ts`): `Swarm agent N · <model>` simulators in the default
   device set (so `xcodebuild -destination id=…` and `expo run:ios` find
   them), made with `simctl create`; screenshots with `simctl io`; apps and
@@ -19,6 +34,8 @@ leases and simslim's and avdslim's slimming.
   A Swarm without it lets agents look (screenshots, apps, settings) but
   not tap. An older plugin's WebDriverAgent build and runs on the Mac are
   removed as it starts.
+  A thread that asks for another iOS version than a slot's gets it made
+  anew, of that version.
 - **Android** (`android.ts`): `swarm_agent_N` AVDs in
   `~/.swarm-simulators/avd` (never the user's), written as their two files
   (no avdmanager, no Java), booted headless with the host's GPU, driven
@@ -46,7 +63,7 @@ leases and simslim's and avdslim's slimming.
 `picker.ts`, tested): the user's own simulators, after bb's Simulator.
 The device picker in the title bar lists them running first, then
 recent, then by OS (Android's own AVDs too, and the agents' last, to
-watch), with a search and New simulator (a model of a runtime,
+watch; each computer's OSes under its name, with several), with a search and New simulator (a model of a runtime,
 `simctl create`). Picking one shows it live, filling the page in its own
 shape, booting it first where it's shut down; the page opens on the one
 picked last, else the Default device setting, else one running, else the
@@ -58,6 +75,10 @@ display at 120 Hz, and a "… (120 Hz)" simulator of it; bb's twin types,
 there already, are used as they are. `swarm simulators devices` lists
 them; `open`, `boot`, `shutdown`, `erase`, `delete`, `create`, `twin` and
 `appearance` act on them from the user's terminal only.
+
+A simulator of an agent's that no slot of the pool is (left from before,
+or another Swarm's) says it's left over, and can be shut down and deleted.
+`NAME@COMPUTER` names one where two computers have the same.
 
 **Live**: Swarm's window shows a slot's simulator live and takes its
 touches (Watch live, `ui.screen` and `swarm://screen/<machine>?screen=<id>`,

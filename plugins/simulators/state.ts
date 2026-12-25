@@ -1,12 +1,14 @@
 // What the plugin keeps: the pool of the agents' simulators (pool.ts), what
 // each slot's simulator is, the last screenshot of each, the threads'
-// titles, and where each platform's simulators run (the settings).
-import { call, process, settings, storage, ui } from "swarm";
-import { Pool, type Platform, type Slot } from "./pool";
+// titles, and where a slot's simulator runs.
+import { call, settings, storage, ui } from "swarm";
+import { osFits } from "./computers";
+import { capOf, placeOf, rooms } from "./hosts";
+import { Pool, type Slot } from "./pool";
 import { parseKeep } from "./slimios";
 import { IOS_CATEGORIES } from "./slimios";
 import { ANDROID_KEEPABLE } from "./slimandroid";
-import { joinedMachines, screenId, whereOf, type Where } from "./where";
+import { joinedMachines, screenId, type Where } from "./where";
 
 /** A slot's simulator, as last seen. */
 export interface SimInfo {
@@ -31,7 +33,7 @@ export const view = ui.store({ v: 0 });
 const SAVE = "pool";
 
 export const pool = new Pool(
-	(p) => Math.max(0, Math.floor(Number(settings.get(p === "ios" ? "iosAgents" : "androidAgents") ?? 0))),
+	{ rooms, cap: capOf, up: (s) => info(s).booted, fits: osFits },
 	() => {
 		view.v++;
 		storage.set(SAVE, pool.save());
@@ -55,39 +57,23 @@ export function restore() {
 
 // ---- Where ----
 
-/**
- * Where a platform's simulators run: the setting's machine, else for iOS
- * this computer where it's a Mac and otherwise the first Mac joined to
- * Swarm; Android, where iOS's are unless set.
- */
-export async function where(p: Platform): Promise<Where> {
-	const w = await whereNow(p);
-	placed.set(p, w);
-	return w;
+/** Where a slot's simulator runs, from what Swarm last said of the computers. */
+export const placed = (s: Pick<Slot, "host">): Where => placeOf(s.host);
+
+/** Where a slot's simulator runs, the computers asked after again (each 30 s at most). */
+export async function where(s: Pick<Slot, "host">): Promise<Where> {
+	await joinedMachines();
+	return placeOf(s.host);
 }
 
-/** Where each platform's simulators were last found to run, for the panel to draw without asking. */
-export const placed = ui.store(new Map<Platform, Where>(), { shallow: true });
-
-async function whereNow(p: Platform): Promise<Where> {
-	const set = (k: string) => String(settings.get(k) ?? "").trim();
-	if (p === "android" && set("androidHost")) return whereOf(set("androidHost"));
-	if (set("iosHost")) return whereOf(set("iosHost"));
-	if (process.platform === "darwin") return whereOf("");
-	// The Mac connected, else the one that's away: what's said is that it's away, not that
-	// there's none (nor Android looked for here instead).
-	const macs = (await joinedMachines()).filter((m) => m.os === "darwin");
-	const mac = macs.find((m) => m.connected) ?? macs[0];
-	if (mac) return { machine: mac.id, label: mac.name, offline: !mac.connected };
-	if (p === "android") return whereOf("");
-	return { label: "no Mac" };
-}
+/** The machine a computer of the list is to Swarm's screens: its id, "server" for Swarm's own; "" over ssh, where Swarm shows none. */
+export const machineOf = (host: string) => (host.startsWith("ssh:") ? "" : host || "server");
 
 /** The live view's link of a slot's simulator, where Swarm's window can show it. */
-export function liveLink(w: Where, s: Slot, title: string): string {
+export function liveLink(s: Slot, title: string): string {
 	const i = info(s);
-	if (w.ssh || !i.booted) return "";
-	const machine = w.machine ?? "server";
+	const machine = machineOf(s.host);
+	if (!machine || !i.booted) return "";
 	const serial = s.platform === "android" ? i.serial : i.udid;
 	const id = serial ? screenId(machine, serial) : "";
 	return id ? `swarm://screen/${encodeURIComponent(machine)}?screen=${encodeURIComponent(id)}&viewOnly=${encodeURIComponent(title)}` : "";

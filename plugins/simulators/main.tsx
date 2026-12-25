@@ -11,12 +11,13 @@ import { hook, on, schedule, settings, storage, ui } from "swarm";
 import { registerCli } from "./cli";
 import * as ops from "./ops";
 import { loans, threadGone } from "./control";
-import { recording } from "./captures";
+import { adoptCaptures, recording, removeLeft } from "./captures";
+import { olderHost, onHosts, refreshHosts } from "./hosts";
 import { sweepUnused } from "./mine";
 import { registerPage } from "./page";
 import { registerPanel } from "./panel";
 import { settingsPage } from "./settingsPage";
-import { learnTitles, restore, view } from "./state";
+import { learnTitles, pool, restore, view } from "./state";
 import { registerTools } from "./tools";
 
 export function activate() {
@@ -39,10 +40,23 @@ export function activate() {
 			}
 		}
 	});
-	settings.onChange(() => view.v++);
+	// The computers looked up again: what was kept before there were several is where they ran then,
+	// and whoever waits gets what came up.
+	onHosts(() => {
+		pool.adopt(olderHost);
+		adoptCaptures(olderHost);
+		pool.serve();
+		view.v++;
+	});
+	settings.onChange(() => {
+		view.v++;
+		void refreshHosts();
+	});
 	// Each minute: idle holders bumped for those waiting, idle simulators shut down.
 	schedule("sweep", "* * * * *", async () => {
 		await ops.sweep();
+		await ops.trim();
+		await removeLeft();
 		await sweepUnused((d) => loans.now?.device.id === d.id || recording.now?.device.id === d.id);
 	});
 	void learnTitles();

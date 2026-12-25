@@ -5,11 +5,12 @@
 import { storage, ui, type Child, type Color } from "swarm";
 import * as ops from "./ops";
 import { PLATFORM_NAME } from "./ops";
+import { several } from "./hosts";
 import type { Slot } from "./pool";
-import { info, key, liveLink, placed, pool, shots, slimOn, title, view } from "./state";
+import { info, key, liveLink, machineOf, placed, pool, shots, slimOn, title, view } from "./state";
 import { handBack, handBackKey, lend, loans, takeBack, takenOver, takeOver, takeOverKey } from "./control";
 import { recording } from "./captures";
-import { boot, current, markWatched, page, refreshIfStale } from "./mine";
+import { boot, current, markWatched, page, placeName, refreshIfStale } from "./mine";
 import type { Device } from "./picker";
 import { screenId } from "./where";
 
@@ -45,13 +46,6 @@ function screen(s: Slot, big: boolean, thumb = false, compact = false): Child {
 	);
 }
 
-/** Its machine, as ui.screen names it: a joined one's id, "server" for Swarm's own computer; none over ssh. */
-function machineOf(s: Slot): string {
-	const w = placed.get(s.platform);
-	if (!w || w.ssh) return "";
-	return w.machine ?? "server";
-}
-
 /**
  * A simulator the thread holds, or held last: live, in the panel, as bb's
  * side panel shows it (only watching while the agent drives it; Use it
@@ -60,9 +54,8 @@ function machineOf(s: Slot): string {
  */
 function mineCard(s: Slot, thread: string, compact = false): Child {
 	const i = info(s);
-	const w = placed.get(s.platform);
 	const k = shots.get(key(s));
-	const machine = machineOf(s);
+	const machine = machineOf(s.host);
 	const held = s.holder?.thread === thread;
 	const serial = s.platform === "ios" ? i.udid : i.serial;
 	const shown = machine && serial && i.booted ? screenId(machine, serial) : "";
@@ -71,7 +64,7 @@ function mineCard(s: Slot, thread: string, compact = false): Child {
 			<ui.box style={{ flexDirection: "row", gap: 8, alignItems: compact ? "center" : "flex-start" }}>
 				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 					<ui.text style={{ fontWeight: 600, ...line }}>{i.name}</ui.text>
-					<ui.text style={compact ? { fontSize: "small", color: "text2" } : { fontSize: "small", color: "text2", ...line }}>{`${PLATFORM_NAME[s.platform]} · ${held ? (takenOver.has(key(s)) ? "you took over: the agent waits" : `${stateOf(s)}, ${lasted(s.holder!.since)}`) : "given back, kept for this thread"}${w ? ` · ${w.label}` : ""}`}</ui.text>
+					<ui.text style={compact ? { fontSize: "small", color: "text2" } : { fontSize: "small", color: "text2", ...line }}>{`${PLATFORM_NAME[s.platform]} · ${held ? (takenOver.has(key(s)) ? "you took over: the agent waits" : `${stateOf(s)}, ${lasted(s.holder!.since)}`) : "given back, kept for this thread"}${s.host ? ` · ${placed(s).label}` : ""}`}</ui.text>
 					{held && s.holder?.note ? <ui.text style={{ fontSize: "small", color: "text2" }}>{s.holder.note}</ui.text> : null}
 				</ui.box>
 				{held ? (
@@ -110,7 +103,7 @@ function yoursCard(thread: string, compact: boolean): Child {
 	const d: Device | undefined = lentHere ? l!.device : (page.devices.find((x) => x.id === pickedHere && !x.agent) ?? current());
 	if (!d || d.agent) return null;
 	const running = page.devices.find((x) => x.id === d.id)?.state === "Booted" || lentHere;
-	const machine = page.machine[d.platform];
+	const machine = machineOf(d.host);
 	const serial = d.platform === "ios" ? d.id : d.serial;
 	const shown = running && machine && serial ? screenId(machine, serial) : "";
 	const took = takenOver.has(`${d.platform}:0`);
@@ -131,7 +124,7 @@ function yoursCard(thread: string, compact: boolean): Child {
 										<ui.item
 											key={x.id}
 											label={x.name}
-											detail={`${x.os} · ${x.state === "Booted" ? "Running" : "Shut down: picking it boots it"}`}
+											detail={`${x.os}${page.places.length > 1 ? ` · ${placeName(x)}` : ""} · ${x.state === "Booted" ? "Running" : "Shut down: picking it boots it"}`}
 											checked={x.id === d.id}
 											onClick={() => {
 												storage.set("threadDevice", { ...(storage.get<Record<string, string>>("threadDevice") ?? {}), [thread]: x.id });
@@ -167,6 +160,9 @@ function tone(s: Slot): Color {
 	return i.booted ? "green" : "text3";
 }
 
+/** Its computer, where there are several: for a row's words. */
+const onWhich = (s: Slot) => (several() && s.host ? ` · ${placed(s).label}` : "");
+
 /** A row of the pool on a phone: a row of a card, its state a dot. */
 function compactRow(s: Slot, thread: string): Child {
 	const i = info(s);
@@ -178,7 +174,7 @@ function compactRow(s: Slot, thread: string): Child {
 				<ui.text style={{ fontWeight: 500, ...line }}>{i.name}</ui.text>
 				<ui.box style={{ flexDirection: "row", gap: 6, alignItems: "center", minWidth: 0 }}>
 					<ui.box style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: tone(s), flexShrink: 0 }} />
-					<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{`${who} · ${stateOf(s)}`}</ui.text>
+					<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{`${who} · ${stateOf(s)}${onWhich(s)}`}</ui.text>
 				</ui.box>
 			</ui.box>
 			{s.holder && s.holder.thread !== thread ? <ui.iconButton icon="stop" label={`End ${title(s.holder.thread)}'s hold on ${i.name}`} onClick={() => ops.endTurn(s)} /> : null}
@@ -261,7 +257,7 @@ function row(s: Slot, thread: string): Child {
 			{screen(s, false)}
 			<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
 				<ui.text style={{ fontWeight: 500, ...line }}>{i.name}</ui.text>
-				<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{`${who} · ${stateOf(s)}`}</ui.text>
+				<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{`${who} · ${stateOf(s)}${onWhich(s)}`}</ui.text>
 			</ui.box>
 			{s.holder && s.holder.thread !== thread ? <ui.iconButton icon="stop" label={`End ${title(s.holder.thread)}'s hold on ${i.name}`} onClick={() => ops.endTurn(s)} /> : null}
 		</ui.box>
@@ -371,8 +367,7 @@ export function registerPanel() {
 			const mine = pool.heldBy(thread);
 			if (!mine.length && loans.now?.thread === thread) return <ui.button label="Take back" size="sm" kind="ghost" onClick={() => takeBack()} />;
 			if (!mine.length) return null;
-			const w = placed.get(mine[0]!.platform);
-			const live = w ? liveLink(w, mine[0]!, title(thread)) : "";
+			const live = liveLink(mine[0]!, title(thread));
 			return live ? <ui.iconButton icon="eye" label={`Watch ${info(mine[0]!).name} live`} href={live} /> : <ui.iconButton icon="stop" label="Give this thread's simulators back" onClick={() => mine.forEach((s) => ops.endTurn(s))} />;
 		},
 	});

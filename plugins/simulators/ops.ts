@@ -10,17 +10,19 @@ import { elementLines, type Element } from "./elements";
 import { bring, copy, removeOn, samePlace, tempOn, threadInfo, threadPlace, threadWhere } from "./transfer";
 import * as ios from "./ios";
 import { SimError } from "./ios";
+import { osFits } from "./computers";
+import { fleet, hostsFor, idOf, labelOf, refreshHosts, sdkOn, several, whyNotOn } from "./hosts";
 import { IDLE_MS, PoolError, type Platform, type Slot } from "./pool";
 import { ANDROID_CATEGORIES, ANDROID_SETTINGS, androidMemory, androidPackagesOff, androidSettingsSet } from "./slimandroid";
 import { IOS_CATEGORIES, iosLabelsOff, keptNote } from "./slimios";
-import { info, keepAndroid, keepIOS, key, liveLink, message, pool, quoted, setInfo, shots, slimOn, title, where } from "./state";
-import type { Where } from "./where";
+import { info, infos, keepAndroid, keepIOS, key, liveLink, message, pool, quoted, setInfo, shots, slimOn, title, where } from "./state";
+import { joinedKnown, joinedNow, type Where } from "./where";
 import { settings } from "swarm";
 import * as hw from "./hw";
 import { pngSize } from "./devices";
 import * as captures from "./captures";
 import { borrow, checkDriving, isLoan, lentTo, loanNote, loans, sweepLoan, takenOver } from "./control";
-import type { Device } from "./picker";
+import { avdId, type Device } from "./picker";
 
 export interface Out {
 	text: string;
@@ -65,7 +67,7 @@ const readying = new Map<string, Promise<void>>();
  * none, slimmed to the setting while it's shut down, booted, and cleared
  * of the last thread's apps and settings where it changed hands.
  */
-async function ready(s: Slot, fresh: boolean): Promise<string[]> {
+async function ready(s: Slot, fresh: boolean, os = ""): Promise<string[]> {
 	const k = key(s);
 	const notes: string[] = [];
 	if (readying.has(k)) {
@@ -75,11 +77,10 @@ async function ready(s: Slot, fresh: boolean): Promise<string[]> {
 		if (info(s).booted && !info(s).problem) return notes;
 	}
 	const run = (async () => {
-		const w = await where(s.platform);
-		if (!w.machine && !w.ssh && w.label === "no Mac") throw new SimError("iOS simulators need a Mac: join one to Swarm (swarm machine), or set the Simulators plugin's Mac.");
-		if (w.offline) throw new SimError(`${w.label}, where the agents' ${s.platform === "ios" ? "iOS simulators" : "Android emulators"} run, isn't connected to Swarm just now: tell the user, who can start Swarm there (Settings, Machines says how it is). Don't try another way meanwhile.`);
+		const w = await where(s);
+		if (w.offline) throw new SimError(`${w.label}, where ${info(s).name} runs, isn't connected to Swarm just now: tell the user, who can start Swarm there (Settings, Machines says how it is). Don't try another way meanwhile.`);
 		try {
-			if (s.platform === "ios") notes.push(...(await readyIOS(w, s, fresh)));
+			if (s.platform === "ios") notes.push(...(await readyIOS(w, s, fresh, os)));
 			else notes.push(...(await readyAndroid(w, s, fresh)));
 			setInfo(s, { busy: "", problem: undefined });
 		} catch (e) {
@@ -96,10 +97,11 @@ async function ready(s: Slot, fresh: boolean): Promise<string[]> {
 	return notes;
 }
 
-async function readyIOS(w: Where, s: Slot, fresh: boolean): Promise<string[]> {
+async function readyIOS(w: Where, s: Slot, fresh: boolean, os: string): Promise<string[]> {
 	const notes: string[] = [];
 	if (fresh) await access.unforward(s, w, null);
-	const { device: d, created } = await ios.ensureAgent(w, s.n, String(settings.get("iosModel") ?? ""));
+	const { device: d, created } = await ios.ensureAgent(w, s.n, String(settings.get("iosModel") ?? ""), os);
+	s.os = d.version;
 	setInfo(s, { udid: d.udid, name: d.name, booted: d.state === "Booted" });
 	const off = slimOn() ? iosLabelsOff(keepIOS()) : [];
 	if (d.state !== "Booted") {
@@ -124,7 +126,7 @@ let sdkProblem = "";
 
 async function sdkOf(w: Where) {
 	try {
-		const s = await android.sdk(w, String(settings.get("androidSdk") ?? ""), String(settings.get("androidImage") ?? ""));
+		const s = await sdkOn(w);
 		sdkProblem = "";
 		return s;
 	} catch (e) {
@@ -185,8 +187,19 @@ function slimNote(p: Platform): string {
 	return `It's slim: ${off.join(", ")} are off or disabled, to save memory. If the app needs one, ask the user to keep it (the Simulators setting, Keep in Android emulators).`;
 }
 
+/** What a call asks of the simulator it takes: how long it waits in line, and which do. */
+export interface Ask {
+	/** Minutes. */
+	wait?: number;
+	note?: string;
+	/** A computer of the list, by its name. */
+	computer?: string;
+	/** An iOS version: 26.5, or 26. */
+	os?: string;
+}
+
 /** The thread's simulator of a platform: the one it holds, else one from the pool, ready. */
-export async function mine(thread: string, p: Platform, o: { wait?: number; note?: string } = {}): Promise<{ slot: Slot; w: Where; notes: string[]; got: boolean }> {
+export async function mine(thread: string, p: Platform, o: Ask = {}): Promise<{ slot: Slot; w: Where; notes: string[]; got: boolean }> {
 	// A call answers within READY_WAIT, its time in line and the simulator's getting ready
 	// together: the agent's client gives up on a tool after a minute.
 	const start = Date.now();
@@ -195,18 +208,25 @@ export async function mine(thread: string, p: Platform, o: { wait?: number; note
 	if (lent) {
 		const first = !loans.told;
 		loans.told = true;
-		return { slot: lent, w: await where(p), notes: first ? [loanNote()] : [], got: first };
+		return { slot: lent, w: await where(lent), notes: first ? [loanNote()] : [], got: first };
 	}
-	const { slot, fresh } = await pool.take(thread, p, { waitMs: Math.min(waitMs(o.wait), READY_WAIT), note: o.note, turn: await turnOf(thread) });
-	const got = fresh || !info(slot).booted;
+	const os = o.os?.trim().replace(/^ios\s*/i, "") ?? "";
+	const { slot, fresh } = await taken(thread, p, o, start);
+	const got = fresh || !info(slot).booted || (!!os && !osFits(slot.os, os));
 	let notes: string[] = [];
 	const k = key(slot);
 	// Looked at in the last 2 minutes and booted: it's as it was, no need to ask the Mac again.
 	if (got || Date.now() - (readyAt.get(k) ?? 0) > 120_000) {
-		const run = pool.using(slot, () => ready(slot, fresh)).then((n) => {
-			readyAt.set(k, Date.now());
-			return n;
+		const run = pool.using(slot, async () => {
+			try {
+				return await ready(slot, fresh, os);
+			} catch (e) {
+				// What another thread left on it may still be there: said again to whoever has it next.
+				if (fresh) pool.uncleared(slot);
+				throw e;
+			}
 		});
+		run.then(() => readyAt.set(k, Date.now()), () => {});
 		let timer = 0;
 		const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), Math.max(5_000, READY_WAIT - (Date.now() - start))) as unknown as number));
 		let said: string[] | null;
@@ -226,7 +246,22 @@ export async function mine(thread: string, p: Platform, o: { wait?: number; note
 		}
 		notes = said;
 	}
-	return { slot, w: await where(p), notes, got };
+	return { slot, w: await where(slot), notes, got };
+}
+
+/**
+ * A slot of the pool for the thread: the one it holds, else one on a
+ * computer that can run it now, its own first. Each is looked at (its
+ * memory, disk, power) unless it was a moment ago.
+ */
+async function taken(thread: string, p: Platform, o: Ask, start: number) {
+	const turn = turnOf(thread);
+	const left = () => Math.max(0, Math.min(waitMs(o.wait), READY_WAIT - (Date.now() - start)));
+	if (pool.held(thread, p) && !o.computer && !o.os) return pool.take(thread, p, { waitMs: left(), note: o.note, turn: await turn });
+	const near = threadPlace(thread).then(idOf, () => undefined);
+	await refreshHosts({ probe: 30_000 });
+	const hosts = await hostsFor(p, o);
+	return pool.take(thread, p, { waitMs: left(), note: o.note, turn: await turn, want: { hosts, os: o.os?.trim().replace(/^ios\s*/i, "") || undefined, near: await near } });
 }
 
 /** Who the simulator is: its name, its UDID or serial, and how to build for it. */
@@ -235,13 +270,19 @@ function about(s: Slot, w: Where): string {
 	if (isLoan(s)) return s.platform === "ios" ? `${i.name}, UDID ${i.udid}, on ${w.label}: the user's own, lent to you.` : `${i.name}, adb serial ${i.serial}, on ${w.label}: the user's own, lent to you.`;
 	if (s.platform === "ios")
 		return [
-			`${i.name}, UDID ${i.udid}, on ${w.label}: yours alone until your turn ends.`,
+			`${i.name}, UDID ${i.udid}${s.os ? `, iOS ${s.os}` : ""}, on ${w.label}${xcodeOn(s)}: yours alone until your turn ends.`,
 			`Build and run on it there: xcodebuild … -destination id=${i.udid} -derivedDataPath <a folder of this thread's>, npx expo run:ios --device ${i.udid}, or xcrun simctl install ${i.udid} <app>.`,
 		].join("\n");
 	return [`${i.name}, adb serial ${i.serial}, on ${w.label}: yours alone until your turn ends.`, `Install on it there: adb -s ${i.serial} install -r <apk>, or npx expo run:android --device ${i.serial}.`].join("\n");
 }
 
-export async function take(thread: string, platform: string | undefined, o: { wait?: number; note?: string }): Promise<Out> {
+/** The Xcode of a slot's Mac, where there are several: a build is made for its runtimes. */
+const xcodeOn = (s: Slot) => {
+	const x = several() ? fleet.list.find((h) => h.id === s.host)?.probe?.xcode : "";
+	return x ? ` (Xcode ${x})` : "";
+};
+
+export async function take(thread: string, platform: string | undefined, o: Ask): Promise<Out> {
 	const p = platformOf(thread, platform);
 	const { slot, w, notes } = await mine(thread, p, o);
 	return { text: [about(slot, w), ...notes, slimNote(p)].filter(Boolean).join("\n") };
@@ -257,21 +298,33 @@ export function turnEnded(thread: string, turn?: number) {
 	pool.turnEnded(thread, turn);
 }
 
-/** The pool: each simulator, who has it, who waits. */
+/** One of the pool's, as a line: who has it, and how it is. */
+function slotLine(s: Slot): string {
+	const i = info(s);
+	const who = s.holder ? `${quoted(s.holder.thread)}'s${s.holder.note ? ` (${s.holder.note})` : ""}` : "free";
+	const state = i.busy || (i.booted ? "booted" : "shut down");
+	return `${i.name}${s.os ? `, iOS ${s.os}` : ""}: ${who}, ${state}${i.udid ? `, ${i.udid}` : i.serial ? `, ${i.serial}` : ""}${i.problem ? `. Last problem: ${i.problem}` : ""}`;
+}
+
+/** The pool, by computer: each simulator, who has it, who waits, and why a computer takes none just now. */
 export async function status(): Promise<Out> {
+	const list = await refreshHosts({ probe: 60_000, runtimes: true });
 	const lines: string[] = [];
 	for (const p of ["ios", "android"] as Platform[]) {
-		const cap = Number(settings.get(p === "ios" ? "iosAgents" : "androidAgents") ?? 0);
-		const w = await where(p);
-		lines.push(`${p === "ios" ? "iOS simulators" : "Android emulators"}: ${cap} for agents, on ${w.label}${w.offline ? ", which isn't connected to Swarm just now" : ""}.${slimOn() ? " Slim." : ""}`);
-		for (const s of pool.slots.filter((x) => x.platform === p).sort((a, b) => a.n - b.n)) {
-			const i = info(s);
-			const who = s.holder ? `${quoted(s.holder.thread)}'s${s.holder.note ? ` (${s.holder.note})` : ""}` : "free";
-			const state = i.busy || (i.booted ? "booted" : "shut down");
-			lines.push(`  ${i.name}: ${who}, ${state}${i.udid ? `, ${i.udid}` : i.serial ? `, ${i.serial}` : ""}${i.problem ? `. Last problem: ${i.problem}` : ""}`);
+		const what = p === "ios" ? "iOS simulators" : "Android emulators";
+		const cap = (h: (typeof list)[number]) => (p === "ios" ? h.ios : h.android);
+		const slots = pool.slots.filter((x) => x.platform === p).sort((a, b) => a.n - b.n);
+		const on = list.filter((h) => cap(h) > 0 || slots.some((s) => s.host === h.id));
+		lines.push(`${what}: ${list.reduce((n, h) => n + cap(h), 0)} for agents${on.length > 1 ? `, on ${on.length} computers` : ""}.${slimOn() ? " Slim." : ""}`);
+		for (const h of on) {
+			const why = whyNotOn(h, p);
+			const has = p === "ios" ? [h.runtimes?.length ? `iOS ${h.runtimes.join(", ")}` : "", h.probe?.xcode ? `Xcode ${h.probe.xcode}` : ""].filter(Boolean).join("; ") : "";
+			lines.push(`  ${h.name}${has ? ` (${has})` : ""}: ${cap(h)} for agents${why ? `; it ${why}` : ""}`);
+			for (const s of slots.filter((x) => x.host === h.id)) lines.push(`    ${slotLine(s)}`);
 		}
+		for (const s of slots.filter((x) => !on.some((h) => h.id === x.host))) lines.push(`  ${slotLine(s)}${s.host ? `, on ${labelOf(s.host)}, no longer in the list` : ""}`);
 		const waiting = pool.waiting.filter((x) => x.platform === p);
-		if (waiting.length) lines.push(`  Waiting: ${waiting.map((x) => quoted(x.thread)).join(", ")}`);
+		if (waiting.length) lines.push(`  Waiting: ${waiting.map((x) => `${quoted(x.thread)}${x.o.want?.hosts ? ` (for ${x.o.want.hosts.map(labelOf).join(" or ")})` : ""}`).join(", ")}`);
 		if (p === "android" && sdkProblem) lines.push(`  ${sdkProblem}`);
 	}
 	if (loans.now) lines.push(`The user's ${loans.now.device.name} is lent to ${quoted(loans.now.thread)}.`);
@@ -587,8 +640,10 @@ export async function device(thread: string, platform: string | undefined, actio
 async function power(thread: string, platform: string | undefined, action: "shutdown" | "reboot" | "erase", o: { wait?: number }): Promise<Out> {
 	const p = platformOf(thread, platform);
 	if (lentTo(thread, p)) throw new SimError(`${loans.now!.device.name} is the user's own, lent to you: you can't ${action === "erase" ? "erase" : action === "reboot" ? "reboot" : "shut down"} it.`);
-	const { slot: s } = await pool.take(thread, p, { waitMs: Math.min(waitMs(o.wait), READY_WAIT), turn: await turnOf(thread) });
-	const w = await where(p);
+	const { slot: s, fresh } = await taken(thread, p, o, Date.now());
+	// Shut down, it isn't cleared of what another thread left: the call that boots it does.
+	if (fresh && action !== "erase") pool.uncleared(s);
+	const w = await where(s);
 	return pool.using(s, async () => {
 		setInfo(s, { busy: action === "erase" ? "erasing" : "shutting down" });
 		try {
@@ -646,13 +701,17 @@ export async function forward(thread: string, platform: string | undefined, port
  */
 export async function sweep() {
 	sweepLoan();
+	// A thread waits: a computer that came back, or has room again, is found, and gives it one.
+	await refreshHosts(pool.waiting.length ? { probe: 30_000 } : {});
 	const { idle } = pool.sweep();
 	for (const s of idle) {
 		const i = info(s);
 		if (!i.booted || i.busy) continue;
 		setInfo(s, { busy: "shutting down" });
 		try {
-			const w = await where(s.platform);
+			const w = await where(s);
+			// Away, it can't be: looked at again once it's back.
+			if (w.offline) continue;
 			if (s.platform === "ios") {
 				await ios.shutdown(w, i.udid!);
 			} else await android.shutdown(w, await sdkOf(w), s.n);
@@ -666,29 +725,61 @@ export async function sweep() {
 	}
 }
 
-/** What the plugin's simulators are, as the Macs list them, for the panel after a restart. */
-export async function look() {
-	for (const p of ["ios", "android"] as Platform[]) {
+/**
+ * Deletes the agents' simulators past their computer's limit, lowered or
+ * the computer taken off the list, once unused a while; tried again each
+ * minute while the computer is away. Only ever the pool's own.
+ */
+export async function trim() {
+	for (const s of pool.extra()) {
+		const w = await where(s);
+		const left = !!w.machine && joinedKnown() && !joinedNow().some((m) => m.id === w.machine);
+		if (w.offline && !left) continue;
 		try {
-			const w = await where(p);
-			if (p === "ios") {
-				if (w.label === "no Mac") continue;
-				void ios.forgetWDA(w);
-				const list = await ios.devices(w);
-				for (const s of pool.slots.filter((x) => x.platform === "ios")) {
-					const d = list.find((x) => x.name.startsWith(ios.agentPrefix(s.n)));
-					if (d) setInfo(s, { udid: d.udid, name: d.name, booted: d.state === "Booted" });
-				}
-			} else {
-				if (!pool.slots.some((x) => x.platform === "android")) continue;
-				const run = await android.running(w, await sdkOf(w));
-				for (const s of pool.slots.filter((x) => x.platform === "android")) {
-					const serial = run.get(android.avdName(s.n));
-					setInfo(s, { name: `Swarm agent ${s.n} (Android)`, serial, booted: !!serial });
-				}
-			}
-		} catch {}
+			await pool.remove(s, async () => {
+				// The computer left Swarm: nothing to delete it with.
+				if (left) return;
+				if (s.platform === "ios") await ios.removeAgent(w, s.n);
+				else await android.remove(w, await sdkOf(w), s.n);
+			});
+			infos.delete(key(s));
+			shots.delete(key(s));
+			readyAt.delete(key(s));
+		} catch (e) {
+			setInfo(s, { problem: message(e) });
+		}
 	}
+}
+
+/** What the plugin's simulators are, as their computers list them, for the panel after a restart. */
+export async function look() {
+	const list = await refreshHosts();
+	await Promise.all(
+		list.filter((h) => !h.offline).map(async (h) => {
+			const mine = (p: Platform) => pool.slots.filter((x) => x.platform === p && x.host === h.id);
+			try {
+				if (mine("ios").length) {
+					void ios.forgetWDA(h.where);
+					const ds = await ios.devices(h.where);
+					for (const s of mine("ios")) {
+						const d = ds.find((x) => x.name.startsWith(ios.agentPrefix(s.n)));
+						if (!d) continue;
+						s.os = d.version;
+						setInfo(s, { udid: d.udid, name: d.name, booted: d.state === "Booted" });
+					}
+				}
+			} catch {}
+			try {
+				if (mine("android").length) {
+					const run = await android.running(h.where, await sdkOf(h.where));
+					for (const s of mine("android")) {
+						const serial = run.get(android.avdName(s.n));
+						setInfo(s, { name: `Swarm agent ${s.n} (Android)`, serial, booted: !!serial });
+					}
+				}
+			} catch {}
+		}),
+	);
 }
 
 /** Looks at a slot's simulator for the user, without taking it. */
@@ -696,7 +787,7 @@ export async function lookAt(s: Slot) {
 	const i = info(s);
 	if (!i.booted) return;
 	try {
-		await shoot(s, await where(s.platform));
+		await shoot(s, await where(s));
 	} catch (e) {
 		setInfo(s, { problem: message(e) });
 	}
@@ -712,7 +803,7 @@ export { IDLE_MS, PoolError, liveLink, title };
 /** A slot's simulator as the page's devices are, for captures. */
 function deviceOf(s: Slot): Device {
 	const i = info(s);
-	return { id: s.platform === "ios" ? i.udid! : `avd:${android.avdName(s.n)}`, platform: s.platform, name: i.name, state: "Booted", os: "", serial: i.serial };
+	return { id: s.platform === "ios" ? i.udid! : avdId(s.host, android.avdName(s.n)), host: s.host, platform: s.platform, name: i.name, state: "Booted", os: "", serial: i.serial };
 }
 
 /**

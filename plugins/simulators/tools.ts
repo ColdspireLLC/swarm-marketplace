@@ -35,7 +35,7 @@ type P = { platform?: string; wait?: number };
 
 export function registerTools() {
 	simTool<P>("sim_status", () => ops.status());
-	simTool<P & { note?: string }>("sim_take", (a, ctx) => ops.take(ctx.thread, a.platform, a));
+	simTool<P & { note?: string; computer?: string; os?: string }>("sim_take", (a, ctx) => ops.take(ctx.thread, a.platform, a));
 	simTool<P>("sim_release", (a, ctx) => ops.release(ctx.thread, a.platform));
 	simTool<P & { show?: boolean; keep?: boolean; settle?: number; label?: string }>("sim_capture", (a, ctx) => ops.capture(ctx.thread, a.platform, a));
 	simTool<P & { action: string; title?: string; keep?: boolean }>("sim_record", (a, ctx) => ops.record(ctx.thread, a.platform, a.action, a));
