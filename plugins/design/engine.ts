@@ -13,7 +13,7 @@
 // can be undone. A page of Chromium's apart, with scripts off, draws one
 // frame alone for a screenshot, a small picture for the lists, or an
 // export.
-import swarm, { framebuffer, process, settings, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput } from "swarm";
+import swarm, { call, framebuffer, process, settings, ui, type FramebufferInput, type OpenFramebuffer, type OpenWebview, type WebviewInput } from "swarm";
 import { Cdp, CdpError } from "./cdp";
 import { ChromiumError, launch, type Running } from "./chromium";
 import { fromBase64, jpegSize, pngSize, toBase64 } from "./bytes";
@@ -438,8 +438,47 @@ export const peek = (work: string) => {
 	return s?.opened ? s : undefined;
 };
 
-/** A design's canvas, opened if it isn't: its page made in Chromium, its frames loaded. */
-export function session(work: string): Promise<Session> {
+/** The machine each thread works on, HERE this computer's; null where Design isn't let see the threads. */
+async function machines(): Promise<Map<string, string> | null> {
+	try {
+		return new Map((await call("Threads", {})).map((t) => [t.id, t.machine || store.HERE]));
+	} catch (e) {
+		console.warn(`where the threads work: ${message(e)}`);
+		return null;
+	}
+}
+
+/**
+ * Whose a design's canvas is, as its page in a window says it: what an agent drew runs there as it's played,
+ * and a worker's reaches what that worker may, however it's shown (beside another thread, on Design's own page,
+ * in a window as it comes). by is the thread asking. A worker's thread that drew in the design, where there is
+ * one; its machine, once no such thread is left; else a thread of this computer's, or this computer. Nobody's
+ * known, from before that was kept: nothing's said, and Swarm holds it as it does what it can't tell of.
+ */
+async function whose(work: string, by: string): Promise<{ thread?: string; machine?: string }> {
+	const w = store.need(work);
+	// The latest it was linked to first.
+	const ids = [...new Set([by, ...store.threadsOf(work).reverse(), w.thread])].filter(Boolean);
+	const on = await machines();
+	if (!on) return {};
+	const far = ids.find((id) => (on.get(id) ?? store.HERE) !== store.HERE);
+	if (far) {
+		await store.drewOn(w, on.get(far)!);
+		return { thread: far };
+	}
+	if (w.machine && w.machine !== store.HERE) return { machine: w.machine };
+	const here = ids.find((id) => on.has(id));
+	if (here) return { thread: here };
+	return w.machine || !w.thread ? { machine: store.HERE } : {};
+}
+
+/** Keeps where a thread that draws in a design works. */
+export async function drawnBy(w: store.Work, thread: string) {
+	await store.drewOn(w, (await machines())?.get(thread) ?? "");
+}
+
+/** A design's canvas, opened if it isn't, for the thread that asks where one does: its page made in the window or Chromium, its frames loaded. */
+export function session(work: string, by = ""): Promise<Session> {
 	const have = peek(work);
 	if (have) {
 		have.usedAt = Date.now();
@@ -447,16 +486,16 @@ export function session(work: string): Promise<Session> {
 	}
 	let p = opening.get(work);
 	if (!p) {
-		p = everyWindow(() => open(work).finally(() => opening.delete(work)));
+		p = everyWindow(() => open(work, by).finally(() => opening.delete(work)));
 		opening.set(work, p);
 	}
 	return p;
 }
 
-async function open(work: string): Promise<Session> {
+async function open(work: string, by: string): Promise<Session> {
 	store.need(work);
 	if (inWindow()) {
-		const s = await openNative(work);
+		const s = await openNative(work, by);
 		if (s) return s;
 	}
 	const { cdp } = await browser();
@@ -494,10 +533,10 @@ function room() {
  * the window gone meanwhile or the user not granting the plugin pages
  * of its own there, and Chromium has it then.
  */
-async function openNative(work: string): Promise<Session | null> {
+async function openNative(work: string, by: string): Promise<Session | null> {
 	let page: OpenWebview;
 	try {
-		page = await webview.open({ url: "about:blank", session: "design", background: look().ground });
+		page = await webview.open({ url: "about:blank", session: "design", background: look().ground, ...(await whose(work, by)) });
 	} catch (e) {
 		const m = message(e);
 		if (/permission/.test(m)) refused = true;
@@ -1187,10 +1226,10 @@ async function applySize(cdp: Cdp, s: Session) {
 }
 
 /** A design's picture for a window to draw, opened as it's first drawn: 0 while its canvas isn't open yet, or four others are on screen. */
-export function picture(work: string, wide: boolean): number {
+export function picture(work: string, wide: boolean, thread = ""): number {
 	const s = peek(work);
 	if (!s) {
-		void session(work)
+		void session(work, thread)
 			.then(bump)
 			.catch(() => bump());
 		return 0;

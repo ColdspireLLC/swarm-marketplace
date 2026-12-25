@@ -195,7 +195,7 @@ export function canvas(w: Work, o: Place): Child {
 	if (s?.native) {
 		// The canvas's page, live in the window, which takes the pointer and keys itself. A window that doesn't
 		// hold it (a phone's) draws its picture instead, its pointer and keys going to the page.
-		const fb = picture(w.id, o.wide);
+		const fb = picture(w.id, o.wide, o.thread);
 		live = true;
 		body = (
 			<ui.webview webview={s.native.id} label={canvasLabel(s)} style={fill}>
@@ -216,7 +216,7 @@ export function canvas(w: Work, o: Place): Child {
 		ground = false;
 		body = notice("alert", "The canvas can't draw", cantDraw(), <ui.box style={{ marginTop: 10 }}><ui.button label="Try again" icon="refresh" kind="secondary" onClick={retry} /></ui.box>);
 	} else {
-		const fb = picture(w.id, o.wide);
+		const fb = picture(w.id, o.wide, o.thread);
 		// A Swarm that says where it draws the picture gets one that fills the place; an older one, the picture's own shape.
 		const ratio = shape(w.id);
 		live = fb !== 0;

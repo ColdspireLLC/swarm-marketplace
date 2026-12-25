@@ -7,7 +7,7 @@ import { call, fetch, fs, ui } from "swarm";
 import { ICON_NAME, ICON_SETS, iconSvg, iconUrl } from "./icons";
 import { ChromiumError } from "./chromium";
 import { FONT_MIME, fontKind, guessFace, readFace, weightFrom } from "./fontfile";
-import { asks, bump, cantDraw, capture, type Code, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Component, type PlayStep, type Selection, type Session } from "./engine";
+import { asks, bump, cantDraw, capture, type Code, drawnBy, message, peek, playRun, record, redo, repin, restore, serial, session, showPage, stage, StageError, toBase64, undo, type Component, type PlayStep, type Selection, type Session } from "./engine";
 import * as store from "./store";
 import { DesignError, type FrameDoc, type Work } from "./store";
 
@@ -96,6 +96,7 @@ async function before(thread: string, w: Work, frames: string[]): Promise<store.
 	let n = openTurn.get(thread);
 	let t = n ? await store.turn(thread, n) : null;
 	if (!t || t.work !== w.id) {
+		await drawnBy(w, thread);
 		t = await store.beginTurn(thread, w.id, await lastItemOf(thread));
 		openTurn.set(thread, (n = t.turn));
 	}
@@ -204,7 +205,7 @@ export async function restoreTurn(thread: string, n: number): Promise<string> {
 	if (!t || !store.get(t.work)) throw new DesignError("That turn's design is gone.");
 	const before = await store.snapshot(thread, n);
 	if (!Object.keys(before).length) throw new DesignError("How the design was before this turn is no longer kept (a thread keeps its latest turns' snapshots): undo it frame by frame instead.");
-	const s = await session(t.work);
+	const s = await session(t.work, thread);
 	await restore(s, "Restore previous version", before);
 	t.restored = true;
 	await store.saveTurn(t);
@@ -313,7 +314,7 @@ export type Read = { design?: string; frame?: string; element?: string; format?:
 export async function read(thread: string, o: Read): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	if (o.styles?.length) {
 		const items = await stage<{ id: string; tag: string; x: number; y: number; w: number; h: number; styles: Record<string, string>; inline: Record<string, string> }[]>(s, "styles", f.id, o.styles);
 		return { text: items.map((i) => `#${i.id} <${i.tag}> ${i.w}×${i.h} at ${i.x},${i.y}\n` + Object.entries(i.styles).map(([k, v]) => `  ${k}: ${v}`).join("\n") + (Object.keys(i.inline).length ? `\n  set on it: ${Object.entries(i.inline).map(([k, v]) => `${k}: ${v}`).join("; ")}` : "")).join("\n\n") };
@@ -422,7 +423,7 @@ export async function putFrame(thread: string, o: Put): Promise<Out> {
 	const w = workOf(thread, o.design);
 	if (typeof o.html !== "string" || !o.html.trim()) throw new DesignError("Give the frame's html.");
 	const have = o.frame ? frameOf(w, o.frame) : undefined;
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	return serial(s, async () => {
 		const id = have?.id ?? (await store.nextFrameId(w.id));
 		const t = await before(thread, w, have ? [id] : []);
@@ -545,7 +546,7 @@ export async function edit(thread: string, o: { design?: string; frame?: string;
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
 	o = { ...o, operations: await withIcons(o.operations) };
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	return serial(s, async () => {
 		const t = who === "agent" ? await before(thread, w, [f.id]) : null;
 		const r = await stage<Applied>(s, "apply", f.id, o.operations, who);
@@ -581,7 +582,7 @@ export async function layout(thread: string, o: Layout, who: "agent" | "user" = 
 		if (o.frame === undefined && !o.delete && !o.duplicate && o.title === undefined && o.width === undefined && o.height === undefined && o.device === undefined && o.x === undefined && o.y === undefined) return { text: said.join("\n") };
 	}
 	const f = frameOf(w, o.frame);
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	return serial(s, async () => {
 		const agent = who === "agent";
 		if (o.delete) {
@@ -671,7 +672,7 @@ export async function pages(thread: string, o: Pages): Promise<Out> {
 	}
 	if (o.show !== undefined) {
 		const p = named(o.show);
-		await showPage(await session(w.id), p.id);
+		await showPage(await session(w.id, thread), p.id);
 		said.push(`The canvas shows the page "${p.title}".`);
 	}
 	bump();
@@ -716,7 +717,7 @@ export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" 
 	const has = new Set(w.faces.map(called));
 	const faces = src.faces.filter((x) => !has.has(called(x))).map((x) => ({ from: x.name, to: { ...x, name: freeName(w, x.name) } }));
 	store.checkFaces(w, faces.map((x) => x.to));
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	return serial(s, async () => {
 		const agent = who === "agent";
 		const t = agent ? await before(thread, w, []) : null;
@@ -770,7 +771,7 @@ export async function copyFrames(thread: string, o: Copy, who: "agent" | "user" 
 /** Selects a frame or its elements on the canvas, as the user does by clicking: to point at them. */
 export async function select(thread: string, o: { design?: string; frame?: string; elements?: string[]; clear?: boolean }): Promise<Out> {
 	const w = workOf(thread, o.design);
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	if (o.clear) {
 		await stage(s, "select", "", []);
 		return { text: "Nothing is selected now." };
@@ -786,7 +787,7 @@ export async function select(thread: string, o: { design?: string; frame?: strin
 /** Takes back the design's last change, or makes the last one undone again: the canvas's own undo. */
 export async function undoLast(thread: string, design: string | undefined, again: boolean): Promise<Out> {
 	const w = workOf(thread, design);
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	const label = again ? await redo(s) : await undo(s);
 	return { text: label ? `${again ? "Redid" : "Undid"}: ${label}.` : again ? "Nothing to redo." : "Nothing to undo: the canvas remembers the changes made since it opened." };
 }
@@ -811,8 +812,8 @@ async function shown(thread: string, data: Uint8Array, caption: string): Promise
 const MAX_SHOT = 6_000_000;
 
 /** A frame drawn alone, as it's kept: with nothing of the canvas over it. */
-export async function picture(w: Work, frame: string, o: { element?: string; scale?: number } = {}): Promise<{ bytes: Uint8Array; scale: number; title: string }> {
-	const s = await session(w.id);
+export async function picture(w: Work, frame: string, o: { element?: string; scale?: number } = {}, thread = ""): Promise<{ bytes: Uint8Array; scale: number; title: string }> {
+	const s = await session(w.id, thread);
 	const doc = await stage<{ html: string; w: number; h: number; title: string }>(s, "document", frame);
 	let scale = o.scale === 2 ? 2 : 1;
 	// A whole frame of many pixels is drawn smaller rather than refused.
@@ -823,7 +824,7 @@ export async function picture(w: Work, frame: string, o: { element?: string; sca
 export async function screenshot(thread: string, o: { design?: string; frame?: string; element?: string; scale?: number; show?: boolean }): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
-	const p = await picture(w, f.id, o);
+	const p = await picture(w, f.id, o, thread);
 	const what = o.element ? `#${o.element.replace(/^#/, "")} of frame ${f.id} "${f.title}", with what's around it` : `frame ${f.id} "${f.title}" ${size(f)}`;
 	const lines = [`A picture of ${what}${p.scale !== 1 ? `, at ${Math.round(p.scale * 100)}%` : ""}.`];
 	if (o.show && thread) lines.push(await shown(thread, p.bytes, `${w.title}: ${f.title}`));
@@ -837,7 +838,7 @@ export type Play = { design?: string; frame?: string; steps?: PlayStep[]; scale?
 export async function play(thread: string, o: Play): Promise<Out> {
 	const w = workOf(thread, o.design);
 	const f = frameOf(w, o.frame);
-	const s = await session(w.id);
+	const s = await session(w.id, thread);
 	if (!Array.isArray(o.steps ?? [])) throw new DesignError("steps is a list: [{click: \"e12\"}, {wait: 300, shot: true}]");
 	const deck = await stage<{ html: string }>(s, "prototype", f.id, true);
 	const docOf = (id: string) => stage<{ html: string }>(s, "document", id, "agent").then((d) => d.html);
@@ -956,8 +957,8 @@ export type Export = { design?: string; frame?: string; element?: string; format
 export type Exported = { bytes: Uint8Array | string; ext: string; title: string; notes?: string[] };
 
 /** A frame's bytes in a format, or an element's in PNG and SVG: what an export writes, or the window saves. */
-export async function exported(w: Work, frame: string, format: string, element?: string): Promise<Exported> {
-	const s = await session(w.id);
+export async function exported(w: Work, frame: string, format: string, element?: string, thread = ""): Promise<Exported> {
+	const s = await session(w.id, thread);
 	const el = String(element ?? "").replace(/^#/, "");
 	if (el && el !== "body" && format !== "svg" && format !== "png") throw new DesignError(`An element exports as svg or png; ${format} is of a whole frame (design_read with format "html" gives an element's HTML).`);
 	if (format === "svg") {
@@ -986,7 +987,7 @@ export async function exportFrame(thread: string, o: Export, dir: string, shell 
 	const format = String(o.format ?? (o.path?.split(".").pop() ?? "png")).toLowerCase();
 	if (format === "prototype" && o.path && !/\.html?$/i.test(o.path)) throw new DesignError("A prototype is an HTML page: give a path ending in .html.");
 	const el = String(o.element ?? "").replace(/^#/, "");
-	const out = await exported(w, f.id, format, el);
+	const out = await exported(w, f.id, format, el, thread);
 	const what = format === "prototype" ? `the design, from frame ${f.id} "${f.title}", as one page that plays (its links go from frame to frame)` : el ? `#${el} of frame ${f.id} "${f.title}"` : `frame ${f.id} "${f.title}"`;
 	const lines: string[] = [];
 	if (format === "svg") lines.push("Its texts are text, its boxes shapes with their fills, strokes and shadows, its pictures and drawings in it: it opens in Figma, Illustrator or a browser, and needs the frame's fonts where it's opened.");
