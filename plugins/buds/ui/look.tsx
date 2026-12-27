@@ -632,7 +632,7 @@ function answeredCard(q: Item, compact: boolean): Child {
 			style={{ borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 }}
 		>
 			<ui.box style={{ height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }}>
-				<ui.icon icon={q.answer === "Skipped" ? "minus" : "check"} size="sm" style={{ color: q.answer === "Skipped" ? "text3" : "green" }} />
+				<ui.icon icon={q.answer === "Skipped" ? "x" : "check"} size="sm" style={{ color: q.answer === "Skipped" ? "text3" : "green" }} />
 			</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0, flexShrink: 1, gap: 2 }}>
 				<ui.text size={size} tone="muted" style={{ lineHeight: 1.45 }}>

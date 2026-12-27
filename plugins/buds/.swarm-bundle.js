@@ -8735,7 +8735,7 @@ function detail2(r, compact) {
     /* @__PURE__ */ jsx6(ui13.text, { weight: 600, selectable: true, style: { fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }, children: i.title }),
     i.detail ? /* @__PURE__ */ jsx6(ui13.text, { tone: "muted", selectable: true, style: { lineHeight: 1.5 }, children: i.detail }) : null,
     i.answer ? /* @__PURE__ */ jsxs6(ui13.row, { align: "center", gap: "s2", style: { padding: "10 12", borderRadius: "control", backgroundColor: "hover" }, children: [
-      /* @__PURE__ */ jsx6(ui13.icon, { icon: i.answer === "Skipped" ? "minus" : "check", tone: i.answer === "Skipped" ? "muted" : "green", size: "sm" }),
+      /* @__PURE__ */ jsx6(ui13.icon, { icon: i.answer === "Skipped" ? "x" : "check", tone: i.answer === "Skipped" ? "muted" : "green", size: "sm" }),
       /* @__PURE__ */ jsx6(ui13.text, { children: i.answer === "Skipped" ? "You skipped it" : `You answered: ${i.answer}` })
     ] }) : null,
     /* @__PURE__ */ jsx6(ui13.row, { gap: "s2", children: accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact) })
@@ -10444,7 +10444,7 @@ function answeredCard(q, compact) {
       gap: "s3",
       style: { borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 },
       children: [
-        /* @__PURE__ */ jsx10(ui17.box, { style: { height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }, children: /* @__PURE__ */ jsx10(ui17.icon, { icon: q.answer === "Skipped" ? "minus" : "check", size: "sm", style: { color: q.answer === "Skipped" ? "text3" : "green" } }) }),
+        /* @__PURE__ */ jsx10(ui17.box, { style: { height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }, children: /* @__PURE__ */ jsx10(ui17.icon, { icon: q.answer === "Skipped" ? "x" : "check", size: "sm", style: { color: q.answer === "Skipped" ? "text3" : "green" } }) }),
         /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, flexShrink: 1, gap: 2 }, children: [
           /* @__PURE__ */ jsx10(ui17.text, { size, tone: "muted", style: { lineHeight: 1.45 }, children: q.title }),
           /* @__PURE__ */ jsx10(ui17.text, { size, weight: 500, style: { lineHeight: 1.45 }, children: q.answer })

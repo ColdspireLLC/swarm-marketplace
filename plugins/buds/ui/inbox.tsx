@@ -174,7 +174,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 			) : null}
 			{i.answer ? (
 				<ui.row align="center" gap="s2" style={{ padding: "10 12", borderRadius: "control", backgroundColor: "hover" }}>
-					<ui.icon icon={i.answer === "Skipped" ? "minus" : "check"} tone={i.answer === "Skipped" ? "muted" : "green"} size="sm" />
+					<ui.icon icon={i.answer === "Skipped" ? "x" : "check"} tone={i.answer === "Skipped" ? "muted" : "green"} size="sm" />
 					<ui.text>{i.answer === "Skipped" ? "You skipped it" : `You answered: ${i.answer}`}</ui.text>
 				</ui.row>
 			) : null}
