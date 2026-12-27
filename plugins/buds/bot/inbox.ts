@@ -40,6 +40,10 @@ export interface Item {
 	by?: Reply;
 	/** A question's place in its Bud's thread: the item it came after, once read (0 before). */
 	after?: number;
+	/** The message that took its answer from its card (or the Inbox) to its Bud, in its thread: the answer shows there. */
+	sent?: number;
+	/** What the user wrote back to a reply, here: each with its message in the thread, once known. */
+	back?: Back[];
 	/** Where it came from, for a mention or a webhook: "Flux SWARM-451", "Ember". */
 	source?: string;
 	at: number;
@@ -67,7 +71,20 @@ export interface Reply {
 	skipped?: boolean;
 }
 
+/** What the user wrote back to a reply in the Inbox. */
+export interface Back {
+	text: string;
+	at: number;
+	item?: number;
+}
+
 const KEY = "inbox.v1";
+/** A reply whole, by its item's id, kept apart: read only as it's opened. */
+const WHOLE = "reply/";
+/** The most kept of one; the rest is in its thread. */
+const WHOLE_MAX = 16_000;
+/** The most kept of what the user wrote back to one reply. */
+const BACK_MAX = 8;
 export const INBOX_MAX = 64;
 export const QUESTION_MAX = 300;
 export const CONTEXT_MAX = 600;
@@ -83,11 +100,25 @@ const changed = () => inboxListeners.forEach((f) => f());
 
 export function loadInbox() {
 	inbox.items = (storage.get<Item[]>(KEY) ?? []).filter((i) => bots.has(i.bud)).slice(0, INBOX_MAX);
+	sweep();
+}
+
+/** Lets go of the replies kept whole whose items are gone. */
+function sweep() {
+	const ids = new Set(inbox.items.map((i) => WHOLE + i.id));
+	for (const k of storage.keys()) if (k.startsWith(WHOLE) && !ids.has(k)) storage.delete(k);
+}
+
+/** A reply whole, as its Bud wrote it, and whether it goes on in its thread; nothing where its first lines are all of it. */
+export function wholeOf(id: string): { text: string; cut: boolean } | undefined {
+	const text = storage.get<string>(WHOLE + id);
+	return text ? { text, cut: text.length >= WHOLE_MAX } : undefined;
 }
 
 function put(items: Item[]) {
 	inbox.items = items.slice(0, INBOX_MAX);
 	storage.set(KEY, inbox.items);
+	sweep();
 	changed();
 }
 
@@ -189,6 +220,7 @@ export function replied(b: Bot, markdown: string) {
 	if (!s.title) return;
 	const item: Item = { id: newId(), bud: b.id, kind: "reply", title: s.title, detail: s.detail, at: Date.now(), read: false };
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+	if (markdown.trim() !== s.title) storage.set(WHOLE + item.id, markdown.trim().slice(0, WHOLE_MAX));
 }
 
 /** The Buds' threads whose turn now answers the user: they wrote to it, answered its question or told it something. */
@@ -233,7 +265,7 @@ function change(reply: string, f: (i: Item) => Item) {
 
 /** A question open again: what was to answer it never reached its Bud, or didn't answer it. */
 function open(i: Item): Item {
-	const { answer: _a, by: _b, typed: _t, picked: _p, ...q } = i;
+	const { answer: _a, by: _b, typed: _t, picked: _p, sent: _s, ...q } = i;
 	return q;
 }
 
@@ -286,6 +318,37 @@ async function reply(id: string, text: string, shown: string, skipped?: boolean)
 	}
 }
 
+/** The user writes back to what a Bud said, from the Inbox. */
+export async function writeBack(id: string, text: string) {
+	const item = inbox.items.find((i) => i.id === id);
+	const b = item ? bots.get(item.bud) : undefined;
+	if (!item || !b) throw new BotError("That's gone from the inbox.", "not_found");
+	const said = text.trim();
+	if (!said) throw new BotError("Say what to tell it.", "missing");
+	const back: Back = { text: said, at: Date.now() };
+	const edit = (f: (had: Back[]) => Back[]) => put(inbox.items.map((i) => (i.id === id ? { ...i, read: true, back: f(i.back ?? []) } : i)));
+	// Kept before it's sent, as an answer is (reply): its message is known by it.
+	edit((had) => [...had, back].slice(-BACK_MAX));
+	heardUser(b.thread);
+	try {
+		await call("Tell", { thread: b.thread, text: said });
+	} catch (e) {
+		edit((had) => had.filter((x) => x.at !== back.at));
+		throw e;
+	}
+}
+
+/** What the agent is told with a message Buds sent: that it's the user's, written back to what it said; "" for another. */
+export function backOf(b: Bot, text: string): string {
+	const said = text.trim();
+	const i = inbox.items.find((x) => x.bud === b.id && x.back?.some((r) => r.text === said));
+	return i ? `[Buds: the user wrote this from Buds' Inbox, back to what you said: "${i.title}".]` : "";
+}
+
+/** Whose word a message Buds sent to b's thread is, the user's: the question it answers, or what they wrote back; undefined for Buds' own. */
+export const saidWith = (b: Bot, item: number): Item | undefined =>
+	inbox.items.find((i) => i.bud === b.id && (i.sent === item || i.back?.some((r) => r.item === item)));
+
 /** What the user wrote to a Bud with none of its questions open, by its thread, until its agent has it: a question asked since isn't answered by it. */
 const plain = new Map<string, { text: string; item?: number }[]>();
 
@@ -334,7 +397,12 @@ export function added(b: Bot, item: number, text: string, mine: boolean) {
 	const said = text.trim();
 	const known = () => {
 		const r = onTheirWay(b.thread).find(({ reply }) => !!reply.typed !== mine && !reply.item && reply.text === said);
-		if (r) change(r.reply.id, (i) => ({ ...i, by: { ...i.by!, item } }));
+		if (r) change(r.reply.id, (i) => ({ ...i, by: { ...i.by!, item }, sent: mine ? item : undefined }));
+		const back = mine && !r ? inbox.items.find((i) => i.bud === b.id && i.back?.some((x) => !x.item && x.text === said)) : undefined;
+		if (back) {
+			const at = back.back!.find((x) => !x.item && x.text === said)!.at;
+			put(inbox.items.map((i) => (i.id === back.id ? { ...i, back: i.back!.map((x) => (x.at === at ? { ...x, item } : x)) } : i)));
+		}
 		const m = mine ? undefined : plain.get(b.thread)?.find((x) => !x.item && x.text === said);
 		if (m) m.item = item;
 		return !!(r || m);
@@ -471,8 +539,8 @@ export async function settleReplies() {
 				if (reply.at >= started) continue;
 				// Stopped before its item was known: its latest message of these words.
 				const it = t.items?.findLast((x) => x && (reply.item ? x.id === reply.item : x.kind === "user" && x.text === reply.text && Date.parse(x.time) >= reply.at - 1000));
-				if (it && queued.includes(it)) change(reply.id, (i) => ({ ...i, by: { ...i.by!, item: it.id } }));
-				else change(reply.id, it && !it.unsent ? done : open);
+				if (it && queued.includes(it)) change(reply.id, (i) => ({ ...i, by: { ...i.by!, item: it.id }, sent: reply.typed ? undefined : it.id }));
+				else change(reply.id, it && !it.unsent ? (i) => done({ ...i, sent: reply.typed ? undefined : it.id }) : open);
 			}
 			const known = new Set(onTheirWay(thread).map(({ reply }) => reply.item));
 			const rest = queued.filter((it) => !known.has(it!.id) && it!.kind === "user" && !it!.from && !it!.plugin && !it!.own);

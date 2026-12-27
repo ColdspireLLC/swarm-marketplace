@@ -263,7 +263,9 @@ test("a Bud's crew", async (t) => {
 	await w.click("Buds");
 	await w.click("Atlas");
 	await w.see("· Feature lead in project");
+	await t.runIn(b.thread, "notes", "--set", "## Now\n- Review the upload pieces as they land\n- Tell the user when all three are green\n\n## Next\n- Resume after a dropped connection\n- A progress bar on phones\n\n## Done\n- The plan, agreed on Monday\n- Chunks of 8 MB, measured against 4 and 16\n- The server's part, merged\n");
 	await w.click("Show Atlas's panel");
+	await w.see("Tell the user when all three are green");
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 
@@ -300,7 +302,7 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission. Grant it in Plugins, Buds, Permissions");
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
-	await w.click("Edit");
+	await w.click("Rules and notes");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
@@ -310,7 +312,7 @@ test("who may do what, and the webhook", async (t) => {
 	// ticked the sheet offers Select none.
 	await t.grant("mentions");
 	await w.panel(b.thread, "bud");
-	await w.click("Edit");
+	await w.click("Rules and notes");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.click("Grant…");
 	await w.see("What Buds may do");
@@ -426,6 +428,17 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.screenshot("buds-inbox", { delay: 300 });
 	const inbox = JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; answer?: string }[];
 	expect(inbox.find((i) => i.kind === "question")?.answer).toBe("Merge. Squash it.");
+
+	// What it said, whole, and written back to there: the Bud is told it's back to that.
+	await w.click("Pip: Done: NOTES.md now lists them.");
+	await w.see("Run me again to add a line");
+	await w.click("Reply to Pip");
+	await w.type("say Good, keep it short.");
+	await w.click("Send");
+	await w.see("You: say Good, keep it short.");
+	await w.screenshot("buds-inbox-reply", { delay: 300 });
+	await t.until(async () => ((await textOf(t, b.thread)).includes("back to what you said") ? true : null), { what: "what's written back told as that" });
+	await idle(t, b.thread);
 
 	// A free answer, typed.
 	await t.runIn(b.thread, "ask", "--question", "Which branch should I base the fix on?");

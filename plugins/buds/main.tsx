@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { added, answersOf, arrived, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, isPlain, loadInbox, replied, settleReplies, wentOn, wrote } from "./bot/inbox";
+import { added, answersOf, arrived, backOf, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, isPlain, loadInbox, replied, settleReplies, wentOn, wrote } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
@@ -173,7 +173,7 @@ export function activate() {
 		const user = !from && !plugin && !swarm;
 		if (b && user) heardUser(thread);
 		// What this message answers: told with it, whichever message comes before it.
-		let answers = b && (user || plugin === "buds") ? answersOf(b, text, !user) : "";
+		let answers = b && (user || plugin === "buds") ? answersOf(b, text, !user) || (user ? "" : backOf(b, text)) : "";
 		if (b && user && !answers && !isPlain(thread, text)) {
 			// Its event (below) comes after: it's sent now.
 			wrote(b, text);

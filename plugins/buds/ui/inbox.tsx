@@ -4,16 +4,16 @@
 // and the one chosen beside it; a phone, the list, and the one chosen as
 // a page of its own.
 import { ui, type Child, type IconName } from "swarm";
-import { inbox, markRead, type Item } from "../bot/inbox";
+import { inbox, markRead, wholeOf, writeBack, type Item } from "../bot/inbox";
 import { needsYou, own, crew, standing, type Member } from "../bot/crew";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { Face, age, go, line, openBud, page, accentAction, pathFor, counted } from "./parts";
+import { Face, age, go, line, openBud, page, accentAction, pathFor, counted, run } from "./parts";
 import { questionCard, waitingCard } from "./team";
 import type { Profile } from "../team";
 
 type Filter = "All" | "Needs you" | "Done" | "Mentions";
-// Its filter and the row chosen: each window's own.
-const view = ui.store({ filter: "All" as Filter, selected: "" }, { window: true });
+// Its filter, the row chosen, and what's being written back, by row: each window's own.
+const view = ui.store({ filter: "All" as Filter, selected: "", back: {} as Record<string, string>, more: false }, { window: true, shallow: true });
 
 type Row = { id: string; at: number; bud: Bot; p: Profile; item?: Item; thread?: Member; needs: boolean };
 
@@ -68,7 +68,8 @@ function titleOf(r: Row): string {
 function row(r: Row, compact: boolean, selected: boolean): Child {
 	const [kind, icon] = kindOf(r);
 	const unread = r.needs || (r.item && !r.item.read);
-	const sub = r.item?.answer ? "You: " + r.item.answer : r.item?.source ? r.item.source : (r.item?.detail ?? "");
+	const last = r.item?.back?.at(-1);
+	const sub = last ? "You: " + last.text : r.item?.answer ? "You: " + r.item.answer : r.item?.source ? r.item.source : (r.item?.detail ?? "");
 	return (
 		<ui.pressable
 			key={r.id}
@@ -147,6 +148,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 	if (r.thread)
 		return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{waitingCard(r.thread, r.bud, r.p, compact)}</ui.column>;
 	const i = r.item!;
+	const whole = i.kind === "reply" ? wholeOf(i.id) : undefined;
 	if (i.kind === "question" && !i.answer)
 		return (
 			<ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>
@@ -164,10 +166,15 @@ function detail(r: Row | undefined, compact: boolean): Child {
 					</ui.text>
 				</ui.column>
 			</ui.row>
-			<ui.text weight={600} selectable style={{ fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }}>
-				{i.title}
-			</ui.text>
-			{i.detail ? (
+			{whole ? (
+				<ui.markdown text={whole.text} style={{ fontSize: compact ? 16 : undefined }} />
+			) : null}
+			{whole ? null : (
+				<ui.text weight={600} selectable style={{ fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }}>
+					{i.title}
+				</ui.text>
+			)}
+			{i.detail && !whole ? (
 				<ui.text tone="muted" selectable style={{ lineHeight: 1.5 }}>
 					{i.detail}
 				</ui.text>
@@ -178,7 +185,62 @@ function detail(r: Row | undefined, compact: boolean): Child {
 					<ui.text>{i.answer === "Skipped" ? "You skipped it" : `You answered: ${i.answer}`}</ui.text>
 				</ui.row>
 			) : null}
-			<ui.row gap="s2">{accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact)}</ui.row>
+			{whole?.cut ? (
+				<ui.text size="small" tone="muted">
+					It goes on in its thread.
+				</ui.text>
+			) : null}
+			{i.kind === "reply" ? writeBox(i, r.bud, compact) : null}
+			{i.kind === "reply" ? null : (
+				<ui.row gap="s2">{accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact)}</ui.row>
+			)}
+		</ui.column>
+	);
+}
+
+/** What the user wrote back to a reply, and a box to write more: it goes to the Bud as a message of theirs. */
+function writeBox(i: Item, b: Bot, compact: boolean): Child {
+	const text = view.back[i.id] ?? "";
+	const send = () => {
+		// As it is now: what was just typed may not be drawn yet.
+		const now = view.back[i.id] ?? "";
+		if (!now.trim()) return;
+		return run(async () => {
+			await writeBack(i.id, now);
+			const { [i.id]: _sent, ...rest } = view.back;
+			view.back = rest;
+			ui.toast(`Told ${b.name}`);
+		});
+	};
+	return (
+		<ui.column gap="s3" style={{ marginTop: 4 }}>
+			{(i.back ?? []).map((x) => (
+				<ui.column key={String(x.at)} style={{ alignItems: "flex-end" }}>
+					<ui.box style={{ maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }}>
+						<ui.text selectable style={{ lineHeight: 1.5 }}>
+							{x.text}
+						</ui.text>
+					</ui.box>
+				</ui.column>
+			))}
+			<ui.field
+				key={"back-" + i.id}
+				multiline
+				value={text}
+				placeholder={`Reply to ${b.name}`}
+				onChange={(v) => (view.back = { ...view.back, [i.id]: v })}
+				onSubmit={send}
+				style={{ height: compact ? 96 : 76 }}
+			/>
+			<ui.row gap="s2" align="center">
+				<ui.button kind="ghost" icon="message" onClick={() => openBud(b)}>
+					Open thread
+				</ui.button>
+				<ui.spacer />
+				<ui.button kind="primary" disabled={!text.trim()} onClick={send}>
+					Send
+				</ui.button>
+			</ui.row>
 		</ui.column>
 	);
 }
@@ -199,13 +261,25 @@ function filters(all: Row[], compact: boolean): Child {
 	);
 }
 
+/** How many rows it opens with, past a screen's: the rest are asked for, so that opening it lays out what shows (SWARM-519). */
+const ROWS = 14;
+
 export function inboxPage(compact: boolean, sub?: string): Child {
 	const all = rows();
 	if (compact && sub) {
 		const r = all.find((x) => x.id === sub);
 		return page(r ? detail(r, true) : <ui.text tone="muted">That's gone from the inbox.</ui.text>, true);
 	}
-	const list = filtered(all);
+	const every = filtered(all);
+	const list = view.more ? every : every.slice(0, ROWS);
+	const older =
+		every.length > list.length ? (
+			<ui.row key="older" justify="center" style={{ padding: 12 }}>
+				<ui.button kind="ghost" onClick={() => (view.more = true)}>
+					{`Show ${every.length - list.length} older`}
+				</ui.button>
+			</ui.row>
+		) : null;
 	const empty = (
 		<ui.column style={{ alignItems: "center", gap: 8, padding: 40 }}>
 			<ui.icon icon="inbox" tone="muted" />
@@ -221,6 +295,7 @@ export function inboxPage(compact: boolean, sub?: string): Child {
 				{filters(all, true)}
 				<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
 					{list.length ? list.map((r) => row(r, true, false)) : empty}
+					{older}
 				</ui.column>
 			</ui.column>
 		);
@@ -239,6 +314,7 @@ export function inboxPage(compact: boolean, sub?: string): Child {
 				{filters(all, false)}
 				<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
 					{list.length ? list.map((r) => row(r, false, r === selected)) : empty}
+					{older}
 				</ui.column>
 			</ui.column>
 			<ui.column style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>{detail(selected, false)}</ui.column>

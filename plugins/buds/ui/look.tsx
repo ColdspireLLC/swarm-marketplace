@@ -6,7 +6,7 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { inbox, type Item } from "../bot/inbox";
+import { inbox, saidWith, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
 import { questionBody } from "./question";
@@ -66,7 +66,7 @@ export function syncLooks(again: () => void) {
 			after: (c) => withBud(id, (b) => crewChip(b, c.data, c.args.compact === "1")),
 			turn: () => null,
 			report: (c) => withBud(id, (b) => crewNote(b, c.data)),
-			note: (c) => note(c.data),
+			note: (c) => said(id, c.data, c.args.compact === "1") ?? note(c.data),
 			composer: () => withBud(id, (b) => chip(b)),
 		});
 	}
@@ -503,6 +503,26 @@ function crewNote(b: Bot, r: LookReport): Child {
 	);
 }
 
+/** A message Buds sent for the user, as theirs: the question they answered on its card and what they chose; or what they wrote in the Inbox. undefined for Buds' own. */
+function said(id: string, n: LookNote, compact: boolean): Child | undefined {
+	const b = bots.get(id);
+	const item = b && n.plugin === "buds" ? saidWith(b, n.id) : undefined;
+	if (!item) return undefined;
+	if (item.kind === "question") return answeredCard(item, compact);
+	return (
+		<ui.column style={{ alignSelf: "stretch", alignItems: "flex-end", gap: 4 }}>
+			<ui.box style={{ maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }}>
+				<ui.text selectable style={{ lineHeight: 1.5 }}>
+					{n.text}
+				</ui.text>
+			</ui.box>
+			<ui.text size="caption" tone="muted">
+				From the Inbox
+			</ui.text>
+		</ui.column>
+	);
+}
+
 /** A message a plugin sent its thread (its brief, a wake, a word from outside): the plugin's to its own agent, not the user's, so a line saying whose, opened to read it. */
 function note(n: LookNote): Child {
 	const key = "note/" + n.id;
@@ -555,8 +575,9 @@ const asking = new Map<string, { thread: string; close(): void }>();
 /**
  * Each question a Bud asked, in its thread: open, docked over its composer
  * as Swarm's own agents' questions are (ui.ask), where it can't scroll
- * away; answered (there, on the Team page, in the Inbox, or by what the
- * user wrote), a line where it was asked, saying what they chose.
+ * away. Answered on a card, it shows in place of the message that took the
+ * answer (said); by what the user wrote, a line where it was asked, their
+ * own message saying the rest.
  */
 export function syncCards() {
 	const want = new Map<string, { item: Item; b: Bot }>();
@@ -565,7 +586,8 @@ export function syncCards() {
 		const b = item.kind === "question" ? bots.get(item.bud) : undefined;
 		if (!b?.thread) continue;
 		// Answered: placed where it was asked, or at the thread's end.
-		if (item.answer) want.set(item.id, { item, b });
+		if (item.answer && !item.sent) want.set(item.id, { item, b });
+		else if (item.answer) continue;
 		else open.set(item.id, { item, b });
 	}
 	for (const [id, a] of asking) {
@@ -625,6 +647,8 @@ export function syncCards() {
 /** A question answered, in its Bud's thread where it was asked: what it asked, and under it what the user chose, whole. */
 function answeredCard(q: Item, compact: boolean): Child {
 	const size = compact ? "md" : "small";
+	// Answered in the composer, their message says it: here, what they had picked.
+	const chose = q.typed ? q.picked : q.answer;
 	return (
 		<ui.row
 			align="start"
@@ -638,9 +662,11 @@ function answeredCard(q: Item, compact: boolean): Child {
 				<ui.text size={size} tone="muted" style={{ lineHeight: 1.45 }}>
 					{q.title}
 				</ui.text>
-				<ui.text size={size} weight={500} style={{ lineHeight: 1.45 }}>
-					{q.answer}
-				</ui.text>
+				{chose ? (
+					<ui.text size={size} weight={500} selectable style={{ lineHeight: 1.45 }}>
+						{chose}
+					</ui.text>
+				) : null}
 			</ui.column>
 		</ui.row>
 	);
