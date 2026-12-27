@@ -498,6 +498,9 @@ test("a Bud asks in its thread, and the user answers there", async (t) => {
 	await w.see("Tag it as 0.11.1?");
 	await w.see("Or type below: one reply answers both questions");
 	await w.screenshot("buds-thread-two", { delay: 300 });
+	// What's picked on the card goes with what's typed.
+	await w.click("Tag it");
+	await w.see("Add a note");
 	await w.click("Message");
 	await w.type("say Yes, 0.11.1.");
 	await w.key("Enter");
@@ -505,6 +508,7 @@ test("a Bud asks in its thread, and the user answers there", async (t) => {
 	await idle(t, b.thread);
 	const told = (await t.call("ThreadInfo", { thread: b.thread })).lastReply ?? "";
 	expect([told.includes("2 questions of yours open"), ...two.map((q) => told.includes(`"${q.question}" (${q.id})`))]).toEqual([true, true, true]);
+	expect(told).toContain("where they had picked: Tag it");
 	// Its agent says which it didn't answer: that one waits again, to answer on its card.
 	const other2 = await t.runIn(other, "reopen", two[0]!.id);
 	expect([other2.code, other2.stderr.includes("Only a Bud")]).toEqual([1, true]);

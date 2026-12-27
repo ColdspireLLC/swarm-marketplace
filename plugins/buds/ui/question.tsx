@@ -4,7 +4,7 @@
 // one the Bud recommends first and marked; then a note to it, an answer of
 // the user's own, or none (Skip). Nothing goes until Answer.
 import { ui, type Child } from "swarm";
-import { answer, openQuestions, skip, type Item } from "../bot/inbox";
+import { answer, openQuestions, picking, skip, type Item } from "../bot/inbox";
 import { run } from "./parts";
 
 /** What the user has picked and written of a question so far. */
@@ -25,12 +25,16 @@ const pickOf = (q: Item) => picks.by[q.id] ?? NONE;
 function set(q: Item, patch: Partial<Pick>) {
 	const open = new Set(openQuestions().map((x) => x.id));
 	const kept = Object.entries(picks.by).filter(([id]) => open.has(id));
-	picks.by = { ...Object.fromEntries(kept), [q.id]: { ...pickOf(q), ...patch } };
+	const p = { ...pickOf(q), ...patch };
+	picks.by = { ...Object.fromEntries(kept), [q.id]: p };
+	// What's written in its Bud's composer goes with it.
+	picking(q.id, said(q, { ...p, own: "" })?.shown ?? "");
 }
 
 function forget(q: Item) {
 	const { [q.id]: _gone, ...rest } = picks.by;
 	picks.by = rest;
+	picking(q.id, "");
 }
 
 /** What the user answers with p: as the Bud reads it, and on one line; nothing while there's no answer. Their own stands for the one picked, or joins those checked. */
@@ -173,7 +177,9 @@ export function questionBody(q: Item, name: string, compact: boolean, docked = f
 					{waiting > 1
 						? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting === 2 ? "both" : `all ${waiting}`} questions`
 						: opts.length
-							? "Or type your own answer below"
+							? now
+								? "Type below to say more: it goes with your pick"
+								: "Or type your own answer below"
 							: "Type your answer below"}
 				</ui.text>
 			) : (

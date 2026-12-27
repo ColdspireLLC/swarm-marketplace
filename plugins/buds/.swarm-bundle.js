@@ -1240,7 +1240,7 @@ function change(reply4, f) {
   if (inbox.items.some((i) => i.by?.id === reply4)) put(inbox.items.map((i) => i.by?.id === reply4 ? f(i) : i));
 }
 function open(i) {
-  const { answer: _a, by: _b, typed: _t, ...q } = i;
+  const { answer: _a, by: _b, typed: _t, picked: _p, ...q } = i;
   return q;
 }
 function done({ by: _b, ...i }) {
@@ -1282,13 +1282,26 @@ async function reply(id, text2, shown, skipped) {
 }
 var plain = /* @__PURE__ */ new Map();
 var isPlain = (thread, text2) => !!plain.get(thread)?.some((m) => m.text === text2.trim());
+var picks = /* @__PURE__ */ new Map();
+function picking(id, shown) {
+  for (const k of picks.keys()) if (!inbox.items.some((i) => i.id === k)) picks.delete(k);
+  if (shown) picks.set(id, shown);
+  else picks.delete(id);
+}
+var withPick = (picked, said2) => clip(picked ? `${picked}. ${said2}` : said2, ANSWER_MAX);
 function wrote(b, text2) {
   const said2 = text2.trim();
   if (!said2) return;
   const qs = new Set(openQuestions(b.id).map((q) => q.id));
   if (!qs.size) return void plain.set(b.thread, [...plain.get(b.thread) ?? [], { text: said2 }]);
   const by = { id: newId(), text: said2, typed: true, at: Date.now() };
-  put(inbox.items.map((i) => qs.has(i.id) ? { ...i, answer: clip(said2, ANSWER_MAX), read: true, typed: true, by } : i));
+  put(
+    inbox.items.map((i) => {
+      if (!qs.has(i.id)) return i;
+      const picked = picks.get(i.id);
+      return { ...i, answer: withPick(picked, said2), picked, read: true, typed: true, by };
+    })
+  );
 }
 function added(b, item, text2, mine2) {
   const said2 = text2.trim();
@@ -1309,7 +1322,7 @@ function answersOf(b, text2, mine2) {
   if (!got) return "";
   handed.add(got.reply.id);
   const { reply: reply4, items } = got;
-  const names2 = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
+  const names2 = items.map((i) => `"${i.title}" (${i.id})${i.picked ? `, where they had picked: ${i.picked}` : ""}`).join("; ");
   const many = items.length > 1;
   const since = Math.floor((Date.now() - reply4.at) / 6e4);
   const when2 = since > 0 ? `, sent ${since} min ago` : "";
@@ -1336,7 +1349,7 @@ function followReply(thread, type, item, text2) {
       change(r.id, done);
       break;
     case "item.edited":
-      if (text2) change(r.id, (i) => ({ ...i, answer: clip(text2, ANSWER_MAX), by: { ...i.by, text: text2.trim() } }));
+      if (text2) change(r.id, (i) => ({ ...i, answer: withPick(i.picked, text2), by: { ...i.by, text: text2.trim() } }));
       break;
     case "item.unsent":
     case "item.removed":
@@ -8185,16 +8198,19 @@ import { ui as ui12 } from "swarm";
 import { ui as ui11 } from "swarm";
 import { jsx as jsx4, jsxs as jsxs4 } from "swarm/jsx-runtime";
 var NONE = { on: [], own: "", note: "", noting: false };
-var picks = ui11.store({ by: {} }, { window: true, shallow: true });
-var pickOf = (q) => picks.by[q.id] ?? NONE;
+var picks2 = ui11.store({ by: {} }, { window: true, shallow: true });
+var pickOf = (q) => picks2.by[q.id] ?? NONE;
 function set(q, patch) {
   const open2 = new Set(openQuestions().map((x) => x.id));
-  const kept2 = Object.entries(picks.by).filter(([id]) => open2.has(id));
-  picks.by = { ...Object.fromEntries(kept2), [q.id]: { ...pickOf(q), ...patch } };
+  const kept2 = Object.entries(picks2.by).filter(([id]) => open2.has(id));
+  const p = { ...pickOf(q), ...patch };
+  picks2.by = { ...Object.fromEntries(kept2), [q.id]: p };
+  picking(q.id, said(q, { ...p, own: "" })?.shown ?? "");
 }
 function forget2(q) {
-  const { [q.id]: _gone, ...rest } = picks.by;
-  picks.by = rest;
+  const { [q.id]: _gone, ...rest } = picks2.by;
+  picks2.by = rest;
+  picking(q.id, "");
 }
 function said(q, p) {
   const own2 = p.own.trim();
@@ -8300,7 +8316,7 @@ function questionBody(q, name, compact, docked = false) {
       },
       "note"
     ) : null,
-    docked ? /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", children: waiting2 > 1 ? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting2 === 2 ? "both" : `all ${waiting2}`} questions` : opts.length ? "Or type your own answer below" : "Type your answer below" }) : /* @__PURE__ */ jsx4(
+    docked ? /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", children: waiting2 > 1 ? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting2 === 2 ? "both" : `all ${waiting2}`} questions` : opts.length ? now ? "Type below to say more: it goes with your pick" : "Or type your own answer below" : "Type your answer below" }) : /* @__PURE__ */ jsx4(
       ui11.field,
       {
         value: p.own,
