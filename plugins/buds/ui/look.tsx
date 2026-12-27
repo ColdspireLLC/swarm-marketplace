@@ -6,10 +6,10 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { inbox, saidWith, type Item } from "../bot/inbox";
+import { answer, inbox, saidWith, skip, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
-import { questionBody } from "./question";
+import { Face, lookStatus, projectName, TONE_COLOR } from "./parts";
+import { answerOf, labelOf } from "./question";
 import { crew } from "../bot/crew";
 import { STATE, stateOf } from "../bot/doing";
 
@@ -600,19 +600,28 @@ export function syncCards() {
 	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (wrote).
 	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
+		const text = item.detail ? `${item.title}\n\n${item.detail}` : item.title;
+		const labels = new Map((item.options ?? []).map((o) => [labelOf(item, o), o]));
 		const q = ui.ask(b.thread, {
 			id: "q-" + id,
-			title: `${b.name} asks`,
-			icon: "help",
-			// Folded, what it asks.
-			summary: item.title,
-			// Answered, it's closed (above): its answer goes from the card itself.
-			render: ({ args }) => {
-				const now = inbox.items.find((i) => i.id === id);
-				return now && !now.answer ? questionBody(now, b.name, args?.compact === "1", true) : null;
-			},
+			title: b.name,
+			questions: [
+				{ question: text, options: [...labels].map(([label, o]) => ({ label, description: item.about?.[o] })), multiSelect: item.multiple },
+			],
 		});
 		asking.set(id, { thread: b.thread, close: q.close });
+		void q.then((r) => {
+			// Closed: answered elsewhere, or its thread is another now.
+			if (!r || asking.get(id)?.close !== q.close) return;
+			asking.delete(id);
+			const got = r.answers[text];
+			const a = got?.length ? answerOf(got.map((x) => labels.get(x) ?? x), r.notes[text] ?? "") : undefined;
+			// It never went: asked again.
+			(a ? answer(id, a.text, a.shown, r.images) : skip(id)).catch((e: unknown) => {
+				ui.toast(e instanceof Error ? e.message : String(e));
+				syncCards();
+			});
+		});
 	}
 	for (const [id, c] of cards) {
 		const w = want.get(id);
@@ -644,30 +653,28 @@ export function syncCards() {
 	}
 }
 
-/** A question answered, in its Bud's thread where it was asked: what it asked, and under it what the user chose, whole. */
+/** A question answered, in its Bud's thread, as an agent's answered question shows in any thread: what it asked, and what the user chose in a chip, both whole. */
 function answeredCard(q: Item, compact: boolean): Child {
 	const size = compact ? "md" : "small";
-	// Answered in the composer, their message says it: here, what they had picked.
-	const chose = q.typed ? q.picked : q.answer;
+	const skipped = q.answer === "Skipped";
+	// Answered by a message of theirs, that says it.
+	const chose = q.typed ? "" : q.answer;
 	return (
-		<ui.row
-			align="start"
-			gap="s3"
-			style={{ borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 }}
-		>
-			<ui.box style={{ height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }}>
-				<ui.icon icon={q.answer === "Skipped" ? "x" : "check"} size="sm" style={{ color: q.answer === "Skipped" ? "text3" : "green" }} />
-			</ui.box>
-			<ui.column grow={1} style={{ minWidth: 0, flexShrink: 1, gap: 2 }}>
-				<ui.text size={size} tone="muted" style={{ lineHeight: 1.45 }}>
-					{q.title}
+		<ui.row align="center" wrap style={{ minWidth: 0, columnGap: 8, rowGap: 6 }}>
+			<ui.text size={size} tone="muted" selectable style={{ lineHeight: 1.45, minWidth: 0, flexShrink: 1 }}>
+				{q.title}
+			</ui.text>
+			<ui.row
+				align="start"
+				style={{ gap: 5, minWidth: 0, flexShrink: 1, padding: compact ? "4 9" : "3 7", borderRadius: 7, border: "1px solid border" }}
+			>
+				<ui.box style={{ height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }}>
+					<ui.icon icon={skipped ? "x" : "check"} style={{ width: 12, height: 12, color: "text2" }} />
+				</ui.box>
+				<ui.text size={size} weight={skipped ? 400 : 500} selectable style={{ lineHeight: 1.45, minWidth: 0, flexShrink: 1, color: skipped ? "text2" : "text" }}>
+					{chose || "Answered below"}
 				</ui.text>
-				{chose ? (
-					<ui.text size={size} weight={500} selectable style={{ lineHeight: 1.45 }}>
-						{chose}
-					</ui.text>
-				) : null}
-			</ui.column>
+			</ui.row>
 		</ui.row>
 	);
 }

@@ -408,8 +408,7 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.screenshot("buds-team-dark", { delay: 300 });
 	await w.dark(false);
 	// Picked, not yet told: Answer sends it, with a note.
-	await w.see("Recommended");
-	await w.click("Merge");
+	await w.click("Merge (Recommended)");
 	await w.click("Add a note");
 	await w.see("Add a note for Pip");
 	await w.type("Squash it.");
@@ -502,39 +501,32 @@ test("a Bud asks in its thread, and the user answers there", async (t) => {
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
 	// What the user writes to it while it asks answers all it asks, in one reply; what another thread tells it doesn't.
 	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it (Recommended)", "--option", "Not yet");
-	await w.see("Or type your own answer below");
+	await w.see("Tag it (Recommended)");
 	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Leave them", "--recommend", "Write them");
+	await w.see("1 of 2");
 	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
 	await idle(t, b.thread);
 	const two = (await bud(t, "Pip")).questions;
 	expect(two.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
-	await w.see("Tag it as 0.11.1?");
-	await w.see("Or type below: one reply answers both questions");
 	await w.screenshot("buds-thread-two", { delay: 300 });
-	// What's picked on the card goes with what's typed.
-	await w.click("Tag it");
-	await w.see("Add a note");
+	// The composer answers the one shown, in the user's words; the next is asked then.
 	await w.click("Message");
 	await w.type("say Yes, 0.11.1.");
 	await w.key("Enter");
-	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the typed reply answered both" });
-	await idle(t, b.thread);
-	const told = (await t.call("ThreadInfo", { thread: b.thread })).lastReply ?? "";
-	expect([told.includes("2 questions of yours open"), ...two.map((q) => told.includes(`"${q.question}" (${q.id})`))]).toEqual([true, true, true]);
-	expect(told).toContain("where they had picked: Tag it");
-	// Its agent says which it didn't answer: that one waits again, to answer on its card.
-	const other2 = await t.runIn(other, "reopen", two[0]!.id);
-	expect([other2.code, other2.stderr.includes("Only a Bud")]).toEqual([1, true]);
-	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stdout).toBe("Open again: Write its notes?\n");
 	await w.see("Write its notes?");
-	await w.click("Write them");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "the typed answer answered the one shown" });
+	const told = `the user's answer to your question "Tag it as 0.11.1?" (${two[1]!.id})`;
+	await t.until(async () => ((await textOf(t, b.thread)).includes(told) ? true : null), { what: "it's told what that answers" });
+	await w.click("Write them (Recommended)");
 	await w.click("Answer");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the other answered" });
+	await idle(t, b.thread);
 	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stderr).toContain("The user answered that one itself");
+	expect((await t.runIn(other, "reopen", two[0]!.id)).stderr).toContain("Only a Bud");
 	// Several at once, as a list.
 	await t.runIn(b.thread, "ask", "--question", "Which platforms first?", "--option", "Linux", "--option", "macOS", "--option", "Windows", "--recommend", "Linux", "--recommend", "macOS", "--multiple");
 	await w.see("Which platforms first?");
-	await w.click("Linux");
+	await w.click("Linux (Recommended)");
 	await w.click("Windows");
 	await w.screenshot("buds-thread-several", { delay: 300 });
 	await w.click("Answer");

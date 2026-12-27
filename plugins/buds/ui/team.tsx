@@ -56,7 +56,7 @@ function summaryLine(list: ReturnType<typeof roster>): string {
 /** A question a Bud asked, answered here (question.tsx), under whose it is. */
 export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number): Child {
 	return (
-		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
+		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg", overflow: "hidden" }}>
 			<ui.row align="center" gap="s3">
 				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
@@ -66,7 +66,7 @@ export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, widt
 				<ui.spacer />
 				<ui.iconButton icon="message" label={`Open ${b.name}'s thread`} onClick={() => openBud(b)} />
 			</ui.row>
-			{questionBody(q, b.name, compact)}
+			{questionBody(q, b.name, compact, 16)}
 		</ui.column>
 	);
 }

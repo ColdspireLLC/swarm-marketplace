@@ -5,7 +5,7 @@
 // What needs the user live (a thread waiting on a permission, a crew
 // thread that failed) isn't kept here: it's read from their threads
 // (crew.ts), and the Team page and the Inbox show both.
-import { call, storage, ui } from "swarm";
+import { call, storage, ui, type Image } from "swarm";
 import { bots, type Bot } from "./store";
 import { BotError } from "./bots";
 import { clip, summary } from "./text";
@@ -34,8 +34,6 @@ export interface Item {
 	answer?: string;
 	/** Whether the answer is what they wrote in the composer with it open, which its agent may say didn't answer it. */
 	typed?: boolean;
-	/** What they had picked on its card as they wrote it (typed): it goes with what they wrote. */
-	picked?: string;
 	/** The message that takes the answer to its Bud's agent, until the agent has it. */
 	by?: Reply;
 	/** A question's place in its Bud's thread: the item it came after, once read (0 before). */
@@ -265,7 +263,7 @@ function change(reply: string, f: (i: Item) => Item) {
 
 /** A question open again: what was to answer it never reached its Bud, or didn't answer it. */
 function open(i: Item): Item {
-	const { answer: _a, by: _b, typed: _t, picked: _p, sent: _s, ...q } = i;
+	const { answer: _a, by: _b, typed: _t, sent: _s, ...q } = i;
 	return q;
 }
 
@@ -290,16 +288,16 @@ function onTheirWay(thread: string): { reply: Reply; items: Item[] }[] {
 const handed = new Set<string>();
 
 /** The user answers a question: its Bud is told, in their words, and the question is done. shown is the answer on one line, where the message has more. */
-export async function answer(id: string, text: string, shown = text) {
-	await reply(id, text, shown);
+export async function answer(id: string, text: string, shown = text, images?: Image[]) {
+	await reply(id, text, shown, { images });
 }
 
 /** The user gives a question no answer: its Bud is told so, to go on without one. */
 export async function skip(id: string) {
-	await reply(id, "I'm skipping this question.", "Skipped", true);
+	await reply(id, "I'm skipping this question.", "Skipped", { skipped: true });
 }
 
-async function reply(id: string, text: string, shown: string, skipped?: boolean) {
+async function reply(id: string, text: string, shown: string, { skipped, images }: { skipped?: boolean; images?: Image[] }) {
 	const item = inbox.items.find((i) => i.id === id);
 	const b = item ? bots.get(item.bud) : undefined;
 	if (!item || !b) throw new BotError("That question is gone.", "not_found");
@@ -311,7 +309,9 @@ async function reply(id: string, text: string, shown: string, skipped?: boolean)
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i)));
 	heardUser(b.thread);
 	try {
-		await call("Tell", { thread: b.thread, text: said });
+		// Pictures in their own answer go with it.
+		if (images?.length) await call("SendImages", { thread: b.thread, text: said, images });
+		else await call("Tell", { thread: b.thread, text: said });
 	} catch (e) {
 		change(by.id, open);
 		throw e;
@@ -355,19 +355,6 @@ const plain = new Map<string, { text: string; item?: number }[]>();
 /** Whether what the user wrote to thread, on its way to its agent, was sent with no question open. */
 export const isPlain = (thread: string, text: string) => !!plain.get(thread)?.some((m) => m.text === text.trim());
 
-/** What's picked on each open question's card and not sent, on one line: what the user writes in the composer goes with it. */
-const picks = new Map<string, string>();
-
-/** The user picked shown on the card of question id; nothing, "". */
-export function picking(id: string, shown: string) {
-	for (const k of picks.keys()) if (!inbox.items.some((i) => i.id === k)) picks.delete(k);
-	if (shown) picks.set(id, shown);
-	else picks.delete(id);
-}
-
-/** An answer written in the composer as the question shows it, after what was picked on its card. */
-const withPick = (picked: string | undefined, said: string) => clip(picked ? `${picked}. ${said}` : said, ANSWER_MAX);
-
 /**
  * The user wrote to b's thread: their message answers the questions open as
  * they sent it, all of them, so one reply is all they write. Which of them
@@ -382,8 +369,7 @@ export function wrote(b: Bot, text: string) {
 	put(
 		inbox.items.map((i) => {
 			if (!qs.has(i.id)) return i;
-			const picked = picks.get(i.id);
-			return { ...i, answer: withPick(picked, said), picked, read: true, typed: true, by };
+			return { ...i, answer: clip(said, ANSWER_MAX), read: true, typed: true, by };
 		}),
 	);
 }
@@ -424,7 +410,7 @@ export function answersOf(b: Bot, text: string, mine: boolean): string {
 	if (!got) return "";
 	handed.add(got.reply.id);
 	const { reply, items } = got;
-	const names = items.map((i) => `"${i.title}" (${i.id})${i.picked ? `, where they had picked: ${i.picked}` : ""}`).join("; ");
+	const names = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
 	const many = items.length > 1;
 	const since = Math.floor((Date.now() - reply.at) / 60_000);
 	const when = since > 0 ? `, sent ${since} min ago` : "";
@@ -455,7 +441,7 @@ export function followReply(thread: string, type: string, item: number, text?: s
 			change(r.id, done);
 			break;
 		case "item.edited":
-			if (text) change(r.id, (i) => ({ ...i, answer: withPick(i.picked, text), by: { ...i.by!, text: text.trim() } }));
+			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, ANSWER_MAX), by: { ...i.by!, text: text.trim() } }));
 			break;
 		case "item.unsent":
 		case "item.removed":

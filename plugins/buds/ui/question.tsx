@@ -1,10 +1,10 @@
-// What a Bud asks, to answer: the same card in its thread's dock, on the
-// Team page and in the Inbox, and answered as an agent's own question is.
-// Its answers are rows to pick from, each whole with what it means, the
-// one the Bud recommends first and marked; then a note to it, an answer of
-// the user's own, or none (Skip). Nothing goes until Answer.
+// What a Bud asks, to answer on the Team page and in the Inbox: drawn as
+// Swarm's own question card, which asks it in the Bud's thread (ui.ask's
+// questions, look.tsx). Its answers are rows to pick from, the one the Bud
+// recommends first; then a note, an answer of the user's own, or none
+// (Skip). Nothing goes until Answer.
 import { ui, type Child } from "swarm";
-import { answer, openQuestions, picking, skip, type Item } from "../bot/inbox";
+import { answer, openQuestions, skip, type Item } from "../bot/inbox";
 import { run } from "./parts";
 
 /** What the user has picked and written of a question so far. */
@@ -27,14 +27,11 @@ function set(q: Item, patch: Partial<Pick>) {
 	const kept = Object.entries(picks.by).filter(([id]) => open.has(id));
 	const p = { ...pickOf(q), ...patch };
 	picks.by = { ...Object.fromEntries(kept), [q.id]: p };
-	// What's written in its Bud's composer goes with it.
-	picking(q.id, said(q, { ...p, own: "" })?.shown ?? "");
 }
 
 function forget(q: Item) {
 	const { [q.id]: _gone, ...rest } = picks.by;
 	picks.by = rest;
-	picking(q.id, "");
 }
 
 /** What the user answers with p: as the Bud reads it, and on one line; nothing while there's no answer. Their own stands for the one picked, or joins those checked. */
@@ -42,7 +39,14 @@ function said(q: Item, p: Pick): { text: string; shown: string } | undefined {
 	const own = p.own.trim();
 	const got = own && !q.multiple ? [own] : [...(q.options ?? []).filter((o) => p.on.includes(o)), ...(own ? [own] : [])];
 	if (!got.length) return undefined;
-	const note = notable(q, p) ? p.note.trim() : "";
+	return answerOf(got, notable(q, p) ? p.note.trim() : "");
+}
+
+/** An answer's label as the user reads it: the one its Bud recommends says so, as agents write their own questions'. */
+export const labelOf = (q: Item, o: string) => (q.recommended?.includes(o) ? `${o} (Recommended)` : o);
+
+/** What the user answers, picked or written (got) with their note: as the Bud reads it, and on one line. */
+export function answerOf(got: string[], note: string): { text: string; shown: string } {
 	const text = got.length > 1 ? got.map((o) => "- " + o).join("\n") : got[0]!;
 	return { text: note ? `${text}\n\n${note}` : text, shown: got.join(", ") + (note ? `. ${note}` : "") };
 }
@@ -54,14 +58,13 @@ const notable = (q: Item, p: Pick) => p.on.length > 0 && (!!q.multiple || !p.own
 function option(q: Item, o: string, p: Pick, compact: boolean): Child {
 	const on = p.on.includes(o) && (!!q.multiple || !p.own.trim());
 	const about = q.about?.[o];
-	const best = !!q.recommended?.includes(o);
 	const size = compact ? 18 : 15;
 	const lead = compact ? 22 : 20;
 	return (
 		<ui.pressable
 			key={o}
 			role={q.multiple ? "checkbox" : "radio"}
-			label={[best ? `${o} (recommended)` : o, about].filter(Boolean).join(": ")}
+			label={[labelOf(q, o), about].filter(Boolean).join(": ")}
 			checked={on}
 			onClick={() => {
 				// As it is now: another may have been picked since this was drawn.
@@ -106,16 +109,9 @@ function option(q: Item, o: string, p: Pick, compact: boolean): Child {
 				</ui.box>
 			</ui.box>
 			<ui.column grow={1} style={{ minWidth: 0, flexShrink: 1, gap: 2 }}>
-				<ui.row align="start" gap="s3" wrap style={{ minWidth: 0, rowGap: 2 }}>
-					<ui.text weight={500} style={{ fontSize: compact ? 16 : 14, lineHeight: `${lead}px`, minWidth: 0, flexShrink: 1 }}>
-						{o}
-					</ui.text>
-					{best ? (
-						<ui.text size="small" weight={500} style={{ color: "accent", lineHeight: `${lead}px`, flexShrink: 0 }}>
-							Recommended
-						</ui.text>
-					) : null}
-				</ui.row>
+				<ui.text weight={500} style={{ fontSize: compact ? 16 : 14, lineHeight: `${lead}px`, color: on ? "text" : "text2" }}>
+					{labelOf(q, o)}
+				</ui.text>
 				{about ? (
 					<ui.text size={compact ? "md" : "small"} tone="muted" style={{ lineHeight: 1.45 }}>
 						{about}
@@ -126,12 +122,8 @@ function option(q: Item, o: string, p: Pick, compact: boolean): Child {
 	);
 }
 
-/**
- * A question open, whole: what it asks, why, its answers, and Skip and
- * Answer. docked is over its Bud's composer, where the user's own answer
- * is typed; elsewhere it has a field for one.
- */
-export function questionBody(q: Item, name: string, compact: boolean, docked = false): Child {
+/** A question open, whole: what it asks, why, its answers, a field for the user's own, and Skip and Answer in a foot across its card (of padding pad). */
+export function questionBody(q: Item, name: string, compact: boolean, pad: number): Child {
 	const p = pickOf(q);
 	const opts = q.options ?? [];
 	const now = said(q, p);
@@ -142,18 +134,17 @@ export function questionBody(q: Item, name: string, compact: boolean, docked = f
 		return run(async () => {
 			await answer(q.id, a.text, a.shown);
 			forget(q);
-			if (!docked) ui.toast(`Told ${name}`);
+			ui.toast(`Told ${name}`);
 		});
 	};
-	const waiting = docked ? openQuestions(q.bud).length : 1;
 	const field = { flexGrow: 1, width: "100%", height: compact ? 44 : 34 };
 	return (
 		<ui.column style={{ gap: compact ? 8 : 6, minWidth: 0 }}>
-			<ui.text weight={600} selectable style={{ fontSize: compact ? 17 : docked ? 14 : 15, lineHeight: 1.4 }}>
+			<ui.text selectable style={{ fontSize: compact ? 16 : 14, lineHeight: 1.45 }}>
 				{q.title}
 			</ui.text>
 			{q.detail ? (
-				<ui.text size={compact || !docked ? "md" : "small"} tone="muted" selectable style={{ lineHeight: 1.5 }}>
+				<ui.text selectable style={{ fontSize: compact ? 16 : 14, lineHeight: 1.45 }}>
 					{q.detail}
 				</ui.text>
 			) : null}
@@ -172,29 +163,27 @@ export function questionBody(q: Item, name: string, compact: boolean, docked = f
 					style={field}
 				/>
 			) : null}
-			{docked ? (
-				<ui.text size="small" tone="muted">
-					{waiting > 1
-						? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting === 2 ? "both" : `all ${waiting}`} questions`
-						: opts.length
-							? now
-								? "Type below to say more: it goes with your pick"
-								: "Or type your own answer below"
-							: "Type your answer below"}
-				</ui.text>
-			) : (
-				<ui.field
-					key="own"
-					value={p.own}
-					placeholder={opts.length ? "Or type your own answer" : `Answer ${name}`}
-					onChange={(own) => set(q, { own })}
-					onSubmit={send}
-					style={field}
-				/>
-			)}
-			<ui.row align="center" gap="s2" style={{ marginTop: 4 }}>
+			<ui.field
+				key="own"
+				value={p.own}
+				placeholder={opts.length ? "Or type your own answer" : `Answer ${name}`}
+				onChange={(own) => set(q, { own })}
+				onSubmit={send}
+				style={field}
+			/>
+			<ui.row
+				align="center"
+				gap="s2"
+				style={{
+					margin: `6 -${pad} -${pad}`,
+					padding: compact ? "12 14" : "9 11",
+					borderTop: "1px solid divider",
+					borderRadius: "0 0 card card",
+					backgroundColor: "color-mix(in srgb, text 2.5%, transparent)",
+				}}
+			>
 				{notable(q, p) && !p.noting ? (
-					<ui.button key="noting" kind="ghost" icon="plus" onClick={() => set(q, { noting: true })} style={{ marginLeft: compact ? -8 : -6 }}>
+					<ui.button key="noting" kind="ghost" icon="plus" onClick={() => set(q, { noting: true })}>
 						Add a note
 					</ui.button>
 				) : null}
@@ -212,12 +201,9 @@ export function questionBody(q: Item, name: string, compact: boolean, docked = f
 				>
 					Skip
 				</ui.button>
-				{/* Docked with nothing to pick, the composer's Send answers it. */}
-				{docked && !opts.length ? null : (
-					<ui.button key="answer" kind="primary" disabled={!now} onClick={send}>
-						Answer
-					</ui.button>
-				)}
+				<ui.button key="answer" kind="primary" disabled={!now} onClick={send}>
+					Answer
+				</ui.button>
 			</ui.row>
 		</ui.column>
 	);

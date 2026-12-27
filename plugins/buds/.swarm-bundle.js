@@ -486,7 +486,7 @@ ${me}` : ""}
 - Start a crew thread for each piece of work: \`${spawn} --title "…" --prompt-file brief.md\` (a worktree each, from the branch it builds on with --base). A brief stands alone: the crew thread reads only it and your crew rules.
 - You hear from each as it finishes or needs the user, by yourself: after starting crew, end your turn rather than wait or poll. At most 8 at work at once: archive the ones that are done (\`swarm thread archive ID\`).
 - Review what a crew thread did (\`swarm thread show ID\`, \`swarm thread log ID\`, its diff in its folder) before you tell the user it's ready; send it back with \`swarm thread tell ID "…"\`.
-- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "LABEL | what it means" --option "…" --recommend "LABEL"\` (two to four options, each what you would do then; recommend the one you would pick and say why; \`--multiple\` where several may go together), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message, which says what it answers. What they write in your thread instead answers every question you have open: open again any it doesn't speak to (\`swarm buds reopen ID\`).
+- When you need the user to decide, ask with \`swarm buds ask --question "…" --context "…" --option "LABEL | what it means" --option "…" --recommend "LABEL"\` (two to four options, each what you would do then; recommend the one you would pick and say why; \`--multiple\` where several may go together), then end your turn: the question shows in your thread and on Buds' Team page and Inbox, and the user's answer comes to you as a message, which says what it answers. Another message of theirs while you have questions open is told as answering them all: open again any it doesn't speak to (\`swarm buds reopen ID\`).
 - Keep what you must remember in your drive, not the chat or your agent's own memory (which other Buds in this project share), short and current: \`swarm buds rules\` (how you work), \`swarm buds crew-rules\` (what every crew thread is told), \`swarm buds notes\` (your plan, what's open, what's done). Change one with \`--set "…"\` or \`--append "…"\` as soon as the user tells you how to work or the plan moves. You're given them again as they change.
 - To be woken on a schedule: \`swarm buds schedule --days Weekdays --at 09:00 --task "…"\`.
 - Never merge a pull request unless the user asked for that merge in this thread. Ask before anything that can't be undone or that publishes.
@@ -1254,7 +1254,7 @@ function change(reply4, f) {
   if (inbox.items.some((i) => i.by?.id === reply4)) put(inbox.items.map((i) => i.by?.id === reply4 ? f(i) : i));
 }
 function open(i) {
-  const { answer: _a, by: _b, typed: _t, picked: _p, sent: _s, ...q } = i;
+  const { answer: _a, by: _b, typed: _t, sent: _s, ...q } = i;
   return q;
 }
 function done({ by: _b, ...i }) {
@@ -1271,13 +1271,13 @@ function onTheirWay(thread) {
   return [...out.values()].sort((a, b) => a.reply.at - b.reply.at || (a.reply.item ?? 0) - (b.reply.item ?? 0));
 }
 var handed = /* @__PURE__ */ new Set();
-async function answer(id, text2, shown = text2) {
-  await reply(id, text2, shown);
+async function answer(id, text2, shown = text2, images2) {
+  await reply(id, text2, shown, { images: images2 });
 }
 async function skip(id) {
-  await reply(id, "I'm skipping this question.", "Skipped", true);
+  await reply(id, "I'm skipping this question.", "Skipped", { skipped: true });
 }
-async function reply(id, text2, shown, skipped) {
+async function reply(id, text2, shown, { skipped, images: images2 }) {
   const item = inbox.items.find((i) => i.id === id);
   const b = item ? bots.get(item.bud) : void 0;
   if (!item || !b) throw new BotError("That question is gone.", "not_found");
@@ -1288,7 +1288,8 @@ async function reply(id, text2, shown, skipped) {
   put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i));
   heardUser(b.thread);
   try {
-    await call6("Tell", { thread: b.thread, text: said3 });
+    if (images2?.length) await call6("SendImages", { thread: b.thread, text: said3, images: images2 });
+    else await call6("Tell", { thread: b.thread, text: said3 });
   } catch (e) {
     change(by.id, open);
     throw e;
@@ -1319,13 +1320,6 @@ function backOf(b, text2) {
 var saidWith = (b, item) => inbox.items.find((i) => i.bud === b.id && (i.sent === item || i.back?.some((r) => r.item === item)));
 var plain = /* @__PURE__ */ new Map();
 var isPlain = (thread, text2) => !!plain.get(thread)?.some((m) => m.text === text2.trim());
-var picks = /* @__PURE__ */ new Map();
-function picking(id, shown) {
-  for (const k of picks.keys()) if (!inbox.items.some((i) => i.id === k)) picks.delete(k);
-  if (shown) picks.set(id, shown);
-  else picks.delete(id);
-}
-var withPick = (picked, said3) => clip(picked ? `${picked}. ${said3}` : said3, ANSWER_MAX);
 function wrote(b, text2) {
   const said3 = text2.trim();
   if (!said3) return;
@@ -1335,8 +1329,7 @@ function wrote(b, text2) {
   put(
     inbox.items.map((i) => {
       if (!qs.has(i.id)) return i;
-      const picked = picks.get(i.id);
-      return { ...i, answer: withPick(picked, said3), picked, read: true, typed: true, by };
+      return { ...i, answer: clip(said3, ANSWER_MAX), read: true, typed: true, by };
     })
   );
 }
@@ -1364,7 +1357,7 @@ function answersOf(b, text2, mine2) {
   if (!got) return "";
   handed.add(got.reply.id);
   const { reply: reply4, items } = got;
-  const names2 = items.map((i) => `"${i.title}" (${i.id})${i.picked ? `, where they had picked: ${i.picked}` : ""}`).join("; ");
+  const names2 = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
   const many = items.length > 1;
   const since = Math.floor((Date.now() - reply4.at) / 6e4);
   const when2 = since > 0 ? `, sent ${since} min ago` : "";
@@ -1391,7 +1384,7 @@ function followReply(thread, type, item, text2) {
       change(r.id, done);
       break;
     case "item.edited":
-      if (text2) change(r.id, (i) => ({ ...i, answer: withPick(i.picked, text2), by: { ...i.by, text: text2.trim() } }));
+      if (text2) change(r.id, (i) => ({ ...i, answer: clip(text2, ANSWER_MAX), by: { ...i.by, text: text2.trim() } }));
       break;
     case "item.unsent":
     case "item.removed":
@@ -8240,25 +8233,26 @@ import { ui as ui12 } from "swarm";
 import { ui as ui11 } from "swarm";
 import { jsx as jsx4, jsxs as jsxs4 } from "swarm/jsx-runtime";
 var NONE = { on: [], own: "", note: "", noting: false };
-var picks2 = ui11.store({ by: {} }, { window: true, shallow: true });
-var pickOf = (q) => picks2.by[q.id] ?? NONE;
+var picks = ui11.store({ by: {} }, { window: true, shallow: true });
+var pickOf = (q) => picks.by[q.id] ?? NONE;
 function set(q, patch) {
   const open2 = new Set(openQuestions().map((x) => x.id));
-  const kept2 = Object.entries(picks2.by).filter(([id]) => open2.has(id));
+  const kept2 = Object.entries(picks.by).filter(([id]) => open2.has(id));
   const p = { ...pickOf(q), ...patch };
-  picks2.by = { ...Object.fromEntries(kept2), [q.id]: p };
-  picking(q.id, said(q, { ...p, own: "" })?.shown ?? "");
+  picks.by = { ...Object.fromEntries(kept2), [q.id]: p };
 }
 function forget2(q) {
-  const { [q.id]: _gone, ...rest } = picks2.by;
-  picks2.by = rest;
-  picking(q.id, "");
+  const { [q.id]: _gone, ...rest } = picks.by;
+  picks.by = rest;
 }
 function said(q, p) {
   const own2 = p.own.trim();
   const got = own2 && !q.multiple ? [own2] : [...(q.options ?? []).filter((o) => p.on.includes(o)), ...own2 ? [own2] : []];
   if (!got.length) return void 0;
-  const note3 = notable(q, p) ? p.note.trim() : "";
+  return answerOf(got, notable(q, p) ? p.note.trim() : "");
+}
+var labelOf = (q, o) => q.recommended?.includes(o) ? `${o} (Recommended)` : o;
+function answerOf(got, note3) {
   const text2 = got.length > 1 ? got.map((o) => "- " + o).join("\n") : got[0];
   return { text: note3 ? `${text2}
 
@@ -8268,14 +8262,13 @@ var notable = (q, p) => p.on.length > 0 && (!!q.multiple || !p.own.trim());
 function option(q, o, p, compact) {
   const on4 = p.on.includes(o) && (!!q.multiple || !p.own.trim());
   const about = q.about?.[o];
-  const best = !!q.recommended?.includes(o);
   const size = compact ? 18 : 15;
   const lead = compact ? 22 : 20;
   return /* @__PURE__ */ jsxs4(
     ui11.pressable,
     {
       role: q.multiple ? "checkbox" : "radio",
-      label: [best ? `${o} (recommended)` : o, about].filter(Boolean).join(": "),
+      label: [labelOf(q, o), about].filter(Boolean).join(": "),
       checked: on4,
       onClick: () => {
         const had = pickOf(q).on;
@@ -8313,10 +8306,7 @@ function option(q, o, p, compact) {
           }
         ) }),
         /* @__PURE__ */ jsxs4(ui11.column, { grow: 1, style: { minWidth: 0, flexShrink: 1, gap: 2 }, children: [
-          /* @__PURE__ */ jsxs4(ui11.row, { align: "start", gap: "s3", wrap: true, style: { minWidth: 0, rowGap: 2 }, children: [
-            /* @__PURE__ */ jsx4(ui11.text, { weight: 500, style: { fontSize: compact ? 16 : 14, lineHeight: `${lead}px`, minWidth: 0, flexShrink: 1 }, children: o }),
-            best ? /* @__PURE__ */ jsx4(ui11.text, { size: "small", weight: 500, style: { color: "accent", lineHeight: `${lead}px`, flexShrink: 0 }, children: "Recommended" }) : null
-          ] }),
+          /* @__PURE__ */ jsx4(ui11.text, { weight: 500, style: { fontSize: compact ? 16 : 14, lineHeight: `${lead}px`, color: on4 ? "text" : "text2" }, children: labelOf(q, o) }),
           about ? /* @__PURE__ */ jsx4(ui11.text, { size: compact ? "md" : "small", tone: "muted", style: { lineHeight: 1.45 }, children: about }) : null
         ] })
       ]
@@ -8324,7 +8314,7 @@ function option(q, o, p, compact) {
     o
   );
 }
-function questionBody(q, name, compact, docked = false) {
+function questionBody(q, name, compact, pad) {
   const p = pickOf(q);
   const opts = q.options ?? [];
   const now = said(q, p);
@@ -8334,14 +8324,13 @@ function questionBody(q, name, compact, docked = false) {
     return run(async () => {
       await answer(q.id, a.text, a.shown);
       forget2(q);
-      if (!docked) ui11.toast(`Told ${name}`);
+      ui11.toast(`Told ${name}`);
     });
   };
-  const waiting2 = docked ? openQuestions(q.bud).length : 1;
   const field = { flexGrow: 1, width: "100%", height: compact ? 44 : 34 };
   return /* @__PURE__ */ jsxs4(ui11.column, { style: { gap: compact ? 8 : 6, minWidth: 0 }, children: [
-    /* @__PURE__ */ jsx4(ui11.text, { weight: 600, selectable: true, style: { fontSize: compact ? 17 : docked ? 14 : 15, lineHeight: 1.4 }, children: q.title }),
-    q.detail ? /* @__PURE__ */ jsx4(ui11.text, { size: compact || !docked ? "md" : "small", tone: "muted", selectable: true, style: { lineHeight: 1.5 }, children: q.detail }) : null,
+    /* @__PURE__ */ jsx4(ui11.text, { selectable: true, style: { fontSize: compact ? 16 : 14, lineHeight: 1.45 }, children: q.title }),
+    q.detail ? /* @__PURE__ */ jsx4(ui11.text, { selectable: true, style: { fontSize: compact ? 16 : 14, lineHeight: 1.45 }, children: q.detail }) : null,
     opts.length ? (
       // Its rows' marks stand under the question's first letter.
       /* @__PURE__ */ jsx4(ui11.column, { style: { gap: 2, margin: compact ? "4 -8 0" : "2 -8 0" }, children: opts.map((o) => option(q, o, p, compact)) })
@@ -8358,7 +8347,7 @@ function questionBody(q, name, compact, docked = false) {
       },
       "note"
     ) : null,
-    docked ? /* @__PURE__ */ jsx4(ui11.text, { size: "small", tone: "muted", children: waiting2 > 1 ? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting2 === 2 ? "both" : `all ${waiting2}`} questions` : opts.length ? now ? "Type below to say more: it goes with your pick" : "Or type your own answer below" : "Type your answer below" }) : /* @__PURE__ */ jsx4(
+    /* @__PURE__ */ jsx4(
       ui11.field,
       {
         value: p.own,
@@ -8369,24 +8358,38 @@ function questionBody(q, name, compact, docked = false) {
       },
       "own"
     ),
-    /* @__PURE__ */ jsxs4(ui11.row, { align: "center", gap: "s2", style: { marginTop: 4 }, children: [
-      notable(q, p) && !p.noting ? /* @__PURE__ */ jsx4(ui11.button, { kind: "ghost", icon: "plus", onClick: () => set(q, { noting: true }), style: { marginLeft: compact ? -8 : -6 }, children: "Add a note" }, "noting") : null,
-      /* @__PURE__ */ jsx4(ui11.spacer, {}),
-      /* @__PURE__ */ jsx4(
-        ui11.button,
-        {
-          kind: "ghost",
-          tooltip: `Give no answer: ${name} goes on without one`,
-          onClick: () => run(async () => {
-            await skip(q.id);
-            forget2(q);
-          }),
-          children: "Skip"
+    /* @__PURE__ */ jsxs4(
+      ui11.row,
+      {
+        align: "center",
+        gap: "s2",
+        style: {
+          margin: `6 -${pad} -${pad}`,
+          padding: compact ? "12 14" : "9 11",
+          borderTop: "1px solid divider",
+          borderRadius: "0 0 card card",
+          backgroundColor: "color-mix(in srgb, text 2.5%, transparent)"
         },
-        "skip"
-      ),
-      docked && !opts.length ? null : /* @__PURE__ */ jsx4(ui11.button, { kind: "primary", disabled: !now, onClick: send, children: "Answer" }, "answer")
-    ] })
+        children: [
+          notable(q, p) && !p.noting ? /* @__PURE__ */ jsx4(ui11.button, { kind: "ghost", icon: "plus", onClick: () => set(q, { noting: true }), children: "Add a note" }, "noting") : null,
+          /* @__PURE__ */ jsx4(ui11.spacer, {}),
+          /* @__PURE__ */ jsx4(
+            ui11.button,
+            {
+              kind: "ghost",
+              tooltip: `Give no answer: ${name} goes on without one`,
+              onClick: () => run(async () => {
+                await skip(q.id);
+                forget2(q);
+              }),
+              children: "Skip"
+            },
+            "skip"
+          ),
+          /* @__PURE__ */ jsx4(ui11.button, { kind: "primary", disabled: !now, onClick: send, children: "Answer" }, "answer")
+        ]
+      }
+    )
   ] });
 }
 
@@ -8409,7 +8412,7 @@ function summaryLine(list2) {
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 function questionCard(q, b, p, compact, width) {
-  return /* @__PURE__ */ jsxs5(ui12.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }, children: [
+  return /* @__PURE__ */ jsxs5(ui12.column, { style: { ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg", overflow: "hidden" }, children: [
     /* @__PURE__ */ jsxs5(ui12.row, { align: "center", gap: "s3", children: [
       /* @__PURE__ */ jsx5(Face, { p, b, size: compact ? 36 : 40, still: true }),
       /* @__PURE__ */ jsx5(ui12.text, { weight: 600, children: b.name }),
@@ -8417,7 +8420,7 @@ function questionCard(q, b, p, compact, width) {
       /* @__PURE__ */ jsx5(ui12.spacer, {}),
       /* @__PURE__ */ jsx5(ui12.iconButton, { icon: "message", label: `Open ${b.name}'s thread`, onClick: () => openBud(b) })
     ] }),
-    questionBody(q, b.name, compact)
+    questionBody(q, b.name, compact, 16)
   ] }, q.id);
 }
 function waitingCard(m, b, p, compact, width) {
@@ -10493,19 +10496,28 @@ function syncCards() {
   }
   for (const [id, { item, b }] of [...open2].reverse()) {
     if (asking.has(id)) continue;
+    const text2 = item.detail ? `${item.title}
+
+${item.detail}` : item.title;
+    const labels2 = new Map((item.options ?? []).map((o) => [labelOf(item, o), o]));
     const q = ui17.ask(b.thread, {
       id: "q-" + id,
-      title: `${b.name} asks`,
-      icon: "help",
-      // Folded, what it asks.
-      summary: item.title,
-      // Answered, it's closed (above): its answer goes from the card itself.
-      render: ({ args }) => {
-        const now = inbox.items.find((i) => i.id === id);
-        return now && !now.answer ? questionBody(now, b.name, args?.compact === "1", true) : null;
-      }
+      title: b.name,
+      questions: [
+        { question: text2, options: [...labels2].map(([label, o]) => ({ label, description: item.about?.[o] })), multiSelect: item.multiple }
+      ]
     });
     asking.set(id, { thread: b.thread, close: q.close });
+    void q.then((r) => {
+      if (!r || asking.get(id)?.close !== q.close) return;
+      asking.delete(id);
+      const got = r.answers[text2];
+      const a = got?.length ? answerOf(got.map((x) => labels2.get(x) ?? x), r.notes[text2] ?? "") : void 0;
+      (a ? answer(id, a.text, a.shown, r.images) : skip(id)).catch((e) => {
+        ui17.toast(e instanceof Error ? e.message : String(e));
+        syncCards();
+      });
+    });
   }
   for (const [id, c] of cards) {
     const w = want.get(id);
@@ -10537,22 +10549,22 @@ function syncCards() {
 }
 function answeredCard(q, compact) {
   const size = compact ? "md" : "small";
-  const chose = q.typed ? q.picked : q.answer;
-  return /* @__PURE__ */ jsxs10(
-    ui17.row,
-    {
-      align: "start",
-      gap: "s3",
-      style: { borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 },
-      children: [
-        /* @__PURE__ */ jsx10(ui17.box, { style: { height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }, children: /* @__PURE__ */ jsx10(ui17.icon, { icon: q.answer === "Skipped" ? "x" : "check", size: "sm", style: { color: q.answer === "Skipped" ? "text3" : "green" } }) }),
-        /* @__PURE__ */ jsxs10(ui17.column, { grow: 1, style: { minWidth: 0, flexShrink: 1, gap: 2 }, children: [
-          /* @__PURE__ */ jsx10(ui17.text, { size, tone: "muted", style: { lineHeight: 1.45 }, children: q.title }),
-          chose ? /* @__PURE__ */ jsx10(ui17.text, { size, weight: 500, selectable: true, style: { lineHeight: 1.45 }, children: chose }) : null
-        ] })
-      ]
-    }
-  );
+  const skipped = q.answer === "Skipped";
+  const chose = q.typed ? "" : q.answer;
+  return /* @__PURE__ */ jsxs10(ui17.row, { align: "center", wrap: true, style: { minWidth: 0, columnGap: 8, rowGap: 6 }, children: [
+    /* @__PURE__ */ jsx10(ui17.text, { size, tone: "muted", selectable: true, style: { lineHeight: 1.45, minWidth: 0, flexShrink: 1 }, children: q.title }),
+    /* @__PURE__ */ jsxs10(
+      ui17.row,
+      {
+        align: "start",
+        style: { gap: 5, minWidth: 0, flexShrink: 1, padding: compact ? "4 9" : "3 7", borderRadius: 7, border: "1px solid border" },
+        children: [
+          /* @__PURE__ */ jsx10(ui17.box, { style: { height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }, children: /* @__PURE__ */ jsx10(ui17.icon, { icon: skipped ? "x" : "check", style: { width: 12, height: 12, color: "text2" } }) }),
+          /* @__PURE__ */ jsx10(ui17.text, { size, weight: skipped ? 400 : 500, selectable: true, style: { lineHeight: 1.45, minWidth: 0, flexShrink: 1, color: skipped ? "text2" : "text" }, children: chose || "Answered below" })
+        ]
+      }
+    )
+  ] });
 }
 
 // ui/thread.tsx
