@@ -28,7 +28,7 @@ swarm buds crew [BUD]                   # the threads it runs
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
 swarm buds owns [BUD] [--set "…"]       # what it owns
 swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
-swarm buds ask --question "…" [--context "…"] [--option "…" --option "…"]
+swarm buds ask --question "…" [--context "…"] [--option "LABEL | what it means" … --recommend "LABEL" [--multiple]]
 swarm buds questions                    # what the Buds asked that waits
 swarm buds inbox                        # what they told the user lately
 swarm buds release THREAD               # let a crew thread go
@@ -86,7 +86,11 @@ messages come. Beyond that:
 - Review each one's diff and checks before telling the user it's ready.
   Send it back with `swarm thread tell ID "…"`.
 - When you need the user to decide, `swarm buds ask` with two to four
-  short options, then end your turn: the question shows in your thread,
+  options, each a short label and, after ` | `, what it means or costs.
+  Always recommend the one you'd pick (`--recommend "LABEL"`) and say
+  why, there or in the context; `--recommend none` only where it's the
+  user's taste alone. `--multiple` lets them pick several. Then end your
+  turn: the question shows in your thread,
   where you asked it, and on Buds' Team page and Inbox, on any of their
   devices; the answer comes as a message, told as the answer. What the
   user writes in your thread instead answers every question you have

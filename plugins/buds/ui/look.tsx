@@ -4,11 +4,12 @@
 // answers and across its thread; what Buds told it, a line of Buds'; its
 // composer's chip; and its panel beside it. Its open questions are docked
 // over its composer (ui.ask), and answered, a line where they were asked.
-import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue, type Style } from "swarm";
+import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { answer, inbox, openQuestions, type Item } from "../bot/inbox";
+import { inbox, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, lookStatus, projectName, run, TONE_COLOR } from "./parts";
+import { questionBody } from "./question";
 import { crew } from "../bot/crew";
 import { STATE, stateOf } from "../bot/doing";
 
@@ -577,23 +578,19 @@ export function syncCards() {
 	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (wrote).
 	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
-		const q = ui.ask<string>(b.thread, {
+		const q = ui.ask(b.thread, {
 			id: "q-" + id,
 			title: `${b.name} asks`,
 			icon: "help",
 			// Folded, what it asks.
 			summary: item.title,
-			render: ({ args, answer: pick }) => {
+			// Answered, it's closed (above): its answer goes from the card itself.
+			render: ({ args }) => {
 				const now = inbox.items.find((i) => i.id === id);
-				return now && !now.answer ? questionCard(now, args?.compact === "1", (o) => pick?.(o)) : null;
+				return now && !now.answer ? questionBody(now, b.name, args?.compact === "1", true) : null;
 			},
 		});
 		asking.set(id, { thread: b.thread, close: q.close });
-		void q.then((o) => {
-			if (asking.get(id)?.close !== q.close) return;
-			asking.delete(id);
-			if (typeof o === "string") void run(() => answer(id, o));
-		});
 	}
 	for (const [id, c] of cards) {
 		const w = want.get(id);
@@ -618,86 +615,33 @@ export function syncCards() {
 			after: item.after || undefined,
 			render: ({ args }) => {
 				const now = inbox.items.find((i) => i.id === id);
-				return now ? questionCard(now, args?.compact === "1") : null;
+				return now?.answer ? answeredCard(now, args?.compact === "1") : null;
 			},
 		});
 		cards.set(id, { thread: b.thread, after: item.after ?? 0, said, ...h });
 	}
 }
 
-/** A question in its Bud's thread: what it asks, why, and its answers to tap (pick, the dock's answer, else answered here); answered, the one the user chose. */
-function questionCard(q: Item, compact: boolean, pick?: (o: string) => void): Child {
-	const choose = (o: string) => (pick ? pick(o) : run(() => answer(q.id, o)));
-	const opts = q.options ?? [];
-	const waiting = pick ? openQuestions(q.bud).length : 0;
-	if (q.answer) {
-		return (
-			<ui.row
-				align="center"
-				gap="s3"
-				style={{ borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 }}
-			>
-				<ui.icon icon="check" size="sm" style={{ color: "green", flexShrink: 0 }} />
-				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }} maxLines={2}>
+/** A question answered, in its Bud's thread where it was asked: what it asked, and under it what the user chose, whole. */
+function answeredCard(q: Item, compact: boolean): Child {
+	const size = compact ? "md" : "small";
+	return (
+		<ui.row
+			align="start"
+			gap="s3"
+			style={{ borderRadius: compact ? 14 : 12, backgroundColor: "hover", padding: compact ? "12 14" : "10 14", minWidth: 0 }}
+		>
+			<ui.box style={{ height: compact ? 22 : 19, justifyContent: "center", flexShrink: 0 }}>
+				<ui.icon icon={q.answer === "Skipped" ? "minus" : "check"} size="sm" style={{ color: q.answer === "Skipped" ? "text3" : "green" }} />
+			</ui.box>
+			<ui.column grow={1} style={{ minWidth: 0, flexShrink: 1, gap: 2 }}>
+				<ui.text size={size} tone="muted" style={{ lineHeight: 1.45 }}>
 					{q.title}
 				</ui.text>
-				{/* Whole while the question wraps to make room, then cut with "…" past most of the row, which leaves the question room. */}
-				<ui.text size={compact ? "md" : "small"} weight={500} maxLines={1} style={{ flexShrink: 0.02, minWidth: 0, maxWidth: "60%" }}>
+				<ui.text size={size} weight={500} style={{ lineHeight: 1.45 }}>
 					{q.answer}
 				</ui.text>
-			</ui.row>
-		);
-	}
-	// Docked (pick), the dock is its card: no card of its own inside it.
-	const frame: Style = pick
-		? { padding: compact ? "2 4 4" : "0 2 2", gap: compact ? 8 : 6 }
-		: { borderRadius: compact ? 18 : 12, backgroundColor: "hover", padding: compact ? 16 : "14 16", gap: compact ? 8 : 6 };
-	return (
-		<ui.column style={frame}>
-			<ui.text weight={600} style={{ fontSize: compact ? 17 : 14, lineHeight: compact ? 1.35 : 1.4 }}>
-				{q.title}
-			</ui.text>
-			{q.detail ? (
-				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ lineHeight: 1.5 }}>
-					{q.detail}
-				</ui.text>
-			) : null}
-			{opts.length ? (
-				compact ? (
-					// Two a row, as the design's, where they fit; one a row where one's long.
-					<ui.box
-						style={{ display: "grid", gridTemplateColumns: opts.some((o) => o.length > 14) ? "1fr" : "1fr 1fr", gap: 8, marginTop: 6 }}
-					>
-						{opts.map((o) => (
-							<ui.button key={o} kind="secondary" style={{ width: "100%" }} onClick={() => choose(o)}>
-								{o}
-							</ui.button>
-						))}
-					</ui.box>
-				) : (
-					<ui.row gap="s2" wrap style={{ marginTop: 6 }}>
-						{opts.map((o) => (
-							<ui.button key={o} kind="secondary" size="sm" onClick={() => choose(o)}>
-								{o}
-							</ui.button>
-						))}
-					</ui.row>
-				)
-			) : null}
-			{/* Docked, the composer below answers it too, as an agent's question's does; elsewhere it isn't below. */}
-			{pick ? (
-				<ui.text size="small" tone="muted" style={{ marginTop: opts.length ? 2 : 0 }}>
-					{waiting > 1
-						? `${opts.length ? "Or type" : "Type"} below: one reply answers ${waiting === 2 ? "both" : `all ${waiting}`} questions`
-						: opts.length
-							? "Or type your own answer below"
-							: "Type your answer below"}
-				</ui.text>
-			) : !opts.length ? (
-				<ui.text size="small" tone="muted">
-					Answer it in the composer.
-				</ui.text>
-			) : null}
-		</ui.column>
+			</ui.column>
+		</ui.row>
 	);
 }

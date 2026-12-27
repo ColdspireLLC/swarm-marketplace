@@ -22,8 +22,14 @@ export interface Item {
 	title: string;
 	/** A line under it. */
 	detail: string;
-	/** A question's answers to tap. */
+	/** A question's answers to pick from, the recommended first. */
 	options?: string[];
+	/** What each of them means, for those the Bud said it of. */
+	about?: Record<string, string>;
+	/** The ones the Bud would pick. */
+	recommended?: string[];
+	/** Whether the user may pick several. */
+	multiple?: boolean;
 	/** The answer the user gave, once they did. */
 	answer?: string;
 	/** Whether the answer is what they wrote in the composer with it open, which its agent may say didn't answer it. */
@@ -55,13 +61,18 @@ export interface Reply {
 	at: number;
 	/** Whether the agent read the answer with swarm buds before the message reached it. */
 	read?: boolean;
+	/** Whether the user gave no answer (skip). */
+	skipped?: boolean;
 }
 
 const KEY = "inbox.v1";
 export const INBOX_MAX = 64;
 export const QUESTION_MAX = 300;
 export const CONTEXT_MAX = 600;
-export const OPTION_MAX = 40;
+export const OPTION_MAX = 80;
+export const ABOUT_MAX = 200;
+/** The most of an answer the question keeps to show: its message has it whole. */
+const ANSWER_MAX = 300;
 
 export const inbox = ui.store({ items: [] as Item[] });
 
@@ -80,23 +91,72 @@ function put(items: Item[]) {
 
 const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 
-/** b asks the user: a question, a line of context, and two to four answers to tap. */
-export function ask(b: Bot, question: string, context: string, options: string[]): Item {
-	const q = question.trim();
+/** What a Bud asks: each option "LABEL" or "LABEL | what it means"; recommend, the labels it would pick, or "none". */
+export interface Asked {
+	question: string;
+	context?: string;
+	options?: string[];
+	recommend?: string[];
+	multiple?: boolean;
+}
+
+/** The answers of what a Bud asks, read and checked: the recommended first. */
+function answersIn({ options = [], recommend = [], multiple }: Asked): Pick<Item, "options" | "about" | "recommended" | "multiple"> {
+	const best = new Set<string>();
+	const about: Record<string, string> = {};
+	const labels = options
+		.filter((o) => o.trim())
+		.map((o) => {
+			const [, label = o.trim(), means = ""] = /^\s*(.*?)\s+\|\s+([\s\S]*)$/.exec(o) ?? [];
+			// "(Recommended)" after it, as agents write their own questions' options.
+			const plain = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
+			if (plain !== label) best.add(plain);
+			if (means.trim()) about[plain] = means.trim();
+			return plain;
+		});
+	const picked = recommend.map((r) => r.trim()).filter(Boolean);
+	if (!labels.length) {
+		if (picked.length || multiple) throw new BotError("--recommend and --multiple go with --option answers: give two to four.");
+		return {};
+	}
+	if (labels.length === 1 || labels.length > 4) throw new BotError("Give two to four --option answers, or none.");
+	if (new Set(labels.map((l) => l.toLowerCase())).size < labels.length) throw new BotError("Two of the answers are the same.");
+	if (labels.some((l) => !l || l.length > OPTION_MAX))
+		throw new BotError(`Keep each answer to ${OPTION_MAX} characters, and say what it means after it: --option "LABEL | what it means".`);
+	if (Object.values(about).some((a) => a.length > ABOUT_MAX)) throw new BotError(`Say what an answer means in ${ABOUT_MAX} characters at most.`);
+	const called = (r: string) => labels.find((l) => l.toLowerCase() === r.replace(/\s*\(recommended\)\s*$/i, "").toLowerCase());
+	const none = picked.length === 1 && picked[0]!.toLowerCase() === "none" && !called("none");
+	for (const r of none ? [] : picked) {
+		const l = called(r);
+		if (!l) throw new BotError(`No answer is "${r}": recommend one of ${labels.map((x) => `"${x}"`).join(", ")}.`);
+		best.add(l);
+	}
+	if (none && best.size) throw new BotError("You recommend an answer and none: say one or the other.");
+	if (!none && !best.size)
+		throw new BotError('Say which answer you recommend, --recommend "LABEL", and why in the context or after its label; --recommend none only where it\'s the user\'s taste alone.', "missing");
+	if (best.size > 1 && !multiple) throw new BotError("Recommend one answer, or let the user pick several with --multiple.");
+	return {
+		options: [...labels.filter((l) => best.has(l)), ...labels.filter((l) => !best.has(l))],
+		about: Object.keys(about).length ? about : undefined,
+		recommended: best.size ? [...best] : undefined,
+		multiple: multiple || undefined,
+	};
+}
+
+/** b asks the user: a question, a line of context, and two to four answers to pick from. */
+export function ask(b: Bot, asked: Asked): Item {
+	const q = asked.question.trim();
+	const context = (asked.context ?? "").trim();
 	if (!q) throw new BotError("Say what to ask: --question.", "missing");
 	if (q.length > QUESTION_MAX) throw new BotError(`A question of ${QUESTION_MAX} characters at most.`);
 	if (context.length > CONTEXT_MAX) throw new BotError(`Context of ${CONTEXT_MAX} characters at most.`);
-	const opts = options.map((o) => o.trim()).filter(Boolean);
-	if (opts.length === 1 || opts.length > 4) throw new BotError("Give two to four --option answers, or none.");
-	if (opts.some((o) => o.length > OPTION_MAX))
-		throw new BotError(`Keep each answer to ${OPTION_MAX} characters: a few words the user taps.`);
 	const item: Item = {
 		id: newId(),
 		bud: b.id,
 		kind: "question",
 		title: q,
-		detail: context.trim(),
-		options: opts.length ? opts : undefined,
+		detail: context,
+		...answersIn(asked),
 		at: Date.now(),
 		read: false,
 	};
@@ -195,8 +255,17 @@ function onTheirWay(thread: string): { reply: Reply; items: Item[] }[] {
 /** The replies whose message is being given to the agent now (the message hook has run for it), by id: too late to take back. */
 const handed = new Set<string>();
 
-/** The user answers a question: its Bud is told, in their words, and the question is done. */
-export async function answer(id: string, text: string) {
+/** The user answers a question: its Bud is told, in their words, and the question is done. shown is the answer on one line, where the message has more. */
+export async function answer(id: string, text: string, shown = text) {
+	await reply(id, text, shown);
+}
+
+/** The user gives a question no answer: its Bud is told so, to go on without one. */
+export async function skip(id: string) {
+	await reply(id, "I'm skipping this question.", "Skipped", true);
+}
+
+async function reply(id: string, text: string, shown: string, skipped?: boolean) {
 	const item = inbox.items.find((i) => i.id === id);
 	const b = item ? bots.get(item.bud) : undefined;
 	if (!item || !b) throw new BotError("That question is gone.", "not_found");
@@ -204,8 +273,8 @@ export async function answer(id: string, text: string) {
 	const said = text.trim();
 	if (!said) throw new BotError("Say the answer.", "missing");
 	// Kept before it's sent: the message may be on its way to the agent before Tell says it went.
-	const by: Reply = { id: newId(), text: said, at: Date.now() };
-	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true, by } : i)));
+	const by: Reply = { id: newId(), text: said, at: Date.now(), skipped };
+	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i)));
 	heardUser(b.thread);
 	try {
 		await call("Tell", { thread: b.thread, text: said });
@@ -232,7 +301,7 @@ export function wrote(b: Bot, text: string) {
 	const qs = new Set(openQuestions(b.id).map((q) => q.id));
 	if (!qs.size) return void plain.set(b.thread, [...(plain.get(b.thread) ?? []), { text: said }]);
 	const by: Reply = { id: newId(), text: said, typed: true, at: Date.now() };
-	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(said, 200), read: true, typed: true, by } : i)));
+	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(said, ANSWER_MAX), read: true, typed: true, by } : i)));
 }
 
 /**
@@ -272,6 +341,8 @@ export function answersOf(b: Bot, text: string, mine: boolean): string {
 	const when = since > 0 ? `, sent ${since} min ago` : "";
 	if (reply.read)
 		return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one${when}, to your question${many ? "s" : ""} ${names}; nothing new to do.]`;
+	if (reply.skipped)
+		return `[Buds: the user skipped your question ${names}${when}: they gave no answer. Go on without one where you can, leave what needed their yes undone, and don't ask it again unless something changes.]`;
 	if (!reply.typed) return `[Buds: this message is the user's answer to your question ${names}${when}.]`;
 	return many
 		? `[Buds: the user wrote this${when} with ${items.length} questions of yours open, and it answers them: ${names}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]`
@@ -295,7 +366,7 @@ export function followReply(thread: string, type: string, item: number, text?: s
 			change(r.id, done);
 			break;
 		case "item.edited":
-			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, 200), by: { ...i.by!, text: text.trim() } }));
+			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, ANSWER_MAX), by: { ...i.by!, text: text.trim() } }));
 			break;
 		case "item.unsent":
 		case "item.removed":
@@ -392,11 +463,6 @@ export async function settleReplies() {
 export function markRead(ids: string[] | "all") {
 	if (!inbox.items.some((i) => !i.read && (ids === "all" || ids.includes(i.id)))) return;
 	put(inbox.items.map((i) => (ids === "all" || ids.includes(i.id) ? { ...i, read: true } : i)));
-}
-
-/** A question the user would rather leave: it goes from Needs you, and its Bud hears nothing. */
-export function dismiss(id: string) {
-	put(inbox.items.filter((i) => i.id !== id));
 }
 
 /** Forgets a Bud's items as it goes. */

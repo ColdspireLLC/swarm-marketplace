@@ -149,7 +149,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 	const i = r.item!;
 	if (i.kind === "question" && !i.answer)
 		return (
-			<ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact, undefined, true)}</ui.column>
+			<ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>
 		);
 	return (
 		<ui.column gap="s4" style={{ padding: compact ? 0 : 28, maxWidth: 680 }}>
@@ -174,8 +174,8 @@ function detail(r: Row | undefined, compact: boolean): Child {
 			) : null}
 			{i.answer ? (
 				<ui.row align="center" gap="s2" style={{ padding: "10 12", borderRadius: "control", backgroundColor: "hover" }}>
-					<ui.icon icon="check" tone="green" size="sm" />
-					<ui.text>You answered: {i.answer}</ui.text>
+					<ui.icon icon={i.answer === "Skipped" ? "minus" : "check"} tone={i.answer === "Skipped" ? "muted" : "green"} size="sm" />
+					<ui.text>{i.answer === "Skipped" ? "You skipped it" : `You answered: ${i.answer}`}</ui.text>
 				</ui.row>
 			) : null}
 			<ui.row gap="s2">{accentAction(`Open ${r.bud.name}'s thread`, () => openBud(r.bud), false, "message", compact)}</ui.row>
