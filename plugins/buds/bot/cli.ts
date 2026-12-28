@@ -348,7 +348,7 @@ export function registerCli() {
 					const relay = (io as { tell?: (thread: string, text: string) => Promise<{ item: number; queued: boolean }> }).tell?.bind(io);
 					const told = await tell(b, text, who(io), undefined, relay).catch(fail);
 					if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
-					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it when its turn ends" : ""}.\n` };
+					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it once it can, as its turn ends at the latest" : ""}.\n` };
 				},
 			}),
 			ask: cliCommand({
