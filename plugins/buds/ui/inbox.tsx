@@ -215,7 +215,7 @@ function writeBox(i: Item, b: Bot, compact: boolean): Child {
 	return (
 		<ui.column gap="s3" style={{ marginTop: 4 }}>
 			{(i.back ?? []).map((x) => (
-				<ui.column key={String(x.at)} style={{ alignItems: "flex-end" }}>
+				<ui.column key={x.id} style={{ alignItems: "flex-end" }}>
 					<ui.box style={{ maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }}>
 						<ui.text selectable style={{ lineHeight: 1.5 }}>
 							{x.text}

@@ -6,7 +6,7 @@
 // over its composer (ui.ask), and answered, a line where they were asked.
 import { ui, type Child, type IconName, type LookNote, type LookReport, type LookSpan, type LookStep, type LookWork, type Remove, type ColorValue } from "swarm";
 import { lookKey, portraitPng } from "../portrait";
-import { answer, inbox, saidWith, skip, type Item } from "../bot/inbox";
+import { answer, askId, inbox, saidWith, skip, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, lookStatus, projectName, TONE_COLOR } from "./parts";
 import { answerOf, labelOf } from "./question";
@@ -597,13 +597,13 @@ export function syncCards() {
 			a.close();
 		}
 	}
-	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (wrote).
+	// Oldest first, as Swarm docks them; what's typed in the composer answers them all (replying).
 	for (const [id, { item, b }] of [...open].reverse()) {
 		if (asking.has(id)) continue;
 		const text = item.detail ? `${item.title}\n\n${item.detail}` : item.title;
 		const labels = new Map((item.options ?? []).map((o) => [labelOf(item, o), o]));
 		const q = ui.ask(b.thread, {
-			id: "q-" + id,
+			id: askId(id),
 			title: b.name,
 			questions: [
 				{ question: text, options: [...labels].map(([label, o]) => ({ label, description: item.about?.[o] })), multiSelect: item.multiple },

@@ -1155,10 +1155,10 @@ function answersIn({ options = [], recommend = [], multiple }) {
   const about = {};
   const labels2 = options.filter((o) => o.trim()).map((o) => {
     const [, label = o.trim(), means = ""] = /^\s*(.*?)\s+\|\s+([\s\S]*)$/.exec(o) ?? [];
-    const plain2 = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
-    if (plain2 !== label) best.add(plain2);
-    if (means.trim()) about[plain2] = means.trim();
-    return plain2;
+    const plain = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
+    if (plain !== label) best.add(plain);
+    if (means.trim()) about[plain] = means.trim();
+    return plain;
   });
   const picked = recommend.map((r) => r.trim()).filter(Boolean);
   if (!labels2.length) {
@@ -1231,8 +1231,6 @@ function heardUser(thread) {
 }
 function forgetHeard(thread) {
   heard2.delete(thread);
-  plain.delete(thread);
-  toTakeBack.delete(thread);
 }
 function arrived(b, kind, source, text2) {
   put([
@@ -1284,12 +1282,12 @@ async function reply(id, text2, shown, { skipped, images: images2 }) {
   if (item.answer) throw new BotError("That's answered already.", "exists");
   const said3 = text2.trim();
   if (!said3) throw new BotError("Say the answer.", "missing");
-  const by = { id: newId(), text: said3, at: Date.now(), skipped };
+  const by = { id: newId(), at: Date.now(), skipped };
   put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i));
   heardUser(b.thread);
   try {
-    if (images2?.length) await call6("SendImages", { thread: b.thread, text: said3, images: images2 });
-    else await call6("Tell", { thread: b.thread, text: said3 });
+    if (images2?.length) await call6("SendImages", { thread: b.thread, text: said3, images: images2, key: by.id });
+    else await call6("Tell", { thread: b.thread, text: said3, key: by.id });
   } catch (e) {
     change(by.id, open);
     throw e;
@@ -1301,80 +1299,56 @@ async function writeBack(id, text2) {
   if (!item || !b) throw new BotError("That's gone from the inbox.", "not_found");
   const said3 = text2.trim();
   if (!said3) throw new BotError("Say what to tell it.", "missing");
-  const back = { text: said3, at: Date.now() };
+  const back = { id: newId(), text: said3, at: Date.now() };
   const edit2 = (f) => put(inbox.items.map((i) => i.id === id ? { ...i, read: true, back: f(i.back ?? []) } : i));
   edit2((had) => [...had, back].slice(-BACK_MAX));
   heardUser(b.thread);
   try {
-    await call6("Tell", { thread: b.thread, text: said3 });
+    await call6("Tell", { thread: b.thread, text: said3, key: back.id });
   } catch (e) {
-    edit2((had) => had.filter((x) => x.at !== back.at));
+    edit2((had) => had.filter((x) => x.id !== back.id));
     throw e;
   }
 }
-function backOf(b, text2) {
-  const said3 = text2.trim();
-  const i = inbox.items.find((x) => x.bud === b.id && x.back?.some((r) => r.text === said3));
+function backOf(b, m) {
+  const i = m.key ? inbox.items.find((x) => x.bud === b.id && x.back?.some((r) => r.id === m.key)) : void 0;
   return i ? `[Buds: the user wrote this from Buds' Inbox, back to what you said: "${i.title}".]` : "";
 }
 var saidWith = (b, item) => inbox.items.find((i) => i.bud === b.id && (i.sent === item || i.back?.some((r) => r.item === item)));
-var plain = /* @__PURE__ */ new Map();
-var isPlain = (thread, text2) => !!plain.get(thread)?.some((m) => m.text === text2.trim());
-function wrote(b, text2) {
-  const said3 = text2.trim();
-  if (!said3) return;
-  const qs = new Set(openQuestions(b.id).map((q) => q.id));
-  if (!qs.size) return void plain.set(b.thread, [...plain.get(b.thread) ?? [], { text: said3 }]);
-  const by = { id: newId(), text: said3, typed: true, at: Date.now() };
-  put(
-    inbox.items.map((i) => {
-      if (!qs.has(i.id)) return i;
-      return { ...i, answer: clip(said3, ANSWER_MAX), read: true, typed: true, by };
-    })
-  );
+var askId = (question) => "q-" + question;
+function replying(b, m) {
+  const by = onTheirWay(b.thread).find(({ reply: reply5 }) => reply5.item === m.item || !!m.key && reply5.id === m.key)?.reply;
+  if (by) {
+    if (!by.item) change(by.id, (i) => ({ ...i, by: { ...i.by, item: m.item }, sent: by.typed ? void 0 : m.item }));
+    return by;
+  }
+  if (m.key && inbox.items.some((i) => i.back?.some((r) => r.id === m.key))) {
+    put(inbox.items.map((i) => i.back ? { ...i, back: i.back.map((r) => r.id === m.key ? { ...r, item: m.item } : r) } : i));
+    return void 0;
+  }
+  const docked = new Set((m.asks ?? []).filter((a) => a.plugin === "buds").map((a) => a.id));
+  const qs = new Set(openQuestions(b.id).filter((q) => docked.has(askId(q.id))).map((q) => q.id));
+  if (!qs.size) return void 0;
+  const reply4 = { id: newId(), typed: true, item: m.item, at: Date.now() };
+  put(inbox.items.map((i) => qs.has(i.id) ? { ...i, answer: clip(m.text.trim(), ANSWER_MAX), read: true, typed: true, by: reply4 } : i));
+  return reply4;
 }
-function added(b, item, text2, mine2) {
-  const said3 = text2.trim();
-  const known2 = () => {
-    const r = onTheirWay(b.thread).find(({ reply: reply4 }) => !!reply4.typed !== mine2 && !reply4.item && reply4.text === said3);
-    if (r) change(r.reply.id, (i) => ({ ...i, by: { ...i.by, item }, sent: mine2 ? item : void 0 }));
-    const back = mine2 && !r ? inbox.items.find((i) => i.bud === b.id && i.back?.some((x) => !x.item && x.text === said3)) : void 0;
-    if (back) {
-      const at = back.back.find((x) => !x.item && x.text === said3).at;
-      put(inbox.items.map((i) => i.id === back.id ? { ...i, back: i.back.map((x) => x.at === at ? { ...x, item } : x) } : i));
-    }
-    const m = mine2 ? void 0 : plain.get(b.thread)?.find((x) => !x.item && x.text === said3);
-    if (m) m.item = item;
-    return !!(r || m);
-  };
-  if (known2() || mine2) return;
-  wrote(b, said3);
-  known2();
-}
-function answersOf(b, text2, mine2) {
-  const same4 = onTheirWay(b.thread).filter(({ reply: reply5 }) => !!reply5.typed !== mine2 && reply5.text === text2.trim());
-  const got = same4.find(({ reply: reply5 }) => !handed.has(reply5.id)) ?? (mine2 || !isPlain(b.thread, text2) ? same4[0] : void 0);
+function answersOf(b, m) {
+  const id = replying(b, m)?.id;
+  const got = onTheirWay(b.thread).find(({ reply: reply5 }) => reply5.id === id);
   if (!got) return "";
   handed.add(got.reply.id);
   const { reply: reply4, items } = got;
   const names2 = items.map((i) => `"${i.title}" (${i.id})`).join(", ");
   const many = items.length > 1;
-  const since = Math.floor((Date.now() - reply4.at) / 6e4);
-  const when2 = since > 0 ? `, sent ${since} min ago` : "";
   if (reply4.read)
-    return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one${when2}, to your question${many ? "s" : ""} ${names2}; nothing new to do.]`;
+    return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one, to your question${many ? "s" : ""} ${names2}; nothing new to do.]`;
   if (reply4.skipped)
-    return `[Buds: the user skipped your question ${names2}${when2}: they gave no answer. Go on without one where you can, leave what needed their yes undone, and don't ask it again unless something changes.]`;
-  if (!reply4.typed) return `[Buds: this message is the user's answer to your question ${names2}${when2}.]`;
-  return many ? `[Buds: the user wrote this${when2} with ${items.length} questions of yours open, and it answers them: ${names2}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]` : `[Buds: the user wrote this${when2} with your question open, and it answers it: ${names2}. If it doesn't speak to it, open it again with \`swarm buds reopen ID\`.]`;
+    return `[Buds: the user skipped your question ${names2}: they gave no answer. Go on without one where you can, leave what needed their yes undone, and don't ask it again unless something changes.]`;
+  if (!reply4.typed) return `[Buds: this message is the user's answer to your question ${names2}.]`;
+  return many ? `[Buds: the user wrote this with ${items.length} questions of yours open, and it answers them: ${names2}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]` : `[Buds: the user wrote this with your question open, and it answers it: ${names2}. If it doesn't speak to it, open it again with \`swarm buds reopen ID\`.]`;
 }
 function followReply(thread, type, item, text2) {
-  const m = plain.get(thread);
-  if (m?.some((x) => x.item === item)) {
-    if (type === "item.edited") return void plain.set(thread, m.map((x) => x.item === item ? { text: (text2 ?? x.text).trim(), item } : x));
-    const rest = m.filter((x) => x.item !== item);
-    return void (rest.length ? plain.set(thread, rest) : plain.delete(thread));
-  }
   const r = onTheirWay(thread).find(({ reply: reply4 }) => reply4.item === item)?.reply;
   if (!r) return;
   switch (type) {
@@ -1384,7 +1358,7 @@ function followReply(thread, type, item, text2) {
       change(r.id, done);
       break;
     case "item.edited":
-      if (text2) change(r.id, (i) => ({ ...i, answer: clip(text2, ANSWER_MAX), by: { ...i.by, text: text2.trim() } }));
+      if (text2) change(r.id, (i) => ({ ...i, answer: clip(text2, ANSWER_MAX) }));
       break;
     case "item.unsent":
     case "item.removed":
@@ -1399,24 +1373,10 @@ async function take(b) {
     for (const item of items) out.push({ item, coming });
     if (coming) continue;
     change(reply4.id, (i) => ({ ...i, by: { ...i.by, read: true } }));
-    if (!reply4.typed && reply4.item) await takeBack(b.thread, reply4.item);
+    if (!reply4.typed && reply4.item) await call6("Unqueue", { thread: b.thread, item: reply4.item }).catch(() => {
+    });
   }
   return out;
-}
-var toTakeBack = /* @__PURE__ */ new Map();
-async function takeBack(thread, item) {
-  try {
-    await call6("Unqueue", { thread, item });
-  } catch {
-    toTakeBack.set(thread, [...toTakeBack.get(thread) ?? [], item]);
-  }
-}
-function wentOn(thread) {
-  const items = toTakeBack.get(thread);
-  if (!items) return;
-  toTakeBack.delete(thread);
-  for (const item of items) void call6("Unqueue", { thread, item }).catch(() => {
-  });
 }
 function reopen(b, id) {
   const q = inbox.items.find((i) => i.id === id && i.bud === b.id && i.kind === "question");
@@ -1427,23 +1387,19 @@ function reopen(b, id) {
   return q;
 }
 async function settleReplies() {
-  const started = Date.now();
-  const asked = new Set(inbox.items.filter((i) => i.kind === "question" && (i.by || !i.answer)).map((i) => i.bud));
+  const left = inbox.items.filter((i) => i.by);
+  const threads3 = new Set(left.map((i) => bots.get(i.bud)?.thread).filter((t) => !!t));
   await Promise.all(
-    [...asked].map(async (id) => {
-      const thread = bots.get(id)?.thread;
-      const t = thread ? (await call6("Thread", { thread }).catch(() => void 0))?.thread : void 0;
-      if (!thread || !t) return;
-      const queued = (t.items ?? []).filter((it) => it && t.queue?.includes(it.id));
+    [...threads3].map(async (thread) => {
+      const t = (await call6("Thread", { thread }).catch(() => void 0))?.thread;
+      if (!t) return;
       for (const { reply: reply4 } of onTheirWay(thread)) {
-        if (reply4.at >= started) continue;
-        const it = t.items?.findLast((x) => x && (reply4.item ? x.id === reply4.item : x.kind === "user" && x.text === reply4.text && Date.parse(x.time) >= reply4.at - 1e3));
-        if (it && queued.includes(it)) change(reply4.id, (i) => ({ ...i, by: { ...i.by, item: it.id }, sent: reply4.typed ? void 0 : it.id }));
-        else change(reply4.id, it && !it.unsent ? (i) => done({ ...i, sent: reply4.typed ? void 0 : it.id }) : open);
+        if (!left.some((i) => i.by.id === reply4.id)) continue;
+        const it = t.items?.find((x) => x && (x.id === reply4.item || x.key === reply4.id));
+        const sent2 = reply4.typed ? void 0 : it?.id;
+        if (it && t.queue?.includes(it.id)) change(reply4.id, (i) => ({ ...i, by: { ...i.by, item: it.id }, sent: sent2 }));
+        else change(reply4.id, it && !it.unsent ? (i) => done({ ...i, sent: sent2 }) : open);
       }
-      const known2 = new Set(onTheirWay(thread).map(({ reply: reply4 }) => reply4.item));
-      const rest = queued.filter((it) => !known2.has(it.id) && it.kind === "user" && !it.from && !it.plugin && !it.own);
-      if (rest.length && !plain.has(thread)) plain.set(thread, rest.map((it) => ({ text: (it.text ?? "").trim(), item: it.id })));
     })
   );
 }
@@ -2597,10 +2553,10 @@ function painter() {
   }
   function paws(p) {
     const i = p.shape;
-    const plain2 = i < 12 || i >= 34 && i <= 55 || i >= 67;
+    const plain = i < 12 || i >= 34 && i <= 55 || i >= 67;
     if (p.arms === "Off") return;
-    const mitts = plain2 && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
-    if (!mitts && p.arms !== "On" && (plain2 || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
+    const mitts = plain && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
+    if (!mitts && p.arms !== "On" && (plain || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
     const typing = !c.rig && !!pose[4];
     for (const side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
@@ -7403,12 +7359,12 @@ var FLUX_RETRY = 6e4;
 var FLUX_STALE = 36e5;
 var ASKED_MAX = 3;
 function mentioned(markdown) {
-  const plain2 = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+  const plain = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
   const named = [...bots.values()].sort((a, b) => b.name.length - a.name.length);
   const out = [];
-  for (const m of plain2.matchAll(/(^|[^\w@])@/g)) {
+  for (const m of plain.matchAll(/(^|[^\w@])@/g)) {
     const at = m.index + m[0].length;
-    const rest = plain2.slice(at).toLowerCase();
+    const rest = plain.slice(at).toLowerCase();
     const b = named.find((x) => rest.startsWith(x.name.toLowerCase()) && !/[\w]/.test(rest.charAt(x.name.length)));
     if (b && !out.includes(b)) out.push(b);
     if (out.length >= ASKED_MAX) break;
@@ -7803,7 +7759,7 @@ function registerCli() {
           const relay = io.tell?.bind(io);
           const told2 = await tell(b, text2, who(io), void 0, relay).catch(fail);
           if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told2 }) + "\n" };
-          return { stdout: `Told ${b.name}${told2.queued ? ": it'll read it when its turn ends" : ""}.
+          return { stdout: `Told ${b.name}${told2.queued ? ": it'll read it once it can, as its turn ends at the latest" : ""}.
 ` };
         }
       }),
@@ -8804,7 +8760,7 @@ function writeBox(i, b, compact) {
     });
   };
   return /* @__PURE__ */ jsxs6(ui13.column, { gap: "s3", style: { marginTop: 4 }, children: [
-    (i.back ?? []).map((x) => /* @__PURE__ */ jsx6(ui13.column, { style: { alignItems: "flex-end" }, children: /* @__PURE__ */ jsx6(ui13.box, { style: { maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }, children: /* @__PURE__ */ jsx6(ui13.text, { selectable: true, style: { lineHeight: 1.5 }, children: x.text }) }) }, String(x.at))),
+    (i.back ?? []).map((x) => /* @__PURE__ */ jsx6(ui13.column, { style: { alignItems: "flex-end" }, children: /* @__PURE__ */ jsx6(ui13.box, { style: { maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }, children: /* @__PURE__ */ jsx6(ui13.text, { selectable: true, style: { lineHeight: 1.5 }, children: x.text }) }) }, x.id)),
     /* @__PURE__ */ jsx6(
       ui13.field,
       {
@@ -10501,7 +10457,7 @@ function syncCards() {
 ${item.detail}` : item.title;
     const labels2 = new Map((item.options ?? []).map((o) => [labelOf(item, o), o]));
     const q = ui17.ask(b.thread, {
-      id: "q-" + id,
+      id: askId(id),
       title: b.name,
       questions: [
         { question: text2, options: [...labels2].map(([label, o]) => ({ label, description: item.about?.[o] })), multiSelect: item.multiple }
@@ -11004,15 +10960,11 @@ function activate() {
   });
   registerThread();
   optional("http", registerConnectors);
-  hook2("message", async ({ thread, text: text2, from, plugin, swarm }) => {
+  hook2("message", async ({ thread, from, plugin, swarm, ...sent2 }) => {
     const b = botOfThread(thread);
     const user = !from && !plugin && !swarm;
     if (b && user) heardUser(thread);
-    let answers = b && (user || plugin === "buds") ? answersOf(b, text2, !user) || (user ? "" : backOf(b, text2)) : "";
-    if (b && user && !answers && !isPlain(thread, text2)) {
-      wrote(b, text2);
-      answers = answersOf(b, text2, false);
-    }
+    const answers = b && (user || plugin === "buds") ? answersOf(b, sent2) || (user ? "" : backOf(b, sent2)) : "";
     const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
     return context ? { context } : void 0;
   });
@@ -11055,12 +11007,11 @@ function activate() {
     if (e.type === "item.added" && e.thread && e.data?.Item?.compaction) compacted(e.thread);
     const it = e.type === "item.added" ? e.data?.Item : void 0;
     const b = it?.kind === "user" && e.thread ? botOfThread(e.thread) : void 0;
-    if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) added(b, it.id, it.text ?? "", !!it.plugin);
+    if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) replying(b, { item: it.id, key: it.key, text: it.text ?? "", asks: it.asks });
     if (e.thread && FOLLOWED.has(e.type)) {
       const d = e.data;
       followReply(e.thread, e.type, d.ID ?? d.Item ?? 0, d.Text);
     }
-    if (e.thread) wentOn(e.thread);
     if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
   });
   const sync = () => {
