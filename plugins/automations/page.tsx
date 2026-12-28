@@ -9,17 +9,23 @@
 // the form.
 import { ui, type Child, type Style } from "swarm";
 import { describeCron, formatDuration, nextCron, parseCron, stamp } from "./cron";
-import { EditError, setEnabled } from "./edit";
+import { EditError, rotateSecret, setEnabled } from "./edit";
 import { draft, fill, Form, openForm } from "./form";
 import { askAgent, IDEAS, type Idea } from "./ideas";
 import { card, cardStyle, columnStyle, doing, empty, fact, faint, heading, insetLine, line, LIST, mark, NAV, paneStyle, phone, project, projectNames, relative, RUN, setPhone, upcoming, runMark, runTip, soft, state, STATE, strip, WIDE, type State } from "./parts";
 import { start } from "./runner";
-import { activeRun, automations, remove, runs, type Automation, type Run } from "./store";
+import { activeRun, automations, deliveries, remove, runs, type Automation, type Delivery, type Run } from "./store";
+import { onSaid } from "./events";
+import { addressOf, route as hookRoute } from "./hooks";
+
 
 const USER = { user: true } as const;
 
 /** What the user has the list showing, its runs opened and the one they're deleting: each window's own. */
-const view = ui.store({ search: "", folded: {} as { [group: string]: boolean }, open: {} as { [run: number]: boolean }, deleting: "" }, { window: true });
+const view = ui.store({ search: "", folded: {} as { [group: string]: boolean }, open: {} as { [run: number]: boolean }, deleting: "", tab: {} as { [automation: string]: "runs" | "deliveries" }, shown: {} as { [automation: string]: boolean } }, { window: true });
+
+/** Each event automation's address, as last asked (publicUrl is a promise): "" none, undefined not asked yet. */
+const addresses = ui.store(new Map<string, { url: string; public: boolean } | null>(), { shallow: true });
 
 const GROUPS: { name: string; states: State[] }[] = [
 	{ name: "Needs a look", states: ["needs-look", "failing"] },
@@ -31,6 +37,7 @@ const GROUPS: { name: string; states: State[] }[] = [
 const toggle = (a: Automation, on: boolean) => setEnabled(a, on, USER).catch((e) => ui.toast(e instanceof EditError ? e.message : String(e)));
 
 function scheduleText(a: Automation): string {
+	if (a.on) return onSaid(a);
 	return a.cron ? describeCron(a.cron) : a.at ? `Once, ${stamp(a.at)}` : "Once";
 }
 
@@ -39,6 +46,7 @@ function nextText(a: Automation): string {
 	if (s === "running") return "running now";
 	if (s === "done") return a.at ? `ran ${relative(a.at)}` : "ran";
 	if (!a.enabled) return "paused";
+	if (a.on) return "takes events";
 	return a.nextAt ? `next ${upcoming(a.nextAt)}` : "";
 }
 
@@ -153,7 +161,7 @@ function newMenu(): Child {
 
 function newItems(): Child[] {
 	return [
-		<ui.item key="blank" icon="plus" label="Blank automation" detail="A schedule, and a prompt or a script" onClick={() => openForm()} />,
+		<ui.item key="blank" icon="plus" label="Blank automation" detail="A schedule or an event, and a prompt or a script" onClick={() => openForm()} />,
 		<ui.item key="ask" icon="sparkle" label="Ask an agent to set one up" detail="Describe it in a new thread" onClick={() => ui.prefill({ prompt: askAgent("") })} />,
 		<ui.separator key="sep" />,
 		<ui.heading key="ideas">From an idea</ui.heading>,
@@ -267,8 +275,12 @@ function summary(a: Automation): Child {
 	const rows: [string, Child[]][] = [
 		// A phone says its project under its name.
 		...(phone.on ? [] : [["Project", [<ui.projectIcon key="i" project={a.project} />, <ui.text key="t" style={line}>{projectNames.get(a.project) ?? "A project"}</ui.text>]] as [string, Child[]]]),
-		["Next run", nextRow(a)],
-		["Schedule", [<ui.text key="w">{scheduleText(a)}</ui.text>, a.cron && describeCron(a.cron) !== a.cron ? <ui.text key="c" style={{ ...faint, fontFamily: "mono" }}>{a.cron}</ui.text> : null]],
+		...(a.on
+			? [["When", [<ui.text key="w" style={line}>{onSaid(a)}</ui.text>, a.enabled ? null : <ui.text key="p" style={faint}>paused: what's sent is held</ui.text>]] as [string, Child[]]]
+			: [
+					["Next run", nextRow(a)] as [string, Child[]],
+					["Schedule", [<ui.text key="w">{scheduleText(a)}</ui.text>, a.cron && describeCron(a.cron) !== a.cron ? <ui.text key="c" style={{ ...faint, fontFamily: "mono" }}>{a.cron}</ui.text> : null]] as [string, Child[]],
+				]),
 		["Does", [<ui.icon key="i" icon={a.mode === "script" ? "terminal" : "bot"} style={{ width: 14, height: 14, color: "text2" }} />, <ui.text key="t">{doing(a)}</ui.text>]],
 	];
 	if (agentish) {
@@ -357,6 +369,66 @@ function runRow(r: Run, divided: boolean): Child {
 					</ui.text>
 				</ui.box>
 			) : null}
+		</ui.box>
+	);
+}
+
+const OUTCOME: { [o in Delivery["outcome"]]: { label: string; tone: "green" | "muted" | "amber" | "red" | "accent" } } = {
+	ran: { label: "Ran", tone: "green" },
+	filtered: { label: "Filtered", tone: "muted" },
+	coalesced: { label: "Coalesced", tone: "muted" },
+	held: { label: "Held", tone: "amber" },
+	refused: { label: "Refused", tone: "red" },
+	waiting: { label: "Waiting", tone: "accent" },
+};
+
+const timeOf = (t: number) => {
+	const d = new Date(t);
+	const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+	return sameDay(t, Date.now()) ? hm : stamp(t);
+};
+
+/** An event sent to it: when, what it was over what came of it, and how it ended; its thread at its end. */
+function deliveryRow(d: Delivery, divided: boolean): Child {
+	const o = OUTCOME[d.outcome];
+	return (
+		<ui.box key={d.id} label={`${o.label}: ${d.title}`} style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: phone.on ? "10 14" : "9 12", minHeight: phone.on ? 56 : 50, borderTop: divided && !phone.on ? "1px solid divider" : undefined }}>
+			{phone.on ? null : <ui.text tooltip={stamp(d.at)} style={{ width: 64, flexShrink: 0, fontFamily: "mono", fontSize: "small", color: "text3" }}>{timeOf(d.at)}</ui.text>}
+			<ui.box style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 1 }}>
+				<ui.text style={line}>{d.title}</ui.text>
+				<ui.text style={{ ...line, fontSize: "small", color: "text2" }}>{phone.on ? `${timeOf(d.at)} · ${d.said}` : d.said}</ui.text>
+			</ui.box>
+			{d.thread ? <ui.iconButton icon="message" label="Open its thread" onClick={() => ui.openThread(d.thread!)} /> : null}
+			<ui.tag tone={o.tone}>{o.label}</ui.tag>
+		</ui.box>
+	);
+}
+
+/** Where a service sends its events, and the secret they're signed with, with Rotate. */
+function hookCard(a: Automation): Child {
+	if (!addresses.has(a.id)) {
+		addresses.set(a.id, null);
+		void addressOf(a).then((at) => addresses.set(a.id, at));
+	}
+	const at = addresses.get(a.id);
+	const shown = !!view.shown[a.id];
+	const secret = a.secret ?? "";
+	const value = (text: string, mono = true) => <ui.text selectable style={{ ...line, fontFamily: mono ? "mono" : undefined, fontSize: "small" }}>{text}</ui.text>;
+	const rows: [string, Child[]][] = [
+		[
+			"Address",
+			at
+				? [value(at.url), <ui.iconButton key="c" icon="copy" label="Copy the address" copy={at.url} />]
+				: [<ui.text key="t" style={soft}>{hookRoute.on ? "Looking…" : "None: Automations isn't granted HTTP, in Plugins"}</ui.text>],
+		],
+		[a.on === "gitlab" ? "Secret token" : "Secret", [value(shown ? secret : "•".repeat(24)), <ui.iconButton key="e" icon={shown ? "eye-off" : "eye"} label={shown ? "Hide the secret" : "Show the secret"} onClick={() => (view.shown[a.id] = !shown)} />, <ui.iconButton key="c" icon="copy" label="Copy the secret" copy={secret} />, <ui.button key="r" kind="ghost" size="sm" onClick={() => void rotateSecret(a, USER).then(() => ui.toast("A new secret: give it to the service")).catch((e) => ui.toast(e instanceof Error ? e.message : String(e)))}>Rotate</ui.button>]],
+		["Signed", [<ui.text key="s" style={{ ...soft, ...line }}>{a.on === "gitlab" ? "GitLab sends the secret as its X-Gitlab-Token" : "X-Hub-Signature-256: sha256= its HMAC-SHA256 of the body, in hex"}</ui.text>]],
+	];
+	return (
+		<ui.box style={{ gap: 8 }}>
+			{heading(a.on === "gitlab" ? "GitLab's webhook" : "The webhook")}
+			<ui.box style={cardStyle()}>{rows.map(([k, v], i) => fact(k, i > 0, ...v))}</ui.box>
+			{at && !at.public ? <ui.text style={{ fontSize: "small", color: "text3" }}>On this computer alone: turn public addresses on in Settings, General, for a service on the internet.</ui.text> : null}
 		</ui.box>
 	);
 }
@@ -501,12 +573,33 @@ function detail(a: Automation | undefined): Child {
 					) : null}
 					{a.prompt ? (
 						<ui.box style={{ gap: 8 }}>
-							{heading(a.mode === "script" ? "Then an agent is told" : "Prompt")}
+							{heading(a.mode === "script" ? "Then an agent is told" : a.on ? "Ask the agent" : "Prompt")}
 							<ui.box style={{ ...cardStyle(), padding: "10 14" }}>
 								<ui.markdown>{a.prompt}</ui.markdown>
 							</ui.box>
 						</ui.box>
 					) : null}
+					{a.on ? hookCard(a) : null}
+					{a.on ? (
+						<ui.segmented
+							label="Runs or deliveries"
+							kind="tabs"
+							value={view.tab[a.id] ?? "deliveries"}
+							options={[
+								{ value: "runs", label: "Runs" },
+								{ value: "deliveries", label: "Deliveries" },
+							]}
+							onChange={(v) => (view.tab[a.id] = v as "runs" | "deliveries")}
+							style={{ alignSelf: "flex-start" }}
+						/>
+					) : null}
+					{a.on && (view.tab[a.id] ?? "deliveries") === "deliveries" ? (
+						(deliveries.get(a.id) ?? []).length ? (
+							<ui.box style={cardStyle()}>{(deliveries.get(a.id) ?? []).slice(0, 25).map((d, i) => deliveryRow(d, i > 0))}</ui.box>
+						) : (
+							<ui.box style={cardStyle()}>{empty("history", "Nothing sent yet", a.on === "gitlab" ? "Add the address and secret token above to the project's webhooks in GitLab." : "Give the service the address above, and sign what it sends with the secret.")}</ui.box>
+						)
+					) : (
 					<ui.box style={{ gap: 8 }}>
 						{heading("Runs", rs.length ? <ui.text style={faint}>{[`${rs.length}`, count("ok") && `${count("ok")} done`, count("failed") && `${count("failed")} failed`, count("skipped") && `${count("skipped")} skipped`].filter(Boolean).join(" · ")}</ui.text> : null)}
 						{rs.length ? (
@@ -515,9 +608,10 @@ function detail(a: Automation | undefined): Child {
 								<ui.box style={cardStyle()}>{rs.slice(0, 25).map((r, i) => runRow(r, i > 0))}</ui.box>
 							</ui.box>
 						) : (
-							<ui.box style={cardStyle()}>{empty("history", "No runs yet", a.enabled && a.nextAt ? `Its first runs ${upcoming(a.nextAt)}.` : "Run it now to try it.")}</ui.box>
+							<ui.box style={cardStyle()}>{empty("history", "No runs yet", a.on ? "It runs as an event comes that passes its conditions." : a.enabled && a.nextAt ? `Its first runs ${upcoming(a.nextAt)}.` : "Run it now to try it.")}</ui.box>
 						)}
 					</ui.box>
+					)}
 				</ui.box>
 			</ui.scroll>
 		</ui.box>

@@ -13,12 +13,15 @@ import { learnProjects, state } from "./parts";
 import { registerThread, syncBadges } from "./thread";
 import { arm, clock, settle, tick, turnEnded } from "./runner";
 import { automations, listeners, load } from "./store";
+import { registerRoute, settleWaiting } from "./hooks";
 
 export async function activate() {
 	ui.tracked();
 	registerCli();
 	registerPage();
 	registerThread();
+	// Events a service sends: its route, registered as it starts.
+	registerRoute();
 	hook("turnEnd", (p) => turnEnded(p.thread, p.reason, p.error));
 	// Another plugin may read which automations there are, or those that re-prompt a thread (target): a bot's page lists what wakes it.
 	try {
@@ -41,6 +44,7 @@ export async function activate() {
 	syncBadges();
 	await learnProjects();
 	await settle();
+	await settleWaiting();
 	void clock();
 	tick();
 }

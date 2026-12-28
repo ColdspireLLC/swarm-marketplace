@@ -50,7 +50,7 @@ export type State = "running" | "needs-look" | "on" | "failing" | "paused" | "do
 export function state(a: Automation): State {
 	if (activeRun(a.id)) return "running";
 	if (a.needsOK) return "needs-look";
-	if (!a.enabled) return a.cron || a.nextAt ? "paused" : "done";
+	if (!a.enabled) return a.cron || a.nextAt || a.on ? "paused" : "done";
 	return a.lastError ? "failing" : "on";
 }
 

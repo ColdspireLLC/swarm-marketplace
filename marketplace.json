@@ -432,6 +432,8 @@
         ],
         "storage": true,
         "rpc": true,
+        "http": true,
+        "publicHttp": true,
         "required": [
           "storage",
           "api:read",
