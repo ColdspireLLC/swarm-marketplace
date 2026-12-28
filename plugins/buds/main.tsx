@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { added, answersOf, arrived, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, isPlain, loadInbox, replied, settleReplies, wentOn, wrote } from "./bot/inbox";
+import { answersOf, arrived, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, replying, settleReplies } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
@@ -168,17 +168,12 @@ export function activate() {
 	// Ember's callback and the characters it shows: off without HTTP.
 	optional("http", registerConnectors);
 
-	hook("message", async ({ thread, text, from, plugin, swarm }) => {
+	hook("message", async ({ thread, from, plugin, swarm, ...sent }) => {
 		const b = botOfThread(thread);
 		const user = !from && !plugin && !swarm;
 		if (b && user) heardUser(thread);
-		// What this message answers: told with it, whichever message comes before it.
-		let answers = b && (user || plugin === "buds") ? answersOf(b, text, !user) : "";
-		if (b && user && !answers && !isPlain(thread, text)) {
-			// Its event (below) comes after: it's sent now.
-			wrote(b, text);
-			answers = answersOf(b, text, false);
-		}
+		// What this message answers goes with it, whichever comes before it.
+		const answers = b && (user || plugin === "buds") ? answersOf(b, sent) : "";
 		const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
 		return context ? { context } : undefined;
 	});
@@ -229,12 +224,11 @@ export function activate() {
 		// The user wrote to a Bud: what it asked is answered as they send it, not once a turn under way lets the message in.
 		const it = e.type === "item.added" ? e.data?.Item : undefined;
 		const b = it?.kind === "user" && e.thread ? botOfThread(e.thread) : undefined;
-		if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) added(b, it.id, it.text ?? "", !!it.plugin);
+		if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) replying(b, { item: it.id, key: it.key, text: it.text ?? "", asks: it.asks });
 		if (e.thread && FOLLOWED.has(e.type)) {
 			const d = e.data as { ID?: number; Item?: number; Text?: string };
 			followReply(e.thread, e.type, d.ID ?? d.Item ?? 0, d.Text);
 		}
-		if (e.thread) wentOn(e.thread);
 		if (e.type === "project.added" || e.type === "project.removed" || e.type === "project.renamed") void refreshDirectory();
 	});
 
