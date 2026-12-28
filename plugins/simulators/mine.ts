@@ -10,8 +10,9 @@ import { sdk as findSdk, type Sdk } from "./android";
 import { avdId, avdOf, type Place } from "./picker";
 import { fleet, labelOf, refreshHosts, type Host } from "./hosts";
 import { findComputer } from "./computers";
-import { mac, setting as iosSetting } from "./ios";
-import { openURL as androidOpenURL, setting as androidSetting } from "./android";
+import { launch as iosLaunch, mac, readSettings as iosRead, setting as iosSetting, terminate as iosTerminate } from "./ios";
+import { openURL as androidOpenURL, readSettings as androidRead, relaunch as androidRelaunch, setting as androidSetting, terminate as androidTerminate } from "./android";
+import type { DevState, Perm } from "./devset";
 import { pngSize, unbase64 } from "./devices";
 import { chooseDevice, iosDevices, isAgentName, TWIN_SCRIPT, TWIN_SUFFIX, twinTypeId, type Device, type Used } from "./picker";
 import { message, pool, where } from "./state";
@@ -358,16 +359,84 @@ export function toggleLook(d: Device) {
 }
 
 /** A device setting, as the agents' tools change theirs: text-size, location, status-bar… */
-export function deviceSetting(d: Device, what: string, value: string, busy = "Changing it") {
+export function deviceSetting(d: Device, what: string, value: string, busy = "Changing it", app?: string) {
 	return doing(d, busy, async () => {
-		if (d.platform === "ios") await iosSetting(await iosAt(d), d.id, what, value);
+		if (d.platform === "ios") await iosSetting(await iosAt(d), d.id, what, value, app);
 		else {
 			const a = await androidAt(d);
 			if (!a || !d.serial) throw new Error("it isn't running");
-			await androidSetting(a.w, a.s, d.serial, what, value);
+			await androidSetting(a.w, a.s, d.serial, what, value, app);
 		}
 		if (what === "status-bar") cleanBars.set(d.id, value !== "clear");
+		if (what === "location") placed.set(d.id, value);
 	});
+}
+
+// ---- Its settings, for the drawer beside it ----
+
+/** Each running device's settings as last read, by its id. */
+export const devStates = ui.store(new Map<string, { at: number; state: DevState | null; problem: string }>(), { shallow: true });
+const reading = new Set<string>();
+
+/** Reads a running device's settings again: as the drawer opens, as Refresh is pressed, after each change made there. */
+export async function readState(d: Device) {
+	if (reading.has(d.id) || d.state !== "Booted") return;
+	reading.add(d.id);
+	try {
+		let state: DevState;
+		if (d.platform === "ios") state = await iosRead(await iosAt(d), d.id);
+		else {
+			const a = await androidAt(d);
+			if (!a || !d.serial) throw new Error("it isn't running");
+			state = await androidRead(a.w, a.s, d.serial);
+		}
+		devStates.set(d.id, { at: Date.now(), state, problem: "" });
+		if (state.appearance && looks.get(d.id) !== state.appearance) looks.set(d.id, state.appearance);
+	} catch (e) {
+		devStates.set(d.id, { at: Date.now(), state: devStates.get(d.id)?.state ?? null, problem: message(e) });
+	} finally {
+		reading.delete(d.id);
+	}
+}
+
+/** A setting changed from the drawer, shown at once, then read back from the device. */
+export async function changeSetting(d: Device, what: string, value: string, patch: Partial<DevState>, busy = "Changing it") {
+	const had = devStates.get(d.id);
+	if (had?.state) devStates.set(d.id, { ...had, state: { ...had.state, ...patch } });
+	const err = await deviceSetting(d, what, value, busy);
+	await readState(d);
+	return err;
+}
+
+/** Where each device was put from the page, by its id: what Location says, as neither OS tells it back. */
+export const placed = ui.store(new Map<string, string>(), { shallow: true });
+
+/** The app in front quit, or started again. */
+export function frontApp(d: Device, id: string, act: "relaunch" | "quit") {
+	return doing(d, act === "quit" ? "Quitting it" : "Relaunching it", async () => {
+		if (d.platform === "ios") {
+			const w = await iosAt(d);
+			// Launch quits it first where it runs.
+			await (act === "quit" ? iosTerminate(w, d.id, id) : iosLaunch(w, d.id, id));
+		} else {
+			const a = await androidAt(d);
+			if (!a || !d.serial) throw new Error("it isn't running");
+			await (act === "quit" ? androidTerminate(a.w, a.s, d.serial, id) : androidRelaunch(a.w, a.s, d.serial, id));
+		}
+	}).then(async (e) => (await readState(d), e));
+}
+
+/** A permission of the app in front, tapped: allowed, or denied where it was. */
+export function togglePerm(d: Device, app: string, p: Perm) {
+	const next = p.state === "allowed" ? "revoke" : "grant";
+	const had = devStates.get(d.id);
+	if (had?.state) devStates.set(d.id, { ...had, state: { ...had.state, perms: had.state.perms.map((x) => (x.id === p.id ? { ...x, state: next === "grant" ? "allowed" : "denied" } : x)) } });
+	return deviceSetting(d, "permission", `${next} ${p.id}`, "Changing it", app).then(async (e) => (await readState(d), e));
+}
+
+/** Every permission of the app in front reset: it asks again. */
+export function resetPerms(d: Device, app: string) {
+	return deviceSetting(d, "permission", d.platform === "ios" ? "reset all" : "reset", "Resetting them", app).then(async (e) => (await readState(d), e));
 }
 
 /** Devices whose status bar shows 9:41 and full bars, as set from the page. */

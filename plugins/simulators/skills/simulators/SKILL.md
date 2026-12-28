@@ -81,11 +81,17 @@ until they hand it back: wait, or say so in your reply.
 
 ## The device
 
-`sim_device`: `appearance dark|light`, `text-size`, `location LAT,LON`
-(or `clear`), `permission grant|revoke|reset SERVICE` with `app`,
+`sim_device`: `state` (all of these as they are, the app in front and
+each permission it has), `appearance dark|light`, `text-size`,
+`reduce-motion`, `increase-contrast`, `bold-text` and (iOS)
+`reduce-transparency` `on|off`, (Android) `colour-filter
+none|grayscale|protanomaly|deuteranomaly|tritanomaly` and `offline on|off`,
+`location LAT,LON` (or `clear`), `permission grant|revoke|reset SERVICE` with `app`,
 `push` (JSON, iOS) with `app`, `status-bar clean|clear`; `reboot`,
 `erase` (no apps, no data), `shutdown`, `measure` (its memory).
-`sim_app logs TARGET` reads an app's recent logs.
+`sim_app logs TARGET` reads an app's recent logs; `sim_app relaunch
+TARGET` starts it again, as iOS's accessibility switches need before the
+app sees them.
 
 ## Slim
 

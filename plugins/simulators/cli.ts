@@ -178,13 +178,13 @@ export function registerCli() {
 				run: ({ positionals, options }, io) => act(io, (t) => ops.drive(t, options.platform as string | undefined, positionals.steps as string[], { wait: minutes(options.wait) })),
 			}),
 			app: cliCommand({
-				summary: "An app on your simulator: list, launch, terminate, install (a path on the simulators' machine), uninstall, openurl, logs",
+				summary: "An app on your simulator: list, launch, terminate, relaunch, install (a path on the simulators' machine), uninstall, openurl, logs",
 				positionals: [{ name: "action", required: true }, { name: "target", description: "Bundle id or package, path, or URL" }],
 				options: { platform: { type: "enum", values: ["ios", "android"], description: "Which of yours" }, ...wait },
 				run: ({ positionals, options }, io) => act(io, (t) => ops.app(t, options.platform as string | undefined, String(positionals.action), positionals.target as string | undefined, { wait: minutes(options.wait) })),
 			}),
 			device: cliCommand({
-				summary: "Your simulator itself: appearance dark|light, text-size, location LAT,LON|clear, permission, push, status-bar clean|clear; shutdown, reboot, erase, measure",
+				summary: "Your simulator itself: state; appearance dark|light, text-size, reduce-motion, increase-contrast, reduce-transparency, bold-text on|off, colour-filter, offline on|off, location LAT,LON|clear, permission, push, status-bar clean|clear; shutdown, reboot, erase, measure",
 				positionals: [{ name: "action", required: true }, { name: "value", variadic: true }],
 				options: { app: { type: "string", description: "The app a permission or push is for" }, platform: { type: "enum", values: ["ios", "android"], description: "Which of yours" }, ...wait },
 				run: ({ positionals, options }, io) =>

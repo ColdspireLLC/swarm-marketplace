@@ -10,7 +10,7 @@
 // simulators are in the picker too, to watch.
 import { settings, ui, type Child, type IconName } from "swarm";
 import { caps, recording, screenshot, startRecording, stopRecording, RECORD_MAX_MS } from "./captures";
-import { catalogs, cleanBars, create, current, deviceSetting, dims, erase, loadCatalog, looks, macs, makeTwin, markWatched, measureScreen, openURL, own, page, pick, placeName, placesSaid, problem, readLook, refresh, refreshIfStale, remove, saved, shutdown, stray, toggleLook } from "./mine";
+import { catalogs, create, current, dims, erase, loadCatalog, looks, macs, makeTwin, markWatched, measureScreen, openURL, own, page, pick, placeName, placesSaid, problem, readLook, refresh, refreshIfStale, remove, saved, shutdown, stray, toggleLook } from "./mine";
 import { canTwin, isTwinName, shelves, TWIN_SUFFIX, type Device } from "./picker";
 import { machineOf, message, title } from "./state";
 import * as hw from "./hw";
@@ -18,6 +18,7 @@ import { screenId } from "./where";
 import { ago, clock, holderOf, iconOf, line, note, say, shortName } from "./pagekit";
 import { capturesStrip, setStrip, stripShown, VIEWER, view, viewerBody } from "./pageCaptures";
 import { doctor, examine } from "./doctor";
+import { DEVSET, drawer, notifyBody, NOTIFY, openSettings, settingsBody, settingsButton, settingsDrawer } from "./devpanel";
 
 export const NAV = "simulator";
 const SETTINGS = "swarm://settings/simulators/simulators";
@@ -194,6 +195,12 @@ function newBody(): Child {
 /** The link as it's typed, and how its opening went: each window's own (window). */
 const link = ui.store({ url: "", busy: false, error: "" }, { window: true });
 
+/** Open a link…: the form, empty. */
+export function openLink() {
+	Object.assign(link, { url: "", busy: false, error: "" });
+	ui.showOverlay(LINK);
+}
+
 function linkBody(): Child {
 	const d = current();
 	if (!d) return null;
@@ -223,56 +230,6 @@ function linkBody(): Child {
 
 // ---- More ----
 
-const TEXT_SIZES: [string, string][] = [
-	["extra-small", "Extra small"],
-	["small", "Small"],
-	["medium", "Medium"],
-	["large", "Large (default)"],
-	["extra-large", "Extra large"],
-	["extra-extra-large", "XXL"],
-	["extra-extra-extra-large", "XXXL"],
-	["accessibility-large", "Accessibility L"],
-	["accessibility-extra-extra-extra-large", "Accessibility XXXL"],
-];
-const ANDROID_SCALES: [string, string][] = [
-	["0.85", "Small"],
-	["1.0", "Default"],
-	["1.15", "Large"],
-	["1.3", "Largest"],
-	["2.0", "Accessibility"],
-];
-const PLACES: [string, string][] = [
-	["37.3349,-122.0090", "Cupertino"],
-	["40.7580,-73.9855", "New York"],
-	["51.5007,-0.1246", "London"],
-	["48.8584,2.2945", "Paris"],
-	["35.6595,139.7005", "Tokyo"],
-	["-33.8568,151.2153", "Sydney"],
-];
-
-/** The device's settings: text size, location, a clean status bar. */
-function deviceMenu(d: Device, busy: boolean): Child {
-	const ios = d.platform === "ios";
-	return (
-		<ui.menu key="device" label="Device settings" icon="sliders">
-			<ui.menu label="Text size" icon="heading">
-				{(ios ? TEXT_SIZES : ANDROID_SCALES).map(([v, l]) => (
-					<ui.item key={v} label={l} disabled={busy} onClick={() => void deviceSetting(d, "text-size", v)} />
-				))}
-			</ui.menu>
-			<ui.menu label="Location" icon="map-pin">
-				{PLACES.map(([v, l]) => (
-					<ui.item key={v} label={l} detail={v} disabled={busy} onClick={() => void deviceSetting(d, "location", v).then((e) => !e && say(`${d.name} is in ${l}`))} />
-				))}
-				{ios ? <ui.separator /> : null}
-				{ios ? <ui.item label="No location" disabled={busy} onClick={() => void deviceSetting(d, "location", "clear")} /> : null}
-			</ui.menu>
-			<ui.item label="Clean status bar" detail="9:41, full bars and battery: for screenshots" checked={!!cleanBars.get(d.id)} keepOpen disabled={busy} onClick={() => void deviceSetting(d, "status-bar", cleanBars.get(d.id) ? "clear" : "clean")} />
-			<ui.item label={looks.get(d.id) === "dark" ? "Light appearance" : "Dark appearance"} icon={looks.get(d.id) === "dark" ? "sun" : "moon"} disabled={busy} onClick={() => void toggleLook(d)} />
-		</ui.menu>
-	);
-}
-
 /** More: the device's settings and a link, the 120 Hz copy, then what ends its session. */
 function moreMenu(d: Device | undefined, compact = false): Child {
 	const busy = !!(d && page.busy[d.id]);
@@ -290,18 +247,8 @@ function moreMenu(d: Device | undefined, compact = false): Child {
 				rest.length ? <ui.item key="dark" label={dark ? "Light appearance" : "Dark appearance"} icon={dark ? "sun" : "moon"} disabled={busy} onClick={() => void toggleLook(d!)} /> : null,
 				rest.length ? <ui.item key="caps" label="Captures" icon="images" detail={caps.list.length ? `${caps.list.length} screenshots and recordings` : "Screenshots and recordings you take"} checked={shown} onClick={() => setStrip(compact, !shown)} /> : null,
 				rest.length ? <ui.separator key="s0" /> : null,
-				on ? deviceMenu(d, busy) : null,
-				on ? (
-					<ui.item
-						key="link"
-						label="Open a link…"
-						icon="external"
-						onClick={() => {
-							Object.assign(link, { url: "", busy: false, error: "" });
-							ui.showOverlay(LINK);
-						}}
-					/>
-				) : null,
+				on ? <ui.item key="device" label="Device settings" icon="sliders" detail="Its look, accessibility, network, place and the app's permissions" onClick={() => openSettings(d, compact)} /> : null,
+				on ? <ui.item key="link" label="Open a link…" icon="external" onClick={openLink} /> : null,
 				d && mine && canTwin(d, page.devices) ? <ui.item key="twin" label="Make a 120 Hz copy" icon="speedometer" detail="A twin of this model whose display runs at 120 Hz" disabled={busy} onClick={() => void makeTwin(d)} /> : null,
 				left ? <ui.heading key="left" text="No thread of this Swarm has it" /> : mine ? <ui.heading key="ends" text="Ends this session" /> : null,
 				mine || left ? <ui.item key="off" label="Shut down" icon="stop" disabled={busy || d.state !== "Booted"} onClick={() => void shutdown(d!)} /> : null,
@@ -356,6 +303,7 @@ function head(compact: boolean): Child {
 			{!compact && cur ? <ui.text style={{ fontSize: "small", color: "text3", ...line }}>{[cur.os, isTwinName(cur.name) ? "120 Hz" : "", placeName(cur)].filter(Boolean).join(" · ")}</ui.text> : null}
 			{compact ? null : <ui.spacer />}
 			{compact && !swarmBar(cur) ? null : recordingPill()}
+			{!compact && cur && !cur.agent && cur.state === "Booted" ? settingsButton(cur) : null}
 			{moreMenu(cur, compact)}
 		</ui.box>
 	);
@@ -523,8 +471,9 @@ function body(compact: boolean): Child {
 			: stateCard(iconOf(cur), `${cur.name} is shut down`, page.devices.some((d) => !d.agent && d.state === "Booted") ? "Start it, or pick a running one above." : "Start it to use it here, live.", <>{quickStart()}</>);
 	} else main = live(cur, compact);
 	const busyLine = cur && page.busy[cur.id] && cur.state === "Booted" ? `${page.busy[cur.id]}…` : said;
-	return (
-		<ui.box style={{ flex: 1, minHeight: 0 }}>
+	const side = !compact && drawer.open && cur && !cur.agent && cur.state === "Booted" ? settingsDrawer(cur) : null;
+	const column = (
+		<ui.box style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
 			{compact && !swarmBar(cur) ? (
 				// On a phone the bar has the page's title: the picker is the page's first row (where Swarm's
 				// own bar over the live view names the device, the picker's in the page's bar instead).
@@ -552,6 +501,13 @@ function body(compact: boolean): Child {
 				<ui.box style={{ height: 22, alignItems: "center", justifyContent: "center" }}>{busyLine ? <ui.text style={{ fontSize: "small", color: "text2" }}>{busyLine}</ui.text> : null}</ui.box>
 			)}
 			{stripShown(compact) ? capturesStrip(compact) : null}
+		</ui.box>
+	);
+	if (!side) return column;
+	return (
+		<ui.box style={{ flex: 1, minHeight: 0, flexDirection: "row" }}>
+			{column}
+			{side}
 		</ui.box>
 	);
 }
@@ -589,6 +545,13 @@ export function doctorBody(again = true): Child {
 	);
 }
 
+/** The settings in a sheet, on a phone. */
+function devsetBody(): Child {
+	const d = current();
+	if (!d || d.state !== "Booted") return null;
+	return <ui.box style={{ padding: "s2 s4 s6" }}>{settingsBody(d, true)}</ui.box>;
+}
+
 export function registerPage() {
 	ui.nav({
 		id: NAV,
@@ -603,6 +566,8 @@ export function registerPage() {
 	ui.overlay({ id: NEW, title: "New simulator", width: 420, render: newBody });
 	ui.overlay({ id: CONFIRM, title: "Are you sure?", width: 420, onClose: () => (ask.what = null), render: () => confirmBody() });
 	ui.overlay({ id: LINK, title: "Open a link", width: 440, render: linkBody });
+	ui.overlay({ id: DEVSET, title: "Device settings", width: 420, render: devsetBody });
+	ui.overlay({ id: NOTIFY, title: "A notification", width: 420, render: () => notifyBody(current()) });
 	ui.overlay({ id: DOCTOR, title: "Doctor", width: 520, render: () => doctorBody() });
 	ui.overlay({ id: VIEWER, title: "Capture", width: 760, onClose: () => (view.id = ""), render: viewerBody });
 }

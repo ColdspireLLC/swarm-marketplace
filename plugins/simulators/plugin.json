@@ -412,7 +412,7 @@
 		{
 			"name": "sim_app",
 			"title": "An app on your simulator",
-			"description": "List the installed apps, or launch, terminate, install (an .app, .ipa or .apk: a path on your own computer, copied over, or on the simulators' computer), uninstall an app, open a URL or deep link (openurl), or read an app's recent logs.",
+			"description": "List the installed apps, or launch, terminate, relaunch (quit and launch again, as a setting the app reads as it starts needs), install (an .app, .ipa or .apk: a path on your own computer, copied over, or on the simulators' computer), uninstall an app, open a URL or deep link (openurl), or read an app's recent logs.",
 			"input": {
 				"type": "object",
 				"properties": {
@@ -430,6 +430,7 @@
 							"list",
 							"launch",
 							"terminate",
+							"relaunch",
 							"install",
 							"uninstall",
 							"openurl",
@@ -462,7 +463,7 @@
 		{
 			"name": "sim_device",
 			"title": "Your simulator itself",
-			"description": "Change your simulator: appearance (dark|light), text-size (iOS: extra-small … accessibility-extra-extra-extra-large; Android: a font scale, 1.3), location (LAT,LON, or clear), permission (grant|revoke|reset SERVICE, with app), push (the payload's JSON, with app; iOS), status-bar (clean, or clear). Or shutdown, reboot, erase (no apps, no data), measure (its memory). borrow: ask the user to lend you their own simulator, value saying why (a bug that only shows with their data, signed in); they answer in the thread, and once they lend it your calls use it.",
+			"description": "Change your simulator: appearance (dark|light), text-size (iOS: extra-small … accessibility-extra-extra-extra-large; Android: a font scale, 1.3), reduce-motion, increase-contrast, bold-text (on|off), reduce-transparency (on|off; iOS), colour-filter (none|grayscale|protanomaly|deuteranomaly|tritanomaly; Android), offline (on|off: airplane mode; Android), location (LAT,LON, or clear), permission (grant|revoke|reset SERVICE, with app), push (the payload's JSON, with app; iOS), status-bar (clean, or clear). state: all of these as they are, the app in front, and what it may use (each permission allowed, denied, or asks). Or shutdown, reboot, erase (no apps, no data), measure (its memory). borrow: ask the user to lend you their own simulator, value saying why (a bug that only shows with their data, signed in); they answer in the thread, and once they lend it your calls use it.",
 			"input": {
 				"type": "object",
 				"properties": {
@@ -477,8 +478,15 @@
 					"action": {
 						"type": "string",
 						"enum": [
+							"state",
 							"appearance",
 							"text-size",
+							"reduce-motion",
+							"increase-contrast",
+							"reduce-transparency",
+							"bold-text",
+							"colour-filter",
+							"offline",
 							"location",
 							"permission",
 							"push",

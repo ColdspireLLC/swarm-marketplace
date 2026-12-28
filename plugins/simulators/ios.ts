@@ -7,6 +7,7 @@ import { pickModel, pngSize, SimError, unbase64, type Runtime } from "./devices"
 export { SimError, unbase64 } from "./devices";
 export type { Runtime } from "./devices";
 import { osFits } from "./computers";
+import { IOS_READ, iosArgs, parseIOS, type DevState } from "./devset";
 import { runAt, sh, type Where } from "./where";
 
 const out = (r: { stdout: string; stderr: string }) => (r.stderr.trim() || r.stdout.trim()).split("\n").slice(-6).join("\n");
@@ -146,7 +147,13 @@ export async function apps(w: Where, udid: string): Promise<{ id: string; name: 
 	return Object.entries<any>(j).map(([id, a]) => ({ id, name: String(a.CFBundleDisplayName || a.CFBundleName || id), user: a.ApplicationType === "User" }));
 }
 
-export const launch = (w: Where, udid: string, id: string, args: string[] = []) => simctl(w, ["launch", "--terminate-running-process", udid, id, ...args]);
+/** The app last launched on each simulator, by the page or an agent: the one in front of those running, where it runs. */
+const launched = new Map<string, string>();
+
+export const launch = (w: Where, udid: string, id: string, args: string[] = []) => {
+	launched.set(udid, id);
+	return simctl(w, ["launch", "--terminate-running-process", udid, id, ...args]);
+};
 export const terminate = (w: Where, udid: string, id: string) => mac(w, `xcrun simctl terminate "$1" "$2" 2>/dev/null; exit 0`, [udid, id]);
 export const install = (w: Where, udid: string, path: string) => simctl(w, ["install", udid, path], { timeout: 300_000 });
 export const uninstall = (w: Where, udid: string, id: string) => simctl(w, ["uninstall", udid, id]);
@@ -154,8 +161,21 @@ export const openURL = (w: Where, udid: string, url: string) => simctl(w, ["open
 export const logs = (w: Where, udid: string, id: string) =>
 	mac(w, `xcrun simctl spawn "$1" log show --last 3m --style compact --predicate "subsystem == \\"$2\\" OR process == \\"$3\\"" 2>&1 | tail -200`, [udid, id, id.split(".").pop() ?? id], { timeout: 120_000 });
 
-/** A device setting simctl changes: appearance, text size, location, a permission, a push, the status bar. */
+/** Its settings as they are, with the app in front and what that app may use. */
+export async function readSettings(w: Where, udid: string): Promise<DevState> {
+	return parseIOS(await mac(w, IOS_READ, [udid], { timeout: 60_000 }), launched.get(udid));
+}
+
+/** A device setting simctl changes: appearance, text size, the accessibility switches, location, a permission, a push, the status bar. */
 export async function setting(w: Where, udid: string, what: string, value: string, app?: string): Promise<string> {
+	const sw = iosArgs(what, udid, value);
+	if (sw) {
+		await simctl(w, sw);
+		// Apps read the defaults' switches as they start; Increase Contrast applies at once.
+		return `${what}: ${value}.${what === "increase-contrast" ? "" : " Apps take it as they start: relaunch the app to see it."}`;
+	}
+	if (what === "offline") throw new SimError("An iOS simulator has the Mac's network: it can't be offline alone. Test it on an Android emulator, or with the app's own way of faking it.");
+	if (what === "colour-filter" || what === "color-filter") throw new SimError("An iOS simulator draws no colour filter: Android's emulator has them.");
 	switch (what) {
 		case "appearance":
 			if (!/^(dark|light)$/.test(value)) throw new SimError("appearance is dark or light.");
@@ -186,7 +206,7 @@ export async function setting(w: Where, udid: string, what: string, value: strin
 			else await simctl(w, ["status_bar", udid, "override", "--time", "9:41", "--dataNetwork", "wifi", "--wifiBars", "3", "--cellularBars", "4", "--batteryState", "charged", "--batteryLevel", "100"]);
 			return value === "clear" ? "Status bar as it is." : "Status bar: 9:41, full bars and battery.";
 	}
-	throw new SimError(`No setting ${what}: appearance, text-size, location, permission, push, status-bar.`);
+	throw new SimError(`No setting ${what}: appearance, text-size, reduce-motion, increase-contrast, reduce-transparency, bold-text, location, permission, push, status-bar.`);
 }
 
 /** What a simulator changing hands is cleared of: its user apps quit, permissions, location and status bar reset, light mode. */
@@ -194,7 +214,7 @@ export async function clear(w: Where, udid: string) {
 	await mac(
 		w,
 		`for id in $(xcrun simctl listapps "$1" | plutil -convert json -o - - | /usr/bin/python3 -c 'import json,sys; [print(k) for k,v in json.load(sys.stdin).items() if v.get("ApplicationType")=="User"]' 2>/dev/null); do xcrun simctl terminate "$1" "$id" 2>/dev/null; done
-xcrun simctl privacy "$1" reset all 2>/dev/null; xcrun simctl location "$1" clear 2>/dev/null; xcrun simctl status_bar "$1" clear 2>/dev/null; xcrun simctl ui "$1" appearance light 2>/dev/null; exit 0`,
+xcrun simctl privacy "$1" reset all 2>/dev/null; xcrun simctl ui "$1" increase_contrast disabled 2>/dev/null; for k in ReduceMotionEnabled EnhancedBackgroundContrastEnabled EnhancedTextLegibilityEnabled; do xcrun simctl spawn "$1" defaults delete com.apple.Accessibility "$k" 2>/dev/null; done; xcrun simctl location "$1" clear 2>/dev/null; xcrun simctl status_bar "$1" clear 2>/dev/null; xcrun simctl ui "$1" appearance light 2>/dev/null; exit 0`,
 		[udid],
 		{ timeout: 120_000 },
 	);

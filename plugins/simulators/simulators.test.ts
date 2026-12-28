@@ -10,6 +10,7 @@ import { findComputer, olderComputers, osFits, parseComputers, parseProbe, rooms
 const one = (n: number) => ({ rooms: (): Room[] => (n ? [{ host: "mini", cap: n, free: 8000 }] : []), cap: () => n });
 import { androidPackagesOff, androidSettingsSet, parseIni, slimmedPackages, slimScript, unslimScript } from "./slimandroid";
 import { IOS_CATEGORIES, iosLabelsOff, parseDisabled, parseKeep, slimmedLabels, slimmedPlist } from "./slimios";
+import { androidScript, iosArgs, parseAndroid, parseIOS, stateText } from "./devset";
 
 // A thread keeps its slot across calls, gets the one it had back once
 // free, and waits in line where all are held; the first in line gets the
@@ -399,4 +400,99 @@ test("lending, and taking over", () => {
 	expect(b.now?.thread).toBe("T3");
 	b.threadGone("T3");
 	expect(b.now).toBeNull();
+});
+
+// A device's settings as the drawer and sim_device read them: the user's
+// app in front (the one last launched of theirs that runs, else the last
+// of theirs started), and what it may use as TCC or dumpsys says, with
+// what it asks for but hasn't been asked yet as asking.
+test("a device's settings, read on iOS and Android", () => {
+	const ios = parseIOS(
+		[
+			"appearance\tdark",
+			"text\taccessibility-large",
+			"contrast\tdisabled",
+			"ax\tReduceMotionEnabled\t1",
+			"ax\tEnhancedBackgroundContrastEnabled\t",
+			"ax\tEnhancedTextLegibilityEnabled\t0",
+			"app\tcom.coldspire.conduish\tConduish\tNSPhotoLibraryUsageDescription NSMicrophoneUsageDescription",
+			"app\tcom.example.other\tOther\t",
+			"run\t17060\tUIKitApplication:com.apple.mobilecal[0b65][rb-legacy]",
+			"run\t17100\tUIKitApplication:com.coldspire.conduish[1a2b][rb-legacy]",
+			"run\t17000\tUIKitApplication:com.example.other[3c4d][rb-legacy]",
+			"tcc\tkTCCServicePhotos\tcom.coldspire.conduish\t2",
+			"tcc\tkTCCServiceAddressBook\tcom.coldspire.conduish\t0",
+		].join("\n"),
+	);
+	expect(ios).toEqual({
+		app: { id: "com.coldspire.conduish", name: "Conduish" },
+		appearance: "dark",
+		textSize: "accessibility-large",
+		contrast: false,
+		motion: true,
+		transparency: false,
+		bold: false,
+		perms: [
+			{ id: "photos", label: "Photos", state: "allowed" },
+			{ id: "contacts", label: "Contacts", state: "denied" },
+			{ id: "microphone", label: "Microphone", state: "asks" },
+		],
+	});
+	// The one last launched, where it runs, is in front; a system app never is.
+	expect(parseIOS("app\ta\tA\t\napp\tb\tB\t\nrun\t9\tUIKitApplication:a[1]\nrun\t5\tUIKitApplication:b[2]", "b").app?.id).toBe("b");
+	expect(parseIOS("run\t9\tUIKitApplication:com.apple.mobilecal[1]").app).toBeNull();
+
+	const android = parseAndroid(
+		[
+			"appearance\tNight mode: yes",
+			"text\t1.15",
+			"dalt\t1\t12",
+			"anim\t0.0",
+			"contrast\t0",
+			"bold\t300",
+			"airplane\t1",
+			"sdk\t35",
+			"front\tcom.coldspire.conduish\tConduish",
+			"perm\tandroid.permission.CAMERA: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED]",
+			"perm\tandroid.permission.POST_NOTIFICATIONS: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED]",
+			"perm\tandroid.permission.READ_MEDIA_IMAGES: granted=false, flags=[ USER_SET|USER_FIXED]",
+			"perm\tandroid.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ ]",
+			"perm\tandroid.permission.INTERNET: granted=true",
+		].join("\r\n"),
+	);
+	expect(android).toEqual({
+		app: { id: "com.coldspire.conduish", name: "Conduish" },
+		appearance: "dark",
+		textSize: "1.15",
+		filter: "deuteranomaly",
+		motion: true,
+		contrast: false,
+		bold: true,
+		offline: true,
+		perms: [
+			{ id: "android.permission.CAMERA", label: "Camera", state: "allowed" },
+			{ id: "android.permission.POST_NOTIFICATIONS", label: "Notifications", state: "asks" },
+			{ id: "android.permission.READ_MEDIA_IMAGES", label: "Photos", state: "denied" },
+		],
+	});
+	// Before Android 12 there's no Bold text to offer.
+	expect(parseAndroid("bold\t0\nsdk\t30").bold).toBe(undefined);
+});
+
+// What each OS lacks isn't done there: a switch is one command on the OS
+// that has it, none on the other, and a value that's neither on nor off
+// is refused rather than taken as off.
+test("a device's switches, as each OS sets them", () => {
+	expect(iosArgs("increase-contrast", "U", "on")).toEqual(["ui", "U", "increase_contrast", "enabled"]);
+	expect(iosArgs("bold-text", "U", "off")).toEqual(["spawn", "U", "defaults", "write", "com.apple.Accessibility", "EnhancedTextLegibilityEnabled", "-bool", "NO"]);
+	expect(iosArgs("offline", "U", "on")).toBeNull();
+	expect(iosArgs("colour-filter", "U", "grayscale")).toBeNull();
+	expect(androidScript("reduce-transparency", "on")).toBeNull();
+	expect(androidScript("reduce-motion", "yes")).toBe("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0");
+	expect(androidScript("offline", "off")).toBe("cmd connectivity airplane-mode disable");
+	expect(androidScript("colour-filter", "grayscale")).toBe("settings put secure accessibility_display_daltonizer 0; settings put secure accessibility_display_daltonizer_enabled 1");
+	expect(androidScript("colour-filter", "none")).toBe("settings put secure accessibility_display_daltonizer_enabled 0");
+	expect(() => androidScript("colour-filter", "sepia")).toThrow("colour-filter is");
+	expect(() => androidScript("bold-text", "maybe")).toThrow("on or off");
+	expect(stateText("Agent 1", "android", parseAndroid("anim\t1\nfront\tcom.x\t"))).toContain("reduce-motion: off");
 });
