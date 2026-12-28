@@ -42,7 +42,11 @@
 			"webview",
 			"fs+write:~/.cache/swarm-browser"
 		],
-		"machines": true
+		"machines": true,
+		"links": [
+			"http://localhost:*",
+			"http://127.0.0.1:*"
+		]
 	},
 	"settings": [
 		{
@@ -211,6 +215,33 @@
 					"outline": {
 						"type": "boolean",
 						"description": "False: no outline, when only the screenshot is wanted."
+					}
+				},
+				"required": []
+			}
+		},
+		{
+			"name": "marks",
+			"title": "Read the user's marks",
+			"description": "What the user marked on this thread's page and hasn't sent yet, when they say to look at what they marked: elements, areas and drawing, numbered as they see them, each with their note. mark gives one of them whole, by its number: its selector, HTML, styles, the component that made it, and a picture.",
+			"presentation": {
+				"label": {
+					"pending": "Reading the marks",
+					"completed": "Read the marks"
+				},
+				"icon": "pencil",
+				"tint": "accent"
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"mark": {
+						"type": "integer",
+						"description": "One of them, by its number; 0 is what's drawn. Left out: all of them, in short."
+					},
+					"tab": {
+						"type": "string",
+						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
 					}
 				},
 				"required": []

@@ -342,17 +342,6 @@ test("the panel shows the page live, and the user's clicks and keys reach it", a
 	await w.key("k");
 	await t.until(async () => (await tool(thread, "status")).includes("Tab 1 (current): Pressedok"), { what: "the keys to reach the page" });
 
-	// Picking: the pointer chooses an element instead of pressing it (the page's title stays), and
-	// Add to message puts a picture of it and the page's words for it in the composer, which the
-	// window keeps to itself: the card going says it took them.
-	await w.click("Pick an element or an area for your message");
-	await w.see("Click an element, or drag over an area. Esc stops.");
-	await w.click("The page");
-	await w.see("#big");
-	expect(await tool(thread, "status")).toContain("Tab 1 (current): Pressedok");
-	await w.click("Add to message");
-	await w.gone("Add to message");
-
 	// The clipboard: a paste brings the user's into the page, and a page's copy becomes theirs.
 	await w.click("Search or enter an address");
 	await w.type(srv.url + "/write");
@@ -374,6 +363,115 @@ test("the panel shows the page live, and the user's clicks and keys reach it", a
 	await w.screenshot("panel", { delay: 400 });
 	await t.reload();
 	expect(await tool(thread, "status")).toMatch(/Tab 1 \(current\): Next — .*\/next/);
+});
+
+// An invoice, and what stands beside it: what marking is for.
+const INVOICE = (pay: boolean) => `<!doctype html><title>Invoice 1042</title><style>
+body{margin:0;padding:28px 36px;font:14px/20px system-ui,sans-serif;color:#1d2433;height:2000px}h1{font:700 24px/30px Georgia,serif;margin:0 0 4px}.sub{color:#68718a}
+table{width:100%;border-collapse:collapse;margin-top:22px}td,th{text-align:left;padding:11px 0;border-bottom:1px solid #eef0f5}td:last-child,th:last-child{text-align:right}
+.pay{margin-top:20px;padding:10px 18px;border:0;border-radius:8px;background:#2c5cf2;color:#fff;font:600 14px/20px system-ui,sans-serif}</style>
+<div id="head"><h1>Invoice 1042</h1><div class="sub">Coldspire GmbH · Berlin · due 14 January</div></div>
+<table><tr><th>Item</th><th>Amount</th></tr><tr><td>Conduish Team, yearly</td><td>€ 96.00</td></tr><tr><td>Extra seats</td><td>€ 20.00</td></tr><tr><td class="tax-line">VAT 19%</td><td>€ 18.56</td></tr><tr><td>Total</td><td>€ 134.56</td></tr></table>
+${pay ? `<button class="pay" onclick="document.title='Paid'">Pay € 134.56</button>` : "<p>Paid already</p>"}`;
+
+// The user marks a page: the pointer chooses what they mean instead of pressing it, each thing
+// numbered on the page, with a note; the marks stay as the page loads again, lost ones said; the
+// agent reads them and keeps off the page meanwhile; and they go in the message, or with it at once.
+test("the user marks a page, and the marks go in their message", async (t) => {
+	let pay = true;
+	const srv = await t.server(() => ({ headers: { "content-type": "text/html; charset=utf-8" }, body: INVOICE(pay) }));
+	const o = await opened(t, srv.url + "/invoices/1042");
+	if (!o) return;
+	const { thread } = o;
+	const w = await t.window();
+	await w.resize(1440, 900);
+	await w.panel(thread, "browser");
+	// Where things are in the page, as shares of it, once it's as large as the panel draws it.
+	const read = async (expression: string) => JSON.parse(/The tool said: ([\s\S]*)$/.exec((await tool(thread, "evaluate", { expression })).trimEnd())![1]!);
+	await t.until(async () => (await read("innerWidth")) < 1000, { what: "the page sized to the panel" });
+	const places = await read(`Object.fromEntries([["head", "#head"], ["tax", ".tax-line"], ["pay", ".pay"]].map(([k, q]) => { const r = document.querySelector(q).getBoundingClientRect(); return [k, [r.x / innerWidth, r.y / innerHeight, r.right / innerWidth, r.bottom / innerHeight]]; }))`);
+	const middle = ([x, y, r, b]: number[]): [number, number] => [(x! + Math.min(r!, x! + 0.2)) / 2, (y! + b!) / 2];
+
+	await w.click("Mark the page for your message");
+	await w.see("Send now");
+	await w.click("The page", { at: middle(places.tax) });
+	await w.see("Add 1 to the draft");
+	await w.click("Mark an area: drag over it");
+	const [x, y, , b] = places.head;
+	await w.drag("The page", "The page", { from: [x - 0.01, y - 0.01], at: [x + 0.5, b + 0.01] });
+	await w.see("Add 2 to the draft");
+	await w.click("Mark elements");
+	await w.click("The page", { at: middle(places.pay) });
+	await w.see("Add 3 to the draft");
+	await w.click("Draw on the page");
+	await w.drag("The page", "The page", { from: [0.6, 0.62], at: [0.4, 0.56] });
+	// Pressed by its number, a mark opens its note, whichever tool is chosen.
+	await w.click("Mark elements");
+	const tax = places.tax;
+	await w.click("The page", { at: [tax[0] - 0.004, tax[1] - 0.004] });
+	await w.see("1 · td.tax-line");
+	await w.type("Should read “VAT 19% (DE)”, and the amount is off by 3.48.");
+	await w.screenshot("marks", { delay: 600 });
+	await w.dark(true);
+	await w.screenshot("marks-dark", { delay: 600 });
+	await w.dark(false);
+	await w.click("Done");
+
+	// The agent reads what's marked, and does nothing to the page meanwhile: it wasn't pressed either.
+	expect(await tool(thread, "status")).toMatch(/Tab 1 \(current\): Invoice 1042[\s\S]*The user has marked 4 things on tab 1/);
+	expect(await tool(thread, "marks")).toMatch(/1\. td\.tax-line "VAT 19%"[^\n]*\n   Note: Should read “VAT 19% \(DE\)”[^\n]*\n2\. An area of the page[^\n]*\n   No note\.\n3\. button\.pay "Pay € 134\.56"[\s\S]*Drawn on the page \(mark 0\)/);
+	expect((await t.runIn(thread, "marks", "3")).stdout).toMatch(/3\. button\.pay[\s\S]*Selector: `[^`]*button\.pay`[\s\S]*<button class="pay"/);
+	expect(await tool(thread, "act", { action: "click", x: 5, y: 5 })).toContain("The user is marking what they mean on this page");
+
+	// The page again, without the button: the marks are there, the button's said to be gone.
+	pay = false;
+	await w.click("Reload");
+	await t.until(async () => (await tool(thread, "marks")).match(/3\. button\.pay[^\n]*\(no longer on the page\)/), { what: "the button's mark lost" });
+	expect(await tool(thread, "marks")).not.toMatch(/tax-line[^\n]*no longer/);
+	await w.screenshot("marks-lost", { delay: 600 });
+	await w.click("Undo"); // the drawing
+	await t.until(async () => !(await tool(thread, "marks")).includes("Drawn on the page"), { what: "the drawing undone" });
+
+	// Into the draft, in order, as chips; marking is over, and the page is pressed again.
+	await w.click("Add 3 to the draft");
+	await w.see("td.tax-line · “VAT 19%”");
+	await w.see("An area of the page");
+	await w.gone("Send now");
+	await w.screenshot("marks-draft", { delay: 400 });
+	expect(await tool(thread, "marks")).toContain("marked nothing");
+
+	// Marked with Comment, its note open at once, and sent with what the draft holds.
+	await w.click("Mark the page for your message");
+	await w.click("Comment: mark something and write a note");
+	await w.click("The page", { at: middle(places.tax) });
+	await w.see("1 · td.tax-line");
+	await w.type("This one too.");
+	await t.until(async () => (await tool(thread, "marks")).includes("This one too."), { what: "the note" });
+	await w.click("Send now");
+	const sent = await t.until(async () => (await thread.items()).find((i) => i.kind === "user" && i.text?.includes("This one too.")), { what: "the message" });
+	expect((sent!.text ?? "").match(/label="[^"]*"/g)).toEqual(['label="td.tax-line · “VAT 19%”"', 'label="An area of the page"', 'label="button.pay · “Pay € 134.56”"', 'label="td.tax-line · “VAT 19%”"']);
+	expect(sent!.images).toHaveLength(4);
+	await w.gone("Send now");
+
+	// Left with a note written, it asks first; with none, it's over.
+	await w.click("Mark the page for your message");
+	await w.click("Comment: mark something and write a note");
+	await w.click("The page", { at: middle(places.tax) });
+	await w.see("1 · td.tax-line");
+	await w.type("Never mind");
+	await t.until(async () => (await tool(thread, "marks")).includes("Never mind"), { what: "the note" });
+	// On a phone a finger's slide scrolls: what's tapped is marked, and nothing's drawn.
+	await w.resize(390, 800);
+	await w.panel(thread, "browser");
+	await w.gone("Draw on the page");
+	await w.see("Comment: mark something and write a note");
+	await w.screenshot("marks-phone", { delay: 900 });
+	await w.resize(1440, 900);
+	await w.click("Stop marking");
+	await w.see("Leave without your marks?");
+	await w.click("Leave");
+	await w.gone("Send now");
+	expect(await tool(thread, "act", { action: "click", x: 5, y: 5 })).toContain("Clicked at");
 });
 
 // Profiles keep cookies of their own, each in a Chromium of its own: what one is signed in to, another

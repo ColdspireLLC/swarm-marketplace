@@ -25,6 +25,7 @@ import { CONSOLE_PRELOAD } from "./dom";
 import { baseDir, ChromiumError, launch, WORKERS, type Running } from "./chromium";
 import { keyEvent } from "./keys";
 import { own } from "./own";
+import type { Marking } from "./marks";
 import type { Server } from "./servers";
 
 /** What the panel reads: bumped as anything it shows changes. */
@@ -45,7 +46,7 @@ export const films = ui.store(new Map<string, { data: Uint8Array; seconds: numbe
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Runs fn, and what it starts, for no window, where Swarm has ui.forEveryWindow: a page woken or cast as one window shows it is every window's. */
-const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
+export const everyWindow = <T>(fn: () => T): T => (typeof ui.forEveryWindow === "function" ? ui.forEveryWindow(fn) : fn());
 
 /** An error an agent reads as the page's or the action's, not a crash. */
 export class PageError extends Error {
@@ -96,6 +97,8 @@ export type Tab = {
 	waking: Promise<void> | null;
 	/** The name and password the user gave its server's sign-in, while the page loads again with them, and the requests they were given to. */
 	auth: { user: string; password: string; given: Set<string> } | null;
+	/** What the user marked on it, while marking is on (marks.ts): the pointer marks its page then, and presses nothing in it. */
+	marks: Marking | null;
 };
 
 export type Scheme = "system" | "light" | "dark";
@@ -153,17 +156,7 @@ export type ThreadView = {
 	/** The user's clipboard, told as they paste in the picture: what the paste's key pastes. */
 	paste: string | null;
 	clipping: ReturnType<typeof setTimeout> | null;
-	/** Picking: the pointer chooses an element or an area of the page, and reaches the page no more. */
-	picking: boolean;
-	/** What was picked, until it's added to the message or let go. */
-	picked: Picked | null;
 };
-
-/** An element or an area of a page the user picked, as the agent is told of it. */
-export type Picked = { title: string; detail: string; name: string; markdown: string; image: Uint8Array | null };
-
-/** What takes the window's pointer and keys in place of the page, while it does (pick.ts). */
-export const taking: { input: ((tv: ThreadView, t: Tab, e: FramebufferInput, at: { x: number; y: number }) => boolean) | null } = { input: null };
 
 /** An address as Chromium here reaches it, for a thread: a thread on another computer has that one's localhost (reach.ts). */
 export const reaching: { url: (thread: string, url: string, machine: string) => Promise<string> } = { url: async (_thread, url) => url };
@@ -314,11 +307,11 @@ function flush() {
 }
 
 function newTab(thread: string, id: string, url: string, title: string): Tab {
-	return { id, thread, url, title, target: "", native: null, unlisten: null, shown: false, zoom: 1, laid: null, session: "", frame: "", loading: false, canBack: false, canForward: false, dialog: null, failed: "", logs: [], refs: new Map(), used: Date.now(), agentAt: 0, loaded: [], waking: null, auth: null };
+	return { id, thread, url, title, target: "", native: null, unlisten: null, shown: false, zoom: 1, laid: null, session: "", frame: "", loading: false, canBack: false, canForward: false, dialog: null, failed: "", logs: [], refs: new Map(), used: Date.now(), agentAt: 0, loaded: [], waking: null, auth: null, marks: null };
 }
 
 function newView(thread: string): ThreadView {
-	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, machine: null, guard: 0, windowed: true, profile: "", zoom: 1, rotated: false, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, paste: null, clipping: null, picking: false, picked: null };
+	return { thread, tabs: [], active: "", viewport: "fill", scheme: "system", fb: null, fbW: 0, fbH: 0, shown: false, hiddenAt: 0, place: null, size: { width: 1280, height: 800, dpr: 1 }, cast: "", queue: Promise.resolve(), buttons: 0, click: { at: 0, x: 0, y: 0, count: 0 }, sizing: null, error: "", unseen: false, lastFrame: null, machine: null, guard: 0, windowed: true, profile: "", zoom: 1, rotated: false, capturing: false, control: false, controlAt: 0, servers: [], serversAt: 0, paste: null, clipping: null };
 }
 
 /** Brings back the tabs kept, asleep, but those of threads that are no more. */
@@ -955,6 +948,7 @@ export function openTab(thread: string, url: string): Tab {
 function removeTab(tv: ThreadView, t: Tab) {
 	const i = tv.tabs.indexOf(t);
 	if (i < 0) return;
+	t.marks = null;
 	tv.tabs.splice(i, 1);
 	if (tv.active === t.id) tv.active = (tv.tabs[i] ?? tv.tabs[i - 1])?.id ?? "";
 	persist();
@@ -971,9 +965,6 @@ export async function closeTab(t: Tab) {
 export function activate(tv: ThreadView, id: string) {
 	if (tv.active === id || !tv.tabs.some((t) => t.id === id)) return;
 	tv.active = id;
-	// What was being picked was the other tab's.
-	tv.picking = false;
-	tv.picked = null;
 	persist();
 	bump();
 	void serial(tv, () => recast(tv));
@@ -989,6 +980,7 @@ export async function forget(thread: string) {
 	if (tv.sizing) clearTimeout(tv.sizing);
 	if (tv.clipping) clearTimeout(tv.clipping);
 	filming.drop(tv);
+	for (const t of tv.tabs) t.marks = null;
 	for (const t of tv.tabs) await sleep(t);
 	closeFb(tv);
 	persist();
@@ -1790,8 +1782,12 @@ export const CONTROL = 120_000;
 /** Whether the agent is on a tab now. */
 export const driving = (t: Tab) => Date.now() - t.agentAt < DRIVING;
 
-/** Whether the user holds the thread's pages, the agent waiting: until they hand them back, or leave them be two minutes. */
+/** Whether the user is marking a page now (marks.ts): the agent keeps off it until they're done, or leave it be two minutes. */
+export const marking = (t: Tab | null) => !!t?.marks && Date.now() - t.marks.used < CONTROL;
+
+/** Whether the user holds the thread's pages, the agent waiting: until they hand them back, or leave them be two minutes; and while they mark one. */
 export function userHolds(tv: ThreadView): boolean {
+	if (marking(activeTab(tv))) return true;
 	if (tv.control && Date.now() - tv.controlAt > CONTROL) tv.control = false;
 	return tv.control;
 }
@@ -1852,10 +1848,9 @@ function input(tv: ThreadView, e: FramebufferInput) {
 	const placed = e.type === "pointer" && e.width > 0 ? e.width : tv.fbW;
 	const k = placed > 0 ? tv.size.width / placed : 1;
 	const where = e.type === "pointer" ? { x: Math.round(e.x * k * 100) / 100, y: Math.round(e.y * k * 100) / 100 } : { x: 0, y: 0 };
-	if (taking.input?.(tv, t, e, where)) return;
 	// The agent is on the page: the user's presses and keys wait until they take it, so the two don't act at once.
 	const acts = e.type === "key" || (e.type === "pointer" && !e.wheel && (e.buttons !== 0 || tv.buttons !== 0));
-	if (acts && !tv.control && driving(t)) {
+	if (acts && !tv.control && !t.marks && driving(t)) {
 		tv.buttons = 0;
 		return;
 	}
@@ -1863,6 +1858,11 @@ function input(tv: ThreadView, e: FramebufferInput) {
 	const go = (method: string, params: object) => void cdp.send(method, params, t.session).catch(() => {});
 	if (e.type === "key") {
 		// Find on page is the panel's, as a browser's is its own.
+		if (t.marks) {
+			// The page's marks take Escape and undo; the rest are for no page meanwhile.
+			if (e.key === "Escape" || ((e.ctrl || e.meta) && e.key.toLowerCase() === "z")) go("Input.dispatchKeyEvent", keyEvent(e, process.platform));
+			return;
+		}
 		if ((e.ctrl || e.meta) && !e.alt && !e.shift && e.key.toLowerCase() === "f") {
 			if (e.down) openFind(tv.thread);
 			return;
@@ -1897,7 +1897,7 @@ function input(tv: ThreadView, e: FramebufferInput) {
 			filming.press(tv, t, at.x, at.y);
 		} else {
 			go("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button, buttons: e.buttons, clickCount: tv.click.count || 1 });
-			if (bit === 1) readClipboard(tv, t);
+			if (bit === 1 && !t.marks) readClipboard(tv, t);
 		}
 	}
 }

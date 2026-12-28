@@ -56,7 +56,7 @@ A page lives in one of two engines:
   looks: pages left to the system's color scheme take Swarm's.
 - **Agents** (`ops.ts`, `page.ts`): `browser_status`, `browser_open`,
   `browser_navigate`, `browser_snapshot`, `browser_act`,
-  `browser_evaluate`, `browser_wait_for`, `browser_console`,
+  `browser_marks`, `browser_evaluate`, `browser_wait_for`, `browser_console`,
   `browser_dialog`, `browser_emulate`, `browser_record`,
   `browser_close`; `swarm browser …`
   the same from a shell. A snapshot is Chromium's accessibility tree as
@@ -66,17 +66,23 @@ A page lives in one of two engines:
 - **The user**: the panel (`panel.tsx`), a row above the composer while
   the agent uses a page no window shows, and Settings > Browser for what
   it keeps: `swarm browser doctor`, `download` and `clear` do the same.
-- **Picking** (`pick.ts`): while it's on, the pointer reaches the page
-  no more; the element under it is marked (a box of ours in the page:
-  Chromium's inspector overlay isn't in a headless page's picture), a
-  click picks it and a drag marks an area. What's picked goes to the
-  composer (`ui.attach`) as a picture and a Markdown file of the
-  element's selector, box, styles, HTML and the component that made it,
-  read from React's fibers, Vue's components and Svelte's meta.
+- **Marking** (`marks.ts`, `markpage.ts`, `marking.tsx`): while it's on,
+  the pointer presses nothing in the page: a script of ours there marks
+  the element clicked, the area dragged over or what's drawn, outlined
+  and numbered by an element of ours (Chromium's inspector overlay isn't
+  in a headless page's picture), and keeps what was done for the plugin,
+  which asks ten times a second. The plugin keeps the marks with the tab,
+  so a page that loads again is given them again, and finds each element
+  by its path, its classes and its words; one it can't find is said lost.
+  They go in the thread's message as chips (`ui.quote`), each with its
+  note, the element's selector, box, styles, HTML and the component that
+  made it (React's fibers, Vue's components, Svelte's meta), and a picture
+  of the place, taken as it's marked. `browser_marks` reads them before.
 - **Who has the page**: while the agent acts (four seconds after its
   last action), the user's presses and keys wait; Take control gives the
   page to the user, and the agent's acting tools refuse until it's
-  handed back, or two minutes pass with nothing done to it.
+  handed back, or two minutes pass with nothing done to it; so they do
+  while the user marks a page.
 - **The clipboard**: a paste in the picture brings the user's clipboard
   (the framebuffer's `clipboard` event), typed into the page; a copy in
   the page (its `copy` and `cut` events, told from a world of ours, and
