@@ -49,7 +49,17 @@ come and across a restart, the latest 500; one posted here comes at once.
 flux comment` does; with an agent `{name, icon?, tint?, url?, threadId?}`
 it's that agent's comment, its provider `plugin:` and the caller's id,
 which Swarm says, and what fails Flux's checks left out.
-`swarm flux comments [--since CURSOR]` is the same feed for a script.
+`changes {since?, project?}` is the same for issues (`src/changes.ts`):
+those created, and those whose labels changed, after a cursor it gave,
+oldest first, 50 at most, a project's alone where it names one, each with
+its key, title, project, status, priority and labels, the labels given and
+taken off, who made it where that's known (a new issue's creator, or this
+account for its own change: Flux's sync doesn't say who changed an issue)
+and when, the cursor past them, and `more` where there's more to ask for
+now. Kept as comments are, the latest 500, across a restart; it reads only
+those, so a call when nothing changed costs nothing.
+`swarm flux comments [--since CURSOR]` and `swarm flux changes [--since
+CURSOR] [--project KEY]` are the same feeds for a script.
 
 Its page of Settings (Settings, Plugins, Flux; or Flux settings… in the
 board's Flux menu) connects it: a Flux's URL and an API token, tried with

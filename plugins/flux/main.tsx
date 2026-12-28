@@ -10,6 +10,7 @@ import { Confirm, closeConfirm } from "./src/confirm";
 import { Palette, closePalette } from "./src/palette";
 import { registerCli } from "./src/cli";
 import { postComment, sinceOf, statusOf } from "./src/rpc";
+import { changesInput } from "./src/changes";
 import type { Issue } from "./src/contract";
 import { CommentEditor, DescriptionEditor, StartAgentDialog, forgetStart, warmStart } from "./src/edit";
 import { CLOSED_STATUSES, PRIORITY_LEVEL, STATUS_LABELS, type Status } from "./src/flux";
@@ -179,11 +180,16 @@ export function activate() {
 		active: () => hub.active.id,
 	});
 
-	// Other plugins read the first Flux's new comments and answer them,
+	// Other plugins read the first Flux's new comments and answer them, and
+	// follow its issues created or relabelled (src/changes.ts),
 	// through this connection and its token (src/rpc.ts), once granted.
 	try {
 		rpc.handle("status", () => statusOf(hub.main));
 		rpc.handle("comments", (input) => hub.main.newComments(sinceOf(input)));
+		rpc.handle("changes", (input) => {
+			const { since, project } = changesInput(input);
+			return hub.main.issueChanges(since, project);
+		});
 		rpc.handle("comment", (input, caller) => {
 			// Posted now, or refused: not queued for when Flux is back, as an offline edit is.
 			hub.main.requireReady();

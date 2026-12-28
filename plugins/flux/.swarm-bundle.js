@@ -21865,7 +21865,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     }
     return propValues;
   });
-  const isObject6 = isObject;
+  const isObject7 = isObject;
   const catchall = def.catchall;
   let value;
   const memo2 = globalConfig.memoizer;
@@ -21873,7 +21873,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject6(input2)) {
+    if (!isObject7(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -22009,7 +22009,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     return doc4.compile();
   };
   let fastpass;
-  const isObject6 = isObject;
+  const isObject7 = isObject;
   const jit = !globalConfig.jitless;
   const allowsEval2 = allowsEval;
   const fastEnabled = jit && allowsEval2.value;
@@ -22018,7 +22018,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input2 = payload.value;
-    if (!isObject6(input2)) {
+    if (!isObject7(input2)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -77504,56 +77504,7 @@ function parseDue(query, now = /* @__PURE__ */ new Date()) {
 }
 
 // src/rpc.ts
-var MAX_ARRIVALS = 500;
 var COMMENTS_PAGE = 50;
-var Arrivals = class {
-  list;
-  ids = /* @__PURE__ */ new Set();
-  constructor(list2 = []) {
-    this.list = list2.filter((a3) => a3 && typeof a3.id === "string" && typeof a3.v === "number").slice(-MAX_ARRIVALS);
-    for (const a3 of this.list) this.ids.add(a3.id);
-  }
-  /** Notes a comment new to the copy, once; whether it was new to this. */
-  record(id2, v2) {
-    if (this.ids.has(id2)) return false;
-    this.list.push({ id: id2, v: v2 });
-    this.ids.add(id2);
-    if (this.list.length > MAX_ARRIVALS) {
-      for (const gone of this.list.splice(0, this.list.length - MAX_ARRIVALS)) this.ids.delete(gone.id);
-    }
-    return true;
-  }
-  version(id2) {
-    return this.ids.has(id2) ? this.list.find((a3) => a3.id === id2)?.v : void 0;
-  }
-  clear() {
-    this.list.length = 0;
-    this.ids.clear();
-  }
-};
-function encode4(c) {
-  return [String(c.v), c.ws, ...c.seen.length ? [c.seen.join(",")] : []].join(":");
-}
-function decode3(s) {
-  const [v2 = "", ws = "", seen = ""] = s.split(":");
-  if (!/^-?\d+$/.test(v2) || !ws) throw new Error(`${JSON.stringify(s)} isn't a cursor comments gave.`);
-  return { ws, v: Number(v2), seen: seen ? seen.split(",") : [] };
-}
-function readSince(arrivals, ws, version2, since2, make) {
-  if (since2 === void 0) return { cursor: encode4({ ws, v: version2, seen: [] }), comments: [] };
-  const at3 = decode3(since2);
-  if (at3.ws !== ws) return { cursor: encode4({ ws, v: version2, seen: [] }), comments: [] };
-  const seen = new Set(at3.seen);
-  const fresh = arrivals.list.filter((a3) => a3.v > at3.v && !seen.has(a3.id)).sort((a3, b) => a3.v - b.v);
-  const passed = fresh.slice(0, COMMENTS_PAGE);
-  const comments = passed.map((a3) => make(a3.id)).filter((e) => e !== null);
-  const last2 = passed[passed.length - 1];
-  const upTo = Math.max(at3.v, fresh.length > COMMENTS_PAGE && last2 ? Math.min(version2, last2.v - 1) : version2);
-  const past = /* @__PURE__ */ new Set();
-  for (const id2 of at3.seen) if ((arrivals.version(id2) ?? -Infinity) > upTo) past.add(id2);
-  for (const a3 of passed) if (a3.v > upTo) past.add(a3.id);
-  return { cursor: encode4({ ws, v: upTo, seen: [...past] }), comments };
-}
 var isObject4 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 function statusOf(flux2) {
   return {
@@ -77586,6 +77537,93 @@ function sinceOf(input2) {
   if (since2 === void 0 || since2 === null || since2 === "") return void 0;
   if (typeof since2 !== "string") throw new Error("since is the cursor a call of comments gave, a string.");
   return since2;
+}
+
+// src/since.ts
+var MAX_ARRIVALS = 500;
+var Arrivals = class {
+  list;
+  ids = /* @__PURE__ */ new Set();
+  constructor(list2 = []) {
+    this.list = list2.filter((a3) => a3 && typeof a3.id === "string" && typeof a3.v === "number").slice(-MAX_ARRIVALS);
+    for (const a3 of this.list) this.ids.add(a3.id);
+  }
+  /** Notes one new to the copy, once; whether it was new to this. */
+  record(a3) {
+    if (this.ids.has(a3.id)) return false;
+    this.list.push(a3);
+    this.ids.add(a3.id);
+    if (this.list.length > MAX_ARRIVALS) {
+      for (const gone of this.list.splice(0, this.list.length - MAX_ARRIVALS)) this.ids.delete(gone.id);
+    }
+    return true;
+  }
+  version(id2) {
+    return this.ids.has(id2) ? this.list.find((a3) => a3.id === id2)?.v : void 0;
+  }
+  clear() {
+    this.list.length = 0;
+    this.ids.clear();
+  }
+};
+function encode4(c) {
+  return [String(c.v), c.ws, ...c.seen.length ? [c.seen.join(",")] : []].join(":");
+}
+function decode3(s, what) {
+  const [v2 = "", ws = "", seen = ""] = s.split(":");
+  if (!/^-?\d+$/.test(v2) || !ws) throw new Error(`${JSON.stringify(s)} isn't a cursor ${what} gave.`);
+  return { ws, v: Number(v2), seen: seen ? seen.split(",") : [] };
+}
+function readSince(arrivals, ws, version2, since2, page, make, what) {
+  if (since2 === void 0) return { cursor: encode4({ ws, v: version2, seen: [] }), list: [], more: false };
+  const at3 = decode3(since2, what);
+  if (at3.ws !== ws) return { cursor: encode4({ ws, v: version2, seen: [] }), list: [], more: false };
+  const seen = new Set(at3.seen);
+  const fresh = arrivals.list.filter((a3) => a3.v > at3.v && !seen.has(a3.id)).sort((a3, b) => a3.v - b.v);
+  const passed = fresh.slice(0, page);
+  const list2 = passed.map(make).filter((e) => e !== null);
+  const last2 = passed[passed.length - 1];
+  const more = fresh.length > page;
+  const upTo = Math.max(at3.v, more && last2 ? Math.min(version2, last2.v - 1) : version2);
+  const past = /* @__PURE__ */ new Set();
+  for (const id2 of at3.seen) if ((arrivals.version(id2) ?? -Infinity) > upTo) past.add(id2);
+  for (const a3 of passed) if (a3.v > upTo) past.add(a3.id);
+  return { cursor: encode4({ ws, v: upTo, seen: [...past] }), list: list2, more };
+}
+
+// src/changes.ts
+var CHANGES_PAGE = 50;
+var isObject5 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var labelsOf = (b) => b && Array.isArray(b.labelIds) ? b.labelIds.filter((x2) => typeof x2 === "string") : [];
+function issueChange(before, after) {
+  if (!after || after.type !== "issue") return null;
+  const now = labelsOf(after);
+  if (!before || before.type !== "issue") return { kind: "created", added: now, removed: [] };
+  const was = labelsOf(before);
+  const added = now.filter((l) => !was.includes(l));
+  const removed = was.filter((l) => !now.includes(l));
+  return added.length || removed.length ? { kind: "labelled", added, removed } : null;
+}
+function arrivalOf(issue2, v2, change, by, at3) {
+  return { id: `${issue2}@${v2}`, v: v2, issue: issue2, ...change, by, at: at3 };
+}
+function changesInput(input2) {
+  const o = isObject5(input2) ? input2 : {};
+  const out = {};
+  if (o.since !== void 0 && o.since !== null && o.since !== "") {
+    if (typeof o.since !== "string") throw new Error("since is the cursor a call of changes gave, a string.");
+    out.since = o.since;
+  }
+  if (o.project !== void 0 && o.project !== null && o.project !== "") {
+    if (typeof o.project !== "string") throw new Error("project is a Flux project's key, such as ABC.");
+    out.project = o.project.trim();
+  }
+  return out;
+}
+function changeLine(c) {
+  if (c.kind === "created") return `${c.issue.key} created${c.issue.labels.length ? `, label${c.issue.labels.length === 1 ? "" : "s"} ${c.issue.labels.join(", ")}` : ""}`;
+  const parts = [c.added.length ? `labelled ${c.added.join(", ")}` : "", c.removed.length ? `unlabelled ${c.removed.join(", ")}` : ""].filter(Boolean);
+  return `${c.issue.key} ${parts.join(", ")}`;
 }
 
 // src/flux.ts
@@ -77701,7 +77739,7 @@ var PROJECT_NAME_MAX = 60;
 var FALLBACK_MS = 3e4;
 var SAFETY_MS = 5 * 6e4;
 var PULL_DEBOUNCE_MS = 150;
-var isObject5 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
+var isObject6 = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
 var asString = (v2) => typeof v2 === "string" ? v2 : "";
 var asNumber = (v2, d = 0) => typeof v2 === "number" && Number.isFinite(v2) ? v2 : d;
 var asStringList = (v2) => Array.isArray(v2) ? v2.filter((x2) => typeof x2 === "string") : [];
@@ -77748,6 +77786,8 @@ var Flux = class {
     const noted = storage2.get(this.storeKey("arrivals"));
     const copied = storage2.get(this.storeKey("copy"));
     this.arrivals = new Arrivals(noted && copied && noted.scope === copied.scope && Array.isArray(noted.list) ? noted.list : []);
+    const changed = storage2.get(this.storeKey("changes"));
+    this.changes = new Arrivals(changed && copied && changed.scope === copied.scope && Array.isArray(changed.list) ? changed.list : []);
     if (storage2.keys().includes(this.storeKey("replica"))) storage2.delete(this.storeKey("replica"));
     const meta3 = storage2.get(this.storeKey("copy"));
     this.loaded = meta3 ? this.disk.load().then(
@@ -77883,6 +77923,9 @@ var Flux = class {
   arrivalsChanged = false;
   /** Comments being posted: pulled back before Flux answers, each is new all the same. */
   posting = /* @__PURE__ */ new Set();
+  /** The issues created or relabelled in the copy, kept as its comments are, for changes.ts. */
+  changes;
+  changesChanged = false;
   /** Told after what the copy has changes. */
   onChange = () => {
   };
@@ -77971,7 +78014,7 @@ ${workspace}`;
     this.cleared = false;
     void this.disk.write([], [], true).catch(() => {
     });
-    for (const name of ["copy", "members", "me", "arrivals"]) storage2.delete(this.storeKey(name));
+    for (const name of ["copy", "members", "me", "arrivals", "changes"]) storage2.delete(this.storeKey(name));
     this.onChange();
   }
   stop() {
@@ -78151,7 +78194,7 @@ ${ws.id}`;
     let data = {};
     try {
       const parsed = JSON.parse(frame.data);
-      if (isObject5(parsed)) data = parsed;
+      if (isObject6(parsed)) data = parsed;
     } catch {
       return;
     }
@@ -78222,6 +78265,10 @@ ${ws.id}`;
       this.arrivals.clear();
       this.arrivalsChanged = true;
     }
+    if (scope !== this.replica.scope && this.changes.list.length) {
+      this.changes.clear();
+      this.changesChanged = true;
+    }
     this.replica = { scope, version: -1, items: {} };
     this.dirty.clear();
     this.cleared = true;
@@ -78245,18 +78292,30 @@ ${ws.id}`;
       this.arrivalsChanged = false;
       storage2.set(this.storeKey("arrivals"), { scope: this.replica.scope, list: this.arrivals.list });
     }
+    if (this.changesChanged) {
+      this.changesChanged = false;
+      storage2.set(this.storeKey("changes"), { scope: this.replica.scope, list: this.changes.list });
+    }
   }
   /** Notes a comment come new to the copy, written at version. */
   arrived(id2, version2) {
-    if (this.arrivals.record(id2, version2)) this.arrivalsChanged = true;
+    if (this.arrivals.record({ id: id2, v: version2 })) this.arrivalsChanged = true;
   }
-  /** Takes an item pulled; fresh, a comment new to the copy is noted as come. */
+  /** Notes what a write did to an issue, written at version: created, or its labels changed; by, who did, where that's known. */
+  changedIssue(id2, version2, before, after, by, at3) {
+    const c = issueChange(before, after);
+    if (!c) return;
+    const who = c.kind === "created" ? asString(after?.creatorId) || by : by;
+    if (this.changes.record(arrivalOf(id2, version2, c, who, at3))) this.changesChanged = true;
+  }
+  /** Takes an item pulled; fresh, a comment new to the copy is noted as come, and an issue created or relabelled. */
   apply(it2, fresh = false) {
     const shadowed = this.shadow.has(it2.id);
     const had = shadowed ? this.shadow.get(it2.id) : this.replica.items[it2.id];
     if (had && had.version >= it2.version) return false;
-    const next2 = it2.deleted || !isObject5(it2.body) ? void 0 : { id: it2.id, version: it2.version, createdAt: it2.createdAt, updatedAt: it2.updatedAt, body: it2.body };
+    const next2 = it2.deleted || !isObject6(it2.body) ? void 0 : { id: it2.id, version: it2.version, createdAt: it2.createdAt, updatedAt: it2.updatedAt, body: it2.body };
     if (fresh && next2?.body.type === "comment" && (!had || this.posting.has(it2.id))) this.arrived(it2.id, it2.version);
+    if (fresh) this.changedIssue(it2.id, it2.version, had?.body, next2?.body, null, it2.updatedAt);
     if (shadowed) this.shadow.set(it2.id, next2);
     else if (next2) this.replica.items[it2.id] = next2;
     else delete this.replica.items[it2.id];
@@ -78464,7 +78523,7 @@ ${ws.id}`;
   projectList = kept(() => {
     const links = storage2.get("projectLinks") ?? {};
     return this.ofType("project").map((it2) => {
-      const mark2 = isObject5(it2.body.mark) ? it2.body.mark : {};
+      const mark2 = isObject6(it2.body.mark) ? it2.body.mark : {};
       return {
         id: it2.id,
         key: asString(it2.body.key) || "PRJ",
@@ -78657,7 +78716,7 @@ ${ws.id}`;
    */
   newComments(since2) {
     const ws = this.requireReady();
-    return readSince(this.arrivals, ws.id, this.replica.version, since2, (id2) => {
+    const r = readSince(this.arrivals, ws.id, this.replica.version, since2, COMMENTS_PAGE, ({ id: id2 }) => {
       const it2 = this.replica.items[id2];
       if (!it2 || it2.body.type !== "comment") return null;
       const issue2 = this.issueById.value.get(asString(it2.body.issueId));
@@ -78672,7 +78731,39 @@ ${ws.id}`;
         agent: agent2 ? { name: agent2.name, provider: agent2.provider } : null,
         createdAt: it2.createdAt
       };
-    });
+    }, "comments");
+    return { cursor: r.cursor, comments: r.list };
+  }
+  /**
+   * The issues created, and those whose labels changed, since a cursor
+   * this gave, oldest first, CHANGES_PAGE at most, and the cursor past
+   * them; a cursor for now without one. project, a project's key, keeps
+   * to its issues. Made of what came (changes.ts), not the workspace's
+   * every issue: nothing to go over when nothing changed.
+   */
+  issueChanges(since2, project) {
+    const ws = this.requireReady();
+    const only = project ? this.findProject(project) : null;
+    if (project && !only) throw new FluxNotFoundError(`No Flux project ${project}.`);
+    const labels = new Map(this.labels().map((l) => [l.id, l.name]));
+    const names = (ids) => ids.map((id2) => labels.get(id2)).filter((n) => !!n);
+    const projects = new Map(this.projects().map((p) => [p.id, p]));
+    const r = readSince(this.changes, ws.id, this.replica.version, since2, CHANGES_PAGE, (a3) => {
+      const issue2 = this.issueById.value.get(a3.issue);
+      if (!issue2 || only && issue2.projectId !== only.id) return null;
+      const p = projects.get(issue2.projectId);
+      const by = a3.by ? this.members.find((m) => m.id === a3.by) : void 0;
+      return {
+        id: a3.id,
+        kind: a3.kind,
+        issue: { id: issue2.id, key: issue2.key, title: issue2.title, url: this.issueUrl(issue2), project: { key: p?.key ?? "", name: p?.name ?? "" }, status: issue2.status, priority: issue2.priority, labels: names(issue2.labelIds) },
+        added: names(a3.added),
+        removed: names(a3.removed),
+        by: by ? { id: by.id, username: by.username, name: by.name } : null,
+        at: a3.at
+      };
+    }, "changes");
+    return { cursor: r.cursor, changes: r.list, more: r.more };
   }
   detail(id2) {
     let c = this.details.get(id2);
@@ -78734,6 +78825,7 @@ ${ws.id}`;
           const w2 = writes.find((x2) => x2.itemId === a3.itemId);
           const had = before.get(a3.itemId);
           if (posted.includes(a3.itemId) && a3.version >= 0) this.arrived(a3.itemId, a3.version);
+          if (a3.version >= 0) this.changedIssue(a3.itemId, a3.version, had?.body, w2.body ?? void 0, this.me?.id ?? null, now);
           if (w2.body === null) delete this.replica.items[a3.itemId];
           else this.replica.items[a3.itemId] = { id: a3.itemId, version: a3.version, createdAt: had?.createdAt ?? now, updatedAt: now, body: w2.body };
           this.dirty.add(a3.itemId);
@@ -80724,6 +80816,20 @@ Swarm threads: ${issue2.threadIds.join(", ")}` : ""));
     });
     if (!str(o.since)) lines.push("No comments before now are given: pass this cursor as --since to read the ones that come after it.");
     else if (!lines.length) lines.push("No new comments.");
+    lines.push(`Cursor: ${got2.cursor}`);
+    io.print(lines.join("\n"));
+  });
+  guarded("changes", async (args2, io) => {
+    const { values: o } = parse3(args2, { since: { type: "string" }, project: { type: "string" }, json: { type: "boolean" } });
+    const got2 = flux2.issueChanges(str(o.since) || void 0, str(o.project) || void 0);
+    if (o.json) return json2(io, got2);
+    const lines = got2.changes.map((c) => {
+      const title = c.issue.title.length > 80 ? `${c.issue.title.slice(0, 79)}…` : c.issue.title;
+      return `${changeLine(c)}${c.by ? ` by @${c.by.username}` : ""}: ${title}`;
+    });
+    if (!str(o.since)) lines.push("No changes before now are given: pass this cursor as --since to read the ones that come after it.");
+    else if (!lines.length) lines.push("No issues created or relabelled.");
+    else if (got2.more) lines.push("More since: pass this cursor as --since again.");
     lines.push(`Cursor: ${got2.cursor}`);
     io.print(lines.join("\n"));
   });
@@ -85168,6 +85274,10 @@ function activate() {
   try {
     rpc.handle("status", () => statusOf(hub.main));
     rpc.handle("comments", (input2) => hub.main.newComments(sinceOf(input2)));
+    rpc.handle("changes", (input2) => {
+      const { since: since2, project } = changesInput(input2);
+      return hub.main.issueChanges(since2, project);
+    });
     rpc.handle("comment", (input2, caller) => {
       hub.main.requireReady();
       return postComment(hub.main, input2, caller.plugin);

@@ -1,8 +1,10 @@
 // What other plugins ask of Flux through Swarm's rpc (main.tsx registers
-// these): whether it's connected, the comments new in its workspace, and a
-// comment posted, all through this plugin's own connection and token. The
-// first Flux's, the one Settings sets first. Plain functions of what they
-// need of a Flux, with no packages, so its tests call them as they are.
+// these): whether it's connected, the comments new in its workspace (from a
+// cursor, as since.ts keeps them), and a comment posted, all through this
+// plugin's own connection and token. The first Flux's, the one Settings
+// sets first. The issues created or relabelled are changes.ts's. Plain
+// functions of what they need of a Flux, with no packages, so its tests
+// call them as they are.
 import { parseCommentAgent, type CommentAgent } from "./agent";
 import type { Comment, Issue } from "./contract";
 
@@ -18,99 +20,8 @@ export interface CommentEvent {
 	createdAt: string;
 }
 
-/** A comment come new to the copy, by the sync version it was written at. */
-export interface Arrival {
-	id: string;
-	v: number;
-}
-
-/** The arrivals kept: a caller that polls every few seconds is never this far behind. */
-export const MAX_ARRIVALS = 500;
 /** The most comments one call answers: a backlog drains over several. */
 export const COMMENTS_PAGE = 50;
-
-/**
- * The comments that came new to a Flux's copy, oldest first, the latest
- * MAX_ARRIVALS of them: what `comments` answers from, without going over
- * the workspace. Flux's sync versions count up per workspace, one per
- * write, and its pulls come in their order.
- */
-export class Arrivals {
-	readonly list: Arrival[];
-	private readonly ids = new Set<string>();
-
-	constructor(list: Arrival[] = []) {
-		this.list = list.filter((a) => a && typeof a.id === "string" && typeof a.v === "number").slice(-MAX_ARRIVALS);
-		for (const a of this.list) this.ids.add(a.id);
-	}
-
-	/** Notes a comment new to the copy, once; whether it was new to this. */
-	record(id: string, v: number): boolean {
-		if (this.ids.has(id)) return false;
-		this.list.push({ id, v });
-		this.ids.add(id);
-		if (this.list.length > MAX_ARRIVALS) {
-			for (const gone of this.list.splice(0, this.list.length - MAX_ARRIVALS)) this.ids.delete(gone.id);
-		}
-		return true;
-	}
-
-	version(id: string): number | undefined {
-		return this.ids.has(id) ? this.list.find((a) => a.id === id)?.v : undefined;
-	}
-
-	clear() {
-		this.list.length = 0;
-		this.ids.clear();
-	}
-}
-
-/**
- * Where a caller is: the workspace, the sync version all comments up to
- * which it was given, and those past it it was given too (its own, posted
- * here and not pulled back yet).
- */
-interface Cursor {
-	ws: string;
-	v: number;
-	seen: string[];
-}
-
-function encode(c: Cursor): string {
-	return [String(c.v), c.ws, ...(c.seen.length ? [c.seen.join(",")] : [])].join(":");
-}
-
-function decode(s: string): Cursor {
-	const [v = "", ws = "", seen = ""] = s.split(":");
-	if (!/^-?\d+$/.test(v) || !ws) throw new Error(`${JSON.stringify(s)} isn't a cursor comments gave.`);
-	return { ws, v: Number(v), seen: seen ? seen.split(",") : [] };
-}
-
-/**
- * The comments after since, a cursor `comments` gave, oldest first and
- * COMMENTS_PAGE at most, and the cursor past them; without since, none and
- * a cursor for now, so a caller starts from the present. version is the
- * copy's sync version: everything up to it has been pulled. make is a
- * comment's event, null for one deleted since.
- */
-export function readSince(arrivals: Arrivals, ws: string, version: number, since: string | undefined, make: (id: string) => CommentEvent | null): { cursor: string; comments: CommentEvent[] } {
-	if (since === undefined) return { cursor: encode({ ws, v: version, seen: [] }), comments: [] };
-	const at = decode(since);
-	// Another workspace's: the default Flux is another now. From the present.
-	if (at.ws !== ws) return { cursor: encode({ ws, v: version, seen: [] }), comments: [] };
-	const seen = new Set(at.seen);
-	const fresh = arrivals.list.filter((a) => a.v > at.v && !seen.has(a.id)).sort((a, b) => a.v - b.v);
-	const passed = fresh.slice(0, COMMENTS_PAGE);
-	const comments = passed.map((a) => make(a.id)).filter((e): e is CommentEvent => e !== null);
-	// Given up to the copy's version, or, a page cut short, to just under its
-	// last's, that one and any of the same version noted as seen.
-	const last = passed[passed.length - 1];
-	const upTo = Math.max(at.v, fresh.length > COMMENTS_PAGE && last ? Math.min(version, last.v - 1) : version);
-	const past = new Set<string>();
-	for (const id of at.seen) if ((arrivals.version(id) ?? -Infinity) > upTo) past.add(id);
-	for (const a of passed) if (a.v > upTo) past.add(a.id);
-	return { cursor: encode({ ws, v: upTo, seen: [...past] }), comments };
-}
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 

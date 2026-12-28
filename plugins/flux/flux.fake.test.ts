@@ -27,47 +27,52 @@ test("a merge request moves its issue to In Review, and never completes it", asy
 });
 
 test("another plugin's cursor gives each new comment once, oldest first, a backlog over several calls", async () => {
-	const { Arrivals, COMMENTS_PAGE, MAX_ARRIVALS, readSince } = await import("./src/rpc");
+	const { COMMENTS_PAGE } = await import("./src/rpc");
+	const { Arrivals, MAX_ARRIVALS, readSince: readAt } = await import("./src/since");
 	const arrivals = new Arrivals();
+	const record = (id: string, v: number) => arrivals.record({ id, v });
 	const gone = new Set<string>();
-	const make = (id: string) => (gone.has(id) ? null : { id, issue: { id: "i1", key: "ABC-1", title: "T", url: "u" }, author: null, markdown: id, agent: null, createdAt: "" });
-	const ids = (r: { comments: { id: string }[] }) => r.comments.map((c) => c.id);
+	const make = ({ id }: { id: string }) => (gone.has(id) ? null : { id, issue: { id: "i1", key: "ABC-1", title: "T", url: "u" }, author: null, markdown: id, agent: null, createdAt: "" });
+	const readSince = (ws: string, v: number, since: string | undefined) => readAt(arrivals, ws, v, since, COMMENTS_PAGE, make, "comments");
+	const ids = (r: { list: { id: string }[] }) => r.list.map((c) => c.id);
 	// Without since: none of what came before, a cursor for now.
-	arrivals.record("old", 3);
-	let r = readSince(arrivals, "w1", 4, undefined, make);
-	expect(r.comments).toEqual([]);
-	arrivals.record("a", 5);
-	arrivals.record("a", 5);
-	arrivals.record("b", 6);
-	r = readSince(arrivals, "w1", 6, r.cursor, make);
+	record("old", 3);
+	let r = readSince("w1", 4, undefined);
+	expect(r.list).toEqual([]);
+	record("a", 5);
+	record("a", 5);
+	record("b", 6);
+	r = readSince("w1", 6, r.cursor);
 	expect(ids(r)).toEqual(["a", "b"]);
-	expect(ids(readSince(arrivals, "w1", 6, r.cursor, make))).toEqual([]);
+	expect(ids(readSince("w1", 6, r.cursor))).toEqual([]);
 	// Its own comment, taken at 9 before the copy has pulled past 7, comes at once;
 	// one of someone else's pulled after it, at 8, still comes, and the first not again.
-	arrivals.record("mine", 9);
-	r = readSince(arrivals, "w1", 7, r.cursor, make);
+	record("mine", 9);
+	r = readSince("w1", 7, r.cursor);
 	expect(ids(r)).toEqual(["mine"]);
-	arrivals.record("theirs", 8);
-	r = readSince(arrivals, "w1", 10, r.cursor, make);
+	record("theirs", 8);
+	r = readSince("w1", 10, r.cursor);
 	expect(ids(r)).toEqual(["theirs"]);
-	expect(ids(readSince(arrivals, "w1", 10, r.cursor, make))).toEqual([]);
+	expect(ids(readSince("w1", 10, r.cursor))).toEqual([]);
 	// A backlog drains a page at a time, none lost or given twice, two of a
 	// version at a page's edge too; one deleted since is left out.
 	const backlog = Array.from({ length: 2 * COMMENTS_PAGE + 20 }, (_, n) => `k${n}`);
-	backlog.forEach((id, n) => arrivals.record(id, 11 + (n >= COMMENTS_PAGE ? n - 1 : n)));
+	backlog.forEach((id, n) => record(id, 11 + (n >= COMMENTS_PAGE ? n - 1 : n)));
 	gone.add("k7");
 	const seen: string[] = [];
 	for (let n = 0; n < 4; n++) {
-		r = readSince(arrivals, "w1", 11 + backlog.length, r.cursor, make);
-		expect(r.comments.length).toBeLessThan(COMMENTS_PAGE + 1);
+		r = readSince("w1", 11 + backlog.length, r.cursor);
+		expect(r.list.length).toBeLessThan(COMMENTS_PAGE + 1);
+		// More past it while a whole page was cut off, to ask for at once.
+		expect(r.more).toBe(n < 2);
 		seen.push(...ids(r));
 	}
 	expect(seen).toEqual(backlog.filter((id) => id !== "k7"));
 	// Another workspace's cursor starts from now; one it never gave is refused.
-	expect(readSince(arrivals, "w2", 500, r.cursor, make).comments).toEqual([]);
-	expect(() => readSince(arrivals, "w1", 500, "nonsense", make)).toThrow("isn't a cursor comments gave");
+	expect(readSince("w2", 500, r.cursor).list).toEqual([]);
+	expect(() => readSince("w1", 500, "nonsense")).toThrow("isn't a cursor comments gave");
 	// What's kept is bounded however long it runs.
-	for (let n = 0; n < MAX_ARRIVALS + 10; n++) arrivals.record(`m${n}`, 1000 + n);
+	for (let n = 0; n < MAX_ARRIVALS + 10; n++) record(`m${n}`, 1000 + n);
 	expect(arrivals.list).toHaveLength(MAX_ARRIVALS);
 	expect(arrivals.list[0]!.id).toBe("m10");
 });

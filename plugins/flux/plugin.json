@@ -35,6 +35,7 @@
     { "name": "update", "usage": "[ISSUE] [--status S] [--description MD] …", "description": "Change an issue" },
     { "name": "comment", "usage": "[ISSUE] --body MD | --edit ID --body MD | --delete ID", "description": "Comment on an issue in Markdown, where ![name](path) uploads a picture or a video; or edit or delete one of yours" },
     { "name": "comments", "usage": "[--since CURSOR] [--json]", "description": "The comments new in the workspace since a cursor, oldest first, 50 at most, and the cursor past them; without --since, a cursor for now" },
+    { "name": "changes", "usage": "[--since CURSOR] [--project KEY] [--json]", "description": "The issues created, and those whose labels changed, since a cursor, oldest first, 50 at most, and the cursor past them; without --since, a cursor for now" },
     { "name": "start", "usage": "ISSUE", "description": "Attach this thread to an issue and move it to In Progress" },
     { "name": "detach", "usage": "[ISSUE]", "description": "Detach this thread from an issue" },
     { "name": "projects", "description": "Flux projects and the Swarm projects they're linked to" },

@@ -7,6 +7,7 @@ import { call, command, type CommandIO, type ThreadInfo } from "swarm";
 import { agentLogo } from "./agentlogos";
 import { MediaError, liftLocalMedia, uploadedLine, type Uploaded } from "./attach";
 import type { CommentAgent } from "./agent";
+import { changeLine } from "./changes";
 import { describe } from "./client";
 import type { Issue, IssuePatch, Label } from "./contract";
 import { CLOSED_STATUSES, COLORS, PRIORITIES, PRIORITY_LABELS, PRIORITY_LEVEL, STATUS_DISPLAY_ORDER, STATUS_LABELS, parsePriority, parseStatus, type ColorName, type Priority, type Status } from "./flux";
@@ -549,6 +550,22 @@ function takeFlux(args: string[]): { name?: string; args: string[] } {
 		});
 		if (!str(o.since)) lines.push("No comments before now are given: pass this cursor as --since to read the ones that come after it.");
 		else if (!lines.length) lines.push("No new comments.");
+		lines.push(`Cursor: ${got.cursor}`);
+		io.print(lines.join("\n"));
+	});
+
+	// What other plugins follow with rpc's changes (changes.ts), for a script to.
+	guarded("changes", async (args, io) => {
+		const { values: o } = parse(args, { since: { type: "string" }, project: { type: "string" }, json: { type: "boolean" } });
+		const got = flux.issueChanges(str(o.since) || undefined, str(o.project) || undefined);
+		if (o.json) return json(io, got);
+		const lines = got.changes.map((c) => {
+			const title = c.issue.title.length > 80 ? `${c.issue.title.slice(0, 79)}…` : c.issue.title;
+			return `${changeLine(c)}${c.by ? ` by @${c.by.username}` : ""}: ${title}`;
+		});
+		if (!str(o.since)) lines.push("No changes before now are given: pass this cursor as --since to read the ones that come after it.");
+		else if (!lines.length) lines.push("No issues created or relabelled.");
+		else if (got.more) lines.push("More since: pass this cursor as --since again.");
 		lines.push(`Cursor: ${got.cursor}`);
 		io.print(lines.join("\n"));
 	});
