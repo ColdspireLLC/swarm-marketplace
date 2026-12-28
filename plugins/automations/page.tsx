@@ -17,6 +17,7 @@ import { start } from "./runner";
 import { activeRun, automations, deliveries, remove, runs, type Automation, type Delivery, type Run } from "./store";
 import { onSaid } from "./events";
 import { addressOf, route as hookRoute } from "./hooks";
+import { flux, FLUX_EVERY, fluxSaid } from "./flux";
 
 
 const USER = { user: true } as const;
@@ -433,6 +434,26 @@ function hookCard(a: Automation): Child {
 	);
 }
 
+/** Where a Flux automation's issues come from: Flux, asked every minute, or why it can't be. */
+function fluxCard(): Child {
+	const why = fluxSaid();
+	const rows: [string, Child[]][] = [
+		[
+			"From",
+			why
+				? [<ui.icon key="i" icon="alert" style={{ width: 14, height: 14, color: "amber", flexShrink: 0 }} />, <ui.text key="t" style={{ fontSize: "small", color: "text2", flexShrink: 1 }}>{why}</ui.text>]
+				: [<ui.text key="t" style={line}>{flux.state === "on" ? `Flux's plugin, asked every ${FLUX_EVERY === 60_000 ? "minute" : `${Math.round(FLUX_EVERY / 60_000)} minutes`} for the issues created and labelled` : "Asking Flux…"}</ui.text>],
+		],
+		["Asked", [<ui.text key="t" style={{ ...soft, ...line }}>{flux.lookedAt ? relative(flux.lookedAt).replace(/^./, (c) => c.toUpperCase()) : "Not yet"}</ui.text>]],
+	];
+	return (
+		<ui.box style={{ gap: 8 }}>
+			{heading("Flux")}
+			<ui.box style={cardStyle()}>{rows.map(([k, v], i) => fact(k, i > 0, ...v))}</ui.box>
+		</ui.box>
+	);
+}
+
 /** ui.confirm, where Swarm has it (UI format 26): the question as Swarm's own dialog, which the window draws. */
 const ask = ui.format >= 26 ? (ui as { confirm?: (c: { title: string; text?: string; action: string; cancel?: string; danger?: boolean }) => Promise<boolean> }).confirm : undefined;
 
@@ -579,7 +600,7 @@ function detail(a: Automation | undefined): Child {
 							</ui.box>
 						</ui.box>
 					) : null}
-					{a.on ? hookCard(a) : null}
+					{a.on === "flux" ? fluxCard() : a.on ? hookCard(a) : null}
 					{a.on ? (
 						<ui.segmented
 							label="Runs or deliveries"
@@ -597,7 +618,7 @@ function detail(a: Automation | undefined): Child {
 						(deliveries.get(a.id) ?? []).length ? (
 							<ui.box style={cardStyle()}>{(deliveries.get(a.id) ?? []).slice(0, 25).map((d, i) => deliveryRow(d, i > 0))}</ui.box>
 						) : (
-							<ui.box style={cardStyle()}>{empty("history", "Nothing sent yet", a.on === "gitlab" ? "Add the address and secret token above to the project's webhooks in GitLab." : "Give the service the address above, and sign what it sends with the secret.")}</ui.box>
+							<ui.box style={cardStyle()}>{empty("history", a.on === "flux" ? "No issues yet" : "Nothing sent yet", a.on === "flux" ? "An issue created or labelled in Flux shows here, with what came of it." : a.on === "gitlab" ? "Add the address and secret token above to the project's webhooks in GitLab." : "Give the service the address above, and sign what it sends with the secret.")}</ui.box>
 						)
 					) : (
 					<ui.box style={{ gap: 8 }}>

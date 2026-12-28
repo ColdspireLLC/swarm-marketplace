@@ -13,7 +13,7 @@ import { CronError, nextCron, parseCron, parseDuration } from "./cron";
 import { APPROVALS, cantTell, capApproval, nextTime } from "./plan";
 import { META, projects, SCRIPT_TIMEOUT_MAX, threadInfo as readThreadInfo } from "./runner";
 import { automations, newId, runOnThread, save, type Automation, type Interpreter, type Mode } from "./store";
-import { GITLAB_EVENTS, newSecret, OPS, type Condition, type On } from "./events";
+import { FLUX_EVENTS, GITLAB_EVENTS, newSecret, OPS, type Condition, type On } from "./events";
 
 export const INTERPRETERS: Interpreter[] = ["sh", "bash", "node", "python3"];
 export const MAX_AUTOMATIONS = 100;
@@ -53,9 +53,9 @@ export interface Spec {
 	timeout?: string | number;
 	cwd?: string;
 	enabled?: boolean;
-	/** What sets it off instead of a schedule: gitlab, webhook; "schedule" goes back to its schedule. */
+	/** What sets it off instead of a schedule: gitlab, webhook, flux; "schedule" goes back to its schedule. */
 	on?: On | "schedule";
-	/** GitLab's events it takes; [] all of them. */
+	/** GitLab's events it takes, or Flux's (created, labelled); [] all of them. */
 	events?: string[];
 	/** Only when these hold of an event; [] none. */
 	conditions?: Condition[];
@@ -129,16 +129,20 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 
 	// What sets it off: an event, or its schedule.
 	if (spec.on !== undefined) {
-		if (spec.on === "flux") throw new EditError("Flux's plugin doesn't tell other plugins of new or labelled issues yet, so a Flux issue can't set one off.", "invalid", "A schedule can look at new issues instead, or a webhook from a service that sends them.");
-		if (spec.on !== "gitlab" && spec.on !== "webhook" && spec.on !== "schedule") throw new EditError(`No trigger ${spec.on}: schedule, gitlab or webhook.`);
-		a.on = spec.on === "schedule" ? undefined : spec.on;
+		if (spec.on !== "gitlab" && spec.on !== "webhook" && spec.on !== "flux" && spec.on !== "schedule") throw new EditError(`No trigger ${spec.on}: schedule, gitlab, webhook or flux.`);
+		const now = spec.on === "schedule" ? undefined : spec.on;
+		// Another kind's events are no events of this one.
+		if (now !== a.on && spec.events === undefined) a.events = undefined;
+		a.on = now;
 	}
 	if (a.on) {
 		if (spec.events !== undefined) {
-			const known = GITLAB_EVENTS.map(([k]) => k);
+			const known = (a.on === "flux" ? FLUX_EVENTS : a.on === "gitlab" ? GITLAB_EVENTS : []).map(([k]) => k);
 			const bad = spec.events.find((e) => !known.includes(e));
-			if (bad) throw new EditError(`No GitLab event ${bad}: ${known.join(", ")}.`);
-			a.events = spec.events.length ? [...new Set(spec.events)] : undefined;
+			if (bad) throw new EditError(a.on === "webhook" ? "A webhook takes whatever its service sends: it has no events to pick." : `No ${a.on === "flux" ? "Flux" : "GitLab"} event ${bad}: ${known.join(", ")}.`);
+			const events = [...new Set(spec.events)];
+			// Every one ticked is all of them.
+			a.events = events.length && events.length < known.length ? events : undefined;
 		}
 		if (spec.conditions !== undefined) {
 			if (spec.conditions.length > 10) throw new EditError("Ten conditions at most.");
@@ -154,7 +158,8 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 			a.coalesceMs = ms || undefined;
 		}
 		if (a.mode === "script" || spec.script) throw new EditError("An event wakes an agent: give it a prompt, not a script.");
-		a.secret ??= newSecret();
+		// Flux is asked (flux.ts): nothing is sent to it to sign.
+		a.secret = a.on === "flux" ? undefined : (a.secret ?? newSecret());
 		a.cron = undefined;
 		a.at = undefined;
 	} else {
@@ -303,6 +308,7 @@ export async function mayTouch(a: Automation, who: Who) {
 export async function rotateSecret(a: Automation, who: Who): Promise<Automation> {
 	await mayTouch(a, who);
 	if (!a.on) throw new EditError(`${a.name} runs on a schedule: it has no secret.`);
+	if (a.on === "flux") throw new EditError(`${a.name} asks Flux for its issues: nothing is sent to it, so it has no secret.`);
 	const next: Automation = { ...a, secret: newSecret(), updated: Date.now() };
 	await save(next);
 	return next;

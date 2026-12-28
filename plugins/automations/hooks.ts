@@ -1,8 +1,9 @@
 // Events: the route a service sends them to (/event?a=ID, on this machine
 // and, where the user has public addresses on, on the internet through
-// Swarm's relay), each checked against its automation's secret, then
-// filtered by its conditions, held while it's paused, gathered within its
-// window, and run. Every one is noted as a delivery, with what came of it.
+// Swarm's relay), each checked against its automation's secret, or a Flux
+// issue's change that flux.ts asked Flux for; then filtered by its
+// conditions, held while it's paused, gathered within its window, and
+// run. Every one is noted as a delivery, with what came of it.
 import { http, type HTTPRequest } from "swarm";
 import { eventPrompt, failing, gitlabEvent, signed, webhookEvent, windowSaid, type Event } from "./events";
 import { start } from "./runner";
@@ -43,13 +44,14 @@ function once(key: string): boolean {
 	return true;
 }
 
-const from = (a: Automation) => (a.on === "gitlab" ? "GitLab" : "a webhook");
+const from = (a: Automation) => (a.on === "gitlab" ? "GitLab" : a.on === "flux" ? "Flux" : "a webhook");
 
 /** A request to the route: whose it is, whether it's signed, and what comes of it. Answered at once; the run starts after. */
 export async function receive(req: HTTPRequest) {
 	const id = new URLSearchParams(req.query).get("a") ?? "";
 	const a = automations.get(id);
-	if (!a || !a.on) return answer(404, "No such automation");
+	// A Flux automation asks Flux (flux.ts): nothing is sent to it.
+	if (!a || !a.on || a.on === "flux") return answer(404, "No such automation");
 	const body = req.body ?? "";
 	if (!(await signed(a.on, a.secret ?? "", req.headers, body))) {
 		await addDelivery({ automation: a.id, at: Date.now(), outcome: "refused", title: `A request without ${a.on === "gitlab" ? "GitLab's token" : "its signature"}`, said: "Turned away" });
@@ -97,7 +99,7 @@ async function takeNow(a: Automation, ev: Event, now: number) {
 	const d = await addDelivery({ automation: a.id, at: now, outcome: "waiting", title: ev.title, said: `Runs with the latest within ${windowSaid(a.coalesceMs)}`, prompt });
 	if (was) {
 		clearTimeout(was.timer);
-		await updateDelivery(was.delivery, { outcome: "coalesced", said: `Came with ${ev.title} within ${windowSaid(a.coalesceMs)}` });
+		await updateDelivery(was.delivery, { outcome: "coalesced", said: `Came with ${ev.name ?? ev.title} within ${windowSaid(a.coalesceMs)}` });
 	}
 	const due = (was ? was.delivery.at : now) + a.coalesceMs;
 	pending.set(a.id, { delivery: d, timer: setTimeout(() => void windowEnded(a.id), Math.max(0, due - Date.now())) });

@@ -3,7 +3,8 @@
 import { cliCommand, defineCli, PluginCliError, type CliOption, type CliResult, type CommandIO } from "swarm";
 import { describeCron, stamp } from "./cron";
 import { apply, EditError, INTERPRETERS, mayTouch, parseCondition, rotateSecret, setEnabled, type Spec, type Who } from "./edit";
-import { GITLAB_EVENTS, onSaid } from "./events";
+import { FLUX_EVENTS, GITLAB_EVENTS, onSaid } from "./events";
+import { flux, fluxSaid } from "./flux";
 import { addressOf } from "./hooks";
 import { APPROVALS } from "./plan";
 import { state } from "./parts";
@@ -58,6 +59,7 @@ function runLine(r: Run): string {
 
 async function detail(a: Automation): Promise<string> {
 	const lines = [`${a.name}  (${a.id})`, `State:    ${state(a)}${a.origin === "agent" ? ", made by an agent" : ""}`, `${a.on ? "When:    " : "Schedule:"} ${schedule(a)}`];
+	if (a.on === "flux") lines.push(`Flux:     ${fluxSaid() || (flux.state === "on" ? "asked every minute" : "asking…")}${flux.lookedAt ? `, last ${when(flux.lookedAt)}` : ""}`);
 	if (a.enabled && a.nextAt) lines.push(`Next:     ${when(a.nextAt)}`);
 	if (a.retryAt) lines.push(`Retry:    ${when(a.retryAt)}`);
 	lines.push(`Mode:     ${a.mode}`);
@@ -90,9 +92,9 @@ const SCHEDULE: { [k: string]: CliOption } = {
 };
 
 const EVENTS: { [k: string]: CliOption } = {
-	on: { type: "enum", values: ["schedule", "gitlab", "webhook"], description: "What sets it off: its schedule (the default), a GitLab event, or any service's webhook; swarm automations hook says where it sends them" },
-	events: { type: "string", description: `GitLab's events it takes, with commas: ${GITLAB_EVENTS.map(([k]) => k).join(", ")} (all of them when left out; '' all again)` },
-	when: { type: "string", repeatable: true, description: 'Only when an event holds this: "label is one of bug, customer", "branch is main", "status is not success" (each one must; --when \'\' clears them)' },
+	on: { type: "enum", values: ["schedule", "gitlab", "webhook", "flux"], description: "What sets it off: its schedule (the default), a GitLab event, any service's webhook (swarm automations hook says where they send them), or a Flux issue created or labelled (Flux's plugin, asked every minute)" },
+	events: { type: "string", description: `The events it takes, with commas: GitLab's ${GITLAB_EVENTS.map(([k]) => k).join(", ")}; Flux's ${FLUX_EVENTS.map(([k]) => k).join(", ")} (all of them when left out; '' all again)` },
+	when: { type: "string", repeatable: true, description: 'Only when an event holds this: "label is one of bug, customer", "branch is main", "status is not success"; a Flux issue\'s project, label, who, priority, status, title: "project is ABC" (each one must; --when \'\' clears them)' },
 	coalesce: { type: "string", description: "Several within this long run once, with the latest: 2m (0: each runs)" },
 };
 
@@ -164,12 +166,13 @@ export function registerCli() {
 				options: J,
 				run: async ({ positionals, options }) => {
 					const a = lookup(String(positionals.automation));
-					if (options.json) return { stdout: JSON.stringify({ ...json(a), runs: (runs.get(a.id) ?? []).slice(0, 10).map((r) => runJson(r, false)) }, null, 2) + "\n" };
+					const fluxJson = a.on === "flux" ? { flux: { state: flux.state, said: fluxSaid() || undefined, lookedAt: flux.lookedAt ? new Date(flux.lookedAt).toISOString() : null } } : {};
+					if (options.json) return { stdout: JSON.stringify({ ...json(a), ...fluxJson, runs: (runs.get(a.id) ?? []).slice(0, 10).map((r) => runJson(r, false)) }, null, 2) + "\n" };
 					return { stdout: await detail(a) };
 				},
 			}),
 			create: cliCommand({
-				summary: "Make one: a name, a schedule (--cron, or --at/--in for once) or an event (--on gitlab|webhook), and an agent's prompt or a script",
+				summary: "Make one: a name, a schedule (--cron, or --at/--in for once) or an event (--on gitlab|webhook|flux), and an agent's prompt or a script",
 				options: { name: { type: "string", required: true, description: "What it's called" }, project: { type: "string", description: "Its project, by id or name (this thread's, else the only one)" }, ...SCHEDULE, ...EVENTS, ...EXEC, paused: { type: "boolean", description: "Make it paused" }, ...J },
 				run: async ({ options }, io): Promise<CliResult> => {
 					const a = await apply({ ...spec(options), enabled: options.paused ? false : undefined }, who(io)).catch(fail);
@@ -238,7 +241,7 @@ export function registerCli() {
 				},
 			}),
 			deliveries: cliCommand({
-				summary: "The events sent to an automation of --on gitlab|webhook, newest first, and what came of each: ran, filtered, coalesced, held or refused",
+				summary: "The events sent to an automation of --on gitlab|webhook|flux, newest first, and what came of each: ran, filtered, coalesced, held or refused",
 				positionals: [id],
 				options: { limit: { type: "number", description: "How many (10)" }, ...J },
 				run: ({ positionals, options }) => {
@@ -256,6 +259,7 @@ export function registerCli() {
 					let a = lookup(String(positionals.automation));
 					await mayTouch(a, who(io)).catch(fail);
 					if (!a.on) throw new PluginCliError(`${a.name} runs on a schedule: nothing is sent to it.`, { code: "invalid", hint: "swarm automations update NAME --on webhook" });
+					if (a.on === "flux") throw new PluginCliError(`${a.name} asks Flux for its issues: nothing is sent to it.`, { code: "invalid", hint: "swarm automations show NAME says how it stands with Flux." });
 					if (options.rotate) a = await rotateSecret(a, who(io)).catch(fail);
 					const at = await addressOf(a);
 					const out = { address: at?.url ?? null, public: at?.public ?? false, secret: a.secret, signature: a.on === "gitlab" ? "X-Gitlab-Token: the secret" : "X-Hub-Signature-256: sha256=HMAC-SHA256(secret, body), in hex" };

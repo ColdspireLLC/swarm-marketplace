@@ -39,15 +39,15 @@ export interface Automation {
 	creator?: string;
 	/** Who last set what it does: "user", or an agent's thread, whose reach its runs are held to (runner's held). None on one from before this was kept: its maker. */
 	setBy?: string;
-	/** What sets it off instead of a schedule: a GitLab event, any service's webhook (Flux's issues once Flux tells of them). None: its schedule. */
+	/** What sets it off instead of a schedule: a GitLab event, any service's webhook, or a Flux issue created or labelled. None: its schedule. */
 	on?: On;
-	/** GitLab's events it takes (pipeline, merge_request…); none, all of them. */
+	/** GitLab's events it takes (pipeline, merge_request…), or Flux's (created, labelled); none, all of them. */
 	events?: string[];
 	/** Only when these all hold of an event. */
 	conditions?: Condition[];
 	/** Several within this long run once, with the latest; 0 or none, each runs. */
 	coalesceMs?: number;
-	/** What an event's sender proves itself with: GitLab's token, or the key a webhook's signature is made with. */
+	/** What an event's sender proves itself with: GitLab's token, or the key a webhook's signature is made with. None for Flux's, which it asks for. */
 	secret?: string;
 	/** Held for the user's OK: an agent's automation from before setBy was kept, that tells a thread, runs a script, or whose project isn't on its creator's machine. It doesn't run until the user Edits and Saves it; an agent's edit doesn't release it (SWARM-540). */
 	needsOK?: boolean;

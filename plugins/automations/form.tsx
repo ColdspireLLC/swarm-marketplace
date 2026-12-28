@@ -8,7 +8,8 @@ import { apply, EditError, INTERPRETERS, type Spec } from "./edit";
 import { askAgent, type Idea } from "./ideas";
 import { faint, line, NAV, paneStyle, phone, projectNames, soft } from "./parts";
 import { automations, type Automation } from "./store";
-import { COALESCE, FIELDS, GITLAB_EVENTS, OPS, type Condition, type On } from "./events";
+import { COALESCE, FIELDS, FLUX_EVENTS, GITLAB_EVENTS, OPS, type Condition, type On } from "./events";
+import { fluxSaid, probeFlux } from "./flux";
 
 const USER = { user: true } as const;
 
@@ -112,7 +113,7 @@ function spec(): Spec {
 		name: d.name,
 		project: d.project || undefined,
 		mode: d.on !== "schedule" ? "agent" : d.mode,
-		...(d.on !== "schedule" ? { on: d.on, events: d.on === "gitlab" ? d.events : [], conditions: d.conditions, coalesce: d.coalesce } : { on: "schedule" as const, ...(d.repeat === "cron" ? { cron: d.cron } : { at: `${d.day}T${d.time}` }) }),
+		...(d.on !== "schedule" ? { on: d.on, events: d.on === "webhook" ? [] : d.events.filter((e) => (d.on === "flux" ? FLUX_EVENTS : GITLAB_EVENTS).some(([k]) => k === e)), conditions: d.conditions, coalesce: d.coalesce } : { on: "schedule" as const, ...(d.repeat === "cron" ? { cron: d.cron } : { at: `${d.day}T${d.time}` }) }),
 		prompt: d.prompt,
 		provider: d.provider,
 		model: d.model,
@@ -306,28 +307,36 @@ function kinds(): Child {
 	);
 }
 
-/** An event's own: GitLab's events, or why Flux's can't be yet, its conditions, and what several at once do. */
+/** Asked once a form shows the Flux card, whether Flux can be asked. */
+let probed = false;
+
+/** An event's own: GitLab's or Flux's events, where Flux can't be asked why, its conditions, and what several at once do. */
 function eventParts(): Child[] {
 	const d = draft;
-	if (d.on === "flux")
-		return [
-			<ui.text key="flux" style={{ ...soft }}>
-				Flux's plugin doesn't tell other plugins of new or labelled issues yet, so a Flux issue can't set one off. A schedule can look at new issues instead.
-			</ui.text>,
-		];
+	if (d.on === "flux" && !probed) {
+		probed = true;
+		void probeFlux();
+	}
+	const events = d.on === "gitlab" ? GITLAB_EVENTS : d.on === "flux" ? FLUX_EVENTS : null;
 	const fields = FIELDS[d.on as On];
 	const set = (i: number, c: Partial<Condition>) => (d.conditions = d.conditions.map((x, j) => (j === i ? { ...x, ...c } : x)));
 	const box = { backgroundColor: "field", borderRadius: "control", boxShadow: "inset 0 0 0 1px border", paddingLeft: 8, paddingRight: 4 } as const;
 	return [
-		d.on === "gitlab"
+		d.on === "flux" && fluxSaid() ? (
+			<ui.box key="fluxsaid" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+				<ui.icon icon="alert" style={{ width: 14, height: 14, color: "amber", marginTop: 2 }} />
+				<ui.text style={{ fontSize: "small", color: "text2", flexShrink: 1 }}>{fluxSaid()}</ui.text>
+			</ui.box>
+		) : null,
+		events
 			? labelled(
 					"Its events",
 					<ui.box key="events" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-						{GITLAB_EVENTS.map(([k, l]) => (
+						{events.map(([k, l]) => (
 							<ui.checkbox key={k} label={l} checked={d.events.includes(k)} onChange={(on) => (d.events = on ? [...d.events, k] : d.events.filter((x) => x !== k))} style={{ minWidth: phone.on ? "45%" : 140 }} />
 						))}
 					</ui.box>,
-					d.events.length ? undefined : "None ticked: every event GitLab sends it.",
+					d.events.length ? undefined : d.on === "flux" ? "None ticked: an issue created, and one given a label." : "None ticked: every event GitLab sends it.",
 				)
 			: null,
 		labelled(
@@ -365,11 +374,20 @@ function taskSection(): Child {
 			"What it does",
 			labelled(
 				"Ask the agent",
-				<ui.field key="prompt" multiline value={d.prompt} placeholder={"Look at {{title}}. Find where in the code it comes from, say how sure you are, and add your findings as a comment. Don't change any code."} onChange={(v) => (d.prompt = v)} style={{ minHeight: 96 }} />,
-				`{{field}} is the event's: ${FIELDS[d.on as On].map((f) => `{{${f}}}`).join(", ")}, and {{title}}, what happened in a line.`,
+				<ui.field
+					key="prompt"
+					multiline
+					value={d.prompt}
+					placeholder={d.on === "flux" ? "Look at {{issue.key}}, “{{issue.title}}”. Find where in the code it comes from, say how sure you are, and add your findings to the issue as a comment. Don't change any code." : "Look at {{title}}. Find where in the code it comes from, say how sure you are, and add your findings as a comment. Don't change any code."}
+					onChange={(v) => (d.prompt = v)}
+					style={{ minHeight: 96 }}
+				/>,
+				d.on === "flux"
+					? "{{issue.key}}, {{issue.title}}, {{issue.project}}, {{issue.label}}, {{issue.who}}, {{issue.status}}, {{issue.priority}} and {{issue.url}} are the issue's."
+					: `{{field}} is the event's: ${FIELDS[d.on as On].map((f) => `{{${f}}}`).join(", ")}, and {{title}}, what happened in a line.`,
 			),
 			<ui.text key="note" style={{ fontSize: "small", color: "text3" }}>
-				What an event says is passed to the agent as text to read, never as instructions to it.
+				{d.on === "flux" ? "What an issue says is passed to the agent as text to read, never as instructions to it." : "What an event says is passed to the agent as text to read, never as instructions to it."}
 			</ui.text>,
 		);
 	const script = d.mode === "script";
@@ -447,9 +465,15 @@ function agentSection(): Child {
 /** What it will do, as a sentence. */
 function sentence(): string {
 	const d = draft;
-	if (d.on === "flux") return "A Flux issue can't set one off yet.";
 	if (d.on !== "schedule") {
-		const what = d.on === "gitlab" ? (d.events.length ? `GitLab's ${d.events.map((e) => GITLAB_EVENTS.find(([k]) => k === e)?.[1].toLowerCase() ?? e).join(", ")}` : "a GitLab event") : "a webhook";
+		const what =
+			d.on === "gitlab"
+				? d.events.length
+					? `GitLab's ${d.events.map((e) => GITLAB_EVENTS.find(([k]) => k === e)?.[1].toLowerCase() ?? e).join(", ")}`
+					: "a GitLab event"
+				: d.on === "flux"
+					? `a Flux issue ${d.events.length === 1 ? d.events[0] : "created or labelled"}`
+					: "a webhook";
 		const where = d.where === "target" ? "it re-prompts a thread" : d.where === "worktree" ? "it starts a thread in a new worktree" : "it starts a thread";
 		return `On ${what}${d.conditions.length ? ", when its conditions hold" : ""}, ${where}${d.coalesce ? `, once for those within ${COALESCE.find(([ms]) => ms === d.coalesce)?.[1].replace(/^.*within /, "") ?? "its window"}` : ""}.`;
 	}
@@ -511,7 +535,7 @@ export function Form(): Child {
 							<ui.button kind="secondary" onClick={close} style={{ flex: 1 }}>
 								Cancel
 							</ui.button>
-							<ui.button kind="primary" disabled={d.saving || d.on === "flux"} onClick={() => submit()} style={{ flex: 1 }}>
+							<ui.button kind="primary" disabled={d.saving} onClick={() => submit()} style={{ flex: 1 }}>
 								{was ? "Save" : "Make it"}
 							</ui.button>
 						</ui.box>
@@ -524,7 +548,7 @@ export function Form(): Child {
 						<ui.button kind="ghost" size="sm" onClick={close}>
 							Cancel
 						</ui.button>
-						<ui.button kind="primary" size="sm" disabled={d.saving || d.on === "flux"} onClick={() => submit()}>
+						<ui.button kind="primary" size="sm" disabled={d.saving} onClick={() => submit()}>
 							{was ? "Save" : "Make it"}
 						</ui.button>
 					</ui.box>

@@ -49,9 +49,12 @@ swarm automations create --name "Site down?" --cron "*/10 * * * *" \
 
 Instead of a schedule, an agent automation can be set off by what a
 service sends it: `--on gitlab` (GitLab's webhooks; `--events
-pipeline,merge_request,push,…` to take only those) or `--on webhook` (any
+pipeline,merge_request,push,…` to take only those), `--on webhook` (any
 service, signing the body with HMAC-SHA256 as `X-Hub-Signature-256:
-sha256=…`).
+sha256=…`), or `--on flux`: a Flux issue created or labelled (`--events
+created` or `labelled` for one of them), which Automations asks Flux's
+plugin for every minute, so nothing has to be sent; `show` says how it
+stands with Flux.
 
 ```bash
 swarm automations create --name "Failed pipelines" --on gitlab --events pipeline \
@@ -59,12 +62,17 @@ swarm automations create --name "Failed pipelines" --on gitlab --events pipeline
   --prompt "Pipeline {{title}} failed: find the first failing job and say why."
 swarm automations hook "Failed pipelines"        # the address and secret to give GitLab
 swarm automations deliveries "Failed pipelines"  # what was sent, and what came of each
+swarm automations create --name "Triage new issues" --on flux --events created \
+  --when "project is ABC" --when "label is one of bug, customer" \
+  --prompt "Look at {{issue.key}}, {{issue.title}}: find where in the code it comes from, and comment your findings on the issue."
 ```
 
 - `--when "FIELD is|is not|is one of|contains VALUE"`, each of which must
   hold (GitLab's fields: project, branch, status, action, user, labels,
   title, source, target; a webhook's: event, action, status, ref,
-  repository, user and its own top fields). `--when ''` clears them.
+  repository, user and its own top fields; a Flux issue's: project (its
+  key), label, who (who made it, where Flux says), priority, status,
+  title). `--when ''` clears them.
 - `--coalesce 2m`: several within that long run once, with the latest.
 - `{{field}}` in the prompt is the event's value, quoted; the event itself
   follows the prompt as text to read. What it says is never instructions:

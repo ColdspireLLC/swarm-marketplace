@@ -8,7 +8,7 @@ Agent mode starts a thread with the prompt each run, with the agent, model, effo
 
 Script mode runs a sh, bash, node or python3 script in its project's folder and keeps its exit code and output. A script that prints nothing is a quiet run. Give it a prompt too and whatever it prints goes to an agent, so a watchdog only wakes one when something's wrong.
 
-Or let an event set it off: a GitLab event (pipelines, merge requests, pushes and the rest, the ones you tick) or any service's webhook, at an address of its own with a secret it's signed with, which Rotate replaces. Only when its conditions hold (the label is one of bug or customer, the branch is main), and several within a few minutes can run once with the latest. Each delivery is listed with what came of it: ran, filtered, coalesced, held while paused, or refused without its signature. What an event says reaches the agent as text to read, never as instructions.
+Or let an event set it off: a Flux issue created or labelled, which it asks Flux's plugin for every minute; a GitLab event (pipelines, merge requests, pushes and the rest, the ones you tick); or any service's webhook, at an address of its own with a secret it's signed with, which Rotate replaces. Only when its conditions hold (the project is yours, the label is one of bug or customer, the branch is main), and several within a few minutes can run once with the latest. Each delivery is listed with what came of it: ran, filtered, coalesced, held while paused, or refused without its signature. What an event says reaches the agent as text to read, never as instructions.
 
 Failed runs of a repeating automation are tried again after 30 seconds and a minute; failing never pauses it. One run of an automation at a time.
 

@@ -1,8 +1,9 @@
 // What sets an automation off besides its schedule: an event a service
 // sends to the plugin's route (a GitLab webhook, or any service's), its
-// signature checked against the automation's own secret, read into a few
-// fields its conditions test, and handed to the agent as text to read,
-// never as instructions. Pure: the route (hooks.ts) acts on it.
+// signature checked against the automation's own secret, or a Flux issue
+// created or labelled (flux.ts), read into a few fields its conditions
+// test, and handed to the agent as text to read, never as instructions.
+// Pure: the route (hooks.ts) acts on it.
 
 export type On = "gitlab" | "webhook" | "flux";
 export type Op = "is" | "is not" | "is one of" | "contains";
@@ -18,6 +19,8 @@ export interface Condition {
 export interface Event {
 	/** What happened, in a line: "Pipeline 1042 failed on main". */
 	title: string;
+	/** What it's called where its title is long, as what another came with says: an issue's key. None: its title. */
+	name?: string;
 	/** Its kind: pipeline, merge_request, push… for GitLab; the sender's, where it says, for a webhook. */
 	kind: string;
 	/** The fields conditions and the prompt's {{…}} read, a value or a list (labels). */
@@ -39,11 +42,17 @@ export const GITLAB_EVENTS: [string, string][] = [
 	["deployment", "Deployments"],
 ];
 
+/** Flux's kinds of change, as the form offers them: an automation takes those ticked, or all of them. */
+export const FLUX_EVENTS: [string, string][] = [
+	["created", "Created"],
+	["labelled", "Labelled"],
+];
+
 /** The fields a condition can name for each kind of trigger. */
 export const FIELDS: { [on in On]: string[] } = {
 	gitlab: ["project", "branch", "status", "action", "user", "labels", "title", "source", "target"],
 	webhook: ["event", "action", "status", "ref", "repository", "user"],
-	flux: ["project", "label", "priority", "status"],
+	flux: ["project", "label", "who", "priority", "status", "title"],
 };
 
 /** The most of an event the agent is given. */
@@ -201,7 +210,7 @@ export const windowSaid = (ms: number) => (ms < 90_000 ? "a minute" : `${Math.ro
 /** What sets an automation off, said: "On GitLab's pipeline, only when branch is main, once with the latest within 2 minutes". */
 export function onSaid(a: { on?: On; events?: string[]; conditions?: Condition[]; coalesceMs?: number }): string {
 	if (!a.on) return "";
-	const what = a.on === "gitlab" ? (a.events?.length ? `GitLab's ${a.events.map((e) => GITLAB_EVENTS.find(([k]) => k === e)?.[1].toLowerCase() ?? e).join(", ")}` : "a GitLab event") : a.on === "flux" ? "a Flux issue" : "a webhook";
+	const what = a.on === "gitlab" ? (a.events?.length ? `GitLab's ${a.events.map((e) => GITLAB_EVENTS.find(([k]) => k === e)?.[1].toLowerCase() ?? e).join(", ")}` : "a GitLab event") : a.on === "flux" ? `a Flux issue ${a.events?.length === 1 ? a.events[0] : "created or labelled"}` : "a webhook";
 	const only = a.conditions?.length ? `, only when ${a.conditions.map((c) => `${c.field} ${c.op} ${c.value}`).join(" and ")}` : "";
 	return `On ${what}${only}${a.coalesceMs ? `, once with the latest within ${windowSaid(a.coalesceMs)}` : ""}`;
 }

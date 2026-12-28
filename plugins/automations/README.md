@@ -20,6 +20,16 @@ a script run here, on a cron or once.
   `{"wakeAgent": false}`, is a quiet (skipped) run, and with a prompt, what
   it printed goes to an agent the same way. As the plugin starts, runs a
   restart cut off are settled from their threads.
+- **Events** (`events.ts`, `hooks.ts`, `flux.ts`): instead of a schedule,
+  a GitLab event or any service's webhook at the plugin's route, checked
+  against the automation's own secret; or a Flux issue created or
+  labelled, which `flux.ts` asks Flux's plugin for (its rpc `changes`,
+  granted as `rpcTo: flux`) every minute while a Flux automation is there,
+  one cursor for them all kept in storage across a restart. An issue
+  outside an automation's project or kinds isn't its delivery; its other
+  conditions filter as a webhook's do, and coalescing and holding while
+  paused are the same. Where Flux isn't running, isn't granted, or is too
+  old to tell, the automation's page says so.
 - **Who may make what** (`edit.ts`): an agent's automation runs unwatched,
   so it gets no more than the agent: approval capped at its thread's (an
   Auto across agents gives Auto-accept edits, as core's ChildApproval
