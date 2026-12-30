@@ -9,8 +9,10 @@ import { ChromiumError, download, isDownloading } from "./chromium";
 import { address } from "./address";
 import { lookForServers } from "./ops";
 import * as page from "./page";
-import { dropPicked, setPicking } from "./pick";
+import { note, strip } from "./marking";
+import { leaveMarking, startMarking } from "./marks";
 import { recordingOf, said as recSaid, startRecording, stopRecording } from "./rec";
+import { surface } from "./surface";
 
 const line = { flexShrink: 1, minWidth: 0, textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
 
@@ -93,11 +95,11 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 				</ui.box>
 			) : null}
 			<ui.iconButton
-				icon="crosshairs"
-				label={tv.picking ? "Stop picking" : "Pick an element or an area for your message"}
-				disabled={!t?.target}
-				onClick={() => void setPicking(tv, t, !tv.picking)}
-				style={tv.picking ? { backgroundColor: "color-mix(in srgb, accent 16%, transparent)", color: "accent" } : undefined}
+				icon="pencil"
+				label={t?.marks ? "Stop marking" : "Mark the page for your message"}
+				disabled={!t?.target && !t?.marks}
+				onClick={() => t && (t.marks ? void leaveMarking(t) : startMarking(t))}
+				style={t?.marks ? { backgroundColor: "selected", color: "text" } : undefined}
 			/>
 			<ui.menu label={`Viewport: ${viewportLabel(tv)}`} tooltip={`Viewport: ${viewportLabel(tv)}`} style={menuButton}>
 				<ui.icon icon={tv.viewport === "phone" || tv.viewport === "tablet" ? "mobile" : "monitor"} style={{ width: 14, height: 14, color: "currentColor" }} />
@@ -146,8 +148,6 @@ function toolbar(tv: ThreadView, t: Tab | null): Child {
 	);
 }
 
-/** What floats over the page, solid as Swarm's popovers: an edge, a soft shadow. */
-const surface = { backgroundColor: "overlay", border: "1px solid border", boxShadow: "0 8px 24px rgba(0,0,0,0.12), 0 2px 6px rgba(0,0,0,0.06)" } as const;
 /** Over the page: floats, so the page keeps its size under it. */
 const floating = { position: "absolute", top: 8, left: 8, right: 8, zIndex: 1, borderRadius: "panel", ...surface } as const;
 
@@ -219,36 +219,6 @@ function control(tv: ThreadView, t: Tab): Child {
 				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: held ? "green" : "accent", animation: held ? undefined : { name: "pulse" } }} />
 				<ui.text style={{ fontSize: "small", color: "text2" }}>{held ? "You have the page: the agent waits" : "The agent is using this page"}</ui.text>
 				<ui.button label={held ? "Hand it back" : "Take control"} kind="soft" size="sm" onClick={() => setControl(tv, !held)} />
-			</ui.box>
-		</ui.box>
-	);
-}
-
-/** What was picked, to add to the message: a picture of it and the page's words for it. */
-function picked(tv: ThreadView, t: Tab | null): Child {
-	const p = tv.picked!;
-	const add = () => {
-		if (p.image) ui.attach(tv.thread, { name: `${p.name}.png`, data: p.image });
-		ui.attach(tv.thread, { name: `${p.name}.md`, data: new TextEncoder().encode(p.markdown) });
-		void dropPicked(tv, t);
-	};
-	return (
-		<ui.box style={{ ...floating, padding: 10, gap: 10 }}>
-			<ui.box style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-				{p.image ? (
-					<ui.box style={{ width: 56, height: 40, borderRadius: "control", overflow: "hidden", backgroundColor: "field", boxShadow: "inset 0 0 0 1px divider", flexShrink: 0 }}>
-						<ui.image src={p.image} alt="What was picked" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-					</ui.box>
-				) : null}
-				<ui.box style={{ flex: 1, minWidth: 0, gap: 2 }}>
-					<ui.text style={{ fontSize: "small", fontWeight: 600, ...line }}>{p.title}</ui.text>
-					<ui.text style={{ fontSize: "small", color: "text2", ...line }}>{p.detail}</ui.text>
-				</ui.box>
-				<ui.iconButton icon="x" label="Let it go" onClick={() => void dropPicked(tv, t)} />
-			</ui.box>
-			<ui.box style={{ flexDirection: "row", gap: 8, justifyContent: "flex-end" }}>
-				<ui.button label="Pick another" kind="ghost" size="sm" onClick={() => { void dropPicked(tv, t).then(() => setPicking(tv, t, true)); }} />
-				<ui.button label="Add to message" icon="plus" kind="primary" size="sm" onClick={add} />
 			</ui.box>
 		</ui.box>
 	);
@@ -393,10 +363,11 @@ export function registerPanel() {
 		id: "browser",
 		title: "Browser",
 		icon: "globe",
-		render: ({ thread }) => {
+		render: ({ thread, args }) => {
 			void view.v;
 			const tv = threadView(thread);
 			const t = activeTab(tv);
+			const compact = args?.compact === "1";
 			// A window shows the panel: what the agent's on is in sight, whether or not Chromium drew it.
 			if (tv.unseen) queueMicrotask(() => seen(tv));
 			void lookForServers(thread);
@@ -407,14 +378,9 @@ export function registerPanel() {
 					{/* Over the page, not above it: the page keeps its size while it waits. */}
 					<ui.box style={{ flex: 1, minHeight: 0, position: "relative" }}>
 						{body(tv, t)}
-						{t?.target ? control(tv, t) : null}
-						{t?.dialog ? dialog(tv, t) : films.has(tv.thread) ? film(tv) : tv.picked ? picked(tv, t) : finds.get(tv.thread)?.open && t?.target ? findBar(tv, t) : tv.picking ? (
-							<ui.box style={{ position: "absolute", top: 8, left: 0, right: 0, zIndex: 1, alignItems: "center" }}>
-								<ui.box style={{ padding: "4px 10px", borderRadius: "panel", ...surface }}>
-									<ui.text style={{ fontSize: "small", color: "text2" }}>Click an element, or drag over an area. Esc stops.</ui.text>
-								</ui.box>
-							</ui.box>
-						) : null}
+						{t?.marks ? strip(t, t.marks, compact) : t?.target ? control(tv, t) : null}
+						{t?.marks ? note(tv, t, t.marks, compact) : null}
+						{t?.dialog ? dialog(tv, t) : films.has(tv.thread) ? film(tv) : finds.get(tv.thread)?.open && t?.target ? findBar(tv, t) : null}
 					</ui.box>
 				</ui.box>
 			);

@@ -304,7 +304,11 @@
           "webview",
           "fs+write:~/.cache/swarm-browser"
         ],
-        "machines": true
+        "machines": true,
+        "links": [
+          "http://localhost:*",
+          "http://127.0.0.1:*"
+        ]
       },
       "category": "Design & web",
       "featured": true,

@@ -5,10 +5,11 @@
 // panel draws at its own size, the window's pointer and keys sent back.
 // The agents read and drive the same tabs through tools (tools.ts) and
 // the command line (cli.ts), both the same actions (ops.ts, page.ts).
-import { call, on, ui } from "swarm";
+import { call, links, on, ui } from "swarm";
 import { forget, forgetMachines, restore, shutdown, sweep } from "./browser";
 import { sweepMachines } from "./chromium";
 import { registerCli } from "./cli";
+import { showServer } from "./ops";
 import { startOwn } from "./own";
 import { unreach } from "./reach";
 import { registerPanel } from "./panel";
@@ -24,6 +25,16 @@ export async function activate() {
 	registerTools();
 	registerCli();
 	registerPanel();
+	try {
+		// A server's address, opened in a reply or from a thread's servers, shows beside the thread.
+		links.open((url, { thread }) => {
+			if (!thread) return null;
+			showServer(thread, url);
+			return "swarm://panel/browser/browser";
+		});
+	} catch {
+		// Not granted: they open in the system's browser.
+	}
 	ui.page({ id: "browser", title: "Browser", icon: "globe", render: settingsPage });
 	// The tabs kept, but those of threads deleted while the plugin was off.
 	let alive: Set<string> | undefined;
