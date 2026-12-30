@@ -56,7 +56,7 @@ A page lives in one of two engines:
   looks: pages left to the system's color scheme take Swarm's.
 - **Agents** (`ops.ts`, `page.ts`): `browser_status`, `browser_open`,
   `browser_navigate`, `browser_snapshot`, `browser_act`,
-  `browser_marks`, `browser_evaluate`, `browser_wait_for`, `browser_console`,
+  `browser_evaluate`, `browser_wait_for`, `browser_console`,
   `browser_dialog`, `browser_emulate`, `browser_record`,
   `browser_close`; `swarm browser …`
   the same from a shell. A snapshot is Chromium's accessibility tree as
@@ -77,7 +77,8 @@ A page lives in one of two engines:
   They go in the thread's message as chips (`ui.quote`), each with its
   note, the element's selector, box, styles, HTML and the component that
   made it (React's fibers, Vue's components, Svelte's meta), and a picture
-  of the place, taken as it's marked. `browser_marks` reads them before.
+  of the place, taken as it's marked. `swarm browser marks` reads them before: a command alone,
+  since a new tool would have every user allow the agents' tools again.
 - **Who has the page**: while the agent acts (four seconds after its
   last action), the user's presses and keys wait; Take control gives the
   page to the user, and the agent's acting tools refuse until it's

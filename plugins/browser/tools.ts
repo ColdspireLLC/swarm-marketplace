@@ -33,7 +33,6 @@ export function registerTools() {
 	browserTool<{ url: string; new_tab?: boolean }>("open", (a, ctx) => ops.open(ctx.thread, String(a.url ?? ""), { newTab: a.new_tab }));
 	browserTool<{ action: "back" | "forward" | "reload"; tab?: string }>("navigate", (a, ctx) => ops.go(ctx.thread, a.action, a.tab));
 	browserTool<ops.SnapshotOptions>("snapshot", (a, ctx) => ops.snapshot(ctx.thread, a));
-	browserTool<{ tab?: string; mark?: number }>("marks", (a, ctx) => ops.marks(ctx.thread, a));
 	browserTool<ops.Act>("act", (a, ctx) => ops.act(ctx.thread, a));
 	browserTool<{ expression: string; tab?: string }>("evaluate", (a, ctx) => ops.evaluate(ctx.thread, String(a.expression ?? ""), a.tab));
 	browserTool<{ text?: string; selector?: string; url?: string; gone?: boolean; timeout?: number; tab?: string }>("wait_for", (a, ctx) =>

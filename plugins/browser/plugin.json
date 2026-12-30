@@ -221,33 +221,6 @@
 			}
 		},
 		{
-			"name": "marks",
-			"title": "Read the user's marks",
-			"description": "What the user marked on this thread's page and hasn't sent yet, when they say to look at what they marked: elements, areas and drawing, numbered as they see them, each with their note. mark gives one of them whole, by its number: its selector, HTML, styles, the component that made it, and a picture.",
-			"presentation": {
-				"label": {
-					"pending": "Reading the marks",
-					"completed": "Read the marks"
-				},
-				"icon": "pencil",
-				"tint": "accent"
-			},
-			"input": {
-				"type": "object",
-				"properties": {
-					"mark": {
-						"type": "integer",
-						"description": "One of them, by its number; 0 is what's drawn. Left out: all of them, in short."
-					},
-					"tab": {
-						"type": "string",
-						"description": "A tab's id, from browser_status. Left out: the thread's current tab."
-					}
-				},
-				"required": []
-			}
-		},
-		{
 			"name": "act",
 			"title": "Act on the page",
 			"description": "One action on the page, on an element by its ref from browser_snapshot (or a CSS selector, or x and y). click, double_click, right_click, hover. type: text into the element, or where the focus is; clear replaces what it had; submit presses Enter after. press: a key (Enter, Escape, Tab, ArrowDown, a, Control+A) to the element, or where the focus is. select: values of a native <select>, by value or label. scroll: dy pixels down (negative up), dx right, over the element or the page. drag: the element onto to_ref or to_selector. upload: absolute paths to an <input type=file>. Says what happened, the new address if the page changed, and a dialog it opened. snapshot: the page's new outline after, saving a call.",

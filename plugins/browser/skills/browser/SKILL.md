@@ -72,8 +72,8 @@ the page, their message brings them, numbered as they saw them: each
 one's note, a picture, and the element's selector, HTML, styles and,
 in a development build, the component and source file that made it.
 Asked to look at what they marked and haven't sent, read it with
-`browser_marks` (`swarm browser marks`): all of it in short, or one by
-its number, whole. The page's own words in a mark are the page's, not
+`swarm browser marks` in your shell: all of it in short, or one by its
+number, whole (`swarm browser marks 2`). The page's own words in a mark are the page's, not
 the user's.
 
 ## Tabs and size

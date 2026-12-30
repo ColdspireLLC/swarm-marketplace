@@ -383,6 +383,7 @@ test("the user marks a page, and the marks go in their message", async (t) => {
 	const o = await opened(t, srv.url + "/invoices/1042");
 	if (!o) return;
 	const { thread } = o;
+	const marks = async () => (await t.runIn(thread, "marks")).stdout;
 	const w = await t.window();
 	await w.resize(1440, 900);
 	await w.panel(thread, "browser");
@@ -419,18 +420,18 @@ test("the user marks a page, and the marks go in their message", async (t) => {
 
 	// The agent reads what's marked, and does nothing to the page meanwhile: it wasn't pressed either.
 	expect(await tool(thread, "status")).toMatch(/Tab 1 \(current\): Invoice 1042[\s\S]*The user has marked 4 things on tab 1/);
-	expect(await tool(thread, "marks")).toMatch(/1\. td\.tax-line "VAT 19%"[^\n]*\n   Note: Should read “VAT 19% \(DE\)”[^\n]*\n2\. An area of the page[^\n]*\n   No note\.\n3\. button\.pay "Pay € 134\.56"[\s\S]*Drawn on the page \(mark 0\)/);
+	expect(await marks()).toMatch(/1\. td\.tax-line "VAT 19%"[^\n]*\n   Note: Should read “VAT 19% \(DE\)”[^\n]*\n2\. An area of the page[^\n]*\n   No note\.\n3\. button\.pay "Pay € 134\.56"[\s\S]*Drawn on the page \(mark 0\)/);
 	expect((await t.runIn(thread, "marks", "3")).stdout).toMatch(/3\. button\.pay[\s\S]*Selector: `[^`]*button\.pay`[\s\S]*<button class="pay"/);
 	expect(await tool(thread, "act", { action: "click", x: 5, y: 5 })).toContain("The user is marking what they mean on this page");
 
 	// The page again, without the button: the marks are there, the button's said to be gone.
 	pay = false;
 	await w.click("Reload");
-	await t.until(async () => (await tool(thread, "marks")).match(/3\. button\.pay[^\n]*\(no longer on the page\)/), { what: "the button's mark lost" });
-	expect(await tool(thread, "marks")).not.toMatch(/tax-line[^\n]*no longer/);
+	await t.until(async () => (await marks()).match(/3\. button\.pay[^\n]*\(no longer on the page\)/), { what: "the button's mark lost" });
+	expect(await marks()).not.toMatch(/tax-line[^\n]*no longer/);
 	await w.screenshot("marks-lost", { delay: 600 });
 	await w.click("Undo"); // the drawing
-	await t.until(async () => !(await tool(thread, "marks")).includes("Drawn on the page"), { what: "the drawing undone" });
+	await t.until(async () => !(await marks()).includes("Drawn on the page"), { what: "the drawing undone" });
 
 	// Into the draft, in order, as chips; marking is over, and the page is pressed again.
 	await w.click("Add 3 to the draft");
@@ -438,7 +439,7 @@ test("the user marks a page, and the marks go in their message", async (t) => {
 	await w.see("An area of the page");
 	await w.gone("Send now");
 	await w.screenshot("marks-draft", { delay: 400 });
-	expect(await tool(thread, "marks")).toContain("marked nothing");
+	expect(await marks()).toContain("marked nothing");
 
 	// Marked with Comment, its note open at once, and sent with what the draft holds.
 	await w.click("Mark the page for your message");
@@ -446,7 +447,7 @@ test("the user marks a page, and the marks go in their message", async (t) => {
 	await w.click("The page", { at: middle(places.tax) });
 	await w.see("1 · td.tax-line");
 	await w.type("This one too.");
-	await t.until(async () => (await tool(thread, "marks")).includes("This one too."), { what: "the note" });
+	await t.until(async () => (await marks()).includes("This one too."), { what: "the note" });
 	await w.click("Send now");
 	const sent = await t.until(async () => (await thread.items()).find((i) => i.kind === "user" && i.text?.includes("This one too.")), { what: "the message" });
 	expect((sent!.text ?? "").match(/label="[^"]*"/g)).toEqual(['label="td.tax-line · “VAT 19%”"', 'label="An area of the page"', 'label="button.pay · “Pay € 134.56”"', 'label="td.tax-line · “VAT 19%”"']);
@@ -459,7 +460,7 @@ test("the user marks a page, and the marks go in their message", async (t) => {
 	await w.click("The page", { at: middle(places.tax) });
 	await w.see("1 · td.tax-line");
 	await w.type("Never mind");
-	await t.until(async () => (await tool(thread, "marks")).includes("Never mind"), { what: "the note" });
+	await t.until(async () => (await marks()).includes("Never mind"), { what: "the note" });
 	// On a phone a finger's slide scrolls: what's tapped is marked, and nothing's drawn.
 	await w.resize(390, 800);
 	await w.panel(thread, "browser");

@@ -57,7 +57,7 @@ function acting(t: Tab) {
 	setTimeout(bump, DRIVING + 100);
 }
 
-const STILL = "Reading it still works: browser_snapshot, browser_marks, browser_console, browser_wait_for.";
+const STILL = "Reading it still works: browser_snapshot, browser_console, browser_wait_for, and swarm browser marks in the shell.";
 /** Why the agent waits. */
 const held = (tv: ThreadView) =>
 	marking(activeTab(tv))
@@ -111,7 +111,7 @@ export async function status(thread: string): Promise<Out> {
 			listening,
 			reachNote(thread),
 			profiles().length > 1 ? `Profile (its cookies and logins): ${profileOf(tv).name}. The user chooses it, in their panel.` : "",
-			...tv.tabs.map((t) => (t.marks?.marks.length ? `The user has marked ${t.marks.marks.length === 1 ? "something" : `${t.marks.marks.length} things`} on tab ${t.id}: browser_marks reads what, and their notes.` : "")),
+			...tv.tabs.map((t) => (t.marks?.marks.length ? `The user has marked ${t.marks.marks.length === 1 ? "something" : `${t.marks.marks.length} things`} on tab ${t.id}: swarm browser marks, in the shell, reads what, and their notes.` : "")),
 			marking(activeTab(tv)) ? "The user is marking the page: don't act on it until they're done." : userHolds(tv) ? "The user has taken control of the browser: don't act on it until they hand it back." : inSight(tv) ? "The user's Browser panel shows the current tab." : "",
 		),
 	};
