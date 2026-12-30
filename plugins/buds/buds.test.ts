@@ -29,7 +29,7 @@ type Shown = {
 	area: string;
 	role: string;
 	webhook: boolean;
-	questions: { id: string; question: string; options: string[] }[];
+	questions: { id: string; question: string; options: string[]; recommended: string[] }[];
 };
 
 async function bud(t: T, name: string): Promise<Shown> {
@@ -263,7 +263,9 @@ test("a Bud's crew", async (t) => {
 	await w.click("Buds");
 	await w.click("Atlas");
 	await w.see("· Feature lead in project");
+	await t.runIn(b.thread, "notes", "--set", "## Now\n- Review the upload pieces as they land\n- Tell the user when all three are green\n\n## Next\n- Resume after a dropped connection\n- A progress bar on phones\n\n## Done\n- The plan, agreed on Monday\n- Chunks of 8 MB, measured against 4 and 16\n- The server's part, merged\n");
 	await w.click("Show Atlas's panel");
+	await w.see("Tell the user when all three are green");
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 
@@ -300,7 +302,7 @@ test("who may do what, and the webhook", async (t) => {
 	expect((await t.run("webhook", "Helper", "--on")).stderr).toContain("A Bud's webhook needs Buds' Receive HTTP requests permission. Grant it in Plugins, Buds, Permissions");
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
-	await w.click("Edit");
+	await w.click("Rules and notes");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
@@ -310,7 +312,7 @@ test("who may do what, and the webhook", async (t) => {
 	// ticked the sheet offers Select none.
 	await t.grant("mentions");
 	await w.panel(b.thread, "bud");
-	await w.click("Edit");
+	await w.click("Rules and notes");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.click("Grant…");
 	await w.see("What Buds may do");
@@ -372,6 +374,11 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	const refused = await t.runIn(other, "ask", "--question", "Merge it?", "--option", "Yes", "--option", "No");
 	expect([refused.code, refused.stderr.includes("Only a Bud asks")]).toEqual([1, true]);
 	expect((await t.runIn(b.thread, "ask", "--question", "Merge it?", "--option", "Yes")).stderr).toContain("two to four");
+	// An answer it would pick, always: or that it's the user's alone.
+	const which = ["ask", "--question", "Merge it?", "--option", "Yes", "--option", "No"];
+	expect((await t.runIn(b.thread, ...which)).stderr).toContain("which answer you recommend");
+	expect((await t.runIn(b.thread, ...which, "--recommend", "Maybe")).stderr).toContain('recommend one of "Yes", "No"');
+	expect((await t.runIn(b.thread, ...which, "--recommend", "Yes", "--recommend", "No")).stderr).toContain("--multiple");
 	expect(
 		(
 			await t.runIn(
@@ -382,13 +389,15 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 				"--context",
 				"stress:linux passed 40 runs.",
 				"--option",
-				"Merge",
+				"Wait | It goes in with the next batch",
 				"--option",
-				"Wait",
+				"Merge | It ships with the next build",
+				"--recommend",
+				"merge",
 			)
 		).stdout,
 	).toContain("Asked: it shows in your thread");
-	expect((await bud(t, "Pip")).questions.map((q) => q.options)).toEqual([["Merge", "Wait"]]);
+	expect((await bud(t, "Pip")).questions.map((q) => [q.options, q.recommended])).toEqual([[["Merge", "Wait"], ["Merge"]]]);
 	expect((await t.notifications()).some((n) => n.title === "Pip" && n.text.startsWith("Asks:"))).toBe(true);
 
 	const w = await t.window();
@@ -398,9 +407,15 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.dark(true);
 	await w.screenshot("buds-team-dark", { delay: 300 });
 	await w.dark(false);
-	await w.click("Merge");
+	// Picked, not yet told: Answer sends it, with a note.
+	await w.click("Merge (Recommended)");
+	await w.click("Add a note");
+	await w.see("Add a note for Pip");
+	await w.type("Squash it.");
+	expect((await bud(t, "Pip")).questions.length).toBe(1);
+	await w.click("Answer");
 	// Said as the user's reply, in the user's words: its agent is told what it answers with it.
-	await t.until(async () => ((await textOf(t, b.thread)).split("\n").includes("Merge") ? true : null), {
+	await t.until(async () => ((await textOf(t, b.thread)).includes("Merge\n\nSquash it.") ? true : null), {
 		what: "Pip told the answer",
 	});
 	await w.gone("!1391 is green and reviewed. Merge it into main?");
@@ -408,10 +423,21 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 
 	// The Inbox keeps it, answered, and what each said as its turn ended.
 	await w.click("Inbox");
-	await w.see("You: Merge");
+	await w.see("You: Merge. Squash it.");
 	await w.screenshot("buds-inbox", { delay: 300 });
 	const inbox = JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; answer?: string }[];
-	expect(inbox.find((i) => i.kind === "question")?.answer).toBe("Merge");
+	expect(inbox.find((i) => i.kind === "question")?.answer).toBe("Merge. Squash it.");
+
+	// What it said, whole, and written back to there: the Bud is told it's back to that.
+	await w.click("Pip: Done: NOTES.md now lists them.");
+	await w.see("Run me again to add a line");
+	await w.click("Reply to Pip");
+	await w.type("say Good, keep it short.");
+	await w.click("Send");
+	await w.see("You: say Good, keep it short.");
+	await w.screenshot("buds-inbox-reply", { delay: 300 });
+	await t.until(async () => ((await textOf(t, b.thread)).includes("back to what you said") ? true : null), { what: "what's written back told as that" });
+	await idle(t, b.thread);
 
 	// A free answer, typed.
 	await t.runIn(b.thread, "ask", "--question", "Which branch should I base the fix on?");
@@ -421,18 +447,28 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.type("release/0.11");
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("release/0.11") ? true : null), { what: "the typed answer told" });
-	// The user's own answer to one with options: Other… opens its field.
-	await t.runIn(b.thread, "ask", "--question", "Who reviews it?", "--option", "Lulu", "--option", "Me");
+	// The user's own answer to one with options: typed under them.
+	await t.runIn(b.thread, "ask", "--question", "Who reviews it?", "--option", "Lulu", "--option", "Me", "--recommend", "none");
 	await w.see("Who reviews it?");
-	await w.click("Other…");
-	await w.screenshot("buds-team-own", { delay: 300 });
+	await w.click("Or type your own answer");
 	await w.type("Both of us");
+	await w.screenshot("buds-team-own", { delay: 300 });
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
 	await w.gone("Who reviews it?");
 	expect((await bud(t, "Pip")).questions).toEqual([]);
 
-	// In its own thread, which its row opens: the question where it asked it, answered there.
+});
+
+// In its own thread, which its row opens: the question docked over its
+// composer, answered there by a pick, by what's typed, or not at all.
+test("a Bud asks in its thread, and the user answers there", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--owns", "The merge requests.", "--approval", "auto");
+	const b = await bud(t, "Pip");
+	await idle(t, b.thread);
+	const other = await t.thread("say Here.");
+	const w = await t.window();
+	await w.click("Buds");
 	await t.runIn(
 		b.thread,
 		"ask",
@@ -441,9 +477,13 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 		"--context",
 		"It's green on main and the release line.",
 		"--option",
-		"Ship",
+		"Ship | Out to everyone tonight",
 		"--option",
 		"Hold",
+		"--option",
+		"Prepare the server deploy, and ask me before anything of it goes live | Nothing changes for anyone until you say so",
+		"--recommend",
+		"Prepare the server deploy, and ask me before anything of it goes live",
 	);
 	await w.click("Pip");
 	await w.see("Ship the hotfix now?");
@@ -451,34 +491,53 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.dark(true);
 	await w.screenshot("buds-thread-dark", { delay: 300 });
 	await w.dark(false);
+	await w.resize(390, 844);
 	await w.click("Ship");
+	await w.see("Add a note");
+	await w.screenshot("buds-thread-phone-question", { delay: 600 });
+	await w.resize(1280, 820);
+	await w.see("Add a note");
+	await w.click("Answer");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "answered in its thread" });
 	// What the user writes to it while it asks answers all it asks, in one reply; what another thread tells it doesn't.
-	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it", "--option", "Not yet");
-	await w.see("Or type your own answer below");
-	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Skip");
+	await t.runIn(b.thread, "ask", "--question", "Tag it as 0.11.1?", "--option", "Tag it (Recommended)", "--option", "Not yet");
+	await w.see("Tag it (Recommended)");
+	await t.runIn(b.thread, "ask", "--question", "Write its notes?", "--option", "Write them", "--option", "Leave them", "--recommend", "Write them");
+	await w.see("1 of 2");
 	await t.call("Tell", { thread: b.thread, text: "say A note from elsewhere." });
 	await idle(t, b.thread);
 	const two = (await bud(t, "Pip")).questions;
 	expect(two.map((q) => q.question)).toEqual(["Write its notes?", "Tag it as 0.11.1?"]);
-	await w.see("Tag it as 0.11.1?");
-	await w.see("Or type below: one reply answers both questions");
 	await w.screenshot("buds-thread-two", { delay: 300 });
+	// The composer answers the one shown, in the user's words; the next is asked then.
 	await w.click("Message");
 	await w.type("say Yes, 0.11.1.");
 	await w.key("Enter");
-	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the typed reply answered both" });
-	await idle(t, b.thread);
-	const told = (await t.call("ThreadInfo", { thread: b.thread })).lastReply ?? "";
-	expect([told.includes("2 questions of yours open"), ...two.map((q) => told.includes(`"${q.question}" (${q.id})`))]).toEqual([true, true, true]);
-	// Its agent says which it didn't answer: that one waits again, to answer on its card.
-	const other2 = await t.runIn(other, "reopen", two[0]!.id);
-	expect([other2.code, other2.stderr.includes("Only a Bud")]).toEqual([1, true]);
-	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stdout).toBe("Open again: Write its notes?\n");
 	await w.see("Write its notes?");
-	await w.click("Write them");
+	await t.until(async () => ((await bud(t, "Pip")).questions.length === 1 ? true : null), { what: "the typed answer answered the one shown" });
+	const told = `the user's answer to your question "Tag it as 0.11.1?" (${two[1]!.id})`;
+	await t.until(async () => ((await textOf(t, b.thread)).includes(told) ? true : null), { what: "it's told what that answers" });
+	await w.click("Write them (Recommended)");
+	await w.click("Answer");
 	await t.until(async () => ((await bud(t, "Pip")).questions.length === 0 ? true : null), { what: "the other answered" });
+	await idle(t, b.thread);
 	expect((await t.runIn(b.thread, "reopen", two[0]!.id)).stderr).toContain("The user answered that one itself");
+	expect((await t.runIn(other, "reopen", two[0]!.id)).stderr).toContain("Only a Bud");
+	// Several at once, as a list.
+	await t.runIn(b.thread, "ask", "--question", "Which platforms first?", "--option", "Linux", "--option", "macOS", "--option", "Windows", "--recommend", "Linux", "--recommend", "macOS", "--multiple");
+	await w.see("Which platforms first?");
+	await w.click("Linux (Recommended)");
+	await w.click("Windows");
+	await w.screenshot("buds-thread-several", { delay: 300 });
+	await w.click("Answer");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("- Linux\n- Windows") ? true : null), { what: "the ones checked told" });
+	// Skipped: it's told there's no answer, and what to do with none.
+	await idle(t, b.thread);
+	const skipped = (await t.runIn(b.thread, "ask", "--question", "say which colour?", "--json")).stdout;
+	await w.see("say which colour?");
+	await w.click("Skip");
+	await t.until(async () => ((await textOf(t, b.thread)).includes("I'm skipping this question.") ? true : null), { what: "the skip told" });
+	await t.until(async () => (JSON.parse((await t.run("inbox", "--json")).stdout) as { id: string; answer?: string }[]).find((i) => i.id === JSON.parse(skipped).id)?.answer === "Skipped" || null, { what: "kept as skipped" });
 	await w.resize(390, 844);
 	await w.screenshot("buds-thread-phone", { delay: 600 });
 });

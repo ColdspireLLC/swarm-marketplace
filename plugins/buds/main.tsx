@@ -15,7 +15,7 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { answersOf, arrived, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, replying, settleReplies } from "./bot/inbox";
+import { answersOf, arrived, backOf, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, replying, settleReplies } from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
@@ -173,7 +173,7 @@ export function activate() {
 		const user = !from && !plugin && !swarm;
 		if (b && user) heardUser(thread);
 		// What this message answers goes with it, whichever comes before it.
-		const answers = b && (user || plugin === "buds") ? answersOf(b, sent) : "";
+		const answers = b && (user || plugin === "buds") ? answersOf(b, sent) || (user ? "" : backOf(b, sent)) : "";
 		const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
 		return context ? { context } : undefined;
 	});

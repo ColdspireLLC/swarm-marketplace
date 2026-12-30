@@ -57,6 +57,9 @@ async function mine(io: CommandIO): Promise<Answered[]> {
 /** An answer as its own Bud's agent reads it: said here, or in the message on its way to it, never both. */
 const answerFor = (a: Answered) => (a.coming ? "(answered: it's in the user's message that reaches you next)" : (a.item.answer ?? ""));
 
+/** A question's answers, as --json says them. */
+const answersJson = (q: Item) => ({ options: q.options ?? [], about: q.about ?? {}, recommended: q.recommended ?? [], multiple: !!q.multiple });
+
 /** The Bud a command means: the one named, else this thread's (its own, or the one whose crew it's on), else the only one. */
 async function which(ref: unknown, io: CommandIO): Promise<Bot> {
 	if (typeof ref === "string" && ref) {
@@ -103,7 +106,7 @@ function json(b: Bot, full: boolean) {
 		doing: STATE_NAMES[stateOf(b)],
 		crew: (crew.get(b.id) ?? []).map(memberJson),
 		schedule: wakesOf(b.id).map((w) => ({ id: w.id, when: when(w), task: w.task, paused: !!w.paused })),
-		questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, options: q.options ?? [] })),
+		questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, ...answersJson(q) })),
 	};
 	if (full) return base;
 	const { rules, crewRules, notes, ...short } = base;
@@ -353,15 +356,22 @@ export function registerCli() {
 			}),
 			ask: cliCommand({
 				summary:
-					"Ask the user something, as a Bud, from its own thread: it shows on Buds' Team page and in its Inbox, with the answers given as buttons; the answer comes as a message. End your turn after",
+					"Ask the user something, as a Bud, from its own thread: it shows in your thread, on Buds' Team page and in its Inbox, with the answers to pick from, yours recommended; the answer comes as a message. End your turn after",
 				options: {
 					question: { type: "string", required: true, description: "The question, one line, 300 characters at most" },
 					context: { type: "string", description: "A line or two the user needs to decide, 600 characters at most" },
 					option: {
 						type: "string",
 						repeatable: true,
-						description: "An answer the user taps, a few words (40 characters at most): give two to four, or none for a free answer",
+						description:
+							'An answer the user picks, "LABEL" or "LABEL | what it means": the label a few words (80 characters at most), what it means a line (200). Give two to four, or none for a free answer',
 					},
+					recommend: {
+						type: "string",
+						repeatable: true,
+						description: "The label of the answer you would pick, shown first and marked so; needed with --option. \"none\" only where it's the user's taste alone",
+					},
+					multiple: { type: "boolean", description: "The user may pick several of the answers" },
 					...J,
 				},
 				run: async ({ options }, io) => {
@@ -373,7 +383,13 @@ export function registerCli() {
 						});
 					const item = (() => {
 						try {
-							return ask(b, String(options.question), s(options, "context") ?? "", (options.option as string[]) ?? []);
+							return ask(b, {
+								question: String(options.question),
+								context: s(options, "context"),
+								options: options.option as string[] | undefined,
+								recommend: options.recommend as string[] | undefined,
+								multiple: options.multiple === true,
+							});
 						} catch (e) {
 							fail(e);
 						}
@@ -392,7 +408,7 @@ export function registerCli() {
 					const got = await mine(io);
 					const qs = openQuestions();
 					if (options.json) {
-						const q = (i: Item) => ({ id: i.id, bud: bots.get(i.bud)?.name, question: i.title, context: i.detail, options: i.options ?? [] });
+						const q = (i: Item) => ({ id: i.id, bud: bots.get(i.bud)?.name, question: i.title, context: i.detail, ...answersJson(i) });
 						return { stdout: JSON.stringify([...got.map((a) => ({ ...q(a.item), answer: answerFor(a) })), ...qs.map(q)], null, 2) + "\n" };
 					}
 					const lines = [
@@ -400,7 +416,7 @@ export function registerCli() {
 						...got.map((a) =>
 							a.coming ? `${a.item.id}  ${a.item.title}  ${answerFor(a)}` : `${a.item.id}  The user answered "${a.item.title}": ${answerFor(a)}`,
 						),
-						...qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.join(" | ")}]` : ""}`),
+						...qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.map((o) => (q.recommended?.includes(o) ? `${o} (recommended)` : o)).join(" | ")}]` : ""}`),
 					];
 					return { stdout: (lines.length ? lines.join("\n") : "No questions wait.") + "\n" };
 				},

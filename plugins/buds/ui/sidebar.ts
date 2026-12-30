@@ -4,7 +4,7 @@
 // they show changes.
 import { ui } from "swarm";
 import { portraitMark } from "../avatar";
-import { inbox, openQuestions } from "../bot/inbox";
+import { inbox } from "../bot/inbox";
 import { wakes } from "../bot/schedules";
 import { NAV, lookStatus, needCount, roster, statusLine, type Mood } from "./parts";
 import { stateOf } from "../bot/doing";
@@ -47,9 +47,10 @@ export function navItems(): Parameters<typeof ui.navItems>[1] {
 		} as Parameters<typeof ui.navItems>[1][number]);
 	}
 	const unread = inbox.items.filter((i) => !i.read).length;
-	const asks = openQuestions().length;
+	// What needs the user, all of it, as the rail's badge counts it; else what they haven't read.
+	const needs = needsTotal();
 	for (const [id, title, icon, badge] of [
-		["inbox", "Inbox", "inbox", asks || unread ? String(asks || unread) : ""],
+		["inbox", "Inbox", "inbox", needs || unread ? String(needs || unread) : ""],
 		["schedules", "Schedules", "calendar", wakes.list.length ? String(wakes.list.length) : ""],
 		["memory", "Team memory", "book", ""],
 	] as const)
