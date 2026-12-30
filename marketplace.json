@@ -265,7 +265,7 @@
         "git": {
           "url": "https://github.com/ColdspireLLC/swarm-marketplace.git",
           "subdir": "plugins/browser",
-          "range": "^0.5.0",
+          "range": ">=0.5.0 <0.7.0",
           "tagPrefix": "browser/"
         }
       },
