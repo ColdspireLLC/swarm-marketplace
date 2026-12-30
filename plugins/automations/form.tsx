@@ -8,6 +8,8 @@ import { apply, EditError, INTERPRETERS, type Spec } from "./edit";
 import { askAgent, type Idea } from "./ideas";
 import { faint, line, NAV, paneStyle, phone, projectNames, soft } from "./parts";
 import { automations, type Automation } from "./store";
+import { COALESCE, FIELDS, FLUX_EVENTS, GITLAB_EVENTS, OPS, type Condition, type On } from "./events";
+import { fluxSaid, probeFlux } from "./flux";
 
 const USER = { user: true } as const;
 
@@ -31,6 +33,10 @@ interface Draft {
 	script: string;
 	interpreter: string;
 	timeout: string;
+	on: On | "schedule";
+	events: string[];
+	conditions: Condition[];
+	coalesce: number;
 	error: string;
 	saving: boolean;
 }
@@ -45,7 +51,7 @@ const timeOf = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 function blank(): Draft {
 	const soon = new Date(Date.now() + 3_600_000);
 	soon.setMinutes(0, 0, 0);
-	return { id: undefined, name: "", project: "", mode: "agent", repeat: "cron", cron: "0 9 * * 1-5", day: dayOf(soon), time: timeOf(soon), prompt: "", provider: "", model: "", effort: "", approval: "auto", where: "thread", target: "", script: "", interpreter: "sh", timeout: "2m", error: "", saving: false };
+	return { id: undefined, name: "", project: "", mode: "agent", repeat: "cron", cron: "0 9 * * 1-5", day: dayOf(soon), time: timeOf(soon), prompt: "", provider: "", model: "", effort: "", approval: "auto", where: "thread", target: "", script: "", interpreter: "sh", timeout: "2m", on: "schedule", events: [], conditions: [], coalesce: 0, error: "", saving: false };
 }
 
 /** The form as it's filled: each window's own (window), so one open on a desktop isn't on the phone. */
@@ -62,7 +68,7 @@ export function fill(o: { a?: Automation; copy?: boolean; idea?: Idea; target?: 
 			name: o.copy ? `${a.name} (copy)` : a.name,
 			project: a.project,
 			mode: a.mode,
-			repeat: a.cron ? "cron" : "once",
+			repeat: a.cron || a.on ? "cron" : "once",
 			cron: a.cron ?? draft.cron,
 			...(at && at.getTime() > Date.now() ? { day: dayOf(at), time: timeOf(at) } : {}),
 			prompt: a.prompt ?? "",
@@ -75,6 +81,10 @@ export function fill(o: { a?: Automation; copy?: boolean; idea?: Idea; target?: 
 			script: a.script ?? "",
 			interpreter: a.interpreter ?? "sh",
 			timeout: formatDuration(a.timeoutMs ?? 120_000).replace(" ", ""),
+			on: a.on ?? "schedule",
+			events: [...(a.events ?? [])],
+			conditions: (a.conditions ?? []).map((c) => ({ ...c })),
+			coalesce: a.coalesceMs ?? 0,
 		});
 	}
 	if (idea) Object.assign(draft, { name: idea.name, mode: idea.mode, cron: idea.cron, prompt: idea.prompt, script: idea.script ?? "", where: idea.worktree ? "worktree" : "thread" });
@@ -98,12 +108,12 @@ async function learnThreads(project: string) {
 
 function spec(): Spec {
 	const d = draft;
-	const agentish = d.mode === "agent" || !!d.prompt.trim();
+	const agentish = d.on !== "schedule" || d.mode === "agent" || !!d.prompt.trim();
 	return {
 		name: d.name,
 		project: d.project || undefined,
-		mode: d.mode,
-		...(d.repeat === "cron" ? { cron: d.cron } : { at: `${d.day}T${d.time}` }),
+		mode: d.on !== "schedule" ? "agent" : d.mode,
+		...(d.on !== "schedule" ? { on: d.on, events: d.on === "webhook" ? [] : d.events.filter((e) => (d.on === "flux" ? FLUX_EVENTS : GITLAB_EVENTS).some(([k]) => k === e)), conditions: d.conditions, coalesce: d.coalesce } : { on: "schedule" as const, ...(d.repeat === "cron" ? { cron: d.cron } : { at: `${d.day}T${d.time}` }) }),
 		prompt: d.prompt,
 		provider: d.provider,
 		model: d.model,
@@ -111,7 +121,7 @@ function spec(): Spec {
 		approval: d.approval,
 		worktree: agentish && d.where === "worktree",
 		target: agentish && d.where === "target" ? d.target : "",
-		...(d.mode === "script" ? { script: d.script, interpreter: d.interpreter, timeout: d.timeout } : {}),
+		...(d.mode === "script" && d.on === "schedule" ? { script: d.script, interpreter: d.interpreter, timeout: d.timeout } : {}),
 	};
 }
 
@@ -198,7 +208,9 @@ function scheduleSection(): Child {
 	};
 	return section(
 		"When",
-		<ui.segmented
+		kinds(),
+		...(d.on !== "schedule" ? eventParts() : []),
+		d.on !== "schedule" ? null : <ui.segmented
 			key="repeat"
 			label="Repeat or once"
 			value={d.repeat}
@@ -209,7 +221,7 @@ function scheduleSection(): Child {
 			onChange={(v) => (d.repeat = v as Draft["repeat"])}
 			style={fit}
 		/>,
-		d.repeat === "cron" ? (
+		d.on !== "schedule" ? null : d.repeat === "cron" ? (
 			<ui.box key="cron" style={{ gap: 10 }}>
 				<ui.box style={{ flexDirection: phone.on ? "column" : "row", gap: 8, alignItems: phone.on ? "stretch" : "center" }}>
 					<ui.select
@@ -250,6 +262,106 @@ function scheduleSection(): Child {
 	);
 }
 
+const KINDS: { on: Draft["on"]; icon: "clock" | "tag" | "pr" | "globe"; label: string; said: () => string }[] = [
+	{ on: "schedule", icon: "clock", label: "On a schedule", said: () => (draft.repeat === "cron" ? (upcoming(draft.cron).ok ? describeCron(draft.cron) : "A repeat") : "Once") },
+	{ on: "flux", icon: "tag", label: "A Flux issue", said: () => "Created or labelled" },
+	{ on: "gitlab", icon: "pr", label: "A GitLab event", said: () => "Pipeline, request, push" },
+	{ on: "webhook", icon: "globe", label: "A webhook", said: () => "Any service" },
+];
+
+/** What sets it off, as four cards: the chosen one outlined. */
+function kinds(): Child {
+	const d = draft;
+	return (
+		<ui.box key="kinds" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+			{KINDS.map((k) => {
+				const on = d.on === k.on;
+				return (
+					<ui.pressable
+						key={k.on}
+						label={k.label}
+						role="radio"
+						checked={on}
+						onClick={() => (d.on = k.on)}
+						style={{
+							flexDirection: "column",
+							alignItems: "flex-start",
+							flexBasis: phone.on ? "45%" : 0,
+							flexGrow: 1,
+							minWidth: 0,
+							gap: 4,
+							padding: "9 10",
+							borderRadius: "card",
+							border: on ? "1.5px solid text" : "1px solid border",
+							backgroundColor: on ? "raised" : "transparent",
+							hover: on ? undefined : { backgroundColor: "hover" },
+						}}
+					>
+						<ui.icon icon={k.icon} style={{ width: 14, height: 14, color: "text" }} />
+						<ui.text style={{ fontWeight: 500 }}>{k.label}</ui.text>
+						<ui.text style={{ fontSize: "small", color: "text2" }}>{k.said()}</ui.text>
+					</ui.pressable>
+				);
+			})}
+		</ui.box>
+	);
+}
+
+/** Asked once a form shows the Flux card, whether Flux can be asked. */
+let probed = false;
+
+/** An event's own: GitLab's or Flux's events, where Flux can't be asked why, its conditions, and what several at once do. */
+function eventParts(): Child[] {
+	const d = draft;
+	if (d.on === "flux" && !probed) {
+		probed = true;
+		void probeFlux();
+	}
+	const events = d.on === "gitlab" ? GITLAB_EVENTS : d.on === "flux" ? FLUX_EVENTS : null;
+	const fields = FIELDS[d.on as On];
+	const set = (i: number, c: Partial<Condition>) => (d.conditions = d.conditions.map((x, j) => (j === i ? { ...x, ...c } : x)));
+	const box = { backgroundColor: "field", borderRadius: "control", boxShadow: "inset 0 0 0 1px border", paddingLeft: 8, paddingRight: 4 } as const;
+	return [
+		d.on === "flux" && fluxSaid() ? (
+			<ui.box key="fluxsaid" style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+				<ui.icon icon="alert" style={{ width: 14, height: 14, color: "amber", marginTop: 2 }} />
+				<ui.text style={{ fontSize: "small", color: "text2", flexShrink: 1 }}>{fluxSaid()}</ui.text>
+			</ui.box>
+		) : null,
+		events
+			? labelled(
+					"Its events",
+					<ui.box key="events" style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+						{events.map(([k, l]) => (
+							<ui.checkbox key={k} label={l} checked={d.events.includes(k)} onChange={(on) => (d.events = on ? [...d.events, k] : d.events.filter((x) => x !== k))} style={{ minWidth: phone.on ? "45%" : 140 }} />
+						))}
+					</ui.box>,
+					d.events.length ? undefined : d.on === "flux" ? "None ticked: an issue created, and one given a label." : "None ticked: every event GitLab sends it.",
+				)
+			: null,
+		labelled(
+			"Only when",
+			<ui.box key="conds" style={{ gap: 6 }}>
+				{d.conditions.map((c, i) => (
+					<ui.box key={i} style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+						<ui.select label="Field" value={c.field} options={[...new Set([...fields, c.field])].map((f) => ({ value: f, label: f.charAt(0).toUpperCase() + f.slice(1) }))} onChange={(v) => set(i, { field: v })} style={{ ...box, flexGrow: 1, flexBasis: 0, minWidth: 0 }} />
+						<ui.select label="Test" value={c.op} options={OPS.map((o) => ({ value: o, label: o }))} onChange={(v) => set(i, { op: v as Condition["op"] })} style={{ ...box, width: phone.on ? 96 : 104 }} />
+						<ui.field value={c.value} placeholder={c.op === "is one of" ? "bug, customer" : "main"} onChange={(v) => set(i, { value: v })} style={{ flexGrow: 1, flexBasis: 0, minWidth: 0 }} />
+						<ui.iconButton icon="x" label="Remove this condition" onClick={() => (d.conditions = d.conditions.filter((_, j) => j !== i))} />
+					</ui.box>
+				))}
+				<ui.button kind="ghost" size="sm" icon="plus" onClick={() => (d.conditions = [...d.conditions, { field: fields[0]!, op: "is", value: "" }])} style={{ alignSelf: "flex-start" }}>
+					Add a condition
+				</ui.button>
+			</ui.box>,
+		),
+		labelled(
+			"Several at once",
+			<ui.select key="coalesce" label="Several at once" value={String(d.coalesce)} options={COALESCE.map(([ms, l]) => ({ value: String(ms), label: l }))} onChange={(v) => (d.coalesce = Number(v))} style={{ ...box, alignSelf: phone.on ? "stretch" : "flex-start" }} />,
+		),
+	];
+}
+
 function relative(t: number) {
 	const ms = t - Date.now();
 	return ms < 60_000 ? "In under a minute" : `In ${formatDuration(ms)}`;
@@ -257,6 +369,27 @@ function relative(t: number) {
 
 function taskSection(): Child {
 	const d = draft;
+	if (d.on !== "schedule")
+		return section(
+			"What it does",
+			labelled(
+				"Ask the agent",
+				<ui.field
+					key="prompt"
+					multiline
+					value={d.prompt}
+					placeholder={d.on === "flux" ? "Look at {{issue.key}}, “{{issue.title}}”. Find where in the code it comes from, say how sure you are, and add your findings to the issue as a comment. Don't change any code." : "Look at {{title}}. Find where in the code it comes from, say how sure you are, and add your findings as a comment. Don't change any code."}
+					onChange={(v) => (d.prompt = v)}
+					style={{ minHeight: 96 }}
+				/>,
+				d.on === "flux"
+					? "{{issue.key}}, {{issue.title}}, {{issue.project}}, {{issue.label}}, {{issue.who}}, {{issue.status}}, {{issue.priority}} and {{issue.url}} are the issue's."
+					: `{{field}} is the event's: ${FIELDS[d.on as On].map((f) => `{{${f}}}`).join(", ")}, and {{title}}, what happened in a line.`,
+			),
+			<ui.text key="note" style={{ fontSize: "small", color: "text3" }}>
+				{d.on === "flux" ? "What an issue says is passed to the agent as text to read, never as instructions to it." : "What an event says is passed to the agent as text to read, never as instructions to it."}
+			</ui.text>,
+		);
 	const script = d.mode === "script";
 	return section(
 		"What it does",
@@ -297,7 +430,7 @@ function taskSection(): Child {
 
 function agentSection(): Child {
 	const d = draft;
-	if (d.mode === "script" && !d.prompt.trim()) return null;
+	if (d.on === "schedule" && d.mode === "script" && !d.prompt.trim()) return null;
 	const threads = threadsOf.get(d.project) ?? [];
 	return section(
 		"Agent",
@@ -332,6 +465,18 @@ function agentSection(): Child {
 /** What it will do, as a sentence. */
 function sentence(): string {
 	const d = draft;
+	if (d.on !== "schedule") {
+		const what =
+			d.on === "gitlab"
+				? d.events.length
+					? `GitLab's ${d.events.map((e) => GITLAB_EVENTS.find(([k]) => k === e)?.[1].toLowerCase() ?? e).join(", ")}`
+					: "a GitLab event"
+				: d.on === "flux"
+					? `a Flux issue ${d.events.length === 1 ? d.events[0] : "created or labelled"}`
+					: "a webhook";
+		const where = d.where === "target" ? "it re-prompts a thread" : d.where === "worktree" ? "it starts a thread in a new worktree" : "it starts a thread";
+		return `On ${what}${d.conditions.length ? ", when its conditions hold" : ""}, ${where}${d.coalesce ? `, once for those within ${COALESCE.find(([ms]) => ms === d.coalesce)?.[1].replace(/^.*within /, "") ?? "its window"}` : ""}.`;
+	}
 	const when = d.repeat === "cron" ? (upcoming(d.cron).ok ? describeCron(d.cron) : "On a schedule") : Number.isNaN(Date.parse(`${d.day}T${d.time}`)) ? "Once" : `Once, ${stamp(Date.parse(`${d.day}T${d.time}`))}`;
 	const where = d.where === "target" ? "re-prompts a thread" : d.where === "worktree" ? "starts a thread in a new worktree" : "starts a thread";
 	const what = d.mode === "script" ? (d.prompt.trim() ? `runs its ${d.interpreter} script, and ${where} when it prints something` : `runs its ${d.interpreter} script`) : where;

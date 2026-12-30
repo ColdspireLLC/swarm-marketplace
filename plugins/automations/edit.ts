@@ -13,6 +13,7 @@ import { CronError, nextCron, parseCron, parseDuration } from "./cron";
 import { APPROVALS, cantTell, capApproval, nextTime } from "./plan";
 import { META, projects, SCRIPT_TIMEOUT_MAX, threadInfo as readThreadInfo } from "./runner";
 import { automations, newId, runOnThread, save, type Automation, type Interpreter, type Mode } from "./store";
+import { FLUX_EVENTS, GITLAB_EVENTS, newSecret, OPS, type Condition, type On } from "./events";
 
 export const INTERPRETERS: Interpreter[] = ["sh", "bash", "node", "python3"];
 export const MAX_AUTOMATIONS = 100;
@@ -52,6 +53,21 @@ export interface Spec {
 	timeout?: string | number;
 	cwd?: string;
 	enabled?: boolean;
+	/** What sets it off instead of a schedule: gitlab, webhook, flux; "schedule" goes back to its schedule. */
+	on?: On | "schedule";
+	/** GitLab's events it takes, or Flux's (created, labelled); [] all of them. */
+	events?: string[];
+	/** Only when these hold of an event; [] none. */
+	conditions?: Condition[];
+	/** Several within this long run once, with the latest: 2m; 0 each runs. */
+	coalesce?: string | number;
+}
+
+/** A condition as the command line says it: "label is one of bug, customer". */
+export function parseCondition(text: string): Condition {
+	const m = /^\s*([\w.]+)\s+(is not|is one of|is|contains)\s+(.+?)\s*$/i.exec(text);
+	if (!m) throw new EditError(`"${text}" isn't a condition: FIELD is|is not|is one of|contains VALUE, as "label is one of bug, customer".`);
+	return { field: m[1]!, op: m[2]!.toLowerCase() as Condition["op"], value: m[3]! };
 }
 
 async function threadInfo(id: string): Promise<ThreadInfo | null> {
@@ -111,6 +127,45 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 		a.mode = spec.mode;
 	} else if (!was && spec.script !== undefined) a.mode = "script";
 
+	// What sets it off: an event, or its schedule.
+	if (spec.on !== undefined) {
+		if (spec.on !== "gitlab" && spec.on !== "webhook" && spec.on !== "flux" && spec.on !== "schedule") throw new EditError(`No trigger ${spec.on}: schedule, gitlab, webhook or flux.`);
+		const now = spec.on === "schedule" ? undefined : spec.on;
+		// Another kind's events are no events of this one.
+		if (now !== a.on && spec.events === undefined) a.events = undefined;
+		a.on = now;
+	}
+	if (a.on) {
+		if (spec.events !== undefined) {
+			const known = (a.on === "flux" ? FLUX_EVENTS : a.on === "gitlab" ? GITLAB_EVENTS : []).map(([k]) => k);
+			const bad = spec.events.find((e) => !known.includes(e));
+			if (bad) throw new EditError(a.on === "webhook" ? "A webhook takes whatever its service sends: it has no events to pick." : `No ${a.on === "flux" ? "Flux" : "GitLab"} event ${bad}: ${known.join(", ")}.`);
+			const events = [...new Set(spec.events)];
+			// Every one ticked is all of them.
+			a.events = events.length && events.length < known.length ? events : undefined;
+		}
+		if (spec.conditions !== undefined) {
+			if (spec.conditions.length > 10) throw new EditError("Ten conditions at most.");
+			for (const c of spec.conditions) {
+				if (!c.field.trim() || !OPS.includes(c.op)) throw new EditError(`A condition is a field, ${OPS.join(", ")}, and a value.`);
+				if (!c.value.trim()) throw new EditError(`Say what ${c.field} ${c.op}.`);
+			}
+			a.conditions = spec.conditions.length ? spec.conditions.map((c) => ({ field: c.field.trim(), op: c.op, value: c.value.trim() })) : undefined;
+		}
+		if (spec.coalesce !== undefined) {
+			const ms = typeof spec.coalesce === "number" ? spec.coalesce : parseDuration(spec.coalesce || "0", "m");
+			if (ms === null || ms < 0 || ms > 3_600_000) throw new EditError("Several at once: a window from 0 (each runs) to 1h.");
+			a.coalesceMs = ms || undefined;
+		}
+		if (a.mode === "script" || spec.script) throw new EditError("An event wakes an agent: give it a prompt, not a script.");
+		// Flux is asked (flux.ts): nothing is sent to it to sign.
+		a.secret = a.on === "flux" ? undefined : (a.secret ?? newSecret());
+		a.cron = undefined;
+		a.at = undefined;
+	} else {
+		a.events = a.conditions = a.coalesceMs = a.secret = undefined;
+	}
+
 	// The schedule: a cron, or once.
 	const given = [spec.cron, spec.at, spec.in].filter((x) => x !== undefined && x !== "");
 	if (given.length > 1) throw new EditError("One schedule: --cron, --at or --in.");
@@ -140,7 +195,8 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 		a.cron = undefined;
 		rescheduled = true;
 	}
-	if (!a.cron && a.at === undefined) throw new EditError("When should it run? --cron for a repeat, --at or --in for once.", "missing");
+	if (a.on && given.length) throw new EditError("An event sets it off: it has no schedule as well.");
+	if (!a.on && !a.cron && a.at === undefined) throw new EditError("When should it run? --cron for a repeat, --at or --in for once, or --on for an event.", "missing");
 
 	a.prompt = text(spec.prompt, a.prompt);
 	a.provider = text(spec.provider, a.provider);
@@ -196,6 +252,7 @@ export async function apply(spec: Spec, who: Who, was?: Automation): Promise<Aut
 	} else if (!a.approval && !was) a.approval = "auto";
 
 	if (spec.enabled !== undefined) a.enabled = spec.enabled;
+	if (spec.on !== undefined) rescheduled = true;
 	if (rescheduled || !was) {
 		a.nextAt = nextTime(a, now);
 		a.retryAt = null;
@@ -227,7 +284,7 @@ export async function setEnabled(a: Automation, on: boolean, who: Who): Promise<
 		next.failures = 0;
 		next.retryAt = null;
 		if (a.cron) next.nextAt = nextTime(a, now);
-		else if (a.nextAt === null) throw new EditError("It ran once already: give it a new time (--at or --in).", "invalid");
+		else if (a.nextAt === null && !a.on) throw new EditError("It ran once already: give it a new time (--at or --in).", "invalid");
 	}
 	await save(next);
 	return next;
@@ -245,4 +302,14 @@ export async function mayTouch(a: Automation, who: Who) {
 	touchable(a, who);
 	const creator = await agentThread(who);
 	if (creator && a.mode === "script" && creator.approval !== "all") throw new EditError("A script runs on this computer without asking anyone, so only an agent at Full access may run or change one.", "forbidden");
+}
+
+/** A new secret for an event's automation: its sender needs the new one from now, the old one turned away. */
+export async function rotateSecret(a: Automation, who: Who): Promise<Automation> {
+	await mayTouch(a, who);
+	if (!a.on) throw new EditError(`${a.name} runs on a schedule: it has no secret.`);
+	if (a.on === "flux") throw new EditError(`${a.name} asks Flux for its issues: nothing is sent to it, so it has no secret.`);
+	const next: Automation = { ...a, secret: newSecret(), updated: Date.now() };
+	await save(next);
+	return next;
 }

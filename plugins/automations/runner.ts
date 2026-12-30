@@ -177,8 +177,8 @@ async function runScript(a: Automation, run: Run) {
 	await wake(a, r, text);
 }
 
-/** Starts a run of a now: one at a time, so while one runs, a scheduled one is noted as skipped, a manual one is that run. */
-export async function start(a: Automation, trigger: Trigger): Promise<Run> {
+/** Starts a run of a now: one at a time, so while one runs, a scheduled one (or an event's) is noted as skipped, a manual one is that run. told: what the agent is told instead of its prompt (an event's). */
+export async function start(a: Automation, trigger: Trigger, told?: string): Promise<Run> {
 	const now = Date.now();
 	if (trigger !== "manual") await change(a, afterStart(a, trigger, now));
 	const active = activeRun(a.id);
@@ -199,7 +199,8 @@ export async function start(a: Automation, trigger: Trigger): Promise<Run> {
 		// A target that's gone wake says, and pauses it.
 		const now = a.target && !(await threadThere(a.target)) ? a : await held(a);
 		if (a.mode === "script") await runScript(now, run);
-		else run = await wake(now, run, a.prompt ?? "");
+		// Run by hand, an event's automation has no event: its {{…}} say so.
+		else run = await wake(now, run, told ?? (a.on ? (a.prompt ?? "").replace(/\{\{[^}]*\}\}/g, "(none: it was run by hand, with no event)") : (a.prompt ?? "")));
 	} catch (e) {
 		await finish(run, "failed", e instanceof Error ? e.message : String(e));
 	}

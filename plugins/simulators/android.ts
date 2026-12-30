@@ -7,6 +7,7 @@
 import { MAX_ELEMENTS, parseUiAutomator, type Element } from "./elements";
 import { avdFiles, pickImage, SimError, stepsScript, unbase64 } from "./devices";
 import { mac } from "./ios";
+import { ANDROID_READ, androidScript, parseAndroid, type DevState } from "./devset";
 import { SLIM_FLAGS, slimScript, slimmedPackages, STATE, unslimScript } from "./slimandroid";
 import type { Where } from "./where";
 
@@ -248,7 +249,24 @@ export const openURL = (w: Where, s: Sdk, serial: string, url: string) => adb(w,
 export const logs = (w: Where, s: Sdk, serial: string, id: string) =>
 	shell(w, s, serial, `p=$(pidof '${id.replace(/'/g, "")}'); if [ -n "$p" ]; then logcat -d -t 300 --pid=$p; else logcat -d -t 200; fi`, 60_000);
 
+/** Its settings as they are, with the app in front and what that app may use. */
+export async function readSettings(w: Where, s: Sdk, serial: string): Promise<DevState> {
+	return parseAndroid(await shell(w, s, serial, ANDROID_READ));
+}
+
+/** The app in front, started again: stopped and launched. */
+export async function relaunch(w: Where, s: Sdk, serial: string, id: string) {
+	await terminate(w, s, serial, id);
+	await launch(w, s, serial, id);
+}
+
 export async function setting(w: Where, s: Sdk, serial: string, what: string, value: string, app?: string): Promise<string> {
+	const sw = androidScript(what, value);
+	if (sw) {
+		await shell(w, s, serial, sw);
+		return `${what}: ${value}.`;
+	}
+	if (what === "reduce-transparency") throw new SimError("Android has no Reduce transparency: it's iOS's.");
 	const safe = (v: string) => {
 		if (!/^[\w.,: -]+$/.test(v)) throw new SimError(`${v}: letters, digits and . , : - only.`);
 		return v;
@@ -280,10 +298,10 @@ export async function setting(w: Where, s: Sdk, serial: string, what: string, va
 			else await shell(w, s, serial, `settings put global sysui_demo_allowed 1; for c in "-e command clock -e hhmm 0941" "-e command battery -e level 100 -e plugged false" "-e command network -e wifi show -e level 4 -e mobile show -e level 4" "-e command notifications -e visible false"; do am broadcast -a com.android.systemui.demo $c >/dev/null; done`);
 			return value === "clear" ? "Status bar as it is." : "Status bar: 09:41, full bars and battery.";
 	}
-	throw new SimError(`No setting ${what} on Android: appearance, text-size, location, permission, status-bar.`);
+	throw new SimError(`No setting ${what} on Android: appearance, text-size, colour-filter, reduce-motion, increase-contrast, bold-text, offline, location, permission, status-bar.`);
 }
 
 /** What an emulator changing hands is cleared of: its apps stopped, light mode, the status bar as it is. */
 export async function clear(w: Where, s: Sdk, serial: string) {
-	await shell(w, s, serial, `for p in $(pm list packages -3 | sed 's/^package://'); do am force-stop "$p"; done; cmd uimode night no; am broadcast -a com.android.systemui.demo -e command exit >/dev/null 2>&1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; input keyevent KEYCODE_HOME; exit 0`, 120_000);
+	await shell(w, s, serial, `for p in $(pm list packages -3 | sed 's/^package://'); do am force-stop "$p"; done; cmd uimode night no; settings put secure accessibility_display_daltonizer_enabled 0; settings put secure high_text_contrast_enabled 0; settings put secure font_weight_adjustment 0; for k in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $k 1; done; cmd connectivity airplane-mode disable >/dev/null 2>&1; am broadcast -a com.android.systemui.demo -e command exit >/dev/null 2>&1; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; input keyevent KEYCODE_HOME; exit 0`, 120_000);
 }

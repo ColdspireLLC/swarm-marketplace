@@ -14,7 +14,9 @@ import { parseDescription, descriptionState, writeLiveDescription } from "./desc
 import { ItemStore } from "./store";
 import { aliasesAfter, keyOwner, keyProblem as formatProblem, normalizeProjectKey, uniqueProjectKey, type Keyed } from "./keys";
 import { dueLabel } from "./dates";
-import { Arrivals, readSince, type Arrival, type CommentEvent } from "./rpc";
+import { COMMENTS_PAGE, type CommentEvent } from "./rpc";
+import { Arrivals, readSince, type Arrival } from "./since";
+import { CHANGES_PAGE, arrivalOf, issueChange, type IssueArrival, type IssueChange } from "./changes";
 import { COLORS, CLOSED_STATUSES, PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, parseIssueKey, type ColorName, type Priority, type Status } from "./flux";
 
 export class FluxNotReadyError extends Error {
@@ -238,6 +240,9 @@ export class Flux {
 	private arrivalsChanged = false;
 	/** Comments being posted: pulled back before Flux answers, each is new all the same. */
 	private readonly posting = new Set<string>();
+	/** The issues created or relabelled in the copy, kept as its comments are, for changes.ts. */
+	private readonly changes: Arrivals<IssueArrival>;
+	private changesChanged = false;
 	/** Told after what the copy has changes. */
 	onChange: () => void = () => {};
 	/** Told the workspace a connection set to none is on, once Flux says, to keep it there. */
@@ -250,6 +255,8 @@ export class Flux {
 		const noted = storage.get<{ scope: string; list: Arrival[] }>(this.storeKey("arrivals"));
 		const copied = storage.get<{ scope: string; version: number }>(this.storeKey("copy"));
 		this.arrivals = new Arrivals(noted && copied && noted.scope === copied.scope && Array.isArray(noted.list) ? noted.list : []);
+		const changed = storage.get<{ scope: string; list: IssueArrival[] }>(this.storeKey("changes"));
+		this.changes = new Arrivals(changed && copied && changed.scope === copied.scope && Array.isArray(changed.list) ? changed.list : []);
 		// The copy was one value once, which ran out of memory on a big
 		// workspace: it's the database's now, and the old one is dropped.
 		if (storage.keys().includes(this.storeKey("replica"))) storage.delete(this.storeKey("replica"));
@@ -271,7 +278,7 @@ export class Flux {
 		this.me = storage.get<Account>(this.storeKey("me")) ?? null;
 	}
 
-	private storeKey(name: "replica" | "copy" | "members" | "me" | "queue" | "dropped" | "syncedAt" | "arrivals") {
+	private storeKey(name: "replica" | "copy" | "members" | "me" | "queue" | "dropped" | "syncedAt" | "arrivals" | "changes") {
 		return this.storePrefix ? `${this.storePrefix}:${name}` : name;
 	}
 
@@ -357,7 +364,7 @@ export class Flux {
 		this.reset("");
 		this.cleared = false;
 		void this.disk.write([], [], true).catch(() => {});
-		for (const name of ["copy", "members", "me", "arrivals"] as const) storage.delete(this.storeKey(name));
+		for (const name of ["copy", "members", "me", "arrivals", "changes"] as const) storage.delete(this.storeKey(name));
 		this.onChange();
 	}
 
@@ -630,6 +637,10 @@ export class Flux {
 			this.arrivals.clear();
 			this.arrivalsChanged = true;
 		}
+		if (scope !== this.replica.scope && this.changes.list.length) {
+			this.changes.clear();
+			this.changesChanged = true;
+		}
 		this.replica = { scope, version: -1, items: {} };
 		this.dirty.clear();
 		this.cleared = true;
@@ -654,20 +665,34 @@ export class Flux {
 			this.arrivalsChanged = false;
 			storage.set(this.storeKey("arrivals"), { scope: this.replica.scope, list: this.arrivals.list });
 		}
+		if (this.changesChanged) {
+			this.changesChanged = false;
+			storage.set(this.storeKey("changes"), { scope: this.replica.scope, list: this.changes.list });
+		}
 	}
 
 	/** Notes a comment come new to the copy, written at version. */
 	private arrived(id: string, version: number) {
-		if (this.arrivals.record(id, version)) this.arrivalsChanged = true;
+		if (this.arrivals.record({ id, v: version })) this.arrivalsChanged = true;
 	}
 
-	/** Takes an item pulled; fresh, a comment new to the copy is noted as come. */
+	/** Notes what a write did to an issue, written at version: created, or its labels changed; by, who did, where that's known. */
+	private changedIssue(id: string, version: number, before: Record<string, unknown> | undefined, after: Record<string, unknown> | undefined, by: string | null, at: string) {
+		const c = issueChange(before, after);
+		if (!c) return;
+		const who = c.kind === "created" ? asString(after?.creatorId) || by : by;
+		if (this.changes.record(arrivalOf(id, version, c, who, at))) this.changesChanged = true;
+	}
+
+	/** Takes an item pulled; fresh, a comment new to the copy is noted as come, and an issue created or relabelled. */
 	private apply(it: SyncItem, fresh = false): boolean {
 		const shadowed = this.shadow.has(it.id);
 		const had = shadowed ? this.shadow.get(it.id) : this.replica.items[it.id];
 		if (had && had.version >= it.version) return false;
 		const next = it.deleted || !isObject(it.body) ? undefined : { id: it.id, version: it.version, createdAt: it.createdAt, updatedAt: it.updatedAt, body: it.body };
 		if (fresh && next?.body.type === "comment" && (!had || this.posting.has(it.id))) this.arrived(it.id, it.version);
+		// Flux's sync doesn't say who changed an issue: only a new one's creator is known.
+		if (fresh) this.changedIssue(it.id, it.version, had?.body, next?.body, null, it.updatedAt);
 		// Under a change waiting to be sent, the synced item changes; the
 		// change shows over it again once the pull is in (replayQueue).
 		if (shadowed) this.shadow.set(it.id, next);
@@ -1122,7 +1147,7 @@ export class Flux {
 	 */
 	newComments(since?: string): { cursor: string; comments: CommentEvent[] } {
 		const ws = this.requireReady();
-		return readSince(this.arrivals, ws.id, this.replica.version, since, (id) => {
+		const r = readSince(this.arrivals, ws.id, this.replica.version, since, COMMENTS_PAGE, ({ id }) => {
 			const it = this.replica.items[id];
 			if (!it || it.body.type !== "comment") return null;
 			const issue = this.issueById.value.get(asString(it.body.issueId));
@@ -1137,7 +1162,40 @@ export class Flux {
 				agent: agent ? { name: agent.name, provider: agent.provider } : null,
 				createdAt: it.createdAt,
 			};
-		});
+		}, "comments");
+		return { cursor: r.cursor, comments: r.list };
+	}
+
+	/**
+	 * The issues created, and those whose labels changed, since a cursor
+	 * this gave, oldest first, CHANGES_PAGE at most, and the cursor past
+	 * them; a cursor for now without one. project, a project's key, keeps
+	 * to its issues. Made of what came (changes.ts), not the workspace's
+	 * every issue: nothing to go over when nothing changed.
+	 */
+	issueChanges(since?: string, project?: string): { cursor: string; changes: IssueChange[]; more: boolean } {
+		const ws = this.requireReady();
+		const only = project ? this.findProject(project) : null;
+		if (project && !only) throw new FluxNotFoundError(`No Flux project ${project}.`);
+		const labels = new Map(this.labels().map((l) => [l.id, l.name]));
+		const names = (ids: string[]) => ids.map((id) => labels.get(id)).filter((n): n is string => !!n);
+		const projects = new Map(this.projects().map((p) => [p.id, p]));
+		const r = readSince(this.changes, ws.id, this.replica.version, since, CHANGES_PAGE, (a): IssueChange | null => {
+			const issue = this.issueById.value.get(a.issue);
+			if (!issue || (only && issue.projectId !== only.id)) return null;
+			const p = projects.get(issue.projectId);
+			const by = a.by ? this.members.find((m) => m.id === a.by) : undefined;
+			return {
+				id: a.id,
+				kind: a.kind,
+				issue: { id: issue.id, key: issue.key, title: issue.title, url: this.issueUrl(issue), project: { key: p?.key ?? "", name: p?.name ?? "" }, status: issue.status, priority: issue.priority, labels: names(issue.labelIds) },
+				added: names(a.added),
+				removed: names(a.removed),
+				by: by ? { id: by.id, username: by.username, name: by.name } : null,
+				at: a.at,
+			};
+		}, "changes");
+		return { cursor: r.cursor, changes: r.list, more: r.more };
 	}
 
 	detail(id: string): IssueDetail {
@@ -1205,6 +1263,8 @@ export class Flux {
 					const w = writes.find((x) => x.itemId === a.itemId)!;
 					const had = before.get(a.itemId);
 					if (posted.includes(a.itemId) && a.version >= 0) this.arrived(a.itemId, a.version);
+					// This account's own, noted as Flux takes it, before it's pulled back (when it's no longer new to the copy).
+					if (a.version >= 0) this.changedIssue(a.itemId, a.version, had?.body, w.body ?? undefined, this.me?.id ?? null, now);
 					if (w.body === null) delete this.replica.items[a.itemId];
 					else this.replica.items[a.itemId] = { id: a.itemId, version: a.version, createdAt: had?.createdAt ?? now, updatedAt: now, body: w.body };
 					this.dirty.add(a.itemId);

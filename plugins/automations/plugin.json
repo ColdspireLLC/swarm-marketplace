@@ -4,7 +4,7 @@
 	"name": "Automations",
 	"version": "0.3.1",
 	"engines": { "swarm": ">=0.11.0" },
-	"description": "Scheduled work: an agent given a prompt, or a script, on a cron or once. Each run's thread or output, and its history, on a page of its own; agents make them with swarm automations.",
+	"description": "Scheduled work: an agent given a prompt, or a script, on a cron or once, or an agent woken by a Flux issue, a GitLab event or any service's webhook. Each run's thread or output, and its history, on a page of its own; agents make them with swarm automations.",
 	"adds": ["Page", "Composer status", "Thread menu", "Command line", "Agent skill"],
 	"icon": "icon.svg",
 	"main": "main.tsx",
@@ -16,6 +16,9 @@
 		"process": ["sh", "bash", "node", "python3"],
 		"storage": true,
 		"rpc": true,
+		"rpcTo": ["flux"],
+		"http": true,
+		"publicHttp": true,
 		"required": ["storage", "api:read", "api:threads", "threads"]
 	}
 }

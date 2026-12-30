@@ -432,6 +432,11 @@
         ],
         "storage": true,
         "rpc": true,
+        "rpcTo": [
+          "flux"
+        ],
+        "http": true,
+        "publicHttp": true,
         "required": [
           "storage",
           "api:read",

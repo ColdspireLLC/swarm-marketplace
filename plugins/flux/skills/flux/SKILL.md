@@ -120,7 +120,10 @@ To follow what people say in the workspace, from a script or a loop:
 `swarm flux comments --json` gives a cursor for now, and `swarm flux
 comments --since CURSOR --json` the comments that came after it (each with
 its issue, author, Markdown and agent), oldest first, 50 at most, and the
-cursor to pass next.
+cursor to pass next. `swarm flux changes [--project KEY] --since CURSOR
+--json` is the same for the issues created and those whose labels changed
+(each with its key, title, labels, who made it where Flux says, and the
+labels given and taken off).
 
 ## Find and file issues
 

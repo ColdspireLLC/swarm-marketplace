@@ -76,6 +76,22 @@ there already, are used as they are. `swarm simulators devices` lists
 them; `open`, `boot`, `shutdown`, `erase`, `delete`, `create`, `twin` and
 `appearance` act on them from the user's terminal only.
 
+**Device settings** (`devpanel.tsx`; what each OS reads and sets in
+`devset.ts`, tested): the sliders in the head open a drawer beside the
+device (a sheet on a phone, from More): the user's app in front, with
+Relaunch and Quit; Look (appearance, text size, Android's colour filter,
+a clean status bar); Accessibility (reduce motion, increase contrast,
+iOS's reduce transparency, bold text); Network and place (Android's
+airplane mode, a location); what the app in front may use, each tapped
+to allow or deny, Reset to ask again; and a push notification (iOS) or a
+link to send it. iOS's are `simctl ui`, the Accessibility defaults (which
+apps read as they start) and TCC; Android's `settings`, `cmd` and
+`dumpsys`. What one OS has no way to do isn't offered there: an iOS
+simulator has the Mac's network and draws no colour filter. The app in
+front on iOS is the one last launched from here that runs, else the last
+of the user's started. Agents read the same with `sim_device state` and
+change it with `sim_device`, and relaunch an app with `sim_app relaunch`.
+
 A simulator of an agent's that no slot of the pool is (left from before,
 or another Swarm's) says it's left over, and can be shut down and deleted.
 `NAME@COMPUTER` names one where two computers have the same.

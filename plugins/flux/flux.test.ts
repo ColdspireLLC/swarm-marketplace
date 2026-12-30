@@ -1200,6 +1200,57 @@ test("new comments follow the event stream, each given once from its cursor, acr
 	expect((await t.run("comments", "--since", "nonsense")).stderr).toContain("isn't a cursor comments gave");
 });
 
+test("issues created or relabelled follow from a cursor, each once, a project's alone, ours at once, across a restart too", async (t) => {
+	const { srv, put, stream } = await flux(t, { stream: true });
+	type Change = { id: string; kind: string; issue: { key: string; title: string; project: { key: string }; labels: string[] }; added: string[]; removed: string[]; by: { username: string } | null };
+	const changes = async (...args: string[]) => JSON.parse((await t.run("changes", "--json", ...args)).stdout) as { cursor: string; changes: Change[]; more: boolean };
+	const said = (r: { changes: Change[] }) => r.changes.map((c) => [c.kind, c.issue.key, c.issue.labels, c.added, c.removed, c.by?.username ?? null]);
+	await t.until(() => srv.requests.some((r) => r.path === "/sync/events"), { what: "the event stream" });
+	// From now: the issues Flux had aren't given.
+	const now = await changes();
+	expect(now.changes).toEqual([]);
+	// Bob files one with a label, and one in another project, and takes Bug off ABC-1; ABC-2's title changes, which isn't told.
+	put("p2", { type: "project", key: "XYZ", name: "Xylo", mark: { type: "emoji", value: "🎵", color: "green" }, position: 1, nextNumber: 2 });
+	put("i7", { type: "issue", projectId: "p1", number: 7, title: "Crash on save", description: "", status: "todo", priority: "high", assigneeIds: [], labelIds: ["l1"], subscriberIds: [], creatorId: "u2", dueDate: null, parentId: null, position: 7 });
+	put("i1", { type: "issue", projectId: "p1", number: 1, title: "Fix the login redirect", description: "", status: "todo", priority: "high", assigneeIds: ["u1"], labelIds: [], subscriberIds: ["u1"], creatorId: "u1", dueDate: null, parentId: null, position: 0 });
+	put("i2", { type: "issue", projectId: "p1", number: 2, title: "Write the docs well", description: "", status: "backlog", priority: "none", assigneeIds: [], labelIds: [], subscriberIds: [], creatorId: "u1", dueDate: null, parentId: null, position: 1 });
+	put("x1", { type: "issue", projectId: "p2", number: 1, title: "Tune it", description: "", status: "todo", priority: "none", assigneeIds: [], labelIds: [], subscriberIds: [], creatorId: "u2", dueDate: null, parentId: null, position: 9 });
+	stream.tell();
+	const came = (await t.until(async () => {
+		const r = await changes("--since", now.cursor);
+		return r.changes.length === 3 ? r : null;
+	}, { what: "Bob's issues and ABC-1's label" }))!;
+	// Flux's sync says who made an issue, not who changed one.
+	expect(said(came)).toEqual([
+		["created", "ABC-7", ["Bug"], ["Bug"], [], "bob"],
+		["labelled", "ABC-1", [], [], ["Bug"], null],
+		["created", "XYZ-1", [], [], [], "bob"],
+	]);
+	expect(came.changes[0]!.issue).toMatchObject({ title: "Crash on save", project: { key: "ABC" } });
+	expect((await changes("--since", came.cursor)).changes).toEqual([]);
+	// One made here comes at once, before it's pulled back, and once; ours, by us.
+	await t.run("update", "ABC-2", "--label", "Bug");
+	const mine = await changes("--since", came.cursor);
+	expect(said(mine)).toEqual([["labelled", "ABC-2", ["Bug"], ["Bug"], [], "ada"]]);
+	expect((await changes("--since", mine.cursor)).changes).toEqual([]);
+	// A project's alone: another's issues pass by unsaid, the cursor past them all the same.
+	const abc = await changes("--since", now.cursor, "--project", "ABC");
+	expect(said(abc).map((c) => c[1])).toEqual(["ABC-7", "ABC-1", "ABC-2"]);
+	expect(said(await changes("--since", now.cursor, "--project", "xyz")).map((c) => c[1])).toEqual(["XYZ-1"]);
+	expect((await changes("--since", abc.cursor, "--project", "ABC")).changes).toEqual([]);
+	expect((await t.run("changes", "--since", came.cursor, "--project", "NOPE")).stderr).toContain("No Flux project NOPE");
+	// Restarted, it still knows what came, and what came while it was away is new.
+	await t.idle();
+	put("i8", { type: "issue", projectId: "p1", number: 8, title: "Slow start", description: "", status: "todo", priority: "none", assigneeIds: [], labelIds: [], subscriberIds: [], creatorId: "u1", dueDate: null, parentId: null, position: 8 });
+	await t.reload();
+	await t.until(async () => (await t.run("status")).stdout.includes("Flux: ready"), { what: "Flux ready again" });
+	expect(said(await changes("--since", now.cursor)).map((c) => c[1])).toEqual(["ABC-7", "ABC-1", "XYZ-1", "ABC-2", "ABC-8"]);
+	expect(said(await changes("--since", mine.cursor))).toEqual([["created", "ABC-8", [], [], [], "ada"]]);
+	expect((await t.run("changes", "--since", "nonsense")).stderr).toContain("isn't a cursor changes gave");
+	// The text a script reads.
+	expect((await t.run("changes", "--since", came.cursor)).stdout).toBe(`ABC-2 labelled Bug by @ada: Write the docs well\nABC-8 created by @ada: Slow start\nCursor: ${(await changes("--since", came.cursor)).cursor}\n`);
+});
+
 test("an agent's comment puts a picture and a video in Flux, from the files its Markdown names", async (t) => {
 	const { items, uploads } = await flux(t);
 	// A screenshot and a recording Swarm kept for the thread, as its tools leave them.

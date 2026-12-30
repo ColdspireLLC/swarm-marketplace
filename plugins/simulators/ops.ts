@@ -20,6 +20,7 @@ import { joinedKnown, joinedNow, type Where } from "./where";
 import { settings } from "swarm";
 import * as hw from "./hw";
 import { pngSize } from "./devices";
+import { stateText } from "./devset";
 import * as captures from "./captures";
 import { borrow, checkDriving, isLoan, lentTo, loanNote, loans, sweepLoan, takenOver } from "./control";
 import { avdId, type Device } from "./picker";
@@ -557,6 +558,8 @@ export async function app(thread: string, platform: string | undefined, action: 
 				case "terminate":
 					await ios.terminate(w, u, need());
 					return `Quit ${target}.`;
+				case "relaunch":
+					return (await ios.launch(w, u, need(), o.args)).trim() || `Relaunched ${target}.`;
 				case "install": {
 					const f = await bring(thread, need(), w);
 					try {
@@ -587,6 +590,9 @@ export async function app(thread: string, platform: string | undefined, action: 
 				case "terminate":
 					await android.terminate(w, sdk, serial, need());
 					return `Stopped ${target}.`;
+				case "relaunch":
+					await android.relaunch(w, sdk, serial, need());
+					return `Relaunched ${target}.`;
 				case "install": {
 					const f = await bring(thread, need(), w);
 					try {
@@ -604,7 +610,7 @@ export async function app(thread: string, platform: string | undefined, action: 
 					return (await android.logs(w, sdk, serial, need())).trim() || "No log lines.";
 			}
 		}
-		throw new SimError(`No app action ${action}: list, launch, terminate, install, uninstall, openurl, logs.`);
+		throw new SimError(`No app action ${action}: list, launch, terminate, relaunch, install, uninstall, openurl, logs.`);
 	});
 	return { text: join(intro, v) };
 }
@@ -625,6 +631,10 @@ export async function device(thread: string, platform: string | undefined, actio
 		if (action === "measure") {
 			const m = s.platform === "ios" ? await ios.measure(w, i.udid!) : await android.measure(w, await sdkOf(w), i.serial!);
 			return "processes" in m ? `${i.name}: ${m.processes} processes, ${m.mb} MB.` : `${i.name}'s emulator: ${m.mb} MB.`;
+		}
+		if (action === "state") {
+			const st = s.platform === "ios" ? await ios.readSettings(w, i.udid!) : await android.readSettings(w, await sdkOf(w), i.serial!);
+			return stateText(i.name, s.platform, st);
 		}
 		if (!value) throw new SimError(`${action} needs a value.`);
 		return s.platform === "ios" ? ios.setting(w, i.udid!, action, value, o.app) : android.setting(w, await sdkOf(w), i.serial!, action, value, o.app);

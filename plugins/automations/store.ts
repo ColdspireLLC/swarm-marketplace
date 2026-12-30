@@ -4,11 +4,12 @@
 // no migration; what the scheduler queries has columns of its own.
 import { storage, ui } from "swarm";
 import { heldForOK } from "./plan";
+import type { Condition, On } from "./events";
 
 export type Mode = "agent" | "script";
 export type Interpreter = "sh" | "bash" | "node" | "python3";
 export type RunStatus = "running" | "ok" | "failed" | "skipped";
-export type Trigger = "schedule" | "retry" | "manual";
+export type Trigger = "schedule" | "retry" | "manual" | "event";
 
 export interface Automation {
 	id: string;
@@ -38,6 +39,16 @@ export interface Automation {
 	creator?: string;
 	/** Who last set what it does: "user", or an agent's thread, whose reach its runs are held to (runner's held). None on one from before this was kept: its maker. */
 	setBy?: string;
+	/** What sets it off instead of a schedule: a GitLab event, any service's webhook, or a Flux issue created or labelled. None: its schedule. */
+	on?: On;
+	/** GitLab's events it takes (pipeline, merge_request…), or Flux's (created, labelled); none, all of them. */
+	events?: string[];
+	/** Only when these all hold of an event. */
+	conditions?: Condition[];
+	/** Several within this long run once, with the latest; 0 or none, each runs. */
+	coalesceMs?: number;
+	/** What an event's sender proves itself with: GitLab's token, or the key a webhook's signature is made with. None for Flux's, which it asks for. */
+	secret?: string;
 	/** Held for the user's OK: an agent's automation from before setBy was kept, that tells a thread, runs a script, or whose project isn't on its creator's machine. It doesn't run until the user Edits and Saves it; an agent's edit doesn't release it (SWARM-540). */
 	needsOK?: boolean;
 	/** The next time it comes due, and when a failed run is tried again. */
@@ -66,6 +77,28 @@ export interface Run {
 	stderr?: string;
 }
 
+/** What came of an event sent to it: it ran, didn't match, came with others, was held, or was turned away. Waiting: within its window, to run with the latest. */
+export type Outcome = "ran" | "filtered" | "coalesced" | "held" | "refused" | "waiting";
+
+export interface Delivery {
+	id: number;
+	automation: string;
+	at: number;
+	outcome: Outcome;
+	/** What it was, in a line: "CONDUISH-88 created, label bug". */
+	title: string;
+	/** What came of it, in a line: "No condition matched: label". */
+	said: string;
+	/** The run it started, and its thread. */
+	run?: number;
+	thread?: string;
+	/** While it waits within its window: what the agent is to be told, so a restart still runs it. */
+	prompt?: string;
+}
+
+/** The deliveries each automation keeps; older ones go. */
+export const KEEP_DELIVERIES = 50;
+
 /** The runs each automation keeps; older ones go. */
 export const KEEP_RUNS = 50;
 /** What a script's output keeps of each stream. */
@@ -74,6 +107,8 @@ export const OUTPUT_MAX = 64 * 1024;
 export const automations = ui.store(new Map<string, Automation>());
 /** Each automation's latest runs, newest first. */
 export const runs = ui.store(new Map<string, Run[]>());
+/** Each automation's latest deliveries, newest first. */
+export const deliveries = ui.store(new Map<string, Delivery[]>());
 
 const db = () => storage.database();
 
@@ -86,9 +121,12 @@ export async function load() {
 		`CREATE TABLE automations (id TEXT PRIMARY KEY, data TEXT NOT NULL)`,
 		`CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, automation TEXT NOT NULL, status TEXT NOT NULL, started INTEGER NOT NULL, data TEXT NOT NULL)`,
 		`CREATE INDEX runs_by_automation ON runs (automation, id)`,
+		`CREATE TABLE deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT, automation TEXT NOT NULL, data TEXT NOT NULL)`,
+		`CREATE INDEX deliveries_by_automation ON deliveries (automation, id)`,
 	]);
 	automations.clear();
 	runs.clear();
+	deliveries.clear();
 	for (const row of await db().all(`SELECT data FROM automations`)) {
 		const a = JSON.parse(String(row.data)) as Automation;
 		// A pre-setBy agent automation that tells or scripts is held for the
@@ -102,7 +140,33 @@ export async function load() {
 			a.id,
 			rows.map((r) => ({ ...(JSON.parse(String(r.data)) as Run), id: Number(r.id) })),
 		);
+		if (!a.on) continue;
+		const ds = await db().all(`SELECT id, data FROM deliveries WHERE automation = ? ORDER BY id DESC LIMIT ?`, [a.id, KEEP_DELIVERIES]);
+		deliveries.set(
+			a.id,
+			ds.map((r) => ({ ...(JSON.parse(String(r.data)) as Delivery), id: Number(r.id) })),
+		);
 	}
+}
+
+export async function addDelivery(d: Omit<Delivery, "id">): Promise<Delivery> {
+	const res = await db().exec(`INSERT INTO deliveries (automation, data) VALUES (?, ?)`, [d.automation, JSON.stringify(d)]);
+	const kept = { ...d, id: res.lastInsertId };
+	// Newest first, by when each was taken: two at once may be written in either order.
+	const list = [kept, ...(deliveries.get(d.automation) ?? [])].sort((x, y) => y.id - x.id);
+	const gone = list.splice(KEEP_DELIVERIES);
+	deliveries.set(d.automation, list);
+	if (gone.length) await db().exec(`DELETE FROM deliveries WHERE automation = ? AND id <= ?`, [d.automation, gone[0]!.id]);
+	return kept;
+}
+
+export async function updateDelivery(d: Delivery, change: Partial<Delivery>): Promise<Delivery> {
+	const next: Delivery = { ...d, ...change };
+	if (next.outcome !== "waiting") delete next.prompt;
+	const list = deliveries.get(d.automation);
+	if (list) deliveries.set(d.automation, list.map((x) => (x.id === d.id ? next : x)));
+	await db().exec(`UPDATE deliveries SET data = ? WHERE id = ?`, [JSON.stringify(next), d.id]);
+	return next;
 }
 
 export async function save(a: Automation) {
@@ -117,6 +181,8 @@ export async function remove(id: string) {
 	changed();
 	await db().exec(`DELETE FROM automations WHERE id = ?`, [id]);
 	await db().exec(`DELETE FROM runs WHERE automation = ?`, [id]);
+	deliveries.delete(id);
+	await db().exec(`DELETE FROM deliveries WHERE automation = ?`, [id]);
 }
 
 function clip(text: string | undefined): string | undefined {

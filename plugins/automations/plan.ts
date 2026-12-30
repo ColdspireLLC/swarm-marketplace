@@ -35,7 +35,7 @@ export function heldForOK(a: Automation): boolean {
 /** What starting a run of trigger does to a's schedule: a cron moves on to its next time, a one-shot is done (and paused). */
 export function afterStart(a: Automation, trigger: Trigger, now: number): Partial<Automation> {
 	if (trigger === "retry") return { retryAt: null };
-	if (trigger === "manual") return {};
+	if (trigger === "manual" || trigger === "event") return {};
 	if (a.cron) return { nextAt: nextTime(a, now), retryAt: null };
 	return { nextAt: null, retryAt: null, enabled: false };
 }
@@ -51,7 +51,7 @@ export function afterRun(a: Automation, trigger: Trigger, status: RunStatus, err
 	if (status !== "failed") return {};
 	const failures = trigger === "manual" ? a.failures : a.failures + 1;
 	let retryAt: number | null = null;
-	if (a.cron && trigger !== "manual" && failures <= RETRY_AFTER.length) {
+	if (a.cron && trigger !== "manual" && trigger !== "event" && failures <= RETRY_AFTER.length) {
 		const at = now + RETRY_AFTER[failures - 1]!;
 		if (a.nextAt === null || at < a.nextAt) retryAt = at;
 	}
