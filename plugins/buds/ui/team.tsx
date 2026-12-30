@@ -17,7 +17,6 @@ import {
 	go,
 	openBud,
 	accentAction,
-	run,
 	line,
 	age,
 	card,
@@ -26,17 +25,14 @@ import {
 	wakeWords,
 	type Mood,
 } from "./parts";
-import { answer, dismiss, type Item } from "../bot/inbox";
+import type { Item } from "../bot/inbox";
 import { standing, type Member } from "../bot/crew";
 import type { Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
 import { TEMPLATES, lookOf } from "../bot/templates";
 import { avatar } from "../avatar";
 import type { Profile } from "../team";
-
-// A free answer being typed, by question: each window's own.
-// What's typed to answer a question here, and the questions whose own answer's field is open (Other…), this window's.
-const typed = ui.store({ answers: {} as Record<string, string>, own: {} as Record<string, boolean> }, { window: true, shallow: true });
+import { questionBody } from "./question";
 
 function greeting(): string {
 	const h = new Date().getHours();
@@ -57,84 +53,20 @@ function summaryLine(list: ReturnType<typeof roster>): string {
 	return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
 }
 
-/** A question a Bud asked, answered here: its answers as buttons, and Other… for the user's own; or a line to type. */
-export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number, full = false): Child {
-	const free = !q.options?.length;
-	const own = free || !!typed.own[q.id];
-	const draft = typed.answers[q.id] ?? "";
-	const send = (text: string) =>
-		run(async () => {
-			await answer(q.id, text);
-			const { [q.id]: _a, ...answers } = typed.answers;
-			const { [q.id]: _o, ...opened } = typed.own;
-			typed.answers = answers;
-			typed.own = opened;
-			ui.toast(`Told ${b.name}`);
-		});
-	const field = (
-		<ui.row gap="s2" align="center">
-			<ui.field
-				value={draft}
-				placeholder={free ? `Answer ${b.name}` : "Your own answer"}
-				autoFocus={!free}
-				onChange={(v) => {
-					typed.answers = { ...typed.answers, [q.id]: v };
-				}}
-				onSubmit={(v) => (v.trim() ? send(v) : undefined)}
-				style={{ flex: 1, height: compact ? 44 : 36 }}
-			/>
-			<ui.iconButton icon="up" label="Send" disabled={!draft.trim()} onClick={() => send(draft)} />
-		</ui.row>
-	);
+/** A question a Bud asked, answered here (question.tsx), under whose it is. */
+export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number): Child {
 	return (
-		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg" }}>
+		<ui.column key={q.id} style={{ ...card, padding: 16, gap: 10, width, flexShrink: 0, backgroundColor: "bg", overflow: "hidden" }}>
 			<ui.row align="center" gap="s3">
 				<Face p={p} b={b} size={compact ? 36 : 40} still />
 				<ui.text weight={600}>{b.name}</ui.text>
 				<ui.text tone="muted" size="small" style={line}>
 					{[b.role, age(q.at)].filter(Boolean).join(" · ")}
 				</ui.text>
-			</ui.row>
-			<ui.text weight={600} style={{ fontSize: compact ? 17 : 15, lineHeight: 1.35 }}>
-				{q.title}
-			</ui.text>
-			{q.detail ? (
-				<ui.text tone="muted" style={{ lineHeight: 1.45 }} maxLines={full ? undefined : compact ? 3 : 4}>
-					{q.detail}
-				</ui.text>
-			) : null}
-			{free ? null : (
-				<ui.box style={compact ? { flexDirection: "column", gap: 8 } : { flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-					{q.options!.map((o, i) =>
-						i === 0 ? (
-							<ui.box key={o}>{accentAction(o, () => send(o), false, undefined, compact)}</ui.box>
-						) : (
-							<ui.button key={o} kind="secondary" onClick={() => send(o)} style={compact ? { width: "100%" } : undefined}>
-								{o}
-							</ui.button>
-						),
-					)}
-					{/* The user's own answer, in a field it opens below. */}
-					{own ? null : (
-						<ui.button
-							key="own"
-							kind="ghost"
-							onClick={() => (typed.own = { ...typed.own, [q.id]: true })}
-							style={compact ? { width: "100%" } : undefined}
-						>
-							Other…
-						</ui.button>
-					)}
-				</ui.box>
-			)}
-			{own ? field : null}
-			<ui.row gap="s1" align="center">
-				<ui.button kind="ghost" size="sm" icon="message" onClick={() => openBud(b)}>
-					Reply in its thread
-				</ui.button>
 				<ui.spacer />
-				<ui.iconButton icon="x" label="Leave it" tooltip="Leave it: it goes from Needs you" onClick={() => dismiss(q.id)} />
+				<ui.iconButton icon="message" label={`Open ${b.name}'s thread`} onClick={() => openBud(b)} />
 			</ui.row>
+			{questionBody(q, b.name, compact, 16)}
 		</ui.column>
 	);
 }

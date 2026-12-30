@@ -234,7 +234,7 @@ function personas(f: Form, compact: boolean): Child {
 							}}
 						>
 							{x.p ? <ui.box style={{ width: 36, height: 36 }}>{avatar(x.p, 36, 0, false)}</ui.box> : <ui.icon icon="plus" tone="muted" />}
-							<ui.text weight={600} size="small" style={{ ...line, maxWidth: "100%" }} tooltip={x.sub}>
+							<ui.text weight={600} size="small" maxLines={2} style={{ maxWidth: "100%", textAlign: "center", lineHeight: 1.25 }} tooltip={x.sub}>
 								{x.title}
 							</ui.text>
 						</ui.pressable>
@@ -330,7 +330,7 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 		</ui.column>
 	);
 	const footer = (
-		<ui.row gap="s2" align="center" wrap style={{ borderTop: compact ? undefined : "1px solid divider", paddingTop: compact ? 0 : 16 }}>
+		<ui.row gap="s2" align="center" wrap style={{ borderTop: compact ? undefined : "1px solid divider", paddingTop: compact ? 0 : 16, marginRight: compact ? 0 : 16 }}>
 			<ui.spacer />
 			{compact ? null : (
 				<>
@@ -477,10 +477,10 @@ export function newBud(compact: boolean, start?: string, thread = ""): Child {
 			</ui.column>
 		);
 	return (
-		<ui.row style={{ flex: 1, minHeight: 0, alignItems: "stretch", gap: 32, padding: "16 40 24 16" }}>
+		<ui.row style={{ flex: 1, minHeight: 0, alignItems: "stretch", gap: 32, padding: "16 24 24 16" }}>
 			{stage(f, false)}
 			<ui.column style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-				<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingTop: 12, paddingBottom: 16 }}>{form}</ui.column>
+				<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "12 16 16 0" }}>{form}</ui.column>
 				{footer}
 			</ui.column>
 		</ui.row>

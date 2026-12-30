@@ -5,7 +5,7 @@
 // What needs the user live (a thread waiting on a permission, a crew
 // thread that failed) isn't kept here: it's read from their threads
 // (crew.ts), and the Team page and the Inbox show both.
-import { call, storage, ui } from "swarm";
+import { call, storage, ui, type Image } from "swarm";
 import { bots, type Bot } from "./store";
 import { BotError } from "./bots";
 import { clip, summary } from "./text";
@@ -22,8 +22,14 @@ export interface Item {
 	title: string;
 	/** A line under it. */
 	detail: string;
-	/** A question's answers to tap. */
+	/** A question's answers to pick from, the recommended first. */
 	options?: string[];
+	/** What each of them means, for those the Bud said it of. */
+	about?: Record<string, string>;
+	/** The ones the Bud would pick. */
+	recommended?: string[];
+	/** Whether the user may pick several. */
+	multiple?: boolean;
 	/** The answer the user gave, once they did. */
 	answer?: string;
 	/** Whether the answer is what they wrote in the composer with it open, which its agent may say didn't answer it. */
@@ -32,6 +38,10 @@ export interface Item {
 	by?: Reply;
 	/** A question's place in its Bud's thread: the item it came after, once read (0 before). */
 	after?: number;
+	/** The message that took its answer from its card (or the Inbox) to its Bud, in its thread: the answer shows there. */
+	sent?: number;
+	/** What the user wrote back to a reply, here: each with its message in the thread, once known. */
+	back?: Back[];
 	/** Where it came from, for a mention or a webhook: "Flux SWARM-451", "Ember". */
 	source?: string;
 	at: number;
@@ -54,13 +64,33 @@ export interface Reply {
 	at: number;
 	/** Whether the agent read the answer with swarm buds before the message reached it. */
 	read?: boolean;
+	/** Whether the user gave no answer (skip). */
+	skipped?: boolean;
+}
+
+/** What the user wrote back to a reply in the Inbox. */
+export interface Back {
+	/** The key it was sent by, as a reply's (Reply.id). */
+	id: string;
+	text: string;
+	at: number;
+	item?: number;
 }
 
 const KEY = "inbox.v1";
+/** A reply whole, by its item's id, kept apart: read only as it's opened. */
+const WHOLE = "reply/";
+/** The most kept of one; the rest is in its thread. */
+const WHOLE_MAX = 16_000;
+/** The most kept of what the user wrote back to one reply. */
+const BACK_MAX = 8;
 export const INBOX_MAX = 64;
 export const QUESTION_MAX = 300;
 export const CONTEXT_MAX = 600;
-export const OPTION_MAX = 40;
+export const OPTION_MAX = 80;
+export const ABOUT_MAX = 200;
+/** The most of an answer the question keeps to show: its message has it whole. */
+const ANSWER_MAX = 300;
 
 export const inbox = ui.store({ items: [] as Item[] });
 
@@ -69,33 +99,96 @@ const changed = () => inboxListeners.forEach((f) => f());
 
 export function loadInbox() {
 	inbox.items = (storage.get<Item[]>(KEY) ?? []).filter((i) => bots.has(i.bud)).slice(0, INBOX_MAX);
+	sweep();
+}
+
+/** Lets go of the replies kept whole whose items are gone. */
+function sweep() {
+	const ids = new Set(inbox.items.map((i) => WHOLE + i.id));
+	for (const k of storage.keys()) if (k.startsWith(WHOLE) && !ids.has(k)) storage.delete(k);
+}
+
+/** A reply whole, as its Bud wrote it, and whether it goes on in its thread; nothing where its first lines are all of it. */
+export function wholeOf(id: string): { text: string; cut: boolean } | undefined {
+	const text = storage.get<string>(WHOLE + id);
+	return text ? { text, cut: text.length >= WHOLE_MAX } : undefined;
 }
 
 function put(items: Item[]) {
 	inbox.items = items.slice(0, INBOX_MAX);
 	storage.set(KEY, inbox.items);
+	sweep();
 	changed();
 }
 
 const newId = () => Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
 
-/** b asks the user: a question, a line of context, and two to four answers to tap. */
-export function ask(b: Bot, question: string, context: string, options: string[]): Item {
-	const q = question.trim();
+/** What a Bud asks: each option "LABEL" or "LABEL | what it means"; recommend, the labels it would pick, or "none". */
+export interface Asked {
+	question: string;
+	context?: string;
+	options?: string[];
+	recommend?: string[];
+	multiple?: boolean;
+}
+
+/** The answers of what a Bud asks, read and checked: the recommended first. */
+function answersIn({ options = [], recommend = [], multiple }: Asked): Pick<Item, "options" | "about" | "recommended" | "multiple"> {
+	const best = new Set<string>();
+	const about: Record<string, string> = {};
+	const labels = options
+		.filter((o) => o.trim())
+		.map((o) => {
+			const [, label = o.trim(), means = ""] = /^\s*(.*?)\s+\|\s+([\s\S]*)$/.exec(o) ?? [];
+			// "(Recommended)" after it, as agents write their own questions' options.
+			const plain = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
+			if (plain !== label) best.add(plain);
+			if (means.trim()) about[plain] = means.trim();
+			return plain;
+		});
+	const picked = recommend.map((r) => r.trim()).filter(Boolean);
+	if (!labels.length) {
+		if (picked.length || multiple) throw new BotError("--recommend and --multiple go with --option answers: give two to four.");
+		return {};
+	}
+	if (labels.length === 1 || labels.length > 4) throw new BotError("Give two to four --option answers, or none.");
+	if (new Set(labels.map((l) => l.toLowerCase())).size < labels.length) throw new BotError("Two of the answers are the same.");
+	if (labels.some((l) => !l || l.length > OPTION_MAX))
+		throw new BotError(`Keep each answer to ${OPTION_MAX} characters, and say what it means after it: --option "LABEL | what it means".`);
+	if (Object.values(about).some((a) => a.length > ABOUT_MAX)) throw new BotError(`Say what an answer means in ${ABOUT_MAX} characters at most.`);
+	const called = (r: string) => labels.find((l) => l.toLowerCase() === r.replace(/\s*\(recommended\)\s*$/i, "").toLowerCase());
+	const none = picked.length === 1 && picked[0]!.toLowerCase() === "none" && !called("none");
+	for (const r of none ? [] : picked) {
+		const l = called(r);
+		if (!l) throw new BotError(`No answer is "${r}": recommend one of ${labels.map((x) => `"${x}"`).join(", ")}.`);
+		best.add(l);
+	}
+	if (none && best.size) throw new BotError("You recommend an answer and none: say one or the other.");
+	if (!none && !best.size)
+		throw new BotError('Say which answer you recommend, --recommend "LABEL", and why in the context or after its label; --recommend none only where it\'s the user\'s taste alone.', "missing");
+	if (best.size > 1 && !multiple) throw new BotError("Recommend one answer, or let the user pick several with --multiple.");
+	return {
+		options: [...labels.filter((l) => best.has(l)), ...labels.filter((l) => !best.has(l))],
+		about: Object.keys(about).length ? about : undefined,
+		recommended: best.size ? [...best] : undefined,
+		multiple: multiple || undefined,
+	};
+}
+
+/** b asks the user: a question, a line of context, and two to four answers to pick from. */
+export function ask(b: Bot, asked: Asked): Item {
+	const q = asked.question.trim();
+	const context = (asked.context ?? "").trim();
 	if (!q) throw new BotError("Say what to ask: --question.", "missing");
 	if (q.length > QUESTION_MAX) throw new BotError(`A question of ${QUESTION_MAX} characters at most.`);
 	if (context.length > CONTEXT_MAX) throw new BotError(`Context of ${CONTEXT_MAX} characters at most.`);
-	const opts = options.map((o) => o.trim()).filter(Boolean);
-	if (opts.length === 1 || opts.length > 4) throw new BotError("Give two to four --option answers, or none.");
-	if (opts.some((o) => o.length > OPTION_MAX))
-		throw new BotError(`Keep each answer to ${OPTION_MAX} characters: a few words the user taps.`);
 	const item: Item = {
 		id: newId(),
 		bud: b.id,
 		kind: "question",
 		title: q,
-		detail: context.trim(),
-		options: opts.length ? opts : undefined,
+		detail: context,
+		...answersIn(asked),
 		at: Date.now(),
 		read: false,
 	};
@@ -126,6 +219,7 @@ export function replied(b: Bot, markdown: string) {
 	if (!s.title) return;
 	const item: Item = { id: newId(), bud: b.id, kind: "reply", title: s.title, detail: s.detail, at: Date.now(), read: false };
 	put([item, ...inbox.items.filter((i) => !(i.bud === b.id && i.kind === "reply" && !i.read))]);
+	if (markdown.trim() !== s.title) storage.set(WHOLE + item.id, markdown.trim().slice(0, WHOLE_MAX));
 }
 
 /** The Buds' threads whose turn now answers the user: they wrote to it, answered its question or told it something. */
@@ -168,7 +262,7 @@ function change(reply: string, f: (i: Item) => Item) {
 
 /** A question open again: what was to answer it never reached its Bud, or didn't answer it. */
 function open(i: Item): Item {
-	const { answer: _a, by: _b, typed: _t, ...q } = i;
+	const { answer: _a, by: _b, typed: _t, sent: _s, ...q } = i;
 	return q;
 }
 
@@ -192,8 +286,17 @@ function onTheirWay(thread: string): { reply: Reply; items: Item[] }[] {
 /** The replies whose message is being given to the agent now (the message hook has run for it), by id: too late to take back. */
 const handed = new Set<string>();
 
-/** The user answers a question: its Bud is told, in their words, and the question is done. */
-export async function answer(id: string, text: string) {
+/** The user answers a question: its Bud is told, in their words, and the question is done. shown is the answer on one line, where the message has more. */
+export async function answer(id: string, text: string, shown = text, images?: Image[]) {
+	await reply(id, text, shown, { images });
+}
+
+/** The user gives a question no answer: its Bud is told so, to go on without one. */
+export async function skip(id: string) {
+	await reply(id, "I'm skipping this question.", "Skipped", { skipped: true });
+}
+
+async function reply(id: string, text: string, shown: string, { skipped, images }: { skipped?: boolean; images?: Image[] }) {
 	const item = inbox.items.find((i) => i.id === id);
 	const b = item ? bots.get(item.bud) : undefined;
 	if (!item || !b) throw new BotError("That question is gone.", "not_found");
@@ -201,16 +304,48 @@ export async function answer(id: string, text: string) {
 	const said = text.trim();
 	if (!said) throw new BotError("Say the answer.", "missing");
 	// Kept before it's sent: the message may be on its way to the agent before Tell says it went.
-	const by: Reply = { id: newId(), at: Date.now() };
-	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(said, 200), read: true, by } : i)));
+	const by: Reply = { id: newId(), at: Date.now(), skipped };
+	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i)));
 	heardUser(b.thread);
 	try {
-		await call("Tell", { thread: b.thread, text: said, key: by.id });
+		// Pictures in their own answer go with it.
+		if (images?.length) await call("SendImages", { thread: b.thread, text: said, images, key: by.id });
+		else await call("Tell", { thread: b.thread, text: said, key: by.id });
 	} catch (e) {
 		change(by.id, open);
 		throw e;
 	}
 }
+
+/** The user writes back to what a Bud said, from the Inbox. */
+export async function writeBack(id: string, text: string) {
+	const item = inbox.items.find((i) => i.id === id);
+	const b = item ? bots.get(item.bud) : undefined;
+	if (!item || !b) throw new BotError("That's gone from the inbox.", "not_found");
+	const said = text.trim();
+	if (!said) throw new BotError("Say what to tell it.", "missing");
+	const back: Back = { id: newId(), text: said, at: Date.now() };
+	const edit = (f: (had: Back[]) => Back[]) => put(inbox.items.map((i) => (i.id === id ? { ...i, read: true, back: f(i.back ?? []) } : i)));
+	// Kept before it's sent, as an answer is (reply): its message is known by it.
+	edit((had) => [...had, back].slice(-BACK_MAX));
+	heardUser(b.thread);
+	try {
+		await call("Tell", { thread: b.thread, text: said, key: back.id });
+	} catch (e) {
+		edit((had) => had.filter((x) => x.id !== back.id));
+		throw e;
+	}
+}
+
+/** What the agent is told with a message Buds sent: that it's the user's, written back to what it said; "" for another. */
+export function backOf(b: Bot, m: Sent): string {
+	const i = m.key ? inbox.items.find((x) => x.bud === b.id && x.back?.some((r) => r.id === m.key)) : undefined;
+	return i ? `[Buds: the user wrote this from Buds' Inbox, back to what you said: "${i.title}".]` : "";
+}
+
+/** Whose word a message Buds sent to b's thread is, the user's: the question it answers, or what they wrote back; undefined for Buds' own. */
+export const saidWith = (b: Bot, item: number): Item | undefined =>
+	inbox.items.find((i) => i.bud === b.id && (i.sent === item || i.back?.some((r) => r.item === item)));
 
 /** A message on its way to a Bud's agent, as Swarm tells of it: in its thread's timeline, and to the message hook. */
 export interface Sent {
@@ -235,14 +370,19 @@ export const askId = (question: string) => "q-" + question;
 export function replying(b: Bot, m: Sent): Reply | undefined {
 	const by = onTheirWay(b.thread).find(({ reply }) => reply.item === m.item || (!!m.key && reply.id === m.key))?.reply;
 	if (by) {
-		if (!by.item) change(by.id, (i) => ({ ...i, by: { ...i.by!, item: m.item } }));
+		if (!by.item) change(by.id, (i) => ({ ...i, by: { ...i.by!, item: m.item }, sent: by.typed ? undefined : m.item }));
 		return by;
+	}
+	// What the user wrote back in the Inbox answers no question: its place in the thread is kept, to show there as theirs.
+	if (m.key && inbox.items.some((i) => i.back?.some((r) => r.id === m.key))) {
+		put(inbox.items.map((i) => (i.back ? { ...i, back: i.back.map((r) => (r.id === m.key ? { ...r, item: m.item } : r)) } : i)));
+		return undefined;
 	}
 	const docked = new Set((m.asks ?? []).filter((a) => a.plugin === "buds").map((a) => a.id));
 	const qs = new Set(openQuestions(b.id).filter((q) => docked.has(askId(q.id))).map((q) => q.id));
 	if (!qs.size) return undefined;
 	const reply: Reply = { id: newId(), typed: true, item: m.item, at: Date.now() };
-	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(m.text.trim(), 200), read: true, typed: true, by: reply } : i)));
+	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(m.text.trim(), ANSWER_MAX), read: true, typed: true, by: reply } : i)));
 	return reply;
 }
 
@@ -257,6 +397,8 @@ export function answersOf(b: Bot, m: Sent): string {
 	const many = items.length > 1;
 	if (reply.read)
 		return `[Buds: you have this answer already: you read it with \`swarm buds\`. It's the same one, to your question${many ? "s" : ""} ${names}; nothing new to do.]`;
+	if (reply.skipped)
+		return `[Buds: the user skipped your question ${names}: they gave no answer. Go on without one where you can, leave what needed their yes undone, and don't ask it again unless something changes.]`;
 	if (!reply.typed) return `[Buds: this message is the user's answer to your question ${names}.]`;
 	return many
 		? `[Buds: the user wrote this with ${items.length} questions of yours open, and it answers them: ${names}. Any it doesn't speak to, open again with \`swarm buds reopen ID\`.]`
@@ -274,7 +416,7 @@ export function followReply(thread: string, type: string, item: number, text?: s
 			change(r.id, done);
 			break;
 		case "item.edited":
-			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, 200) }));
+			if (text) change(r.id, (i) => ({ ...i, answer: clip(text, ANSWER_MAX) }));
 			break;
 		case "item.unsent":
 		case "item.removed":
@@ -334,8 +476,9 @@ export async function settleReplies() {
 				// One sent since is followed as it goes.
 				if (!left.some((i) => i.by!.id === reply.id)) continue;
 				const it = t.items?.find((x) => x && (x.id === reply.item || x.key === reply.id));
-				if (it && t.queue?.includes(it.id)) change(reply.id, (i) => ({ ...i, by: { ...i.by!, item: it.id } }));
-				else change(reply.id, it && !it.unsent ? done : open);
+				const sent = reply.typed ? undefined : it?.id;
+				if (it && t.queue?.includes(it.id)) change(reply.id, (i) => ({ ...i, by: { ...i.by!, item: it.id }, sent }));
+				else change(reply.id, it && !it.unsent ? (i) => done({ ...i, sent }) : open);
 			}
 		}),
 	);
@@ -344,11 +487,6 @@ export async function settleReplies() {
 export function markRead(ids: string[] | "all") {
 	if (!inbox.items.some((i) => !i.read && (ids === "all" || ids.includes(i.id)))) return;
 	put(inbox.items.map((i) => (ids === "all" || ids.includes(i.id) ? { ...i, read: true } : i)));
-}
-
-/** A question the user would rather leave: it goes from Needs you, and its Bud hears nothing. */
-export function dismiss(id: string) {
-	put(inbox.items.filter((i) => i.id !== id));
 }
 
 /** Forgets a Bud's items as it goes. */

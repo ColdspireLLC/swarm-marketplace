@@ -13,7 +13,7 @@ of the sidebar with it; and what it must remember is its **drive** (its
 rules, its crew's rules and its notes), given to it and its crew as
 their messages go. When it needs a decision it asks you, and the
 question shows in its thread, where it asked, and on Buds' Team page
-and Inbox, with its answers as buttons.
+and Inbox, with its answers to pick from, the one it recommends first.
 
 Everything is drawn with Swarm's native UI. A phone gets the same
 pages, laid out for its width (`args.compact`).
@@ -79,7 +79,7 @@ does; above a crew thread's, whose crew it's on. Each thread's menu has
 swarm buds list | show [BUD] | personas
 swarm buds create --name N --persona ID --owns "…" [--project P] [--approval ask|edits|auto]
 swarm buds tell BUD "…"
-swarm buds ask --question "…" [--context "…"] --option A --option B   # from a Bud's own thread
+swarm buds ask --question "…" [--context "…"] --option "A | what it means" --option B --recommend A [--multiple]   # from a Bud's own thread
 swarm buds questions | answer ID "…" | reopen ID | inbox
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
 swarm buds owns [BUD] [--set "…"]

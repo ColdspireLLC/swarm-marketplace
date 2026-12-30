@@ -1249,14 +1249,15 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		<ui.segmented
 			key={phone ? "segmented" : "tabs"}
 			label="What to change"
-			{...tabStyle(phone)}
+			// A phone's, each as wide as its word, together the row's width: of one width, a narrow phone cut "Character".
+			{...(phone ? {} : tabStyle(false))}
 			value={e.tab}
 			options={tabs.map((t) => ({ value: t, label: t }))}
 			onChange={(t) => {
 				e.tab = t as Tab;
 				e.custom = "";
 			}}
-			style={phone ? { flexShrink: 0 } : { padding: "14 28 0", flexShrink: 0 }}
+			style={phone ? { flexShrink: 0, alignSelf: "center" } : { padding: "14 28 0", flexShrink: 0 }}
 		/>
 	);
 	if (compact) {

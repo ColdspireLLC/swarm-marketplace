@@ -1,5 +1,5 @@
 // Buds in a thread. Beside a Bud's thread, its panel: the character in its
-// mood, its crew, its rules and how work reaches it. Above its composer,
+// mood, its plan, its crew and how work reaches it. Above its composer,
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
@@ -108,7 +108,68 @@ function heading(title: string, end?: Child, compact = false): Child {
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Its panel beside its thread, a sheet over it on a phone: who it is, its crew, its rules, and how work reaches it. */
+/** The Buds whose plan is open whole in their panel, this window's. */
+const plans = ui.store({ open: [] as string[] }, { window: true, shallow: true });
+
+/** How much of a plan its panel shows until it's opened: whole lines. */
+const PLAN_LINES = 8;
+const PLAN_CHARS = 700;
+
+/** The first of a plan, whole lines of it, a heading only with what's under it; all of it where that's not long. */
+function planStart(text: string): string {
+	const lines = text.split("\n");
+	const kept: string[] = [];
+	let n = 0;
+	let chars = 0;
+	for (const l of lines) {
+		if (l.trim() && (n === PLAN_LINES || (n && chars + l.length > PLAN_CHARS))) break;
+		kept.push(l);
+		if (l.trim()) n++;
+		chars += l.length;
+	}
+	if (kept.length === lines.length) return text;
+	while (kept.length > 1 && (!kept.at(-1)!.trim() || kept.at(-1)!.startsWith("#"))) kept.pop();
+	return kept.join("\n");
+}
+
+/** Its plan (its notes: what's next, what's open, what's done), the first of it until it's opened. */
+function plan(b: Bot, compact: boolean): Child {
+	const text = b.notes.trim();
+	const open = plans.open.includes(b.id);
+	const start = planStart(text);
+	const long = start !== text;
+	// A heading is a line in bold here: the panel's own are smaller than Markdown's.
+	const shown = (open ? text : start).replace(/^#{1,6}\s+(.+?)\s*#*$/gm, (_, h: string) => `**${h.replace(/\*\*/g, "")}**\n`);
+	return (
+		<ui.column
+			style={{
+				margin: compact ? 0 : "0 10",
+				padding: compact ? "12 16" : "10 12",
+				borderRadius: compact ? 16 : 10,
+				backgroundColor: "hover",
+				gap: 6,
+			}}
+		>
+			{text ? (
+				<ui.markdown text={shown} />
+			) : (
+				<ui.text size={compact ? "md" : "small"} tone="muted" style={{ lineHeight: 1.5 }}>
+					No plan yet. It writes one here as it takes things on.
+				</ui.text>
+			)}
+			{long ? (
+				<ui.link
+					label={open ? "Show less" : "Show all"}
+					size="small"
+					onClick={() => (plans.open = open ? plans.open.filter((x) => x !== b.id) : [...plans.open, b.id])}
+					style={{ alignSelf: "flex-start" }}
+				/>
+			) : null}
+		</ui.column>
+	);
+}
+
+/** Its panel beside its thread, a sheet over it on a phone: who it is, its plan, its crew, and how work reaches it. Its rules, which seldom change, are its page's. */
 function budPanel(b: Bot, compact: boolean): Child {
 	const p = profileOf(b);
 	if (!p) return null;
@@ -121,36 +182,6 @@ function budPanel(b: Bot, compact: boolean): Child {
 	const owns = [about ? "Owns " + about.charAt(0).toLowerCase() + about.slice(1) : "", `since ${MONTHS[made.getMonth()]} ${made.getDate()}`]
 		.filter(Boolean)
 		.join(" · ");
-	// Its rules as prose, a preview: a heading or a list's marks are its drive's page's.
-	const rules = b.rules
-		.split("\n")
-		.map((l) => l.trim())
-		.filter((l) => l && !l.startsWith("#"))
-		.map((l) => l.replace(/^([-*+]|\d+[.)])\s+/, ""))
-		.join(" ");
-	const rulesBox = (
-		<ui.column
-			style={{
-				margin: compact ? 0 : "0 10",
-				padding: compact ? "14 16" : "10 12",
-				borderRadius: compact ? 16 : 10,
-				backgroundColor: "hover",
-			}}
-		>
-			<ui.text size={compact ? "md" : "small"} tone="muted" maxLines={compact ? 4 : 6} style={{ lineHeight: 1.5 }}>
-				{rules ? (
-					<>
-						<ui.text weight={500} style={{ color: "text" }}>
-							{compact ? "" : "Rules. "}
-						</ui.text>
-						{rules}
-					</>
-				) : (
-					"None yet. Tell it how you want things done."
-				)}
-			</ui.text>
-		</ui.column>
-	);
 	const way = (icon: "at" | "calendar" | "webhook", text: string, value?: string, key?: string) => (
 		<ui.row key={key ?? text} gap="s3" align="center" style={{ padding: compact ? "10 4" : "7 10", minHeight: compact ? 48 : 0 }}>
 			<ui.icon icon={icon} size={compact ? "md" : "sm"} tone="muted" />
@@ -182,12 +213,17 @@ function budPanel(b: Bot, compact: boolean): Child {
 				<ui.row align="center" gap="s4" style={{ padding: "4 4 12" }}>
 					<Face p={p} b={b} size={56} />
 					<ui.column grow={1} style={{ minWidth: 0, gap: 2 }}>
-						<ui.text weight={600} style={{ fontSize: 18, ...line }}>{`${b.name}'s crew`}</ui.text>
+						<ui.text weight={600} style={{ fontSize: 18, ...line }}>
+							{b.name}
+						</ui.text>
 						<ui.text size="md" tone="muted" style={line}>
 							{counts}
 						</ui.text>
 					</ui.column>
 				</ui.row>
+				{heading("Plan", <ui.link label="Rules and notes" onClick={() => goBud(b.id, b.name)} />, true)}
+				{plan(b, true)}
+				{heading("Crew", undefined, true)}
 				{list.length ? (
 					list.map((m) => memberRow(m, true))
 				) : (
@@ -195,8 +231,6 @@ function budPanel(b: Bot, compact: boolean): Child {
 						It starts threads as it takes things on.
 					</ui.text>
 				)}
-				{heading("Rules", <ui.link label="Drive" onClick={() => goBud(b.id, b.name)} />, true)}
-				{rulesBox}
 				{heading("Ways in", undefined, true)}
 				{ways}
 			</ui.column>
@@ -215,6 +249,8 @@ function budPanel(b: Bot, compact: boolean): Child {
 					</ui.text>
 				</ui.column>
 				<ui.column style={{ padding: "0 6" }}>
+					{heading("Plan", <ui.link label="Rules and notes" onClick={() => goBud(b.id, b.name)} size="small" />)}
+					{plan(b, false)}
 					{heading("Crew", list.length ? <ui.text size="small" tone="muted">{`${done} of ${list.length} done`}</ui.text> : null)}
 					{list.length ? (
 						list.map((m) => memberRow(m))
@@ -223,8 +259,6 @@ function budPanel(b: Bot, compact: boolean): Child {
 							No crew at work. It starts threads as it takes things on.
 						</ui.text>
 					)}
-					{heading("Drive", <ui.link label="Edit" onClick={() => goBud(b.id, b.name)} size="small" />)}
-					{rulesBox}
 					{heading("Ways in")}
 					{ways}
 				</ui.column>
@@ -233,7 +267,7 @@ function budPanel(b: Bot, compact: boolean): Child {
 	);
 }
 
-/** Its crew and rules, short, under the row above the composer. */
+/** Its crew and plan, short, under the row above the composer. */
 function details(b: Bot, compact: boolean): Child {
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
 	return (
@@ -245,9 +279,9 @@ function details(b: Bot, compact: boolean): Child {
 					No crew at work. It starts threads as it takes things on.
 				</ui.text>
 			)}
-			{b.rules.trim() ? (
+			{b.notes.trim() ? (
 				<ui.text size="small" tone="muted" maxLines={3} style={{ padding: "6 10", lineHeight: 1.5 }}>
-					{b.rules.trim()}
+					{b.notes.trim()}
 				</ui.text>
 			) : null}
 			<ui.row style={{ padding: "4 6" }}>
