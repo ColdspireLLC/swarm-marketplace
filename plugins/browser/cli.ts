@@ -51,6 +51,16 @@ export function registerCli() {
 				options: { ref: { type: "string", description: "Only the part under this element" }, selector: { type: "string", description: "Only the part under what this CSS selector matches" }, show: { type: "boolean", description: "Also a Markdown image line of a screenshot, for your reply" }, full: { type: "boolean", description: "The screenshot is of the whole page" }, ...tab },
 				run: ({ options }, io) => act(io, (t) => ops.snapshot(t, { ref: options.ref as string | undefined, selector: options.selector as string | undefined, show: !!options.show, full: !!options.full, tab: options.tab as string | undefined })),
 			}),
+			marks: cliCommand({
+				summary: "What the user marked on the page and hasn't sent yet, and their notes; one of them, by its number, with its HTML and styles",
+				positionals: [{ name: "number", description: "One of them (0 is what's drawn)" }],
+				options: tab,
+				run: ({ positionals, options }, io) => {
+					const n = positionals.number as string | undefined;
+					if (n !== undefined && !/^\d+$/.test(n)) throw new PluginCliError("A mark goes by its number.", { code: "usage" });
+					return act(io, (t) => ops.marks(t, { mark: n === undefined ? undefined : Number(n), tab: options.tab as string | undefined }));
+				},
+			}),
 			click: cliCommand({
 				summary: "Click an element by its ref, or a CSS selector",
 				positionals: [{ name: "target", required: true, description: "e12, or a CSS selector" }],

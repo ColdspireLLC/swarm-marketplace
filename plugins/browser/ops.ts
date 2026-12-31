@@ -2,10 +2,12 @@
 // tools (tools.ts) and its shell (cli.ts): each an action on the
 // thread's own tabs, answered in words it reads.
 import { call, settings } from "swarm";
-import { pngSize, activate, activeTab, inSight, answer, bump, closeTab, DRIVING, emulate, loaded, navigate, openTab, PageError, PRESETS, profileOf, profiles, refresh, threadView, userHolds, travel, viewportLabel, wake, type Scheme, type Tab, type ThreadView } from "./browser";
+import { pngSize, activate, activeTab, inSight, answer, bump, closeTab, DRIVING, emulate, loaded, navigate, openTab, PageError, PRESETS, profileOf, profiles, refresh, marking, threadView, userHolds, travel, viewportLabel, wake, type Scheme, type Tab, type ThreadView } from "./browser";
 import { address } from "./address";
 import { readLogs } from "./native";
+import { letPass, marksOf, nameOf, told } from "./marks";
 import * as page from "./page";
+import { inShort, PAGES } from "./words";
 import { placeOf, reachNote } from "./reach";
 import { recordingOf, startRecording, stopRecording } from "./rec";
 import { servers } from "./servers";
@@ -56,7 +58,12 @@ function acting(t: Tab) {
 	setTimeout(bump, DRIVING + 100);
 }
 
-const HELD = "The user took control of this thread's browser: don't act on it until they hand it back (browser_status says when). Reading it still works: browser_snapshot, browser_console, browser_wait_for.";
+const STILL = "Reading it still works: browser_snapshot, browser_console, browser_wait_for, and swarm browser marks in the shell.";
+/** Why the agent waits. */
+const held = (tv: ThreadView) =>
+	marking(activeTab(tv))
+		? `The user is marking what they mean on this page: don't act on it until they're done (browser_status says when). ${STILL}`
+		: `The user took control of this thread's browser: don't act on it until they hand it back (browser_status says when). ${STILL}`;
 
 /** A page here is given this computer's files: not for the agent of a thread on another, whose they aren't. */
 function ownFiles(thread: string) {
@@ -65,9 +72,10 @@ function ownFiles(thread: string) {
 
 /** The tab, with nothing in the way of acting on its page. */
 async function ready(thread: string, id?: string): Promise<Tab> {
-	if (userHolds(threadView(thread))) throw new PageError(HELD);
+	if (userHolds(threadView(thread))) throw new PageError(held(threadView(thread)));
 	const t = await pick(thread, id, true);
 	if (t.dialog) throw new PageError(trouble(t));
+	await letPass(t);
 	return t;
 }
 
@@ -104,7 +112,8 @@ export async function status(thread: string): Promise<Out> {
 			listening,
 			reachNote(thread),
 			profiles().length > 1 ? `Profile (its cookies and logins): ${profileOf(tv).name}. The user chooses it, in their panel.` : "",
-			userHolds(tv) ? "The user has taken control of the browser: don't act on it until they hand it back." : inSight(tv) ? "The user's Browser panel shows the current tab." : "",
+			...tv.tabs.map((t) => (t.marks?.marks.length ? `The user has marked ${t.marks.marks.length === 1 ? "something" : `${t.marks.marks.length} things`} on tab ${t.id}: swarm browser marks, in the shell, reads what, and their notes.` : "")),
+			marking(activeTab(tv)) ? "The user is marking the page: don't act on it until they're done." : userHolds(tv) ? "The user has taken control of the browser: don't act on it until they hand it back." : inSight(tv) ? "The user's Browser panel shows the current tab." : "",
 		),
 	};
 }
@@ -112,7 +121,7 @@ export async function status(thread: string): Promise<Out> {
 export async function open(thread: string, url: string, o: { newTab?: boolean } = {}): Promise<Out> {
 	const tv = threadView(thread);
 	const to = address(url, engine());
-	if (userHolds(tv)) throw new PageError(HELD);
+	if (userHolds(tv)) throw new PageError(held(tv));
 	let t = o.newTab ? null : activeTab(tv);
 	if (!t) {
 		t = openTab(thread, to);
@@ -125,6 +134,24 @@ export async function open(thread: string, url: string, o: { newTab?: boolean } 
 	}
 	const done = await loaded(t, 20_000);
 	return { text: join(line(tv, t), trouble(t), reachNote(thread), !done && "It's still loading: browser_wait_for what you expect on it.") };
+}
+
+/** Shows a server's address to the user: in the tab that's on that server, else in a new one. */
+export function showServer(thread: string, url: string) {
+	const tv = threadView(thread);
+	const t = tv.tabs.find((t) => originOf(t.url) === originOf(url));
+	if (!t) return void openTab(thread, url);
+	activate(tv, t.id);
+	// Its root is the server as it is there: a page of it is asked for by its path.
+	if (new URL(url).pathname !== "/" && t.url !== url) void navigate(t, url).catch(() => {});
+}
+
+function originOf(url: string): string {
+	try {
+		return new URL(url).origin;
+	} catch {
+		return "";
+	}
 }
 
 export async function go(thread: string, how: "back" | "forward" | "reload", id?: string): Promise<Out> {
@@ -172,6 +199,20 @@ export async function snapshot(thread: string, o: SnapshotOptions = {}): Promise
 		if (o.show) parts.push(`Put this line in your reply, on a line of its own, to show it:\n${await showLine(thread, image, `Screenshot of ${t.title || t.url}`)}`);
 	}
 	return { text: join(...parts), image: o.screenshot ? image : undefined };
+}
+
+/** What the user marked on a page and hasn't sent yet, and their notes; or one of them, by its number, with its picture. */
+export function marks(thread: string, o: { tab?: string; mark?: number } = {}): Out {
+	const tv = threadView(thread);
+	if (o.tab && !tv.tabs.some((t) => t.id === String(o.tab))) throw new PageError(`This thread has no tab ${o.tab}: browser_status lists its tabs.`);
+	const m = marksOf(tv, o.tab ? String(o.tab) : undefined);
+	if (!m?.marks.length) return { text: "The user has marked nothing on this page. What they marked before and added to a message is in that message." };
+	if (o.mark !== undefined) {
+		const x = m.marks.find((x) => x.n === Number(o.mark)) ?? (Number(o.mark) === 0 ? m.marks.find((x) => x.kind === "drawing") : undefined);
+		if (!x) throw new PageError(`There's no mark ${o.mark}: they are ${m.marks.map((x) => x.n || "0, what's drawn").join(", ")}.`);
+		return { text: `${x.n ? `${x.n}. ` : ""}${nameOf(x)}\n\n${told(x)}`, image: x.image ?? undefined };
+	}
+	return { text: join(`The user marked ${m.marks.length === 1 ? "this" : `these ${m.marks.length}`}, and hasn't sent ${m.marks.length === 1 ? "it" : "them"} yet. ${PAGES}`, ...m.marks.map(inShort), "Ask for one by its number for its HTML, styles and picture.") };
 }
 
 export type Act = page.Target & {
@@ -298,7 +339,7 @@ export async function consoleLogs(thread: string, o: { tab?: string; level?: str
 }
 
 export async function dialog(thread: string, accept: boolean, text?: string, id?: string): Promise<Out> {
-	if (userHolds(threadView(thread))) throw new PageError(HELD);
+	if (userHolds(threadView(thread))) throw new PageError(held(threadView(thread)));
 	const t = await pick(thread, id, true);
 	if (!t.dialog) return { text: "No dialog is open on this tab." };
 	const kind = t.dialog.kind;
@@ -312,7 +353,7 @@ export async function dialog(thread: string, accept: boolean, text?: string, id?
 export async function emulation(thread: string, o: { viewport?: string; color_scheme?: string; landscape?: boolean; zoom?: number }): Promise<Out> {
 	const tv = threadView(thread);
 	if (o.color_scheme !== undefined && !["system", "light", "dark"].includes(o.color_scheme)) throw new PageError("color_scheme is system, light or dark.");
-	if (userHolds(tv)) throw new PageError(HELD);
+	if (userHolds(tv)) throw new PageError(held(tv));
 	if (o.viewport === undefined && o.color_scheme === undefined && o.landscape === undefined && o.zoom === undefined) throw new PageError(`Give a viewport (fill, ${Object.keys(PRESETS).join(", ")}, or WIDTHxHEIGHT), landscape, zoom, or a color_scheme (system, light, dark).`);
 	await emulate(tv, { viewport: o.viewport, scheme: o.color_scheme as Scheme | undefined, rotated: o.landscape, zoom: typeof o.zoom === "number" ? o.zoom / 100 : undefined });
 	return { text: `Viewport: ${viewportLabel(tv)}${tv.viewport === "fill" ? `, ${tv.size.width}×${tv.size.height}` : ""}. Color scheme: ${tv.scheme}.` };
@@ -322,7 +363,7 @@ export async function close(thread: string, id?: string): Promise<Out> {
 	const tv = threadView(thread);
 	const t = id ? tv.tabs.find((x) => x.id === String(id)) : activeTab(tv);
 	if (!t) return { text: id ? `This thread has no tab ${id}.` : "This thread has no tab open." };
-	if (userHolds(tv)) throw new PageError(HELD);
+	if (userHolds(tv)) throw new PageError(held(tv));
 	await closeTab(t);
 	return { text: join(`Closed tab ${t.id}.`, tv.tabs.length ? (await status(thread)).text : "") };
 }
@@ -331,7 +372,7 @@ export async function close(thread: string, id?: string): Promise<Out> {
 export async function record(thread: string, action: "start" | "stop", id?: string): Promise<Out> {
 	const tv = threadView(thread);
 	if (action === "start") {
-		if (userHolds(tv)) throw new PageError(HELD);
+		if (userHolds(tv)) throw new PageError(held(tv));
 		await pick(thread, id, true);
 		await startRecording(tv, "agent");
 		return { text: "Recording the page: act on it, then stop the recording. It stops by itself after 3 minutes." };
