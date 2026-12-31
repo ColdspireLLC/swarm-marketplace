@@ -7,6 +7,7 @@ import { address } from "./address";
 import { readLogs } from "./native";
 import { letPass, marksOf, nameOf, told } from "./marks";
 import * as page from "./page";
+import { inShort, PAGES } from "./words";
 import { placeOf, reachNote } from "./reach";
 import { recordingOf, startRecording, stopRecording } from "./rec";
 import { servers } from "./servers";
@@ -211,12 +212,7 @@ export function marks(thread: string, o: { tab?: string; mark?: number } = {}): 
 		if (!x) throw new PageError(`There's no mark ${o.mark}: they are ${m.marks.map((x) => x.n || "0, what's drawn").join(", ")}.`);
 		return { text: `${x.n ? `${x.n}. ` : ""}${nameOf(x)}\n\n${told(x)}`, image: x.image ?? undefined };
 	}
-	const lines = m.marks.map((x) => {
-		const what = x.about?.text ? ` "${x.about.text.slice(0, 80)}"` : "";
-		const at = x.about ? ` \`${x.about.selector}\`` : ` ${x.box.width}×${x.box.height} at ${x.box.x},${x.box.y} of the page`;
-		return join(`${x.n ? `${x.n}. ${nameOf(x)}` : `${nameOf(x)} (mark 0)`}${what}:${at}${x.lost ? " (no longer on the page)" : ""}${x.title || x.url ? `, on ${x.url}` : ""}`, x.note.trim() ? `   Note: ${x.note.trim().replaceAll("\n", "\n   ")}` : "   No note.");
-	});
-	return { text: join(`The user marked ${m.marks.length === 1 ? "this" : `these ${m.marks.length}`}, and hasn't sent ${m.marks.length === 1 ? "it" : "them"} yet:`, ...lines, "Ask for one by its number for its HTML, styles and picture.") };
+	return { text: join(`The user marked ${m.marks.length === 1 ? "this" : `these ${m.marks.length}`}, and hasn't sent ${m.marks.length === 1 ? "it" : "them"} yet. ${PAGES}`, ...m.marks.map(inShort), "Ask for one by its number for its HTML, styles and picture.") };
 }
 
 export type Act = page.Target & {

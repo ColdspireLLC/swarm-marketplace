@@ -79,6 +79,8 @@ A page lives in one of two engines:
   made it (React's fibers, Vue's components, Svelte's meta), and a picture
   of the place, taken as it's marked. `swarm browser marks` reads them before: a command alone,
   since a new tool would have every user allow the agents' tools again.
+  What a page says of itself is told quoted, on one line and cut
+  (`words.ts`).
 - **Who has the page**: while the agent acts (four seconds after its
   last action), the user's presses and keys wait; Take control gives the
   page to the user, and the agent's acting tools refuse until it's

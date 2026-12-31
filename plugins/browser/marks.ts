@@ -9,7 +9,9 @@
 import { image, ui } from "swarm";
 import { activeTab, bump, evalIn, everyWindow, fromBase64, message, pngSize, send, threadView, type Tab, type ThreadView } from "./browser";
 import { INSTALL, PASS, POSE, REMOVE, SYNC, TAKE, UNPOSE, type Box, type Described, type Done, type PageMark, type Tool, type Took } from "./markpage";
+import { boxHeard, heard, labelOf, pointsHeard, sizeHeard, textHeard, told, wayHeard } from "./words";
 
+export { nameOf, told } from "./words";
 export type { Tool } from "./markpage";
 
 export type Mark = PageMark & {
@@ -140,15 +142,16 @@ const NOWHERE: Box = { x: 0, y: 0, width: 0, height: 0 };
 function take(t: Tab, m: Marking, r: Took) {
 	let news = false;
 	const was = JSON.stringify([m.at, m.view]);
-	m.view = r.view;
-	for (const d of r.done) {
+	m.view = sizeHeard(r.view);
+	for (const d of Array.isArray(r.done) ? r.done : []) {
+		if (typeof d?.seq !== "number") continue;
 		m.seen = Math.max(m.seen, d.seq);
 		news = true;
 		done(t, m, d);
 	}
-	m.at = r.open;
+	m.at = r.open && boxHeard(r.open);
 	for (const x of m.marks) {
-		const lost = x.url === here(t) && r.lost.includes(x.id);
+		const lost = x.url === here(t) && Array.isArray(r.lost) && r.lost.includes(x.id);
 		if (lost !== x.lost) {
 			x.lost = lost;
 			bump();
@@ -171,22 +174,24 @@ function done(t: Tab, m: Marking, d: Done) {
 	};
 	switch (d.type) {
 		case "element": {
-			const about = d.about as Described;
-			keep({ ...base, id: d.id, kind: "element", way: d.way, cls: d.cls, text: about.text, box: d.box, about, title: about.title });
+			const about = heard(d.about);
+			keep({ ...base, id: textHeard(d.id, 40), kind: "element", way: wayHeard(d.way), cls: textHeard(d.cls), text: about.text, box: boxHeard(d.box), about, title: about.title });
 			if (d.note && m.marks.some((x) => x.id === d.id)) m.open = d.id;
 			return;
 		}
 		case "region":
-			return keep({ ...base, id: d.id, kind: "region", box: d.box, inside: d.inside as Described[] });
+			return keep({ ...base, id: textHeard(d.id, 40), kind: "region", box: boxHeard(d.box), inside: (Array.isArray(d.inside) ? d.inside.slice(0, 5) : []).map(heard) });
 		case "stroke": {
+			const box = boxHeard(d.box);
+			const points = pointsHeard(d.points);
 			// What's drawn on a page is one mark, however many strokes.
 			const had = m.marks.find((x) => x.kind === "drawing" && x.url === here(t));
-			if (!had) return keep({ ...base, id: `d${Date.now().toString(36)}`, kind: "drawing", box: d.box, strokes: [d.points] });
+			if (!had) return keep({ ...base, id: `d${Date.now().toString(36)}`, kind: "drawing", box, strokes: [points] });
 			remember(m);
-			const grown = union(had.box, d.box);
-			m.marks = m.marks.map((x) => (x === had ? { ...x, box: grown, strokes: [...x.strokes, d.points], stale: true } : x));
+			const grown = union(had.box, box);
+			m.marks = m.marks.map((x) => (x === had ? { ...x, box: grown, strokes: [...x.strokes, points], stale: true } : x));
 			picture(t, m, had.id);
-			for (const x of m.marks) if (x.kind === "region" && x.url === here(t) && meet(x.box, d.box)) picture(t, m, x.id);
+			for (const x of m.marks) if (x.kind === "region" && x.url === here(t) && meet(x.box, box)) picture(t, m, x.id);
 			return;
 		}
 		case "open":
@@ -303,57 +308,6 @@ async function capture(t: Tab, clip: Box, vw: number): Promise<Uint8Array> {
 	const all = t.native ? await t.native.capture() : fromBase64((await send<{ data: string }>(t, "Page.captureScreenshot", { format: "png" }, 20_000)).data);
 	const k = (pngSize(all)?.width ?? vw) / vw;
 	return image.crop(all, { x: clip.x * k, y: clip.y * k, width: clip.width * k, height: clip.height * k });
-}
-
-// ---- in words ----
-
-/** What a mark is called: "td.tax-line", "An area of the page". */
-export function nameOf(x: Mark): string {
-	if (x.kind === "region") return "An area of the page";
-	if (x.kind === "drawing") return "Drawn on the page";
-	const last = x.about?.selector.split(" > ").pop() ?? "";
-	const cls = /\.(?:\\.|[\w-])+/.exec(last.replace(/:nth-of-type\(\d+\)$/, ""))?.[0] ?? "";
-	return last.startsWith("#") ? `${x.about!.tag}${last}` : `${x.about?.tag ?? "element"}${cls}`;
-}
-
-const short = (s: string, most: number) => (s.length > most ? `${s.slice(0, most).trimEnd()}…` : s);
-
-/** What its chip says: its name, and an element's words after it. */
-export const labelOf = (x: Mark) => short(nameOf(x), 40) + (x.kind === "element" && x.text ? ` · “${short(x.text, 24)}”` : "");
-
-const where = (m: Described["made"][number]) => (m.file ? ` (${m.file}${m.line ? `:${m.line}` : ""})` : "");
-/** A fence no line of text closes. */
-const fence = (text: string, lang: string) => {
-	let f = "```";
-	while (text.includes(f)) f += "`";
-	return `${f}${lang}\n${text}\n${f}`;
-};
-/** A page's words on a line, in the agent's reading the page's. */
-const quoted = (s: string, most: number) => JSON.stringify(short(s, most));
-
-/** A mark as the agent reads it: the user's note first, then the page's own words for what it is. */
-export function told(x: Mark): string {
-	const out: string[] = [];
-	if (x.note.trim()) out.push(`The user's note: ${x.note.trim()}`, "");
-	const page = `${x.title ? `${quoted(x.title, 120)}, ` : ""}${x.url}`;
-	const size = x.size.width ? `, in a viewport of ${x.size.width}×${x.size.height}` : "";
-	const box = `${x.box.width}×${x.box.height} at ${x.box.x},${x.box.y} of the page${size}`;
-	const d = x.about;
-	if (x.kind === "element" && d) {
-		out.push(`Marked in the Browser panel, on ${page}${x.lost ? ". The page has no such element any more: this is as it was" : ""}.`, "");
-		out.push(`- Selector: \`${d.selector}\``, `- Box: ${box}`);
-		if (d.role) out.push(`- Role: ${quoted(d.role, 60)}`);
-		if (d.made.length) out.push(`- Component: ${d.made.map((c) => `${c.name}${where(c)}`).join(" ← ")}`);
-		if (d.text) out.push(`- Text: ${quoted(d.text, 300)}`);
-		const styles = Object.entries(d.styles);
-		if (styles.length) out.push(`- Computed styles: \`${styles.map(([k, v]) => `${k}: ${v}`).join("; ").replaceAll("`", "'")}\``);
-		out.push("", fence(short(d.html, 1600), "html"));
-	} else {
-		out.push(x.kind === "region" ? `An area marked in the Browser panel, on ${page}: ${box}.` : `Drawn over the page by hand in the Browser panel, in red, on ${page}: ${box}.`);
-		if (x.inside.length) out.push("", "In it:", "", ...x.inside.map((i) => `- \`${i.selector}\`${i.text ? `: ${quoted(i.text, 120)}` : ""}${i.made[0] ? ` — ${i.made[0].name}${where(i.made[0])}` : ""}`));
-	}
-	if (x.image) out.push("", x.kind === "element" ? "A picture of it, with its mark:" : "A picture of the place, with the marks on it:");
-	return out.join("\n");
 }
 
 /** The marks as the agent gets them, in order, numbered as the user sees them; what's drawn is last. */
