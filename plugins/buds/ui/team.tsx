@@ -4,15 +4,12 @@
 // swipe, the Buds a list.
 import { ui, type Child } from "swarm";
 import {
-	standingMark,
 	goBud,
-	crewOpen,
 	needsOf,
 	sectionHead,
 	page,
 	roster,
 	statusLine,
-	moodPill,
 	Face,
 	go,
 	openBud,
@@ -20,38 +17,20 @@ import {
 	line,
 	age,
 	card,
-	crewAtWork,
-	threadsWorking,
 	wakeWords,
 	type Mood,
 } from "./parts";
-import type { Item } from "../bot/inbox";
+import { inbox, type Item } from "../bot/inbox";
 import { standing, type Member } from "../bot/crew";
-import type { Bot } from "../bot/store";
-import { nextWake } from "../bot/schedules";
+import { bots, profileOf, type Bot } from "../bot/store";
+import { wakes, nextRun } from "../bot/schedules";
 import { TEMPLATES, lookOf } from "../bot/templates";
 import { avatar } from "../avatar";
 import type { Profile } from "../team";
+import { openSection } from "./bud";
+import { openNew } from "./newbud";
+import { openUpdate } from "./inbox";
 import { questionBody } from "./question";
-
-function greeting(): string {
-	const h = new Date().getHours();
-	return h < 5 ? "Working late." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
-}
-
-const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
-const count = (n: number) => (n < NUMBERS.length ? NUMBERS[n]! : String(n));
-
-function summaryLine(list: ReturnType<typeof roster>): string {
-	const working = list.filter((r) => r.mood === "working").length;
-	const resting = list.filter((r) => r.mood === "resting").length;
-	const crew = list.reduce((n, r) => n + (r.b ? crewAtWork(r.b).length : 0), 0);
-	const parts = [];
-	if (working) parts.push(`${count(working)} ${working === 1 ? "is" : "are"} on it`);
-	if (resting) parts.push(`${count(resting).toLowerCase()} ${resting === 1 ? "is" : "are"} resting`);
-	if (crew) parts.push(threadsWorking(crew));
-	return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "";
-}
 
 /** A question a Bud asked, answered here (question.tsx), under whose it is. */
 export function questionCard(q: Item, b: Bot, p: Profile, compact: boolean, width?: number): Child {
@@ -122,89 +101,6 @@ export function needsCards(compact: boolean, width?: number): Child[] {
 	return cards.sort((a, b) => b.at - a.at).map((c) => c.child);
 }
 
-function crewLines(b: Bot): Child {
-	const list = crewOpen(b).slice(0, 3);
-	if (!list.length) return null;
-	return (
-		<ui.column gap="s1">
-			{list.map((m) => {
-				const s = standing(m);
-				return (
-					<ui.row key={m.id} align="center" gap="s2">
-						{standingMark(s.tone)}
-						<ui.text size="small" tone="muted" style={{ ...line, flex: 1 }}>
-							{m.title}
-						</ui.text>
-					</ui.row>
-				);
-			})}
-		</ui.column>
-	);
-}
-
-function metaLine(b: Bot): Child {
-	const wake = nextWake(b.id);
-	const text = wake ? wakeWords(wake) : b.hookKey ? "Webhook on" : b.outside ? `@${b.name} in Flux and Ember` : "";
-	if (!text) return null;
-	return (
-		<ui.row align="center" gap="s2" style={{ borderTop: "1px solid divider", paddingTop: 10, marginTop: "auto" }}>
-			<ui.icon icon={wake ? "calendar" : b.hookKey ? "webhook" : "at"} size="sm" tone="muted" />
-			<ui.text size="small" tone="muted" style={line}>
-				{text}
-			</ui.text>
-		</ui.row>
-	);
-}
-
-function budCard(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean): Child {
-	const s = statusLine(b, p, false);
-	return (
-		<ui.pressable
-			key={String(p.id)}
-			label={`${p.name}: ${s.text}`}
-			onClick={() => go("bud/" + p.id, p.name)}
-			style={{
-				flexDirection: "column",
-				alignItems: "stretch",
-				borderRadius: "card",
-				backgroundColor: "hover",
-				padding: 16,
-				gap: 12,
-				minHeight: 196,
-				hover: { backgroundColor: "selected" },
-				transition: { duration: 120, colors: true },
-			}}
-		>
-			<ui.row align="center" gap="s3" style={{ width: "100%" }}>
-				<Face p={p} b={b} size={52} lightweight={lightweight} />
-				<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
-					<ui.text weight={600} style={{ fontSize: 15, ...line }}>
-						{p.name}
-					</ui.text>
-					<ui.text size="small" tone="muted" style={line}>
-						{p.role ? String(p.role) : b ? "" : "Not started"}
-					</ui.text>
-				</ui.column>
-				{moodPill(mood, b)}
-			</ui.row>
-			<ui.text maxLines={2} style={{ lineHeight: 1.45, color: mood === "resting" || mood === "new" ? "text2" : "text" }}>
-				{b ? (s.tone === "muted" && b.area ? b.area : s.text) : "Give it an area to own and it starts its own thread."}
-			</ui.text>
-			{b ? (
-				crewOpen(b).length ? (
-					crewLines(b)
-				) : (
-					metaLine(b)
-				)
-			) : (
-				<ui.row style={{ marginTop: "auto" }}>
-					{accentAction("Start " + p.name, () => go("start/" + p.id, "Start " + p.name), false, "play")}
-				</ui.row>
-			)}
-		</ui.pressable>
-	);
-}
-
 function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean): Child {
 	const s = statusLine(b, p, false);
 	return (
@@ -216,16 +112,17 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 				flexDirection: "row",
 				alignItems: "center",
 				gap: 14,
-				minHeight: 68,
+				minHeight: 58,
 				padding: "10 4",
 				borderRadius: "button",
 				active: { backgroundColor: "hover" },
+				hover: { backgroundColor: "hover" },
 			}}
 		>
-			<Face p={p} b={b} size={48} lightweight={lightweight} still={mood === "resting" || mood === "new"} ring="bg" />
+			<Face p={p} b={b} size={40} lightweight={lightweight} still={mood === "resting" || mood === "new"} ring="bg" />
 			<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
 				<ui.row align="center" gap="s2">
-					<ui.text weight={600} style={{ fontSize: 17 }}>
+					<ui.text weight={600} style={{ fontSize: 15 }}>
 						{p.name}
 					</ui.text>
 					{p.role ? (
@@ -245,15 +142,30 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 function welcome(compact: boolean): Child {
 	return (
 		<ui.column gap="s5" style={{ alignItems: compact ? "stretch" : "center", paddingTop: compact ? 8 : 40 }}>
+			<ui.row align="center" justify="center">
+				{[TEMPLATES[2]!, TEMPLATES[1]!, TEMPLATES[0]!].map((t, i) => {
+					const size = i === 1 ? 112 : 78;
+					return (
+						<ui.box key={t.id} style={{ width: size, height: size }}>
+							{avatar(lookOf(t), size, 0, i === 1)}
+						</ui.box>
+					);
+				})}
+			</ui.row>
 			<ui.column gap="s2" style={{ alignItems: compact ? "flex-start" : "center", maxWidth: 560 }}>
 				<ui.text weight={600} style={{ fontSize: compact ? 24 : 28, letterSpacing: "-.02em", textAlign: compact ? "left" : "center" }}>
 					Give an area to a Bud
 				</ui.text>
 				<ui.text tone="muted" style={{ textAlign: compact ? "left" : "center", lineHeight: 1.5 }}>
-					A Bud keeps one area of your work from now on: it runs threads of its own for the work, remembers how you like things done, and
-					asks only when it needs you.
+					A Bud remembers how you work, runs its own threads and brings decisions back to you.
 				</ui.text>
 			</ui.column>
+			<ui.row style={{ justifyContent: compact ? "stretch" : "center" }}>
+				{accentAction("New Bud", () => openNew(compact), false, "plus", compact)}
+			</ui.row>
+			<ui.text tone="muted" weight={550}>
+				Or start with a role
+			</ui.text>
 			<ui.box
 				style={{
 					display: "grid",
@@ -267,7 +179,7 @@ function welcome(compact: boolean): Child {
 					<ui.pressable
 						key={t.id}
 						label={`${t.name}, ${t.role}`}
-						onClick={() => go("new/" + t.id, "New Bud")}
+						onClick={() => openNew(compact, t.id)}
 						style={{
 							...card,
 							flexDirection: "column",
@@ -286,111 +198,198 @@ function welcome(compact: boolean): Child {
 					</ui.pressable>
 				))}
 			</ui.box>
-			<ui.row style={{ justifyContent: compact ? "stretch" : "center" }}>
-				{accentAction("New Bud", () => go("new", "New Bud"), false, "plus", compact)}
-			</ui.row>
 		</ui.column>
 	);
 }
 
+const dashboard = ui.store({ filter: "All updates" }, { window: true });
+
 export function team(compact: boolean): Child {
 	const list = roster();
 	if (!list.length) return page(welcome(compact), compact, 820);
-	// Full motion graphs for every card can exceed the window's 1 MB
-	// recording limit. Large rosters use the thread badges' native keyframes.
-	const lightweight = list.length > 8;
-	const many = needsCount() > 1;
-	const needs = needsCards(compact, compact && many ? 300 : undefined);
-	const title = needs.length
-		? `${greeting()} ${needs.length === 1 ? "One thing needs you." : `${count(needs.length)} things need you.`}`
-		: `${greeting()} Nothing needs you.`;
-	return page(
-		<>
-			{compact ? null : (
-				<ui.column gap="s1">
-					<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
-						{title}
-					</ui.text>
-					<ui.text tone="muted">{summaryLine(list)}</ui.text>
-				</ui.column>
-			)}
-			{needs.length ? (
-				<ui.column gap="s3">
-					{sectionHead("Needs you", needs.length)}
-					{compact && many ? (
-						<ui.row gap="s3" style={{ overflowX: "auto", scrollSnapType: "x mandatory", margin: "0 -16", padding: "0 16 4" }}>
-							{needs}
-						</ui.row>
-					) : (
-						<ui.box
-							style={{
-								display: "grid",
-								gridTemplateColumns: "repeat(2, 1fr)",
-								gap: 12,
-								media: [{ maxWidth: 760, style: { gridTemplateColumns: "1fr" } }],
+	const n = needsCount();
+	const needs = dashboard.filter === "Completed" ? [] : needsCards(compact, compact && n > 1 ? 300 : undefined);
+	const recent = inbox.items
+		.filter((i) => i.kind !== "question" || !!i.answer)
+		.filter((i) => dashboard.filter !== "Completed" || i.kind === "reply" || i.answer);
+	const upcoming = wakes.list
+		.filter((w) => !w.paused)
+		.map((w) => ({ w, at: nextRun(w) }))
+		.sort((x, y) => x.at.getTime() - y.at.getTime());
+	const side = (
+		<ui.column style={{ gap: 8, ...(!compact ? { width: 268, flexShrink: 0, media: [{ maxWidth: 850, style: { width: "100%" as const } }] } : {}) }}>
+			{sectionHead("Your Buds", list.length)}
+			{list.map(({ p, b, mood }) => budRow(p, b, mood, list.length > 6))}
+			{upcoming.length ? (
+				<ui.column gap="s2" style={{ marginTop: 16, borderTop: "1px solid divider", paddingTop: 18 }}>
+					{sectionHead("Coming up", upcoming.length, <ui.link label="Schedules" onClick={() => go("schedules", "Schedules")} />)}
+					{upcoming.slice(0, 4).map(({ w, at }) => (
+						<ui.pressable
+							key={w.id}
+							label={w.task}
+							onClick={() => {
+								const b = bots.get(w.bud);
+								if (b) openSection(b, "Schedule");
 							}}
+							style={{ padding: "10 4", gap: 4, flexDirection: "column", borderRadius: "button", hover: { backgroundColor: "hover" } }}
 						>
-							{needs}
-						</ui.box>
-					)}
+							<ui.text weight={500} maxLines={2}>
+								{w.task}
+							</ui.text>
+							<ui.text size="small" tone="muted">
+								{bots.get(w.bud)?.name} · {wakeWords(at)}
+							</ui.text>
+						</ui.pressable>
+					))}
 				</ui.column>
 			) : null}
-			{compact ? (
-				(["needs", "working", "gone", "resting", "new"] as Mood[]).map((m) => {
-					const rows = list.filter((r) => r.mood === m);
-					if (!rows.length) return null;
-					return (
-						<ui.column key={m} gap="s1">
-							<ui.text tone="muted" size="small" weight={550}>
-								{m === "needs"
-									? "Waiting on you"
-									: m === "working"
-										? "Working"
-										: m === "gone"
-											? "Thread gone"
-											: m === "resting"
-												? "Resting"
-												: "Not started"}
-							</ui.text>
-							{rows.map((r) => budRow(r.p, r.b, r.mood, lightweight))}
-						</ui.column>
-					);
-				})
-			) : (
-				<ui.column gap="s3">
-					{sectionHead("Your Buds", list.length)}
-					<ui.box
-						style={{
-							display: "grid",
-							gridTemplateColumns: "repeat(3, 1fr)",
-							gap: 12,
-							media: [
-								{ maxWidth: 1080, style: { gridTemplateColumns: "repeat(2, 1fr)" } },
-								{ maxWidth: 640, style: { gridTemplateColumns: "1fr" } },
-							],
-						}}
-					>
-						{list.map((r) => budCard(r.p, r.b, r.mood, lightweight))}
-					</ui.box>
-				</ui.column>
-			)}
-		</>,
+		</ui.column>
+	);
+	return page(
+		<ui.row
+			style={{
+				gap: compact ? 20 : 32,
+				alignItems: "stretch",
+				flexDirection: compact ? "column" : "row",
+				media: [{ maxWidth: 850, style: { flexDirection: "column" } }],
+			}}
+		>
+			<ui.column style={{ flex: compact ? undefined : 1, minWidth: 0, gap: 16, media: [{ maxWidth: 850, style: { flex: "none" } }] }}>
+				<ui.text weight={600} style={{ fontSize: compact ? 21 : 25, letterSpacing: "-.02em" }}>
+					Team inbox
+				</ui.text>
+				<ui.segmented
+					kind="tabs"
+					label="Team updates"
+					value={dashboard.filter}
+					options={["All updates", "Needs you", "Completed"].map((label) => ({
+						label,
+						value: label,
+						detail: label === "Needs you" && n ? String(n) : undefined,
+					}))}
+					onChange={(v) => (dashboard.filter = v)}
+				/>
+				{compact && needs.length > 1 ? (
+					<ui.row gap="s3" style={{ overflowX: "auto", scrollSnapType: "x mandatory" }}>
+						{needs}
+					</ui.row>
+				) : (
+					needs
+				)}
+				{!needs.length && (dashboard.filter === "Needs you" || !recent.length) ? (
+					<ui.text tone="muted">{dashboard.filter === "Completed" ? "No completed work yet." : "Nothing needs you right now."}</ui.text>
+				) : null}
+				{dashboard.filter !== "Needs you" && recent.length ? (
+					<ui.column>
+						{sectionHead("Recent", undefined, <ui.link label="See all" onClick={() => go("inbox", "Inbox")} />)}
+						{recent.slice(0, 8).map((i) => {
+							const b = bots.get(i.bud),
+								p = b && profileOf(b);
+							if (!b || !p) return null;
+							const title = i.answer ? "You: " + i.answer : i.title;
+							return (
+								<ui.pressable
+									key={i.id}
+									label={title}
+									onClick={() => openUpdate(i, compact)}
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 12,
+										padding: "14 6",
+										borderBottom: "1px solid divider",
+										hover: { backgroundColor: "hover" },
+									}}
+								>
+									<Face p={p} b={b} size={38} still />
+									<ui.column grow={1} style={{ minWidth: 0, gap: 3 }}>
+										<ui.text weight={550} maxLines={2}>
+											{title}
+										</ui.text>
+										<ui.text size="small" tone="muted" style={line}>
+											{b.name}
+											{i.detail ? " · " + i.detail : ""}
+										</ui.text>
+									</ui.column>
+									<ui.text size="small" tone="muted">
+										{age(i.at)}
+									</ui.text>
+								</ui.pressable>
+							);
+						})}
+					</ui.column>
+				) : null}
+			</ui.column>
+			{side}
+		</ui.row>,
 		compact,
+		1060,
 	);
 }
-
-/** The bar's end: New Bud. */
 export function teamHead(compact: boolean): Child {
 	return compact ? (
-		<ui.iconButton icon="plus" label="New Bud" onClick={() => go("new", "New Bud")} />
+		<ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(compact)} />
 	) : (
 		<ui.row gap="s2" align="center">
 			<ui.button kind="ghost" icon="inbox" onClick={() => go("inbox", "Inbox")}>
 				Inbox
 			</ui.button>
-			<ui.button kind="primary" icon="plus" onClick={() => go("new", "New Bud")}>
+			<ui.button kind="primary" icon="plus" onClick={() => openNew(compact)}>
 				New Bud
 			</ui.button>
 		</ui.row>
 	);
+}
+
+// Keep the main project list usable with a large roster. The Team page
+// always has the complete list, including Buds that haven't started.
+export function registerRoster() {
+	ui.fill("thread-list.top", {
+		render: ({ args }) => {
+			const all = roster();
+			if (!all.length) return null;
+			const phone = args.compact === "1";
+			return (
+				<ui.column style={{ width: "100%", padding: "4 4 10", gap: 2 }}>
+					<ui.row align="center" style={{ width: "100%" }}>
+						<ui.button kind="ghost" size="sm" onClick={() => go("team", "Team")}>
+							Buds
+						</ui.button>
+						<ui.spacer />
+						<ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(phone)} />
+					</ui.row>
+					{all.slice(0, 5).map(({ b, p }) => {
+						const status = statusLine(b, p);
+						return (
+							<ui.pressable
+								key={String(p.id)}
+								label={"Chat with " + p.name}
+								onClick={() => (b ? openBud(b) : goBud(String(p.id), p.name))}
+								style={{
+									flexDirection: "row",
+									gap: 8,
+									padding: "7 8",
+									alignItems: "center",
+									backgroundColor: b && b.thread === args.selected ? "selected" : "transparent",
+									borderRadius: "button",
+									hover: { backgroundColor: "hover" },
+								}}
+							>
+								<Face p={p} b={b} size={phone ? 38 : 34} still />
+								<ui.column grow={1} style={{ minWidth: 0 }}>
+									<ui.text weight={550} style={line}>
+										{p.name}
+									</ui.text>
+									<ui.text size="small" style={{ ...line, color: status.tone === "amber" ? "accent" : "text2" }}>
+										{status.text}
+									</ui.text>
+								</ui.column>
+							</ui.pressable>
+						);
+					})}
+					{all.length > 5 ? <ui.link label={"All " + all.length + " Buds"} onClick={() => go("team", "Team")} /> : null}
+				</ui.column>
+			);
+		},
+	});
 }

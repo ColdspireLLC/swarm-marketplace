@@ -3,9 +3,10 @@
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
-import { ui, type Child, type Remove } from "swarm";
+import { call, ui, type Child, type Remove } from "swarm";
 import { adopt, BotError, threadInfo, USER } from "../bot/bots";
-import { startPromote } from "./newbud";
+import { openSection } from "./bud";
+import { openNew, startPromote } from "./newbud";
 import { botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
@@ -53,16 +54,125 @@ export function syncBadges() {
 	}
 }
 
-/** A crew thread, as the panel lists it: how it stands, its title, its branch and how long since. */
-function memberRow(m: Member, compact = false): Child {
+// Each window selects its own thread. Keep only the eight most recently
+// inspected replies live across windows, without subscribing to timelines.
+const inspected = ui.store(new Map<string, string>(), { shallow: true });
+export function crewReply(thread: string, reply: string) {
+	if (inspected.has(thread)) inspected.set(thread, reply.slice(0, 4000));
+}
+
+// A single, window-local preview. Never load a timeline for a crew row.
+const preview = ui.store({ thread: "", owner: "", request: 0, reply: "", message: "", busy: false, loading: false }, { window: true });
+async function inspect(b: Bot, m: Member) {
+	const token = ++preview.request;
+	if (preview.thread !== m.id) Object.assign(preview, { message: "", reply: "", busy: false });
+	Object.assign(preview, { owner: b.id, thread: m.id, loading: true });
+	const info = await threadInfo(m.id);
+	if (preview.request !== token) return;
+	preview.loading = false;
+	if (!info || info.parent !== b.thread || info.archived) {
+		preview.thread = "";
+		ui.toast("This thread is no longer available on the crew.");
+		return;
+	}
+	preview.reply = (info.lastReply ?? "").slice(0, 4000);
+	inspected.delete(m.id);
+	if (inspected.size >= 8) inspected.delete(inspected.keys().next().value!);
+	inspected.set(m.id, preview.reply);
+}
+
+function review(b: Bot, m: Member): Child {
+	const status = standing(m);
+	const back = () => {
+		preview.request++;
+		preview.thread = "";
+		preview.reply = "";
+		preview.message = "";
+	};
+	async function send() {
+		const text = preview.message.trim();
+		if (!text || preview.busy || preview.thread !== m.id) return;
+		const token = preview.request;
+		preview.busy = true;
+		try {
+			const info = await threadInfo(m.id);
+			if (!info || info.parent !== b.thread || info.archived) throw new Error("Thread is no longer on this crew.");
+			await call("Tell", { thread: m.id, text });
+			if (token === preview.request) preview.message = "";
+			ui.toast("Sent to " + m.title);
+		} catch (e) {
+			ui.toast(e instanceof Error ? e.message : String(e));
+		} finally {
+			if (token === preview.request) preview.busy = false;
+		}
+	}
+	return (
+		<ui.column style={{ flex: 1, minHeight: 0, padding: 16, gap: 14 }}>
+			<ui.row align="center" gap="s2">
+				<ui.button kind="ghost" icon="users" onClick={back}>
+					Crew
+				</ui.button>
+				<ui.spacer />
+				<ui.iconButton label="Refresh reply" icon="refresh" disabled={preview.busy || preview.loading} onClick={() => inspect(b, m)} />
+				<ui.iconButton label="Open full thread" icon="external" onClick={() => ui.openThread(m.id)} />
+			</ui.row>
+			<ui.text weight={600} style={{ fontSize: 18 }} maxLines={3}>
+				{m.title}
+			</ui.text>
+			<ui.row align="center" gap="s2">
+				{standingMark(status.tone)}
+				<ui.text>{status.label}</ui.text>
+				<ui.text tone="muted" style={line}>
+					{m.branch || ""}
+				</ui.text>
+			</ui.row>
+			<ui.column gap="s3" style={{ flex: 1, minHeight: 0, overflowY: "auto", borderTop: "1px solid divider", paddingTop: 16 }}>
+				{m.error ? (
+					<ui.text tone="red" maxLines={4}>
+						{m.error}
+					</ui.text>
+				) : null}
+				<ui.text size="small" tone="muted">
+					Latest reply
+				</ui.text>
+				{preview.loading ? (
+					<ui.text tone="muted">Loading…</ui.text>
+				) : (
+					<ui.text selectable style={{ lineHeight: 1.5 }}>
+						{(inspected.get(m.id) ?? preview.reply) || "No reply yet."}
+					</ui.text>
+				)}
+				{needsYou(m) ? (
+					<ui.button kind="secondary" onClick={() => ui.openThread(m.id)}>
+						Review in thread
+					</ui.button>
+				) : null}
+			</ui.column>
+			<ui.row gap="s2" align="center">
+				<ui.field
+					key={m.id}
+					value={preview.message}
+					disabled={preview.busy}
+					placeholder="Message crew thread"
+					onChange={(message) => (preview.message = message)}
+					onSubmit={send}
+					style={{ flex: 1, minWidth: 0 }}
+				/>
+				<ui.iconButton label="Send to crew" icon="up" disabled={preview.busy || !preview.message.trim()} onClick={send} />
+			</ui.row>
+		</ui.column>
+	);
+}
+
+function memberRow(m: Member, compact = false, owner?: Bot): Child {
 	const s = standing(m);
 	const since = m.updated ? age(Date.parse(m.updated)) : "";
-	const small = [m.branch, s.tone === "accent" ? "working" : since].filter(Boolean).join(" · ");
+	const small = [s.label, m.branch, since].filter(Boolean).join(" · ");
 	return (
 		<ui.pressable
 			key={m.id}
 			label={`${m.title}: ${s.label}`}
-			onClick={() => ui.openThread(m.id)}
+			onClick={() => (owner ? inspect(owner, m) : ui.openThread(m.id))}
 			style={{
 				flexDirection: "row",
 				alignItems: "flex-start",
@@ -174,6 +284,8 @@ function budPanel(b: Bot, compact: boolean): Child {
 	const p = profileOf(b);
 	if (!p) return null;
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
+	const selected = preview.owner === b.id && list.find((m) => m.id === preview.thread);
+	if (selected && !compact) return review(b, selected);
 	const working = list.filter((m) => standing(m).tone === "accent").length;
 	const done = list.filter((m) => !needsYou(m) && standing(m).tone !== "accent").length;
 	const ws = wakesOf(b.id).filter((w) => !w.paused);
@@ -245,22 +357,57 @@ function budPanel(b: Bot, compact: boolean): Child {
 						{b.name}
 					</ui.text>
 					<ui.text size="small" tone="muted" style={{ textAlign: "center" }} maxLines={2}>
-						{owns}
+						{b.role || owns}
 					</ui.text>
+					<ui.row align="center" gap="s2" style={{ marginTop: 6 }}>
+						<ui.button kind="secondary" size="sm" icon="settings" onClick={() => openSection(b, "Settings")}>
+							Settings
+						</ui.button>
+						<ui.button kind="secondary" size="sm" icon="plus" onClick={() => openNew(false)}>
+							New Bud
+						</ui.button>
+					</ui.row>
 				</ui.column>
 				<ui.column style={{ padding: "0 6" }}>
-					{heading("Plan", <ui.link label="Rules and notes" onClick={() => goBud(b.id, b.name)} size="small" />)}
-					{plan(b, false)}
 					{heading("Crew", list.length ? <ui.text size="small" tone="muted">{`${done} of ${list.length} done`}</ui.text> : null)}
 					{list.length ? (
-						list.map((m) => memberRow(m))
+						list.map((m) => memberRow(m, false, b))
 					) : (
 						<ui.text size="small" tone="muted" style={{ padding: "0 10" }}>
 							No crew at work. It starts threads as it takes things on.
 						</ui.text>
 					)}
-					{heading("Ways in")}
-					{ways}
+					{heading("Schedule", <ui.link label="Manage" size="small" onClick={() => openSection(b, "Schedule")} />)}
+					{ws.length ? (
+						ws.map((w) => way("calendar", when(w), clip(w.task, 24), w.id))
+					) : (
+						<ui.text size="small" tone="muted" style={{ padding: "0 10" }}>
+							No scheduled runs
+						</ui.text>
+					)}
+					{heading("Plan", <ui.link label="Rules and notes" onClick={() => openSection(b, "Drive")} size="small" />)}
+					{plan(b, false)}
+					{heading("Memory")}
+					{(["rules", "crewRules", "notes"] as const).map((f, i) => (
+						<ui.pressable
+							key={f}
+							label={["Rules", "Crew rules", "Notes"][i]}
+							onClick={() => openSection(b, f)}
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 10,
+								padding: "10 10",
+								borderRadius: "button",
+								hover: { backgroundColor: "hover" },
+							}}
+						>
+							<ui.icon icon={f === "rules" ? "file-text" : f === "crewRules" ? "users" : "brain"} size="sm" tone="muted" />
+							<ui.text>{["Rules", "Crew rules", "Notes"][i]}</ui.text>
+							<ui.spacer />
+							<ui.icon icon="chevron-right" size="sm" tone="muted" />
+						</ui.pressable>
+					))}
 				</ui.column>
 			</ui.column>
 		</ui.scroll>
@@ -380,9 +527,7 @@ export function registerThread() {
 								<ui.link label={m.title} onClick={() => ui.openThread(m.id)} style={line} />
 							</ui.row>
 						))}
-						{at.length > shown.length ? (
-							<ui.text tone="muted" style={{ flexShrink: 0 }}>{`and ${at.length - shown.length} more`}</ui.text>
-						) : null}
+						{at.length > shown.length ? <ui.text tone="muted" style={{ flexShrink: 0 }}>{`and ${at.length - shown.length} more`}</ui.text> : null}
 					</ui.row>
 				);
 			}
@@ -431,8 +576,7 @@ export function registerThread() {
 					<ui.icon icon="bot" tone="muted" />
 					<ui.text weight={600}>Not a Bud's thread</ui.text>
 					<ui.text size="small" tone="muted" style={{ textAlign: "center" }}>
-						A Bud keeps an area of your work and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's
-						crew.
+						A Bud keeps an area of your work and runs threads of its own for it. Make this thread one from its menu, or give it to a Bud's crew.
 					</ui.text>
 				</ui.column>
 			);

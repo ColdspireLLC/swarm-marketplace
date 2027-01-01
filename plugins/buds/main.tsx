@@ -15,18 +15,32 @@ import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
 import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
-import { answersOf, arrived, backOf, followReply, forgetBud, forgetHeard, heardUser, inbox, inboxListeners, loadInbox, replied, replying, settleReplies } from "./bot/inbox";
+import {
+	answersOf,
+	arrived,
+	backOf,
+	followReply,
+	forgetBud,
+	forgetHeard,
+	heardUser,
+	inbox,
+	inboxListeners,
+	loadInbox,
+	replied,
+	replying,
+	settleReplies,
+} from "./bot/inbox";
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
 import { NAV, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
-import { team, teamHead } from "./ui/team";
+import { team, teamHead, registerRoster } from "./ui/team";
 import { inboxHead, inboxPage } from "./ui/inbox";
 import { budHead, budPage } from "./ui/bud";
-import { newBud } from "./ui/newbud";
+import { newBud, openNew, registerNew, returnToDraft } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
-import { registerThread, syncBadges, syncMenus } from "./ui/thread";
+import { crewReply, registerThread, syncBadges, syncMenus } from "./ui/thread";
 import { syncCards, syncLooks } from "./ui/look";
 import { doingListeners, followDoing, forgetDoing, turnEnded } from "./bot/doing";
 import { granted, optional } from "./bot/grants";
@@ -108,7 +122,7 @@ function render(args: { [k: string]: string | undefined }): Child {
 				icon="plus"
 				label="New Bud"
 				style={{ backgroundColor: "raised", borderRadius: "button", width: 34, height: 34 }}
-				onClick={() => ui.navTo(NAV, "new", { title: "New Bud" })}
+				onClick={() => openNew(compact)}
 			/>
 		);
 	if (args.slot === "section") return null;
@@ -160,11 +174,13 @@ export function activate() {
 	load();
 	loadInbox();
 	registerCli();
+	registerNew();
 	registerStudio(() => {
 		syncProfiles();
 		sync();
-	});
+	}, returnToDraft);
 	registerThread();
+	registerRoster();
 	// Ember's callback and the characters it shows: off without HTTP.
 	optional("http", registerConnectors);
 
@@ -180,6 +196,7 @@ export function activate() {
 	hook("turnEnd", ({ thread, reason, reply: said }) => {
 		touched(thread);
 		answered(thread, reason, said);
+		if (said) crewReply(thread, said);
 		const b = botOfThread(thread);
 		if (b) turnEnded(b, reason);
 		if (b && reason === "end_turn" && said?.trim()) replied(b, said);
@@ -224,7 +241,8 @@ export function activate() {
 		// The user wrote to a Bud: what it asked is answered as they send it, not once a turn under way lets the message in.
 		const it = e.type === "item.added" ? e.data?.Item : undefined;
 		const b = it?.kind === "user" && e.thread ? botOfThread(e.thread) : undefined;
-		if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds")) replying(b, { item: it.id, key: it.key, text: it.text ?? "", asks: it.asks });
+		if (b && it && !it.from && !it.own && (!it.plugin || it.plugin === "buds"))
+			replying(b, { item: it.id, key: it.key, text: it.text ?? "", asks: it.asks });
 		if (e.thread && FOLLOWED.has(e.type)) {
 			const d = e.data as { ID?: number; Item?: number; Text?: string };
 			followReply(e.thread, e.type, d.ID ?? d.Item ?? 0, d.Text);

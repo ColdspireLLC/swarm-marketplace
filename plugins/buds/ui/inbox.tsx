@@ -24,6 +24,14 @@ const KIND: { [k in Item["kind"]]: [string, IconName] } = {
 	webhook: ["Webhook", "webhook"],
 };
 
+export function openUpdate(item: Item, compact: boolean) {
+	if (!item.read && item.kind !== "question") markRead([item.id]);
+	view.filter = "All";
+	view.selected = item.id;
+	view.more = true;
+	go(compact ? pathFor("inbox", item.id) : "inbox", "Inbox");
+}
+
 function rows(): Row[] {
 	const out: Row[] = [];
 	for (const i of inbox.items) {
@@ -145,14 +153,11 @@ function detail(r: Row | undefined, compact: boolean): Child {
 				<ui.text tone="muted">Choose something on the left.</ui.text>
 			</ui.column>
 		);
-	if (r.thread)
-		return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{waitingCard(r.thread, r.bud, r.p, compact)}</ui.column>;
+	if (r.thread) return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{waitingCard(r.thread, r.bud, r.p, compact)}</ui.column>;
 	const i = r.item!;
 	const whole = i.kind === "reply" ? wholeOf(i.id) : undefined;
 	if (i.kind === "question" && !i.answer)
-		return (
-			<ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>
-		);
+		return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>;
 	return (
 		<ui.column gap="s4" style={{ padding: compact ? 0 : 28, maxWidth: 680 }}>
 			<ui.row align="center" gap="s3">
@@ -166,9 +171,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 					</ui.text>
 				</ui.column>
 			</ui.row>
-			{whole ? (
-				<ui.markdown text={whole.text} style={{ fontSize: compact ? 16 : undefined }} />
-			) : null}
+			{whole ? <ui.markdown text={whole.text} style={{ fontSize: compact ? 16 : undefined }} /> : null}
 			{whole ? null : (
 				<ui.text weight={600} selectable style={{ fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }}>
 					{i.title}

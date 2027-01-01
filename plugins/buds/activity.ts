@@ -16,12 +16,21 @@ const keys = [
 export function visualTeam(team: Team) {
 	return team.profiles.map((p) => Object.fromEntries(keys.filter((key) => Object.hasOwn(p, key)).map((key) => [key, p[key]])));
 }
+export const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export function repeatDays(days: string): string[] {
+	if (days === "Daily") return week;
+	if (days === "Weekdays") return week.slice(0, 5);
+	return days
+		.split(",")
+		.map((d) => d.trim())
+		.filter(Boolean);
+}
+export function runsOn(days: string, day: number) {
+	return repeatDays(days).includes(week[(day + 6) % 7]!);
+}
 export function due(r: { at: string; days: string; last?: string }, now: Date) {
 	const day = now.getDay(),
 		date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-");
 	const time = [now.getHours(), now.getMinutes()].map((x) => String(x).padStart(2, "0")).join(":");
-	const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-	return r.last !== date && time === r.at && (r.days === "Daily" || (r.days === "Weekdays" && day > 0 && day < 6) || r.days === days[day])
-		? date
-		: "";
+	return r.last !== date && time === r.at && runsOn(r.days, day) ? date : "";
 }

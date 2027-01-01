@@ -5,8 +5,9 @@ import { nextRun, pauseWake, removeWake, when, wakes } from "../bot/schedules";
 import { bots, profileOf } from "../bot/store";
 import { USER } from "../bot/bots";
 import { shared, updateNotes } from "../collaboration";
+import { openSection } from "./bud";
 import { read } from "../team";
-import { Face, accentAction, card, goBud, page, projectOptions, run, session, sid, wakeWords } from "./parts";
+import { Face, accentAction, card, page, projectOptions, run, session, sid, wakeWords } from "./parts";
 
 export function schedulesPage(compact: boolean): Child {
 	const list = [...wakes.list].sort((a, b) => nextRun(a).getTime() - nextRun(b).getTime());
@@ -33,7 +34,7 @@ export function schedulesPage(compact: boolean): Child {
 								gap="s3"
 								style={{ padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : undefined }}
 							>
-								<ui.pressable label={`${b.name}'s page`} onClick={() => goBud(b.id, b.name)} style={{ flexShrink: 0 }}>
+								<ui.pressable label={`${b.name}'s schedule`} onClick={() => openSection(b, "Schedule")} style={{ flexShrink: 0 }}>
 									<Face p={p} b={b} size={36} still />
 								</ui.pressable>
 								<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">

@@ -27,7 +27,7 @@ swarm buds tell BUD "…"                 # hand it something; it answers your t
 swarm buds crew [BUD]                   # the threads it runs
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
 swarm buds owns [BUD] [--set "…"]       # what it owns
-swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
+swarm buds schedule [BUD] [--task "…" --days Monday,Thursday --at 09:00 [--edit ID] | --remove ID]
 swarm buds ask --question "…" [--context "…"] [--option "LABEL | what it means" … --recommend "LABEL" [--multiple]]
 swarm buds questions                    # what the Buds asked that waits
 swarm buds inbox                        # what they told the user lately

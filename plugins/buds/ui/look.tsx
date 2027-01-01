@@ -215,6 +215,7 @@ const ICONS: { [k in LookStep["kind"]]: IconName } = {
 	ask: "help",
 	other: "sparkle",
 	think: "thought",
+	agent: "users",
 };
 
 function story(s: LookStep): Story {
