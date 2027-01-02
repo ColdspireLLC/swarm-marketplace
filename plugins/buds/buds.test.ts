@@ -773,11 +773,6 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.see("Show Mochi's panel", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
-	// Its thread opens with who it is; what Buds told it is there to read.
-	await w.click("Show brief");
-	await w.see("Hide brief");
-	expect((await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("Keeping this codebase healthy"))).toBe(true);
-	await w.click("Hide brief");
 	await w.panel(b.thread, "bud");
 	await w.click("Rules and notes");
 	await w.click("Change look");
@@ -856,13 +851,27 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 
 	// A role fills in the form, and leaves what the user wrote.
 	await w.click("New Bud");
-	await w.click("Name your Bud");
+	await w.see("Create Juniper"); // named already, to type over
+	await w.key("Mod+A"); // as the field does a frame after it's focused
 	await w.type("Zed");
+	await w.see("Create Zed");
 	await w.click("Choose a role");
 	await w.click("Triage");
+	await w.click("Bloom");
 	await w.click("Create Zed");
 	const zed = await t.until(async () => ((await t.run("list")).stdout.includes("Zed") ? bud(t, "Zed") : null), { what: "Zed made" });
 	expect([zed!.role, zed!.area.startsWith("What comes in"), zed!.rules.includes("reproduce it")]).toEqual(["Triage", true, true]);
+	// Its look is the one picked, and wears nothing of the role's own, a frog in a bow tie.
+	const look = parseLook((await t.run("look", "Zed")).stdout.trim());
+	expect([look.shape, look.neck]).toEqual([4, 0]);
+	// Its thread opens with who it is, the brief Buds sent it there to read: once its first turn waits, nothing moves it.
+	await t.until(async () => (await t.call("ThreadInfo", { thread: zed!.thread })).waiting === "permission", { what: "Zed waits on its first edit" });
+	await w.see("Demo agent wants to edit a file");
+	await w.resize(1280, 1400); // all of it in view
+	await w.click("Show brief");
+	await t.until(async () => (await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("What comes in")), {
+		what: "its brief, opened",
+	});
 });
 
 // What wakes a Bud: a task told its thread at a time, on its days.

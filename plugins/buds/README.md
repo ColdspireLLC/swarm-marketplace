@@ -17,10 +17,11 @@ headings over outlined cards of rows, quiet buttons. Use those for a new
 page rather than styles of its own.
 
 - **New Bud** opens a dialog on desktop and a page on a phone. Who it is
-  comes first: its face, which opens the studio, and its name typed under
-  it, then six characters and a shuffle. Under them a row each for its
-  role (eight to start from, or your own), project, model and
-  permissions. More options has mentions, a schedule and a webhook.
+  comes first: its face on a tile of its colour, which opens the studio,
+  a name to type over, and its role (eight to start from, or your own),
+  then six characters and a shuffle. Its project, model and permissions
+  are in a line at the foot, as the composer's. More options has
+  mentions, a schedule and a webhook.
 - **Team** leads with what needs you, then what's new since you last
   looked, the Buds, the latest of each (its older updates fold under it)
   and what's scheduled next.

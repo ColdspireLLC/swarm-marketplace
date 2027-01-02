@@ -759,10 +759,10 @@ var CAST = [
 ];
 var presetLook = (index) => looks2[index];
 var base = JSON.parse(defaults_default)[0];
-function profileFor(name, role, t) {
+function profileFor(name, role, t, chosen2) {
   let h = 0;
   for (const c of name) h = h * 31 + c.charCodeAt(0) | 0;
-  const look = looks2[t ? t.look : CAST[Math.abs(h) % CAST.length].look];
+  const look = looks2[chosen2 ?? t?.look ?? CAST[Math.abs(h) % CAST.length].look];
   return {
     ...base,
     ...look,
@@ -7066,7 +7066,7 @@ function studio(compact, changed4, closed) {
     const filtered2 = outfits.filter(
       (q) => e.category === "All" || e.category === category(q.shape) || e.category === "Animals" && q.shape >= 56 && q.shape <= 65
     );
-    const named = filtered2.length > 0 && filtered2.length <= 12;
+    const named2 = filtered2.length > 0 && filtered2.length <= 12;
     const all = filtered2.map(
       (q) => tile(
         names[q.shape],
@@ -7074,7 +7074,7 @@ function studio(compact, changed4, closed) {
         () => {
           if (p.shape !== q.shape) set2(lookOf2(initial({ ...q, name: p.name })));
         },
-        named ? captioned(q, names[q.shape], "tile" + q.shape) : thumbnail(q, false, "tile" + q.shape, "", picture2)
+        named2 ? captioned(q, names[q.shape], "tile" + q.shape) : thumbnail(q, false, "tile" + q.shape, "", picture2)
       )
     );
     return /* @__PURE__ */ jsxs3(Fragment2, { children: [
@@ -7089,7 +7089,7 @@ function studio(compact, changed4, closed) {
         ) }),
         compact ? /* @__PURE__ */ jsx3(ui9.iconButton, { label: "Save this look", icon: "plus", disabled: looks3.length >= MAX_LOOKS, onClick: saveCurrent }) : saveLook
       ] }),
-      named ? /* @__PURE__ */ jsx3(ui9.box, { style: { display: "grid", gridTemplateColumns: compact ? 3 : 4, gap: 10 }, children: all }, e.category) : all.length ? grid(all, e.category) : null,
+      named2 ? /* @__PURE__ */ jsx3(ui9.box, { style: { display: "grid", gridTemplateColumns: compact ? 3 : 4, gap: 10 }, children: all }, e.category) : all.length ? grid(all, e.category) : null,
       e.category === "Seasonal" || e.category === "All" ? /* @__PURE__ */ jsx3(Fragment2, { children: section3(
         "Seasonal",
         "includes the character and outfit",
@@ -7691,12 +7691,12 @@ var FLUX_STALE = 36e5;
 var ASKED_MAX = 3;
 function mentioned(markdown) {
   const plain2 = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
-  const named = [...bots.values()].sort((a, b) => b.name.length - a.name.length);
+  const named2 = [...bots.values()].sort((a, b) => b.name.length - a.name.length);
   const out = [];
   for (const m of plain2.matchAll(/(^|[^\w@])@/g)) {
     const at = m.index + m[0].length;
     const rest = plain2.slice(at).toLowerCase();
-    const b = named.find((x) => rest.startsWith(x.name.toLowerCase()) && !/[\w]/.test(rest.charAt(x.name.length)));
+    const b = named2.find((x) => rest.startsWith(x.name.toLowerCase()) && !/[\w]/.test(rest.charAt(x.name.length)));
     if (b && !out.includes(b)) out.push(b);
     if (out.length >= ASKED_MAX) break;
   }
@@ -9402,10 +9402,18 @@ var draft = ui13.store(
   },
   { window: true }
 );
+var NAMES = ["Juniper", "Hazel", "Basil", "Clover", "Poppy", "Sage", "Olive", "Nori", "Wren", "Moss", "Cleo", "Otto"];
+var named = (name) => [...bots.values()].some((b) => b.name.toLowerCase() === name.toLowerCase());
+var suggested = () => NAMES.find((n) => !named(n)) ?? "";
 function persona2(id) {
   const t = template(id);
-  const taken = t && [...bots.values()].some((b) => b.name.toLowerCase() === t.name.toLowerCase());
-  return { template: id, name: t && !taken ? t.name : "", role: t?.role ?? "", area: t?.area ?? "", look: t ? t.look : CAST[0].look };
+  return {
+    template: id,
+    name: t && !named(t.name) ? t.name : suggested(),
+    role: t?.role ?? "",
+    area: t?.area ?? "",
+    look: t ? t.look : CAST[0].look
+  };
 }
 function formOf(key3, start2) {
   if (draft.key === key3) return draft;
@@ -9431,13 +9439,13 @@ function edit(f, patch) {
 }
 function profile(f) {
   const t = template(f.template);
-  const base2 = profileFor(f.name || t?.name || "Bud", f.role, t);
-  if (f.custom) return { ...f.custom, name: base2.name, role: base2.role };
-  return f.look >= 0 ? { ...base2, ...presetLook(f.look) } : base2;
+  const name = f.name || t?.name || "Bud";
+  return f.custom ? { ...f.custom, name, role: f.role } : profileFor(name, f.role, t, f.look >= 0 ? f.look : void 0);
 }
 function face(f, dialog) {
   const p = profile(f);
-  const size = 116;
+  const size = 104;
+  const color = typeof p.color === "string" && /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : "#888888";
   return /* @__PURE__ */ jsxs5(
     ui13.pressable,
     {
@@ -9450,16 +9458,26 @@ function face(f, dialog) {
         }
         openLookDraft(p, f.name || "Your Bud", f.role, (look) => edit(f, { custom: look }));
       },
-      style: { width: size, height: size, position: "relative", borderRadius: "full", hover: { opacity: 0.9 } },
+      style: {
+        width: size,
+        height: size,
+        position: "relative",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 22,
+        backgroundColor: `color-mix(in srgb, ${color} 16%, transparent)`,
+        hover: { backgroundColor: `color-mix(in srgb, ${color} 24%, transparent)` },
+        transition: { colors: true, duration: 160 }
+      },
       children: [
-        avatar(p, size, 0, true, 0, void 0, false),
+        avatar(p, 94, 0, true, 0, void 0, false),
         /* @__PURE__ */ jsx5(
           ui13.box,
           {
             style: {
               position: "absolute",
-              bottom: 10,
-              right: 8,
+              bottom: -7,
+              right: -7,
               width: 26,
               height: 26,
               borderRadius: "full",
@@ -9535,7 +9553,7 @@ function way(title, detail3, checked, onChange, compact, grant) {
     ] })
   );
 }
-function roles(f, compact) {
+function roles(f) {
   const start2 = (id) => {
     const had = template(f.template);
     const next = persona2(id);
@@ -9547,10 +9565,10 @@ function roles(f, compact) {
     {
       label: f.role.trim() ? `Role: ${f.role}` : "Choose a role",
       kind: "ghost",
-      style: { height: 24, gap: 4, padding: "0 8", borderRadius: "button", backgroundColor: compact ? "hover" : void 0 },
+      style: { height: 26, gap: 4, padding: "0 8", borderRadius: "button" },
       children: [
-        /* @__PURE__ */ jsx5(ui13.text, { size: "caption", weight: 500, tone: "muted", children: f.role.trim() || "Choose a role" }),
-        /* @__PURE__ */ jsx5(ui13.icon, { icon: "chevron-down", tone: "faint", style: { width: 11, height: 11, transform: compact ? void 0 : "rotate(180deg)" } }),
+        /* @__PURE__ */ jsx5(ui13.text, { tone: "muted", children: f.role.trim() || "Choose a role" }),
+        /* @__PURE__ */ jsx5(ui13.icon, { icon: "chevron-down", tone: "faint", style: { width: 11, height: 11 } }),
         TEMPLATES.map((t) => /* @__PURE__ */ jsx5(
           ui13.item,
           {
@@ -9652,7 +9670,6 @@ function newBud(compact, start2, thread = "", dialog = false) {
   const areaErr = problem(checkArea, f.area);
   const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
   const wrong = (text2) => text2 ? /* @__PURE__ */ jsx5(ui13.text, { size: "small", tone: "red", children: text2 }) : null;
-  const flush = (control) => /* @__PURE__ */ jsx5(ui13.box, { style: { marginRight: compact ? 0 : -8, flexShrink: 0, maxWidth: "70%" }, children: control });
   const writing = f.writing || !!roleErr || !!areaErr;
   const label = "Create " + (f.name.trim() || "Bud");
   const content = /* @__PURE__ */ jsxs5(ui13.column, { style: { width: "100%" }, children: [
@@ -9661,22 +9678,24 @@ function newBud(compact, start2, thread = "", dialog = false) {
       /* @__PURE__ */ jsx5(ui13.spacer, {}),
       /* @__PURE__ */ jsx5(ui13.iconButton, { icon: "x", label: "Close New Bud", onClick: cancel, style: { marginRight: -6 } })
     ] }),
-    /* @__PURE__ */ jsxs5(ui13.column, { style: { alignItems: "center", gap: 2, padding: compact ? "4 0 18" : "0 0 16" }, children: [
+    /* @__PURE__ */ jsxs5(ui13.column, { style: { alignItems: "center", padding: compact ? "8 0 18" : "6 0 16" }, children: [
       face(f, dialog),
+      /* @__PURE__ */ jsx5(ui13.box, { style: { height: 12 } }),
       /* @__PURE__ */ jsx5(
         ui13.field,
         {
           value: f.name,
           placeholder: "Name your Bud",
           autoFocus: !compact,
+          selectOnFocus: true,
           onChange: (name) => set2({ name }),
           onSubmit: () => ready ? create(f, thread, dialog) : void 0,
           style: {
             width: "100%",
-            height: 36,
+            height: 34,
             padding: 0,
             fontSize: "display",
-            fontWeight: f.name ? 600 : 500,
+            fontWeight: 600,
             textAlign: "center",
             backgroundColor: "transparent",
             border: "none",
@@ -9685,11 +9704,11 @@ function newBud(compact, start2, thread = "", dialog = false) {
         }
       ),
       wrong(err),
-      /* @__PURE__ */ jsx5(ui13.box, { style: { height: 6 } }),
+      roles(f),
+      /* @__PURE__ */ jsx5(ui13.box, { style: { height: 8 } }),
       cast(f, compact)
     ] }),
-    line2("Role", flush(roles(f, compact)), compact),
-    writing ? /* @__PURE__ */ jsxs5(ui13.column, { style: { gap: 8, paddingBottom: 12, animation: { name: "fadeIn", duration: 120 } }, children: [
+    writing ? /* @__PURE__ */ jsxs5(ui13.column, { style: { gap: 8, paddingBottom: 16, animation: { name: "fadeIn", duration: 120 } }, children: [
       /* @__PURE__ */ jsx5(ui13.field, { value: f.role, placeholder: "Its role, as Onboarding", onChange: (role) => set2({ role }), style: { width: "100%" } }),
       wrong(roleErr),
       /* @__PURE__ */ jsx5(
@@ -9704,44 +9723,6 @@ function newBud(compact, start2, thread = "", dialog = false) {
       ),
       wrong(areaErr)
     ] }) : null,
-    thread ? null : [
-      line2(
-        "Project",
-        flush(
-          /* @__PURE__ */ jsx5(
-            ui13.select,
-            {
-              label: "Project",
-              value: f.project,
-              options: projectOptions(),
-              onChange: (project) => set2({ project }),
-              style: { maxWidth: 220 }
-            }
-          )
-        ),
-        compact
-      ),
-      line2(
-        "Model",
-        flush(
-          /* @__PURE__ */ jsx5(
-            ui13.agentPicker,
-            {
-              provider: f.provider,
-              value: f.model,
-              effort: f.effort,
-              onChange: (v) => set2({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })
-            }
-          )
-        ),
-        compact
-      ),
-      line2(
-        "Permissions",
-        flush(/* @__PURE__ */ jsx5(ui13.modePicker, { provider: f.provider, value: f.approval, onChange: (approval) => set2({ approval }) })),
-        compact
-      )
-    ],
     f.advanced ? [
       way(
         "Mentions",
@@ -9763,7 +9744,33 @@ function newBud(compact, start2, thread = "", dialog = false) {
     ] : null
   ] });
   const foot = /* @__PURE__ */ jsxs5(Fragment4, { children: [
-    /* @__PURE__ */ jsxs5(ui13.row, { align: "center", gap: "s2", style: { paddingTop: 12, borderTop: "1px solid divider" }, children: [
+    /* @__PURE__ */ jsx5(ui13.box, { style: { height: 1, backgroundColor: "divider" } }),
+    thread ? null : (
+      // Where it works, on which agent and what it may do, as the composer's foot has them.
+      /* @__PURE__ */ jsxs5(ui13.row, { align: "center", wrap: true, style: { gap: compact ? 6 : 2, paddingTop: 10, margin: compact ? 0 : "0 -8" }, children: [
+        /* @__PURE__ */ jsx5(
+          ui13.select,
+          {
+            label: "Project",
+            value: f.project,
+            options: projectOptions(),
+            onChange: (project) => set2({ project }),
+            style: { maxWidth: 160 }
+          }
+        ),
+        /* @__PURE__ */ jsx5(
+          ui13.agentPicker,
+          {
+            provider: f.provider,
+            value: f.model,
+            effort: f.effort,
+            onChange: (v) => set2({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })
+          }
+        ),
+        /* @__PURE__ */ jsx5(ui13.modePicker, { provider: f.provider, value: f.approval, onChange: (approval) => set2({ approval }) })
+      ] })
+    ),
+    /* @__PURE__ */ jsxs5(ui13.row, { align: "center", gap: "s2", style: { paddingTop: 14 }, children: [
       /* @__PURE__ */ jsx5(ui13.button, { kind: "ghost", size: "sm", onClick: () => set2({ advanced: !f.advanced }), style: { marginLeft: -8 }, children: f.advanced ? "Fewer options" : "More options" }),
       /* @__PURE__ */ jsx5(ui13.spacer, {}),
       compact ? null : accentAction(label, () => create(f, thread, dialog), !ready)

@@ -143,11 +143,11 @@ export const CAST: { look: number; name: string }[] = [
 export const presetLook = (index: number): Profile => looks[index]!;
 const base = (JSON.parse(defaults) as Profile[])[0]!;
 
-/** A new profile: the template's look and role, or one of the cast, picked by its name. */
-export function profileFor(name: string, role: string, t?: Template): Profile {
+/** A new profile: the look chosen (one of presets.txt, by index), else the template's, or one of the cast, picked by its name. */
+export function profileFor(name: string, role: string, t?: Template, chosen?: number): Profile {
 	let h = 0;
 	for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
-	const look = looks[t ? t.look : CAST[Math.abs(h) % CAST.length]!.look]!;
+	const look = looks[chosen ?? t?.look ?? CAST[Math.abs(h) % CAST.length]!.look]!;
 	return {
 		...base,
 		...look,
