@@ -205,7 +205,7 @@ interface Story {
 const VERBS = ["Reading", "Read", "Editing", "Edited", "Writing", "Wrote", "Creating", "Created", "Deleting", "Deleted", "Moving", "Moved",
 	"Running", "Ran", "Searching for", "Searched for", "Searching", "Searched", "Fetching", "Fetched", "Failed:", "Denied by"];
 
-const ICONS: { [k in LookStep["kind"]]: IconName } = {
+const ICONS: { [k in LookStep["kind"] | "agent"]: IconName } = {
 	read: "file-text",
 	edit: "pencil",
 	search: "search",
