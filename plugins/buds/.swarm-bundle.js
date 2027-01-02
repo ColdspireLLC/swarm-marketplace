@@ -650,7 +650,7 @@ var TEMPLATES = [
     name: "Pip",
     role: "Review",
     blurb: "Reads every diff before it merges",
-    look: 16,
+    look: 1,
     area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
     rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
 - Only say what you're confident of. Say what you checked and how.
@@ -686,7 +686,7 @@ var TEMPLATES = [
     name: "Maple",
     role: "Planning",
     blurb: "The week in order, and what needs you",
-    look: 17,
+    look: 38,
     area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
     rules: `- Each Monday, write the week's plan into your notes: what first, and why.
 - Name what's blocked and who or what it waits on.
@@ -711,7 +711,7 @@ var TEMPLATES = [
     name: "Juniper",
     role: "Onboarding",
     blurb: "A new user's first ten minutes",
-    look: 64,
+    look: 10,
     area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
     rules: `- Walk the first run yourself before each change, and say what confused you.
 - File what's confusing as an issue with steps, and fix what's clear through the crew.`,
@@ -722,13 +722,13 @@ var template = (id) => TEMPLATES.find((t) => t.id === id);
 var looks2 = JSON.parse(presets_default);
 var CAST = [
   { look: 18, name: "Cat" },
-  { look: 17, name: "Red panda" },
+  { look: 1, name: "Bubble" },
   { look: 65, name: "Axolotl" },
   { look: 42, name: "Planet" },
   { look: 21, name: "Penguin" },
-  { look: 16, name: "Husky" },
+  { look: 38, name: "Flower" },
   { look: 19, name: "Frog" },
-  { look: 64, name: "Chick" }
+  { look: 10, name: "Star" }
 ];
 var presetLook = (index) => looks2[index];
 var base = JSON.parse(defaults_default)[0];
