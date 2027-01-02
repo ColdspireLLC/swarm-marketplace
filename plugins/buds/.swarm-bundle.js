@@ -181,6 +181,13 @@ function summary(markdown) {
 function modelName(id) {
   return id.replace(/\[.*\]$|-\d{8}$/g, "").replace(/^claude-/, "").replace(/(\d)-(?=\d)/g, "$1.").split(/[-_ ]+/).filter(Boolean).map((w) => w === "gpt" ? "GPT" : w.slice(0, 1).toUpperCase() + w.slice(1)).join(" ");
 }
+function dayTime(d) {
+  const now = /* @__PURE__ */ new Date();
+  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const same4 = d.toDateString() === now.toDateString();
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
+  return `${same4 ? "today" : tomorrow ? "tomorrow" : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
+}
 
 // bot/crew.ts
 import { call as call3, on, ui as ui2 } from "swarm";
@@ -287,6 +294,7 @@ var slim = (t) => ({
   model: t.model || void 0,
   approval: t.approval || void 0,
   error: t.error || void 0,
+  resumes: t.resumes && Date.parse(t.resumes) > 0 && Date.parse(t.resumes) || void 0,
   archived: !!t.archived,
   branch: t.branch || void 0,
   request: t.request || void 0,
@@ -391,6 +399,7 @@ function forget(b) {
 function heard(thread, live) {
   const id = known.get(thread);
   if (!id) return;
+  if (live.status === "error") return;
   told.set(thread, ++tells);
   const fresh2 = (m2) => {
     const waits = live.waits || void 0;
@@ -454,6 +463,10 @@ function follow() {
     }
   });
 }
+var resumesAt = (m) => m?.resumes && m.resumes > Date.now() && m.status !== "running" && m.status !== "starting" ? m.resumes : 0;
+var failed = (m) => m?.status === "error" && !resumesAt(m);
+var resumeTime = (m) => dayTime(new Date(resumesAt(m) - 3e4));
+var resumeWords = (m) => `Resumes ${resumeTime(m)}`;
 function standing(m) {
   if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Archived", tone: "muted" };
   if (m.waiting || m.status === "waiting")
@@ -461,6 +474,7 @@ function standing(m) {
       label: m.waiting === "question" ? "Has a question" : m.waiting === "plan" ? "Plan to approve" : "Needs permission",
       tone: "amber"
     };
+  if (resumesAt(m)) return { label: resumeWords(m), tone: "amber" };
   if (m.status === "error") return { label: "Failed", tone: "red" };
   if (atWork(m)) return { label: "Working", tone: "accent" };
   if (m.requestState === "merged") return { label: "Merged", tone: "green" };
@@ -474,7 +488,7 @@ function worksAs(b) {
   if (!o) return { provider: b.provider, model: b.model, effort: b.effort, approval: b.approval };
   return { provider: o.provider, model: o.model, effort: o.provider === b.provider ? b.effort : void 0, approval: o.approval };
 }
-var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
+var needsYou = (m) => !m.archived && (!!m.waiting || m.status === "waiting" || failed(m));
 function requestName(url) {
   const n = /(merge_requests|pull|pulls)\/(\d+)/.exec(url);
   if (!n) return "Its request";
@@ -1650,7 +1664,8 @@ function turnEnded(b, reason) {
 function stateOf(b) {
   if (!b) return STATE.idle;
   const o = own.get(b.id);
-  if (o === null || o?.status === "error") return STATE.error;
+  if (o === null || failed(o)) return STATE.error;
+  if (o && resumesAt(o)) return STATE.sleeping;
   if (o && (o.waiting || o.status === "waiting")) return STATE.waiting;
   if (openQuestions(b.id).length) return STATE.waiting;
   const was = last.get(b.id);
@@ -1663,7 +1678,7 @@ function stateOf(b) {
     return was && !after.includes(was.state) ? was.state : STATE.thinking;
   }
   const list2 = (crew.get(b.id) ?? []).filter((m2) => !m2.archived);
-  if (list2.some((m2) => m2.status === "error")) return STATE.error;
+  if (list2.some(failed)) return STATE.error;
   if (list2.some(needsYou)) return STATE.waiting;
   if (watching(b)) return STATE.curious;
   if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR) return was.state;
@@ -5125,9 +5140,9 @@ var pending2 = /* @__PURE__ */ new Set();
 var worker;
 var current = "";
 var bytes = 0;
-var failed = false;
+var failed2 = false;
 function stop(error) {
-  failed = true;
+  failed2 = true;
   worker?.terminate();
   worker = void 0;
   current = "";
@@ -5135,7 +5150,7 @@ function stop(error) {
   console.warn("Using vector portraits. " + error);
 }
 function pump() {
-  if (current || !pending2.size || failed) return;
+  if (current || !pending2.size || failed2) return;
   try {
     if (!worker) {
       worker = new Worker("shade.ts", { type: "module" });
@@ -5166,7 +5181,7 @@ function material(svg) {
   if (textures[svg]) return textures[svg];
   const cached = finished.get(svg);
   if (cached) return cached;
-  if (!failed && current !== svg && !pending2.has(svg) && pending2.size < 32) {
+  if (!failed2 && current !== svg && !pending2.has(svg) && pending2.size < 32) {
     pending2.add(svg);
     if (pending2.size === 1) void Promise.resolve().then(pump);
   }
@@ -5784,8 +5799,8 @@ function observe(e) {
     const tool = e.data.Call;
     if (tool.Status === "failed") {
       const was = activity.get(id);
-      const failed2 = clip(tool.Title || tool.Kind, 90);
-      if (failed2) update(id, { failed: failed2, failures: was?.failed === failed2 ? (was.failures ?? 0) + 1 : 1 });
+      const failed3 = clip(tool.Title || tool.Kind, 90);
+      if (failed3) update(id, { failed: failed3, failures: was?.failed === failed3 ? (was.failures ?? 0) + 1 : 1 });
     }
     if (tool.Status === "completed" || tool.Status === "failed")
       update(id, {
@@ -6035,14 +6050,7 @@ function age(t) {
   const mins = Math.floor((Date.now() - t) / 6e4);
   return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
-function wakeWords(d) {
-  const now = /* @__PURE__ */ new Date();
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const same4 = d.toDateString() === now.toDateString();
-  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
-  return `Wakes ${same4 ? "today" : tomorrow ? "tomorrow" : days[d.getDay()]} ${time}`;
-}
+var wakeWords = (d) => `Wakes ${dayTime(d)}`;
 function statusLine(b, p, asked = true) {
   if (!b) return { text: "Not started", tone: "muted" };
   const n = needsOf(b);
@@ -6054,6 +6062,7 @@ function statusLine(b, p, asked = true) {
   }
   const o = own.get(b.id);
   if (o === null) return { text: "Its thread is gone", tone: "red" };
+  if (o && resumesAt(o)) return { text: resumeWords(o), tone: "amber" };
   const working = crewAtWork(b);
   if (working.length === 1) {
     const progress = activity.get(working[0].id);
@@ -6110,6 +6119,8 @@ function Face(props) {
   ] });
 }
 function lookStatus(b, mood = moodOf(b)) {
+  const o = own.get(b.id);
+  if (o && resumesAt(o)) return { text: resumeWords(o), tone: "amber" };
   const state = stateOf(b);
   const open3 = crewOpen(b).length;
   const left = crewAtWork(b).length;
@@ -6161,7 +6172,7 @@ function page(content, compact) {
 }
 function bar(title, compact, end) {
   if (compact) return end ?? null;
-  return /* @__PURE__ */ jsxs2(ui8.row, { align: "center", gap: "s2", style: { width: "100%", height: "100%", padding: "0 16", borderBottom: "1px solid divider" }, children: [
+  return /* @__PURE__ */ jsxs2(ui8.row, { align: "center", gap: "s2", style: { width: "100%", height: "100%", padding: "0 16" }, children: [
     /* @__PURE__ */ jsx2(ui8.text, { weight: 600, style: line, children: title }),
     /* @__PURE__ */ jsx2(ui8.spacer, {}),
     end
@@ -8754,7 +8765,7 @@ function runsAs(b, compact) {
   const w = worksAs(b);
   const agent = w.provider && session.providers.find((p) => p.id === w.provider)?.name || w.provider || "Default agent";
   return [
-    row({ icon: "bot", title: "Agent", detail: [agent, w.model].filter(Boolean).join(" · "), compact }),
+    row({ icon: "bot", title: "Agent", detail: [agent, modelName(w.model ?? "")].filter(Boolean).join(" · "), compact }),
     row({
       icon: "shield",
       title: "Permissions",
@@ -9393,6 +9404,7 @@ var draft = ui13.store(
     area: "",
     look: -1,
     looks: false,
+    picked: false,
     writing: false,
     provider: "",
     model: "",
@@ -9426,6 +9438,7 @@ function formOf(key3, start2) {
     key: key3,
     project: "",
     looks: false,
+    picked: false,
     writing: false,
     provider: "",
     model: "",
@@ -9493,7 +9506,19 @@ function face(f) {
 }
 function looks3(f, compact, dialog) {
   const side = compact ? 42 : 36;
-  return /* @__PURE__ */ jsxs5(ui13.row, { align: "center", style: { justifyContent: "center", gap: 2, paddingTop: 12, animation: { name: "fadeIn", duration: 120 } }, children: [
+  const locked = allLocked(profile(f));
+  const shuffle = () => {
+    const now = profile(f);
+    edit(f, { custom: { ...now, ...shuffleChanges(now) } });
+  };
+  const customize = () => {
+    if (dialog) {
+      modal.studio = true;
+      ui13.hideOverlay("new-bud");
+    }
+    openLookDraft(profile(f), nameOf(f), f.role, (look) => edit(f, { custom: look }));
+  };
+  const row3 = /* @__PURE__ */ jsxs5(ui13.row, { align: "center", style: { justifyContent: "center", gap: 2, paddingTop: 12, animation: { name: "fadeIn", duration: 120 } }, children: [
     CAST.map(({ look, name }) => /* @__PURE__ */ jsx5(
       ui13.pressable,
       {
@@ -9501,7 +9526,7 @@ function looks3(f, compact, dialog) {
         label: name,
         tooltip: name,
         checked: f.look === look && !f.custom,
-        onClick: () => edit(f, { look, custom: null }),
+        onClick: () => edit(f, { look, custom: null, picked: true }),
         style: {
           width: side,
           height: side,
@@ -9516,34 +9541,18 @@ function looks3(f, compact, dialog) {
       },
       name
     )),
-    /* @__PURE__ */ jsx5(
-      ui13.iconButton,
-      {
-        label: "Shuffle",
-        icon: "shuffle",
-        disabled: allLocked(profile(f)),
-        onClick: () => {
-          const now = profile(f);
-          edit(f, { custom: { ...now, ...shuffleChanges(now) } });
-        },
-        style: { width: side, height: side }
-      }
-    ),
-    /* @__PURE__ */ jsx5(
-      ui13.iconButton,
-      {
-        label: "Customize look",
-        icon: "sliders",
-        onClick: () => {
-          if (dialog) {
-            modal.studio = true;
-            ui13.hideOverlay("new-bud");
-          }
-          openLookDraft(profile(f), nameOf(f), f.role, (look) => edit(f, { custom: look }));
-        },
-        style: { width: side, height: side }
-      }
-    )
+    compact ? null : /* @__PURE__ */ jsxs5(Fragment4, { children: [
+      /* @__PURE__ */ jsx5(ui13.iconButton, { label: "Shuffle", icon: "shuffle", disabled: locked, onClick: shuffle, style: { width: side, height: side } }),
+      /* @__PURE__ */ jsx5(ui13.iconButton, { label: "Customize look", icon: "sliders", onClick: customize, style: { width: side, height: side } })
+    ] })
+  ] });
+  if (!compact) return row3;
+  return /* @__PURE__ */ jsxs5(Fragment4, { children: [
+    row3,
+    /* @__PURE__ */ jsxs5(ui13.row, { align: "center", gap: "s2", style: { justifyContent: "center", paddingTop: 6 }, children: [
+      /* @__PURE__ */ jsx5(ui13.button, { kind: "ghost", size: "sm", icon: "shuffle", disabled: locked, onClick: shuffle, children: "Shuffle" }),
+      /* @__PURE__ */ jsx5(ui13.button, { kind: "ghost", size: "sm", icon: "sliders", onClick: customize, children: "Customize look" })
+    ] })
   ] });
 }
 function value(text2, icon, more2, tone = "muted") {
@@ -9573,7 +9582,7 @@ function roles(f) {
     const had = template(f.template);
     const next = persona2(id);
     const area = f.area.trim() && f.area !== had?.area ? f.area : next.area;
-    edit(f, { ...next, name: f.name, area, custom: f.custom });
+    edit(f, { ...next, name: f.name, area, look: f.picked ? f.look : next.look, custom: f.custom });
   };
   return /* @__PURE__ */ jsxs5(ui13.menu, { label: f.role.trim() ? `Role: ${f.role}` : "Choose a role", kind: "ghost", style: VALUE, children: [
     value(f.role.trim() || "No role"),
@@ -10276,7 +10285,7 @@ function budRow(p, b, mood, lightweight, compact) {
       {
         p,
         b,
-        size: compact ? 40 : 32,
+        size: compact ? 40 : 28,
         lightweight,
         still: mood === "resting" || mood === "new",
         ring: compact ? "hover" : "bg"
@@ -10691,7 +10700,7 @@ function syncLooks(again) {
       header: (c) => withBud(id, (b2) => header2(b2, c.args.compact === "1")),
       work: (c) => work(c.data, c.args.compact === "1"),
       after: (c) => withBud(id, (b2) => crewChip(b2, c.data, c.args.compact === "1")),
-      turn: () => null,
+      turn: (c) => withBud(id, (b2) => ended(b2, c.data.reason)),
       report: (c) => withBud(id, (b2) => crewNote(b2, c.data)),
       note: (c) => said2(id, c.data, c.args.compact === "1") ?? opening(id, c.data, c.args.compact === "1") ?? note2(c.data),
       composer: () => withBud(id, (b2) => chip(b2))
@@ -10705,6 +10714,14 @@ var withBud = (id, draw2) => {
   const b = bots.get(id);
   return b ? draw2(b) : null;
 };
+function ended(b, reason) {
+  if (reason !== "usage_limit") return null;
+  const o = own.get(b.id);
+  return /* @__PURE__ */ jsxs10(ui18.row, { align: "center", gap: "s2", children: [
+    /* @__PURE__ */ jsx10(ui18.icon, { icon: "hourglass", size: "sm", tone: "muted" }),
+    /* @__PURE__ */ jsx10(ui18.text, { size: "small", tone: "muted", children: "Stopped at a usage limit" + (o && resumesAt(o) ? `. It carries on by itself ${resumeTime(o)}.` : ".") })
+  ] });
+}
 var opened = ui18.store({ keys: [] }, { window: true });
 var isOpen = (key3) => opened.keys.includes(key3);
 var toggle = (key3) => {
@@ -10724,7 +10741,7 @@ function header2(b, phone) {
     ] });
   }
   const about = lookAbout(b);
-  const pill = stateOf(b) !== STATE.error && s2.text;
+  const pill = stateOf(b) !== STATE.error && !resumesAt(own.get(b.id)) && s2.text;
   return /* @__PURE__ */ jsxs10(ui18.row, { align: "center", gap: "s2", style: { width: "100%", minWidth: 0, height: 24 }, children: [
     face2(22),
     /* @__PURE__ */ jsx10(ui18.text, { size: "prose", weight: 600, maxLines: 1, style: { flexShrink: 0.02, minWidth: 0 }, children: b.name }),
@@ -10907,8 +10924,8 @@ function work(w, phone) {
   }
   let title = (w.title ?? "").replace("Thought for ", "Worked ");
   if (w.summary) title += " · " + w.summary.slice(0, 1).toLowerCase() + w.summary.slice(1);
-  const failed2 = steps.filter((s2) => s2.failed).length;
-  if (failed2 > 0) title += `, ${failed2} failed`;
+  const failed3 = steps.filter((s2) => s2.failed).length;
+  if (failed3 > 0) title += `, ${failed3} failed`;
   return /* @__PURE__ */ jsxs10(ui18.column, { style: { minWidth: 0 }, children: [
     line3(w.key, title, open3, [
       /* @__PURE__ */ jsx10(ui18.box, { children: chevron(open3) }, "chev"),
@@ -11875,6 +11892,25 @@ async function webhook(req) {
   }
 }
 var OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "delivery.v1", "flows.v1", "requests.v1", "portraits"];
+function pageOf(view3, id, sub, compact) {
+  switch (view3) {
+    case "inbox":
+      return inboxPage(compact, id ? [id, sub].filter(Boolean).join("/") : void 0);
+    case "bud":
+    case "start":
+      return budPage(id, compact);
+    case "new":
+      return newBud(compact, id || void 0);
+    case "promote":
+      return newBud(compact, void 0, id);
+    case "schedules":
+      return schedulesPage(compact);
+    case "memory":
+      return memoryPage(compact);
+    default:
+      return team(compact);
+  }
+}
 function render(args) {
   const path2 = args.path || "team", compact = args.compact === "1";
   const [raw, ref = "", sub] = path2.split("/");
@@ -11907,23 +11943,9 @@ function render(args) {
         return bar("Buds", compact);
     }
   }
-  switch (view3) {
-    case "inbox":
-      return inboxPage(compact, id ? [id, sub].filter(Boolean).join("/") : void 0);
-    case "bud":
-    case "start":
-      return budPage(id, compact);
-    case "new":
-      return newBud(compact, id || void 0);
-    case "promote":
-      return newBud(compact, void 0, id);
-    case "schedules":
-      return schedulesPage(compact);
-    case "memory":
-      return memoryPage(compact);
-    default:
-      return team(compact);
-  }
+  const shown = pageOf(view3, id, sub, compact);
+  if (compact) return shown;
+  return /* @__PURE__ */ jsx12(ui20.column, { style: { flex: 1, minHeight: 0, borderTop: "1px solid divider" }, children: shown });
 }
 async function markOf(b) {
   const p = profileOf(b);
