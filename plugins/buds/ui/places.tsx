@@ -7,68 +7,41 @@ import { USER } from "../bot/bots";
 import { shared, updateNotes } from "../collaboration";
 import { openSection } from "./bud";
 import { read } from "../team";
-import { Face, accentAction, card, page, projectOptions, run, session, sid, wakeWords } from "./parts";
+import { Face, accentAction, empty, intro, labelled, page, projectOptions, row, rows, run, session, sid, wakeWords } from "./parts";
 
 export function schedulesPage(compact: boolean): Child {
 	const list = [...wakes.list].sort((a, b) => nextRun(a).getTime() - nextRun(b).getTime());
 	return page(
 		<>
-			<ui.column gap="s1">
-				{compact ? null : (
-					<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
-						Schedules
-					</ui.text>
-				)}
-				<ui.text tone="muted">What wakes your Buds on their own. A Bud can set its own; add one from its page.</ui.text>
-			</ui.column>
-			{list.length ? (
-				<ui.column style={{ ...card, padding: 0, gap: 0 }}>
-					{list.map((w, i) => {
-						const b = bots.get(w.bud);
-						const p = b && profileOf(b);
-						if (!b || !p) return null;
-						return (
-							<ui.row
-								key={w.id}
-								align="center"
-								gap="s3"
-								style={{ padding: compact ? "12 12" : "12 16", borderTop: i ? "1px solid divider" : undefined }}
-							>
-								<ui.pressable label={`${b.name}'s schedule`} onClick={() => openSection(b, "Schedule")} style={{ flexShrink: 0 }}>
-									<Face p={p} b={b} size={36} still />
-								</ui.pressable>
-								<ui.column grow={1} style={{ minWidth: 0 }} gap="s1">
-									<ui.row gap="s2" align="center">
-										<ui.text weight={600}>{b.name}</ui.text>
-										<ui.text size="small" tone="muted">
-											{when(w)}
-										</ui.text>
+			{intro("What wakes your Buds on their own. A Bud can set its own, and its page adds one.")}
+			{list.length
+				? rows(
+						list.map((w) => {
+							const b = bots.get(w.bud);
+							const p = b && profileOf(b);
+							if (!b || !p) return null;
+							return row({
+								title: w.task,
+								detail: `${b.name} · ${when(w)} · ${w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next")}`,
+								lead: (
+									<ui.pressable label={`${b.name}'s schedule`} onClick={() => openSection(b, "Schedule")} style={{ flexShrink: 0 }}>
+										<Face p={p} b={b} size={compact ? 36 : 28} still />
+									</ui.pressable>
+								),
+								end: (
+									<ui.row align="center" gap="s2">
+										{compact ? null : <ui.iconButton icon="trash" label="Remove" onClick={() => removeWake(w.id, USER)} />}
+										<ui.toggle tooltip={`${b.name}, ${when(w)}`} checked={!w.paused} onChange={(v) => pauseWake(w.id, !v)} />
 									</ui.row>
-									<ui.text size="small" tone="muted" maxLines={2}>
-										{w.task}
-									</ui.text>
-									<ui.text size="small" tone={w.paused ? "faint" : "muted"}>
-										{w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next")}
-									</ui.text>
-								</ui.column>
-								<ui.toggle tooltip={`${b.name}, ${when(w)}`} checked={!w.paused} onChange={(v) => pauseWake(w.id, !v)} />
-								{compact ? null : <ui.iconButton icon="trash" label="Remove" onClick={() => removeWake(w.id, USER)} />}
-							</ui.row>
-						);
-					})}
-				</ui.column>
-			) : (
-				<ui.column style={{ ...card, alignItems: "center", padding: 28 }}>
-					<ui.icon icon="calendar" tone="muted" />
-					<ui.text weight={600}>Nothing on a schedule</ui.text>
-					<ui.text tone="muted" size="small" style={{ textAlign: "center", maxWidth: 360 }}>
-						Ask a Bud to check something every morning and it sets its own, or add one on its page.
-					</ui.text>
-				</ui.column>
-			)}
+								),
+								compact,
+							});
+						}),
+						compact,
+					)
+				: empty("calendar", "Nothing on a schedule", "Ask a Bud to check something every morning, or add one on its page.", compact)}
 		</>,
 		compact,
-		820,
 	);
 }
 
@@ -88,74 +61,60 @@ export function memoryPage(compact: boolean): Child {
 		Object.assign(notes, mine ? {} : { of: project, text: kept.text, ids: kept.ids, edited: true }, patch);
 	return page(
 		<>
-			<ui.column gap="s1">
-				{compact ? null : (
-					<ui.text weight={600} style={{ fontSize: 26, letterSpacing: "-.02em" }}>
-						Team memory
-					</ui.text>
-				)}
-				<ui.text tone="muted">What every Bud you choose in a project, or in none, is told with its own rules.</ui.text>
-			</ui.column>
-			<ui.select
-				label="Project"
-				kind="field"
-				value={project}
-				options={projectOptions()}
-				onChange={(v) => {
-					notes.project = v;
-					notes.edited = false;
-				}}
-			/>
-			<ui.column gap="s2">
-				<ui.row align="center">
-					<ui.text weight={550}>Notes</ui.text>
-					<ui.spacer />
-					<ui.text size="small" tone={cur.text.length > 2000 ? "red" : "muted"}>
-						{`${cur.text.length} / 2,000`}
-					</ui.text>
-				</ui.row>
+			{intro("What every Bud you choose in a project, or in none, is told with its own rules.")}
+			{labelled(
+				"Project",
+				<ui.select
+					label="Project"
+					kind="field"
+					value={project}
+					options={projectOptions()}
+					onChange={(v) => {
+						notes.project = v;
+						notes.edited = false;
+					}}
+				/>,
+			)}
+			{labelled(
+				"Notes",
 				<ui.field
 					key={project}
 					multiline
 					value={cur.text}
 					placeholder="Lead with user-facing changes. Never quote ticket numbers."
 					onChange={(v) => set({ text: v })}
-					style={{ height: 160 }}
-				/>
-			</ui.column>
-			<ui.column gap="s2">
-				<ui.text weight={550}>Given to</ui.text>
-				<ui.row gap="s2" wrap>
-					{t.profiles.map((p) => {
-						const on = cur.ids.includes(sid(p));
-						return (
-							<ui.pressable
-								key={sid(p)}
-								label={p.name}
-								role="checkbox"
-								checked={on}
-								onClick={() => set({ ids: on ? cur.ids.filter((id) => id !== sid(p)) : [...cur.ids, sid(p)] })}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									gap: 6,
-									padding: "4 12 4 4",
-									minHeight: compact ? 44 : 38,
-									borderRadius: "button",
-									borderWidth: 1,
-									borderColor: on ? "accent" : "border",
-									backgroundColor: on ? "accentSoft" : "transparent",
-								}}
-							>
-								<Face p={p} b={bots.get(sid(p))} size={30} still />
-								<ui.text weight={500}>{p.name}</ui.text>
-								{on ? <ui.icon icon="check" tone="accent" size="sm" /> : null}
-							</ui.pressable>
-						);
-					})}
-				</ui.row>
-			</ui.column>
+					style={{ height: 160, width: "100%" }}
+				/>,
+				<ui.text size="small" tone={cur.text.length > 2000 ? "red" : "faint"}>
+					{`${cur.text.length} / 2,000`}
+				</ui.text>,
+			)}
+			{t.profiles.length
+				? labelled(
+						"Given to",
+						rows(
+							t.profiles.map((p) => {
+								const on = cur.ids.includes(sid(p));
+								return row({
+									title: p.name,
+									detail: p.role ? String(p.role) : undefined,
+									lead: <Face p={p} b={bots.get(sid(p))} size={28} still />,
+									end: (
+										<ui.toggle
+											tooltip={p.name}
+											checked={on}
+											onChange={() => set({ ids: on ? cur.ids.filter((id) => id !== sid(p)) : [...cur.ids, sid(p)] })}
+										/>
+									),
+									compact,
+								});
+							}),
+							compact,
+						),
+					)
+				: null}
 			<ui.row>
+				<ui.spacer />
 				{accentAction(
 					"Save",
 					() =>
@@ -171,6 +130,5 @@ export function memoryPage(compact: boolean): Child {
 			</ui.row>
 		</>,
 		compact,
-		720,
 	);
 }

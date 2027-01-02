@@ -65,7 +65,10 @@ export async function refreshDirectory() {
 export const projectName = (id: string) => session.projects.find((p) => p.id === id)?.name ?? "";
 
 /** A Bud's project, to choose: none first, as a Bud needs none and starts its crew where the work is. */
-export const projectOptions = () => [{ value: "", label: "No project" }, ...session.projects.map((q) => ({ value: q.id, label: q.name }))];
+export const projectOptions = () => [
+	{ value: "", label: "No project", icon: "folder" },
+	...session.projects.map((q) => ({ value: q.id, label: q.name, icon: "folder" })),
+];
 
 /** Runs a user's action once at a time in this window, saying what went wrong as a toast. */
 export async function run(fn: () => Promise<unknown>) {
@@ -122,7 +125,7 @@ export function age(t: number) {
 export function wakeWords(d: Date) {
 	const now = new Date();
 	const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-	const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
+	const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 	const same = d.toDateString() === now.toDateString();
 	const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
 	return `Wakes ${same ? "today" : tomorrow ? "tomorrow" : days[d.getDay()]} ${time}`;
@@ -150,6 +153,8 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 		return { text: working.length === 1 ? working[0]!.title : `${threadsWorking(working.length)} · ${working[0]!.title}`, tone: "accent" };
 	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
 	const state = stateOf(b);
+	// A moment (someone wrote to it, a step failed), in its header's words, not the name of the face it makes.
+	if (state === STATE.surprised || state === STATE.confused) return { text: lookStatus(b).text, tone: "accent" };
 	if (o && (o.status === "running" || o.status === "starting"))
 		return { text: activity.get(b.thread)?.tool || activity.get(b.thread)?.step || STATE_NAMES[state]!, tone: "accent" };
 	// Its crew's reports gathering for it, none of them at work now: it waits for them, not done.
@@ -247,73 +252,194 @@ export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone
 	return { text: STATE_NAMES[state]! + crewLeft, tone: "accent" };
 }
 
-export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" | "red", icon?: IconName): Child {
-	const bg = tone === "amber" ? "amberSoft" : tone === "green" ? "greenSoft" : tone === "red" ? "redSoft" : "hover";
-	const fg = tone === "amber" ? "amber" : tone === "green" ? "green" : tone === "red" ? "red" : "text2";
+/** A quiet action at a section's end, as Settings has them: a small ghost button, never a link in the accent. */
+export function quiet(label: string, onClick: () => unknown, icon?: IconName): Child {
 	return (
-		<ui.row align="center" gap="s1" style={{ height: 22, paddingLeft: 8, paddingRight: 9, borderRadius: "full", backgroundColor: bg, flexShrink: 0 }}>
-			{tone === "accent" ? (
-				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} />
-			) : icon ? (
-				<ui.icon icon={icon} size="sm" style={{ color: fg }} />
-			) : null}
-			<ui.text size="caption" weight={550} style={{ color: tone === "accent" ? "text" : fg, whiteSpace: "nowrap" }}>
-				{text}
-			</ui.text>
-		</ui.row>
+		<ui.button kind="ghost" size="sm" icon={icon} onClick={onClick}>
+			{label}
+		</ui.button>
 	);
 }
 
-export function moodPill(m: Mood, b?: Bot): Child {
-	// A started Bud's, in its state's words, as its thread's header says them (doing.ts).
-	if (b && m !== "needs" && m !== "gone") {
-		const s = stateOf(b);
-		if (s === STATE.done || s === STATE.relieved || s === STATE.excited)
-			return pill(s === STATE.excited ? "Merged" : s === STATE.relieved ? "Progress made" : "Replied", "green", "check");
-		if (s === STATE.curious) return pill(watchWords(b), "accent");
-		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
-		if (s === STATE.error) return pill("Error", "red", "alert");
-		if (s === STATE.waiting) return pill("Needs you", "amber");
-		return pill(STATE_NAMES[s]!, "accent");
-	}
-	return m === "needs"
-		? pill("Needs you", "amber")
-		: m === "working"
-			? pill("Working", "accent")
-			: m === "gone"
-				? pill("Thread gone", "red")
-				: m === "new"
-					? pill("Not started", "muted", "play")
-					: pill("Resting", "muted", "moon");
+/** A section: its name small over what it holds, as Settings' groups, a count, and a quiet action at its end. */
+export function section(title: string, body: Child, o: { count?: number; end?: Child; key?: string } = {}): Child {
+	return (
+		<ui.column key={o.key ?? title} style={{ gap: 8, width: "100%" }}>
+			<ui.row align="center" gap="s2" style={{ minHeight: 24, paddingLeft: 4 }}>
+				<ui.text size="small" tone="muted" weight={600}>
+					{title}
+				</ui.text>
+				{o.count ? (
+					<ui.text tone="faint" size="small">
+						{String(o.count)}
+					</ui.text>
+				) : null}
+				<ui.spacer />
+				{o.end}
+			</ui.row>
+			{body}
+		</ui.column>
+	);
 }
 
-/** A section's heading: its title in small, muted text, a count, and what sits at its end. */
-export function sectionHead(title: string, count?: number, end?: Child): Child {
+/** Settings' column, which every page of Buds keeps to. */
+export const PAGE_WIDTH = 576;
+
+/** The page's frame: a column that scrolls, centred, as wide as Settings' pages on a desktop, the window's width on a phone. */
+export function page(content: Child, compact: boolean): Child {
 	return (
-		<ui.row align="center" gap="s2" style={{ minHeight: 24 }}>
-			<ui.text weight={600}>{title}</ui.text>
-			{count ? (
-				<ui.text tone="muted" size="small">
-					{String(count)}
-				</ui.text>
-			) : null}
+		<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: compact ? "12 16 28" : "24 24 40" }}>
+			<ui.column style={{ width: "100%", maxWidth: PAGE_WIDTH, gap: compact ? 20 : 24, flexShrink: 0 }}>{content}</ui.column>
+		</ui.column>
+	);
+}
+
+/** The page's title bar, drawn by Buds (its page is bare): the page's own name, and its actions at the end. A phone's bar has the name already. */
+export function bar(title: string, compact: boolean, end?: Child): Child {
+	if (compact) return end ?? null;
+	return (
+		<ui.row align="center" gap="s2" style={{ width: "100%", height: "100%", padding: "0 16", borderBottom: "1px solid divider" }}>
+			<ui.text weight={600} style={line}>
+				{title}
+			</ui.text>
 			<ui.spacer />
 			{end}
 		</ui.row>
 	);
 }
 
-/** The page's frame: a column that scrolls, centred to width on a desktop, the window's width on a phone. */
-export function page(content: Child, compact: boolean, width = 1040): Child {
+/** What a page says of itself under its bar, before its cards. */
+export const intro = (text: string): Child => (
+	<ui.text size="small" tone="muted" style={{ lineHeight: 1.5 }}>
+		{text}
+	</ui.text>
+);
+
+/** Swarm's card: the page's own colour, a hairline round it. */
+export const card: Style = { borderRadius: "panel", borderWidth: 1, borderColor: "divider", padding: 16, gap: 10 };
+
+/** A card of rows with a hairline between them, as Settings' groups; a phone's is a shade off the page with no line. */
+export function rows(list: Child[], compact = false): Child {
 	return (
-		<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", alignItems: "center", padding: compact ? "12 16 28" : "28 40 40" }}>
-			<ui.column style={{ width: "100%", maxWidth: width, gap: compact ? 20 : 28 }}>{content}</ui.column>
+		<ui.column
+			style={compact ? { borderRadius: "card", backgroundColor: "hover", overflow: "hidden" } : { ...card, padding: 0, gap: 0, overflow: "hidden" }}
+		>
+			{list.filter(Boolean).map((r, i) => (
+				<ui.column key={String(i)} style={{ borderTop: i ? "1px solid divider" : undefined }}>
+					{r}
+				</ui.column>
+			))}
 		</ui.column>
 	);
 }
 
-export const card: Style = { borderRadius: "card", borderWidth: 1, borderColor: "border", padding: 16, gap: 10 };
-export const sunk: Style = { borderRadius: "card", backgroundColor: "hover", padding: 16, gap: 10 };
+/**
+ * A row of a card, as Settings': what it is, what it's set to or says
+ * under it, and its control at the end. With onClick the row is pressed
+ * whole, lit as the pointer comes.
+ */
+export function row(o: {
+	title: string;
+	detail?: Child;
+	icon?: IconName;
+	/** A picture at its start, in the icon's place: a face. */
+	lead?: Child;
+	end?: Child;
+	label?: string;
+	tone?: "amber" | "red";
+	lines?: number;
+	strong?: boolean;
+	onClick?: () => unknown;
+	compact: boolean;
+}): Child {
+	const style: Style = {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+		minHeight: o.compact ? 56 : 49,
+		padding: o.compact ? "10 16" : "9 14",
+	};
+	const inside = (
+		<>
+			{o.lead ??
+				(o.icon ? (
+					<ui.icon icon={o.icon} tone="muted" style={{ alignSelf: o.detail ? "flex-start" : "center", marginTop: o.detail ? 2 : 0 }} />
+				) : null)}
+			<ui.column grow={1} style={{ minWidth: 0, flexShrink: 1, gap: 1 }}>
+				<ui.text weight={o.strong ? 600 : 500} maxLines={o.lines ?? 1} size={o.compact ? "prose" : undefined}>
+					{o.title}
+				</ui.text>
+				{typeof o.detail === "string" ? (
+					<ui.text size="small" tone={o.tone ?? "muted"} maxLines={2} style={{ lineHeight: 1.45 }}>
+						{o.detail}
+					</ui.text>
+				) : (
+					(o.detail ?? null)
+				)}
+			</ui.column>
+			{o.end}
+		</>
+	);
+	if (!o.onClick) return <ui.row style={style}>{inside}</ui.row>;
+	return (
+		<ui.pressable
+			label={o.label ?? (typeof o.detail === "string" ? `${o.title}: ${o.detail}` : o.title)}
+			onClick={o.onClick}
+			style={{ ...style, hover: { backgroundColor: "hover" }, active: { backgroundColor: "press" }, transition: { colors: true, duration: 120 } }}
+		>
+			{inside}
+		</ui.pressable>
+	);
+}
+
+/** Who a Bud is and how it stands, on one line: its state in its own tone only while it needs the user. */
+export function standingLine(who: string, s: { text: string; tone: string }): Child {
+	return (
+		<ui.row style={{ minWidth: 0, gap: 4 }}>
+			{who ? (
+				<ui.text size="small" tone="muted" style={{ flexShrink: 0 }}>
+					{who + " ·"}
+				</ui.text>
+			) : null}
+			<ui.text size="small" tone={s.tone === "amber" || s.tone === "red" ? s.tone : "muted"} style={line}>
+				{s.text}
+			</ui.text>
+		</ui.row>
+	);
+}
+
+/** The chevron of a row that opens something. */
+export const more = (): Child => <ui.icon icon="chevron-right" size="sm" tone="faint" />;
+
+/** A small outlined button at a row's end, as Settings' Set… and Remove…. */
+export function act(label: string, onClick: () => unknown, o: { danger?: boolean; icon?: IconName; name?: string } = {}): Child {
+	return (
+		<ui.button kind={o.danger ? "danger" : "secondary"} size="sm" icon={o.icon} tooltip={o.name} onClick={onClick}>
+			{label}
+		</ui.button>
+	);
+}
+
+/** A card that holds nothing yet: what would be there, and how it comes. */
+export function empty(icon: IconName, title: string, detail: string, compact: boolean): Child {
+	return rows([row({ icon, title, detail, compact })], compact);
+}
+
+/** A form's field under its small name, as Swarm's dialogs have them. */
+export function labelled(title: string, field: Child, end?: Child): Child {
+	return (
+		<ui.column key={title} style={{ gap: 4, width: "100%", minWidth: 0 }}>
+			<ui.row align="center" style={{ minHeight: 20 }}>
+				<ui.text size="small" tone="muted">
+					{title}
+				</ui.text>
+				<ui.spacer />
+				{end}
+			</ui.row>
+			{field}
+		</ui.column>
+	);
+}
 
 /** The page's main action: Swarm's own primary button, its height and corners the theme's, as every other button beside it; full width where wide. */
 export function accentAction(label: string, onClick: () => unknown, disabled = false, icon?: IconName, wide = false): Child {
@@ -329,9 +455,9 @@ export function openBud(b: Bot) {
 	ui.openThread(b.thread);
 }
 
-/** A Bud and its profile, together, sorted as the sidebar shows them: needs you, working, resting, not started. */
+/** A Bud and its profile, together, as the sidebar shows them: those that need the user, the rest by name, then those not started. Working moves none. */
 export function roster(): { p: Profile; b?: Bot; mood: Mood }[] {
-	const rank: { [m in Mood]: number } = { needs: 0, working: 1, gone: 2, resting: 3, new: 4 };
+	const rank: { [m in Mood]: number } = { needs: 0, gone: 1, working: 2, resting: 2, new: 3 };
 	return profilesWithBots()
 		.map(({ p, b }) => ({ p, b, mood: moodOf(b) }))
 		.sort((x, y) => rank[x.mood] - rank[y.mood] || x.p.name.localeCompare(y.p.name));
@@ -359,26 +485,20 @@ export function standingMark(tone: "accent" | "amber" | "red" | "green" | "muted
 }
 
 /**
- * A group of settings, as a phone's Settings has them: a heading, rows on
- * one card with lines between them, and a word under it. The same on a
- * desktop, no wider than reads.
+ * A group of settings: Swarm's card of rows under its heading. A phone's
+ * are iOS's, with a word under them (footer), which a desktop's rows say
+ * themselves.
  */
-export function group(key: string, heading: string, rows: Child[], footer?: string): Child {
+export function group(key: string, heading: string, list: Child[], footer?: string, compact = false, end?: Child): Child {
+	if (!compact) return heading ? section(heading, rows(list), { key, end }) : <ui.column key={key}>{rows(list)}</ui.column>;
 	return (
-		<ui.column key={key} gap="s2" style={{ width: "100%", maxWidth: 640 }}>
+		<ui.column key={key} gap="s2" style={{ width: "100%" }}>
 			{heading ? (
 				<ui.text size="small" tone="muted" weight={550} style={{ paddingLeft: 16 }}>
 					{heading}
 				</ui.text>
 			) : null}
-			<ui.column style={{ borderRadius: "card", backgroundColor: "hover", overflow: "hidden" }}>
-				{rows.map((r, i) => (
-					<ui.column key={String(i)}>
-						{i ? <ui.box style={{ height: 1, backgroundColor: "divider", marginLeft: 16 }} /> : null}
-						{r}
-					</ui.column>
-				))}
-			</ui.column>
+			{rows(list, true)}
 			{footer ? (
 				<ui.text size="small" tone="muted" style={{ paddingLeft: 16, paddingRight: 16, lineHeight: 1.45 }}>
 					{footer}
@@ -389,24 +509,39 @@ export function group(key: string, heading: string, rows: Child[], footer?: stri
 }
 
 /**
- * A row of a group: its icon and label at the start, what it's set to at
- * the end, muted, and a chevron where it opens something; a long value
- * goes under the label instead (below). Red for what can't be undone.
+ * A setting. On a desktop, what it's set to under its name and a small
+ * button that changes it (action), or its switch; on a phone, iOS's row:
+ * the value at the end, tapped whole.
  */
 export function settingRow(o: {
 	label: string;
 	value?: string;
+	/** What it does, under its name on a desktop. */
+	detail?: string;
+	/** A long value goes under the label on a phone too. */
 	below?: boolean;
-	icon?: IconName;
 	/** A picture at its start, in the icon's place: its face. */
 	lead?: Child;
 	tone?: "red" | "accent";
-	chevron?: boolean;
+	/** The button's word on a desktop. */
+	action?: string;
 	/** A switch at its end, in the chevron's place, which a tap on the row flips. */
 	toggle?: { on: boolean; set: (on: boolean) => unknown };
 	onClick?: () => unknown;
 	compact: boolean;
 }): Child {
+	if (!o.compact)
+		return row({
+			title: o.label,
+			detail: o.value ?? o.detail,
+			lead: o.lead,
+			compact: false,
+			end: o.toggle ? (
+				<ui.toggle tooltip={o.label} checked={o.toggle.on} onChange={(v) => o.toggle!.set(v)} />
+			) : o.onClick ? (
+				act(o.action ?? "Edit", o.onClick, { danger: o.tone === "red", name: o.label })
+			) : undefined,
+		});
 	const color = o.tone === "red" ? "red" : o.tone === "accent" ? "accent" : "text";
 	return (
 		<ui.pressable
@@ -416,15 +551,14 @@ export function settingRow(o: {
 				flexDirection: "row",
 				alignItems: "center",
 				gap: 12,
-				minHeight: o.compact ? 50 : 44,
+				minHeight: 50,
 				padding: o.below ? "10 16" : "0 16",
-				hover: { backgroundColor: "press" },
 				active: { backgroundColor: "press" },
 			}}
 		>
-			{o.lead ?? (o.icon ? <ui.icon icon={o.icon} tone={o.tone ?? "muted"} /> : null)}
+			{o.lead}
 			<ui.column grow={1} gap="s1" style={{ minWidth: 0 }}>
-				<ui.text weight={o.tone ? 550 : 450} style={{ color, fontSize: o.compact ? 16 : undefined }}>
+				<ui.text weight={500} size="prose" style={{ color }}>
 					{o.label}
 				</ui.text>
 				{o.below && o.value ? (
@@ -434,31 +568,35 @@ export function settingRow(o: {
 				) : null}
 			</ui.column>
 			{!o.below && o.value ? (
-				<ui.text tone="muted" style={{ ...line, maxWidth: "55%", fontSize: o.compact ? 16 : undefined }}>
+				<ui.text tone="muted" size="prose" style={{ ...line, maxWidth: "55%" }}>
 					{o.value}
 				</ui.text>
 			) : null}
 			{o.toggle ? (
 				<ui.toggle tooltip={o.label} checked={o.toggle.on} onChange={(v) => o.toggle!.set(v)} />
-			) : o.chevron === false ? null : (
+			) : o.tone ? null : (
 				<ui.icon icon="chevron-right" tone="muted" />
 			)}
 		</ui.pressable>
 	);
 }
 
-/**
- * A row of a group whose value is one of a few: what it's set to at its
- * end, and Swarm's own menu of the rest from a tap anywhere on it (a sheet
- * on a phone), the one chosen checked.
- */
+/** A setting of a few choices: Swarm's select at its end; on a phone its menu from a tap anywhere on the row. */
 export function choiceRow(o: {
 	label: string;
+	detail?: string;
 	value: string;
 	options: { value: string; label: string }[];
 	set: (v: string) => unknown;
 	compact: boolean;
 }): Child {
+	if (!o.compact)
+		return row({
+			title: o.label,
+			detail: o.detail,
+			compact: false,
+			end: <ui.select label={o.label} value={o.value} options={o.options} onChange={o.set} />,
+		});
 	const shown = o.options.find((x) => x.value === o.value)?.label ?? o.value;
 	return (
 		<ui.menu
@@ -470,17 +608,16 @@ export function choiceRow(o: {
 				justifyContent: "flex-start",
 				gap: 12,
 				width: "100%",
-				minHeight: o.compact ? 50 : 44,
+				minHeight: 50,
 				padding: "0 16",
 				borderRadius: 0,
-				hover: { backgroundColor: "press" },
 				active: { backgroundColor: "press" },
 			}}
 		>
-			<ui.text weight={450} style={{ flex: 1, color: "text", fontSize: o.compact ? 16 : undefined, textAlign: "left" }}>
+			<ui.text weight={500} size="prose" style={{ flex: 1, color: "text", textAlign: "left" }}>
 				{o.label}
 			</ui.text>
-			<ui.text tone="muted" style={{ ...line, fontSize: o.compact ? 16 : undefined }}>
+			<ui.text tone="muted" size="prose" style={line}>
 				{shown}
 			</ui.text>
 			<ui.icon icon="chevron-down" tone="muted" />

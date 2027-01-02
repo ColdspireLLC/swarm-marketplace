@@ -34,11 +34,11 @@ import {
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
-import { NAV, refreshDirectory } from "./ui/parts";
+import { NAV, bar, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead, registerRoster } from "./ui/team";
 import { inboxHead, inboxPage } from "./ui/inbox";
-import { budHead, budPage } from "./ui/bud";
+import { budPage } from "./ui/bud";
 import { newBud, openNew, registerNew, returnToDraft } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
 import { observe, trackActivity } from "./bot/activity";
@@ -118,21 +118,28 @@ function render(args: { [k: string]: string | undefined }): Child {
 	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
 	// A Bud's link (a mention's, b/ID or b/NAME) is its page.
 	const view = raw === "b" ? "bud" : raw;
-	if (args.slot === "side")
-		return (
-			<ui.iconButton
-				icon="plus"
-				label="New Bud"
-				style={{ backgroundColor: "raised", borderRadius: "button", width: 34, height: 34 }}
-				onClick={() => openNew(compact)}
-			/>
-		);
+	if (args.slot === "side") return <ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(compact)} />;
 	if (args.slot === "section") return null;
 	if (args.slot === "head") {
-		if (view === "team") return teamHead(compact);
-		if (view === "inbox" && !id) return inboxHead(compact);
-		if (view === "bud") return budHead(id, compact);
-		return null;
+		switch (view) {
+			case "team":
+				return teamHead(compact);
+			case "inbox":
+				return id ? bar("Inbox", compact) : inboxHead(compact);
+			case "bud":
+			case "start":
+				return bar(profileOf(id)?.name ?? "Buds", compact);
+			case "new":
+				return bar("New Bud", compact);
+			case "promote":
+				return bar("Make this thread a Bud", compact);
+			case "schedules":
+				return bar("Schedules", compact);
+			case "memory":
+				return bar("Team memory", compact);
+			default:
+				return bar("Buds", compact);
+		}
 	}
 	switch (view) {
 		case "inbox":
@@ -290,6 +297,8 @@ export function activate() {
 		side: true,
 		sections: true,
 		fill: true,
+		// Its bar is its own, naming the page it's on, as Swarm's pages do.
+		bare: true,
 		head: true,
 		render: ({ args }) => render(args),
 	});

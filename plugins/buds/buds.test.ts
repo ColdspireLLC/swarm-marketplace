@@ -271,7 +271,6 @@ test("a Bud's crew", async (t) => {
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 	await w.click("say Working.");
-	await w.see("Recent conversation");
 	await w.gone("Loading…");
 	await w.see("Message crew thread");
 	await w.screenshot("buds-inspect");
@@ -295,7 +294,7 @@ test("a Bud's crew", async (t) => {
 	await w.screenshot("buds-conversation");
 	await w.click("Back to crew");
 	await w.see("Rules and notes");
-	await w.click("Memories");
+	await w.click("Memory");
 	await w.click("What should I remember?");
 	await w.type("Resume uploads after a disconnect.");
 	await w.click("Remember");
@@ -338,7 +337,7 @@ test("who may do what, and the webhook", async (t) => {
 	);
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
-	await w.click("Rules and notes");
+	await w.click("Helper's settings");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
@@ -348,7 +347,7 @@ test("who may do what, and the webhook", async (t) => {
 	// ticked the sheet offers Select none.
 	await t.grant("mentions");
 	await w.panel(b.thread, "bud");
-	await w.click("Rules and notes");
+	await w.click("Helper's settings");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.click("Grant…");
 	await w.see("What Buds may do");
@@ -494,9 +493,10 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
 	await w.gone("Or type your own answer");
+	await w.click("Inbox");
 	await w.click("Resolved");
-	await w.see("Decisions and merges");
-	await w.click("Overview");
+	await w.see("You: Both of us");
+	await w.click("Team");
 	expect((await t.runIn(b.thread, "tell", "Lulu", "say Review the release guide.")).code).toBe(0);
 	await w.see("Pip → Lulu");
 	await w.screenshot("buds-briefing");
@@ -709,7 +709,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.screenshot("buds-welcome", { delay: 600 });
 	await w.click("Codebase health");
 	await w.see("Customize look");
-	await w.click("Clover");
+	await w.click("Axolotl");
 	await w.click("Customize look");
 	await w.see("Use this look");
 	await w.click("Cancel");
@@ -795,6 +795,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.see("No crew at work");
 	await w.screenshot("buds-panel", { delay: 400 });
 	await w.click("Manage");
+	await w.click("Add a schedule…");
 	await w.see("New schedule");
 	await w.click("Thursday");
 	await w.click("What Mochi does when it wakes");
@@ -808,8 +809,9 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Save schedule");
 	await w.see("Weekdays at 09:00");
 	expect(JSON.parse((await t.run("schedule", "Mochi", "--json")).stdout).map((w: { days: string }) => w.days)).toEqual(["Weekdays"]);
-	await w.click("Profile");
-	await w.see("Character and outfit");
+	await w.panel(b.thread, "bud");
+	await w.click("Mochi's settings");
+	await w.see("Runs as");
 	await w.screenshot("buds-profile");
 
 	// Made a thread again, it waits to be started; started, it has a thread of its own again.
@@ -827,6 +829,16 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 		{ what: "Mochi started again" },
 	);
 	expect(again!.thread).not.toBe(b.thread);
+
+	// A role fills in the form, and leaves what the user wrote.
+	await w.click("New Bud");
+	await w.click("Juniper"); // the name's, empty
+	await w.type("Zed");
+	await w.click("Start from a role");
+	await w.click("Triage");
+	await w.click("Create Zed");
+	const zed = await t.until(async () => ((await t.run("list")).stdout.includes("Zed") ? bud(t, "Zed") : null), { what: "Zed made" });
+	expect([zed!.role, zed!.area.startsWith("What comes in"), zed!.rules.includes("reproduce it")]).toEqual(["Triage", true, true]);
 });
 
 // What wakes a Bud: a task told its thread at a time, on its days.

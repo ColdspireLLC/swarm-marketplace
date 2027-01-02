@@ -1,17 +1,14 @@
 // New Bud and thread promotion share a window-local draft with the appearance studio.
 import { ui, type Child } from "swarm";
-import presets from "../presets.txt";
 import { checkArea, checkName, checkRole, make, promote, USER } from "../bot/bots";
 import { addWake } from "../bot/schedules";
 import { bots } from "../bot/store";
 import { grantHref, granted, type Optional } from "../bot/grants";
-import { TEMPLATES, profileFor, template } from "../bot/templates";
-import { avatar } from "../avatar";
+import { CAST, TEMPLATES, presetLook, lookOf, profileFor, template } from "../bot/templates";
+import { avatar, portraitMark } from "../avatar";
 import { allLocked, openLookDraft, shuffleChanges } from "../customize";
 import type { Profile } from "../team";
-import { accentAction, card, go, openBud, projectOptions, run, session } from "./parts";
-
-const LOOKS = JSON.parse(presets) as Profile[];
+import { accentAction, go, labelled, openBud, page, projectOptions, row, rows, run, session } from "./parts";
 
 // The form a window is filling: its own, written only by what the user
 // does. Until the first change, what it shows is the persona's (or the
@@ -61,7 +58,7 @@ const draft = ui.store<Form>(
 function persona(id: string): Pick<Form, "template" | "name" | "role" | "area" | "look"> {
 	const t = template(id);
 	const taken = t && [...bots.values()].some((b) => b.name.toLowerCase() === t.name.toLowerCase());
-	return { template: id, name: t && !taken ? t.name : "", role: t?.role ?? "", area: t?.area ?? "", look: t ? t.look : 17 };
+	return { template: id, name: t && !taken ? t.name : "", role: t?.role ?? "", area: t?.area ?? "", look: t ? t.look : CAST[0]!.look };
 }
 
 /** What the form shows for key: the window's draft once the user changed it, else the defaults. */
@@ -93,26 +90,16 @@ function profile(f: Form): Profile {
 	const t = template(f.template);
 	const base = profileFor(f.name || t?.name || "Bud", f.role, t);
 	if (f.custom) return { ...f.custom, name: base.name, role: base.role };
-	const preset = presetsForCreation.find(([index]) => index === f.look);
-	return preset ? { ...base, ...LOOKS[f.look]!, extra: preset[2], accent: preset[3] } : f.look >= 0 ? { ...base, ...LOOKS[f.look]! } : base;
+	return f.look >= 0 ? { ...base, ...presetLook(f.look) } : base;
 }
 
-// These indices are the same stable look IDs used by personas. A preset
-// changes appearance alone, never the name or instructions being edited.
-const presetsForCreation = [
-	[17, "Ember", 0, "#cc5537"],
-	[18, "Clover", 4, "#87cc66"],
-	[21, "Skipper", 7, "#668eed"],
-	[52, "Pixel", 0, "#63b69a"],
-	[39, "Royal", 10, "#edb848"],
-	[43, "Comet", 0, "#737cdd"],
-] as const;
-
+/** Its face, pressed to open the studio, as its badge says; under it the cast, a look in one press, and a shuffle. A look changes what it looks like alone, never what's written. */
 function stage(f: Form, compact: boolean, dialog: boolean): Child {
 	const p = profile(f);
-	const size = compact ? 86 : 104;
+	const size = 112;
+	const side = compact ? 38 : 42;
 	return (
-		<ui.column gap="s3" style={{ alignItems: "center" }}>
+		<ui.column style={{ alignItems: "center", gap: 4 }}>
 			<ui.pressable
 				label="Customize look"
 				tooltip="Customize look"
@@ -123,73 +110,102 @@ function stage(f: Form, compact: boolean, dialog: boolean): Child {
 					}
 					openLookDraft(p, f.name || "Your Bud", f.role, (look) => edit(f, { custom: look }));
 				}}
-				style={{ width: size, height: size, position: "relative", borderRadius: "full", hover: { backgroundColor: "hover" } }}
+				style={{ width: size, height: size, position: "relative", borderRadius: "full", hover: { opacity: 0.9 } }}
 			>
 				{avatar(p, size, 0, true, 0, undefined, false)}
 				<ui.box
 					style={{
 						position: "absolute",
-						bottom: 1,
-						right: 0,
-						width: 30,
-						height: 30,
+						bottom: 10,
+						right: 8,
+						width: 26,
+						height: 26,
 						borderRadius: "full",
-						backgroundColor: "accent",
-						borderWidth: 2,
-						borderColor: "raised",
+						backgroundColor: "raised",
+						boxShadow: "0 0 0 1px border, 0 1px 3px rgba(0,0,0,0.12)",
 						alignItems: "center",
 						justifyContent: "center",
 					}}
 				>
-					<ui.icon icon="pencil" size="sm" style={{ color: "accentText" }} />
+					<ui.icon icon="pencil" size="sm" tone="muted" />
 				</ui.box>
 			</ui.pressable>
-			<ui.row gap="s2" align="center" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-				{presetsForCreation.map(([index, title, extra, accent]) => {
-					const selected = f.look === index && !f.custom;
-					const look = { ...LOOKS[index]!, extra, accent };
-					const side = compact ? 40 : 48;
-					return (
-						<ui.pressable
-							key={title}
-							role="radio"
-							label={title}
-							tooltip={title}
-							checked={selected}
-							onClick={() => edit(f, { look: index, custom: null })}
-							style={{
-								width: side,
-								height: side,
-								borderRadius: "button",
-								alignItems: "center",
-								justifyContent: "center",
-								backgroundColor: "hover",
-								borderWidth: 2,
-								borderColor: selected ? "accent" : "transparent",
-								hover: { backgroundColor: "press" },
-							}}
-						>
-							{avatar(look, side - 6, 0, false)}
-						</ui.pressable>
-					);
-				})}
+			<ui.row align="center" style={{ justifyContent: "center", gap: 2, flexWrap: "wrap" }}>
+				{CAST.map(({ look, name }) => (
+					<ui.pressable
+						key={name}
+						role="radio"
+						label={name}
+						tooltip={name}
+						checked={f.look === look && !f.custom}
+						onClick={() => edit(f, { look, custom: null })}
+						style={{
+							width: side,
+							height: side,
+							borderRadius: "button",
+							alignItems: "center",
+							justifyContent: "center",
+							hover: { backgroundColor: "hover" },
+							checked: { backgroundColor: "selected", boxShadow: "inset 0 0 0 1px border" },
+							transition: { colors: true, duration: 120 },
+						}}
+					>
+						{avatar(presetLook(look), side, 0, false)}
+					</ui.pressable>
+				))}
+				<ui.iconButton
+					label="Shuffle"
+					icon="shuffle"
+					disabled={allLocked(p)}
+					onClick={() => {
+						const now = profile(f);
+						edit(f, { custom: { ...now, ...shuffleChanges(now) } });
+					}}
+					style={{ width: side, height: side }}
+				/>
 			</ui.row>
 		</ui.column>
 	);
 }
-
 function way(title: string, detail: string, checked: boolean, onChange: (v: boolean) => void, compact: boolean, grant?: Optional): Child {
-	return (
-		<ui.row align="center" gap="s3" style={{ ...card, padding: "10 12", gap: 10, minHeight: compact ? 56 : 52 }}>
-			<ui.column grow={1} style={{ minWidth: 0 }}>
-				<ui.text weight={550}>{title}</ui.text>
-				<ui.text size="small" tone="muted" maxLines={3}>
+	return row({
+		title,
+		compact,
+		detail: grant ? (
+			<ui.column gap="s1">
+				<ui.text size="small" tone="muted">
 					{detail}
 				</ui.text>
-				{grant ? <ui.link label="Grant…" size="sm" href={grantHref(grant)} style={{ alignSelf: "flex-start" }} /> : null}
+				<ui.link label="Grant…" size="sm" href={grantHref(grant)} style={{ alignSelf: "flex-start" }} />
 			</ui.column>
-			<ui.toggle tooltip={title} checked={checked} disabled={grant === "http"} onChange={onChange} />
-		</ui.row>
+		) : (
+			detail
+		),
+		end: <ui.toggle tooltip={title} checked={checked} disabled={grant === "http"} onChange={onChange} />,
+	});
+}
+
+/** The roles there are to start from, each with its name, what it owns, its rules and its look. */
+function roles(f: Form): Child {
+	return (
+		<ui.menu label="Start from a role" kind="ghost" size="sm" style={{ marginRight: -8 }}>
+			{TEMPLATES.map((t) => (
+				<ui.item
+					key={t.id}
+					label={t.role}
+					detail={t.blurb}
+					mark={portraitMark(lookOf(t), 0)}
+					checked={f.template === t.id}
+					onClick={() => {
+						const had = template(f.template);
+						const next = persona(t.id);
+						// What the user wrote stays; what the last role filled in goes with it.
+						const mine = <K extends "name" | "area">(k: K) => (f[k].trim() && f[k] !== had?.[k] ? f[k] : next[k]);
+						edit(f, { ...next, name: mine("name"), area: mine("area"), custom: f.custom });
+					}}
+				/>
+			))}
+		</ui.menu>
 	);
 }
 
@@ -262,7 +278,7 @@ export function registerNew() {
 	ui.overlay({
 		id: "new-bud",
 		title: "New Bud",
-		width: 448,
+		width: 480,
 		bare: true,
 		onClose: () => {
 			if (!modal.studio) draft.key = "";
@@ -278,158 +294,138 @@ export function newBud(compact: boolean, start?: string, thread = "", dialog = f
 	};
 	const f = formOf(thread + "|" + (start ?? ""), start || "own");
 	const set = (patch: Partial<Form>) => edit(f, patch);
-	const project = f.project;
 	// While Create runs, the Bud it's making is there before the page moves to it: not another of that name.
 	const err = session.pending ? "" : nameError(f);
 	const roleErr = problem(checkRole, f.role);
 	const areaErr = problem(checkArea, f.area);
 	const ready = !!f.name.trim() && !err && !roleErr && !areaErr && !session.pending;
 
-	const advanced = f.advanced || !!areaErr;
+	const wrong = (text: string) =>
+		text ? (
+			<ui.text size="small" tone="red">
+				{text}
+			</ui.text>
+		) : null;
+	const fields = [
+		labelled(
+			"Name",
+			<ui.column gap="s2">
+				<ui.field value={f.name} placeholder="Juniper" onChange={(name) => set({ name })} style={{ width: "100%" }} />
+				{wrong(err)}
+			</ui.column>,
+		),
+		labelled(
+			"Role (optional)",
+			<ui.column gap="s2">
+				<ui.field value={f.role} placeholder="Onboarding" onChange={(role) => set({ role })} style={{ width: "100%" }} />
+				{wrong(roleErr)}
+			</ui.column>,
+		),
+	];
 	const content = (
-		<ui.column gap="s4" style={{ width: "100%" }}>
+		<ui.column style={{ width: "100%", gap: 14 }}>
 			{compact ? null : (
-				<ui.row align="center">
-					<ui.text style={{ fontSize: 20 }} weight={600}>
-						{thread ? "Make this thread a Bud" : "New Bud"}
-					</ui.text>
-					<ui.spacer />
-					<ui.iconButton icon="x" label="Close New Bud" onClick={cancel} />
-				</ui.row>
-			)}
-			{stage(f, compact, dialog)}
-			<ui.column gap="s2">
-				<ui.text weight={550}>Name</ui.text>
-				<ui.field value={f.name} placeholder="Juniper" onChange={(name) => set({ name })} />
-				{err ? (
-					<ui.text size="small" tone="red">
-						{err}
-					</ui.text>
-				) : null}
-			</ui.column>
-			<ui.column gap="s2">
-				<ui.row align="center" gap="s2">
-					<ui.text weight={550}>Role</ui.text>
-					<ui.text tone="muted" size="small">
-						Optional
-					</ui.text>
-				</ui.row>
-				<ui.field value={f.role} placeholder="Onboarding" onChange={(role) => set({ role })} />
-				{roleErr ? (
-					<ui.text size="small" tone="red">
-						{roleErr}
-					</ui.text>
-				) : null}
-			</ui.column>
-			{thread ? null : (
-				<ui.column gap="s3">
-					<ui.row align="center" gap="s2">
-						<ui.icon icon="folder" tone="muted" />
-						<ui.text>Project</ui.text>
+				<ui.column gap="s2">
+					<ui.row align="center">
+						<ui.text size="title" weight={600}>
+							{thread ? "Make this thread a Bud" : "New Bud"}
+						</ui.text>
 						<ui.spacer />
-						<ui.select
-							label="Project"
-							value={project}
-							options={projectOptions()}
-							onChange={(project) => set({ project })}
-							style={{ maxWidth: "65%" }}
-						/>
+						{roles(f)}
 					</ui.row>
-					<ui.row align="center" gap="s2" wrap>
-						<ui.icon icon="shield" tone="muted" />
-						<ui.text>Permissions</ui.text>
-						<ui.spacer />
-						<ui.modePicker provider={f.provider} value={f.approval} onChange={(approval) => set({ approval })} />
-					</ui.row>
+					<ui.text tone="muted">It owns an area of your work, and asks when it needs you.</ui.text>
 				</ui.column>
 			)}
-			<ui.row align="center">
-				<ui.button kind="ghost" icon={advanced ? "chevron-down" : "chevron-right"} onClick={() => set({ advanced: !advanced })}>
-					More options
-				</ui.button>
-				<ui.spacer />
-				<ui.iconButton
-					label="Shuffle"
-					icon="refresh"
-					disabled={allLocked(profile(f))}
-					onClick={() => {
-						const p = profile(f);
-						set({ custom: { ...p, ...shuffleChanges(p) } });
-					}}
-				/>
-			</ui.row>
-			{advanced ? (
-				<ui.column gap="s3">
-					<ui.select
-						label="Persona"
-						kind="field"
-						value={f.template}
-						options={[{ value: "own", label: "Your own" }, ...TEMPLATES.map((t) => ({ value: t.id, label: t.role }))]}
-						onChange={(id) => set({ ...persona(id), name: f.name || persona(id).name, look: f.look })}
-					/>
-					<ui.text weight={550}>What it owns</ui.text>
+			{stage(f, compact, dialog)}
+			{compact ? <ui.row style={{ justifyContent: "center" }}>{roles(f)}</ui.row> : null}
+			{compact ? (
+				fields
+			) : (
+				<ui.row style={{ gap: 10, alignItems: "flex-start" }}>
+					{fields.map((x, i) => (
+						<ui.box key={String(i)} style={{ flex: 1, minWidth: 0 }}>
+							{x}
+						</ui.box>
+					))}
+				</ui.row>
+			)}
+			{labelled(
+				"What it owns (optional)",
+				<ui.column gap="s2">
 					<ui.field
 						multiline
 						value={f.area}
-						placeholder="What should this Bud look after?"
+						placeholder="What should it look after?"
 						onChange={(area) => set({ area })}
-						style={{ height: 84 }}
+						style={{ height: compact ? 96 : 72, width: "100%" }}
 					/>
-					{areaErr ? <ui.text tone="red">{areaErr}</ui.text> : null}
-					{thread ? null : (
-						<ui.agentPicker
-							provider={f.provider}
-							value={f.model}
-							effort={f.effort}
-							onChange={(v) => set({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })}
-						/>
-					)}
-					{way(
-						"Mentions",
-						// In threads it needs mentions granted, which its page says once it's made.
-						granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
-						f.outside,
-						(v) => set({ outside: v }),
-						compact,
-					)}
-					{way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact)}
-					{way(
-						"Webhook",
-						granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
-						f.webhook && granted.http,
-						(v) => set({ webhook: v }),
-						compact,
-						granted.http ? undefined : "http",
-					)}
-				</ui.column>
-			) : (
-				<ui.text tone="muted" size="small">
-					{f.area || "Teach your Bud rules in chat and add a schedule later."}
-				</ui.text>
+					{wrong(areaErr)}
+				</ui.column>,
 			)}
+			{thread ? null : (
+				// As the composer's foot has them: where, which agent, what it may do.
+				<ui.row align="center" wrap style={{ gap: 4, margin: compact ? 0 : "-4 -6 0" }}>
+					<ui.select
+						label="Project"
+						value={f.project}
+						options={projectOptions()}
+						onChange={(project) => set({ project })}
+						style={{ maxWidth: 180 }}
+					/>
+					<ui.agentPicker
+						provider={f.provider}
+						value={f.model}
+						effort={f.effort}
+						onChange={(v) => set({ provider: v.provider, model: v.model ?? "", effort: v.effort ?? "" })}
+					/>
+					<ui.modePicker provider={f.provider} value={f.approval} onChange={(approval) => set({ approval })} />
+				</ui.row>
+			)}
+			{f.advanced
+				? rows(
+						[
+							way(
+								"Mentions",
+								// In threads it needs mentions granted, which its page says once it's made.
+								granted.mentions ? `@${f.name || "name"} in threads, Flux and Ember` : `@${f.name || "name"} in Flux and Ember`,
+								f.outside,
+								(v) => set({ outside: v }),
+								compact,
+							),
+							way("Schedule", "Weekdays at 9:00, look over its area", f.wake, (v) => set({ wake: v }), compact),
+							way(
+								"Webhook",
+								granted.http ? "POST to it from this computer" : "Needs Buds' HTTP permission",
+								f.webhook && granted.http,
+								(v) => set({ webhook: v }),
+								compact,
+								granted.http ? undefined : "http",
+							),
+						],
+						compact,
+					)
+				: null}
 			<ui.row align="center" gap="s2">
+				<ui.button
+					kind="ghost"
+					size="sm"
+					icon={f.advanced ? "chevron-down" : "chevron-right"}
+					onClick={() => set({ advanced: !f.advanced })}
+					style={{ marginLeft: -8 }}
+				>
+					More options
+				</ui.button>
 				<ui.spacer />
 				{compact ? null : (
-					<ui.button kind="ghost" onClick={cancel}>
+					<ui.button kind="ghost" onClick={cancel} style={{ backgroundColor: "hover", color: "text", hover: { backgroundColor: "press" } }}>
 						Cancel
 					</ui.button>
 				)}
-				{accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, dialog), !ready, undefined, compact)}
+				{compact ? null : accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, dialog), !ready)}
 			</ui.row>
+			{compact ? accentAction("Create " + (f.name.trim() || "Bud"), () => create(f, thread, dialog), !ready, undefined, true) : null}
 		</ui.column>
 	);
-	if (dialog) return <ui.column style={{ padding: 22, overflowY: "auto", flexShrink: 1, minHeight: 0 }}>{content}</ui.column>;
-	return (
-		<ui.scroll style={{ flex: 1, minHeight: 0 }}>
-			<ui.column style={{ alignItems: "center", padding: compact ? "8 16 24" : "24 16" }}>
-				<ui.column
-					style={
-						compact ? { width: "100%" } : { ...card, backgroundColor: "raised", borderRadius: "panel", padding: 24, width: "100%", maxWidth: 446 }
-					}
-				>
-					{content}
-				</ui.column>
-			</ui.column>
-		</ui.scroll>
-	);
+	if (dialog) return <ui.column style={{ padding: 16, overflowY: "auto", flexShrink: 1, minHeight: 0 }}>{content}</ui.column>;
+	return page(content, compact);
 }
