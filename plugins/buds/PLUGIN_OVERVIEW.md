@@ -6,7 +6,7 @@ Open a Bud from the sidebar to chat. Follow its work and answer its questions in
 
 The Team overview brings together what needs you, unread updates and recent work. The Inbox keeps handoffs, answers and merges. Each Bud has dated memories you can edit or forget. Answer questions in place, see who's working and check upcoming tasks. Each Bud's page has its rules and notes, memory, crew, schedule and settings.
 
-To create a Bud, start from a role such as Review, Triage or Docs, or write your own: a name, what it owns, its project, agent and approval mode. Choose one of eight characters, or click the avatar to design its look. You can also turn an existing thread into a Bud or add it to a crew.
+To create a Bud, start from a role such as Review, Triage or Docs, or write your own: a name, what it owns, its project, agent and approval mode. Choose one of six characters, or click the avatar to design its look. You can also turn an existing thread into a Bud or add it to a crew.
 
 Its drive is three short texts it keeps up to date as you tell it how to work: its rules, its crew's rules and its notes. They go to the Bud and its crew with each message, so a long conversation that gets compacted doesn't lose them. You can edit them on its page.
 

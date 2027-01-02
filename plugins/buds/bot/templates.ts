@@ -30,7 +30,7 @@ export const TEMPLATES: Template[] = [
 		name: "Miso",
 		role: "Releases",
 		blurb: "The changelog, the checks and what's blocking",
-		look: 18,
+		look: 0,
 		area: "Getting releases out: what's in the next one, the changelog, the checks, and what's blocking it.",
 		rules: `- Keep the next release's contents in your notes: merged, in review, blocked.
 - Follow the project's release steps exactly as your rules say. Ask before anything that publishes.
@@ -54,7 +54,7 @@ export const TEMPLATES: Template[] = [
 		name: "Pip",
 		role: "Review",
 		blurb: "Reads every diff before it merges",
-		look: 1,
+		look: 16,
 		area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
 		rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
 - Only say what you're confident of. Say what you checked and how.
@@ -66,7 +66,7 @@ export const TEMPLATES: Template[] = [
 		name: "Mochi",
 		role: "Codebase health",
 		blurb: "Dependencies, flaky tests and dead code",
-		look: 65,
+		look: 52,
 		area: "Keeping this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors.",
 		rules: `- Small pieces only: each crew thread's change should be quick to review.
 - Never change behaviour on purpose. Anything that might, ask me first.
@@ -90,7 +90,7 @@ export const TEMPLATES: Template[] = [
 		name: "Maple",
 		role: "Planning",
 		blurb: "The week in order, and what needs you",
-		look: 38,
+		look: 4,
 		area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
 		rules: `- Each Monday, write the week's plan into your notes: what first, and why.
 - Name what's blocked and who or what it waits on.
@@ -115,7 +115,7 @@ export const TEMPLATES: Template[] = [
 		name: "Juniper",
 		role: "Onboarding",
 		blurb: "A new user's first ten minutes",
-		look: 10,
+		look: 54,
 		area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
 		rules: `- Walk the first run yourself before each change, and say what confused you.
 - File what's confusing as an issue with steps, and fix what's clear through the crew.`,
@@ -128,19 +128,17 @@ export const template = (id: string | undefined) => TEMPLATES.find((t) => t.id =
 const looks = JSON.parse(presets) as Profile[];
 
 /**
- * The looks New Bud offers, and a Bud made with none gets one of: the
- * personas' characters, half animals and half shapes, a colour each, so a team of them is
- * told apart at a glance, small in a sidebar too.
+ * The looks New Bud offers, and a Bud made with none gets one of: warm and
+ * cool by turns, so neighbours in the row, and a team in the sidebar, are
+ * told apart at a glance. Named as the studio names them.
  */
 export const CAST: { look: number; name: string }[] = [
-	{ look: 18, name: "Cat" },
-	{ look: 1, name: "Bubble" },
-	{ look: 65, name: "Axolotl" },
-	{ look: 42, name: "Planet" },
+	{ look: 0, name: "Bloom" },
 	{ look: 21, name: "Penguin" },
-	{ look: 38, name: "Flower" },
-	{ look: 19, name: "Frog" },
-	{ look: 10, name: "Star" },
+	{ look: 4, name: "Trio" },
+	{ look: 16, name: "Husky" },
+	{ look: 54, name: "Brew" },
+	{ look: 52, name: "Pixel" },
 ];
 export const presetLook = (index: number): Profile => looks[index]!;
 const base = (JSON.parse(defaults) as Profile[])[0]!;

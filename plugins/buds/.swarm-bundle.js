@@ -626,7 +626,7 @@ var TEMPLATES = [
     name: "Miso",
     role: "Releases",
     blurb: "The changelog, the checks and what's blocking",
-    look: 18,
+    look: 0,
     area: "Getting releases out: what's in the next one, the changelog, the checks, and what's blocking it.",
     rules: `- Keep the next release's contents in your notes: merged, in review, blocked.
 - Follow the project's release steps exactly as your rules say. Ask before anything that publishes.
@@ -650,7 +650,7 @@ var TEMPLATES = [
     name: "Pip",
     role: "Review",
     blurb: "Reads every diff before it merges",
-    look: 1,
+    look: 16,
     area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
     rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
 - Only say what you're confident of. Say what you checked and how.
@@ -662,7 +662,7 @@ var TEMPLATES = [
     name: "Mochi",
     role: "Codebase health",
     blurb: "Dependencies, flaky tests and dead code",
-    look: 65,
+    look: 52,
     area: "Keeping this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors.",
     rules: `- Small pieces only: each crew thread's change should be quick to review.
 - Never change behaviour on purpose. Anything that might, ask me first.
@@ -686,7 +686,7 @@ var TEMPLATES = [
     name: "Maple",
     role: "Planning",
     blurb: "The week in order, and what needs you",
-    look: 38,
+    look: 4,
     area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
     rules: `- Each Monday, write the week's plan into your notes: what first, and why.
 - Name what's blocked and who or what it waits on.
@@ -711,7 +711,7 @@ var TEMPLATES = [
     name: "Juniper",
     role: "Onboarding",
     blurb: "A new user's first ten minutes",
-    look: 10,
+    look: 54,
     area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
     rules: `- Walk the first run yourself before each change, and say what confused you.
 - File what's confusing as an issue with steps, and fix what's clear through the crew.`,
@@ -721,14 +721,12 @@ var TEMPLATES = [
 var template = (id) => TEMPLATES.find((t) => t.id === id);
 var looks2 = JSON.parse(presets_default);
 var CAST = [
-  { look: 18, name: "Cat" },
-  { look: 1, name: "Bubble" },
-  { look: 65, name: "Axolotl" },
-  { look: 42, name: "Planet" },
+  { look: 0, name: "Bloom" },
   { look: 21, name: "Penguin" },
-  { look: 38, name: "Flower" },
-  { look: 19, name: "Frog" },
-  { look: 10, name: "Star" }
+  { look: 4, name: "Trio" },
+  { look: 16, name: "Husky" },
+  { look: 54, name: "Brew" },
+  { look: 52, name: "Pixel" }
 ];
 var presetLook = (index) => looks2[index];
 var base = JSON.parse(defaults_default)[0];
@@ -1118,7 +1116,7 @@ async function tell(b, text2, who2, via, relay) {
 `;
     return call5("Tell", { thread: b.thread, text: note3 + body });
   }
-  if (who2.user && !via) heardUser(b.thread);
+  if (who2.user && !via) return call5("Tell", { thread: b.thread, text: body, key: userKey() });
   return call5("Tell", { thread: b.thread, text: via ? `[Buds: ${via}]
 
 ${body}` : body });
@@ -1285,6 +1283,9 @@ function replied(b, markdown) {
   if (markdown.trim() !== s2.title) storage4.set(WHOLE + item.id, markdown.trim().slice(0, WHOLE_MAX));
 }
 var heard2 = /* @__PURE__ */ new Set();
+var FROM_USER = "user:";
+var userKey = () => FROM_USER + newId();
+var isUserKey = (key3) => !!key3?.startsWith(FROM_USER);
 function heardUser(thread) {
   heard2.add(thread);
 }
@@ -1355,7 +1356,6 @@ async function reply(id, text2, shown, { skipped, images: images2 }) {
   if (!said3) throw new BotError("Say the answer.", "missing");
   const by = { id: newId(), at: Date.now(), skipped };
   put(inbox.items.map((i) => i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i));
-  heardUser(b.thread);
   try {
     if (images2?.length) await call6("SendImages", { thread: b.thread, text: said3, images: images2, key: by.id });
     else await call6("Tell", { thread: b.thread, text: said3, key: by.id });
@@ -1373,7 +1373,6 @@ async function writeBack(id, text2) {
   const back = { id: newId(), text: said3, at: Date.now() };
   const edit2 = (f) => put(inbox.items.map((i) => i.id === id ? { ...i, read: true, back: f(i.back ?? []) } : i));
   edit2((had) => [...had, back].slice(-BACK_MAX));
-  heardUser(b.thread);
   try {
     await call6("Tell", { thread: b.thread, text: said3, key: back.id });
   } catch (e) {
@@ -9329,7 +9328,7 @@ function profile(f) {
 function stage(f, compact, dialog) {
   const p = profile(f);
   const size = 112;
-  const side = compact ? 38 : 42;
+  const side = compact ? 44 : 46;
   return /* @__PURE__ */ jsxs5(ui13.column, { style: { alignItems: "center", gap: 4 }, children: [
     /* @__PURE__ */ jsxs5(
       ui13.pressable,
@@ -11760,8 +11759,8 @@ function activate() {
   hook2("message", async ({ thread, from, plugin, swarm, ...sent2 }) => {
     const b = botOfThread(thread);
     const user = !from && !plugin && !swarm;
-    if (b && user) heardUser(thread);
     const answers = b && (user || plugin === "buds") ? answersOf(b, sent2) || (user ? "" : backOf(b, sent2)) : "";
+    if (b && (user || plugin === "buds" && (answers || isUserKey(sent2.key)))) heardUser(thread);
     const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
     return context ? { context } : void 0;
   });

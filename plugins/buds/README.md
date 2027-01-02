@@ -17,7 +17,7 @@ headings over outlined cards of rows, quiet buttons. Use those for a new
 page rather than styles of its own.
 
 - **New Bud** opens a dialog on desktop and a page on a phone. Choose
-  one of eight characters, shuffle, or click the avatar to design a look
+  one of six characters, shuffle, or click the avatar to design a look
   in the studio. Give it a name, a role and what it owns, or fill them in
   with **Start from a role**. Project, agent and approval mode sit in a
   row, as in the composer. More options has mentions, a schedule and a

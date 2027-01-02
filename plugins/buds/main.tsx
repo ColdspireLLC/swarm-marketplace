@@ -24,6 +24,7 @@ import {
 	forgetBud,
 	forgetHeard,
 	heardUser,
+	isUserKey,
 	inbox,
 	inboxListeners,
 	loadInbox,
@@ -196,9 +197,9 @@ export function activate() {
 	hook("message", async ({ thread, from, plugin, swarm, ...sent }) => {
 		const b = botOfThread(thread);
 		const user = !from && !plugin && !swarm;
-		if (b && user) heardUser(thread);
 		// What this message answers goes with it, whichever comes before it.
 		const answers = b && (user || plugin === "buds") ? answersOf(b, sent) || (user ? "" : backOf(b, sent)) : "";
+		if (b && (user || (plugin === "buds" && (answers || isUserKey(sent.key))))) heardUser(thread);
 		const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
 		return context ? { context } : undefined;
 	});

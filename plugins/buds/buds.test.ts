@@ -691,6 +691,16 @@ test("an answer goes with its own message, once", async (t) => {
 	expect([kept.length, kept[0]!.includes("you have this answer already"), kept[0]!.includes("Ship it?")]).toEqual([1, true, false]);
 	expect((await bud(t, "Pip")).questions.map((q) => q.id)).toEqual([since]);
 
+	// Told while another turn ends: the Inbox has the reply to the user, not what that turn said.
+	const replies = async () =>
+		(JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; title: string }[]).filter((i) => i.kind === "reply").map((i) => i.title);
+	const before = await replies();
+	end = await busy();
+	await t.run("tell", "Pip", "say all done");
+	await end();
+	await t.until(async () => ((await replies()).includes("all done") ? true : null), { what: "the reply to the user in the Inbox" });
+	expect((await replies()).filter((r) => r !== "all done" && !before.includes(r))).toEqual([]);
+
 	// Sent and taken back by the user before the agent had it: the question waits again.
 	end = await busy();
 	await t.run("answer", since, "say ship it");
@@ -709,7 +719,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.screenshot("buds-welcome", { delay: 600 });
 	await w.click("Codebase health");
 	await w.see("Customize look");
-	await w.click("Axolotl");
+	await w.click("Brew");
 	await w.click("Customize look");
 	await w.see("Use this look");
 	await w.click("Cancel");

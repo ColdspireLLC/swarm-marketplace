@@ -97,7 +97,7 @@ function profile(f: Form): Profile {
 function stage(f: Form, compact: boolean, dialog: boolean): Child {
 	const p = profile(f);
 	const size = 112;
-	const side = compact ? 38 : 42;
+	const side = compact ? 44 : 46;
 	return (
 		<ui.column style={{ alignItems: "center", gap: 4 }}>
 			<ui.pressable
