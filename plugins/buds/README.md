@@ -24,7 +24,10 @@ page rather than styles of its own.
 - **Team** leads with what needs you, then what's new since you last
   looked, the Buds, the latest of each (its older updates fold under it)
   and what's scheduled next.
-- **Chat** shows a Bud's current work, its steps and questions. The
+- **Chat** opens with who the Bud is, its settings and the brief it was
+  given. In the sidebars each Bud's row has what it said last and when,
+  or what it's at or needs; a right-click has its settings, look and
+  ends. Chat shows a Bud's current work, its steps and questions. The
   desktop panel shows current steps, branch status, recent changes and
   upcoming plans as Swarm reports them. Select a crew member to see the
   last 12 messages and change summaries from a page of 36 items. Send a follow-up, or hand a brief to another Bud. Open the full thread for history
@@ -36,7 +39,8 @@ page rather than styles of its own.
   A repeat updates the count. Save an answer from Inbox or add, edit
   and forget entries on the Bud's Memory tab. Changes apply to future
   context and leave previously sent messages in their threads.
-- **A Bud's page** has five tabs: Rules (its rules, crew rules and
+- **A Bud's settings** open over the chat on a desktop, and as a page on
+  a phone. They have five tabs: Rules (its rules, crew rules and
   notes), Memory, Crew, Schedule and Settings (its profile, look, ways in,
   what it runs as, voice and motion). A phone has Memory under Rules.
 - **Schedules** lists the team's tasks. Choose one or more days, edit an

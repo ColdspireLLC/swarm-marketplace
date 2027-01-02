@@ -39,7 +39,7 @@ import { NAV, bar, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead, registerRoster } from "./ui/team";
 import { inboxHead, inboxPage } from "./ui/inbox";
-import { budPage } from "./ui/bud";
+import { budMenu, budPage, registerSettings, returnToSettings } from "./ui/bud";
 import { newBud, openNew, registerNew, returnToDraft } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
 import { observe, trackActivity } from "./bot/activity";
@@ -121,6 +121,10 @@ function render(args: { [k: string]: string | undefined }): Child {
 	const view = raw === "b" ? "bud" : raw;
 	if (args.slot === "side") return <ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(compact)} />;
 	if (args.slot === "section") return null;
+	if (args.slot === "item") {
+		const b = args.item?.startsWith("bud/") ? bots.get(args.item.slice(4)) : undefined;
+		return b ? budMenu(b, compact) : null;
+	}
 	if (args.slot === "head") {
 		switch (view) {
 			case "team":
@@ -185,10 +189,18 @@ export function activate() {
 	loadInbox();
 	registerCli();
 	registerNew();
-	registerStudio(() => {
-		syncProfiles();
-		sync();
-	}, returnToDraft);
+	registerStudio(
+		() => {
+			syncProfiles();
+			sync();
+		},
+		() => {
+			// Back to what it was opened from: New Bud's form, or the Bud's settings.
+			returnToDraft();
+			returnToSettings();
+		},
+	);
+	registerSettings();
 	registerThread();
 	registerRoster();
 	// Ember's callback and the characters it shows: off without HTTP.
@@ -289,6 +301,8 @@ export function activate() {
 	wakeListeners.push(sync);
 	follow();
 	startWakes();
+	// How long ago each Bud last spoke, in the sidebar, moves with the clock.
+	setInterval(syncNav, 60_000);
 
 	ui.nav({
 		id: NAV,
@@ -297,6 +311,7 @@ export function activate() {
 		items: [],
 		side: true,
 		sections: true,
+		itemMenus: true,
 		fill: true,
 		// Its bar is its own, naming the page it's on, as Swarm's pages do.
 		bare: true,

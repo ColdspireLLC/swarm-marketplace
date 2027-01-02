@@ -8,7 +8,10 @@ import { ui, type Child, type IconName, type LookNote, type LookReport, type Loo
 import { lookKey, portraitPng } from "../portrait";
 import { answer, askId, inbox, saidWith, skip, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { Face, lookStatus, projectName, TONE_COLOR } from "./parts";
+import { nextWake } from "../bot/schedules";
+import { isOpening } from "../bot/context";
+import { openSection } from "./bud";
+import { Face, lookStatus, projectName, TONE_COLOR, wakeWords } from "./parts";
 import { answerOf, labelOf } from "./question";
 import { crew } from "../bot/crew";
 import { STATE, stateOf } from "../bot/doing";
@@ -66,7 +69,7 @@ export function syncLooks(again: () => void) {
 			after: (c) => withBud(id, (b) => crewChip(b, c.data, c.args.compact === "1")),
 			turn: () => null,
 			report: (c) => withBud(id, (b) => crewNote(b, c.data)),
-			note: (c) => said(id, c.data, c.args.compact === "1") ?? note(c.data),
+			note: (c) => said(id, c.data, c.args.compact === "1") ?? opening(id, c.data, c.args.compact === "1") ?? note(c.data),
 			composer: () => withBud(id, (b) => chip(b)),
 		});
 	}
@@ -518,6 +521,52 @@ function said(id: string, n: LookNote, compact: boolean): Child | undefined {
 			<ui.text size="caption" tone="muted">
 				From the Inbox
 			</ui.text>
+		</ui.column>
+	);
+}
+
+/** Where its thread begins, who it is: its face, its name, what it's about, and its settings, in the place of the brief Buds sent it, which opens under it. undefined for any other message. */
+function opening(id: string, n: LookNote, compact: boolean): Child | undefined {
+	const b = bots.get(id);
+	const p = b && profileOf(b);
+	if (!b || !p || n.plugin !== "buds" || !isOpening(n.text)) return undefined;
+	const key = "note/" + n.id;
+	const open = isOpen(key);
+	const wake = nextWake(b.id);
+	const count = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
+	const facts: [IconName, string][] = [["folder", projectName(b.project) || "No project"]];
+	if (count) facts.push(["users", `${count} crew ${count === 1 ? "thread" : "threads"}`]);
+	if (wake) facts.push(["calendar", wakeWords(wake)]);
+	return (
+		<ui.column style={{ alignItems: "center", gap: 4, width: "100%", padding: "12 0 16" }}>
+			<Face p={p} b={b} size={88} />
+			<ui.text size="display" weight={600}>
+				{b.name}
+			</ui.text>
+			{b.role ? <ui.text tone="muted">{b.role}</ui.text> : null}
+			<ui.row align="center" wrap style={{ gap: 14, justifyContent: "center", padding: "4 0 8" }}>
+				{facts.map(([icon, text]) => (
+					<ui.row key={icon} align="center" style={{ gap: 5 }}>
+						<ui.icon icon={icon} size="sm" tone="faint" />
+						<ui.text size="small" tone="muted">
+							{text}
+						</ui.text>
+					</ui.row>
+				))}
+			</ui.row>
+			<ui.row align="center" gap="s2">
+				<ui.button kind="secondary" size="sm" icon="settings" onClick={() => openSection(b, "Settings", compact)}>
+					Settings
+				</ui.button>
+				<ui.button kind="ghost" size="sm" onClick={() => toggle(key)}>
+					{open ? "Hide brief" : "Show brief"}
+				</ui.button>
+			</ui.row>
+			{open ? (
+				<ui.text size="small" tone="muted" selectable style={{ lineHeight: 1.5, paddingTop: 8, alignSelf: "stretch" }}>
+					{n.text}
+				</ui.text>
+			) : null}
 		</ui.column>
 	);
 }

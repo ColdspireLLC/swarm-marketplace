@@ -26,6 +26,7 @@ import { grantHref, granted, needs, type Optional } from "../bot/grants";
 import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "../bot/store";
 import { repeatDays, week } from "../activity";
 import { addWake, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
+import { inbox, markRead } from "../bot/inbox";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
 import rules from "../rules.txt";
@@ -73,9 +74,85 @@ import {
 
 type Tab = "Rules" | "Memory" | "Crew" | "Schedule" | "Settings";
 
-export function openSection(b: Bot, tab: Tab) {
+/** The Bud whose settings are open over the window, and what it's put away for meanwhile, to come back after: its look being changed, or a question. */
+const sheet = ui.store({ id: "", look: false, asking: false }, { window: true });
+
+/** Opens a Bud's page at a tab: over what the user's in on a desktop, as the thread they're chatting in; a page of its own on a phone. */
+export function openSection(b: Bot, tab: Tab, compact = false) {
 	view.tab = tab;
-	go("bud/" + b.id + "/drive", b.name);
+	if (compact) return go("bud/" + b.id + "/drive", b.name);
+	sheet.id = b.id;
+	ui.showOverlay("bud-settings");
+}
+
+/** Closes the settings, where they're open over the window: something else is opened from them. */
+function leave() {
+	if (sheet.id) ui.hideOverlay("bud-settings");
+}
+
+/** Opens its look in the studio, its settings put away while it's up. */
+export function openLook(id: string) {
+	if (sheet.id) {
+		sheet.look = true;
+		ui.hideOverlay("bud-settings");
+	}
+	openStudio(read(), id);
+}
+/** The studio closed: the settings it was opened from come back. */
+export function returnToSettings() {
+	if (!sheet.look) return;
+	sheet.look = false;
+	if (bots.has(sheet.id)) ui.showOverlay("bud-settings");
+}
+
+/**
+ * Asks before an act, as ui.confirm. A press on the question is one
+ * outside the settings under it, which closes them: they come back, unless
+ * the act ends what they're of (ends).
+ */
+async function ask(o: Parameters<typeof ui.confirm>[0], ends = false): Promise<boolean> {
+	const id = sheet.id;
+	sheet.asking = !!id;
+	try {
+		const ok = await ui.confirm(o);
+		if (id && bots.has(id) && !(ok && ends)) {
+			sheet.id = id;
+			ui.showOverlay("bud-settings");
+		}
+		return ok;
+	} finally {
+		sheet.asking = false;
+	}
+}
+
+export function registerSettings() {
+	ui.overlay({
+		id: "bud-settings",
+		title: "Bud settings",
+		width: 640,
+		bare: true,
+		onClose: () => {
+			stopEdit();
+			if (!sheet.look && !sheet.asking) sheet.id = "";
+		},
+		render: () => {
+			const b = bots.get(sheet.id);
+			const p = b && profileOf(b);
+			if (!b || !p) return null;
+			return (
+				// One height for every tab, so choosing one moves nothing.
+				<ui.column style={{ height: 620, maxHeight: "84vh" }}>
+					<ui.column style={{ padding: "16 16 0", gap: 14, flexShrink: 0 }}>
+						{header(b, p, false, <ui.iconButton icon="x" label="Close settings" onClick={leave} />)}
+						{tabs(b, false)}
+					</ui.column>
+					<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "18 16 20" }}>
+						<ui.column style={{ gap: 24, flexShrink: 0 }}>{tabBody(b, p, false)}</ui.column>
+					</ui.column>
+				</ui.column>
+			);
+		},
+	});
 }
 // The tab, the file being edited (as "BUD:FILE") and what's typed: each
 // window's own, written only by what the user does, never as it renders.
@@ -292,7 +369,10 @@ function crewRow(m: Member, compact: boolean): Child {
 				{age(Date.parse(m.updated) || Date.now())}
 			</ui.text>
 		),
-		onClick: () => ui.openThread(m.id),
+		onClick: () => {
+			leave();
+			ui.openThread(m.id);
+		},
 		compact,
 	});
 }
@@ -549,6 +629,57 @@ function textRow(
 	});
 }
 
+/** Makes it a plain thread, asked first. */
+const plain = (b: Bot) =>
+	run(async () => {
+		const ok = await ask(
+			{
+				title: `Make ${b.name} a plain thread?`,
+				text: "Its rules and notes go. Its conversation and its crew's threads stay, and you can start it again.",
+				action: "Make it a thread",
+			},
+			true,
+		);
+		if (!ok) return;
+		leave();
+		await demote(bots.get(b.id)!, USER);
+	});
+
+/** Deletes it, asked first. */
+const remove = (b: Bot) =>
+	run(async () => {
+		const ok = await ask(
+			{
+				title: `Delete ${b.name}?`,
+				text: "Its character, rules and notes go and its thread is archived. Its crew's threads stay, as threads of their own.",
+				action: "Delete",
+				danger: true,
+			},
+			true,
+		);
+		if (!ok) return;
+		leave();
+		await deleteBud(b.id, USER);
+		go("team", "Team", true);
+	});
+
+/** What a Bud's row offers on a right-click, in either sidebar. */
+export function budMenu(b: Bot, compact: boolean): Child {
+	const unread = inbox.items.filter((i) => i.bud === b.id && !i.read && i.kind !== "question").map((i) => i.id);
+	return (
+		<ui.menu context label={b.name}>
+			<ui.item icon="message" label="Open chat" onClick={() => openBud(b)} />
+			<ui.item icon="settings" label="Settings…" onClick={() => openSection(b, "Settings", compact)} />
+			<ui.item icon="file-text" label="Rules and notes…" onClick={() => openSection(b, "Rules", compact)} />
+			<ui.item icon="color-palette" label="Customize look…" onClick={() => openLook(b.id)} />
+			{unread.length ? <ui.item icon="check" label="Mark read" onClick={() => markRead(unread)} /> : null}
+			<ui.separator />
+			<ui.item icon="chat-bubble" label="Make it a plain thread…" onClick={() => plain(b)} />
+			<ui.item icon="trash" label="Delete…" danger onClick={() => remove(b)} />
+		</ui.menu>
+	);
+}
+
 /** Its settings, in groups as Settings has them: who it is, how work reaches it, its character, and how it ends. */
 function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 	const now = () => bots.get(b.id)!;
@@ -569,7 +700,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 						lead: compact ? <Face p={p} b={b} size={28} still /> : undefined,
 						action: "Customize…",
 						compact,
-						onClick: () => openStudio(read(), String(p.id)),
+						onClick: () => openLook(String(p.id)),
 					}),
 				],
 				"What it owns is told to it as it changes, and every crew thread works within it.",
@@ -582,7 +713,10 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 				runsAs(b, compact),
 				undefined,
 				compact,
-				quiet("Change in its thread", () => openBud(b)),
+				quiet("Change in its thread", () => {
+					leave();
+					openBud(b);
+				}),
 			)}
 			{group(
 				"voice",
@@ -661,15 +795,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 						tone: "accent",
 						action: "Make a thread…",
 						compact,
-						onClick: () =>
-							run(async () => {
-								const ok = await ui.confirm({
-									title: `Make ${b.name} a plain thread?`,
-									text: "Its rules and notes go. Its conversation and its crew's threads stay, and you can start it again.",
-									action: "Make it a thread",
-								});
-								if (ok) await demote(now(), USER);
-							}),
+						onClick: () => plain(b),
 					}),
 					settingRow({
 						label: `Delete ${b.name}`,
@@ -677,19 +803,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 						tone: "red",
 						action: "Delete…",
 						compact,
-						onClick: () =>
-							run(async () => {
-								const ok = await ui.confirm({
-									title: `Delete ${b.name}?`,
-									text: "Its character, rules and notes go and its thread is archived. Its crew's threads stay, as threads of their own.",
-									action: "Delete",
-									danger: true,
-								});
-								if (ok) {
-									await deleteBud(b.id, USER);
-									go("team", "Team", true);
-								}
-							}),
+						onClick: () => remove(b),
 					}),
 				],
 				"A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread.",
@@ -699,7 +813,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 	);
 }
 
-function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
+function header(b: Bot | undefined, p: Profile, compact: boolean, end?: Child): Child {
 	const s = statusLine(b, p);
 	const sub = b ? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ") : String(p.role || "Bud");
 	if (compact)
@@ -731,10 +845,12 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 			</ui.column>
 			{b ? (
 				<ui.row gap="s2" align="center">
-					<ui.iconButton icon="color-palette" label="Change look" onClick={() => openStudio(read(), String(p.id))} />
-					<ui.button kind="secondary" onClick={() => openBud(b)}>
-						Open thread
-					</ui.button>
+					<ui.iconButton icon="color-palette" label="Change look" onClick={() => openLook(String(p.id))} />
+					{end ?? (
+						<ui.button kind="secondary" onClick={() => openBud(b)}>
+							Open thread
+						</ui.button>
+					)}
 				</ui.row>
 			) : null}
 		</ui.row>
@@ -804,7 +920,7 @@ function memories(b: Bot, compact: boolean): Child {
 												label="Forget memory"
 												onClick={() =>
 													run(async () => {
-														if (await ui.confirm({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
+														if (await ask({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
 															remember(b, "", USER, m.id, true);
 															if (edit === m.id) start();
 														}
@@ -916,18 +1032,8 @@ function startForm(p: Profile, compact: boolean): Child {
 	);
 }
 
-export function budPage(id: string, compact: boolean): Child {
-	const p = profileOf(id);
-	if (!p) return page(<ui.text tone="muted">That Bud is gone.</ui.text>, compact);
-	const b = bots.get(id);
-	if (!b)
-		return page(
-			<>
-				{header(undefined, p, compact)}
-				{startForm(p, compact)}
-			</>,
-			compact,
-		);
+/** What the tab chosen holds. */
+function tabBody(b: Bot, p: Profile, compact: boolean): Child {
 	const files = (["rules", "crewRules", "notes"] as DriveFile[]).map((f) => driveCard(b, f, compact));
 	const body: { [t in Tab]: () => Child } = {
 		Rules: () => (
@@ -941,11 +1047,26 @@ export function budPage(id: string, compact: boolean): Child {
 		Schedule: () => scheduleTab(b, compact),
 		Settings: () => settingsTab(b, p, compact),
 	};
+	return body[view.tab]();
+}
+
+export function budPage(id: string, compact: boolean): Child {
+	const p = profileOf(id);
+	if (!p) return page(<ui.text tone="muted">That Bud is gone.</ui.text>, compact);
+	const b = bots.get(id);
+	if (!b)
+		return page(
+			<>
+				{header(undefined, p, compact)}
+				{startForm(p, compact)}
+			</>,
+			compact,
+		);
 	return page(
 		<>
 			{header(b, p, compact)}
 			{tabs(b, compact)}
-			{body[view.tab]()}
+			{tabBody(b, p, compact)}
 		</>,
 		compact,
 	);

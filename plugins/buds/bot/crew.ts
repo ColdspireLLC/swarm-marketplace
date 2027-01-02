@@ -3,6 +3,7 @@
 // agent started, and those the user gave it). Read from Swarm's Threads
 // for the bot's project, again a moment after anything of theirs changes,
 // and kept slim: what a row shows, never a reply or a timeline.
+import { summary } from "./text";
 import { call, on, ui, type ThreadInfo } from "swarm";
 import { bots, type Bot } from "./store";
 
@@ -24,6 +25,8 @@ export interface Member {
 	request?: string;
 	requestState?: string;
 	updated: string;
+	/** What its agent said last, its first sentence: a Bud's own thread's alone. */
+	said?: string;
 	/** When it was made: which of its Bud's answers started it (ui/look.tsx). */
 	created: string;
 }
@@ -80,6 +83,17 @@ const slim = (t: ThreadInfo): Member => ({
 	created: t.created,
 });
 
+// Each Bud's last reply as read, and its first sentence: made again only as it says something else.
+const words = new Map<string, { reply: string; said: string }>();
+function saidLast(t: ThreadInfo): string | undefined {
+	const reply = t.lastReply ?? "";
+	const had = words.get(t.id);
+	if (had?.reply === reply) return had.said || undefined;
+	const said = summary(reply).title;
+	words.set(t.id, { reply, said });
+	return said || undefined;
+}
+
 const same = (a: Member[] | undefined, b: Member[]) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 
 /**
@@ -115,7 +129,7 @@ async function read() {
 			if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
 			else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)!) hook.missing = true;
 		}
-		const m = mine ? newer(slim(mine), own.get(b.id)) : null;
+		const m = mine ? { ...newer(slim(mine), own.get(b.id)), said: saidLast(mine) } : null;
 		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
 			if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
 			(moved = true), own.set(b.id, m);
@@ -186,6 +200,7 @@ export function forget(b: Bot) {
 	crew.delete(b.id);
 	own.delete(b.id);
 	ownMovedAt.delete(b.id);
+	words.delete(b.thread);
 	for (const [t, id] of known) if (id === b.id) known.delete(t);
 }
 

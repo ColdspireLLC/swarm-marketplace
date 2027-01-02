@@ -6,7 +6,7 @@ import { ui } from "swarm";
 import { portraitMark } from "../avatar";
 import { inbox } from "../bot/inbox";
 import { wakes } from "../bot/schedules";
-import { NAV, lookStatus, needCount, roster, statusLine, type Mood } from "./parts";
+import { NAV, lookStatus, needCount, roster, rowLine, type Mood } from "./parts";
 import { stateOf } from "../bot/doing";
 
 // Only needing the user moves a Bud: what it's doing is its dot's and its line's to say.
@@ -30,7 +30,7 @@ export function navItems(): Parameters<typeof ui.navItems>[1] {
 		{ id: "memory", title: "Team memory", icon: "book", path: "memory" },
 	];
 	for (const { p, b, mood } of roster()) {
-		const s = statusLine(b, p);
+		const s = rowLine(b, p);
 		// A started Bud's row opens its thread, Buds beside it; one not
 		// started, its page, to start it.
 		items.push({
@@ -41,6 +41,7 @@ export function navItems(): Parameters<typeof ui.navItems>[1] {
 			title: p.name,
 			aside: p.role ? String(p.role) : undefined,
 			detail: s.text,
+			badge: s.when || undefined,
 			dot: b ? lookStatus(b, mood).tone : undefined,
 			// A still of what it's doing (doing.ts), as its face in its thread moves.
 			mark: portraitMark(p, b ? stateOf(b) : 0),

@@ -24,7 +24,7 @@ export function schedulesPage(compact: boolean): Child {
 								title: w.task,
 								detail: `${b.name} · ${when(w)} · ${w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next")}`,
 								lead: (
-									<ui.pressable label={`${b.name}'s schedule`} onClick={() => openSection(b, "Schedule")} style={{ flexShrink: 0 }}>
+									<ui.pressable label={`${b.name}'s schedule`} onClick={() => openSection(b, "Schedule", compact)} style={{ flexShrink: 0 }}>
 										<Face p={p} b={b} size={compact ? 36 : 28} still />
 									</ui.pressable>
 								),

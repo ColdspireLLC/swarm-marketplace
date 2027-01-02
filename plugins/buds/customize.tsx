@@ -279,18 +279,17 @@ export function openLookDraft(look: Profile, name: string, role: string, apply: 
 	begin(look, { id: "", draft: key, name, role });
 }
 
-export function registerStudio(changed: (t: Team) => void, returnToDraft: () => void) {
+export function registerStudio(changed: (t: Team) => void, closed: () => void) {
 	ui.overlay({
 		id: "studio",
 		title: "Look",
 		width: 1080,
 		bare: true,
 		onClose: () => {
-			const draft = editing.editor.draft;
 			closeStudio();
-			if (draft) returnToDraft();
+			closed();
 		},
-		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed, returnToDraft) : null),
+		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed, closed) : null),
 	});
 }
 
@@ -342,7 +341,7 @@ export function shuffleChanges(p: Profile, only?: string) {
 	return change;
 }
 
-function studio(compact: boolean, changed: (t: Team) => void, returnToDraft: () => void): Child {
+function studio(compact: boolean, changed: (t: Team) => void, closed: () => void): Child {
 	const e = editing.editor;
 	const p = e.p!;
 	const draft = !e.id;
@@ -380,7 +379,7 @@ function studio(compact: boolean, changed: (t: Team) => void, returnToDraft: () 
 	function cancel() {
 		closeStudio();
 		ui.hideOverlay("studio");
-		if (draft) returnToDraft();
+		closed();
 	}
 	function save() {
 		return run(async () => {

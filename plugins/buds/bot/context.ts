@@ -104,6 +104,9 @@ export function digest(b: Bot): string {
 	);
 }
 
+/** Whether a message of Buds' is a Bud's first (openingPrompt), which its thread opens with. */
+export const isOpening = (text: string) => /^(What you own:\n|Ask me what you're for\.|You were made from my thread )/.test(text);
+
 /** A Bud's first message, as the timeline shows it: what it's for. Who it is and its drive go with it, as context (contextFor). */
 export function openingPrompt(b: Bot, from?: { id: string; title: string }): string {
 	const lead = from

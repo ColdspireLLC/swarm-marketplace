@@ -170,6 +170,18 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	return { text: STATE_NAMES[state]!, tone: "muted" };
 }
 
+/**
+ * A Bud's line in a list: what it's at or needs while it's at something,
+ * else what it said last and when, as a chat's row has it: "Sleeping"
+ * says nothing the user would open it for.
+ */
+export function rowLine(b: Bot | undefined, p?: Profile, asked = true): { text: string; tone: "amber" | "accent" | "muted" | "red"; when: string } {
+	const s = statusLine(b, p, asked);
+	const o = b && own.get(b.id);
+	const at = o ? Date.parse(o.updated) : 0;
+	return { text: (s.tone === "muted" && o?.said) || s.text, tone: s.tone, when: at ? age(at) : "" };
+}
+
 // Pieces.
 
 export const line: Style = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };

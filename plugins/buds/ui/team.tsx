@@ -7,7 +7,7 @@ import {
 	needsOf,
 	page,
 	roster,
-	statusLine,
+	rowLine,
 	Face,
 	go,
 	openBud,
@@ -32,7 +32,7 @@ import { wakes, nextRun } from "../bot/schedules";
 import { TEMPLATES, lookOf } from "../bot/templates";
 import { avatar } from "../avatar";
 import type { Profile } from "../team";
-import { openSection } from "./bud";
+import { budMenu, openSection } from "./bud";
 import { openNew } from "./newbud";
 import { openUpdate } from "./inbox";
 import { questionBody } from "./question";
@@ -107,7 +107,7 @@ export function needsCards(compact: boolean, width?: number): Child[] {
 }
 
 function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean, compact: boolean): Child {
-	const s = statusLine(b, p, false);
+	const s = rowLine(b, p, false);
 	return row({
 		title: p.name,
 		label: `${p.name}: ${s.text}`,
@@ -122,7 +122,11 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 				ring={compact ? "hover" : "bg"}
 			/>
 		),
-		end: more(),
+		end: (
+			<ui.text size="small" tone="faint" style={{ flexShrink: 0 }}>
+				{s.when}
+			</ui.text>
+		),
 		onClick: () => (b?.thread ? openBud(b) : goBud(String(p.id), p.name)),
 		compact,
 	});
@@ -298,7 +302,7 @@ export function team(compact: boolean): Child {
 									end: more(),
 									onClick: () => {
 										const b = bots.get(w.bud);
-										if (b) openSection(b, "Schedule");
+										if (b) openSection(b, "Schedule", compact);
 									},
 									compact,
 								}),
@@ -361,7 +365,7 @@ export function registerRoster() {
 						<ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(phone)} />
 					</ui.row>
 					{all.slice(0, 5).map(({ b, p }) => {
-						const status = statusLine(b, p);
+						const status = rowLine(b, p);
 						return (
 							<ui.pressable
 								key={String(p.id)}
@@ -378,11 +382,17 @@ export function registerRoster() {
 									checked: { backgroundColor: "raised" },
 								}}
 							>
+								{b ? budMenu(b, phone) : null}
 								<Face p={p} b={b} size={phone ? 36 : 24} still />
 								<ui.column grow={1} style={{ minWidth: 0 }}>
-									<ui.text weight={500} size={phone ? "prose" : undefined} style={line}>
-										{p.name}
-									</ui.text>
+									<ui.row align="center" gap="s2">
+										<ui.text weight={500} size={phone ? "prose" : undefined} style={{ ...line, flex: 1 }}>
+											{p.name}
+										</ui.text>
+										<ui.text size="small" tone="faint" style={{ flexShrink: 0 }}>
+											{status.when}
+										</ui.text>
+									</ui.row>
 									<ui.text size="small" tone={status.tone === "amber" || status.tone === "red" ? status.tone : "muted"} style={line}>
 										{status.text}
 									</ui.text>

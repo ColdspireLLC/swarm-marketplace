@@ -161,6 +161,24 @@ var collections_default = '{\n  "Abstract": [\n    "Mochi",\n    "Pip",\n    "Lo
 // bot/doing.ts
 import { on as on2 } from "swarm";
 
+// bot/text.ts
+function clip(s2, max) {
+  const t = s2.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.6 ? cut.slice(0, sp) : cut) + "…";
+}
+function summary(markdown) {
+  const lines = markdown.replace(/```[\s\S]*?(```|$)/g, " ").split("\n").map(
+    (l) => l.replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, "").replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim()
+  ).filter(Boolean);
+  const first2 = lines[0] ?? "";
+  const sentence = /^(.{20,}?[.!?])\s/.exec(first2 + " ")?.[1] ?? first2;
+  const rest = first2.length > sentence.length ? first2.slice(sentence.length).trim() : lines[1] ?? "";
+  return { title: clip(sentence, 140), detail: clip(rest, 160) };
+}
+
 // bot/crew.ts
 import { call as call3, on, ui as ui2 } from "swarm";
 
@@ -273,6 +291,15 @@ var slim = (t) => ({
   updated: t.updated,
   created: t.created
 });
+var words = /* @__PURE__ */ new Map();
+function saidLast(t) {
+  const reply4 = t.lastReply ?? "";
+  const had = words.get(t.id);
+  if (had?.reply === reply4) return had.said || void 0;
+  const said3 = summary(reply4).title;
+  words.set(t.id, { reply: reply4, said: said3 });
+  return said3 || void 0;
+}
 var same = (a, b) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 async function read2() {
   const since = tells;
@@ -300,7 +327,7 @@ async function read2() {
       if (!turnsAtStart.has(mine2.id)) turnsAtStart.set(mine2.id, mine2.turns);
       else if (!hook.heard && !hook.missing && mine2.turns > turnsAtStart.get(mine2.id)) hook.missing = true;
     }
-    const m = mine2 ? newer(slim(mine2), own.get(b.id)) : null;
+    const m = mine2 ? { ...newer(slim(mine2), own.get(b.id)), said: saidLast(mine2) } : null;
     if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
       if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
       moved = true, own.set(b.id, m);
@@ -355,6 +382,7 @@ function forget(b) {
   crew.delete(b.id);
   own.delete(b.id);
   ownMovedAt.delete(b.id);
+  words.delete(b.thread);
   for (const [t, id] of known) if (id === b.id) known.delete(t);
 }
 function heard(thread, live) {
@@ -532,6 +560,7 @@ function digest(b) {
   if (!list2.length) return "## Your crew\n(no crew threads open)";
   return "## Your crew\n" + list2.map((m) => `- ${m.id} "${m.title}": ${standing(m).label.toLowerCase()}${m.request ? `, ${m.request}` : ""}`).join("\n");
 }
+var isOpening = (text2) => /^(What you own:\n|Ask me what you're for\.|You were made from my thread )/.test(text2);
 function openingPrompt(b, from) {
   const lead = from ? `You were made from my thread ${from.id} ("${from.title}"), which is on your crew now: read what it did with \`swarm thread show ${from.id}\` and carry its work on.
 
@@ -1025,21 +1054,21 @@ async function setArea(b, area, who2) {
   save(next);
   return next;
 }
-function remember(b, text2, who2, edit2, remove2 = false) {
+function remember(b, text2, who2, edit2, remove3 = false) {
   selfOrUser(b, who2, "edit " + b.name + "'s memories");
   const current2 = bots.get(b.id);
   if (!current2) throw new BotError("Bud no longer exists.");
   const list2 = current2.memories ?? [];
   const value = text2.trim();
-  if (!remove2 && (!value || value.length > 360)) throw new BotError("Enter a memory of 1 to 360 characters.");
+  if (!remove3 && (!value || value.length > 360)) throw new BotError("Enter a memory of 1 to 360 characters.");
   const same4 = list2.find((x) => x.text.toLowerCase() === value.toLowerCase());
   const old = edit2 ? list2.find((x) => x.id === edit2) : same4;
-  if ((edit2 || remove2) && !old) throw new BotError("Memory no longer exists.");
-  if (edit2 && same4 && same4.id !== edit2 && !remove2) throw new BotError("Already remembered.");
+  if ((edit2 || remove3) && !old) throw new BotError("Memory no longer exists.");
+  if (edit2 && same4 && same4.id !== edit2 && !remove3) throw new BotError("Already remembered.");
   if (!old && list2.length >= 24) throw new BotError("Edit or forget a memory before adding another. This Bud has 24.");
   const now = Date.now();
   const memories2 = list2.filter((x) => x.id !== old?.id);
-  if (!remove2)
+  if (!remove3)
     memories2.unshift({
       id: old?.id ?? now.toString(36) + Math.random().toString(36).slice(2, 8),
       at: old?.at ?? now,
@@ -1153,24 +1182,6 @@ async function deleteBud(id, who2) {
 }
 var fresh = (b) => readNow(b);
 
-// bot/text.ts
-function clip(s2, max) {
-  const t = s2.replace(/\s+/g, " ").trim();
-  if (t.length <= max) return t;
-  const cut = t.slice(0, max - 1);
-  const sp = cut.lastIndexOf(" ");
-  return (sp > max * 0.6 ? cut.slice(0, sp) : cut) + "…";
-}
-function summary(markdown) {
-  const lines = markdown.replace(/```[\s\S]*?(```|$)/g, " ").split("\n").map(
-    (l) => l.replace(/^#+\s*|^[-*>]\s+|^\d+\.\s+/, "").replace(/[*_`]/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim()
-  ).filter(Boolean);
-  const first2 = lines[0] ?? "";
-  const sentence = /^(.{20,}?[.!?])\s/.exec(first2 + " ")?.[1] ?? first2;
-  const rest = first2.length > sentence.length ? first2.slice(sentence.length).trim() : lines[1] ?? "";
-  return { title: clip(sentence, 140), detail: clip(rest, 160) };
-}
-
 // bot/inbox.ts
 var KEY2 = "inbox.v1";
 var WHOLE = "reply/";
@@ -1209,10 +1220,10 @@ function answersIn({ options = [], recommend = [], multiple }) {
   const about = {};
   const labels2 = options.filter((o) => o.trim()).map((o) => {
     const [, label = o.trim(), means = ""] = /^\s*(.*?)\s+\|\s+([\s\S]*)$/.exec(o) ?? [];
-    const plain = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
-    if (plain !== label) best.add(plain);
-    if (means.trim()) about[plain] = means.trim();
-    return plain;
+    const plain2 = label.replace(/\s*\(recommended\)\s*$/i, "").trim();
+    if (plain2 !== label) best.add(plain2);
+    if (means.trim()) about[plain2] = means.trim();
+    return plain2;
   });
   const picked = recommend.map((r) => r.trim()).filter(Boolean);
   if (!labels2.length) {
@@ -2641,10 +2652,10 @@ function painter() {
   }
   function paws(p) {
     const i = p.shape;
-    const plain = i < 12 || i >= 34 && i <= 55 || i >= 67;
+    const plain2 = i < 12 || i >= 34 && i <= 55 || i >= 67;
     if (p.arms === "Off") return;
-    const mitts = plain && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
-    if (!mitts && p.arms !== "On" && (plain || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
+    const mitts = plain2 && !c.rig && (pose[3] || pose[4] || pose[7] || pose[8]);
+    if (!mitts && p.arms !== "On" && (plain2 || !(i >= 24 || [12, 13, 16, 17, 19, 22, 23].includes(i)))) return;
     const typing = !c.rig && !!pose[4];
     for (const side of [-1, 1])
       local(0, 0, 0, side, 1, () => {
@@ -6062,6 +6073,12 @@ function statusLine(b, p, asked = true) {
   void p;
   return { text: STATE_NAMES[state], tone: "muted" };
 }
+function rowLine(b, p, asked = true) {
+  const s2 = statusLine(b, p, asked);
+  const o = b && own.get(b.id);
+  const at = o ? Date.parse(o.updated) : 0;
+  return { text: s2.tone === "muted" && o?.said || s2.text, tone: s2.tone, when: at ? age(at) : "" };
+}
 var line = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 var TONE_COLOR = { accent: "accent", amber: "amber", red: "red", green: "green", muted: "text3" };
 function Face(props) {
@@ -6557,18 +6574,17 @@ function openLookDraft(look, name, role, apply) {
   drafts.set(key3, apply);
   begin2(look, { id: "", draft: key3, name, role });
 }
-function registerStudio(changed4, returnToDraft2) {
+function registerStudio(changed4, closed) {
   ui9.overlay({
     id: "studio",
     title: "Look",
     width: 1080,
     bare: true,
     onClose: () => {
-      const draft2 = editing.editor.draft;
       closeStudio();
-      if (draft2) returnToDraft2();
+      closed();
     },
-    render: ({ args }) => editing.open && editing.editor.p ? studio(args.compact === "1", changed4, returnToDraft2) : null
+    render: ({ args }) => editing.open && editing.editor.p ? studio(args.compact === "1", changed4, closed) : null
   });
 }
 var isLocked = (p, i) => !!(Number(p.locks) & 1 << i);
@@ -6612,7 +6628,7 @@ function shuffleChanges(p, only) {
   });
   return change2;
 }
-function studio(compact, changed4, returnToDraft2) {
+function studio(compact, changed4, closed) {
   const e = editing.editor;
   const p = e.p;
   const draft2 = !e.id;
@@ -6647,7 +6663,7 @@ function studio(compact, changed4, returnToDraft2) {
   function cancel() {
     closeStudio();
     ui9.hideOverlay("studio");
-    if (draft2) returnToDraft2();
+    closed();
   }
   function save2() {
     return run(async () => {
@@ -7674,12 +7690,12 @@ var FLUX_RETRY = 6e4;
 var FLUX_STALE = 36e5;
 var ASKED_MAX = 3;
 function mentioned(markdown) {
-  const plain = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
+  const plain2 = markdown.replace(/```[\s\S]*?(```|$)/g, " ").replace(/`[^`\n]*`/g, " ");
   const named = [...bots.values()].sort((a, b) => b.name.length - a.name.length);
   const out = [];
-  for (const m of plain.matchAll(/(^|[^\w@])@/g)) {
+  for (const m of plain2.matchAll(/(^|[^\w@])@/g)) {
     const at = m.index + m[0].length;
-    const rest = plain.slice(at).toLowerCase();
+    const rest = plain2.slice(at).toLowerCase();
     const b = named.find((x) => rest.startsWith(x.name.toLowerCase()) && !/[\w]/.test(rest.charAt(x.name.length)));
     if (b && !out.includes(b)) out.push(b);
     if (out.length >= ASKED_MAX) break;
@@ -8487,7 +8503,7 @@ function navItems() {
     { id: "memory", title: "Team memory", icon: "book", path: "memory" }
   ];
   for (const { p, b, mood } of roster()) {
-    const s2 = statusLine(b, p);
+    const s2 = rowLine(b, p);
     items.push({
       id: "bud/" + p.id,
       path: "bud/" + p.id,
@@ -8496,6 +8512,7 @@ function navItems() {
       title: p.name,
       aside: p.role ? String(p.role) : void 0,
       detail: s2.text,
+      badge: s2.when || void 0,
       dot: b ? lookStatus(b, mood).tone : void 0,
       // A still of what it's doing (doing.ts), as its face in its thread moves.
       mark: portraitMark(p, b ? stateOf(b) : 0),
@@ -8532,9 +8549,68 @@ var SPEEDS = [
   [1.5, "Lively"],
   [2, "Fast"]
 ];
-function openSection(b, tab) {
+var sheet = ui12.store({ id: "", look: false, asking: false }, { window: true });
+function openSection(b, tab, compact = false) {
   view.tab = tab;
-  go("bud/" + b.id + "/drive", b.name);
+  if (compact) return go("bud/" + b.id + "/drive", b.name);
+  sheet.id = b.id;
+  ui12.showOverlay("bud-settings");
+}
+function leave() {
+  if (sheet.id) ui12.hideOverlay("bud-settings");
+}
+function openLook(id) {
+  if (sheet.id) {
+    sheet.look = true;
+    ui12.hideOverlay("bud-settings");
+  }
+  openStudio(read(), id);
+}
+function returnToSettings() {
+  if (!sheet.look) return;
+  sheet.look = false;
+  if (bots.has(sheet.id)) ui12.showOverlay("bud-settings");
+}
+async function ask4(o, ends = false) {
+  const id = sheet.id;
+  sheet.asking = !!id;
+  try {
+    const ok = await ui12.confirm(o);
+    if (id && bots.has(id) && !(ok && ends)) {
+      sheet.id = id;
+      ui12.showOverlay("bud-settings");
+    }
+    return ok;
+  } finally {
+    sheet.asking = false;
+  }
+}
+function registerSettings() {
+  ui12.overlay({
+    id: "bud-settings",
+    title: "Bud settings",
+    width: 640,
+    bare: true,
+    onClose: () => {
+      stopEdit();
+      if (!sheet.look && !sheet.asking) sheet.id = "";
+    },
+    render: () => {
+      const b = bots.get(sheet.id);
+      const p = b && profileOf(b);
+      if (!b || !p) return null;
+      return (
+        // One height for every tab, so choosing one moves nothing.
+        /* @__PURE__ */ jsxs4(ui12.column, { style: { height: 620, maxHeight: "84vh" }, children: [
+          /* @__PURE__ */ jsxs4(ui12.column, { style: { padding: "16 16 0", gap: 14, flexShrink: 0 }, children: [
+            header(b, p, false, /* @__PURE__ */ jsx4(ui12.iconButton, { icon: "x", label: "Close settings", onClick: leave })),
+            tabs2(b, false)
+          ] }),
+          /* @__PURE__ */ jsx4(ui12.column, { style: { flex: 1, minHeight: 0, overflowY: "auto", padding: "18 16 20" }, children: /* @__PURE__ */ jsx4(ui12.column, { style: { gap: 24, flexShrink: 0 }, children: tabBody(b, p, false) }) })
+        ] })
+      );
+    }
+  });
 }
 var view = ui12.store(
   {
@@ -8696,7 +8772,10 @@ function crewRow(m, compact) {
       requestOpen(m) && m.request ? /* @__PURE__ */ jsx4(ui12.text, { size: "small", tone: "muted", style: { flexShrink: 0 }, children: "request open" }) : null
     ] }),
     end: /* @__PURE__ */ jsx4(ui12.text, { size: "small", tone: "faint", style: { flexShrink: 0 }, children: age(Date.parse(m.updated) || Date.now()) }),
-    onClick: () => ui12.openThread(m.id),
+    onClick: () => {
+      leave();
+      ui12.openThread(m.id);
+    },
     compact
   });
 }
@@ -8902,6 +8981,47 @@ function textRow(b, key3, label, value, max, save2, compact) {
     }
   });
 }
+var plain = (b) => run(async () => {
+  const ok = await ask4(
+    {
+      title: `Make ${b.name} a plain thread?`,
+      text: "Its rules and notes go. Its conversation and its crew's threads stay, and you can start it again.",
+      action: "Make it a thread"
+    },
+    true
+  );
+  if (!ok) return;
+  leave();
+  await demote(bots.get(b.id), USER);
+});
+var remove2 = (b) => run(async () => {
+  const ok = await ask4(
+    {
+      title: `Delete ${b.name}?`,
+      text: "Its character, rules and notes go and its thread is archived. Its crew's threads stay, as threads of their own.",
+      action: "Delete",
+      danger: true
+    },
+    true
+  );
+  if (!ok) return;
+  leave();
+  await deleteBud(b.id, USER);
+  go("team", "Team", true);
+});
+function budMenu(b, compact) {
+  const unread = inbox.items.filter((i) => i.bud === b.id && !i.read && i.kind !== "question").map((i) => i.id);
+  return /* @__PURE__ */ jsxs4(ui12.menu, { context: true, label: b.name, children: [
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "message", label: "Open chat", onClick: () => openBud(b) }),
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "settings", label: "Settings…", onClick: () => openSection(b, "Settings", compact) }),
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "file-text", label: "Rules and notes…", onClick: () => openSection(b, "Rules", compact) }),
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "color-palette", label: "Customize look…", onClick: () => openLook(b.id) }),
+    unread.length ? /* @__PURE__ */ jsx4(ui12.item, { icon: "check", label: "Mark read", onClick: () => markRead(unread) }) : null,
+    /* @__PURE__ */ jsx4(ui12.separator, {}),
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "chat-bubble", label: "Make it a plain thread…", onClick: () => plain(b) }),
+    /* @__PURE__ */ jsx4(ui12.item, { icon: "trash", label: "Delete…", danger: true, onClick: () => remove2(b) })
+  ] });
+}
 function settingsTab(b, p, compact) {
   const now = () => bots.get(b.id);
   const persona3 = (patch) => run(async () => setPersona(String(p.id), patch, USER));
@@ -8920,7 +9040,7 @@ function settingsTab(b, p, compact) {
           lead: compact ? /* @__PURE__ */ jsx4(Face, { p, b, size: 28, still: true }) : void 0,
           action: "Customize…",
           compact,
-          onClick: () => openStudio(read(), String(p.id))
+          onClick: () => openLook(String(p.id))
         })
       ],
       "What it owns is told to it as it changes, and every crew thread works within it.",
@@ -8933,7 +9053,10 @@ function settingsTab(b, p, compact) {
       runsAs(b, compact),
       void 0,
       compact,
-      quiet("Change in its thread", () => openBud(b))
+      quiet("Change in its thread", () => {
+        leave();
+        openBud(b);
+      })
     ),
     group(
       "voice",
@@ -9012,14 +9135,7 @@ function settingsTab(b, p, compact) {
           tone: "accent",
           action: "Make a thread…",
           compact,
-          onClick: () => run(async () => {
-            const ok = await ui12.confirm({
-              title: `Make ${b.name} a plain thread?`,
-              text: "Its rules and notes go. Its conversation and its crew's threads stay, and you can start it again.",
-              action: "Make it a thread"
-            });
-            if (ok) await demote(now(), USER);
-          })
+          onClick: () => plain(b)
         }),
         settingRow({
           label: `Delete ${b.name}`,
@@ -9027,18 +9143,7 @@ function settingsTab(b, p, compact) {
           tone: "red",
           action: "Delete…",
           compact,
-          onClick: () => run(async () => {
-            const ok = await ui12.confirm({
-              title: `Delete ${b.name}?`,
-              text: "Its character, rules and notes go and its thread is archived. Its crew's threads stay, as threads of their own.",
-              action: "Delete",
-              danger: true
-            });
-            if (ok) {
-              await deleteBud(b.id, USER);
-              go("team", "Team", true);
-            }
-          })
+          onClick: () => remove2(b)
         })
       ],
       "A plain thread keeps the conversation and lets its crew go; deleting it also archives its thread.",
@@ -9046,7 +9151,7 @@ function settingsTab(b, p, compact) {
     )
   ] });
 }
-function header(b, p, compact) {
+function header(b, p, compact, end) {
   const s2 = statusLine(b, p);
   const sub = b ? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ") : String(p.role || "Bud");
   if (compact)
@@ -9064,8 +9169,8 @@ function header(b, p, compact) {
       standingLine(b ? sub : "", b ? s2 : { text: sub, tone: "muted" })
     ] }),
     b ? /* @__PURE__ */ jsxs4(ui12.row, { gap: "s2", align: "center", children: [
-      /* @__PURE__ */ jsx4(ui12.iconButton, { icon: "color-palette", label: "Change look", onClick: () => openStudio(read(), String(p.id)) }),
-      /* @__PURE__ */ jsx4(ui12.button, { kind: "secondary", onClick: () => openBud(b), children: "Open thread" })
+      /* @__PURE__ */ jsx4(ui12.iconButton, { icon: "color-palette", label: "Change look", onClick: () => openLook(String(p.id)) }),
+      end ?? /* @__PURE__ */ jsx4(ui12.button, { kind: "secondary", onClick: () => openBud(b), children: "Open thread" })
     ] }) : null
   ] });
 }
@@ -9127,7 +9232,7 @@ function memories(b, compact) {
                   icon: "trash",
                   label: "Forget memory",
                   onClick: () => run(async () => {
-                    if (await ui12.confirm({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
+                    if (await ask4({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
                       remember(b, "", USER, m.id, true);
                       if (edit2 === m.id) start2();
                     }
@@ -9236,6 +9341,20 @@ function startForm(p, compact) {
     ] })
   ] });
 }
+function tabBody(b, p, compact) {
+  const files = ["rules", "crewRules", "notes"].map((f) => driveCard(b, f, compact));
+  const body = {
+    Rules: () => /* @__PURE__ */ jsxs4(Fragment3, { children: [
+      files,
+      compact ? memories(b, true) : null
+    ] }),
+    Memory: () => compact ? body.Rules() : memories(b, false),
+    Crew: () => crewTab(b, compact),
+    Schedule: () => scheduleTab(b, compact),
+    Settings: () => settingsTab(b, p, compact)
+  };
+  return body[view.tab]();
+}
 function budPage(id, compact) {
   const p = profileOf(id);
   if (!p) return page(/* @__PURE__ */ jsx4(ui12.text, { tone: "muted", children: "That Bud is gone." }), compact);
@@ -9248,22 +9367,11 @@ function budPage(id, compact) {
       ] }),
       compact
     );
-  const files = ["rules", "crewRules", "notes"].map((f) => driveCard(b, f, compact));
-  const body = {
-    Rules: () => /* @__PURE__ */ jsxs4(Fragment3, { children: [
-      files,
-      compact ? memories(b, true) : null
-    ] }),
-    Memory: () => compact ? body.Rules() : memories(b, false),
-    Crew: () => crewTab(b, compact),
-    Schedule: () => scheduleTab(b, compact),
-    Settings: () => settingsTab(b, p, compact)
-  };
   return page(
     /* @__PURE__ */ jsxs4(Fragment3, { children: [
       header(b, p, compact),
       tabs2(b, compact),
-      body[view.tab]()
+      tabBody(b, p, compact)
     ] }),
     compact
   );
@@ -10151,7 +10259,7 @@ function needsCards(compact, width) {
   return cards2.sort((a, b) => b.at - a.at).map((c) => c.child);
 }
 function budRow(p, b, mood, lightweight, compact) {
-  const s2 = statusLine(b, p, false);
+  const s2 = rowLine(b, p, false);
   return row({
     title: p.name,
     label: `${p.name}: ${s2.text}`,
@@ -10167,7 +10275,7 @@ function budRow(p, b, mood, lightweight, compact) {
         ring: compact ? "hover" : "bg"
       }
     ),
-    end: more(),
+    end: /* @__PURE__ */ jsx8(ui16.text, { size: "small", tone: "faint", style: { flexShrink: 0 }, children: s2.when }),
     onClick: () => b?.thread ? openBud(b) : goBud(String(p.id), p.name),
     compact
   });
@@ -10304,7 +10412,7 @@ function team(compact) {
               end: more(),
               onClick: () => {
                 const b = bots.get(w.bud);
-                if (b) openSection(b, "Schedule");
+                if (b) openSection(b, "Schedule", compact);
               },
               compact
             })
@@ -10360,7 +10468,7 @@ function registerRoster() {
             /* @__PURE__ */ jsx8(ui16.iconButton, { icon: "plus", label: "New Bud", onClick: () => openNew(phone) })
           ] }),
           all.slice(0, 5).map(({ b, p }) => {
-            const status = statusLine(b, p);
+            const status = rowLine(b, p);
             return /* @__PURE__ */ jsxs8(
               ui16.pressable,
               {
@@ -10377,9 +10485,13 @@ function registerRoster() {
                   checked: { backgroundColor: "raised" }
                 },
                 children: [
+                  b ? budMenu(b, phone) : null,
                   /* @__PURE__ */ jsx8(Face, { p, b, size: phone ? 36 : 24, still: true }),
                   /* @__PURE__ */ jsxs8(ui16.column, { grow: 1, style: { minWidth: 0 }, children: [
-                    /* @__PURE__ */ jsx8(ui16.text, { weight: 500, size: phone ? "prose" : void 0, style: line, children: p.name }),
+                    /* @__PURE__ */ jsxs8(ui16.row, { align: "center", gap: "s2", children: [
+                      /* @__PURE__ */ jsx8(ui16.text, { weight: 500, size: phone ? "prose" : void 0, style: { ...line, flex: 1 }, children: p.name }),
+                      /* @__PURE__ */ jsx8(ui16.text, { size: "small", tone: "faint", style: { flexShrink: 0 }, children: status.when })
+                    ] }),
                     /* @__PURE__ */ jsx8(ui16.text, { size: "small", tone: status.tone === "amber" || status.tone === "red" ? status.tone : "muted", style: line, children: status.text })
                   ] })
                 ]
@@ -10426,7 +10538,7 @@ function schedulesPage(compact) {
           return row({
             title: w.task,
             detail: `${b.name} · ${when(w)} · ${w.paused ? "Paused" : wakeWords(nextRun(w)).replace("Wakes", "Next")}`,
-            lead: /* @__PURE__ */ jsx9(ui17.pressable, { label: `${b.name}'s schedule`, onClick: () => openSection(b, "Schedule"), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx9(Face, { p, b, size: compact ? 36 : 28, still: true }) }),
+            lead: /* @__PURE__ */ jsx9(ui17.pressable, { label: `${b.name}'s schedule`, onClick: () => openSection(b, "Schedule", compact), style: { flexShrink: 0 }, children: /* @__PURE__ */ jsx9(Face, { p, b, size: compact ? 36 : 28, still: true }) }),
             end: /* @__PURE__ */ jsxs9(ui17.row, { align: "center", gap: "s2", children: [
               compact ? null : /* @__PURE__ */ jsx9(ui17.iconButton, { icon: "trash", label: "Remove", onClick: () => removeWake(w.id, USER) }),
               /* @__PURE__ */ jsx9(ui17.toggle, { tooltip: `${b.name}, ${when(w)}`, checked: !w.paused, onChange: (v) => pauseWake(w.id, !v) })
@@ -10574,7 +10686,7 @@ function syncLooks(again) {
       after: (c) => withBud(id, (b2) => crewChip(b2, c.data, c.args.compact === "1")),
       turn: () => null,
       report: (c) => withBud(id, (b2) => crewNote(b2, c.data)),
-      note: (c) => said2(id, c.data, c.args.compact === "1") ?? note2(c.data),
+      note: (c) => said2(id, c.data, c.args.compact === "1") ?? opening(id, c.data, c.args.compact === "1") ?? note2(c.data),
       composer: () => withBud(id, (b2) => chip(b2))
     });
   }
@@ -10922,6 +11034,32 @@ function said2(id, n, compact) {
   return /* @__PURE__ */ jsxs10(ui18.column, { style: { alignSelf: "stretch", alignItems: "flex-end", gap: 4 }, children: [
     /* @__PURE__ */ jsx10(ui18.box, { style: { maxWidth: "80%", padding: "9 13", borderRadius: "panel", backgroundColor: "accentSoft" }, children: /* @__PURE__ */ jsx10(ui18.text, { selectable: true, style: { lineHeight: 1.5 }, children: n.text }) }),
     /* @__PURE__ */ jsx10(ui18.text, { size: "caption", tone: "muted", children: "From the Inbox" })
+  ] });
+}
+function opening(id, n, compact) {
+  const b = bots.get(id);
+  const p = b && profileOf(b);
+  if (!b || !p || n.plugin !== "buds" || !isOpening(n.text)) return void 0;
+  const key3 = "note/" + n.id;
+  const open3 = isOpen(key3);
+  const wake = nextWake(b.id);
+  const count = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
+  const facts = [["folder", projectName(b.project) || "No project"]];
+  if (count) facts.push(["users", `${count} crew ${count === 1 ? "thread" : "threads"}`]);
+  if (wake) facts.push(["calendar", wakeWords(wake)]);
+  return /* @__PURE__ */ jsxs10(ui18.column, { style: { alignItems: "center", gap: 4, width: "100%", padding: "12 0 16" }, children: [
+    /* @__PURE__ */ jsx10(Face, { p, b, size: 88 }),
+    /* @__PURE__ */ jsx10(ui18.text, { size: "display", weight: 600, children: b.name }),
+    b.role ? /* @__PURE__ */ jsx10(ui18.text, { tone: "muted", children: b.role }) : null,
+    /* @__PURE__ */ jsx10(ui18.row, { align: "center", wrap: true, style: { gap: 14, justifyContent: "center", padding: "4 0 8" }, children: facts.map(([icon, text2]) => /* @__PURE__ */ jsxs10(ui18.row, { align: "center", style: { gap: 5 }, children: [
+      /* @__PURE__ */ jsx10(ui18.icon, { icon, size: "sm", tone: "faint" }),
+      /* @__PURE__ */ jsx10(ui18.text, { size: "small", tone: "muted", children: text2 })
+    ] }, icon)) }),
+    /* @__PURE__ */ jsxs10(ui18.row, { align: "center", gap: "s2", children: [
+      /* @__PURE__ */ jsx10(ui18.button, { kind: "secondary", size: "sm", icon: "settings", onClick: () => openSection(b, "Settings", compact), children: "Settings" }),
+      /* @__PURE__ */ jsx10(ui18.button, { kind: "ghost", size: "sm", onClick: () => toggle(key3), children: open3 ? "Hide brief" : "Show brief" })
+    ] }),
+    open3 ? /* @__PURE__ */ jsx10(ui18.text, { size: "small", tone: "muted", selectable: true, style: { lineHeight: 1.5, paddingTop: 8, alignSelf: "stretch" }, children: n.text }) : null
   ] });
 }
 function note2(n) {
@@ -11584,11 +11722,11 @@ function registerThread() {
       if (b) {
         const count = needsOf(b).threads.filter((m) => m.id !== thread).length;
         if (count) {
-          const words = count === 1 ? "Its crew needs you" : `${count} crew threads need you`;
+          const words2 = count === 1 ? "Its crew needs you" : `${count} crew threads need you`;
           return /* @__PURE__ */ jsxs11(
             ui19.pressable,
             {
-              label: words,
+              label: words2,
               onClick: () => void ui19.showPanel(thread, "bud"),
               style: {
                 flexDirection: "row",
@@ -11602,7 +11740,7 @@ function registerThread() {
               },
               children: [
                 /* @__PURE__ */ jsx11(ui19.icon, { icon: "alert-circle", size: "sm", style: { color: "amber" } }),
-                /* @__PURE__ */ jsx11(ui19.text, { size: "caption", weight: 600, style: { color: "amber", whiteSpace: "nowrap" }, children: words })
+                /* @__PURE__ */ jsx11(ui19.text, { size: "caption", weight: 600, style: { color: "amber", whiteSpace: "nowrap" }, children: words2 })
               ]
             }
           );
@@ -11737,6 +11875,10 @@ function render(args) {
   const view3 = raw === "b" ? "bud" : raw;
   if (args.slot === "side") return /* @__PURE__ */ jsx12(ui20.iconButton, { icon: "plus", label: "New Bud", onClick: () => openNew(compact) });
   if (args.slot === "section") return null;
+  if (args.slot === "item") {
+    const b = args.item?.startsWith("bud/") ? bots.get(args.item.slice(4)) : void 0;
+    return b ? budMenu(b, compact) : null;
+  }
   if (args.slot === "head") {
     switch (view3) {
       case "team":
@@ -11794,10 +11936,17 @@ function activate() {
   loadInbox();
   registerCli();
   registerNew();
-  registerStudio(() => {
-    syncProfiles();
-    sync();
-  }, returnToDraft);
+  registerStudio(
+    () => {
+      syncProfiles();
+      sync();
+    },
+    () => {
+      returnToDraft();
+      returnToSettings();
+    }
+  );
+  registerSettings();
   registerThread();
   registerRoster();
   optional("http", registerConnectors);
@@ -11884,6 +12033,7 @@ function activate() {
   wakeListeners.push(sync);
   follow();
   startWakes();
+  setInterval(syncNav, 6e4);
   ui20.nav({
     id: NAV,
     title: "Buds",
@@ -11891,6 +12041,7 @@ function activate() {
     items: [],
     side: true,
     sections: true,
+    itemMenus: true,
     fill: true,
     // Its bar is its own, naming the page it's on, as Swarm's pages do.
     bare: true,

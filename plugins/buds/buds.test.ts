@@ -301,6 +301,13 @@ test("a Bud's crew", async (t) => {
 	await w.see("Edit memory");
 	await w.screenshot("buds-memories");
 	expect(JSON.parse((await t.run("remember", "Atlas", "--json")).stdout)[0].text).toBe("Resume uploads after a disconnect.");
+	// Asked first, over the settings, which are there after.
+	await w.click("Forget memory");
+	await w.see("Forget this memory?");
+	await w.click("Forget");
+	await w.gone("Edit memory");
+	await w.click("Remember something");
+	await w.click("Close settings");
 
 	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Atlas let thread ${worker.id} go.\n`);
 	expect((await worker.info()).parent ?? "").toBe("");
@@ -766,6 +773,11 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.see("Show Mochi's panel", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
+	// Its thread opens with who it is; what Buds told it is there to read.
+	await w.click("Show brief");
+	await w.see("Hide brief");
+	expect((await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("Keeping this codebase healthy"))).toBe(true);
+	await w.click("Hide brief");
 	await w.panel(b.thread, "bud");
 	await w.click("Rules and notes");
 	await w.click("Change look");
@@ -801,6 +813,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await t.until(async () => ((await bud(t, "Mochi")).rules.includes("flaky upload test") ? true : null), { what: "the rules saved" });
 
 	// Its thread, with its panel beside it: it asks before acting, so its first turn waits on the user.
+	await w.click("Close settings");
 	await w.panel(b.thread, "bud");
 	await w.see("No crew at work");
 	await w.screenshot("buds-panel", { delay: 400 });
@@ -819,10 +832,11 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Save schedule");
 	await w.see("Weekdays at 09:00");
 	expect(JSON.parse((await t.run("schedule", "Mochi", "--json")).stdout).map((w: { days: string }) => w.days)).toEqual(["Weekdays"]);
-	await w.panel(b.thread, "bud");
+	await w.click("Close settings");
 	await w.click("Mochi's settings");
 	await w.see("Runs as");
 	await w.screenshot("buds-profile");
+	await w.click("Close settings");
 
 	// Made a thread again, it waits to be started; started, it has a thread of its own again.
 	await t.run("demote", "Mochi", "--yes");
