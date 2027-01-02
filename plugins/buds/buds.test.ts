@@ -158,6 +158,10 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	expect(b.rules).toContain("reproduce it");
 	await idle(t, b.thread);
 
+	const memory = JSON.parse((await t.runIn(b.thread, "remember", "--text", "Investigate flaky uploads", "--json")).stdout)[0];
+	expect(memory.repeats).toBe(1);
+	expect(JSON.parse((await t.runIn(b.thread, "remember", "--text", "Investigate flaky uploads", "--json")).stdout)[0].repeats).toBe(2);
+	expect((await reply(t, b.thread, "say testing")).includes("Investigate flaky uploads (seen 2 times)")).toBe(true);
 	const quiet = await reply(t, b.thread, "say hi");
 	expect(quiet).toContain("rules and notes are as last given");
 	expect(quiet).toContain("(no crew threads open)");
@@ -188,6 +192,9 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	// Another thread's agent reads them, but doesn't write them.
 	const other = await t.thread("say Here.");
 
+	expect((await t.runIn(other.id, "remember", "Fig", "--text", "not mine")).code).toBe(1);
+	expect((await t.run("remember", "Fig", "--edit", memory.id, "--text", "Check upload retries")).code).toBe(0);
+
 	// @-mentioned in a thread, it's @fig, its name, not its store's id; the
 	// message tells that thread's agent who it is.
 	const found = await t.call("MentionSearch", { trigger: "@", text: "fi", thread: other.id });
@@ -202,6 +209,8 @@ test("a Bud is told who it is and its drive, as it changes", async (t) => {
 	// Without its message hook, it isn't told who it is: it says so once its thread moves on unheard.
 	await t.revoke("hook:message");
 	await t.reload();
+	expect(JSON.parse((await t.run("remember", "Fig", "--json")).stdout)[0].text).toBe("Check upload retries");
+	expect((await t.run("remember", "Fig", "--forget", memory.id, "--json")).stdout.trim()).toBe("[]");
 	await t.run("show", "Fig");
 	await reply(t, b.thread, "say unheard");
 	const warned = await t.until(
@@ -262,18 +271,37 @@ test("a Bud's crew", async (t) => {
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 	await w.click("say Working.");
-	await w.see("Latest reply");
+	await w.see("Recent conversation");
 	await w.gone("Loading…");
 	await w.see("Message crew thread");
 	await w.screenshot("buds-inspect");
+	const previous = (await worker.info()).turns;
 	await w.click("Message crew thread");
 	await w.type("say Checked the upload.");
 	await w.key("Enter");
 	await t.until(async () => (await textOf(t, worker.id)).includes("say Checked the upload."), { what: "reply to the selected crew thread" });
 
-	await w.see("Checked the upload.");
-	await w.click("Crew");
+	await t.until(
+		async () => {
+			const info = await worker.info();
+			return info.turns > previous && info.status === "idle" && !!info.lastReply?.includes("Checked the upload.");
+		},
+		{ what: "the crew member replied" },
+	);
+	await t.until(async () => (await w.texts()).some((text) => text.startsWith("Checked the upload.")), {
+		what: "the crew reply appeared in the panel, distinct from the outgoing message",
+	});
+	await w.see("say Working.");
+	await w.screenshot("buds-conversation");
+	await w.click("Back to crew");
 	await w.see("Rules and notes");
+	await w.click("Memories");
+	await w.click("What should I remember?");
+	await w.type("Resume uploads after a disconnect.");
+	await w.click("Remember");
+	await w.see("Edit memory");
+	await w.screenshot("buds-memories");
+	expect(JSON.parse((await t.run("remember", "Atlas", "--json")).stdout)[0].text).toBe("Resume uploads after a disconnect.");
 
 	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Atlas let thread ${worker.id} go.\n`);
 	expect((await worker.info()).parent ?? "").toBe("");
@@ -426,7 +454,7 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await t.until(async () => ((await textOf(t, b.thread)).includes("Merge\n\nSquash it.") ? true : null), {
 		what: "Pip told the answer",
 	});
-	await w.gone("!1391 is green and reviewed. Merge it into main?");
+	await w.gone("Add a note for Pip");
 	expect((await bud(t, "Pip")).questions).toEqual([]);
 
 	// The Inbox keeps it, answered, and what each said as its turn ended.
@@ -465,7 +493,24 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.screenshot("buds-team-own", { delay: 300 });
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
-	await w.gone("Who reviews it?");
+	await w.gone("Or type your own answer");
+	await w.click("Resolved");
+	await w.see("Decisions and merges");
+	await w.click("Overview");
+	expect((await t.runIn(b.thread, "tell", "Lulu", "say Review the release guide.")).code).toBe(0);
+	await w.see("Pip → Lulu");
+	await w.screenshot("buds-briefing");
+	await w.click("Pip → Lulu");
+	await w.see("Handoff");
+	await w.click("Pip");
+	await w.click("Show Pip's panel");
+	await w.click("Hand off to another Bud");
+	await w.click("What should they take on?");
+	await w.type("Check the rollout instructions.");
+	await w.screenshot("buds-handoff");
+	await w.click("Send brief");
+	const lulu = await bud(t, "Lulu");
+	await t.until(async () => (await textOf(t, lulu.thread)).includes("Check the rollout instructions."), { what: "brief delivered to Lulu" });
 	expect((await bud(t, "Pip")).questions).toEqual([]);
 });
 

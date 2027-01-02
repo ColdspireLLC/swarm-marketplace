@@ -15,15 +15,22 @@ pages, laid out for its width (`args.compact`).
   a preset or click the avatar's pencil to design a look in the studio.
   Pick a name, role, project and approval mode. Advanced options include
   personas, what the Bud owns and which agent it runs.
-- **Team** shows the roster, upcoming tasks and a shared inbox. Filter
-  updates by what needs you or what's complete. Answer questions in
-  place or open the thread for a decision.
+- **Team** leads with decisions and live blockers, then a short briefing
+  from unread updates. Expand a Bud's group for older updates. Resolved
+  shows answered decisions and observed merges. A reply or an idle
+  thread alone never resolves work.
 - **Chat** shows a Bud's current work, its steps and questions. The
-  desktop panel lets you read a crew member's latest reply and send a
-  follow-up without leaving the Bud. Open the full thread for history
+  desktop panel shows current steps, branch status, recent changes and
+  upcoming plans as Swarm reports them. Select a crew member to see the
+  last 12 messages and change summaries from a page of 36 items, newest
+  first. Send a follow-up, or hand a brief to another Bud. Open the full thread for history
   and approvals. On a phone, the panel opens as a sheet.
-- **Inbox** keeps recent questions, replies and messages from Flux,
+- **Inbox** keeps questions, replies, handoffs, merges and messages from Flux,
   Ember and webhooks.
+- **Memories** holds up to 24 dated observations of 360 characters each.
+  A repeat updates the count. Save an answer from Inbox or add, edit
+  and forget entries in the Bud's settings. Changes apply to future
+  context and leave previously sent messages in their threads.
 - **Bud settings** include its profile, drive, crew, schedule, permissions
   and connections. Edit rules, crew rules and notes separately.
 - **Schedules** lists the team's tasks. Choose one or more days, edit an
@@ -64,9 +71,10 @@ swarm buds tell BUD "…"
 swarm buds ask --question "…" [--context "…"] --option "A | what it means" --option B --recommend A [--multiple]   # from a Bud's own thread
 swarm buds questions | answer ID "…" | reopen ID | inbox
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
+swarm buds remember [BUD] [--text "…" [--edit ID] | --forget ID]
 swarm buds owns [BUD] [--set "…"]
 swarm buds crew [BUD] | adopt BUD THREAD | release THREAD
-swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
+swarm buds schedule [BUD] [--task "…" --days Monday,Thursday --at 09:00 [--edit ID] | --remove ID]
 swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
 swarm buds introduce BUD | ember

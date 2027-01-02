@@ -20,7 +20,7 @@ import {
 	wakeWords,
 	type Mood,
 } from "./parts";
-import { inbox, type Item } from "../bot/inbox";
+import { markRead, resolved, inbox, type Item } from "../bot/inbox";
 import { standing, type Member } from "../bot/crew";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { wakes, nextRun } from "../bot/schedules";
@@ -116,6 +116,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 				padding: "10 4",
 				borderRadius: "button",
 				active: { backgroundColor: "hover" },
+				transition: { colors: true, duration: 120 },
 				hover: { backgroundColor: "hover" },
 			}}
 		>
@@ -202,16 +203,45 @@ function welcome(compact: boolean): Child {
 	);
 }
 
-const dashboard = ui.store({ filter: "All updates" }, { window: true });
+const dashboard = ui.store({ filter: "Overview", expanded: "" }, { window: true });
 
 export function team(compact: boolean): Child {
 	const list = roster();
 	if (!list.length) return page(welcome(compact), compact, 820);
 	const n = needsCount();
-	const needs = dashboard.filter === "Completed" ? [] : needsCards(compact, compact && n > 1 ? 300 : undefined);
-	const recent = inbox.items
-		.filter((i) => i.kind !== "question" || !!i.answer)
-		.filter((i) => dashboard.filter !== "Completed" || i.kind === "reply" || i.answer);
+	const needs = dashboard.filter === "Resolved" ? [] : needsCards(compact, compact && n > 1 ? 300 : undefined);
+	const updates = inbox.items.filter((i) => i.kind !== "question" || !!i.answer).filter((i) => dashboard.filter !== "Resolved" || resolved(i));
+	const byTime = (i: Item) => i.by?.at ?? i.at;
+	updates.sort((a, b) => byTime(b) - byTime(a));
+	const groups = new Map<string, Item[]>();
+	for (const item of updates) {
+		const group = groups.get(item.bud) ?? [];
+		group.push(item);
+		groups.set(item.bud, group);
+	}
+	const unread = updates.filter((i) => !i.read);
+	const summarized = dashboard.filter === "Overview" ? unread.slice(0, 3) : [];
+	const recent = Array.from(groups.values())
+		.map((group) => group.find((i) => !summarized.includes(i)))
+		.filter((item): item is Item => !!item)
+		.sort((a, b) => byTime(b) - byTime(a));
+	const working = list.filter((x) => x.mood === "working");
+	const decisions = list.filter(({ b }) => b && needsOf(b).questions.length).map((x) => x.p.name);
+	const needsLine =
+		decisions.length === 1
+			? decisions[0] + " needs a decision"
+			: decisions.length
+				? decisions.length + " Buds need decisions"
+				: n
+					? n + (n === 1 ? " item needs you" : " items need you")
+					: "";
+	const briefing = [needsLine, working.length ? working.length + " working" : ""].filter(Boolean).join("   ·   ");
+	const news = summarized.map((i) => {
+		const name = bots.get(i.bud)?.name;
+		if (i.kind === "handoff") return i.title + " · " + i.detail;
+		if (i.kind === "merged") return name + " · " + i.title + " · " + i.detail;
+		return name + " · " + i.title;
+	});
 	const upcoming = wakes.list
 		.filter((w) => !w.paused)
 		.map((w) => ({ w, at: nextRun(w) }))
@@ -256,18 +286,19 @@ export function team(compact: boolean): Child {
 		>
 			<ui.column style={{ flex: compact ? undefined : 1, minWidth: 0, gap: 16, media: [{ maxWidth: 850, style: { flex: "none" } }] }}>
 				<ui.text weight={600} style={{ fontSize: compact ? 21 : 25, letterSpacing: "-.02em" }}>
-					Team inbox
+					Team overview
 				</ui.text>
+				{dashboard.filter === "Overview" && briefing ? <ui.text tone="muted">{briefing}</ui.text> : null}
 				<ui.segmented
 					kind="tabs"
 					label="Team updates"
 					value={dashboard.filter}
-					options={["All updates", "Needs you", "Completed"].map((label) => ({
+					options={["Overview", "Needs you", "Resolved"].map((label) => ({
 						label,
 						value: label,
 						detail: label === "Needs you" && n ? String(n) : undefined,
 					}))}
-					onChange={(v) => (dashboard.filter = v)}
+					onChange={(v) => Object.assign(dashboard, { filter: v, expanded: "" })}
 				/>
 				{compact && needs.length > 1 ? (
 					<ui.row gap="s3" style={{ overflowX: "auto", scrollSnapType: "x mandatory" }}>
@@ -276,45 +307,112 @@ export function team(compact: boolean): Child {
 				) : (
 					needs
 				)}
-				{!needs.length && (dashboard.filter === "Needs you" || !recent.length) ? (
-					<ui.text tone="muted">{dashboard.filter === "Completed" ? "No completed work yet." : "Nothing needs you right now."}</ui.text>
+				{dashboard.filter === "Overview" && news.length ? (
+					<ui.column gap="s3" style={{ ...card, padding: 16 }}>
+						<ui.row align="center" gap="s2">
+							<ui.icon icon="sparkle" size="sm" tone="accent" />
+							<ui.text weight={600}>Since you last checked</ui.text>
+							<ui.spacer />
+							<ui.link label="Got it" onClick={() => markRead(unread.slice(0, 3).map((i) => i.id))} />
+						</ui.row>
+						{news.map((line, index) => (
+							<ui.pressable
+								key={unread[index]!.id}
+								label={unread[index]!.title}
+								onClick={() => openUpdate(unread[index]!, compact)}
+								style={{
+									gap: 10,
+									padding: "6 4",
+									alignItems: "center",
+									borderRadius: "button",
+									hover: { backgroundColor: "hover" },
+									transition: { colors: true, duration: 140 },
+								}}
+							>
+								<ui.box style={{ backgroundColor: "accent", width: 6, height: 6, borderRadius: "full", flexShrink: 0 }} />
+								<ui.text maxLines={2} style={{ flex: 1, lineHeight: 1.4 }}>
+									{line}
+								</ui.text>
+							</ui.pressable>
+						))}
+						{unread.length > 3 ? <ui.link label={"View all " + unread.length + " updates"} onClick={() => go("inbox", "Inbox")} /> : null}
+					</ui.column>
+				) : null}
+				{!(dashboard.filter === "Overview" && news.length) && !needs.length && (dashboard.filter === "Needs you" || !recent.length) ? (
+					<ui.text tone="muted">
+						{dashboard.filter === "Resolved" ? "Answered decisions and merged work will appear here." : "Nothing needs you right now."}
+					</ui.text>
 				) : null}
 				{dashboard.filter !== "Needs you" && recent.length ? (
 					<ui.column>
-						{sectionHead("Recent", undefined, <ui.link label="See all" onClick={() => go("inbox", "Inbox")} />)}
-						{recent.slice(0, 8).map((i) => {
+						{sectionHead(
+							dashboard.filter === "Resolved" ? "Decisions and merges" : "Latest by Bud",
+							undefined,
+							<ui.link label="Full inbox" onClick={() => go("inbox", "Inbox")} />,
+						)}
+						{recent.map((i) => {
 							const b = bots.get(i.bud),
 								p = b && profileOf(b);
 							if (!b || !p) return null;
+							const group = groups.get(i.bud)!.filter((x) => !summarized.includes(x));
+							const open = dashboard.expanded === i.bud;
+							const more = group.length - 1;
 							const title = i.answer ? "You: " + i.answer : i.title;
 							return (
-								<ui.pressable
-									key={i.id}
-									label={title}
-									onClick={() => openUpdate(i, compact)}
-									style={{
-										flexDirection: "row",
-										alignItems: "center",
-										gap: 12,
-										padding: "14 6",
-										borderBottom: "1px solid divider",
-										hover: { backgroundColor: "hover" },
-									}}
-								>
-									<Face p={p} b={b} size={38} still />
-									<ui.column grow={1} style={{ minWidth: 0, gap: 3 }}>
-										<ui.text weight={550} maxLines={2}>
-											{title}
+								<ui.column key={i.bud}>
+									<ui.pressable
+										key={i.id}
+										label={title}
+										onClick={() => openUpdate(i, compact)}
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 12,
+											padding: "14 6",
+											borderBottom: "1px solid divider",
+											hover: { backgroundColor: "hover" },
+										}}
+									>
+										<Face p={p} b={b} size={38} still />
+										<ui.column grow={1} style={{ minWidth: 0, gap: 3 }}>
+											<ui.text weight={550} maxLines={2}>
+												{title}
+											</ui.text>
+											<ui.text size="small" tone="muted" style={line}>
+												{b.name}
+												{i.answer ? " · " + i.title : i.detail ? " · " + i.detail : ""}
+											</ui.text>
+										</ui.column>
+										<ui.text size="small" tone="muted">
+											{age(i.by?.at ?? i.at)}
 										</ui.text>
-										<ui.text size="small" tone="muted" style={line}>
-											{b.name}
-											{i.detail ? " · " + i.detail : ""}
-										</ui.text>
-									</ui.column>
-									<ui.text size="small" tone="muted">
-										{age(i.at)}
-									</ui.text>
-								</ui.pressable>
+									</ui.pressable>
+									{more ? (
+										<ui.column gap="s1" style={{ padding: "6 0 6 54" }}>
+											<ui.link
+												label={open ? "Show less" : "Show " + more + " more from " + b.name}
+												onClick={() => (dashboard.expanded = open ? "" : i.bud)}
+											/>
+											{open
+												? group.slice(1).map((event) => (
+														<ui.pressable
+															key={event.id}
+															label={event.title}
+															onClick={() => openUpdate(event, compact)}
+															style={{ padding: "8 4", gap: 8, borderRadius: "button", hover: { backgroundColor: "hover" } }}
+														>
+															<ui.text style={{ flex: 1 }} maxLines={2}>
+																{event.title}
+															</ui.text>
+															<ui.text size="small" tone="muted">
+																{age(byTime(event))}
+															</ui.text>
+														</ui.pressable>
+													))
+												: null}
+										</ui.column>
+									) : null}
+								</ui.column>
 							);
 						})}
 					</ui.column>

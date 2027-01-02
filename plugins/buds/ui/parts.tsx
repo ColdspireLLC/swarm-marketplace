@@ -4,6 +4,7 @@
 // pages are drawn from.
 import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
+import { activity } from "../bot/activity";
 import { atWork, crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
@@ -106,9 +107,7 @@ export function moodOf(b: Bot | undefined): Mood {
 	return "resting";
 }
 
-
-export const crewAtWork = (b: Bot) =>
-	(crew.get(b.id) ?? []).filter(atWork);
+export const crewAtWork = (b: Bot) => (crew.get(b.id) ?? []).filter(atWork);
 /** How many of a Bud's crew threads are working, in the one way every count says it: "1 thread working", "2 threads working". */
 export const threadsWorking = (n: number) => `${n} ${n === 1 ? "thread" : "threads"} working`;
 export const crewOpen = (b: Bot) => (crew.get(b.id) ?? []).filter((m) => !m.archived);
@@ -143,16 +142,21 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	const o = own.get(b.id);
 	if (o === null) return { text: "Its thread is gone", tone: "red" };
 	const working = crewAtWork(b);
+	if (working.length === 1) {
+		const progress = activity.get(working[0]!.id);
+		if (progress?.tool || progress?.step) return { text: (progress.tool || progress.step)!, tone: "accent" };
+	}
 	if (working.length)
 		return { text: working.length === 1 ? working[0]!.title : `${threadsWorking(working.length)} · ${working[0]!.title}`, tone: "accent" };
 	// Else what it's doing, in its state's words, as its face and its thread's header say it (doing.ts).
 	const state = stateOf(b);
-	if (o && (o.status === "running" || o.status === "starting")) return { text: STATE_NAMES[state]!, tone: "accent" };
+	if (o && (o.status === "running" || o.status === "starting"))
+		return { text: activity.get(b.thread)?.tool || activity.get(b.thread)?.step || STATE_NAMES[state]!, tone: "accent" };
 	// Its crew's reports gathering for it, none of them at work now: it waits for them, not done.
 	if (state === STATE.curious) return { text: watchWords(b), tone: "accent" };
 	if (state === STATE.done || state === STATE.relieved || state === STATE.excited)
 		return {
-			text: state === STATE.done ? "Done" : state === STATE.relieved ? "Done, after a snag" : "Its crew's work merged",
+			text: state === STATE.done ? "Replied" : state === STATE.relieved ? "Progress made" : "Its crew's work merged",
 			tone: "muted",
 		};
 	const wake = nextWake(b.id);
@@ -214,7 +218,7 @@ export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone
 	const state = stateOf(b);
 	const open = crewOpen(b).length;
 	const left = crewAtWork(b).length;
-	const crewLeft = open > 1 && left ? ` · ${left} of ${open} left` : "";
+	const crewLeft = open > 1 && left ? ` · ${left} of ${open} active` : "";
 	switch (state) {
 		case STATE.waiting: {
 			const n = needsOf(b);
@@ -223,9 +227,9 @@ export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone
 		case STATE.error:
 			return { text: mood === "gone" ? "Its thread is gone" : "Stopped on an error", tone: "red" };
 		case STATE.done:
-			return { text: "Done" + crewLeft, tone: "green" };
+			return { text: "Replied" + crewLeft, tone: "green" };
 		case STATE.relieved:
-			return { text: "Done, after a snag" + crewLeft, tone: "green" };
+			return { text: "Progress made" + crewLeft, tone: "green" };
 		case STATE.excited:
 			return { text: "Its crew's work merged" + crewLeft, tone: "green" };
 		case STATE.confused:
@@ -247,11 +251,7 @@ export function pill(text: string, tone: "amber" | "accent" | "muted" | "green" 
 	const bg = tone === "amber" ? "amberSoft" : tone === "green" ? "greenSoft" : tone === "red" ? "redSoft" : "hover";
 	const fg = tone === "amber" ? "amber" : tone === "green" ? "green" : tone === "red" ? "red" : "text2";
 	return (
-		<ui.row
-			align="center"
-			gap="s1"
-			style={{ height: 22, paddingLeft: 8, paddingRight: 9, borderRadius: "full", backgroundColor: bg, flexShrink: 0 }}
-		>
+		<ui.row align="center" gap="s1" style={{ height: 22, paddingLeft: 8, paddingRight: 9, borderRadius: "full", backgroundColor: bg, flexShrink: 0 }}>
 			{tone === "accent" ? (
 				<ui.box style={{ width: 6, height: 6, borderRadius: "full", backgroundColor: "accent" }} />
 			) : icon ? (
@@ -268,7 +268,8 @@ export function moodPill(m: Mood, b?: Bot): Child {
 	// A started Bud's, in its state's words, as its thread's header says them (doing.ts).
 	if (b && m !== "needs" && m !== "gone") {
 		const s = stateOf(b);
-		if (s === STATE.done || s === STATE.relieved || s === STATE.excited) return pill("Done", "green", "check");
+		if (s === STATE.done || s === STATE.relieved || s === STATE.excited)
+			return pill(s === STATE.excited ? "Merged" : s === STATE.relieved ? "Progress made" : "Replied", "green", "check");
 		if (s === STATE.curious) return pill(watchWords(b), "accent");
 		if (s === STATE.sleeping || s === STATE.idle) return pill(STATE_NAMES[s]!, "muted", "moon");
 		if (s === STATE.error) return pill("Error", "red", "alert");
@@ -348,9 +349,9 @@ export function standingMark(tone: "accent" | "amber" | "red" | "green" | "muted
 				<ui.spinner tone="accent" />
 			) : (
 				<ui.icon
-					icon={tone === "amber" ? "alert-circle" : tone === "red" ? "alert" : "check-circle"}
+					icon={tone === "amber" ? "alert-circle" : tone === "red" ? "alert" : tone === "muted" ? "moon" : "check-circle"}
 					size="sm"
-					style={{ color: tone === "amber" ? "amber" : tone === "red" ? "red" : "green" }}
+					style={{ color: tone === "amber" ? "amber" : tone === "red" ? "red" : tone === "muted" ? "text3" : "green" }}
 				/>
 			)}
 		</ui.box>
@@ -451,7 +452,13 @@ export function settingRow(o: {
  * end, and Swarm's own menu of the rest from a tap anywhere on it (a sheet
  * on a phone), the one chosen checked.
  */
-export function choiceRow(o: { label: string; value: string; options: { value: string; label: string }[]; set: (v: string) => unknown; compact: boolean }): Child {
+export function choiceRow(o: {
+	label: string;
+	value: string;
+	options: { value: string; label: string }[];
+	set: (v: string) => unknown;
+	compact: boolean;
+}): Child {
 	const shown = o.options.find((x) => x.value === o.value)?.label ?? o.value;
 	return (
 		<ui.menu

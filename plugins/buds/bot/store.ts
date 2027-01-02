@@ -7,7 +7,16 @@
 import { call, storage, ui } from "swarm";
 import { read, type Profile } from "../team";
 
+export interface Memory {
+	id: string;
+	text: string;
+	at: number;
+	updated: number;
+	repeats: number;
+}
+
 export interface Bot {
+	memories?: Memory[];
 	/** Its profile's id. */
 	id: string;
 	/** Its profile's name and role, mirrored here for what reads a bot alone (the command line, its context). */
@@ -146,9 +155,7 @@ export function find(ref: string): Bot | undefined {
 		all.find((b) => b.name.toLowerCase() === r) ??
 		all.find((b) => mentionId(b.name) === r) ??
 		(() => {
-			const hits = all.filter(
-				(b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r),
-			);
+			const hits = all.filter((b) => b.id.startsWith(r) || b.name.toLowerCase().startsWith(r) || b.name.toLowerCase().split(/\s+/).includes(r));
 			return hits.length === 1 ? hits[0] : undefined;
 		})()
 	);

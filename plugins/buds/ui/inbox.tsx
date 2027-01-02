@@ -4,20 +4,23 @@
 // and the one chosen beside it; a phone, the list, and the one chosen as
 // a page of its own.
 import { ui, type Child, type IconName } from "swarm";
-import { inbox, markRead, wholeOf, writeBack, type Item } from "../bot/inbox";
+import { remember, USER } from "../bot/bots";
+import { resolved, inbox, markRead, wholeOf, writeBack, type Item } from "../bot/inbox";
 import { needsYou, own, crew, standing, type Member } from "../bot/crew";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { Face, age, go, line, openBud, page, accentAction, pathFor, counted, run } from "./parts";
 import { questionCard, waitingCard } from "./team";
 import type { Profile } from "../team";
 
-type Filter = "All" | "Needs you" | "Done" | "Mentions";
+type Filter = "All" | "Needs you" | "Resolved" | "Mentions";
 // Its filter, the row chosen, and what's being written back, by row: each window's own.
 const view = ui.store({ filter: "All" as Filter, selected: "", back: {} as Record<string, string>, more: false }, { window: true, shallow: true });
 
 type Row = { id: string; at: number; bud: Bot; p: Profile; item?: Item; thread?: Member; needs: boolean };
 
 const KIND: { [k in Item["kind"]]: [string, IconName] } = {
+	handoff: ["Handoff", "users"],
+	merged: ["Merged", "branch"],
 	question: ["Question", "help"],
 	reply: ["Reply", "message"],
 	mention: ["Mention", "at"],
@@ -53,8 +56,8 @@ function filtered(all: Row[]): Row[] {
 	switch (view.filter) {
 		case "Needs you":
 			return all.filter((r) => r.needs);
-		case "Done":
-			return all.filter((r) => r.item?.kind === "reply" || !!r.item?.answer);
+		case "Resolved":
+			return all.filter((r) => !!r.item && resolved(r.item));
 		case "Mentions":
 			return all.filter((r) => r.item?.kind === "mention" || r.item?.kind === "webhook");
 		default:
@@ -188,6 +191,17 @@ function detail(r: Row | undefined, compact: boolean): Child {
 					<ui.text>{i.answer === "Skipped" ? "You skipped it" : `You answered: ${i.answer}`}</ui.text>
 				</ui.row>
 			) : null}
+			{i.answer && resolved(i) && i.title.length + i.answer.length <= 357 && !r.bud.memories?.some((m) => m.text === i.title + " — " + i.answer) ? (
+				<ui.link
+					label="Remember this decision"
+					onClick={() =>
+						run(async () => {
+							remember(r.bud, i.title + " — " + i.answer, USER);
+							ui.toast("Saved to " + r.bud.name + "’s memories");
+						})
+					}
+				/>
+			) : null}
 			{whole?.cut ? (
 				<ui.text size="small" tone="muted">
 					It goes on in its thread.
@@ -257,7 +271,7 @@ function filters(all: Row[], compact: boolean): Child {
 				label="Show"
 				grow={compact ? 1 : undefined}
 				value={view.filter}
-				options={(["All", "Needs you", "Done", "Mentions"] as Filter[]).map((f) => counted(f, f, f === "Needs you" ? n : 0))}
+				options={(["All", "Needs you", "Resolved", "Mentions"] as Filter[]).map((f) => counted(f, f, f === "Needs you" ? n : 0))}
 				onChange={(f) => (view.filter = f as Filter)}
 			/>
 		</ui.row>

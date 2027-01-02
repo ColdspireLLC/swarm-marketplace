@@ -43,7 +43,7 @@ export const hook = ui.store({ heard: false, missing: false });
 const turnsAtStart = new Map<string, number>();
 
 /** Told a request of a bot's crew merged, by the bot's id. */
-export const mergeListeners: Array<(bot: string) => void> = [];
+export const mergeListeners: Array<(bot: string, member: Member) => void> = [];
 
 /** Told after a read changed what a bot's threads are doing: the sidebar's rows and badges follow it. */
 export const crewListeners: Array<() => void> = [];
@@ -80,8 +80,7 @@ const slim = (t: ThreadInfo): Member => ({
 	created: t.created,
 });
 
-const same = (a: Member[] | undefined, b: Member[]) =>
-	!!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
+const same = (a: Member[] | undefined, b: Member[]) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 
 /**
  * Reads every bot's threads again, and keeps what changed: its own, in a
@@ -129,11 +128,17 @@ async function read() {
 			.sort((x, y) => (y.archivedAt ?? y.updated).localeCompare(x.archivedAt ?? x.updated))
 			.slice(0, KEEP_ARCHIVED);
 		const had = crew.get(b.id);
-		const next = [...open, ...done].map((t) => newer(slim(t), had?.find((h) => h.id === t.id)));
+		const next = [...open, ...done].map((t) =>
+			newer(
+				slim(t),
+				had?.find((h) => h.id === t.id),
+			),
+		);
 		for (const m of next) known.set(m.id, b.id);
 		// A request of its crew's merged since it was last read.
-		if (had && next.some((m) => m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")))
-			mergeListeners.forEach((f) => f(b.id));
+		if (had)
+			for (const m of next)
+				if (m.requestState === "merged" && had.some((h) => h.id === m.id && h.requestState !== "merged")) mergeListeners.forEach((f) => f(b.id, m));
 		if (!same(crew.get(b.id), next)) (moved = true), crew.set(b.id, next);
 	}
 	// What live told before the listing began is in it now.
@@ -212,7 +217,10 @@ function heard(thread: string, live: { status: string; waits?: boolean }) {
 	const i = list?.findIndex((m) => m.id === thread) ?? -1;
 	const m = i >= 0 ? fresh(list![i]) : undefined;
 	if (!m) return;
-	crew.set(id, list!.map((x, j) => (j === i ? m : x)));
+	crew.set(
+		id,
+		list!.map((x, j) => (j === i ? m : x)),
+	);
 	crewListeners.forEach((f) => f());
 }
 
@@ -260,7 +268,7 @@ export function follow() {
 
 /** What a member is doing, in a word or two, and the tone it's shown in. */
 export function standing(m: Member): { label: string; tone: "accent" | "amber" | "red" | "green" | "muted" } {
-	if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Done", tone: "muted" };
+	if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Archived", tone: "muted" };
 	if (m.waiting || m.status === "waiting")
 		return {
 			label: m.waiting === "question" ? "Has a question" : m.waiting === "plan" ? "Plan to approve" : "Needs permission",

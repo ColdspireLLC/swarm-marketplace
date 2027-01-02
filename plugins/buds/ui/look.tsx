@@ -458,16 +458,14 @@ function stamp(ms: number | undefined): string {
 
 const childIcon = (what: string): IconName => (what === "finished" ? "check-circle" : what === "failed" || what === "hit a usage limit" ? "alert-circle" : "alert");
 
-/** Swarm telling it what its crew did, as a line across its thread: "Crew finished 2 of 3 · 9:52", or who failed or needs it; pressed, each of them, which opens its thread. */
+/** A historical report describes the crew that replied then, independent of the current roster. */
 function crewNote(b: Bot, r: LookReport): Child {
 	const key = "report/" + b.thread + "/" + (r.time ?? 0);
 	const open = isOpen(key);
 	const odd = r.children.filter((n) => n.what !== "finished").map((n) => n.title + " " + n.what);
 	let say = odd.join(", ");
 	if (!odd.length) {
-		const all = crew.get(b.id) ?? [];
-		const done = all.filter((m) => m.status !== "running" && m.status !== "starting").length;
-		say = "Crew finished" + (all.length > 1 ? ` ${Math.min(done, all.length)} of ${all.length}` : "");
+		say = r.children.length === 1 ? "Crew reported back" : r.children.length + " crew threads reported back";
 	}
 	say += " · " + stamp(r.time);
 	const hair = <ui.box style={{ height: 1, flexGrow: 1, backgroundColor: "divider" }} />;

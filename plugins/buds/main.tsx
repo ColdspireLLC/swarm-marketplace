@@ -14,8 +14,9 @@ import { BotError, tell } from "./bot/bots";
 import { hookPath, registerCli } from "./bot/cli";
 import { answered, refreshFlux, registerConnectors } from "./bot/connectors";
 import { compacted, contextFor, forgetThread, mentionContext } from "./bot/context";
-import { crewListeners, follow, refreshAll, touched } from "./bot/crew";
+import { mergeListeners, requestName, crewListeners, follow, refreshAll, touched } from "./bot/crew";
 import {
+	milestone,
 	answersOf,
 	arrived,
 	backOf,
@@ -40,7 +41,8 @@ import { inboxHead, inboxPage } from "./ui/inbox";
 import { budHead, budPage } from "./ui/bud";
 import { newBud, openNew, registerNew, returnToDraft } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
-import { crewReply, registerThread, syncBadges, syncMenus } from "./ui/thread";
+import { observe, trackActivity } from "./bot/activity";
+import { registerThread, syncBadges, syncMenus } from "./ui/thread";
 import { syncCards, syncLooks } from "./ui/look";
 import { doingListeners, followDoing, forgetDoing, turnEnded } from "./bot/doing";
 import { granted, optional } from "./bot/grants";
@@ -196,7 +198,7 @@ export function activate() {
 	hook("turnEnd", ({ thread, reason, reply: said }) => {
 		touched(thread);
 		answered(thread, reason, said);
-		if (said) crewReply(thread, said);
+
 		const b = botOfThread(thread);
 		if (b) turnEnded(b, reason);
 		if (b && reason === "end_turn" && said?.trim()) replied(b, said);
@@ -231,7 +233,13 @@ export function activate() {
 	// Where Ember is set up, it says what it needs that Buds wasn't granted.
 	if (!granted.http) settings.hint("emberWebhook", "Ember needs HTTP: grant it in Plugins, Buds, Permissions.");
 
+	trackActivity();
+	mergeListeners.push((id, m) => {
+		const b = bots.get(id);
+		if (b) milestone(b, "merged", "Merged " + (m.request ? requestName(m.request) : "crew changes"), m.title);
+	});
 	on("event", (e) => {
+		observe(e);
 		if (e.type === "thread.deleted" && e.thread) {
 			forgetThread(e.thread);
 			forgetHeard(e.thread);

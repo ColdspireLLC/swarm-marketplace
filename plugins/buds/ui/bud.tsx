@@ -14,6 +14,7 @@ import {
 	setWebhook,
 	start,
 	USER,
+	remember,
 	writeDrive,
 	FILE_NAMES,
 } from "../bot/bots";
@@ -65,7 +66,7 @@ import {
 	counted,
 } from "./parts";
 
-type Tab = "Drive" | "Crew" | "Schedule" | "Settings" | DriveFile | "Connections" | "Permissions";
+type Tab = "Memories" | "Drive" | "Crew" | "Schedule" | "Settings" | DriveFile | "Connections" | "Permissions";
 
 export function openSection(b: Bot, tab: Tab) {
 	view.tab = tab;
@@ -780,15 +781,86 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	);
 }
 
+const memoryDraft = ui.store({ owner: "", id: "", text: "" }, { window: true });
+function memories(b: Bot): Child {
+	const list = b.memories ?? [];
+	const active = memoryDraft.owner === b.id;
+	const edit = active ? memoryDraft.id : "";
+	const text = active ? memoryDraft.text : "";
+	const start = (id = "", text = "") => Object.assign(memoryDraft, { owner: b.id, id, text });
+	return (
+		<ui.column gap="s3">
+			<ui.text tone="muted">Decisions and recurring issues {b.name} will remember across conversations.</ui.text>
+			<ui.field
+				multiline
+				key={b.id + edit}
+				style={{ height: 76 }}
+				placeholder="What should I remember?"
+				value={text}
+				onChange={(v) => start(edit, v)}
+			/>
+			<ui.row align="center" gap="s2">
+				<ui.text size="small" tone={text.length > 360 ? "red" : "muted"}>
+					{text.length + " / 360"}
+				</ui.text>
+				<ui.spacer />
+				{edit ? (
+					<ui.button kind="ghost" onClick={() => start()}>
+						Cancel
+					</ui.button>
+				) : null}
+				<ui.button
+					kind="primary"
+					disabled={!text.trim() || text.length > 360}
+					onClick={() =>
+						run(async () => {
+							remember(b, text, USER, edit || undefined);
+							start();
+						})
+					}
+				>
+					{edit ? "Save memory" : "Remember"}
+				</ui.button>
+			</ui.row>
+			{list.map((m) => (
+				<ui.column key={m.id} gap="s1" style={{ borderTop: "1px solid divider", padding: "12 0" }}>
+					<ui.text selectable style={{ lineHeight: 1.45 }}>
+						{m.text}
+					</ui.text>
+					<ui.row align="center" gap="s2">
+						<ui.text size="small" tone="muted">
+							{"Learned " + new Date(m.at).toISOString().slice(0, 10) + (m.repeats > 1 ? " · Seen " + m.repeats + " times" : "")}
+						</ui.text>
+						<ui.spacer />
+						<ui.iconButton icon="pencil" label="Edit memory" onClick={() => start(m.id, m.text)} />
+						<ui.iconButton
+							icon="trash"
+							label="Forget memory"
+							onClick={() =>
+								run(async () => {
+									if (await ui.confirm({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
+										remember(b, "", USER, m.id, true);
+										if (edit === m.id) start();
+									}
+								})
+							}
+						/>
+					</ui.row>
+				</ui.column>
+			))}
+		</ui.column>
+	);
+}
+
 function tabs(b: Bot, compact: boolean): Child {
 	const n = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 	const list: Tab[] = ["Drive", "Crew", "Schedule", "Settings"];
 	if (!compact)
 		return (
 			<ui.column style={{ width: 186, flexShrink: 0, gap: 4 }}>
-				{(["Settings", "rules", "crewRules", "notes", "Crew", "Schedule", "Permissions", "Connections"] as Tab[]).map((tab, i) => {
-					const label = ["Profile", "Rules", "Crew rules", "Notes", "Crew", "Schedule", "Permissions", "Connections"][i];
-					const icon: IconName = (["user", "file-text", "users", "brain", "users", "calendar", "shield", "puzzle"] as const)[i];
+				{(["Settings", "rules", "crewRules", "notes", "Memories", "Crew", "Schedule", "Permissions", "Connections"] as Tab[]).map((tab, i) => {
+					const label = ["Profile", "Rules", "Crew rules", "Notes", "Memories", "Crew", "Schedule", "Permissions", "Connections"][i];
+					const icon: IconName = (["user", "file-text", "users", "brain", "notebook", "users", "calendar", "shield", "puzzle"] as const)[i];
 					return (
 						<ui.pressable
 							key={tab}
@@ -803,6 +875,7 @@ function tabs(b: Bot, compact: boolean): Child {
 								borderRadius: "button",
 								hover: { backgroundColor: "hover" },
 								checked: { backgroundColor: "selected" },
+								transition: { colors: true, duration: 120 },
 							}}
 						>
 							<ui.icon icon={icon} tone="muted" />
@@ -925,6 +998,8 @@ export function budPage(id: string, compact: boolean): Child {
 				crewTab(b, false)
 			) : tab === "Schedule" ? (
 				scheduleTab(b, false)
+			) : tab === "Memories" ? (
+				memories(b)
 			) : tab === "Connections" ? (
 				waysIn(b)
 			) : tab === "Permissions" ? (
@@ -959,7 +1034,10 @@ export function budPage(id: string, compact: boolean): Child {
 	}
 	const body =
 		view.tab === "Drive" ? (
-			<ui.column gap="s4">{(["rules", "crewRules", "notes"] as DriveFile[]).map((f) => driveCard(b, f, compact))}</ui.column>
+			<ui.column gap="s4">
+				{memories(b)}
+				{(["rules", "crewRules", "notes"] as DriveFile[]).map((f) => driveCard(b, f, compact))}
+			</ui.column>
 		) : view.tab === "Crew" ? (
 			crewTab(b, compact)
 		) : view.tab === "Schedule" ? (

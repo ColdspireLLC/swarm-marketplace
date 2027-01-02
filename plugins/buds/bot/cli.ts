@@ -24,6 +24,7 @@ import {
 	start,
 	tell,
 	threadInfo,
+	remember,
 	writeDrive,
 	type Spec,
 	type Who,
@@ -34,7 +35,7 @@ import { emberAddress, introduce } from "./connectors";
 import { granted, needsHere } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
-import { answer, ask, inbox, openQuestions, reopen, take, type Answered, type Item } from "./inbox";
+import { milestone, answer, ask, inbox, openQuestions, reopen, take, type Answered, type Item } from "./inbox";
 import { addWake, removeWake, when, wakesOf } from "./schedules";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
@@ -107,8 +108,8 @@ function json(b: Bot, full: boolean) {
 		questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, ...answersJson(q) })),
 	};
 	if (full) return base;
-	const { rules, crewRules, notes, ...short } = base;
-	void rules, void crewRules, void notes;
+	const { rules, crewRules, notes, memories, ...short } = base;
+	void rules, void crewRules, void notes, void memories;
 	return short;
 }
 
@@ -347,7 +348,9 @@ export function registerCli() {
 					}
 					// Swarm's that pass a message on as the thread that ran the command.
 					const relay = (io as { tell?: (thread: string, text: string) => Promise<{ item: number; queued: boolean }> }).tell?.bind(io);
+					const source = io.thread ? botOfThread(io.thread) : undefined;
 					const told = await tell(b, text, who(io), undefined, relay).catch(fail);
+					if (source && source.id !== b.id) milestone(b, "handoff", source.name + " → " + b.name, text.slice(0, 500), source.name);
 					if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
 					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it once it can, as its turn ends at the latest" : ""}.\n` };
 				},
@@ -514,6 +517,40 @@ export function registerCli() {
 					const nb = typeof options.set === "string" ? await setArea(b, options.set, who(io)).catch(fail) : b;
 					if (options.json) return { stdout: JSON.stringify({ bud: nb.id, owns: nb.area }) + "\n" };
 					return { stdout: nb.area.trim() ? nb.area.trimEnd() + "\n" : `${nb.name} owns nothing in words yet.\n` };
+				},
+			}),
+			remember: cliCommand({
+				summary: "List a Bud's individual memories, record one or change one by id",
+				positionals: [BUD],
+				options: {
+					text: { type: "string", description: "A decision or observation, up to 360 characters" },
+					edit: { type: "string", description: "Replace the memory with this id" },
+					forget: { type: "string", description: "Delete the memory with this id" },
+					...J,
+				},
+				run: async ({ positionals, options }, io) => {
+					const b = await which(positionals.bud, io);
+					const edit = s(options, "edit"),
+						forget = s(options, "forget"),
+						text = s(options, "text");
+					if (
+						(edit !== undefined && (!edit || text === undefined)) ||
+						(forget !== undefined && (!forget || text !== undefined || edit !== undefined))
+					)
+						throw new PluginCliError("Use --text with optional --edit ID, or --forget ID.", { code: "invalid" });
+					try {
+						const items =
+							text === undefined && forget === undefined
+								? (b.memories ?? [])
+								: remember(b, text ?? "", who(io), edit ?? forget, forget !== undefined);
+						return {
+							stdout: options.json
+								? JSON.stringify(items) + "\n"
+								: items.map((m) => m.id + " · " + new Date(m.at).toISOString().slice(0, 10) + " · " + m.text + "\n").join("") || "No memories yet.\n",
+						};
+					} catch (e) {
+						return fail(e);
+					}
 				},
 			}),
 			rules: driveCommand("rules"),
