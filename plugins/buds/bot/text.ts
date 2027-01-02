@@ -40,3 +40,12 @@ export function modelName(id: string): string {
 		.map((w) => (w === "gpt" ? "GPT" : w.slice(0, 1).toUpperCase() + w.slice(1)))
 		.join(" ");
 }
+
+/** A time soon to come, as a line says it: "today 09:00", "tomorrow 09:00", "Tue 06:00". */
+export function dayTime(d: Date): string {
+	const now = new Date();
+	const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+	const same = d.toDateString() === now.toDateString();
+	const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
+	return `${same ? "today" : tomorrow ? "tomorrow" : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
+}

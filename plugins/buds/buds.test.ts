@@ -862,10 +862,10 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("New Bud");
 	await w.see("Create Bud");
 	await w.type("Zed");
-	await w.click("Choose a role");
-	await w.click("Triage");
 	await w.click("Change its look");
 	await w.click("Bloom");
+	await w.click("Choose a role");
+	await w.click("Triage");
 	// Swarm's own picker, under the row's value.
 	await w.click("Permission mode");
 	await w.click("Auto-accept edits");
@@ -878,7 +878,7 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 		true,
 		"edits",
 	]);
-	// Its look is the one picked, and wears nothing of the role's own, a frog in a bow tie.
+	// Its look is the one picked before the role, and wears nothing of the role's own, a frog in a bow tie.
 	const look = parseLook((await t.run("look", "Zed")).stdout.trim());
 	expect([look.shape, look.neck]).toEqual([4, 0]);
 	// Its thread opens with who it is, the brief Buds sent it there to read.
@@ -888,6 +888,26 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await t.until(async () => (await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("What comes in")), {
 		what: "its brief, opened",
 	});
+});
+
+// Stopped at a usage limit, a Bud carries on by itself: it says when, and
+// doesn't ask for the user.
+test("a Bud at a usage limit says when it carries on", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--approval", "auto");
+	const b = await bud(t, "Pip");
+	await idle(t, b.thread);
+	const w = await t.window();
+	await w.click("Buds");
+	await t.call("Tell", { thread: b.thread, text: "limit" });
+	await t.until(async () => (await w.texts()).some((x) => /^Resumes (today|tomorrow) \d\d:\d\d$/.test(x)), {
+		what: "its row says when it carries on",
+	});
+	expect(await w.has("Needs you")).toBe(false);
+	await w.click("Pip");
+	await t.until(async () => (await w.texts()).some((x) => x.startsWith("Stopped at a usage limit. It carries on by itself")), {
+		what: "its chat says why it stopped",
+	});
+	await w.screenshot("buds-limit", { delay: 500 });
 });
 
 // What wakes a Bud: a task told its thread at a time, on its days.

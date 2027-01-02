@@ -116,7 +116,7 @@ function budRow(p: Profile, b: Bot | undefined, mood: Mood, lightweight: boolean
 			<Face
 				p={p}
 				b={b}
-				size={compact ? 40 : 32}
+				size={compact ? 40 : 28}
 				lightweight={lightweight}
 				still={mood === "resting" || mood === "new"}
 				ring={compact ? "hover" : "bg"}

@@ -111,6 +111,27 @@ async function webhook(req: { query: string; headers: { [k: string]: string }; b
 /** What older builds of Buds kept for the requests, rooms and recaps it had before its Buds were bots: gone, so nothing outlives it. */
 const OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "delivery.v1", "flows.v1", "requests.v1", "portraits"];
 
+/** The page at a path of Buds'. */
+function pageOf(view: string | undefined, id: string, sub: string | undefined, compact: boolean): Child {
+	switch (view) {
+		case "inbox":
+			return inboxPage(compact, id ? [id, sub].filter(Boolean).join("/") : undefined);
+		case "bud":
+		case "start":
+			return budPage(id, compact);
+		case "new":
+			return newBud(compact, id || undefined);
+		case "promote":
+			return newBud(compact, undefined, id);
+		case "schedules":
+			return schedulesPage(compact);
+		case "memory":
+			return memoryPage(compact);
+		default:
+			return team(compact);
+	}
+}
+
 function render(args: { [k: string]: string | undefined }): Child {
 	const path = args.path || "team",
 		compact = args.compact === "1";
@@ -146,23 +167,9 @@ function render(args: { [k: string]: string | undefined }): Child {
 				return bar("Buds", compact);
 		}
 	}
-	switch (view) {
-		case "inbox":
-			return inboxPage(compact, id ? [id, sub].filter(Boolean).join("/") : undefined);
-		case "bud":
-		case "start":
-			return budPage(id, compact);
-		case "new":
-			return newBud(compact, id || undefined);
-		case "promote":
-			return newBud(compact, undefined, id);
-		case "schedules":
-			return schedulesPage(compact);
-		case "memory":
-			return memoryPage(compact);
-		default:
-			return team(compact);
-	}
+	const shown = pageOf(view, id, sub, compact);
+	if (compact) return shown;
+	return <ui.column style={{ flex: 1, minHeight: 0, borderTop: "1px solid divider" }}>{shown}</ui.column>;
 }
 
 /** Its face for a mention of it: its portrait 64 pixels square, as Swarm takes one (16 KB at most). */

@@ -27,6 +27,7 @@ import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "
 import { repeatDays, week } from "../activity";
 import { addWake, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
 import { inbox, markRead } from "../bot/inbox";
+import { modelName } from "../bot/text";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
 import rules from "../rules.txt";
@@ -331,7 +332,7 @@ function runsAs(b: Bot, compact: boolean): Child[] {
 	const w = worksAs(b);
 	const agent = (w.provider && session.providers.find((p) => p.id === w.provider)?.name) || w.provider || "Default agent";
 	return [
-		row({ icon: "bot", title: "Agent", detail: [agent, w.model].filter(Boolean).join(" · "), compact }),
+		row({ icon: "bot", title: "Agent", detail: [agent, modelName(w.model ?? "")].filter(Boolean).join(" · "), compact }),
 		row({
 			icon: "shield",
 			title: "Permissions",

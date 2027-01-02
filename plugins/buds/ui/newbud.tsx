@@ -20,6 +20,8 @@ type Form = {
 	project: string;
 	area: string;
 	look: number;
+	/** The look is the user's pick: a role chosen after leaves it. */
+	picked: boolean;
 	/** Its looks are open to pick, under its face. */
 	looks: boolean;
 	/** Its role and what it owns are open to write, under the role's row. */
@@ -41,6 +43,7 @@ const draft = ui.store<Form>(
 		area: "",
 		look: -1,
 		looks: false,
+		picked: false,
 		writing: false,
 		provider: "",
 		model: "",
@@ -81,6 +84,7 @@ function formOf(key: string, start: string): Form {
 		key,
 		project: "",
 		looks: false,
+		picked: false,
 		writing: false,
 		provider: "",
 		model: "",
@@ -152,7 +156,19 @@ function face(f: Form): Child {
 /** Its looks: the cast, one in a press, a shuffle, and the studio for one of the user's own. A look changes what it looks like alone, never what's written. */
 function looks(f: Form, compact: boolean, dialog: boolean): Child {
 	const side = compact ? 42 : 36;
-	return (
+	const locked = allLocked(profile(f));
+	const shuffle = () => {
+		const now = profile(f);
+		edit(f, { custom: { ...now, ...shuffleChanges(now) } });
+	};
+	const customize = () => {
+		if (dialog) {
+			modal.studio = true;
+			ui.hideOverlay("new-bud");
+		}
+		openLookDraft(profile(f), nameOf(f), f.role, (look) => edit(f, { custom: look }));
+	};
+	const row = (
 		<ui.row align="center" style={{ justifyContent: "center", gap: 2, paddingTop: 12, animation: { name: "fadeIn", duration: 120 } }}>
 			{CAST.map(({ look, name }) => (
 				<ui.pressable
@@ -161,7 +177,7 @@ function looks(f: Form, compact: boolean, dialog: boolean): Child {
 					label={name}
 					tooltip={name}
 					checked={f.look === look && !f.custom}
-					onClick={() => edit(f, { look, custom: null })}
+					onClick={() => edit(f, { look, custom: null, picked: true })}
 					style={{
 						width: side,
 						height: side,
@@ -176,29 +192,28 @@ function looks(f: Form, compact: boolean, dialog: boolean): Child {
 					{avatar(presetLook(look), side - 2, 0, false)}
 				</ui.pressable>
 			))}
-			<ui.iconButton
-				label="Shuffle"
-				icon="shuffle"
-				disabled={allLocked(profile(f))}
-				onClick={() => {
-					const now = profile(f);
-					edit(f, { custom: { ...now, ...shuffleChanges(now) } });
-				}}
-				style={{ width: side, height: side }}
-			/>
-			<ui.iconButton
-				label="Customize look"
-				icon="sliders"
-				onClick={() => {
-					if (dialog) {
-						modal.studio = true;
-						ui.hideOverlay("new-bud");
-					}
-					openLookDraft(profile(f), nameOf(f), f.role, (look) => edit(f, { custom: look }));
-				}}
-				style={{ width: side, height: side }}
-			/>
+			{compact ? null : (
+				<>
+					<ui.iconButton label="Shuffle" icon="shuffle" disabled={locked} onClick={shuffle} style={{ width: side, height: side }} />
+					<ui.iconButton label="Customize look" icon="sliders" onClick={customize} style={{ width: side, height: side }} />
+				</>
+			)}
 		</ui.row>
+	);
+	if (!compact) return row;
+	// A phone's six have the width to themselves: with the two after them, they ran past its edges.
+	return (
+		<>
+			{row}
+			<ui.row align="center" gap="s2" style={{ justifyContent: "center", paddingTop: 6 }}>
+				<ui.button kind="ghost" size="sm" icon="shuffle" disabled={locked} onClick={shuffle}>
+					Shuffle
+				</ui.button>
+				<ui.button kind="ghost" size="sm" icon="sliders" onClick={customize}>
+					Customize look
+				</ui.button>
+			</ui.row>
+		</>
 	);
 }
 
@@ -257,7 +272,7 @@ function roles(f: Form): Child {
 		const next = persona(id);
 		// What the user wrote stays; what the last role filled in goes with it.
 		const area = f.area.trim() && f.area !== had?.area ? f.area : next.area;
-		edit(f, { ...next, name: f.name, area, custom: f.custom });
+		edit(f, { ...next, name: f.name, area, look: f.picked ? f.look : next.look, custom: f.custom });
 	};
 	return (
 		<ui.menu label={f.role.trim() ? `Role: ${f.role}` : "Choose a role"} kind="ghost" style={VALUE}>

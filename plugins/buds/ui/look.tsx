@@ -13,7 +13,7 @@ import { isOpening } from "../bot/context";
 import { openSection } from "./bud";
 import { Face, lookStatus, projectName, TONE_COLOR, wakeWords } from "./parts";
 import { answerOf, labelOf } from "./question";
-import { crew } from "../bot/crew";
+import { crew, own, resumesAt, resumeTime } from "../bot/crew";
 import { STATE, stateOf } from "../bot/doing";
 
 /** Its face, drawn once by look: bytes the window keeps by reference, not again with every change. */
@@ -67,7 +67,7 @@ export function syncLooks(again: () => void) {
 			header: (c) => withBud(id, (b) => header(b, c.args.compact === "1")),
 			work: (c) => work(c.data, c.args.compact === "1"),
 			after: (c) => withBud(id, (b) => crewChip(b, c.data, c.args.compact === "1")),
-			turn: () => null,
+			turn: (c) => withBud(id, (b) => ended(b, c.data.reason)),
 			report: (c) => withBud(id, (b) => crewNote(b, c.data)),
 			note: (c) => said(id, c.data, c.args.compact === "1") ?? opening(id, c.data, c.args.compact === "1") ?? note(c.data),
 			composer: () => withBud(id, (b) => chip(b)),
@@ -83,6 +83,20 @@ const withBud = (id: string, draw: (b: Bot) => Child): Child => {
 	const b = bots.get(id);
 	return b ? draw(b) : null;
 };
+
+/** A turn's end, where it says something its chat doesn't: a usage limit it stopped at, and when it carries on. */
+function ended(b: Bot, reason?: string): Child {
+	if (reason !== "usage_limit") return null;
+	const o = own.get(b.id);
+	return (
+		<ui.row align="center" gap="s2">
+			<ui.icon icon="hourglass" size="sm" tone="muted" />
+			<ui.text size="small" tone="muted">
+				{"Stopped at a usage limit" + (o && resumesAt(o) ? `. It carries on by itself ${resumeTime(o)}.` : ".")}
+			</ui.text>
+		</ui.row>
+	);
+}
 
 /** What's open of a Bud's thread, in this window: its work's steps and the lines it opens, by their keys. */
 const opened = ui.store({ keys: [] as string[] }, { window: true });
@@ -113,8 +127,8 @@ function header(b: Bot, phone: boolean): Child {
 		);
 	}
 	const about = lookAbout(b);
-	// Stopped on an error, Swarm's header says so itself.
-	const pill = stateOf(b) !== STATE.error && s.text;
+	// Stopped on an error, or until a limit is over, Swarm's header says so itself.
+	const pill = stateOf(b) !== STATE.error && !resumesAt(own.get(b.id)) && s.text;
 	return (
 		<ui.row align="center" gap="s2" style={{ width: "100%", minWidth: 0, height: 24 }}>
 			{face(22)}

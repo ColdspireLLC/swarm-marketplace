@@ -5,7 +5,8 @@
 import { call, ui, type Child, type Color, type IconName, type Style } from "swarm";
 import { avatar } from "../avatar";
 import { activity } from "../bot/activity";
-import { atWork, crew, needsYou, own, standing, watching, type Member } from "../bot/crew";
+import { atWork, crew, needsYou, own, resumesAt, resumeWords, standing, watching, type Member } from "../bot/crew";
+import { dayTime } from "../bot/text";
 import { openQuestions, type Item } from "../bot/inbox";
 import { bots, profileOf, type Bot } from "../bot/store";
 import { nextWake } from "../bot/schedules";
@@ -122,14 +123,7 @@ export function age(t: number) {
 	return mins < 1 ? "now" : mins < 60 ? mins + "m" : mins < 1440 ? Math.floor(mins / 60) + "h" : Math.floor(mins / 1440) + "d";
 }
 
-export function wakeWords(d: Date) {
-	const now = new Date();
-	const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-	const time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-	const same = d.toDateString() === now.toDateString();
-	const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toDateString() === d.toDateString();
-	return `Wakes ${same ? "today" : tomorrow ? "tomorrow" : days[d.getDay()]} ${time}`;
-}
+export const wakeWords = (d: Date) => `Wakes ${dayTime(d)}`;
 
 /** What a Bud is up to, in a line, and its tone. */
 export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { text: string; tone: "amber" | "accent" | "muted" | "red" } {
@@ -144,6 +138,7 @@ export function statusLine(b: Bot | undefined, p?: Profile, asked = true): { tex
 	}
 	const o = own.get(b.id);
 	if (o === null) return { text: "Its thread is gone", tone: "red" };
+	if (o && resumesAt(o)) return { text: resumeWords(o), tone: "amber" };
 	const working = crewAtWork(b);
 	if (working.length === 1) {
 		const progress = activity.get(working[0]!.id);
@@ -232,6 +227,9 @@ export function Face(props: { p: Profile; b?: Bot; size: number; still?: boolean
 /** What a Bud's doing, as its thread's header says it, and its dot's tone. */
 export function lookStatus(b: Bot, mood: Mood = moodOf(b)): { text: string; tone: "accent" | "amber" | "muted" | "red" | "green" } {
 	// In its state's words, as its face shows it (doing.ts).
+	const o = own.get(b.id);
+	// Stopped until then, by a usage limit or its agent's service.
+	if (o && resumesAt(o)) return { text: resumeWords(o), tone: "amber" };
 	const state = stateOf(b);
 	const open = crewOpen(b).length;
 	const left = crewAtWork(b).length;
@@ -306,11 +304,11 @@ export function page(content: Child, compact: boolean): Child {
 	);
 }
 
-/** The page's title bar, drawn by Buds (its page is bare): the page's own name, and its actions at the end. A phone's bar has the name already. */
+/** The page's title bar, drawn by Buds (its page is bare): the page's own name, and its actions at the end. A phone's bar has the name already. The line under it is the page's (main.tsx), as the bar ends where the window's own buttons begin. */
 export function bar(title: string, compact: boolean, end?: Child): Child {
 	if (compact) return end ?? null;
 	return (
-		<ui.row align="center" gap="s2" style={{ width: "100%", height: "100%", padding: "0 16", borderBottom: "1px solid divider" }}>
+		<ui.row align="center" gap="s2" style={{ width: "100%", height: "100%", padding: "0 16" }}>
 			<ui.text weight={600} style={line}>
 				{title}
 			</ui.text>
