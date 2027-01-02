@@ -271,14 +271,18 @@ export function openLookDraft(look: Profile, name: string, role: string, apply: 
 	begin(look, { id: "", draft: key, name, role });
 }
 
-export function registerStudio(changed: (t: Team) => void) {
+export function registerStudio(changed: (t: Team) => void, returnToDraft: () => void) {
 	ui.overlay({
 		id: "studio",
 		title: "Look",
 		width: 1080,
 		bare: true,
-		onClose: closeStudio,
-		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed) : null),
+		onClose: () => {
+			const draft = editing.editor.draft;
+			closeStudio();
+			if (draft) returnToDraft();
+		},
+		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed, returnToDraft) : null),
 	});
 }
 
@@ -330,7 +334,7 @@ export function shuffleChanges(p: Profile, only?: string) {
 	return change;
 }
 
-function studio(compact: boolean, changed: (t: Team) => void): Child {
+function studio(compact: boolean, changed: (t: Team) => void, returnToDraft: () => void): Child {
 	const e = editing.editor;
 	const p = e.p!;
 	const draft = !e.id;
@@ -368,6 +372,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	function cancel() {
 		closeStudio();
 		ui.hideOverlay("studio");
+		if (draft) returnToDraft();
 	}
 	function save() {
 		return run(async () => {
@@ -437,15 +442,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 	);
 	function tile(title: string, on: boolean, pick: () => void, pic: Child) {
 		return (
-			<ui.pressable
-				key={title}
-				label={title}
-				tooltip={compact ? undefined : title}
-				role="radio"
-				checked={on}
-				onClick={pick}
-				style={tileStyle(on)}
-			>
+			<ui.pressable key={title} label={title} tooltip={compact ? undefined : title} role="radio" checked={on} onClick={pick} style={tileStyle(on)}>
 				{pic}
 				{on ? check : null}
 			</ui.pressable>
@@ -840,9 +837,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 
 		return (
 			<>
-				{looks.length
-					? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved"))
-					: null}
+				{looks.length ? section("Saved", compact ? "hold one to remove it" : "right-click one to remove it", grid(savedTiles(), "saved")) : null}
 				<ui.row align="start" style={{ gap: 6 }}>
 					<ui.box style={{ flex: 1, minWidth: 0 }}>
 						{chips(
@@ -853,11 +848,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 							(v) => v === e.category,
 						)}
 					</ui.box>
-					{compact ? (
-						<ui.iconButton label="Save this look" icon="plus" disabled={looks.length >= MAX_LOOKS} onClick={saveCurrent} />
-					) : (
-						saveLook
-					)}
+					{compact ? <ui.iconButton label="Save this look" icon="plus" disabled={looks.length >= MAX_LOOKS} onClick={saveCurrent} /> : saveLook}
 				</ui.row>
 				{named ? (
 					<ui.box key={e.category} style={{ display: "grid", gridTemplateColumns: compact ? 3 : 4, gap: 10 }}>
@@ -941,11 +932,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 					: null}
 				{section("Colour", "its body", swatches("color", "Colour", palette))}
 				{section("Second colour", "its face, belly and coat pattern", swatches("coat", "Second colour", seconds))}
-				{section(
-					"Marking colour",
-					"its freckles, blush, stripes or stars",
-					swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]),
-				)}
+				{section("Marking colour", "its freckles, blush, stripes or stars", swatches("detail", "Marking colour", ["#e77862", ...seconds.slice(1)]))}
 				{customTint("earColor", "Ears")}
 				{customTint("pawColor", "Paws")}
 				{customTint("muzzleColor", "Muzzle")}
@@ -1118,15 +1105,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		);
 	}
 	const body =
-		e.tab === "Body"
-			? bodySettings()
-			: e.tab === "Colour"
-				? colour()
-				: e.tab === "Face"
-					? face()
-					: e.tab === "Extras"
-						? extras()
-						: character();
+		e.tab === "Body" ? bodySettings() : e.tab === "Colour" ? colour() : e.tab === "Face" ? face() : e.tab === "Extras" ? extras() : character();
 
 	// The stage: the character large, in the mood previewed.
 
@@ -1365,10 +1344,7 @@ function studio(compact: boolean, changed: (t: Team) => void): Child {
 		</ui.column>
 	);
 	return (
-		<ui.row
-			trackPointer={enhancedUI || undefined}
-			style={{ height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" }}
-		>
+		<ui.row trackPointer={enhancedUI || undefined} style={{ height: 700, minHeight: 0, flexShrink: 1, alignItems: "stretch", overflow: "hidden" }}>
 			{stage}
 			{pane}
 		</ui.row>

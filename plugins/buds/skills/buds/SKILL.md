@@ -26,8 +26,9 @@ swarm buds create --name Juniper --role Onboarding --persona onboarding \
 swarm buds tell BUD "…"                 # hand it something; it answers your thread
 swarm buds crew [BUD]                   # the threads it runs
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
+swarm buds remember [BUD] [--text "…" [--edit ID] | --forget ID]
 swarm buds owns [BUD] [--set "…"]       # what it owns
-swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
+swarm buds schedule [BUD] [--task "…" --days Monday,Thursday --at 09:00 [--edit ID] | --remove ID]
 swarm buds ask --question "…" [--context "…"] [--option "LABEL | what it means" … --recommend "LABEL" [--multiple]]
 swarm buds questions                    # what the Buds asked that waits
 swarm buds inbox                        # what they told the user lately
@@ -37,6 +38,12 @@ swarm buds memory [--project P]         # the team's notes for a project, or for
 
 Every command takes `--json`. A Bud is named by its name or id, or left
 out from the Bud's own thread or its crew's.
+
+Use `swarm buds remember` for the Bud's own dated decisions and
+recurring issues. The user and the Bud itself can write them. Repeat
+the same observation to record a recurrence. Keep credentials out.
+A handoff with `swarm buds tell` from one Bud to another appears in
+the Inbox. Give the recipient a self-contained brief.
 
 ## Asking a Bud
 

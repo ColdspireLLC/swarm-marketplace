@@ -24,6 +24,7 @@ import {
 	start,
 	tell,
 	threadInfo,
+	remember,
 	writeDrive,
 	type Spec,
 	type Who,
@@ -34,8 +35,8 @@ import { emberAddress, introduce } from "./connectors";
 import { granted, needsHere } from "./grants";
 import { AREA_MAX, botOfThread, bots, DRIVE_MAX, profileOf, type Bot, type DriveFile } from "./store";
 import { TEMPLATES } from "./templates";
-import { answer, ask, inbox, openQuestions, reopen, take, type Answered, type Item } from "./inbox";
-import { addWake, DAYS, removeWake, when, wakesOf } from "./schedules";
+import { milestone, answer, ask, inbox, openQuestions, reopen, take, type Answered, type Item } from "./inbox";
+import { addWake, removeWake, when, wakesOf } from "./schedules";
 import { shared, updateNotes } from "../collaboration";
 import { read } from "../team";
 import { lookCode } from "../validation";
@@ -79,9 +80,7 @@ async function which(ref: unknown, io: CommandIO): Promise<Bot> {
 	if (bots.size === 1) return [...bots.values()][0]!;
 	throw new PluginCliError(bots.size ? "Which Bud? Name it." : "There are no Buds yet.", {
 		code: "missing",
-		hint: bots.size
-			? `Buds: ${[...bots.values()].map((b) => b.name).join(", ")}.`
-			: "Make one with swarm buds create, or on the Buds page.",
+		hint: bots.size ? `Buds: ${[...bots.values()].map((b) => b.name).join(", ")}.` : "Make one with swarm buds create, or on the Buds page.",
 	});
 }
 
@@ -109,8 +108,8 @@ function json(b: Bot, full: boolean) {
 		questions: openQuestions(b.id).map((q) => ({ id: q.id, question: q.title, ...answersJson(q) })),
 	};
 	if (full) return base;
-	const { rules, crewRules, notes, ...short } = base;
-	(void rules, void crewRules, void notes);
+	const { rules, crewRules, notes, memories, ...short } = base;
+	void rules, void crewRules, void notes, void memories;
 	return short;
 }
 
@@ -170,7 +169,7 @@ function driveCommand(file: DriveFile) {
 				const bytes = await io.readFile(options.file);
 				if (!bytes) throw new PluginCliError(`No file ${options.file}.`, { code: "not_found" });
 				text = new TextDecoder().decode(bytes);
-			} else if (typeof options.append === "string") ((text = options.append), (mode = "append"));
+			} else if (typeof options.append === "string") (text = options.append), (mode = "append");
 			else if (typeof options.set === "string") text = options.set;
 			const nb = text === undefined ? b : await writeDrive(b, file, text, mode, who(io)).catch(fail);
 			if (options.json) return { stdout: JSON.stringify({ bud: nb.id, file: FILE_NAMES[file], text: nb[file] }) + "\n" };
@@ -349,7 +348,9 @@ export function registerCli() {
 					}
 					// Swarm's that pass a message on as the thread that ran the command.
 					const relay = (io as { tell?: (thread: string, text: string) => Promise<{ item: number; queued: boolean }> }).tell?.bind(io);
+					const source = io.thread ? botOfThread(io.thread) : undefined;
 					const told = await tell(b, text, who(io), undefined, relay).catch(fail);
+					if (source && source.id !== b.id) milestone(b, "handoff", source.name + " → " + b.name, text.slice(0, 500), source.name);
 					if (options.json) return { stdout: JSON.stringify({ bud: b.id, thread: b.thread, ...told }) + "\n" };
 					return { stdout: `Told ${b.name}${told.queued ? ": it'll read it once it can, as its turn ends at the latest" : ""}.\n` };
 				},
@@ -369,7 +370,8 @@ export function registerCli() {
 					recommend: {
 						type: "string",
 						repeatable: true,
-						description: "The label of the answer you would pick, shown first and marked so; needed with --option. \"none\" only where it's the user's taste alone",
+						description:
+							"The label of the answer you would pick, shown first and marked so; needed with --option. \"none\" only where it's the user's taste alone",
 					},
 					multiple: { type: "boolean", description: "The user may pick several of the answers" },
 					...J,
@@ -416,7 +418,10 @@ export function registerCli() {
 						...got.map((a) =>
 							a.coming ? `${a.item.id}  ${a.item.title}  ${answerFor(a)}` : `${a.item.id}  The user answered "${a.item.title}": ${answerFor(a)}`,
 						),
-						...qs.map((q) => `${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.map((o) => (q.recommended?.includes(o) ? `${o} (recommended)` : o)).join(" | ")}]` : ""}`),
+						...qs.map(
+							(q) =>
+								`${q.id}  ${bots.get(q.bud)?.name}: ${q.title}${q.options ? `  [${q.options.map((o) => (q.recommended?.includes(o) ? `${o} (recommended)` : o)).join(" | ")}]` : ""}`,
+						),
 					];
 					return { stdout: (lines.length ? lines.join("\n") : "No questions wait.") + "\n" };
 				},
@@ -497,9 +502,7 @@ export function registerCli() {
 				},
 				run: async ({ positionals, options }, io) => {
 					const b = await which(positionals.bud, io);
-					const nb = await setProfile(b, { look: s(options, "look"), name: s(options, "name"), role: s(options, "role") }, who(io)).catch(
-						fail,
-					);
+					const nb = await setProfile(b, { look: s(options, "look"), name: s(options, "name"), role: s(options, "role") }, who(io)).catch(fail);
 					return {
 						stdout: options.json ? JSON.stringify(json(nb, false), null, 2) + "\n" : `${nb.name}${nb.role ? `, ${nb.role}` : ""}.\n`,
 					};
@@ -514,6 +517,40 @@ export function registerCli() {
 					const nb = typeof options.set === "string" ? await setArea(b, options.set, who(io)).catch(fail) : b;
 					if (options.json) return { stdout: JSON.stringify({ bud: nb.id, owns: nb.area }) + "\n" };
 					return { stdout: nb.area.trim() ? nb.area.trimEnd() + "\n" : `${nb.name} owns nothing in words yet.\n` };
+				},
+			}),
+			remember: cliCommand({
+				summary: "List a Bud's individual memories, record one or change one by id",
+				positionals: [BUD],
+				options: {
+					text: { type: "string", description: "A decision or observation, up to 360 characters" },
+					edit: { type: "string", description: "Replace the memory with this id" },
+					forget: { type: "string", description: "Delete the memory with this id" },
+					...J,
+				},
+				run: async ({ positionals, options }, io) => {
+					const b = await which(positionals.bud, io);
+					const edit = s(options, "edit"),
+						forget = s(options, "forget"),
+						text = s(options, "text");
+					if (
+						(edit !== undefined && (!edit || text === undefined)) ||
+						(forget !== undefined && (!forget || text !== undefined || edit !== undefined))
+					)
+						throw new PluginCliError("Use --text with optional --edit ID, or --forget ID.", { code: "invalid" });
+					try {
+						const items =
+							text === undefined && forget === undefined
+								? (b.memories ?? [])
+								: remember(b, text ?? "", who(io), edit ?? forget, forget !== undefined);
+						return {
+							stdout: options.json
+								? JSON.stringify(items) + "\n"
+								: items.map((m) => m.id + " · " + new Date(m.at).toISOString().slice(0, 10) + " · " + m.text + "\n").join("") || "No memories yet.\n",
+						};
+					} catch (e) {
+						return fail(e);
+					}
 				},
 			}),
 			rules: driveCommand("rules"),
@@ -560,13 +597,16 @@ export function registerCli() {
 				positionals: [BUD],
 				options: {
 					task: { type: "string", description: `What it's told when it wakes, ${2000} characters at most` },
-					days: { type: "enum", values: DAYS, description: "Which days (Weekdays when left out)" },
+					days: { type: "string", description: "Daily, Weekdays (default), or day names like Monday,Thursday" },
+					edit: { type: "string", description: "Replace this schedule’s task, days and time" },
 					at: { type: "string", description: "The time, HH:MM, 24-hour, this computer's" },
 					remove: { type: "string", description: "A wake's id, to take it away" },
 					...J,
 				},
 				run: async ({ positionals, options }, io) => {
 					const b = await which(positionals.bud, io);
+					if (typeof options.edit === "string" && (!options.edit || !options.task || !options.days || options.remove !== undefined))
+						throw new PluginCliError("Use --edit ID with --task, --days and --at.", { code: "missing" });
 					if (typeof options.remove === "string") {
 						try {
 							removeWake(options.remove, who(io));
@@ -576,7 +616,7 @@ export function registerCli() {
 					} else if (typeof options.task === "string") {
 						if (typeof options.at !== "string") throw new PluginCliError("Say when: --at HH:MM.", { code: "missing" });
 						try {
-							addWake(b, { task: options.task, days: s(options, "days") ?? "Weekdays", at: options.at }, who(io));
+							addWake(b, { task: options.task, days: s(options, "days") ?? "Weekdays", at: options.at }, who(io), s(options, "edit"));
 						} catch (e) {
 							fail(e);
 						}
@@ -622,8 +662,7 @@ export function registerCli() {
 						await updateNotes(read(), { project, text: typeof options.text === "string" ? options.text : now.text, ids }).catch(fail);
 					}
 					const n = shared(project);
-					if (options.json)
-						return { stdout: JSON.stringify({ project, text: n.text, buds: n.ids.map((id) => profileOf(id)?.name ?? id) }) + "\n" };
+					if (options.json) return { stdout: JSON.stringify({ project, text: n.text, buds: n.ids.map((id) => profileOf(id)?.name ?? id) }) + "\n" };
 					return {
 						stdout: n.text.trim()
 							? `${n.text.trim()}\n\nFor: ${n.ids.map((id) => profileOf(id)?.name ?? id).join(", ")}\n`
@@ -714,8 +753,7 @@ export function registerCli() {
 				},
 			}),
 			delete: cliCommand({
-				summary:
-					"Delete a Bud (the user's alone): its character and drive go and its thread is archived; its crew stay, as threads of their own",
+				summary: "Delete a Bud (the user's alone): its character and drive go and its thread is archived; its crew stay, as threads of their own",
 				positionals: [{ name: "bud", required: true, description: "Its name or id" }],
 				options: { yes: { type: "boolean", required: true, description: "Yes, delete it" }, ...J },
 				run: async ({ positionals, options }, io) => {

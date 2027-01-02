@@ -12,7 +12,7 @@ import { clip, summary } from "./text";
 
 export { clip, summary };
 
-export type Kind = "question" | "reply" | "mention" | "webhook";
+export type Kind = "question" | "reply" | "mention" | "webhook" | "handoff" | "merged";
 
 export interface Item {
 	id: string;
@@ -165,7 +165,10 @@ function answersIn({ options = [], recommend = [], multiple }: Asked): Pick<Item
 	}
 	if (none && best.size) throw new BotError("You recommend an answer and none: say one or the other.");
 	if (!none && !best.size)
-		throw new BotError('Say which answer you recommend, --recommend "LABEL", and why in the context or after its label; --recommend none only where it\'s the user\'s taste alone.', "missing");
+		throw new BotError(
+			"Say which answer you recommend, --recommend \"LABEL\", and why in the context or after its label; --recommend none only where it's the user's taste alone.",
+			"missing",
+		);
 	if (best.size > 1 && !multiple) throw new BotError("Recommend one answer, or let the user pick several with --multiple.");
 	return {
 		options: [...labels.filter((l) => best.has(l)), ...labels.filter((l) => !best.has(l))],
@@ -235,6 +238,20 @@ export function forgetHeard(thread: string) {
 	heard.delete(thread);
 }
 
+// Record only confirmed transfers and merges. Never displace a question
+// that is still waiting for the user.
+export function milestone(b: Bot, kind: "handoff" | "merged", title: string, detail: string, source?: string) {
+	const kept = inbox.items.slice();
+	if (kept.length >= INBOX_MAX) {
+		const i = kept.findLastIndex((x) => x.kind !== "question" || !!x.answer);
+		if (i < 0) return;
+		kept.splice(i, 1);
+	}
+	put([{ id: newId(), bud: b.id, kind, title: clip(title, 140), detail: clip(detail, 200), at: Date.now(), source, read: false }, ...kept]);
+}
+export function resolved(i: Item) {
+	return i.kind === "merged" || (!!i.answer && !i.by?.skipped);
+}
 /** Something reached b from outside Swarm. */
 export function arrived(b: Bot, kind: "mention" | "webhook", source: string, text: string) {
 	put([
@@ -379,7 +396,11 @@ export function replying(b: Bot, m: Sent): Reply | undefined {
 		return undefined;
 	}
 	const docked = new Set((m.asks ?? []).filter((a) => a.plugin === "buds").map((a) => a.id));
-	const qs = new Set(openQuestions(b.id).filter((q) => docked.has(askId(q.id))).map((q) => q.id));
+	const qs = new Set(
+		openQuestions(b.id)
+			.filter((q) => docked.has(askId(q.id)))
+			.map((q) => q.id),
+	);
 	if (!qs.size) return undefined;
 	const reply: Reply = { id: newId(), typed: true, item: m.item, at: Date.now() };
 	put(inbox.items.map((i) => (qs.has(i.id) ? { ...i, answer: clip(m.text.trim(), ANSWER_MAX), read: true, typed: true, by: reply } : i)));

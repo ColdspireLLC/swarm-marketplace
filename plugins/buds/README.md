@@ -1,53 +1,42 @@
 # Buds
 
-Buds are animated agents you name and keep, after Capy's Captains (and
-Swarm's Bots, whose engine Buds carries). Each one owns an area of your
-work, in a project or none: it is a thread of its own, which you chat with in Buds, drawn
-as the Bud's (Swarm's `ui.look`, whose parts Buds draws: its face, moving,
-and what it's doing in its header, its work as one calm line that opens on
-its steps, its crew after its answers, its panel beside it) and out of
-Swarm's sidebar,
-in a folder of its own; the threads it starts are its **crew**, which
-Swarm's thread family tells it about as each finishes or needs you, out
-of the sidebar with it; and what it must remember is its **drive** (its
-rules, its crew's rules and its notes), given to it and its crew as
-their messages go. When it needs a decision it asks you, and the
-question shows in its thread, where it asked, and on Buds' Team page
-and Inbox, with its answers to pick from, the one it recommends first.
+Buds are animated agents you name and keep. Each one owns an area of
+your work and has its own thread. The Buds section above the ordinary
+thread list opens those conversations directly. The threads a Bud
+starts are its **crew**. Each Bud keeps a **drive** with rules, crew
+rules and notes that follow the work across conversations.
 
 Everything is drawn with Swarm's native UI. A phone gets the same
 pages, laid out for its width (`args.compact`).
 
 ## The pages
 
-- **Team** (Buds' home): what needs you, newest first — the Buds'
-  questions, answered in place, and their threads waiting on a
-  permission, a question of their agent's or a plan, or that failed —
-  then each Bud as a card: its character in its mood (working, needs
-  you, resting), what it's doing, and its crew at work.
-- **A Bud's thread**, which its row in the sidebar opens (`UINavItem.thread`),
-  Buds' sidebar beside it, its panel beside that: its face and name on
-  each answer, its status in the header, its steps, its crew's rows and
-  its questions as cards where it asked them. On a phone it opens over
-  Team, its panel a sheet from the bar.
-- **Inbox**: what the Buds asked and said lately (a line of each reply
-  as its turn ends), and what reached them from Flux, Ember or a
-  webhook. A desktop shows the one chosen beside the list; a phone opens
-  it as a page.
-- **A Bud's page** (`bud/ID/drive`, under its row; the panel's Edit): its drive, editable in place; its crew; its
-  schedule; and its settings, as a phone's Settings has them: its name,
-  role and what it owns; its look (the studio); its voice (personality,
-  tone, how it talks) and motion (animation, celebrations, sounds); and
-  making it a plain thread again or deleting it. Beside the drive, how work reaches it (mentions, its schedule, its
-  webhook) and what it works as.
-- **New Bud**: a persona to start from, the character on a stage that
-  previews its moods (Shuffle, and Customize look for the studio on its
-  draft), its name, project and what it owns, what it works as (Swarm's
-  own agent and approval pickers) and its ways in.
-- **Schedules** and **Team memory**, at the sidebar's foot.
+- **New Bud** opens a dialog on desktop and a page on a phone. Choose
+  a preset or click the avatar's pencil to design a look in the studio.
+  Pick a name, role, project and approval mode. Advanced options include
+  personas, what the Bud owns and which agent it runs.
+- **Team** leads with decisions and live blockers, then a short briefing
+  from unread updates. Expand a Bud's group for older updates. Resolved
+  shows answered decisions and observed merges. A reply or an idle
+  thread alone never resolves work.
+- **Chat** shows a Bud's current work, its steps and questions. The
+  desktop panel shows current steps, branch status, recent changes and
+  upcoming plans as Swarm reports them. Select a crew member to see the
+  last 12 messages and change summaries from a page of 36 items, newest
+  first. Send a follow-up, or hand a brief to another Bud. Open the full thread for history
+  and approvals. On a phone, the panel opens as a sheet.
+- **Inbox** keeps questions, replies, handoffs, merges and messages from Flux,
+  Ember and webhooks.
+- **Memories** holds up to 24 dated observations of 360 characters each.
+  A repeat updates the count. Save an answer from Inbox or add, edit
+  and forget entries in the Bud's settings. Changes apply to future
+  context and leave previously sent messages in their threads.
+- **Bud settings** include its profile, drive, crew, schedule, permissions
+  and connections. Edit rules, crew rules and notes separately.
+- **Schedules** lists the team's tasks. Choose one or more days, edit an
+  existing task or pause it. **Team memory** holds shared project notes.
 
-Beside a Bud's thread, the **Bud** panel shows its character, crew,
-rules and ways in. Above its composer, what needs you, while something
+Above its composer, what needs you, while something
 does; above a crew thread's, whose crew it's on. Each thread's menu has
 **Make this thread a Bud…** and **Give to a Bud**.
 
@@ -82,9 +71,10 @@ swarm buds tell BUD "…"
 swarm buds ask --question "…" [--context "…"] --option "A | what it means" --option B --recommend A [--multiple]   # from a Bud's own thread
 swarm buds questions | answer ID "…" | reopen ID | inbox
 swarm buds rules|crew-rules|notes [BUD] [--set "…" | --append "…" | --file F]
+swarm buds remember [BUD] [--text "…" [--edit ID] | --forget ID]
 swarm buds owns [BUD] [--set "…"]
 swarm buds crew [BUD] | adopt BUD THREAD | release THREAD
-swarm buds schedule [BUD] [--task "…" --days Weekdays --at 09:00 | --remove ID]
+swarm buds schedule [BUD] [--task "…" --days Monday,Thursday --at 09:00 [--edit ID] | --remove ID]
 swarm buds memory [--project P] [--buds A,B --text "…"]
 swarm buds webhook [BUD] [--on | --off | --rotate] | outside [BUD] [--on | --off]
 swarm buds introduce BUD | ember

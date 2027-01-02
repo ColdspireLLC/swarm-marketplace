@@ -8,7 +8,7 @@
 // over that: surprised, written to by other than the user; confused, a
 // step failed.
 import { on } from "swarm";
-import { crew, mergeListeners, needsYou, own, ownMovedAt, watching } from "./crew";
+import { botIdOf, crew, mergeListeners, needsYou, own, ownMovedAt, watching } from "./crew";
 import { openQuestions } from "./inbox";
 import { botOfThread, bots, type Bot } from "./store";
 import { STATE, stepState } from "./steps";
@@ -68,7 +68,21 @@ export function followDoing() {
 	on("event", (e) => {
 		if (!e.thread) return;
 		const b = botOfThread(e.thread);
-		if (!b) return;
+		if (!b) {
+			// A reaction to a crew report, even while its Bud is between turns.
+			if (e.type === "turn.ended") {
+				const owner = botIdOf(e.thread);
+				const parent = owner ? bots.get(owner) : undefined;
+				const result = e.data.Summary?.turn;
+				if (parent && result) {
+					if (result.reason === "error") {
+						stumbled.add(parent.id);
+						startle(parent, STATE.confused);
+					} else if (result.reason === "end_turn") startle(parent, stumbled.delete(parent.id) || result.files ? STATE.relieved : STATE.curious);
+				}
+			}
+			return;
+		}
 		if (e.type === "tool.updated") {
 			const status = e.data?.Call?.Status;
 			// A command or a call that failed: it's confused a moment, and
@@ -102,7 +116,10 @@ export function followDoing() {
 	// A request of its crew's merged: excited a while.
 	mergeListeners.push((id) => {
 		const b = botOfId(id);
-		if (b) note(b, STATE.excited);
+		if (b) {
+			note(b, STATE.excited);
+			startle(b, STATE.excited);
+		}
 	});
 }
 
@@ -132,10 +149,10 @@ export function stateOf(b: Bot | undefined): number {
 		return was && !after.includes(was.state) ? was.state : STATE.thinking;
 	}
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
+	if (list.some((m) => m.status === "error")) return STATE.error;
 	if (list.some(needsYou)) return STATE.waiting;
 	if (watching(b)) return STATE.curious;
-	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR)
-		return was.state;
+	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR) return was.state;
 	if (was?.state === STATE.error && now - was.at < DONE_FOR) return STATE.error;
 	// At rest after a step of its work: its turn ended, though its end
 	// isn't heard yet (or the hook isn't granted): done, from then.

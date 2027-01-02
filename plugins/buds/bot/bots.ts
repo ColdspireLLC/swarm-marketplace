@@ -51,11 +51,7 @@ export const APPROVAL_NAMES: { [k: string]: string } = {
  * made it. Across agents an Auto gives Auto-accept edits, as core's
  * ChildApproval holds the threads an agent starts.
  */
-export function capApproval(
-	want: string | undefined,
-	parent: { approval: string; provider: string },
-	provider: string | undefined,
-): string {
+export function capApproval(want: string | undefined, parent: { approval: string; provider: string }, provider: string | undefined): string {
 	let most = APPROVALS.indexOf(parent.approval);
 	if (most < 0) most = 0;
 	if (parent.approval === "auto" && provider && provider !== parent.provider) most = APPROVALS.indexOf("edits");
@@ -219,16 +215,7 @@ async function creatorOf(who: Who): Promise<ThreadInfo | null> {
 	return creator;
 }
 
-function record(
-	id: string,
-	spec: Spec,
-	project: string,
-	approval: string,
-	who: Who,
-	creator: ThreadInfo | null,
-	name: string,
-	role: string,
-): Bot {
+function record(id: string, spec: Spec, project: string, approval: string, who: Who, creator: ThreadInfo | null, name: string, role: string): Bot {
 	const t = template(spec.template);
 	const now = Date.now();
 	return {
@@ -386,6 +373,34 @@ export async function setArea(b: Bot, area: string, who: Who): Promise<Bot> {
 	const next = { ...b, area: checkArea(area), updated: Date.now() };
 	save(next);
 	return next;
+}
+
+// One owner, the same permissions as its private drive. A repeat keeps
+// the original date and moves the observation to the front.
+export function remember(b: Bot, text: string, who: Who, edit?: string, remove = false) {
+	selfOrUser(b, who, "edit " + b.name + "'s memories");
+	const current = bots.get(b.id);
+	if (!current) throw new BotError("Bud no longer exists.");
+	const list = current.memories ?? [];
+	const value = text.trim();
+	if (!remove && (!value || value.length > 360)) throw new BotError("Enter a memory of 1 to 360 characters.");
+	const same = list.find((x) => x.text.toLowerCase() === value.toLowerCase());
+	const old = edit ? list.find((x) => x.id === edit) : same;
+	if ((edit || remove) && !old) throw new BotError("Memory no longer exists.");
+	if (edit && same && same.id !== edit && !remove) throw new BotError("Already remembered.");
+	if (!old && list.length >= 24) throw new BotError("Edit or forget a memory before adding another. This Bud has 24.");
+	const now = Date.now();
+	const memories = list.filter((x) => x.id !== old?.id);
+	if (!remove)
+		memories.unshift({
+			id: old?.id ?? now.toString(36) + Math.random().toString(36).slice(2, 8),
+			at: old?.at ?? now,
+			updated: now,
+			text: value,
+			repeats: old ? (edit ? old.repeats : old.repeats + 1) : 1,
+		});
+	save({ ...current, memories, updated: now });
+	return memories;
 }
 
 export const FILE_NAMES: { [f in DriveFile]: string } = { rules: "rules", crewRules: "crew rules", notes: "notes" };

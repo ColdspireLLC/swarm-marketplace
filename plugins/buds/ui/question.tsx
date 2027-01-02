@@ -137,7 +137,7 @@ export function questionBody(q: Item, name: string, compact: boolean, pad: numbe
 			ui.toast(`Told ${name}`);
 		});
 	};
-	const field = { flexGrow: 1, width: "100%", height: compact ? 44 : 34 };
+	const field = { flexGrow: 1, width: "100%" as const, height: compact ? 44 : 34 };
 	return (
 		<ui.column style={{ gap: compact ? 8 : 6, minWidth: 0 }}>
 			<ui.text selectable style={{ fontSize: compact ? 16 : 14, lineHeight: 1.45 }}>

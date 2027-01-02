@@ -14,6 +14,7 @@ import {
 	setWebhook,
 	start,
 	USER,
+	remember,
 	writeDrive,
 	FILE_NAMES,
 } from "../bot/bots";
@@ -22,7 +23,8 @@ import { hookUrl } from "../bot/cli";
 import { configured, flux } from "../bot/connectors";
 import { grantHref, granted, needs, type Optional } from "../bot/grants";
 import { AREA_MAX, DRIVE_MAX, bots, profileOf, type Bot, type DriveFile } from "../bot/store";
-import { addWake, DAYS, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
+import { repeatDays, week } from "../activity";
+import { addWake, pauseWake, removeWake, when, wakesOf, nextRun } from "../bot/schedules";
 import { inbox } from "../bot/inbox";
 import { openStudio } from "../customize";
 import { read, type Profile } from "../team";
@@ -64,7 +66,12 @@ import {
 	counted,
 } from "./parts";
 
-type Tab = "Drive" | "Crew" | "Schedule" | "Settings";
+type Tab = "Memories" | "Drive" | "Crew" | "Schedule" | "Settings" | DriveFile | "Connections" | "Permissions";
+
+export function openSection(b: Bot, tab: Tab) {
+	view.tab = tab;
+	go("bud/" + b.id + "/drive", b.name);
+}
 // The tab, the file being edited (as "BUD:FILE") and what's typed: each
 // window's own, written only by what the user does, never as it renders.
 const view = ui.store(
@@ -72,6 +79,8 @@ const view = ui.store(
 		tab: "Drive" as Tab,
 		editing: "",
 		text: "",
+		wakeOwner: "",
+		wakeID: "",
 		wakeDays: "Weekdays",
 		wakeAt: "09:00",
 		wakeTask: "",
@@ -176,9 +185,7 @@ function driveCard(b: Bot, f: DriveFile, compact: boolean): Child {
 				)}
 			</ui.row>
 			<ui.column style={{ padding: "12 16 14" }}>
-				{editing
-					? editor(f, DRIVE_MAX[f], (t) => writeDrive(bots.get(b.id)!, f, t, "set", USER), compact)
-					: driveBody(b[f], EMPTY[f], compact)}
+				{editing ? editor(f, DRIVE_MAX[f], (t) => writeDrive(bots.get(b.id)!, f, t, "set", USER), compact) : driveBody(b[f], EMPTY[f], compact)}
 			</ui.column>
 		</ui.column>
 	);
@@ -315,11 +322,7 @@ function aside(b: Bot, compact: boolean): Child {
 						.join(" · "),
 					"Its thread's agent: switch it there",
 				)}
-				{wayRow(
-					"shield",
-					APPROVAL_NAMES[w.approval || "ask"] ?? "Ask before acting",
-					"What it may do without asking; its crew get no more",
-				)}
+				{wayRow("shield", APPROVAL_NAMES[w.approval || "ask"] ?? "Ask before acting", "What it may do without asking; its crew get no more")}
 			</ui.column>
 		</ui.column>
 	);
@@ -383,8 +386,8 @@ function crewTab(b: Bot, compact: boolean): Child {
 				<ui.icon icon="users" tone="muted" />
 				<ui.text weight={600}>No crew yet</ui.text>
 				<ui.text tone="muted" size="small" style={{ textAlign: "center", maxWidth: 360 }}>
-					Ask {b.name} for something and it starts threads for it, each in a worktree of its own. You can give it a thread of yours from the
-					thread's menu.
+					Ask {b.name} for something and it starts threads for it, each in a worktree of its own. You can give it a thread of yours from the thread's
+					menu.
 				</ui.text>
 			</ui.column>
 		);
@@ -411,6 +414,18 @@ function crewTab(b: Bot, compact: boolean): Child {
 }
 
 function scheduleTab(b: Bot, compact: boolean): Child {
+	const owner = view.wakeOwner === b.id;
+	const activeID = owner ? view.wakeID : "";
+	const task = owner ? view.wakeTask : "";
+	const at = owner ? view.wakeAt : "09:00";
+	const days = owner ? view.wakeDays : "Weekdays";
+	const current = repeatDays(days);
+	const valid = current.length > 0 && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(at.trim());
+	const set = (patch: Partial<{ wakeID: string; wakeTask: string; wakeDays: string; wakeAt: string }>) => {
+		if (view.wakeOwner !== b.id) Object.assign(view, { wakeOwner: b.id, wakeID: "", wakeTask: "", wakeAt: "09:00", wakeDays: "Weekdays" });
+		Object.assign(view, patch);
+	};
+	const clear = () => set({ wakeID: "", wakeTask: "", wakeAt: "09:00", wakeDays: "Weekdays" });
 	const ws = wakesOf(b.id);
 	return (
 		<ui.column gap="s4">
@@ -434,7 +449,19 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 								)}
 							</ui.column>
 							<ui.toggle tooltip={`${when(w)}: on`} checked={!w.paused} onChange={(v) => pauseWake(w.id, !v)} />
-							<ui.iconButton icon="trash" label="Remove" onClick={() => removeWake(w.id, USER)} />
+							<ui.iconButton
+								icon="pencil"
+								label="Edit schedule"
+								onClick={() => set({ wakeID: w.id, wakeDays: w.days, wakeTask: w.task, wakeAt: w.at })}
+							/>
+							<ui.iconButton
+								icon="trash"
+								label="Remove"
+								onClick={() => {
+									removeWake(w.id, USER);
+									if (activeID === w.id) clear();
+								}}
+							/>
 						</ui.row>
 					))}
 				</ui.column>
@@ -442,41 +469,73 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 				<ui.text tone="muted">Nothing wakes {b.name} yet. It can set its own, or add one here.</ui.text>
 			)}
 			<ui.column style={{ ...sunk, gap: 10 }}>
-				<ui.text weight={600}>Wake it</ui.text>
-				<ui.row gap="s2" wrap>
-					<ui.select
-						label="Days"
-						kind="field"
-						value={view.wakeDays}
-						options={DAYS.map((d) => ({ value: d, label: d }))}
-						onChange={(v) => (view.wakeDays = v)}
-						style={{ minWidth: 150, flex: compact ? 1 : undefined }}
-					/>
-					<ui.field
-						value={view.wakeAt}
-						placeholder="09:00"
-						onChange={(v) => (view.wakeAt = v)}
-						style={{ width: compact ? undefined : 90, flex: compact ? 1 : undefined }}
-					/>
-				</ui.row>
+				<ui.text weight={600}>{activeID ? "Edit schedule" : "New schedule"}</ui.text>
 				<ui.field
 					multiline
-					value={view.wakeTask}
+					value={task}
 					placeholder={`What ${b.name} does when it wakes`}
-					onChange={(v) => (view.wakeTask = v)}
-					style={{ height: 80 }}
+					onChange={(v) => set({ wakeTask: v })}
+					style={{ height: 84 }}
 				/>
-				<ui.row>
+				<ui.text weight={500}>Repeat on</ui.text>
+				<ui.row gap="s1" wrap>
+					{week.map((day) => {
+						const on = current.includes(day);
+						return (
+							<ui.pressable
+								key={day}
+								role="checkbox"
+								label={day}
+								checked={on}
+								onClick={() => {
+									const chosen = repeatDays(view.wakeOwner === b.id ? view.wakeDays : "Weekdays");
+									set({ wakeDays: week.filter((d) => (d === day ? !chosen.includes(d) : chosen.includes(d))).join(",") });
+								}}
+								style={{
+									width: compact ? 36 : 42,
+									height: 36,
+									alignItems: "center",
+									justifyContent: "center",
+									borderRadius: "button",
+									borderWidth: 1,
+									borderColor: on ? "accent" : "border",
+									backgroundColor: on ? "selected" : "bg",
+									hover: { backgroundColor: "press" },
+								}}
+							>
+								<ui.text weight={550} style={{ color: on ? "accent" : "text2" }}>
+									{day.slice(0, 2)}
+								</ui.text>
+							</ui.pressable>
+						);
+					})}
+				</ui.row>
+				<ui.row gap="s2" align="center">
+					<ui.text>Start time</ui.text>
+					<ui.spacer />
+					<ui.field value={at} placeholder="09:00" onChange={(v) => set({ wakeAt: v })} style={{ width: 90 }} />
+					<ui.text tone="muted" size="small">
+						Host time
+					</ui.text>
+				</ui.row>
+				<ui.text tone="muted" size="small">
+					{valid ? wakeWords(nextRun({ id: activeID, bud: b.id, task, days, at: at.trim() })) : "Select at least one day and enter a time as HH:MM."}
+				</ui.text>
+				<ui.row gap="s2" align="center">
+					<ui.spacer />
+					{activeID ? (
+						<ui.button kind="ghost" onClick={clear}>
+							Cancel
+						</ui.button>
+					) : null}
 					{accentAction(
-						"Add",
+						activeID ? "Save schedule" : "Add schedule",
 						() =>
 							run(async () => {
-								addWake(bots.get(b.id)!, { task: view.wakeTask, days: view.wakeDays, at: view.wakeAt.trim() }, USER);
-								view.wakeTask = "";
+								addWake(bots.get(b.id)!, { task: view.wakeTask, days: view.wakeDays, at: view.wakeAt.trim() }, USER, view.wakeID || undefined);
+								clear();
 							}),
-						session.pending || !view.wakeTask.trim(),
-						"plus",
-						compact,
+						session.pending || !task.trim() || !valid,
 					)}
 				</ui.row>
 			</ui.column>
@@ -484,7 +543,6 @@ function scheduleTab(b: Bot, compact: boolean): Child {
 	);
 }
 
-/** A text of a Bud's, edited where its row was: a field, or the editor for what it owns. */
 function textEditor(key: "area" | "name" | "role" | "talk", max: number, save: (t: string) => Promise<unknown>, compact: boolean): Child {
 	const done = () =>
 		run(async () => {
@@ -586,7 +644,15 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 						set: (v) => run(async () => setPersona(String(p.id), { tone: v }, USER)),
 						compact,
 					}),
-					textRow(b, "talk", "How it talks", String(p.instructions ?? ""), 2000, async (t) => setPersona(String(p.id), { instructions: t }, USER), compact),
+					textRow(
+						b,
+						"talk",
+						"How it talks",
+						String(p.instructions ?? ""),
+						2000,
+						async (t) => setPersona(String(p.id), { instructions: t }, USER),
+						compact,
+					),
 				],
 				"How it sounds, told to it with its rules. What it does is its drive's.",
 			)}
@@ -601,9 +667,21 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 						set: (v) => run(async () => setPersona(String(p.id), { speed: Number(v) }, USER)),
 						compact,
 					}),
-					settingRow({ label: "Celebrations", compact, toggle: { on: !!p.celebrate, set: (on) => run(async () => setPersona(String(p.id), { celebrate: on }, USER)) } }),
-					settingRow({ label: "Reaction sounds", compact, toggle: { on: !!p.sound, set: (on) => run(async () => setPersona(String(p.id), { sound: on }, USER)) } }),
-					settingRow({ label: "Follows the pointer", compact, toggle: { on: !!p.tracking, set: (on) => run(async () => setPersona(String(p.id), { tracking: on }, USER)) } }),
+					settingRow({
+						label: "Celebrations",
+						compact,
+						toggle: { on: !!p.celebrate, set: (on) => run(async () => setPersona(String(p.id), { celebrate: on }, USER)) },
+					}),
+					settingRow({
+						label: "Reaction sounds",
+						compact,
+						toggle: { on: !!p.sound, set: (on) => run(async () => setPersona(String(p.id), { sound: on }, USER)) },
+					}),
+					settingRow({
+						label: "Follows the pointer",
+						compact,
+						toggle: { on: !!p.tracking, set: (on) => run(async () => setPersona(String(p.id), { tracking: on }, USER)) },
+					}),
 				],
 				"How it moves in its thread and on the team.",
 			)}
@@ -655,9 +733,7 @@ function settingsTab(b: Bot, p: Profile, compact: boolean): Child {
 function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	const mood = moodOf(b);
 	const s = statusLine(b, p);
-	const sub = b
-		? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ")
-		: String(p.role || "Bud");
+	const sub = b ? [b.role || "Bud", projectName(b.project) && `in ${projectName(b.project)}`].filter(Boolean).join(" ") : String(p.role || "Bud");
 	if (compact)
 		return (
 			<ui.column style={{ alignItems: "center", gap: 6, paddingTop: 8 }}>
@@ -672,9 +748,7 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 					</ui.text>
 				) : null}
 				{b ? (
-					<ui.row style={{ width: "100%", paddingTop: 8 }}>
-						{accentAction("Open its thread", () => openBud(b), false, "message", true)}
-					</ui.row>
+					<ui.row style={{ width: "100%", paddingTop: 8 }}>{accentAction("Open its thread", () => openBud(b), false, "message", true)}</ui.row>
 				) : null}
 			</ui.column>
 		);
@@ -707,9 +781,110 @@ function header(b: Bot | undefined, p: Profile, compact: boolean): Child {
 	);
 }
 
+const memoryDraft = ui.store({ owner: "", id: "", text: "" }, { window: true });
+function memories(b: Bot): Child {
+	const list = b.memories ?? [];
+	const active = memoryDraft.owner === b.id;
+	const edit = active ? memoryDraft.id : "";
+	const text = active ? memoryDraft.text : "";
+	const start = (id = "", text = "") => Object.assign(memoryDraft, { owner: b.id, id, text });
+	return (
+		<ui.column gap="s3">
+			<ui.text tone="muted">Decisions and recurring issues {b.name} will remember across conversations.</ui.text>
+			<ui.field
+				multiline
+				key={b.id + edit}
+				style={{ height: 76 }}
+				placeholder="What should I remember?"
+				value={text}
+				onChange={(v) => start(edit, v)}
+			/>
+			<ui.row align="center" gap="s2">
+				<ui.text size="small" tone={text.length > 360 ? "red" : "muted"}>
+					{text.length + " / 360"}
+				</ui.text>
+				<ui.spacer />
+				{edit ? (
+					<ui.button kind="ghost" onClick={() => start()}>
+						Cancel
+					</ui.button>
+				) : null}
+				<ui.button
+					kind="primary"
+					disabled={!text.trim() || text.length > 360}
+					onClick={() =>
+						run(async () => {
+							remember(b, text, USER, edit || undefined);
+							start();
+						})
+					}
+				>
+					{edit ? "Save memory" : "Remember"}
+				</ui.button>
+			</ui.row>
+			{list.map((m) => (
+				<ui.column key={m.id} gap="s1" style={{ borderTop: "1px solid divider", padding: "12 0" }}>
+					<ui.text selectable style={{ lineHeight: 1.45 }}>
+						{m.text}
+					</ui.text>
+					<ui.row align="center" gap="s2">
+						<ui.text size="small" tone="muted">
+							{"Learned " + new Date(m.at).toISOString().slice(0, 10) + (m.repeats > 1 ? " · Seen " + m.repeats + " times" : "")}
+						</ui.text>
+						<ui.spacer />
+						<ui.iconButton icon="pencil" label="Edit memory" onClick={() => start(m.id, m.text)} />
+						<ui.iconButton
+							icon="trash"
+							label="Forget memory"
+							onClick={() =>
+								run(async () => {
+									if (await ui.confirm({ title: "Forget this memory?", text: m.text, action: "Forget", danger: true })) {
+										remember(b, "", USER, m.id, true);
+										if (edit === m.id) start();
+									}
+								})
+							}
+						/>
+					</ui.row>
+				</ui.column>
+			))}
+		</ui.column>
+	);
+}
+
 function tabs(b: Bot, compact: boolean): Child {
 	const n = (crew.get(b.id) ?? []).filter((m) => !m.archived).length;
 	const list: Tab[] = ["Drive", "Crew", "Schedule", "Settings"];
+	if (!compact)
+		return (
+			<ui.column style={{ width: 186, flexShrink: 0, gap: 4 }}>
+				{(["Settings", "rules", "crewRules", "notes", "Memories", "Crew", "Schedule", "Permissions", "Connections"] as Tab[]).map((tab, i) => {
+					const label = ["Profile", "Rules", "Crew rules", "Notes", "Memories", "Crew", "Schedule", "Permissions", "Connections"][i];
+					const icon: IconName = (["user", "file-text", "users", "brain", "notebook", "users", "calendar", "shield", "puzzle"] as const)[i];
+					return (
+						<ui.pressable
+							key={tab}
+							label={label}
+							checked={view.tab === tab}
+							onClick={() => (view.tab = tab)}
+							style={{
+								flexDirection: "row",
+								gap: 10,
+								padding: "10 12",
+								alignItems: "center",
+								borderRadius: "button",
+								hover: { backgroundColor: "hover" },
+								checked: { backgroundColor: "selected" },
+								transition: { colors: true, duration: 120 },
+							}}
+						>
+							<ui.icon icon={icon} tone="muted" />
+							<ui.text weight={500}>{label}</ui.text>
+						</ui.pressable>
+					);
+				})}
+			</ui.column>
+		);
 	// Swarm's own: a phone's segmented control, its thumb sliding, or the
 	// desktop's underline tab row, its bar sliding; every tab of one
 	// weight, so choosing one moves none.
@@ -736,8 +911,8 @@ function startForm(p: Profile, compact: boolean): Child {
 				Start {p.name}
 			</ui.text>
 			<ui.text tone="muted" style={{ lineHeight: 1.5 }}>
-				{p.name} starts a thread of its own, told what it owns. From then on it keeps that area: it runs crew threads for the work, in
-				the project each is in, and asks you when it needs a call.
+				{p.name} starts a thread of its own, told what it owns. From then on it keeps that area: it runs crew threads for the work, in the project
+				each is in, and asks you when it needs a call.
 			</ui.text>
 			<ui.column gap="s2">
 				<ui.text weight={550}>Project</ui.text>
@@ -814,9 +989,55 @@ export function budPage(id: string, compact: boolean): Child {
 			compact,
 			900,
 		);
+	if (!compact && view.tab !== "Drive") {
+		const tab = view.tab;
+		const content =
+			tab === "Settings" ? (
+				settingsTab(b, p, false)
+			) : tab === "Crew" ? (
+				crewTab(b, false)
+			) : tab === "Schedule" ? (
+				scheduleTab(b, false)
+			) : tab === "Memories" ? (
+				memories(b)
+			) : tab === "Connections" ? (
+				waysIn(b)
+			) : tab === "Permissions" ? (
+				<ui.column gap="s4">
+					{wayRow(
+						"shield",
+						APPROVAL_NAMES[worksAs(b).approval || "ask"] ?? "Ask before acting",
+						"Crew threads cannot exceed their Bud’s permissions.",
+					)}
+					<ui.text tone="muted">Change the approval mode in the thread composer.</ui.text>
+					{accentAction("Open thread", () => openBud(b), false, "message")}
+				</ui.column>
+			) : (
+				driveCard(b, tab, false)
+			);
+		return page(
+			<>
+				{header(b, p, false)}
+				<ui.row gap="s6" style={{ alignItems: "flex-start" }}>
+					{tabs(b, false)}
+					<ui.column style={{ flex: 1, minWidth: 0, gap: 16 }}>
+						<ui.text weight={600} style={{ fontSize: 20 }}>
+							{tab === "Settings" ? "Profile" : tab === "crewRules" ? "Crew rules" : tab.charAt(0).toUpperCase() + tab.slice(1)}
+						</ui.text>
+						{content}
+					</ui.column>
+				</ui.row>
+			</>,
+			false,
+			940,
+		);
+	}
 	const body =
 		view.tab === "Drive" ? (
-			<ui.column gap="s4">{(["rules", "crewRules", "notes"] as DriveFile[]).map((f) => driveCard(b, f, compact))}</ui.column>
+			<ui.column gap="s4">
+				{memories(b)}
+				{(["rules", "crewRules", "notes"] as DriveFile[]).map((f) => driveCard(b, f, compact))}
+			</ui.column>
 		) : view.tab === "Crew" ? (
 			crewTab(b, compact)
 		) : view.tab === "Schedule" ? (
@@ -827,7 +1048,17 @@ export function budPage(id: string, compact: boolean): Child {
 	return page(
 		<>
 			{header(b, p, compact)}
-			{tabs(b, compact)}
+			{compact ? (
+				tabs(b, true)
+			) : (
+				<ui.row gap="s2">
+					{(["Drive", "Crew", "Schedule", "Settings"] as Tab[]).map((t) => (
+						<ui.button key={t} kind={view.tab === t ? "secondary" : "ghost"} onClick={() => (view.tab = t)}>
+							{t}
+						</ui.button>
+					))}
+				</ui.row>
+			)}
 			{compact || view.tab !== "Drive" ? (
 				<ui.column gap="s5">
 					{body}
