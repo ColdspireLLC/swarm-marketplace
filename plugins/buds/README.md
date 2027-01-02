@@ -16,12 +16,11 @@ They're laid out as Swarm's own (`ui/parts.tsx`: `page`, `section`,
 headings over outlined cards of rows, quiet buttons. Use those for a new
 page rather than styles of its own.
 
-- **New Bud** opens a dialog on desktop and a page on a phone. Choose
-  one of six characters, shuffle, or click the avatar to design a look
-  in the studio. Give it a name, a role and what it owns, or fill them in
-  with **Start from a role**. Project, agent and approval mode sit in a
-  row, as in the composer. More options has mentions, a schedule and a
-  webhook.
+- **New Bud** opens a dialog on desktop and a page on a phone. Who it is
+  comes first: its face, which opens the studio, and its name typed under
+  it, then six characters and a shuffle. Under them a row each for its
+  role (eight to start from, or your own), project, model and
+  permissions. More options has mentions, a schedule and a webhook.
 - **Team** leads with what needs you, then what's new since you last
   looked, the Buds, the latest of each (its older updates fold under it)
   and what's scheduled next.

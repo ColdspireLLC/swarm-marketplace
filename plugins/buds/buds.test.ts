@@ -842,9 +842,9 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 
 	// A role fills in the form, and leaves what the user wrote.
 	await w.click("New Bud");
-	await w.click("Juniper"); // the name's, empty
+	await w.click("Name your Bud");
 	await w.type("Zed");
-	await w.click("Start from a role");
+	await w.click("Choose a role");
 	await w.click("Triage");
 	await w.click("Create Zed");
 	const zed = await t.until(async () => ((await t.run("list")).stdout.includes("Zed") ? bud(t, "Zed") : null), { what: "Zed made" });
