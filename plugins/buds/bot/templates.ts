@@ -29,7 +29,7 @@ export const TEMPLATES: Template[] = [
 		id: "release",
 		name: "Miso",
 		role: "Releases",
-		blurb: "Notes and builds",
+		blurb: "The changelog, the checks and what's blocking",
 		look: 0,
 		area: "Getting releases out: what's in the next one, the changelog, the checks, and what's blocking it.",
 		rules: `- Keep the next release's contents in your notes: merged, in review, blocked.
@@ -41,7 +41,7 @@ export const TEMPLATES: Template[] = [
 		id: "triage",
 		name: "Fig",
 		role: "Triage",
-		blurb: "Sorts new issues",
+		blurb: "Reproduces reports and fixes the clear ones",
 		look: 19,
 		area: "What comes in: bug reports, requests and failing checks. Find out whether each is real and how bad, fix what's clear through the crew, and bring me what needs my call.",
 		rules: `- For each report: reproduce it, or say why you couldn't. Note it in your notes with its state.
@@ -53,8 +53,8 @@ export const TEMPLATES: Template[] = [
 		id: "review",
 		name: "Pip",
 		role: "Review",
-		blurb: "Reads every change",
-		look: 18,
+		blurb: "Reads every diff before it merges",
+		look: 16,
 		area: "Reviewing changes: merge requests I point you at, and threads I give your crew. Read each diff closely, run what it touches, and say what must change before it merges.",
 		rules: `- Review for bugs first, then for what the project's AGENTS.md or CLAUDE.md asks, then style.
 - Only say what you're confident of. Say what you checked and how.
@@ -65,8 +65,8 @@ export const TEMPLATES: Template[] = [
 		id: "janitor",
 		name: "Mochi",
 		role: "Codebase health",
-		blurb: "Dead code, flaky tests",
-		look: 3,
+		blurb: "Dependencies, flaky tests and dead code",
+		look: 52,
 		area: "Keeping this codebase healthy: dependency updates, flaky tests, warnings, dead code and small refactors.",
 		rules: `- Small pieces only: each crew thread's change should be quick to review.
 - Never change behaviour on purpose. Anything that might, ask me first.
@@ -77,8 +77,8 @@ export const TEMPLATES: Template[] = [
 		id: "docs",
 		name: "Lulu",
 		role: "Docs",
-		blurb: "Keeps guides true",
-		look: 2,
+		blurb: "Guides that stay true to the code",
+		look: 21,
 		area: "The docs: guides, READMEs and reference pages. Keep them true to the code as it changes, and clear for someone new.",
 		rules: `- When something user-facing merges, check what it changes in the docs.
 - Plain words, short sentences, real examples that run.
@@ -89,8 +89,8 @@ export const TEMPLATES: Template[] = [
 		id: "planner",
 		name: "Maple",
 		role: "Planning",
-		blurb: "Shapes the week",
-		look: 12,
+		blurb: "The week in order, and what needs you",
+		look: 4,
 		area: "Planning the week: turn what's open into a short, ordered plan, and flag the decisions and deadlines that need me.",
 		rules: `- Each Monday, write the week's plan into your notes: what first, and why.
 - Name what's blocked and who or what it waits on.
@@ -101,8 +101,8 @@ export const TEMPLATES: Template[] = [
 		id: "feature",
 		name: "Atlas",
 		role: "Feature lead",
-		blurb: "Plan to merged",
-		look: 1,
+		blurb: "One feature, from plan to merged",
+		look: 42,
 		area: "One feature from plan to merge. Write the plan into your notes as pieces small enough for one merge request each, and start a crew thread for each piece once I agree.",
 		rules: `- Plan first: pieces of one merge request each, in your notes, with which can run side by side.
 - Start a crew thread per piece, in its own worktree; stack a piece on the branch of the one it needs.
@@ -114,8 +114,8 @@ export const TEMPLATES: Template[] = [
 		id: "onboarding",
 		name: "Juniper",
 		role: "Onboarding",
-		blurb: "First run and setup",
-		look: 15,
+		blurb: "A new user's first ten minutes",
+		look: 54,
 		area: "Everything a new user meets in their first ten minutes: the welcome, sign-in, the first thread and the empty states. Keep it fast and clear.",
 		rules: `- Walk the first run yourself before each change, and say what confused you.
 - File what's confusing as an issue with steps, and fix what's clear through the crew.`,
@@ -126,13 +126,28 @@ export const TEMPLATES: Template[] = [
 export const template = (id: string | undefined) => TEMPLATES.find((t) => t.id === id);
 
 const looks = JSON.parse(presets) as Profile[];
+
+/**
+ * The looks New Bud offers, and a Bud made with none gets one of: warm and
+ * cool by turns, so neighbours in the row, and a team in the sidebar, are
+ * told apart at a glance. Named as the studio names them.
+ */
+export const CAST: { look: number; name: string }[] = [
+	{ look: 0, name: "Bloom" },
+	{ look: 21, name: "Penguin" },
+	{ look: 4, name: "Trio" },
+	{ look: 16, name: "Husky" },
+	{ look: 54, name: "Brew" },
+	{ look: 52, name: "Pixel" },
+];
+export const presetLook = (index: number): Profile => looks[index]!;
 const base = (JSON.parse(defaults) as Profile[])[0]!;
 
-/** A new profile: the template's look and role, or a look of its own picked from its name. */
-export function profileFor(name: string, role: string, t?: Template): Profile {
+/** A new profile: the look chosen (one of presets.txt, by index), else the template's, or one of the cast, picked by its name. */
+export function profileFor(name: string, role: string, t?: Template, chosen?: number): Profile {
 	let h = 0;
 	for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
-	const look = looks[t ? t.look : Math.abs(h) % looks.length]!;
+	const look = looks[chosen ?? t?.look ?? CAST[Math.abs(h) % CAST.length]!.look]!;
 	return {
 		...base,
 		...look,

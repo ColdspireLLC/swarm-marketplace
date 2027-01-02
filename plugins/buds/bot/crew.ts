@@ -3,6 +3,7 @@
 // agent started, and those the user gave it). Read from Swarm's Threads
 // for the bot's project, again a moment after anything of theirs changes,
 // and kept slim: what a row shows, never a reply or a timeline.
+import { dayTime, summary } from "./text";
 import { call, on, ui, type ThreadInfo } from "swarm";
 import { bots, type Bot } from "./store";
 
@@ -19,11 +20,15 @@ export interface Member {
 	model?: string;
 	approval?: string;
 	error?: string;
+	/** When it carries on by itself, stopped at a usage limit or by its agent's service, in ms: nothing for the user to do meanwhile. */
+	resumes?: number;
 	archived: boolean;
 	branch?: string;
 	request?: string;
 	requestState?: string;
 	updated: string;
+	/** What its agent said last, its first sentence: a Bud's own thread's alone. */
+	said?: string;
 	/** When it was made: which of its Bud's answers started it (ui/look.tsx). */
 	created: string;
 }
@@ -72,6 +77,7 @@ const slim = (t: ThreadInfo): Member => ({
 	model: t.model || undefined,
 	approval: t.approval || undefined,
 	error: t.error || undefined,
+	resumes: (t.resumes && Date.parse(t.resumes) > 0 && Date.parse(t.resumes)) || undefined,
 	archived: !!t.archived,
 	branch: t.branch || undefined,
 	request: t.request || undefined,
@@ -79,6 +85,17 @@ const slim = (t: ThreadInfo): Member => ({
 	updated: t.updated,
 	created: t.created,
 });
+
+// Each Bud's last reply as read, and its first sentence: made again only as it says something else.
+const words = new Map<string, { reply: string; said: string }>();
+function saidLast(t: ThreadInfo): string | undefined {
+	const reply = t.lastReply ?? "";
+	const had = words.get(t.id);
+	if (had?.reply === reply) return had.said || undefined;
+	const said = summary(reply).title;
+	words.set(t.id, { reply, said });
+	return said || undefined;
+}
 
 const same = (a: Member[] | undefined, b: Member[]) => !!a && a.length === b.length && a.every((m, i) => JSON.stringify(m) === JSON.stringify(b[i]));
 
@@ -115,7 +132,7 @@ async function read() {
 			if (!turnsAtStart.has(mine.id)) turnsAtStart.set(mine.id, mine.turns);
 			else if (!hook.heard && !hook.missing && mine.turns > turnsAtStart.get(mine.id)!) hook.missing = true;
 		}
-		const m = mine ? newer(slim(mine), own.get(b.id)) : null;
+		const m = mine ? { ...newer(slim(mine), own.get(b.id)), said: saidLast(mine) } : null;
 		if (JSON.stringify(own.get(b.id)) !== JSON.stringify(m)) {
 			if (own.get(b.id)?.status !== m?.status) ownMovedAt.set(b.id, Date.now());
 			(moved = true), own.set(b.id, m);
@@ -186,6 +203,7 @@ export function forget(b: Bot) {
 	crew.delete(b.id);
 	own.delete(b.id);
 	ownMovedAt.delete(b.id);
+	words.delete(b.thread);
 	for (const [t, id] of known) if (id === b.id) known.delete(t);
 }
 
@@ -199,6 +217,9 @@ export function forget(b: Bot) {
 function heard(thread: string, live: { status: string; waits?: boolean }) {
 	const id = known.get(thread);
 	if (!id) return;
+	// Stopped short: whether it failed or only waits for a limit to end is
+	// the read's to say. Called failed meanwhile, it would ask for the user.
+	if (live.status === "error") return;
 	told.set(thread, ++tells);
 	const fresh = (m: Member): Member | undefined => {
 		const waits = live.waits || undefined;
@@ -266,6 +287,15 @@ export function follow() {
 	});
 }
 
+/** When a thread carries on by itself, stopped until then; 0 for one that isn't. */
+export const resumesAt = (m: Member | null | undefined) =>
+	m?.resumes && m.resumes > Date.now() && m.status !== "running" && m.status !== "starting" ? m.resumes : 0;
+/** A thread that failed, and stays so until the user does something. */
+export const failed = (m: Member | null | undefined) => m?.status === "error" && !resumesAt(m);
+/** When that is, in words: the limit's end, as Swarm's header has it, which it waits 30 s past. */
+export const resumeTime = (m: Member) => dayTime(new Date(resumesAt(m) - 30_000));
+export const resumeWords = (m: Member) => `Resumes ${resumeTime(m)}`;
+
 /** What a member is doing, in a word or two, and the tone it's shown in. */
 export function standing(m: Member): { label: string; tone: "accent" | "amber" | "red" | "green" | "muted" } {
 	if (m.archived) return { label: m.requestState === "merged" ? "Merged" : "Archived", tone: "muted" };
@@ -274,6 +304,7 @@ export function standing(m: Member): { label: string; tone: "accent" | "amber" |
 			label: m.waiting === "question" ? "Has a question" : m.waiting === "plan" ? "Plan to approve" : "Needs permission",
 			tone: "amber",
 		};
+	if (resumesAt(m)) return { label: resumeWords(m), tone: "amber" };
 	if (m.status === "error") return { label: "Failed", tone: "red" };
 	if (atWork(m)) return { label: "Working", tone: "accent" };
 	if (m.requestState === "merged") return { label: "Merged", tone: "green" };
@@ -304,7 +335,7 @@ export function worksAs(b: Bot): { provider?: string; model?: string; effort?: s
 }
 
 /** Whether a member needs the user: it waits on them, or failed. */
-export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || m.status === "error");
+export const needsYou = (m: Member) => !m.archived && (!!m.waiting || m.status === "waiting" || failed(m));
 
 /** A request's short name from its address: !418 for GitLab's, #418 for GitHub's and others'. */
 export function requestName(url: string): string {

@@ -1,7 +1,7 @@
 import { expect, test } from "swarm/test";
 import { lookCode, parseLook, withAppearance } from "./validation";
 import { due, visualTeam } from "./activity";
-import { clip, summary } from "./bot/text";
+import { clip, modelName, summary } from "./bot/text";
 import { STATE, stepState } from "./bot/steps";
 
 type T = Parameters<Parameters<typeof test>[1]>[0];
@@ -68,6 +68,15 @@ test("what a step shows a Bud doing", () => {
 });
 
 test("a reply's summary and what's kept of a profile for drawing", () => {
+	expect(["claude-opus-5-6", "claude-haiku-4-5-20251001", "claude-sonnet-5-6[1m]", "gpt-5.5", "grok-4.7", "demo-1", ""].map(modelName)).toEqual([
+		"Opus 5.6",
+		"Haiku 4.5",
+		"Sonnet 5.6",
+		"GPT 5.5",
+		"Grok 4.7",
+		"Demo 1",
+		"",
+	]);
 	expect(summary("**Done.** The 0.11 notes are in CHANGELOG.md, ready for you.\n\n- one\n- two")).toEqual({
 		title: "Done. The 0.11 notes are in CHANGELOG.md, ready for you.",
 		detail: "one",
@@ -271,7 +280,6 @@ test("a Bud's crew", async (t) => {
 	await w.see("say Working.");
 	await w.screenshot("buds-crew");
 	await w.click("say Working.");
-	await w.see("Recent conversation");
 	await w.gone("Loading…");
 	await w.see("Message crew thread");
 	await w.screenshot("buds-inspect");
@@ -295,13 +303,20 @@ test("a Bud's crew", async (t) => {
 	await w.screenshot("buds-conversation");
 	await w.click("Back to crew");
 	await w.see("Rules and notes");
-	await w.click("Memories");
+	await w.click("Memory");
 	await w.click("What should I remember?");
 	await w.type("Resume uploads after a disconnect.");
 	await w.click("Remember");
 	await w.see("Edit memory");
 	await w.screenshot("buds-memories");
 	expect(JSON.parse((await t.run("remember", "Atlas", "--json")).stdout)[0].text).toBe("Resume uploads after a disconnect.");
+	// Asked first, over the settings, which are there after.
+	await w.click("Forget memory");
+	await w.see("Forget this memory?");
+	await w.click("Forget");
+	await w.gone("Edit memory");
+	await w.click("Remember something");
+	await w.click("Close settings");
 
 	expect((await t.runIn(b.thread, "release", worker.id)).stdout).toBe(`Atlas let thread ${worker.id} go.\n`);
 	expect((await worker.info()).parent ?? "").toBe("");
@@ -338,7 +353,7 @@ test("who may do what, and the webhook", async (t) => {
 	);
 	const w = await t.window();
 	await w.panel(b.thread, "bud");
-	await w.click("Rules and notes");
+	await w.click("Helper's settings");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.see("@Helper in a thread needs Buds' Suggest mentions permission.");
 	await w.screenshot("buds-without-http", { delay: 600 });
@@ -348,7 +363,7 @@ test("who may do what, and the webhook", async (t) => {
 	// ticked the sheet offers Select none.
 	await t.grant("mentions");
 	await w.panel(b.thread, "bud");
-	await w.click("Rules and notes");
+	await w.click("Helper's settings");
 	await w.see("A webhook needs Buds' Receive HTTP requests permission.");
 	await w.click("Grant…");
 	await w.see("What Buds may do");
@@ -494,9 +509,10 @@ test("a Bud asks, and the user answers on the Team page", async (t) => {
 	await w.key("Enter");
 	await t.until(async () => ((await textOf(t, b.thread)).includes("Both of us") ? true : null), { what: "the own answer told" });
 	await w.gone("Or type your own answer");
+	await w.click("Inbox");
 	await w.click("Resolved");
-	await w.see("Decisions and merges");
-	await w.click("Overview");
+	await w.see("You: Both of us");
+	await w.click("Team");
 	expect((await t.runIn(b.thread, "tell", "Lulu", "say Review the release guide.")).code).toBe(0);
 	await w.see("Pip → Lulu");
 	await w.screenshot("buds-briefing");
@@ -691,6 +707,16 @@ test("an answer goes with its own message, once", async (t) => {
 	expect([kept.length, kept[0]!.includes("you have this answer already"), kept[0]!.includes("Ship it?")]).toEqual([1, true, false]);
 	expect((await bud(t, "Pip")).questions.map((q) => q.id)).toEqual([since]);
 
+	// Told while another turn ends: the Inbox has the reply to the user, not what that turn said.
+	const replies = async () =>
+		(JSON.parse((await t.run("inbox", "--json")).stdout) as { kind: string; title: string }[]).filter((i) => i.kind === "reply").map((i) => i.title);
+	const before = await replies();
+	end = await busy();
+	await t.run("tell", "Pip", "say all done");
+	await end();
+	await t.until(async () => ((await replies()).includes("all done") ? true : null), { what: "the reply to the user in the Inbox" });
+	expect((await replies()).filter((r) => r !== "all done" && !before.includes(r))).toEqual([]);
+
 	// Sent and taken back by the user before the agent had it: the question waits again.
 	end = await busy();
 	await t.run("answer", since, "say ship it");
@@ -708,12 +734,12 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.see("Give an area to a Bud");
 	await w.screenshot("buds-welcome", { delay: 600 });
 	await w.click("Codebase health");
-	await w.see("Customize look");
-	await w.click("Clover");
+	await w.click("Change its look");
+	await w.click("Brew");
 	await w.click("Customize look");
 	await w.see("Use this look");
 	await w.click("Cancel");
-	await w.see("Create Mochi");
+	await w.see("Close New Bud");
 	await w.screenshot("buds-new", { delay: 600 });
 	await w.dark(true);
 	await w.screenshot("buds-new-dark");
@@ -750,9 +776,9 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.key("Escape");
 	await w.click("Use this look");
 	// The draft's shuffle must respect the lock and keep its saved looks.
-	await w.see("Create Mochi");
+	await w.see("Close New Bud");
 	await w.click("Shuffle");
-	await w.click("Create Mochi");
+	await w.click("Create Bud"); // named for its role, as the user gave it none
 	await w.see("Show Mochi's panel", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
@@ -791,10 +817,12 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await t.until(async () => ((await bud(t, "Mochi")).rules.includes("flaky upload test") ? true : null), { what: "the rules saved" });
 
 	// Its thread, with its panel beside it: it asks before acting, so its first turn waits on the user.
+	await w.click("Close settings");
 	await w.panel(b.thread, "bud");
 	await w.see("No crew at work");
 	await w.screenshot("buds-panel", { delay: 400 });
 	await w.click("Manage");
+	await w.click("Add a schedule…");
 	await w.see("New schedule");
 	await w.click("Thursday");
 	await w.click("What Mochi does when it wakes");
@@ -808,9 +836,11 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.click("Save schedule");
 	await w.see("Weekdays at 09:00");
 	expect(JSON.parse((await t.run("schedule", "Mochi", "--json")).stdout).map((w: { days: string }) => w.days)).toEqual(["Weekdays"]);
-	await w.click("Profile");
-	await w.see("Character and outfit");
+	await w.click("Close settings");
+	await w.click("Mochi's settings");
+	await w.see("Runs as");
 	await w.screenshot("buds-profile");
+	await w.click("Close settings");
 
 	// Made a thread again, it waits to be started; started, it has a thread of its own again.
 	await t.run("demote", "Mochi", "--yes");
@@ -827,6 +857,57 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 		{ what: "Mochi started again" },
 	);
 	expect(again!.thread).not.toBe(b.thread);
+
+	// A role fills in the form, and leaves what the user wrote.
+	await w.click("New Bud");
+	await w.see("Create Bud");
+	await w.type("Zed");
+	await w.click("Change its look");
+	await w.click("Bloom");
+	await w.click("Choose a role");
+	await w.click("Triage");
+	// Swarm's own picker, under the row's value.
+	await w.click("Permission mode");
+	await w.click("Auto-accept edits");
+	await w.screenshot("buds-new-picked", { delay: 400 });
+	await w.click("Create Bud");
+	const zed = await t.until(async () => ((await t.run("list")).stdout.includes("Zed") ? bud(t, "Zed") : null), { what: "Zed made" });
+	expect([zed!.role, zed!.area.startsWith("What comes in"), zed!.rules.includes("reproduce it"), zed!.approval]).toEqual([
+		"Triage",
+		true,
+		true,
+		"edits",
+	]);
+	// Its look is the one picked before the role, and wears nothing of the role's own, a frog in a bow tie.
+	const look = parseLook((await t.run("look", "Zed")).stdout.trim());
+	expect([look.shape, look.neck]).toEqual([4, 0]);
+	// Its thread opens with who it is, the brief Buds sent it there to read.
+	await idle(t, zed!.thread);
+	await w.resize(1280, 1400); // all of it in view
+	await w.click("Show brief");
+	await t.until(async () => (await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("What comes in")), {
+		what: "its brief, opened",
+	});
+});
+
+// Stopped at a usage limit, a Bud carries on by itself: it says when, and
+// doesn't ask for the user.
+test("a Bud at a usage limit says when it carries on", async (t) => {
+	await t.run("create", "--name", "Pip", "--persona", "review", "--approval", "auto");
+	const b = await bud(t, "Pip");
+	await idle(t, b.thread);
+	const w = await t.window();
+	await w.click("Buds");
+	await t.call("Tell", { thread: b.thread, text: "limit" });
+	await t.until(async () => (await w.texts()).some((x) => /^Resumes (today|tomorrow) \d\d:\d\d$/.test(x)), {
+		what: "its row says when it carries on",
+	});
+	expect(await w.has("Needs you")).toBe(false);
+	await w.click("Pip");
+	await t.until(async () => (await w.texts()).some((x) => x.startsWith("Stopped at a usage limit. It carries on by itself")), {
+		what: "its chat says why it stopped",
+	});
+	await w.screenshot("buds-limit", { delay: 500 });
 });
 
 // What wakes a Bud: a task told its thread at a time, on its days.

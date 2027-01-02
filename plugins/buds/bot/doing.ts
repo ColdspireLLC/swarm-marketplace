@@ -8,7 +8,7 @@
 // over that: surprised, written to by other than the user; confused, a
 // step failed.
 import { on } from "swarm";
-import { botIdOf, crew, mergeListeners, needsYou, own, ownMovedAt, watching } from "./crew";
+import { botIdOf, crew, failed, mergeListeners, needsYou, own, ownMovedAt, resumesAt, watching } from "./crew";
 import { openQuestions } from "./inbox";
 import { botOfThread, bots, type Bot } from "./store";
 import { STATE, stepState } from "./steps";
@@ -133,7 +133,8 @@ export function turnEnded(b: Bot, reason: string) {
 export function stateOf(b: Bot | undefined): number {
 	if (!b) return STATE.idle;
 	const o = own.get(b.id);
-	if (o === null || o?.status === "error") return STATE.error;
+	if (o === null || failed(o)) return STATE.error;
+	if (o && resumesAt(o)) return STATE.sleeping;
 	if (o && (o.waiting || o.status === "waiting")) return STATE.waiting;
 	if (openQuestions(b.id).length) return STATE.waiting;
 	const was = last.get(b.id);
@@ -149,7 +150,7 @@ export function stateOf(b: Bot | undefined): number {
 		return was && !after.includes(was.state) ? was.state : STATE.thinking;
 	}
 	const list = (crew.get(b.id) ?? []).filter((m) => !m.archived);
-	if (list.some((m) => m.status === "error")) return STATE.error;
+	if (list.some(failed)) return STATE.error;
 	if (list.some(needsYou)) return STATE.waiting;
 	if (watching(b)) return STATE.curious;
 	if (was && (was.state === STATE.done || was.state === STATE.relieved || was.state === STATE.excited) && now - was.at < DONE_FOR) return was.state;

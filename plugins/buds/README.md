@@ -11,28 +11,38 @@ pages, laid out for its width (`args.compact`).
 
 ## The pages
 
-- **New Bud** opens a dialog on desktop and a page on a phone. Choose
-  a preset or click the avatar's pencil to design a look in the studio.
-  Pick a name, role, project and approval mode. Advanced options include
-  personas, what the Bud owns and which agent it runs.
-- **Team** leads with decisions and live blockers, then a short briefing
-  from unread updates. Expand a Bud's group for older updates. Resolved
-  shows answered decisions and observed merges. A reply or an idle
-  thread alone never resolves work.
-- **Chat** shows a Bud's current work, its steps and questions. The
+They're laid out as Swarm's own (`ui/parts.tsx`: `page`, `section`,
+`rows`, `row`): the page's name in its bar, Settings' column, small
+headings over outlined cards of rows, quiet buttons. Use those for a new
+page rather than styles of its own.
+
+- **New Bud** opens a dialog on desktop and a page on a phone: its face,
+  its name typed under it (one is suggested, and used if none is), and a
+  row each for its role (eight to start from, or your own), project, model
+  and permissions. Pressing the face opens six characters, a shuffle and
+  the studio. Ways in, as mentions and a schedule, are in its settings.
+- **Team** leads with what needs you, then what's new since you last
+  looked, the Buds, the latest of each (its older updates fold under it)
+  and what's scheduled next.
+- **Chat** opens with who the Bud is, its settings and the brief it was
+  given. In the sidebars each Bud's row has what it said last and when,
+  or what it's at or needs; a right-click has its settings, look and
+  ends. Chat shows a Bud's current work, its steps and questions. The
   desktop panel shows current steps, branch status, recent changes and
   upcoming plans as Swarm reports them. Select a crew member to see the
-  last 12 messages and change summaries from a page of 36 items, newest
-  first. Send a follow-up, or hand a brief to another Bud. Open the full thread for history
+  last 12 messages and change summaries from a page of 36 items. Send a follow-up, or hand a brief to another Bud. Open the full thread for history
   and approvals. On a phone, the panel opens as a sheet.
 - **Inbox** keeps questions, replies, handoffs, merges and messages from Flux,
-  Ember and webhooks.
+  Ember and webhooks. Resolved shows answered decisions and observed
+  merges: a reply or an idle thread alone never resolves work.
 - **Memories** holds up to 24 dated observations of 360 characters each.
   A repeat updates the count. Save an answer from Inbox or add, edit
-  and forget entries in the Bud's settings. Changes apply to future
+  and forget entries on the Bud's Memory tab. Changes apply to future
   context and leave previously sent messages in their threads.
-- **Bud settings** include its profile, drive, crew, schedule, permissions
-  and connections. Edit rules, crew rules and notes separately.
+- **A Bud's settings** open over the chat on a desktop, and as a page on
+  a phone. They have five tabs: Rules (its rules, crew rules and
+  notes), Memory, Crew, Schedule and Settings (its profile, look, ways in,
+  what it runs as, voice and motion). A phone has Memory under Rules.
 - **Schedules** lists the team's tasks. Choose one or more days, edit an
   existing task or pause it. **Team memory** holds shared project notes.
 

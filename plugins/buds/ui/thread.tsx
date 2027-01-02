@@ -3,12 +3,12 @@
 // what needs the user, only while something does; above a crew thread's,
 // whose crew it's on. A mark on their rows in the thread list; and "Make
 // this thread a Bud…" and "Give to a Bud" in each thread's menu.
-import { call, ui, type Child, type Remove } from "swarm";
+import { call, ui, type Child, type IconName, type Remove } from "swarm";
 import { activity, conversation, inspectHistory } from "../bot/activity";
 import { milestone, inbox } from "../bot/inbox";
 import { tell, adopt, BotError, threadInfo, USER } from "../bot/bots";
 import { openSection } from "./bud";
-import { openNew, startPromote } from "./newbud";
+import { startPromote } from "./newbud";
 import { requestName, own, atWork, botIdOf, crew, needsYou, standing, type Member } from "../bot/crew";
 import { botOfThread, bots, profileOf, type Bot } from "../bot/store";
 import { wakesOf, when } from "../bot/schedules";
@@ -26,6 +26,7 @@ import {
 	needCount,
 	needsOf,
 	openBud,
+	quiet,
 	threadsWorking,
 } from "./parts";
 import { lookAbout } from "./look";
@@ -117,32 +118,46 @@ function worktree(m: Member): Child {
 		.join(" · ");
 	if (!(branch || m.request || changes || git)) return null;
 	return (
-		<ui.column gap="s2" style={{ padding: 12, borderRadius: "card", backgroundColor: "hover" }}>
-			{branch ? (
-				<ui.row align="center" gap="s2">
-					<ui.icon icon="branch" size="sm" />
-					<ui.text style={line}>{branch}</ui.text>
-				</ui.row>
-			) : null}
-			{git ? (
-				<ui.text size="small" tone="muted">
-					{git}
-				</ui.text>
-			) : null}
-			{changes ? <ui.text size="small">{changes + " · Last turn"}</ui.text> : null}
+		<ui.column gap="s3">
+			{branch ? fact("Branch", branch, [git, changes && changes + " last turn"].filter(Boolean).join(" · ")) : null}
+			{!branch && (git || changes) ? fact("Changes", [git, changes && changes + " last turn"].filter(Boolean).join(" · ")) : null}
 			{m.request && /^https?:\/\//i.test(m.request) ? (
-				<ui.link label={requestName(m.request) + " · " + (m.requestState || "View request")} href={m.request} />
+				<ui.row gap="s2" align="center">
+					{factName("Request")}
+					<ui.link size="small" label={requestName(m.request) + (m.requestState ? " · " + m.requestState : "")} href={m.request} style={line} />
+				</ui.row>
 			) : null}
 		</ui.column>
 	);
 }
 
+/** A fact of a thread's, as its Details have them: its name small at the start, then what it is, and a word under it. */
+const factName = (name: string): Child => (
+	<ui.text size="small" tone="muted" style={{ width: 66, flexShrink: 0 }}>
+		{name}
+	</ui.text>
+);
+function fact(name: string, value: string, under = ""): Child {
+	return (
+		<ui.row key={name} gap="s2" style={{ alignItems: "flex-start" }}>
+			{factName(name)}
+			<ui.column style={{ flex: 1, minWidth: 0, gap: 1 }}>
+				<ui.text size="small" style={line}>
+					{value}
+				</ui.text>
+				{under ? (
+					<ui.text size="small" tone="muted" maxLines={2}>
+						{under}
+					</ui.text>
+				) : null}
+			</ui.column>
+		</ui.row>
+	);
+}
+
 function review(b: Bot, m: Member): Child {
 	const status = standing(m);
-	const messages = conversation(m.id)
-		?.filter((x) => x.label !== "Crew" || x.text)
-		.slice()
-		.reverse();
+	const messages = conversation(m.id)?.filter((x) => x.label !== "Crew" || x.text);
 	const progress = activity.get(m.id);
 	const back = () => {
 		preview.request++;
@@ -167,69 +182,82 @@ function review(b: Bot, m: Member): Child {
 		}
 	}
 	return (
-		<ui.column style={{ flex: 1, minHeight: 0, padding: 16, gap: 14, animation: { name: "fadeIn", duration: 140 } }}>
-			<ui.row align="center" gap="s2">
-				<ui.button kind="ghost" icon="users" onClick={back}>
-					Back to crew
-				</ui.button>
+		<ui.column style={{ flex: 1, minHeight: 0, animation: { name: "fadeIn", duration: 140 } }}>
+			<ui.row align="center" gap="s1" style={{ padding: "8 8 8 12", borderBottom: "1px solid divider" }}>
+				<ui.pressable
+					label="Back to crew"
+					onClick={back}
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 6,
+						height: 28,
+						color: "text2",
+						borderRadius: "control",
+						hover: { color: "text" },
+					}}
+				>
+					<ui.icon icon="arrow-right" style={{ width: 12, height: 12, transform: "rotate(180deg)" }} />
+					<ui.text size="small">{b.name}</ui.text>
+				</ui.pressable>
 				<ui.spacer />
 				<ui.iconButton label="Refresh reply" icon="refresh" disabled={preview.busy || preview.loading} onClick={() => inspect(b, m)} />
 				<ui.iconButton label="Open full thread" icon="external" onClick={() => ui.openThread(m.id)} />
 			</ui.row>
-			<ui.text weight={600} style={{ fontSize: 18 }} maxLines={3}>
-				{m.title}
-			</ui.text>
-			<ui.row align="center" gap="s2">
-				{standingMark(status.tone)}
-				<ui.text>{status.label}</ui.text>
-				<ui.text tone="muted" style={line}>
-					{atWork(m) ? progress?.tool || progress?.step || "" : ""}
-				</ui.text>
-			</ui.row>
-			<ui.column gap="s3" style={{ flex: 1, minHeight: 0, overflowY: "auto", borderTop: "1px solid divider", paddingTop: 16 }}>
-				{m.error ? (
-					<ui.text tone="red" maxLines={4}>
-						{m.error}
-					</ui.text>
-				) : null}
-				{repeated(m.id)}
-				{worktree(m)}
-				{progress?.next ? (
-					<ui.text tone="muted" size="small">
-						Next · {progress.next}
-					</ui.text>
-				) : null}
-				<ui.text weight={550}>Recent conversation</ui.text>
-				{preview.loading ? (
-					<ui.text tone="muted">Loading…</ui.text>
-				) : messages?.length ? (
-					messages.map((x) => (
-						<ui.column
-							key={String(x.id)}
-							gap="s1"
-							style={{ padding: x.user ? 12 : 4, borderRadius: "card", backgroundColor: x.user ? "hover" : undefined }}
-						>
-							<ui.text size="small" tone="muted" weight={500}>
-								{x.label + (x.at ? " · " + age(Date.parse(x.at)) : "")}
+			{block(
+				<>
+					<ui.column style={{ gap: 2 }}>
+						<ui.text weight={600} maxLines={3}>
+							{m.title}
+						</ui.text>
+						<ui.row align="center" gap="s2">
+							{standingMark(status.tone)}
+							<ui.text size="small" tone={status.tone === "amber" || status.tone === "red" ? status.tone : "muted"} style={line}>
+								{[status.label, atWork(m) ? progress?.tool || progress?.step : ""].filter(Boolean).join(" · ")}
 							</ui.text>
-							{x.text ? (
-								<ui.text selectable style={{ lineHeight: 1.45 }}>
-									{x.text}
-								</ui.text>
-							) : null}
+						</ui.row>
+					</ui.column>
+					{worktree(m)}
+					{progress?.next ? fact("Next", progress.next) : null}
+					{m.error ? (
+						<ui.text tone="red" size="small" maxLines={4}>
+							{m.error}
+						</ui.text>
+					) : null}
+					{repeated(m.id)}
+					{needsYou(m) ? (
+						<ui.button kind="secondary" size="sm" onClick={() => ui.openThread(m.id)} style={{ alignSelf: "flex-start" }}>
+							Answer in its thread
+						</ui.button>
+					) : null}
+				</>,
+			)}
+			{/* Its latest messages, as a thread has them, opened at the last: what was asked in a bubble at the end, what it said as text. */}
+			{!preview.loading && messages?.length ? (
+				<ui.list
+					key={m.id}
+					count={messages.length}
+					rowKey={(i) => String(messages[i]!.id)}
+					reveal={String(messages.at(-1)!.id)}
+					row={(i) => (
+						<ui.column style={{ width: "100%", padding: `${i ? 7 : 14} 12 ${i === messages.length - 1 ? 14 : 7}` }}>
+							{message(messages[i]!)}
 						</ui.column>
-					))
-				) : (
-					<ui.text selectable>{preview.reply || "No reply yet."}</ui.text>
-				)}
-				<ui.link label="See full conversation" onClick={() => ui.openThread(m.id)} />
-				{needsYou(m) ? (
-					<ui.button kind="secondary" onClick={() => ui.openThread(m.id)}>
-						Review in thread
-					</ui.button>
-				) : null}
-			</ui.column>
-			<ui.row gap="s2" align="center">
+					)}
+					style={{ flex: 1, minHeight: 0 }}
+				/>
+			) : (
+				<ui.column style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "14 12" }}>
+					{preview.loading ? (
+						<ui.text size="small" tone="muted">
+							Loading…
+						</ui.text>
+					) : (
+						<ui.text selectable>{preview.reply || "No reply yet."}</ui.text>
+					)}
+				</ui.column>
+			)}
+			<ui.row gap="s2" align="center" style={{ padding: 12, borderTop: "1px solid divider" }}>
 				<ui.field
 					key={m.id}
 					value={preview.message}
@@ -239,9 +267,82 @@ function review(b: Bot, m: Member): Child {
 					onSubmit={send}
 					style={{ flex: 1, minWidth: 0 }}
 				/>
-				<ui.iconButton label="Send to crew" icon="up" disabled={preview.busy || !preview.message.trim()} onClick={send} />
+				<ui.button kind="primary" disabled={preview.busy || !preview.message.trim()} onClick={send}>
+					Send
+				</ui.button>
 			</ui.row>
 		</ui.column>
+	);
+}
+
+/** A message of a crew thread's, as its thread draws it. */
+function message(x: NonNullable<ReturnType<typeof conversation>>[number]): Child {
+	if (x.user)
+		return (
+			<ui.column style={{ width: "100%", alignItems: "flex-end" }}>
+				<ui.box style={{ maxWidth: "85%", padding: "8 12", borderRadius: "panel", backgroundColor: "accentSoft" }}>
+					<ui.text selectable style={{ lineHeight: 1.45 }}>
+						{x.text ?? ""}
+					</ui.text>
+				</ui.box>
+			</ui.column>
+		);
+	if (x.text) return <ui.markdown text={x.text} />;
+	return (
+		<ui.text size="small" tone="muted">
+			{x.label}
+		</ui.text>
+	);
+}
+
+/** A part of the panel, as Details' are: its name small, what's at its end, and a line under it across the panel. */
+function block(body: Child, title?: string, end?: Child): Child {
+	return (
+		<ui.column key={title} style={{ padding: 12, gap: 8, borderBottom: "1px solid divider" }}>
+			{title ? (
+				<ui.row align="center" style={{ minHeight: 22 }}>
+					<ui.text size="small" tone="muted" weight={600}>
+						{title}
+					</ui.text>
+					<ui.spacer />
+					{end}
+				</ui.row>
+			) : null}
+			{body}
+		</ui.column>
+	);
+}
+
+/** A place the panel leads to. */
+function place(icon: IconName, title: string, onClick: () => unknown, count = 0): Child {
+	return (
+		<ui.pressable
+			key={title}
+			label={title}
+			onClick={onClick}
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 8,
+				height: 32,
+				margin: "0 -6",
+				padding: "0 6",
+				borderRadius: "button",
+				hover: { backgroundColor: "hover" },
+				transition: { colors: true, duration: 120 },
+			}}
+		>
+			<ui.icon icon={icon} size="sm" tone="muted" />
+			<ui.text size="small" style={{ flex: 1 }}>
+				{title}
+			</ui.text>
+			{count ? (
+				<ui.text size="small" tone="faint">
+					{String(count)}
+				</ui.text>
+			) : null}
+			<ui.icon icon="chevron-right" size="sm" tone="faint" />
+		</ui.pressable>
 	);
 }
 
@@ -260,9 +361,10 @@ function memberRow(m: Member, compact = false, owner?: Bot): Child {
 			style={{
 				flexDirection: "row",
 				alignItems: "flex-start",
-				gap: compact ? 14 : 10,
-				padding: compact ? "10 4" : "9 10",
-				minHeight: compact ? 60 : 46,
+				gap: compact ? 14 : 8,
+				padding: compact ? "10 4" : "5 6",
+				margin: compact ? 0 : "0 -6",
+				minHeight: compact ? 60 : 42,
 				borderRadius: "button",
 				transition: { colors: true, duration: 120 },
 				hover: { backgroundColor: "hover" },
@@ -338,10 +440,7 @@ function plan(b: Bot, compact: boolean): Child {
 	return (
 		<ui.column
 			style={{
-				margin: compact ? 0 : "0 10",
-				padding: compact ? "12 16" : "10 12",
-				borderRadius: compact ? 16 : 10,
-				backgroundColor: "hover",
+				...(compact ? { padding: "12 16", borderRadius: 16, backgroundColor: "hover" } : {}),
 				gap: 6,
 			}}
 		>
@@ -353,12 +452,14 @@ function plan(b: Bot, compact: boolean): Child {
 				</ui.text>
 			)}
 			{long ? (
-				<ui.link
-					label={open ? "Show less" : "Show all"}
-					size="small"
+				<ui.button
+					kind="ghost"
+					size="sm"
 					onClick={() => (plans.open = open ? plans.open.filter((x) => x !== b.id) : [...plans.open, b.id])}
-					style={{ alignSelf: "flex-start" }}
-				/>
+					style={{ alignSelf: "flex-start", marginLeft: -8 }}
+				>
+					{open ? "Show less" : "Show all"}
+				</ui.button>
 			) : null}
 		</ui.column>
 	);
@@ -373,10 +474,10 @@ function handoff(b: Bot): Child {
 	const reset = () => Object.assign(transfer, { owner: "", text: "", target: "" });
 	if (transfer.owner !== b.id)
 		return (
-			<ui.column gap="s1" style={{ padding: "6 10" }}>
-				<ui.link label="Hand off to another Bud" onClick={() => Object.assign(transfer, { owner: b.id, target: targets[0]!.id, text: "" })} />
+			<ui.column key="handoff">
+				{place("arrow-right", "Hand off to another Bud", () => Object.assign(transfer, { owner: b.id, target: targets[0]!.id, text: "" }))}
 				{last ? (
-					<ui.text tone="muted" size="small" maxLines={2}>
+					<ui.text tone="muted" size="small" maxLines={2} style={{ paddingLeft: 20 }}>
 						{last.title + " · " + last.detail}
 					</ui.text>
 				) : null}
@@ -386,9 +487,9 @@ function handoff(b: Bot): Child {
 	return (
 		<ui.column
 			gap="s2"
-			style={{ padding: 12, margin: "4 10", backgroundColor: "hover", borderRadius: "card", animation: { name: "fadeIn", duration: 130 } }}
+			style={{ padding: 12, marginTop: 4, backgroundColor: "hover", borderRadius: "panel", animation: { name: "fadeIn", duration: 130 } }}
 		>
-			<ui.text weight={550}>Hand off from {b.name}</ui.text>
+			<ui.text weight={500}>Hand off from {b.name}</ui.text>
 			<ui.select
 				kind="field"
 				label="Send to"
@@ -408,11 +509,12 @@ function handoff(b: Bot): Child {
 			</ui.text>
 			<ui.row align="center" gap="s1">
 				<ui.spacer />
-				<ui.button kind="ghost" disabled={session.pending} onClick={reset}>
+				<ui.button kind="ghost" size="sm" disabled={session.pending} onClick={reset}>
 					Cancel
 				</ui.button>
 				<ui.button
 					kind="primary"
+					size="sm"
 					disabled={!dest || !transfer.text.trim() || session.pending}
 					onClick={() =>
 						run(async () => {
@@ -450,24 +552,12 @@ function budPanel(b: Bot, compact: boolean): Child {
 	const progress = activity.get(b.thread);
 	const me = own.get(b.id);
 	const status = statusLine(b);
+	const doing = me && atWork(me) && !needCount(b) ? progress?.tool || progress?.step || status.text : status.text;
 	const live = (
-		<ui.column gap="s2" style={{ padding: "12 10 4" }}>
-			<ui.row align="center" gap="s2">
-				{status.tone === "muted" ? <ui.icon icon="message" size="sm" tone="muted" /> : standingMark(status.tone)}
-				<ui.text weight={550} maxLines={2}>
-					{me && atWork(me) && !needCount(b) ? progress?.tool || progress?.step || status.text : status.text}
-				</ui.text>
-			</ui.row>
-			{progress?.last ? (
-				<ui.text size="small" tone="muted" maxLines={2}>
-					Last step · {progress.last}
-				</ui.text>
-			) : null}
-			{progress?.next ? (
-				<ui.text size="small" maxLines={2}>
-					Next · {progress.next}
-				</ui.text>
-			) : null}
+		<ui.column style={{ gap: 6, padding: compact ? "8 4" : 0 }}>
+			{fact("Now", doing)}
+			{progress?.last ? fact("Last", progress.last) : null}
+			{progress?.next ? fact("Next", progress.next) : null}
 			{repeated(b.thread)}
 			{me ? worktree(me) : null}
 		</ui.column>
@@ -517,7 +607,11 @@ function budPanel(b: Bot, compact: boolean): Child {
 				</ui.row>
 				{live}
 				{handoff(b)}
-				{heading("Plan", <ui.link label="Rules and notes" onClick={() => goBud(b.id, b.name)} />, true)}
+				{heading(
+					"Plan",
+					quiet("Rules and notes", () => goBud(b.id, b.name)),
+					true,
+				)}
 				{plan(b, true)}
 				{heading("Crew", undefined, true)}
 				{list.length ? (
@@ -534,73 +628,55 @@ function budPanel(b: Bot, compact: boolean): Child {
 	}
 	return (
 		<ui.scroll style={{ flexGrow: 1 }}>
-			<ui.column style={{ paddingBottom: 16 }}>
-				<ui.column style={{ alignItems: "center", gap: 6, padding: "16 20 14", borderBottom: "1px solid divider" }}>
-					<Face p={p} b={b} size={66} />
-					<ui.text weight={600} style={{ fontSize: 17, marginTop: 4 }}>
-						{b.name}
-					</ui.text>
-					<ui.text size="small" tone="muted" style={{ textAlign: "center" }} maxLines={2}>
-						{b.role || owns}
-					</ui.text>
-					<ui.row align="center" gap="s2" style={{ marginTop: 6 }}>
-						<ui.button kind="secondary" size="sm" icon="settings" onClick={() => openSection(b, "Settings")}>
-							Settings
-						</ui.button>
-						<ui.button kind="secondary" size="sm" icon="plus" onClick={() => openNew(false)}>
-							New Bud
-						</ui.button>
-					</ui.row>
-				</ui.column>
-				<ui.column style={{ padding: "0 6" }}>
-					{live}
-					{heading(
-						"Crew",
-						list.length ? (
-							<ui.text size="small" tone="muted">
-								{stats}
-							</ui.text>
-						) : null,
-					)}
-					{list.length ? (
-						list.map((m) => memberRow(m, false, b))
+			<ui.column>
+				{block(
+					<>
+						<ui.row align="center" gap="s3">
+							<Face p={p} b={b} size={36} />
+							<ui.column grow={1} style={{ minWidth: 0, gap: 1 }}>
+								<ui.text weight={600} style={line}>
+									{b.name}
+								</ui.text>
+								<ui.text size="small" tone="muted" maxLines={2}>
+									{b.role || owns}
+								</ui.text>
+							</ui.column>
+							<ui.iconButton icon="settings" label={`${b.name}'s settings`} onClick={() => openSection(b, "Settings")} />
+						</ui.row>
+						{live}
+					</>,
+				)}
+				{block(
+					list.length ? (
+						<ui.column>{list.map((m) => memberRow(m, false, b))}</ui.column>
 					) : (
-						<ui.text size="small" tone="muted" style={{ padding: "0 10" }}>
+						<ui.text size="small" tone="muted">
 							No crew at work. It starts threads as it takes things on.
 						</ui.text>
-					)}
-					{handoff(b)}
-					{heading("Plan", <ui.link label="Rules and notes" onClick={() => openSection(b, "Drive")} size="small" />)}
-					{plan(b, false)}
-					{heading("Schedule", <ui.link label="Manage" size="small" onClick={() => openSection(b, "Schedule")} />)}
-					{ws.length ? (
-						ws.map((w) => way("calendar", when(w), clip(w.task, 24), w.id))
-					) : (
-						<ui.text size="small" tone="muted" style={{ padding: "0 10" }}>
-							No scheduled runs
+					),
+					"Crew",
+					list.length ? (
+						<ui.text size="small" tone="faint">
+							{stats}
 						</ui.text>
-					)}
-					{heading("Knowledge", <ui.link label="Memories" onClick={() => openSection(b, "Memories")} />)}
-					{(["rules", "crewRules", "notes"] as const).map((f, i) => (
-						<ui.pressable
-							key={f}
-							label={["Rules", "Crew rules", "Notes"][i]}
-							onClick={() => openSection(b, f)}
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								gap: 10,
-								padding: "10 10",
-								borderRadius: "button",
-								hover: { backgroundColor: "hover" },
-							}}
-						>
-							<ui.icon icon={f === "rules" ? "file-text" : f === "crewRules" ? "users" : "brain"} size="sm" tone="muted" />
-							<ui.text>{["Rules", "Crew rules", "Notes"][i]}</ui.text>
-							<ui.spacer />
-							<ui.icon icon="chevron-right" size="sm" tone="muted" />
-						</ui.pressable>
-					))}
+					) : null,
+				)}
+				{block(plan(b, false), "Plan")}
+				{block(
+					ws.length ? (
+						<ui.column style={{ gap: 6 }}>{ws.map((w) => fact(w.at, clip(w.task, 60), when(w)))}</ui.column>
+					) : (
+						<ui.text size="small" tone="muted">
+							Nothing wakes it yet.
+						</ui.text>
+					),
+					"Schedule",
+					quiet("Manage", () => openSection(b, "Schedule")),
+				)}
+				<ui.column style={{ padding: "8 12 16" }}>
+					{place("file-text", "Rules and notes", () => openSection(b, "Rules"))}
+					{place("brain", "Memory", () => openSection(b, "Memory"), b.memories?.length)}
+					{handoff(b)}
 				</ui.column>
 			</ui.column>
 		</ui.scroll>

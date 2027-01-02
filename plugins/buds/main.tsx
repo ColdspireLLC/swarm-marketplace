@@ -24,6 +24,7 @@ import {
 	forgetBud,
 	forgetHeard,
 	heardUser,
+	isUserKey,
 	inbox,
 	inboxListeners,
 	loadInbox,
@@ -34,11 +35,11 @@ import {
 import { startWakes, wakeListeners, forgetWakes } from "./bot/schedules";
 import { botOfThread, bots, find, listeners, load, mentionId, profileOf, syncProfiles, type Bot } from "./bot/store";
 import { portraitPng } from "./portrait";
-import { NAV, refreshDirectory } from "./ui/parts";
+import { NAV, bar, refreshDirectory } from "./ui/parts";
 import { syncNav } from "./ui/sidebar";
 import { team, teamHead, registerRoster } from "./ui/team";
 import { inboxHead, inboxPage } from "./ui/inbox";
-import { budHead, budPage } from "./ui/bud";
+import { budMenu, budPage, registerSettings, returnToSettings } from "./ui/bud";
 import { newBud, openNew, registerNew, returnToDraft } from "./ui/newbud";
 import { memoryPage, schedulesPage } from "./ui/places";
 import { observe, trackActivity } from "./bot/activity";
@@ -110,30 +111,8 @@ async function webhook(req: { query: string; headers: { [k: string]: string }; b
 /** What older builds of Buds kept for the requests, rooms and recaps it had before its Buds were bots: gone, so nothing outlives it. */
 const OLD_KEYS = ["jobs.v1", "assignments.v1", "allowEdits.v1", "routines.v1", "delivery.v1", "flows.v1", "requests.v1", "portraits"];
 
-function render(args: { [k: string]: string | undefined }): Child {
-	const path = args.path || "team",
-		compact = args.compact === "1";
-	const [raw, ref = "", sub] = path.split("/");
-	// A Bud named by its mention (@pip's link, b/pip) is the Bud of that name.
-	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
-	// A Bud's link (a mention's, b/ID or b/NAME) is its page.
-	const view = raw === "b" ? "bud" : raw;
-	if (args.slot === "side")
-		return (
-			<ui.iconButton
-				icon="plus"
-				label="New Bud"
-				style={{ backgroundColor: "raised", borderRadius: "button", width: 34, height: 34 }}
-				onClick={() => openNew(compact)}
-			/>
-		);
-	if (args.slot === "section") return null;
-	if (args.slot === "head") {
-		if (view === "team") return teamHead(compact);
-		if (view === "inbox" && !id) return inboxHead(compact);
-		if (view === "bud") return budHead(id, compact);
-		return null;
-	}
+/** The page at a path of Buds'. */
+function pageOf(view: string | undefined, id: string, sub: string | undefined, compact: boolean): Child {
 	switch (view) {
 		case "inbox":
 			return inboxPage(compact, id ? [id, sub].filter(Boolean).join("/") : undefined);
@@ -151,6 +130,46 @@ function render(args: { [k: string]: string | undefined }): Child {
 		default:
 			return team(compact);
 	}
+}
+
+function render(args: { [k: string]: string | undefined }): Child {
+	const path = args.path || "team",
+		compact = args.compact === "1";
+	const [raw, ref = "", sub] = path.split("/");
+	// A Bud named by its mention (@pip's link, b/pip) is the Bud of that name.
+	const id = ref && !profileOf(ref) && (raw === "b" || raw === "bud") ? (find(ref)?.id ?? ref) : ref;
+	// A Bud's link (a mention's, b/ID or b/NAME) is its page.
+	const view = raw === "b" ? "bud" : raw;
+	if (args.slot === "side") return <ui.iconButton icon="plus" label="New Bud" onClick={() => openNew(compact)} />;
+	if (args.slot === "section") return null;
+	if (args.slot === "item") {
+		const b = args.item?.startsWith("bud/") ? bots.get(args.item.slice(4)) : undefined;
+		return b ? budMenu(b, compact) : null;
+	}
+	if (args.slot === "head") {
+		switch (view) {
+			case "team":
+				return teamHead(compact);
+			case "inbox":
+				return id ? bar("Inbox", compact) : inboxHead(compact);
+			case "bud":
+			case "start":
+				return bar(profileOf(id)?.name ?? "Buds", compact);
+			case "new":
+				return bar("New Bud", compact);
+			case "promote":
+				return bar("Make this thread a Bud", compact);
+			case "schedules":
+				return bar("Schedules", compact);
+			case "memory":
+				return bar("Team memory", compact);
+			default:
+				return bar("Buds", compact);
+		}
+	}
+	const shown = pageOf(view, id, sub, compact);
+	if (compact) return shown;
+	return <ui.column style={{ flex: 1, minHeight: 0, borderTop: "1px solid divider" }}>{shown}</ui.column>;
 }
 
 /** Its face for a mention of it: its portrait 64 pixels square, as Swarm takes one (16 KB at most). */
@@ -177,10 +196,18 @@ export function activate() {
 	loadInbox();
 	registerCli();
 	registerNew();
-	registerStudio(() => {
-		syncProfiles();
-		sync();
-	}, returnToDraft);
+	registerStudio(
+		() => {
+			syncProfiles();
+			sync();
+		},
+		() => {
+			// Back to what it was opened from: New Bud's form, or the Bud's settings.
+			returnToDraft();
+			returnToSettings();
+		},
+	);
+	registerSettings();
 	registerThread();
 	registerRoster();
 	// Ember's callback and the characters it shows: off without HTTP.
@@ -189,9 +216,9 @@ export function activate() {
 	hook("message", async ({ thread, from, plugin, swarm, ...sent }) => {
 		const b = botOfThread(thread);
 		const user = !from && !plugin && !swarm;
-		if (b && user) heardUser(thread);
 		// What this message answers goes with it, whichever comes before it.
 		const answers = b && (user || plugin === "buds") ? answersOf(b, sent) || (user ? "" : backOf(b, sent)) : "";
+		if (b && (user || (plugin === "buds" && (answers || isUserKey(sent.key))))) heardUser(thread);
 		const context = [answers, await contextFor(thread)].filter(Boolean).join("\n\n");
 		return context ? { context } : undefined;
 	});
@@ -281,6 +308,8 @@ export function activate() {
 	wakeListeners.push(sync);
 	follow();
 	startWakes();
+	// How long ago each Bud last spoke, in the sidebar, moves with the clock.
+	setInterval(syncNav, 60_000);
 
 	ui.nav({
 		id: NAV,
@@ -289,7 +318,10 @@ export function activate() {
 		items: [],
 		side: true,
 		sections: true,
+		itemMenus: true,
 		fill: true,
+		// Its bar is its own, naming the page it's on, as Swarm's pages do.
+		bare: true,
 		head: true,
 		render: ({ args }) => render(args),
 	});

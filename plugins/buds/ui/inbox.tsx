@@ -8,7 +8,7 @@ import { remember, USER } from "../bot/bots";
 import { resolved, inbox, markRead, wholeOf, writeBack, type Item } from "../bot/inbox";
 import { needsYou, own, crew, standing, type Member } from "../bot/crew";
 import { bots, profileOf, type Bot } from "../bot/store";
-import { Face, age, go, line, openBud, page, accentAction, pathFor, counted, run } from "./parts";
+import { Face, age, bar, go, line, openBud, page, accentAction, pathFor, counted, run } from "./parts";
 import { questionCard, waitingCard } from "./team";
 import type { Profile } from "../team";
 
@@ -111,7 +111,7 @@ function row(r: Row, compact: boolean, selected: boolean): Child {
 						width: 7,
 						height: 7,
 						borderRadius: "full",
-						backgroundColor: "amber",
+						backgroundColor: r.needs ? "amber" : "accent",
 					}}
 				/>
 			) : null}
@@ -156,19 +156,17 @@ function detail(r: Row | undefined, compact: boolean): Child {
 				<ui.text tone="muted">Choose something on the left.</ui.text>
 			</ui.column>
 		);
-	if (r.thread) return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{waitingCard(r.thread, r.bud, r.p, compact)}</ui.column>;
+	if (r.thread) return <ui.column style={{ padding: compact ? 0 : 24, maxWidth: 640 }}>{waitingCard(r.thread, r.bud, r.p, compact)}</ui.column>;
 	const i = r.item!;
 	const whole = i.kind === "reply" ? wholeOf(i.id) : undefined;
 	if (i.kind === "question" && !i.answer)
-		return <ui.column style={{ padding: compact ? 0 : 28, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>;
+		return <ui.column style={{ padding: compact ? 0 : 24, maxWidth: 640 }}>{questionCard(i, r.bud, r.p, compact)}</ui.column>;
 	return (
-		<ui.column gap="s4" style={{ padding: compact ? 0 : 28, maxWidth: 680 }}>
+		<ui.column gap="s4" style={{ padding: compact ? 0 : 24, maxWidth: 680 }}>
 			<ui.row align="center" gap="s3">
-				<Face p={r.p} b={r.bud} size={44} still />
+				<Face p={r.p} b={r.bud} size={36} still />
 				<ui.column gap="s1">
-					<ui.text weight={600} style={{ fontSize: 15 }}>
-						{r.bud.name}
-					</ui.text>
+					<ui.text weight={600}>{r.bud.name}</ui.text>
 					<ui.text size="small" tone="muted">
 						{[kindOf(r)[0], i.source, age(i.at)].filter(Boolean).join(" · ")}
 					</ui.text>
@@ -176,7 +174,7 @@ function detail(r: Row | undefined, compact: boolean): Child {
 			</ui.row>
 			{whole ? <ui.markdown text={whole.text} style={{ fontSize: compact ? 16 : undefined }} /> : null}
 			{whole ? null : (
-				<ui.text weight={600} selectable style={{ fontSize: compact ? 20 : 22, lineHeight: 1.3, letterSpacing: "-.015em" }}>
+				<ui.text weight={600} selectable size="title" style={{ lineHeight: 1.35 }}>
 					{i.title}
 				</ui.text>
 			)}
@@ -344,8 +342,12 @@ export function inboxHead(compact: boolean): Child {
 	return compact ? (
 		<ui.iconButton icon="check" label="Mark all read" disabled={!unread} onClick={() => markRead("all")} />
 	) : (
-		<ui.button kind="ghost" icon="check" disabled={!unread} onClick={() => markRead("all")}>
-			Mark all read
-		</ui.button>
+		bar(
+			"Inbox",
+			false,
+			<ui.button kind="ghost" size="sm" icon="check" disabled={!unread} onClick={() => markRead("all")}>
+				Mark all read
+			</ui.button>,
+		)
 	);
 }

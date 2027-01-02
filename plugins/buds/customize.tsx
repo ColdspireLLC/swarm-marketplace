@@ -12,6 +12,7 @@ import { enhancedUI, avatar, thumbnail, portraitMark } from "./avatar";
 import { run, session, tabStyle } from "./ui/parts";
 import rules from "./rules.txt";
 import presets from "./presets.txt";
+import { CAST } from "./bot/templates";
 import seasonal from "./seasonal.txt";
 
 const families = JSON.parse(catalog) as Record<string, string[]>;
@@ -151,7 +152,14 @@ const lookKeys = [...new Set<string>([...spec.look, ...Object.keys(spec.appearan
 const lookOf = (q: Profile) => Object.fromEntries(lookKeys.map((k) => [k, q[k]]));
 const copy = <T,>(p: T): T => JSON.parse(JSON.stringify(p));
 
-const outfits = JSON.parse(presets).map((q: Profile) => ({ ...spec.appearance, ...q })) as (Profile & { shape: number })[];
+const made = JSON.parse(presets).map((q: Profile) => ({ ...spec.appearance, ...q })) as (Profile & { shape: number })[];
+// As the gallery shows them: New Bud's cast, then the rest with faces of their own, the plain shapes last.
+const first = CAST.map((c) => c.look);
+const rank = (q: { shape: number }, i: number) => (first.includes(i) ? first.indexOf(i) : 100 + (q.shape < 12 ? 1000 : 0) + i);
+const outfits = made
+	.map((q, i) => ({ q, at: rank(q, i) }))
+	.sort((a, b) => a.at - b.at)
+	.map((x) => x.q);
 const seasons = (JSON.parse(seasonal) as { name: string; look: Record<string, unknown> }[]).map(({ name, look }) => ({
 	name,
 	look: { ...spec.appearance, ...look },
@@ -271,18 +279,17 @@ export function openLookDraft(look: Profile, name: string, role: string, apply: 
 	begin(look, { id: "", draft: key, name, role });
 }
 
-export function registerStudio(changed: (t: Team) => void, returnToDraft: () => void) {
+export function registerStudio(changed: (t: Team) => void, closed: () => void) {
 	ui.overlay({
 		id: "studio",
 		title: "Look",
 		width: 1080,
 		bare: true,
 		onClose: () => {
-			const draft = editing.editor.draft;
 			closeStudio();
-			if (draft) returnToDraft();
+			closed();
 		},
-		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed, returnToDraft) : null),
+		render: ({ args }) => (editing.open && editing.editor.p ? studio(args.compact === "1", changed, closed) : null),
 	});
 }
 
@@ -334,7 +341,7 @@ export function shuffleChanges(p: Profile, only?: string) {
 	return change;
 }
 
-function studio(compact: boolean, changed: (t: Team) => void, returnToDraft: () => void): Child {
+function studio(compact: boolean, changed: (t: Team) => void, closed: () => void): Child {
 	const e = editing.editor;
 	const p = e.p!;
 	const draft = !e.id;
@@ -372,7 +379,7 @@ function studio(compact: boolean, changed: (t: Team) => void, returnToDraft: () 
 	function cancel() {
 		closeStudio();
 		ui.hideOverlay("studio");
-		if (draft) returnToDraft();
+		closed();
 	}
 	function save() {
 		return run(async () => {

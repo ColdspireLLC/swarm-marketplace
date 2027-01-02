@@ -228,7 +228,17 @@ export function replied(b: Bot, markdown: string) {
 /** The Buds' threads whose turn now answers the user: they wrote to it, answered its question or told it something. */
 const heard = new Set<string>();
 
-/** The user spoke to the Bud of thread: its reply as its turn ends is for them (replied). */
+/** What names a message Buds sends with the user's words, other than an answer or a word back (by their own IDs). */
+const FROM_USER = "user:";
+export const userKey = () => FROM_USER + newId();
+export const isUserKey = (key?: string) => !!key?.startsWith(FROM_USER);
+
+/**
+ * The user's message goes to the Bud of thread now: its reply as this turn
+ * ends is for them (replied). Said as its agent gets the message, never as
+ * it's sent: one sent while another turn ends would take that turn's words
+ * for its answer.
+ */
 export function heardUser(thread: string) {
 	heard.add(thread);
 }
@@ -323,7 +333,6 @@ async function reply(id: string, text: string, shown: string, { skipped, images 
 	// Kept before it's sent: the message may be on its way to the agent before Tell says it went.
 	const by: Reply = { id: newId(), at: Date.now(), skipped };
 	put(inbox.items.map((i) => (i.id === id ? { ...i, answer: clip(shown, ANSWER_MAX), read: true, by } : i)));
-	heardUser(b.thread);
 	try {
 		// Pictures in their own answer go with it.
 		if (images?.length) await call("SendImages", { thread: b.thread, text: said, images, key: by.id });
@@ -345,7 +354,6 @@ export async function writeBack(id: string, text: string) {
 	const edit = (f: (had: Back[]) => Back[]) => put(inbox.items.map((i) => (i.id === id ? { ...i, read: true, back: f(i.back ?? []) } : i)));
 	// Kept before it's sent, as an answer is (reply): its message is known by it.
 	edit((had) => [...had, back].slice(-BACK_MAX));
-	heardUser(b.thread);
 	try {
 		await call("Tell", { thread: b.thread, text: said, key: back.id });
 	} catch (e) {
