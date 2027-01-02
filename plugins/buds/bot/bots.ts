@@ -41,7 +41,7 @@ export const META = "bud";
 export const APPROVALS = ["ask", "edits", "auto", "all"];
 export const APPROVAL_NAMES: { [k: string]: string } = {
 	ask: "Ask before acting",
-	edits: "Accept edits",
+	edits: "Auto-accept edits",
 	auto: "Auto",
 	all: "Full access",
 };

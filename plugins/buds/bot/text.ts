@@ -28,3 +28,15 @@ export function summary(markdown: string): { title: string; detail: string } {
 	const rest = first.length > sentence.length ? first.slice(sentence.length).trim() : (lines[1] ?? "");
 	return { title: clip(sentence, 140), detail: clip(rest, 160) };
 }
+
+/** A model's ID as its name reads: "claude-opus-5-6" is "Opus 5.6", "gpt-5.5" "GPT 5.5"; a dated or sized one without its date or size. */
+export function modelName(id: string): string {
+	return id
+		.replace(/\[.*\]$|-\d{8}$/g, "")
+		.replace(/^claude-/, "")
+		.replace(/(\d)-(?=\d)/g, "$1.")
+		.split(/[-_ ]+/)
+		.filter(Boolean)
+		.map((w) => (w === "gpt" ? "GPT" : w.slice(0, 1).toUpperCase() + w.slice(1)))
+		.join(" ");
+}

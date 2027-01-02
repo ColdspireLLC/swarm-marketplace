@@ -1,7 +1,7 @@
 import { expect, test } from "swarm/test";
 import { lookCode, parseLook, withAppearance } from "./validation";
 import { due, visualTeam } from "./activity";
-import { clip, summary } from "./bot/text";
+import { clip, modelName, summary } from "./bot/text";
 import { STATE, stepState } from "./bot/steps";
 
 type T = Parameters<Parameters<typeof test>[1]>[0];
@@ -68,6 +68,15 @@ test("what a step shows a Bud doing", () => {
 });
 
 test("a reply's summary and what's kept of a profile for drawing", () => {
+	expect(["claude-opus-5-6", "claude-haiku-4-5-20251001", "claude-sonnet-5-6[1m]", "gpt-5.5", "grok-4.7", "demo-1", ""].map(modelName)).toEqual([
+		"Opus 5.6",
+		"Haiku 4.5",
+		"Sonnet 5.6",
+		"GPT 5.5",
+		"Grok 4.7",
+		"Demo 1",
+		"",
+	]);
 	expect(summary("**Done.** The 0.11 notes are in CHANGELOG.md, ready for you.\n\n- one\n- two")).toEqual({
 		title: "Done. The 0.11 notes are in CHANGELOG.md, ready for you.",
 		detail: "one",
@@ -725,12 +734,12 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.see("Give an area to a Bud");
 	await w.screenshot("buds-welcome", { delay: 600 });
 	await w.click("Codebase health");
-	await w.see("Customize look");
+	await w.click("Change its look");
 	await w.click("Brew");
 	await w.click("Customize look");
 	await w.see("Use this look");
 	await w.click("Cancel");
-	await w.see("Create Mochi");
+	await w.see("Close New Bud");
 	await w.screenshot("buds-new", { delay: 600 });
 	await w.dark(true);
 	await w.screenshot("buds-new-dark");
@@ -767,9 +776,9 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 	await w.key("Escape");
 	await w.click("Use this look");
 	// The draft's shuffle must respect the lock and keep its saved looks.
-	await w.see("Create Mochi");
+	await w.see("Close New Bud");
 	await w.click("Shuffle");
-	await w.click("Create Mochi");
+	await w.click("Create Bud"); // named for its role, as the user gave it none
 	await w.see("Show Mochi's panel", { timeout: 15_000 });
 	const b = await bud(t, "Mochi");
 	expect([b.role, b.area.startsWith("Keeping this codebase healthy"), b.project]).toEqual(["Codebase health", true, ""]);
@@ -851,22 +860,29 @@ test("making a Bud on the page, its page and its panel", async (t) => {
 
 	// A role fills in the form, and leaves what the user wrote.
 	await w.click("New Bud");
-	await w.see("Create Juniper"); // named already, to type over
-	await w.key("Mod+A"); // as the field does a frame after it's focused
+	await w.see("Create Bud");
 	await w.type("Zed");
-	await w.see("Create Zed");
 	await w.click("Choose a role");
 	await w.click("Triage");
+	await w.click("Change its look");
 	await w.click("Bloom");
-	await w.click("Create Zed");
+	// Swarm's own picker, under the row's value.
+	await w.click("Permission mode");
+	await w.click("Auto-accept edits");
+	await w.screenshot("buds-new-picked", { delay: 400 });
+	await w.click("Create Bud");
 	const zed = await t.until(async () => ((await t.run("list")).stdout.includes("Zed") ? bud(t, "Zed") : null), { what: "Zed made" });
-	expect([zed!.role, zed!.area.startsWith("What comes in"), zed!.rules.includes("reproduce it")]).toEqual(["Triage", true, true]);
+	expect([zed!.role, zed!.area.startsWith("What comes in"), zed!.rules.includes("reproduce it"), zed!.approval]).toEqual([
+		"Triage",
+		true,
+		true,
+		"edits",
+	]);
 	// Its look is the one picked, and wears nothing of the role's own, a frog in a bow tie.
 	const look = parseLook((await t.run("look", "Zed")).stdout.trim());
 	expect([look.shape, look.neck]).toEqual([4, 0]);
-	// Its thread opens with who it is, the brief Buds sent it there to read: once its first turn waits, nothing moves it.
-	await t.until(async () => (await t.call("ThreadInfo", { thread: zed!.thread })).waiting === "permission", { what: "Zed waits on its first edit" });
-	await w.see("Demo agent wants to edit a file");
+	// Its thread opens with who it is, the brief Buds sent it there to read.
+	await idle(t, zed!.thread);
 	await w.resize(1280, 1400); // all of it in view
 	await w.click("Show brief");
 	await t.until(async () => (await w.texts()).some((x) => x.startsWith("What you own:") && x.includes("What comes in")), {
